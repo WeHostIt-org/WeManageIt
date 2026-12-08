@@ -8,7 +8,7 @@
 [Unit]
 Description=WeManageIt Core
 Documentation=https://git.wehostit.org/wehostit_staff/WeManageIt/-/blob/main/docs/NATIVE.md
-After=network-online.target postgresql.service
+After=network-online.target postgresql.service valkey.service valkey-server.service redis-server.service
 Wants=network-online.target
 
 [Service]

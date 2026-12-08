@@ -5,6 +5,7 @@ import { Badge, ErrorBox, TableWrap } from "../../components/ui";
 import type { Job } from "../jobs/Executions";
 import { serves, useEdition } from "../../lib/edition";
 import { date, type Draft, type Overview, type ReportDelivery } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 const reports: [string, string, string][] = [
   [
@@ -155,11 +156,11 @@ export function ReportsTab({
                 <tr key={kind}>
                   <td>
                     <strong>{label}</strong>
-                    <small className="muted help-text">
+                    <HelpTip as="small" doc="vulnerabilities" className="muted">
                       {kind === "summary" && !withBackups
                         ? "Evidence freshness, unresolved risk and the most urgent findings."
                         : hint}
-                    </small>
+                    </HelpTip>
                   </td>
                   <td>
                     <div className="button-row">
@@ -203,11 +204,11 @@ export function ReportsTab({
           </tbody>
         </table>
       </TableWrap>
-      <p className="muted help-text">
+      <HelpTip doc="vulnerabilities" className="muted">
         Also with the CLI: <code>wmi report summary --format md</code>. Weekly
         delivery is set under Policy
         {data.policy.reports.weekly && " and is on"}.
-      </p>
+      </HelpTip>
       {sent.length > 0 && (
         <>
           <h4>Sent</h4>

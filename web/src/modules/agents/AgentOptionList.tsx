@@ -7,6 +7,7 @@ import {
   withImplied,
   type AgentOption,
 } from "./agentOptions";
+import { HelpTip } from "../../components/HelpTip";
 
 // AgentOptionList is the list of agent options with a checkbox, a plain
 // explanation and tags each, for Change Agent Options and New Server.
@@ -56,7 +57,9 @@ export function AgentOptionList({
               <span className="agent-option-text">
                 <strong>{o.name}</strong>
                 <small>
-                  <span className="help-text">{o.about}</span>
+                  <HelpTip as="span" doc="agents">
+                    {o.about}
+                  </HelpTip>
                   {needed.length > 0 &&
                     ` Needed by ${needed.map((n) => n.name).join(" and ")}.`}
                 </small>

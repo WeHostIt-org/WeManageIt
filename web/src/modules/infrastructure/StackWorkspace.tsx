@@ -33,6 +33,7 @@ import { exploreFor } from "../observe/inventory";
 import ObserveTab from "./ObserveTab";
 import { StackCostTab } from "../costs/Cost";
 import { poll } from "../../lib/poll";
+import { HelpTip } from "../../components/HelpTip";
 
 type Service = {
   name: string;
@@ -475,11 +476,11 @@ export default function StackWorkspace({
                         ],
                       ]}
                     />
-                    <p className="panel-text help-text">
+                    <HelpTip doc="infrastructure" className="panel-text">
                       Each deploy fetches the commit with its files and runs
                       Compose in a project directory on the Server. Change the
                       repository and file paths under Configuration.
-                    </p>
+                    </HelpTip>
                   </>
                 ) : (
                   <>
@@ -500,10 +501,10 @@ export default function StackWorkspace({
                         ["Version", `v${source.version}`],
                       ]}
                     />
-                    <p className="panel-text help-text">
+                    <HelpTip doc="infrastructure" className="panel-text">
                       Edits are validated before saving and deploy only when you
                       choose Deploy. Each save keeps a new version.
-                    </p>
+                    </HelpTip>
                   </>
                 )}
               </Panel>

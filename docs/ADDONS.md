@@ -35,7 +35,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
 | [Ollama](https://ollama.com/) | Local AI models for future AI features | 4+ vCPU or a GPU, 8–16 GB. **Heavy and opt-in** | **Planned**: no design yet |
 | [CrowdSec Traefik bouncer](https://www.crowdsec.net/) | Protects WeManageIt's sign-in and API in front of Core | 0.25 vCPU, 100–250 MB | **Today**: as a ForwardAuth middleware on the Traefik router that serves WeManageIt |
-| [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in** | **Today**, once turned on under **Use for Core** on its page ([below](#valkey-shared-state-for-core-replicas)) |
+| [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in**; Core now has a Valkey of its own ([CACHE.md](CACHE.md)) | **Today**, once turned on under **Use for Core** on its page, unless Core's own Valkey is configured ([below](#valkey-shared-state-for-core-replicas)) |
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
 | [OpenBao](https://openbao.org/) | Keeps secrets out of WeManageIt, read by reference | 0.25 vCPU, 100–300 MB | **Today**: the default backend for `bao://` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources ([OpenBao](#openbao)) |
 | [step-ca](https://smallstep.com/docs/step-ca/) | Agent certificates from a dedicated authority, and SSH Logins with short-lived certificates | 0.1 vCPU, 30–80 MB | **Today**: agents' mTLS certificates and Terminals' SSH Login ([step-ca](#step-ca)) |
@@ -105,7 +105,9 @@ Status comes from the deploy execution and the stack's containers, read through 
 
 ## Valkey: shared state for Core replicas
 
-Valkey is an in-memory store, the open-source fork of Redis. Core never needs it. With [several Core replicas](HIGH-AVAILABILITY.md) it lets them share state that otherwise lives in each process.
+Valkey is an in-memory store, the open-source fork of Redis. With [several Core replicas](HIGH-AVAILABILITY.md) it lets them share state that otherwise lives in each process.
+
+**Core's own Valkey.** From this version, Core requires a Valkey of its own, set with `VALKEY_ADDR` or `VALKEY_URL` and deployed beside it by every install path ([CACHE.md](CACHE.md)). Core always uses that one for the state below, as if **Use for Core** were on: `GET /api/addons/valkey/core` reports `configured: true` and its status, and the setting cannot be changed (`PUT` answers 409). The add-on remains for installations that want a Valkey managed as an add-on, and its page still shows the connection. Core's own Valkey keeps nothing on disk and, like the add-on, never evicts (`noeviction`): at its memory limit it refuses new writes, so sign-in rate limit counters are never dropped. The state cache then stops caching and reads Servers live ([Sizing Valkey](CACHE.md#sizing-valkey)).
 
 The add-on runs Valkey 9.1 with:
 
@@ -116,7 +118,7 @@ The add-on runs Valkey 9.1 with:
 
 ### Turning it on
 
-Installing Valkey changes nothing by itself. On its page, **Use for Core** turns it on for every Core: each Core reads the setting within 10 seconds (the one that saved it at once), connects with the installation's password, and subscribes to Core's channels. Without the setting, or while Valkey is unreachable, Core behaves exactly as before.
+Installing Valkey changes nothing by itself. When Core's own Valkey is not configured (versions before it was required), **Use for Core** on its page turns it on for every Core: each Core reads the setting within 10 seconds (the one that saved it at once), connects with the installation's password, and subscribes to Core's channels. Without the setting, or while Valkey is unreachable, Core behaves exactly as before.
 
 Core connects to the installation's listen address and port; when it listens on all addresses, Core uses its server's address. With Cores on other servers, publish Valkey on a private address they reach, or enter that address under **Address override**. Keys and channels start with `wmi:<schema>:`, so several WeManageIt instances can share one server.
 

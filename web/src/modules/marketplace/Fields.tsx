@@ -16,6 +16,7 @@ import { api, message, type Environment } from "../../lib/api";
 import { bytes } from "../../components/workspace";
 import type { Field } from "./types";
 import { isReference, ReferenceButton } from "../connections/SecretReference";
+import { HelpTip } from "../../components/HelpTip";
 
 // FileValue is a chosen file as a handler receives it (API 5).
 export type FileValue = {
@@ -433,10 +434,10 @@ function FieldInput({
       {f.type === "secret" && (
         <div className="sr-field">
           <ReferenceButton value={value} onPick={onChange} />
-          <small className="muted help-text">
+          <HelpTip as="small" doc="marketplace" className="muted">
             Or keep it in OpenBao: a bao:// reference is read each time it is
             used.
-          </small>
+          </HelpTip>
         </div>
       )}
       {loadError ? (
@@ -868,9 +869,9 @@ function SharedValueInput({
         {error
           ? `Shared values could not be listed: ${error}`
           : (f.hint ?? (
-              <span className="help-text">
+              <HelpTip as="span" doc="marketplace">
                 Read from Settings › Shared values each time it is used.
-              </span>
+              </HelpTip>
             ))}
       </small>
     </div>

@@ -1,4 +1,5 @@
 import { Badge } from "../../components/ui";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 
 export type DB = {
   version: string;
@@ -174,7 +175,7 @@ export const scanStatus: Record<string, [string, string]> = {
 };
 export const kinds = { image: "Image", host: "Server", sbom: "Imported" };
 export const date = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleString() : "—";
+  s ? formatDateTime(s) : "—";
 export const short = (id: string) => id.replace(/^sha256:/, "").slice(0, 12);
 
 export function Resources({ items }: { items: Resource[] }) {
@@ -520,8 +521,7 @@ export const workflows: Record<string, string> = {
   accepted: "Risk accepted",
   verified: "Verified",
 };
-export const day = (s: string | null | undefined) =>
-  s ? new Date(s).toLocaleDateString() : "—";
+export const day = (s: string | null | undefined) => (s ? formatDate(s) : "—");
 
 export function PriorityBadge({ f }: { f: Finding }) {
   return (

@@ -5,6 +5,8 @@ import { api, message } from "../../lib/api";
 import { Badge, ErrorBox } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import { useSettingsCard } from "./shell";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Mode = "" | "pinned" | "both" | "public";
 type TrustOverview = {
@@ -101,10 +103,10 @@ export function AgentTrust() {
       <p className="muted small">
         Before moving Core to a publicly trusted certificate (Let&rsquo;s
         Encrypt, or a proxy in front of Core), tell agents here.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="settings.agent-trust">
           Agents that enrolled with Core&rsquo;s own authority trust only it.
           They ask at start and every hour.
-        </span>
+        </HelpTip>
       </p>
       <p>
         <Status tone={o.mode === "" ? "neutral" : "good"}>
@@ -225,9 +227,7 @@ export function AgentTrust() {
                   <td>{trusts[s.trust]}</td>
                   <td>
                     {s.problem ? (
-                      <span
-                        title={`Reported ${new Date(s.problem.at).toLocaleString()}`}
-                      >
+                      <span title={`Reported ${formatDateTime(s.problem.at)}`}>
                         <Badge tone="bad">
                           Can&rsquo;t verify Core&rsquo;s certificate (issued by{" "}
                           {s.problem.issuer})

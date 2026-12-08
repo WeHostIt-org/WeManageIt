@@ -2,6 +2,9 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Button } from "../../components/Button";
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
+import { cachedRead, useCached } from "../../lib/pagecache";
+import { useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
 import {
   api,
   message,
@@ -19,6 +22,8 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { CellLine, CellStack } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 
 type Subnet = { subnet: string; gateway?: string; ipRange?: string };
 type Network = {
@@ -115,6 +120,7 @@ function CreateNetwork({
             />
           </Field>
           <Field
+            helpDoc="containers"
             label="Driver"
             hint="macvlan and ipvlan need a parent interface option; overlay needs Swarm."
           >
@@ -225,8 +231,7 @@ export default function Networks({
 }) {
   const admin = user.role === "admin";
   const base = `/environments/${selected}/networks`;
-  const [networks, setNetworks] = useState<Network[]>([]),
-    [containers, setContainers] = useState<Container[]>([]),
+  const [containers, setContainers] = useState<Container[]>([]),
     [creating, setCreating] = useState(false),
     [viewing, setViewing] = useState<Network | null>(null),
     [connecting, setConnecting] = useState<Network | null>(null),
@@ -238,27 +243,22 @@ export default function Networks({
     [removing, setRemoving] = useState<Network | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false);
-  async function load() {
-    if (!selected) return;
-    setLoading(true);
-    try {
-      const list = await api<Network[]>(base);
-      setNetworks(list);
-      setViewing((v) => (v ? (list.find((n) => n.id === v.id) ?? null) : null));
-      setError("");
-    } catch (e) {
-      setError(message(e));
-      setNetworks([]);
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    setNetworks([]);
-    void load();
-  }, [selected]);
+  // The page cache shows the last list at once and reads it again when the
+  // Server's networks change (lib/pagecache.ts).
+  const list = useCached<Network[]>(selected ? base : null);
+  const networks = list.data ?? [],
+    loading = !!selected && !list.data && !list.error,
+    load = list.reload,
+    shown = error || (list.error ? message(list.error) : "");
+  useScrollMemory("networks:" + selected, networks.length > 0);
+  useEffect(
+    () =>
+      setViewing((v) =>
+        v ? (networks.find((n) => n.id === v.id) ?? null) : null,
+      ),
+    [list.data],
+  );
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true);
     try {
@@ -278,7 +278,7 @@ export default function Networks({
     setConnecting(n);
     setConnection({ container: "", aliases: "", ipv4: "" });
     try {
-      const list = await api<Container[]>(
+      const list = await cachedRead<Container[]>(
         `/environments/${selected}/containers`,
       );
       setContainers(list);
@@ -294,6 +294,7 @@ export default function Networks({
     return (
       <>
         <SectionTitle
+          helpDoc="containers"
           eyebrow="NETWORKING"
           title="Networks"
           description="How your containers reach each other and the outside world."
@@ -309,6 +310,7 @@ export default function Networks({
   return (
     <>
       <SectionTitle
+        helpDoc="containers"
         eyebrow="NETWORKING"
         title="Networks"
         description="How your containers reach each other and the outside world."
@@ -361,7 +363,8 @@ export default function Networks({
           <RefreshCw size={17} />
         </button>
       </div>
-      <ErrorBox error={error} />
+      <ErrorBox error={shown} />
+      <StateAge snap={list} />
       {notice && (
         <div className="success" role="status">
           {notice}
@@ -373,7 +376,6 @@ export default function Networks({
             <tr>
               <th>NETWORK</th>
               <th>DRIVER</th>
-              <th>SUBNET</th>
               <th>CONTAINERS</th>
               <th>ACTIONS</th>
             </tr>
@@ -383,24 +385,31 @@ export default function Networks({
               <tr key={n.id}>
                 <td>
                   <strong>{n.name}</strong>
-                  <small className="mono">{n.id.slice(0, 12)}</small>
+                  <CellLine label="ID" mono>
+                    {n.id.slice(0, 12)}
+                  </CellLine>
                 </td>
                 <td>
-                  {n.driver}
-                  <small>
-                    {[
-                      n.scope,
-                      n.predefined && "predefined",
-                      n.internal && "internal",
-                      n.attachable && "attachable",
-                      n.ipv6 && "IPv6",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </small>
-                </td>
-                <td className="mono">
-                  {n.subnets.map((s) => s.subnet).join(", ") || "—"}
+                  <CellStack
+                    primary={n.driver}
+                    lines={[
+                      {
+                        label: "Options",
+                        value: joinShown([
+                          n.scope,
+                          n.predefined && "predefined",
+                          n.internal && "internal",
+                          n.attachable && "attachable",
+                          n.ipv6 && "IPv6",
+                        ]),
+                      },
+                      {
+                        label: "Subnet",
+                        value: n.subnets.map((s) => s.subnet).join(", "),
+                        mono: true,
+                      },
+                    ]}
+                  />
                 </td>
                 <td>
                   {n.containers.length ? (
@@ -430,7 +439,7 @@ export default function Networks({
           </tbody>
         </table>
         {networks.length === 0 &&
-          !error &&
+          !shown &&
           (loading ? (
             <LoadingPlaceholder label="Loading networks…" inset />
           ) : (
@@ -571,6 +580,7 @@ export default function Networks({
               </select>
             </Field>
             <Field
+              helpDoc="containers"
               label="Aliases"
               hint="Other names the container answers to on this network."
             >

@@ -7,6 +7,7 @@ import { Copy, KeyRound, RefreshCw } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { resources, type Choice, type NodeSpec, type ParamSpec } from "./graph";
+import { HelpTip } from "../../../components/HelpTip";
 
 // OperationPicker chooses a plugin node's operation: a Resource, when the
 // operations have several, then one of its operations.
@@ -74,7 +75,9 @@ export function OperationPicker({
           ))}
         </select>
         {current?.description && (
-          <small className="help-text">{current.description}</small>
+          <HelpTip as="small" doc="flows.builder">
+            {current.description}
+          </HelpTip>
         )}
         {current?.action === "infra" && (
           <small className="status-text warn">

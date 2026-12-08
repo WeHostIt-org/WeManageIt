@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox, Field } from "../../components/ui";
 import { JobDialog, type Job } from "../jobs/Executions";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Run = {
   id: string;
@@ -106,12 +108,12 @@ export function Protection({
     <section aria-label="Volume protection">
       <h3>Volume Protection</h3>
       <p className="muted">
-        <span className="help-text">
+        <HelpTip as="span" doc="kubernetes.protection">
           CSI volume snapshots of a namespace&apos;s claims.{" "}
           <strong>Quiesce</strong> stops the writers while the snapshots are
           taken, so the copies are consistent. Drills restore into an isolated
           namespace and run your check.{" "}
-        </span>
+        </HelpTip>
         A <strong>crash</strong> snapshot is not a verified application backup
         until a restore drill passes. Snapshots stay in this cluster.
       </p>
@@ -192,7 +194,7 @@ export function Protection({
                       ` · ${r.snapshots.map((s) => `${s.pvc} ${s.restoreSize}`).join(", ")}`}
                     <small> · {r.requestedBy}</small>
                   </span>
-                  <time>{new Date(r.createdAt).toLocaleString()}</time>
+                  <time>{formatDateTime(r.createdAt)}</time>
                   {r.jobId && (
                     <button onClick={() => setJob(r.jobId)}>Execution</button>
                   )}

@@ -19,6 +19,7 @@ import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import type { Workspace } from "../workspaces/shared";
 import type { ConnectionResource } from "./Connections";
 import "./connections.css";
+import { HelpTip } from "../../components/HelpTip";
 
 type Config = {
   configured: boolean;
@@ -90,10 +91,10 @@ function Configure({
         }}
       >
         <ErrorBox error={error} />
-        <p className="muted small help-text">
+        <HelpTip doc="connections" className="muted small">
           Files are stored in a bucket of one of this workspace's resources,
           used as you.
-        </p>
+        </HelpTip>
         <Field label="Resource">
           <select
             value={resourceId}
@@ -340,10 +341,10 @@ export default function Storage({ workspace }: { workspace: Workspace }) {
               }
             >
               {role >= 2 ? (
-                <span className="help-text">
+                <HelpTip as="span" doc="connections">
                   Upload files, or write them from a run with
                   wmi.storage.write(key, data).
-                </span>
+                </HelpTip>
               ) : (
                 "Runs and operators add files here."
               )}

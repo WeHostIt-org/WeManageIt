@@ -3,6 +3,7 @@
 // and compare them, never to add them up (Core does the sums exactly).
 import type { Bars } from "../../components/BarChart";
 import type { Tone } from "../../components/workspace";
+import { formatDate } from "../../lib/datetime";
 
 export type Money = { amount: string; currency: string };
 
@@ -332,7 +333,7 @@ export function partsOf(months: TrendMonth[], limit = 5) {
 export function monthName(month: string, short = false) {
   const [y, m] = month.split("-").map(Number);
   if (!y || !m) return month;
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, {
+  return formatDate(Date.UTC(y, m - 1, 1), {
     month: short ? "short" : "long",
     year: short ? "2-digit" : "numeric",
     timeZone: "UTC",
@@ -345,7 +346,7 @@ export function ratesNote(note: string) {
   return note.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (whole, y, m, d) => {
     const at = new Date(Date.UTC(Number(y), Number(m) - 1, Number(d)));
     if (Number.isNaN(at.getTime())) return whole;
-    return at.toLocaleDateString(undefined, {
+    return formatDate(at, {
       dateStyle: "medium",
       timeZone: "UTC",
     });

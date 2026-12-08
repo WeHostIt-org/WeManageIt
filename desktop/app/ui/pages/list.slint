@@ -7,6 +7,7 @@ import { Graphite } from "../theme/graphite.slint";
 import { Tokens } from "../theme/tokens.slint";
 import { Button, Heading, Body, Small, Tag, Icons, TabKeys, TabRing, Press, StateInk, RequestId } from "../components/basics.slint";
 import { DataTable } from "../components/data-table.slint";
+import { HelpTip } from "../components/helptip.slint";
 import { Chart } from "../components/chart.slint";
 import { AppState, Section, ActionItem, ListSection } from "../state.slint";
 import { FormPanel, FormPage } from "../components/form.slint";
@@ -657,6 +658,15 @@ export component ListPage inherits VerticalLayout {
                         visible: false;
                     }
                 }
+                // The page's description, hidden while Help is off, behind
+                // a "?" (help.rs): the page's own guide.
+                if AppState.list-meta.length == 0 && !AppState.list-description-keep && AppState.list-description != "": VerticalLayout {
+                    alignment: center;
+                    HelpTip {
+                        item: AppState.list-title;
+                        text: AppState.list-description;
+                    }
+                }
                 if AppState.list-tag != "": VerticalLayout {
                     alignment: center;
                     Tag {
@@ -760,6 +770,13 @@ export component ListPage inherits VerticalLayout {
             }
             Rectangle {
                 horizontal-stretch: 1;
+            }
+            if AppState.stats-note != "": VerticalLayout {
+                alignment: center;
+                HelpTip {
+                    item: AppState.list-title + " Figures";
+                    text: AppState.stats-note;
+                }
             }
             if AppState.stats-note != "" && AppState.help-choice: Text {
                 width: min(400px, self.preferred-width);
@@ -1060,6 +1077,28 @@ export component ListPage inherits VerticalLayout {
         text: AppState.list-note;
         color: Graphite.foreground;
         font-size: Tokens.scaled(14px);
+    }
+    // As Of (pagecache.rs): quietly, when the Server's state is over a
+    // minute old or its last read failed, or while Core waits for it.
+    if AppState.as-of != "": HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Small {
+            text: AppState.as-of + (AppState.as-of-problem != "" ? " · " + AppState.as-of-problem : "");
+            wrap: word-wrap;
+            accessible-role: AccessibleRole.text;
+        }
+        VerticalLayout {
+            alignment: center;
+            HelpTip {
+                item: "As Of";
+                text: "Core answers a Server's pages from what it last read from the Server, and reads it again every 15 seconds while someone looks. This is when it last read it, with the Server's problem when there is one.";
+                doc: "cache";
+            }
+        }
+    }
+    if AppState.help-choice && AppState.as-of != "": Small {
+        text: "Core answers a Server's pages from what it last read from the Server, and reads it again every 15 seconds while someone looks. This is when it last read it, with the Server's problem when there is one.";
     }
     if !AppState.list-text-only && AppState.list-summary != "": HorizontalLayout {
         Rectangle {

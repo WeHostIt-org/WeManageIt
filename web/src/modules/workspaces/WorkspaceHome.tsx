@@ -11,6 +11,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import Inspector from "./Inspector";
+import { CellLine, CellStack } from "../../components/StackedCell";
+import { joinShown } from "../../lib/stackedCells";
 import {
   kinds,
   roles,
@@ -24,6 +26,7 @@ import {
   type Workspace,
   roleLabel,
 } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 export function WorkspaceTitle({
   workspace,
@@ -38,6 +41,7 @@ export function WorkspaceTitle({
 }) {
   return (
     <SectionTitle
+      helpDoc="workspaces"
       eyebrow={"AUTOMATION · " + workspace.name.toUpperCase()}
       title={title ?? workspace.name}
       description={
@@ -195,6 +199,7 @@ export default function WorkspaceHome({
     return (
       <>
         <SectionTitle
+          helpDoc="workspaces"
           eyebrow="AUTOMATION"
           title="Workspaces"
           description="Workspaces organize Actions, Procedures and Schedules with their own members."
@@ -336,11 +341,11 @@ export default function WorkspaceHome({
         !error && <LoadingPlaceholder label="Loading…" />
       ) : items.length === 0 ? (
         <Empty title="This Workspace Is Empty">
-          <span className="help-text">
+          <HelpTip as="span" doc="workspaces">
             {workspace.role === "owner"
               ? "Create items while this workspace is selected, or move items here."
               : "Administrators add Actions, Procedures and Schedules to it."}
-          </span>
+          </HelpTip>
         </Empty>
       ) : shown.length === 0 ? (
         <p className="muted">No items match these filters.</p>
@@ -349,42 +354,53 @@ export default function WorkspaceHome({
           <table aria-label="All items">
             <thead>
               <tr>
-                <th>TYPE</th>
                 <th>NAME</th>
-                <th>FOLDER</th>
                 <th>TAGS</th>
-                <th>MODIFIED</th>
                 <th>LAST RUN</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((i) => (
                 <tr key={i.kind + i.id}>
-                  <td>{kinds[i.kind]}</td>
                   <td>
-                    <button
-                      className="text-button"
-                      onClick={() => setSelected(i.id)}
-                    >
-                      <strong>{i.name}</strong>
-                    </button>
-                    <small className="muted">{i.description || i.detail}</small>
+                    <CellStack
+                      primary={
+                        <button
+                          className="text-button"
+                          onClick={() => setSelected(i.id)}
+                        >
+                          <strong>{i.name}</strong>
+                        </button>
+                      }
+                      lines={[
+                        {
+                          label: "Type and folder",
+                          value: joinShown([kinds[i.kind], i.folder]),
+                        },
+                        {
+                          label: "Description",
+                          value: i.description || i.detail,
+                          truncate: true,
+                        },
+                      ]}
+                    />
                   </td>
-                  <td>{i.folder || "—"}</td>
                   <td>
                     {i.tags.map((t) => (
                       <Badge key={t}>#{t}</Badge>
                     ))}
                   </td>
-                  <td>{when(i.updatedAt)}</td>
                   <td>
-                    {i.lastRun ? (
-                      <Badge tone={stateTone(i.lastRun.state)}>
-                        {i.lastRun.state}
-                      </Badge>
-                    ) : (
-                      <span className="muted">never</span>
-                    )}
+                    <span className="cell-stack">
+                      {i.lastRun ? (
+                        <Badge tone={stateTone(i.lastRun.state)}>
+                          {i.lastRun.state}
+                        </Badge>
+                      ) : (
+                        <span className="muted">never</span>
+                      )}
+                      <CellLine label="">Modified {when(i.updatedAt)}</CellLine>
+                    </span>
                   </td>
                 </tr>
               ))}

@@ -1,6 +1,6 @@
 # Deploying Core
 
-WeManageIt Core is one server process plus PostgreSQL 18. The same image runs everywhere. It runs as the unprivileged `wmi` user (uid and gid 10001), and its root filesystem can be read-only. It writes to `/data` (the vault's `master.key`, Core database snapshots and caches), `/tmp` and `/home/wmi`.
+WeManageIt Core is one server process plus PostgreSQL 18 and Valkey ([Server state cache](CACHE.md)). The same image runs everywhere. It runs as the unprivileged `wmi` user (uid and gid 10001), and its root filesystem can be read-only. It writes to `/data` (the vault's `master.key`, Core database snapshots and caches), `/tmp` and `/home/wmi`.
 
 | Where | Files | Notes |
 |---|---|---|
@@ -18,10 +18,11 @@ WeManageIt Core is one server process plus PostgreSQL 18. The same image runs ev
 
 - **Run one Core.** Its execution dispatcher holds a database lock, so a second Core against the same database waits instead of running work twice. Update by stopping the old Core before starting the new one: Swarm `order: stop-first`, Kubernetes `strategy: Recreate`, ECS `MinimumHealthyPercent: 0`. Workers ([Workers](WORKERS.md)) scale independently. To run several Cores for availability (one active, the others standbys), see [High availability](HIGH-AVAILABILITY.md).
 - **The database role creates schemas.** Besides its own schema, Core keeps Observe's telemetry in `<schema>_telemetry` (`public_telemetry` by default) and creates PostgreSQL's `pg_trgm` extension in `wmi_ext` when it may, for Search and log search. The role needs `CREATE` on the database (owning it, as in every example here, is enough); without it Core does not start. Without `pg_trgm`, Search matches names without typo tolerance and says so. It creates pgvector's `vector` there the same way, when the server has it ([PostgreSQL](#postgresql)).
+- **Valkey is required.** Core keeps each Server's last known state in it and sends change signals through it ([CACHE.md](CACHE.md)). Every install path here runs Valkey 9.1 beside Core, with a password, without persistence (`--save ''`, `--appendonly no`), with a 256 MB memory limit and `noeviction` (when full it refuses writes rather than drop sign-in rate limits; see [Sizing Valkey](CACHE.md#sizing-valkey)), and reachable only from Core. Core reads `VALKEY_ADDR` and `VALKEY_PASSWORD_FILE` (or `VALKEY_URL`) and refuses to start without them. To use your own Valkey or Redis 7+, point those variables at it.
 - **Keep `/data`.** It holds the vault's master key. Without it, every stored secret is unreadable. Back it up with the database ([Database backup and restore](BACKUPS.md)).
 - **HTTPS end to end.** Core serves HTTPS itself (`TLS=on`, the default), including behind a load balancer or ingress, so the last hop is encrypted too. Use `TLS=off` only when the proxy cannot reach Core over HTTPS, and then set `SECURE_COOKIES=true`. See [TLS](TLS.md).
 - **Probes:** `/readyz` for readiness and startup (database, dispatcher and schedules), `/livez` for liveness. See [Health probes](API.md#health-probes).
-- **Secrets** (the database password or `DATABASE_URL`, registry credentials) come from the platform's secret store, never inline.
+- **Secrets** (the database password or `DATABASE_URL`, the Valkey password, registry credentials) come from the platform's secret store, never inline.
 
 ## Search engines
 
@@ -48,11 +49,12 @@ A reverse proxy that compresses on its own leaves Core's compressed files as the
 ```sh
 docker node update --label-add wemanageit.data=true <manager>
 printf '%s' "$(openssl rand -hex 24)" | docker secret create wemanageit_db_password -
+printf '%s' "$(openssl rand -hex 24)" | docker secret create wemanageit_valkey_password -
 TLS_HOSTNAMES=manage.example.org docker stack deploy -c deploy/swarm/stack.yaml wemanageit
 docker service logs wemanageit_app 2>&1 | grep 'setup token'
 ```
 
-Core and PostgreSQL run on the labelled manager, where their volumes live. They talk over an encrypted overlay network. Core publishes 9387 in host mode, so clients' addresses are kept. Through the manager's Docker socket, Core manages the Swarm it runs on ([Docker Swarm](SWARM.md)). Remove the socket mount to manage only remote engines. Updates stop the old Core first and roll back when the new one is not healthy within a minute.
+Core and PostgreSQL run on the labelled manager, where their volumes live. Valkey runs on a manager too, on the same encrypted network, with no published port and no volume. They talk over an encrypted overlay network. Core publishes 9387 in host mode, so clients' addresses are kept. Through the manager's Docker socket, Core manages the Swarm it runs on ([Docker Swarm](SWARM.md)). Remove the socket mount to manage only remote engines. Updates stop the old Core first and roll back when the new one is not healthy within a minute.
 
 ## Kubernetes manifests
 
@@ -61,10 +63,13 @@ kubectl create namespace wemanageit
 kubectl -n wemanageit create secret generic wemanageit-postgres --from-literal=password="$(openssl rand -hex 24)"
 kubectl -n wemanageit create secret generic wemanageit-database \
   --from-literal=DATABASE_URL="postgres://wmi:<password>@postgres:5432/wemanageit"
+kubectl -n wemanageit create secret generic wemanageit-valkey --from-literal=password="$(openssl rand -hex 24)"
 kubectl -n wemanageit apply -k deploy/kubernetes
 ```
 
-`wemanageit.yaml` defines the data PVC, the Core Deployment, a Service and an ingress-nginx Ingress. The Deployment is a single recreated replica with the wmi user, a read-only root, no capabilities and HTTPS probes. The Ingress reaches Core over HTTPS; edit its host and TLS secret. `postgres.yaml` is a single PostgreSQL 18 StatefulSet (with pgvector; see [PostgreSQL](#postgresql)), with a NetworkPolicy that lets only Core in. Leave it out of `kustomization.yaml` when `DATABASE_URL` points at a managed database or an operator-managed cluster.
+`wemanageit.yaml` defines the data PVC, the Core Deployment, a Service and an ingress-nginx Ingress. The Deployment is a single recreated replica with the wmi user, a read-only root, no capabilities and HTTPS probes. The Ingress reaches Core over HTTPS; edit its host and TLS secret. `postgres.yaml` is a single PostgreSQL 18 StatefulSet (with pgvector; see [PostgreSQL](#postgresql)), with a NetworkPolicy that lets only Core in. Leave it out of `kustomization.yaml` when `DATABASE_URL` points at a managed database or an operator-managed cluster. `valkey.yaml` is a single memory-only Valkey Deployment and Service, with the password from `wemanageit-valkey` and a NetworkPolicy that lets only Core in. To use your own Valkey, leave it out and change `VALKEY_ADDR` in `wemanageit.yaml`.
+
+With Helm, the chart runs the same Valkey (`valkey.bundled: true`, the default) and generates its password into the Secret `<release>-wemanageit-valkey`, which it keeps across upgrades. To use your own, set `valkey.bundled: false`, `valkey.address` and `valkey.passwordSecret` (an existing Secret with the key `password`).
 
 To manage the cluster Core runs in, add it under **Kubernetes** with the [in-cluster agent](KUBERNETES.md).
 
@@ -73,7 +78,8 @@ To manage the cluster Core runs in, add it under **Kubernetes** with the [in-clu
 ```sh
 aws cloudformation deploy --template-file deploy/aws/fargate.yaml --stack-name wemanageit --capabilities CAPABILITY_IAM \
   --parameter-overrides VpcId=vpc-… PublicSubnetA=subnet-… PublicSubnetB=subnet-… PrivateSubnetA=subnet-… PrivateSubnetB=subnet-… \
-  CertificateArn=arn:aws:acm:… DatabaseUrlSecretArn=arn:aws:secretsmanager:…
+  CertificateArn=arn:aws:acm:… DatabaseUrlSecretArn=arn:aws:secretsmanager:… \
+  ValkeyAddress=master.….cache.amazonaws.com:6379 ValkeyPasswordSecretArn=arn:aws:secretsmanager:…
 ```
 
 The stack creates:
@@ -84,16 +90,24 @@ The stack creates:
 - security groups that let only the load balancer reach Core and only Core reach EFS
 - a CloudWatch log group, where the first-run setup token appears
 
+Valkey is yours too: an ElastiCache for Valkey cache with in-transit encryption and an AUTH token, reachable from the private subnets, with the token in Secrets Manager. Core connects with TLS (`VALKEY_TLS=on`). Set `maxmemory-policy` to `noeviction` in the cache's parameter group: ElastiCache's default (`volatile-lru`) can evict sign-in rate limit counters. Turn off its backups if you like: Core refills the cache from the Servers.
+
 PostgreSQL is yours: RDS or Aurora PostgreSQL 18 (add pgvector for indexed vector search; see [PostgreSQL](#postgresql)), with `DATABASE_URL` in Secrets Manager. Use `sslmode=verify-full&sslrootcert=system` for a verified TLS connection.
 
 Fargate has no Docker socket. This Core manages servers through agents, remote Docker engines, Kubernetes clusters and cloud environments, not the machine it runs on. To pull the image from a private registry, give `RepositoryCredentialsArn`.
 
 ## PostgreSQL
-
 Core needs PostgreSQL 18. The PostgreSQL bundled in `compose.yaml`, the Swarm stack and the Kubernetes manifests is `pgvector/pgvector:0.8.6-pg18-bookworm`: PostgreSQL 18 with the [pgvector](https://github.com/pgvector/pgvector) extension, which gives Flows' vector stores indexed search ([Retrieval in Flows](FLOWS-RAG.md#pgvector)). pgvector is optional: without it, vector stores search exactly, up to 200,000 chunks a store, and everything else works the same.
 
 Before it starts, Core checks its database ([Database updates before Core starts](UPGRADES.md#database-updates-before-core-starts)). On every installation it rebuilds its text indexes when PostgreSQL orders text differently than when they were built, such as after moving from an Alpine image to a Debian one. Only a Compose install with the Docker socket mounted has its database container moved to the pgvector image by Core. Everywhere else, Core leaves the database server as it is:
 
+### Connection limits
+
+Core's connection pool holds up to 40 connections (`DATABASE_MAX_CONNS`, 4 to 1000; `pool_max_conns` in `DATABASE_URL` takes precedence). On top of that, each Core holds about 10 connections outside the pool for locks it keeps for long (the job dispatcher, the uptime scheduler, leader election and similar loops) and up to 8 for search, so one Core can use about 60 connections at its busiest.
+
+PostgreSQL allows 100 connections by default (`max_connections`, with 3 kept for superusers). One Core fits. The PostgreSQL bundled in `compose.yaml`, the other Compose files, the Swarm stack and the Kubernetes manifests ships with `max_connections=200`, which fits two Cores; an installation from before this change needs `"-c", "max_connections=200"` added to the `db` command and PostgreSQL restarted. When several Cores, a standby Core, other applications or monitoring tools share one PostgreSQL server, add up what each can open and set `max_connections` above the total, for example `postgres -c max_connections=200` in the `db` service's `command` (Compose), or in `postgresql.conf` or the managed database's parameter group. More connections use more memory on the server. If the server cannot take them, lower `DATABASE_MAX_CONNS` instead.
+
+When PostgreSQL refuses Core for being over its limit, Core's start-up error names `max_connections` and `DATABASE_MAX_CONNS`. Once running, Core logs "Database pool: all connections are in use" when its own pool is full, and `wmi_db_pool_max_connections` shows the limit.
 | Where | To get pgvector |
 |---|---|
 | Docker Compose with the socket (the default `compose.yaml`) | Nothing: Core moves a `postgres:18` container to the pgvector image itself. Afterwards change the `db` service's `image:` line, as Settings → Updates & Platform → Versions asks. |

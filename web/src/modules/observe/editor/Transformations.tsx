@@ -11,6 +11,7 @@ import {
 import { JsonOpt } from "./controls";
 import FramesTable from "./FramesTable";
 import { move } from "./OptionsPane";
+import { HelpTip } from "../../../components/HelpTip";
 
 export default function Transformations({
   value,
@@ -39,9 +40,9 @@ export default function Transformations({
       {value.length === 0 && (
         <p className="dg-note">
           No transformations.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="observe">
             They change the query results before the panel draws them.
-          </span>
+          </HelpTip>
         </p>
       )}
       <ol>
@@ -108,7 +109,11 @@ export default function Transformations({
                   </button>
                 </div>
               </header>
-              {info && <p className="dg-note help-text">{info.description}</p>}
+              {info && (
+                <HelpTip doc="observe" className="dg-note">
+                  {info.description}
+                </HelpTip>
+              )}
               <JsonOpt
                 label={`${name} options`}
                 value={t.options ?? {}}

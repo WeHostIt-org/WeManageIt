@@ -129,9 +129,9 @@ fn list(v: wemanageit::Result<Value>) -> Vec<Value> {
 /// Reads what the web's page reads on load.
 pub async fn fetch(client: &Client) -> View {
     let ((stacks, status), (envs, repos, updates), (drift, resources, automations)) = futures_util::future::join3(
-        futures_util::future::join(client.call("GET", "/api/stacks", &[], None), client.call("GET", "/api/stacks/status", &[], None)),
+        futures_util::future::join(crate::pagecache::get(client, "/api/stacks", &[]), crate::pagecache::get(client, "/api/stacks/status", &[])),
         futures_util::future::join3(
-            client.call("GET", "/api/environments", &[], None),
+            crate::pagecache::get(client, "/api/environments", &[]),
             client.call("GET", "/api/git/repositories", &[], None),
             client.call("GET", "/api/image-updates", &[], None),
         ),

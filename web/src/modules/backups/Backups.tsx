@@ -22,6 +22,8 @@ import { LegacyNotice } from "./layout/LegacyNotice";
 import { NotIncluded } from "../../components/Edition";
 import { serves, useEdition } from "../../lib/edition";
 import "./backups.css";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Snapshot = {
   name: string;
@@ -218,10 +220,10 @@ function CoreDatabase() {
         />
       )}
       <div className="toolbar">
-        <span className="muted help-text">
+        <HelpTip as="span" doc="backups" className="muted">
           Compressed snapshots of Core's database: every resource, setting,
           credential and history entry.
-        </span>
+        </HelpTip>
         <button
           className="primary"
           disabled={busy}
@@ -247,12 +249,10 @@ function CoreDatabase() {
           <section className="update-summary" aria-label="Backup summary">
             <div>
               <span>Latest snapshot</span>
-              <strong>
-                {latest ? new Date(latest.created).toLocaleDateString() : "—"}
-              </strong>
+              <strong>{latest ? formatDate(latest.created) : "—"}</strong>
               <small>
                 {latest
-                  ? `${new Date(latest.created).toLocaleTimeString()} · ${size(latest.size)}`
+                  ? `${formatTime(latest.created)} · ${size(latest.size)}`
                   : "No snapshot yet"}
               </small>
             </div>
@@ -268,7 +268,7 @@ function CoreDatabase() {
               <strong>{schedules.length ? "On" : "Off"}</strong>
               <small>
                 {schedules.length
-                  ? `${schedules[0].name}: next ${new Date(schedules[0].nextRun).toLocaleString()}`
+                  ? `${schedules[0].name}: next ${formatDateTime(schedules[0].nextRun)}`
                   : "Add the backup step to a scheduled Procedure"}
               </small>
             </div>
@@ -311,7 +311,7 @@ function CoreDatabase() {
                       <td>
                         <strong className="mono">{s.name}</strong>
                         <small>
-                          {new Date(s.created).toLocaleString()}
+                          {formatDateTime(s.created)}
                           {s.version && " · version " + s.version}
                         </small>
                       </td>
@@ -395,10 +395,10 @@ docker compose run --rm --entrypoint wmi app \\
 docker compose start app`}
               </pre>
               <p className="muted">
-                <span className="help-text">
+                <HelpTip as="span" doc="backups">
                   Name a snapshot instead of <code>--latest</code> to restore an
                   older one.
-                </span>{" "}
+                </HelpTip>{" "}
                 On another installation, also bring <code>master.key</code> from
                 this data directory: saved credentials cannot be read without
                 it.

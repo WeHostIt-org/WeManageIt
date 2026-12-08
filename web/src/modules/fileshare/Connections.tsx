@@ -50,6 +50,8 @@ import {
 } from "./model";
 import TransferJobPage, { openJob, useJobLocation } from "./TransferJob";
 import "./fileshare.css";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export default function Connections({ user }: { user?: User }) {
   const job = useJobLocation();
@@ -108,6 +110,7 @@ function ConnectionList() {
   return (
     <>
       <SectionTitle
+        helpDoc="fileshare"
         eyebrow="FILE SHARING"
         title="File Connections"
         description="Servers WeManageIt reaches as a client: to browse, or to put a gateway share in front of."
@@ -164,10 +167,10 @@ function ConnectionList() {
               )
             }
           >
-            <span className="help-text">
+            <HelpTip as="span" doc="fileshare">
               A File Connection signs in to an SFTP, FTPS or WebDAV server, so
               you can browse it or share a folder on it.
-            </span>
+            </HelpTip>
           </Empty>
         ) : (
           <TableWrap>
@@ -353,10 +356,10 @@ function TransferJobs() {
             </button>
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="fileshare">
             A Transfer Job copies, moves or syncs files between shares and File
             Connections, on a schedule or when run.
-          </span>
+          </HelpTip>
         </Empty>
       ) : (
         <TableWrap>
@@ -682,9 +685,9 @@ function ConnectionDialog({
             />
             <span>
               Pin The Server Certificate
-              <small className="help-text">
+              <HelpTip as="small" doc="fileshare">
                 Refuse the connection if the certificate changes
-              </small>
+              </HelpTip>
             </span>
           </label>
         )}
@@ -801,9 +804,7 @@ function BrowseDialog({
                       )}
                     </td>
                     <td>{folder ? "" : bytes(e.size)}</td>
-                    <td>
-                      {e.modified ? new Date(e.modified).toLocaleString() : ""}
-                    </td>
+                    <td>{e.modified ? formatDateTime(e.modified) : ""}</td>
                     <td>
                       {!folder && (
                         <a

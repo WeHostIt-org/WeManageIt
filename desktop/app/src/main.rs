@@ -14,12 +14,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod agentopts;
+mod datetime;
 mod demo;
 mod detail;
 mod docker;
 mod engine;
 mod environments;
 mod forms;
+mod help;
 mod hosts;
 mod imageupdates;
 mod impact;
@@ -33,6 +35,7 @@ mod monitoring;
 mod nav;
 mod operations;
 mod overview;
+mod pagecache;
 mod pages;
 mod panels;
 mod password;
@@ -43,6 +46,8 @@ mod repomove;
 mod reports;
 mod rows;
 mod search;
+mod searchdetail;
+mod sections;
 mod servers;
 mod servicemap;
 mod stacks;
@@ -207,9 +212,30 @@ fn main() {
         // --edition status|observe|vulnerabilities|backup previews a
         // standalone edition's shell on any demo page.
         let edition = arg(&args, "--edition").unwrap_or_default();
-        nav::wire_demo(&ui, &edition);
+        // --hidden-sections (and --demo sections) shows a person who hid
+        // some sections; --collapsed shows the sidebar collapsed.
+        let hidden = which == "sections" || args.iter().any(|a| a == "--hidden-sections");
+        let mut view = if hidden { sections::demo_view() } else { sections::View::default() };
+        view.collapsed = args.iter().any(|a| a == "--collapsed");
+        nav::wire_demo(&ui, &edition, view);
+        datetime::wire_demo(&ui);
+        // --search-detail minimal|basic|standard|detailed|full shows search
+        // results at that level of detail.
+        searchdetail::wire_demo(&ui, &arg(&args, "--search-detail").unwrap_or_else(|| "minimal".into()));
         demo::show(&ui, &which);
         demo::edition(&ui, &which, &edition);
+        // --as-of shows a page whose Server state is five minutes old, with
+        // the Server's problem; --waiting shows Waiting For The Server.
+        if args.iter().any(|a| a == "--as-of") {
+            let note = pagecache::Note { at: Some(operations::now() - 300), problem: "The agent did not answer: connection refused".into(), waiting: None };
+            if let Some((text, problem)) = pagecache::age_note(&note, operations::now()) {
+                state.set_as_of(text.into());
+                state.set_as_of_problem(problem.into());
+            }
+        }
+        if args.iter().any(|a| a == "--waiting") {
+            state.set_as_of("Waiting For The Server…".into());
+        }
         let _keys = demo_keys(&ui, &args);
         // --light shows any demo page in the light theme.
         if args.iter().any(|a| a == "--light") {
@@ -227,6 +253,17 @@ fn main() {
         }
         if args.iter().any(|a| a == "--easy-font") {
             state.set_easy_font_choice(true);
+        }
+        // --help-open <item> opens that item's help pop-up once the page
+        // is drawn (help.rs).
+        let help_open = slint::Timer::default();
+        if let Some(item) = arg(&args, "--help-open") {
+            let w = ui.as_weak();
+            help_open.start(slint::TimerMode::SingleShot, Duration::from_millis(1500), move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.global::<AppState>().set_help_demo(item.as_str().into());
+                }
+            });
         }
         // --area-open shows the Workspace Area menu open.
         if args.iter().any(|a| a == "--area-open") {
@@ -307,9 +344,13 @@ fn main() {
     menus::wire(&app, &ui);
     update::wire(&app, &ui);
     search::wire(&app, &ui);
+    searchdetail::wire(&app, &ui);
     webpage::wire(&app, &ui);
     nav::wire(&app, &ui);
     forms::wire(&app, &ui);
+    datetime::wire(&app, &ui);
+    sections::wire(&app, &ui);
+    help::wire(&app, &ui);
     app.show_saved(&ui);
 
     if let Some(address) = test_core {
@@ -360,9 +401,13 @@ fn exit_after(ui: &AppWindow, args: &[String]) -> slint::Timer {
     if let Some(secs) = arg(args, "--exit-after") {
         let secs: u64 = secs.parse().unwrap_or(5);
         let shot = arg(args, "--screenshot");
-        // `--height N`: a taller window, to see a whole page in a shot.
-        if let Some(h) = arg(args, "--height").and_then(|h| h.parse::<f32>().ok()) {
-            ui.window().set_size(slint::LogicalSize::new(1400.0, h));
+        // `--height N`: a taller window, to see a whole page in a shot;
+        // `--width N` a narrower or wider one (1280 checks that tables do
+        // not scroll sideways).
+        let height = arg(args, "--height").and_then(|h| h.parse::<f32>().ok());
+        let width = arg(args, "--width").and_then(|w| w.parse::<f32>().ok());
+        if height.is_some() || width.is_some() {
+            ui.window().set_size(slint::LogicalSize::new(width.unwrap_or(1400.0), height.unwrap_or(860.0)));
         }
         let weak = ui.as_weak();
         timer.start(slint::TimerMode::SingleShot, Duration::from_secs(secs), move || {
@@ -895,6 +940,13 @@ impl App {
         let (stop, stop_rx) = watch::channel(false);
         let (state_tx, mut state_rx) = watch::channel(LiveState::Connecting);
         let router = Router::new();
+        // Every change reaches the page cache, which forgets what it covers.
+        router.set_tap(std::sync::Arc::new(|changes: Option<&[wemanageit::LiveChange]>| match changes {
+            Some(c) => {
+                pagecache::apply(c);
+            }
+            None => pagecache::resync(),
+        }));
         // The live connection and its watchers last as long as the sign-in:
         // never the top bar's work.
         loading::in_background(|| {
@@ -992,6 +1044,7 @@ impl App {
         self.refresh_counts();
 
         // Who is signed in, the server's version and its compatibility.
+        let client_base = client.base_url().to_string();
         self.rt.spawn(async move {
             let me = client.call("GET", "/api/me", &[], None).await.ok();
             on_ui(move |app, ui| {
@@ -1000,6 +1053,16 @@ impl App {
                     let role = me.get("role").and_then(|v| v.as_str()).unwrap_or("");
                     s.set_role_label(role_label(role).into());
                     app.nav_role(role);
+                    // The page cache is kept for this person with this role on
+                    // this server; anyone else starts afresh.
+                    let who = me.get("id").or_else(|| me.get("username")).and_then(|v| v.as_str()).unwrap_or("");
+                    pagecache::set_scope(&format!("{}|{who}|{role}", client_base));
+                    // The person's date and time settings, for every time
+                    // the app's own pages show.
+                    datetime::load(app);
+                    searchdetail::load(app);
+                    // Hidden sections and the collapsed sidebar.
+                    sections::apply(app, me.get("sections").map(sections::parse).unwrap_or_default(), "");
                     let version = me.get("serverVersion").and_then(|v| v.as_str()).unwrap_or("");
                     s.set_server_version_text(if version.is_empty() { "API compatible".into() } else { format!("Server {version} · API compatible").into() });
                 }
@@ -1025,6 +1088,11 @@ impl App {
         self.checked.borrow_mut().clear();
         templates::keep(templates::View::default());
         templates::reset();
+        datetime::forget();
+        pagecache::clear();
+        searchdetail::forget();
+        searchdetail::show(&ui.global::<AppState>(), "");
+        datetime::show(&ui.global::<AppState>(), "");
         let conn = self.conn.borrow_mut().take();
         if let Some(conn) = conn {
             let _ = conn.stop.send(true);

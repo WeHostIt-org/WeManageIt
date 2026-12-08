@@ -28,6 +28,7 @@ import {
   useEdition,
 } from "../../lib/edition";
 import { wikiHash } from "../../lib/wiki";
+import { HelpTip } from "../../components/HelpTip";
 
 type AlerterRow = {
   id: string;
@@ -242,6 +243,7 @@ export default function MonitorEditor({
                 />
               </Field>
               <Field
+                helpDoc="status"
                 label="Type"
                 hint={
                   typeGroups
@@ -308,23 +310,23 @@ export default function MonitorEditor({
               />
             )}
             {type === "push" && (
-              <p className="st-quiet help-text">
+              <HelpTip doc="status" className="st-quiet">
                 The service reports in by requesting a push URL, which appears
                 once you save. Without a push within the interval, the monitor
                 is down.
-              </p>
+              </HelpTip>
             )}
             {type === "group" && (
-              <p className="st-quiet help-text">
+              <HelpTip doc="status" className="st-quiet">
                 A group is down when any monitor in it is down. Put monitors in
                 it from their own Organize section.
-              </p>
+              </HelpTip>
             )}
             {type === "manual" && (
-              <p className="st-quiet help-text">
+              <HelpTip doc="status" className="st-quiet">
                 Nothing is checked: operators set the state by hand, with a
                 note.
-              </p>
+              </HelpTip>
             )}
             {["system-service", "pm2", "tailscale-ping"].includes(type) && (
               <p className="st-quiet">
@@ -373,6 +375,7 @@ export default function MonitorEditor({
                 />
               </Field>
               <Field
+                helpDoc="status"
                 label="Retries before down"
                 hint="Failures in a row that stay pending before the monitor is down."
               >
@@ -585,11 +588,11 @@ export default function MonitorEditor({
             </Section>
           )}
           <Section id="mon-notify" title="Notifications">
-            <p className="st-quiet help-text">
+            <HelpTip doc="status" className="st-quiet">
               Tick the Alerters this monitor tells when it goes down or comes
               back up. With none ticked, Alerters whose rules select uptime
               alerts still receive them.
-            </p>
+            </HelpTip>
             {alerterList === null ? (
               <LoadingPlaceholder label="Loading Alerters…" />
             ) : alerterList.length === 0 ? (
@@ -960,7 +963,7 @@ function SpecField({
           : ""
       }
     >
-      <Field label={def.label} hint={hint}>
+      <Field helpDoc="status" label={def.label} hint={hint}>
         {control as any}
       </Field>
       {stored && (kind === "secret" || kind === "headers") && (

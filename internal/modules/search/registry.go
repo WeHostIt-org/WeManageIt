@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"wemanageit/internal/sections"
 )
 
 // Doc is one searchable entity. It holds only what matches and displays a
@@ -46,6 +48,9 @@ type Field struct {
 	Ref   string `json:"ref,omitempty"`
 	Facet bool   `json:"facet,omitempty"`
 	Label string `json:"label,omitempty"`
+	// Key marks a field results show as a key field at Full detail and in
+	// a custom choice (set when the type is registered; see keyField).
+	Key bool `json:"key,omitempty"`
 }
 
 // Type is a searchable entity type.
@@ -66,6 +71,9 @@ type Type struct {
 	Visible func(ctx context.Context, s *Scope, ids []string) map[string]bool `json:"-"`
 	// Source is "core" or "plugin:<id>".
 	Source string `json:"source"`
+	// Section is the sidebar section the type's results belong to
+	// (sections.ForSearchType): a person who hides it gets none of them.
+	Section string `json:"section"`
 }
 
 // common are the fields every entity type has.
@@ -93,9 +101,13 @@ func (g *registry) add(t *Type) {
 	}
 	// A type with no fields of its own still sends "fields": [], which
 	// the query bar's autocomplete iterates.
-	if t.Fields == nil {
-		t.Fields = []Field{}
+	fields := make([]Field, len(t.Fields))
+	for i, f := range t.Fields {
+		f.Key = keyField(f)
+		fields[i] = f
 	}
+	t.Fields = fields
+	t.Section = sections.ForSearchType(t.Name)
 	g.types[t.Name] = t
 }
 

@@ -11,6 +11,8 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Item = {
   kind: string;
@@ -121,8 +123,7 @@ function VersionDialog({
     >
       <ErrorBox error={error} />
       <p className="muted">
-        Deployed by {version.author} on{" "}
-        {new Date(version.createdAt).toLocaleString()}
+        Deployed by {version.author} on {formatDateTime(version.createdAt)}
         {version.message ? " · " + version.message : ""}
       </p>
       <div className="toolbar">
@@ -141,6 +142,7 @@ function VersionDialog({
       {diff === null ? <p>Comparing…</p> : <DiffView text={diff} />}
       <div className="inline-form">
         <Field
+          helpDoc="delivery"
           label="Deploy message"
           hint="Redeploying makes this version current again, as a new version."
         >
@@ -185,6 +187,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <SectionTitle
+        helpDoc="delivery"
         eyebrow="DELIVERY"
         title="Versions"
         description="Every deployment of this workspace's items, with its message: compare versions and redeploy an earlier one."
@@ -248,7 +251,7 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
                   {v.message || <span className="muted">No message</span>}
                 </td>
                 <td>{v.author}</td>
-                <td>{new Date(v.createdAt).toLocaleString()}</td>
+                <td>{formatDateTime(v.createdAt)}</td>
                 <td>
                   <button onClick={() => setOpen(v)}>
                     Compare or Redeploy
@@ -261,9 +264,9 @@ export default function Versions({ workspaceId }: { workspaceId: string }) {
         {!loaded && <LoadingPlaceholder label="Loading versions…" inset />}
         {loaded && list.length === 0 && (
           <Empty title="No Versions Yet">
-            <span className="help-text">
+            <HelpTip as="span" doc="delivery">
               Deploying an item keeps a version of it here.
-            </span>
+            </HelpTip>
           </Empty>
         )}
       </TableWrap>

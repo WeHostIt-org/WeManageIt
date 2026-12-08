@@ -30,6 +30,7 @@ import {
   setPath,
   words,
 } from "./controls";
+import { HelpTip } from "../../../components/HelpTip";
 
 export type PanelModel = {
   title?: string;
@@ -911,10 +912,10 @@ export function LinksEditor({
       >
         <Plus size={15} aria-hidden="true" /> Add {what}
       </button>
-      <small className="help-text">
+      <HelpTip as="small" doc="observe">
         Links may use {"${__value.raw}"}, {"${__field.labels.name}"},{" "}
         {"${__url_time_range}"} and the dashboard's variables.
-      </small>{" "}
+      </HelpTip>{" "}
       <small>Only http, https and relative addresses are allowed.</small>
     </div>
   );

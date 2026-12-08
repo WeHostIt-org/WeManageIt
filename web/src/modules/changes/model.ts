@@ -1,5 +1,6 @@
 import type { Schedule } from "../../components/ScheduleEditor";
 import type { Tone } from "../../components/workspace";
+import { firstDayOfWeek, formatDateTime, formatTime } from "../../lib/datetime";
 
 // The change calendar and freeze windows, as Core's /api/changes serves
 // them (docs/CHANGE-CALENDAR.md).
@@ -275,11 +276,16 @@ export const addDays = (d: Date, n: number) =>
   new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
 // range is the span a view shows around a day: a month grid starts on the
-// Monday on or before the 1st and runs six weeks; a week starts on Monday;
-// the agenda shows two weeks from the day.
-export function range(view: View, day: Date): { from: Date; to: Date } {
+// first day of the week (the person's choice, lib/datetime.ts; 0 is
+// Sunday) on or before the 1st and runs six weeks; a week starts on that
+// day; the agenda shows two weeks from the day.
+export function range(
+  view: View,
+  day: Date,
+  first = firstDayOfWeek(),
+): { from: Date; to: Date } {
   const d = startOfDay(day);
-  const monday = (x: Date) => addDays(x, -((x.getDay() + 6) % 7));
+  const monday = (x: Date) => addDays(x, -((x.getDay() - first + 7) % 7));
   switch (view) {
     case "month": {
       const from = monday(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -418,8 +424,8 @@ export function untilWords(until?: string) {
   return (
     "until " +
     (same
-      ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleString([], {
+      ? formatTime(d, { hour: "2-digit", minute: "2-digit" })
+      : formatDateTime(d, {
           weekday: "short",
           day: "numeric",
           month: "short",

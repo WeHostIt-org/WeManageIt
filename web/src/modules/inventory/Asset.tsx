@@ -566,6 +566,7 @@ function AddRelationship({
           </select>
         </Field>
         <Field
+          helpDoc="inventory"
           label="Reason"
           hint="Recorded with the relationship and in the audit trail."
         >
@@ -628,7 +629,7 @@ function AttributesTab({
     type = "text",
     hint?: string,
   ) => (
-    <Field label={label} hint={hint}>
+    <Field helpDoc="inventory" label={label} hint={hint}>
       <input
         type={type}
         disabled={!asset.canEdit}

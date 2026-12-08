@@ -2,6 +2,9 @@ package platform
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"github.com/jackc/pgx/v5/pgconn"
 	"io/fs"
 	"net/url"
 	"os"
@@ -162,4 +165,59 @@ func must(u *url.URL, err error) *url.URL {
 		panic(err)
 	}
 	return u
+}
+
+func TestPoolSizeDefaultAndOverride(t *testing.T) {
+	if PoolSize != 40 {
+		t.Fatalf("PoolSize = %d, want 40", PoolSize)
+	}
+	for _, c := range []struct {
+		env  string
+		want int32
+	}{
+		{"", 40}, {"abc", 40}, {"3", 40}, {"1001", 40}, {"4", 4}, {"25", 25}, {"1000", 1000},
+	} {
+		t.Setenv("DATABASE_MAX_CONNS", c.env)
+		if got := maxConnsFromEnv(); got != c.want {
+			t.Errorf("DATABASE_MAX_CONNS=%q: %d, want %d", c.env, got, c.want)
+		}
+	}
+}
+
+func TestConnectionLimitError(t *testing.T) {
+	full := &pgconn.PgError{Code: "53300", Message: "sorry, too many clients already"}
+	err := connectionLimitError(fmt.Errorf("ping: %w", full))
+	if !strings.Contains(err.Error(), "max_connections") || !strings.Contains(err.Error(), "DATABASE_MAX_CONNS") || !errors.Is(err, full) {
+		t.Errorf("unclear error: %v", err)
+	}
+	other := errors.New("connection refused")
+	if connectionLimitError(other) != other {
+		t.Error("an unrelated error was changed")
+	}
+}
+
+func TestOpenDatabasePoolSize(t *testing.T) {
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	for _, c := range []struct {
+		env, query string
+		want       int32
+	}{{"", "", 40}, {"12", "", 12}, {"12", "&pool_max_conns=7", 7}} {
+		t.Setenv("DATABASE_MAX_CONNS", c.env)
+		u := must(url.Parse(raw))
+		if c.query != "" {
+			u.RawQuery += c.query
+		}
+		db, err := OpenDatabase(ctx, u.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := db.Config().MaxConns; got != c.want {
+			t.Errorf("env %q query %q: MaxConns %d, want %d", c.env, c.query, got, c.want)
+		}
+		db.Close()
+	}
 }

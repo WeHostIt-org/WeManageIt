@@ -195,6 +195,12 @@ func TestResourceOrganization(t *testing.T) {
 	}
 
 	// Global search (the search module; see search_test.go for scoping).
+	// The inventory's first background round runs two seconds after
+	// start-up, so on a slow runner its assets were sometimes indexed and
+	// sometimes not; collecting here makes them always present.
+	if err := app.Inventory.CollectAll(ctx); err != nil {
+		t.Fatal(err)
+	}
 	if err := app.Search.Rebuild(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +231,10 @@ func TestResourceOrganization(t *testing.T) {
 	if found = hits(admin, "team-a"); len(found) != 1 {
 		t.Fatalf("tag search %+v", found)
 	}
-	if found = hits(viewer, "redis"); len(found) != 1 || found["container:redis-cache"] == "" {
+	// The viewer reads the environment, so it sees the container and its
+	// inventory asset (guarded by the same environment), but not the
+	// stack's service.
+	if found = hits(viewer, "redis"); len(found) != 2 || found["container:redis-cache"] == "" || found["asset:redis-cache"] != "container:"+env+"/redis-cache||" {
 		t.Fatalf("viewer search %+v", found)
 	}
 	call(viewer, "GET", "/api/search?q=", nil, 400)

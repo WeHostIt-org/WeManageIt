@@ -37,6 +37,7 @@ import {
 } from "./variables";
 import { lineDiff, hunks } from "./diff";
 import { refreshChoices, timeZones } from "./time";
+import { HelpTip } from "../../components/HelpTip";
 
 const paletteNames = [
   "blue",
@@ -273,6 +274,7 @@ function General({
         />
       </Field>
       <Field
+        helpDoc="dashboard"
         label="Folder"
         hint="Folder permissions decide who else may see or edit it"
       >
@@ -320,10 +322,10 @@ function General({
           onChange={(e) => set("keepColours", e.target.checked)}
         />
         Keep original colours
-        <small className="row-detail help-text">
+        <HelpTip as="small" doc="dashboard" className="row-detail">
           For wall screens: imported colours are not mapped to the
           contrast-checked palette.
-        </small>
+        </HelpTip>
         <small className="row-detail">Some may be hard to read.</small>
       </label>
       <label className="check">
@@ -367,7 +369,7 @@ function General({
             )
           }
         >
-          <option value="browser">Each viewer's browser</option>
+          <option value="browser">Each viewer's zone</option>
           <option value="utc">UTC</option>
           {zones.map((z) => (
             <option key={z}>{z}</option>
@@ -379,7 +381,7 @@ function General({
           value={t.weekStart ?? ""}
           onChange={(e) => setTime("weekStart", e.target.value)}
         >
-          <option value="">Default (Monday)</option>
+          <option value="">Each viewer's setting</option>
           {["sunday", "monday", "saturday"].map((d) => (
             <option key={d} value={d}>
               {d[0].toUpperCase() + d.slice(1)}
@@ -536,10 +538,10 @@ function Variables({
       {value.length === 0 ? (
         <p className="dg-note">
           No variables.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="dashboard">
             Pick a server, a service or an interval at the top and every panel
             follows.
-          </span>
+          </HelpTip>
         </p>
       ) : (
         <table>
@@ -724,6 +726,7 @@ function VariableForm({
           </p>
         )}
         <Field
+          helpDoc="dashboard"
           label="Label"
           hint="Shown beside the picker; empty uses the name"
         >
@@ -780,6 +783,7 @@ function VariableForm({
         {v.type === "query" && (
           <>
             <Field
+              helpDoc="dashboard"
               label="Query"
               hint="label_values(metric, label), label_values(label), label_names(), metrics(regex), query_result(expr), or the source's own query"
             >
@@ -790,6 +794,7 @@ function VariableForm({
               />
             </Field>
             <Field
+              helpDoc="dashboard"
               label="Regex"
               hint="Filters values; a capture group (or named groups text and value) picks part of each"
             >
@@ -854,6 +859,7 @@ function VariableForm({
         {v.type === "datasource" && (
           <>
             <Field
+              helpDoc="dashboard"
               label="Kind of data source"
               hint="prometheus, loki, postgres…; empty offers every data source"
             >
@@ -898,6 +904,7 @@ function VariableForm({
             {v.auto && (
               <>
                 <Field
+                  helpDoc="dashboard"
                   label="Steps for auto"
                   hint="How many intervals fit in the time range"
                 >
@@ -939,6 +946,7 @@ function VariableForm({
             </label>
             {v.includeAll && (
               <Field
+                helpDoc="dashboard"
                 label="Value for all"
                 hint="Empty sends every value; .* is a common choice for regex matchers"
               >
@@ -951,10 +959,10 @@ function VariableForm({
           </>
         )}
         {v.type === "adhoc" && (
-          <p className="dg-note help-text">
+          <HelpTip doc="dashboard" className="dg-note">
             Filters added in the variables bar are added to every query of this
             data source.
-          </p>
+          </HelpTip>
         )}
       </div>
       {v.type !== "adhoc" && (
@@ -1008,9 +1016,9 @@ function Annotations({
     onChange(value.map((x, j) => (j === i ? { ...x, ...a } : x)));
   return (
     <div className="dg-settings-list">
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         Annotations mark events on time series panels.
-      </p>
+      </HelpTip>
       {value.map((a, i) => {
         const uid = a.datasource?.uid ?? "wmi-annotations";
         const builtin =
@@ -1069,6 +1077,7 @@ function Annotations({
                 </Field>
               ) : (
                 <Field
+                  helpDoc="dashboard"
                   label="Query"
                   hint="Points where the query has a value become annotations; a table with time and text works too"
                 >
@@ -1179,10 +1188,10 @@ function Links({
     onChange(value.map((x, j) => (j === i ? { ...x, ...l } : x)));
   return (
     <div className="dg-settings-list">
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         Links show above the panels: to an address, or to the dashboards with
         some tags.
-      </p>
+      </HelpTip>
       {value.map((l, i) => (
         <fieldset key={i} className="dg-group">
           <legend>{l.title || `Link ${i + 1}`}</legend>
@@ -1348,9 +1357,9 @@ function Versions({
   return (
     <div className="dg-settings-list">
       {error && <p className="inline-error">{error}</p>}
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         The last 50 saved versions are kept. Tick two to compare them.
-      </p>
+      </HelpTip>
       {!list ? (
         <LoadingPlaceholder label="Loading versions…" inset />
       ) : (
@@ -1560,10 +1569,10 @@ function Permissions({
           This dashboard is in no folder, so only its owner and admins may open
           it.
         </p>
-        <p className="dg-note help-text">
+        <HelpTip doc="dashboard" className="dg-note">
           Move it into a folder (General tab) to share it with the people and
           groups the folder names.
-        </p>
+        </HelpTip>
       </>
     );
   if (!folder)
@@ -1578,9 +1587,9 @@ function Permissions({
         This dashboard is in {chain.map((f) => f.title).join(" / ")}. Your
         access: {board.access || (board.canEdit ? "edit" : "view")}.
       </p>
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         It follows the permissions of that folder and the folders above it.
-      </p>
+      </HelpTip>
       {error && <p className="inline-error">{error}</p>}
       <p className="sr-only" aria-live="polite">
         {note}
@@ -1882,9 +1891,9 @@ function JsonModel({
         readOnly={!canEdit}
         onChange={(e) => setText(e.target.value)}
       />
-      <small className="help-text">
+      <HelpTip as="small" doc="dashboard">
         Saving checks that it is a valid dashboard.
-      </small>
+      </HelpTip>
       {error && (
         <p className="inline-error" role="alert">
           {error}

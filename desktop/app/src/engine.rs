@@ -199,7 +199,7 @@ pub fn image_row(im: &LocalImage, updates: &BTreeMap<String, Update>) -> TableRo
     } else {
         cell(if im.dangling { "Dangling" } else { "Unused" }, "", 60)
     };
-    row(&im.id, vec![cell(name, sub, 46), cell(kib(im.size), "", 0), cell(day(&im.created), "", 0), used])
+    row(&im.id, vec![crate::rows::stacked(name, sub, "ID", 46), cell(kib(im.size), "", 0), cell(day(&im.created), "", 0), used])
 }
 
 fn available(im: &LocalImage, updates: &BTreeMap<String, Update>) -> Option<String> {
@@ -276,9 +276,8 @@ pub fn network_row(n: &DockerNetwork) -> TableRow {
     row(
         &n.id,
         vec![
-            cell(n.name.as_str(), n.id.chars().take(12).collect::<String>(), 46),
-            cell(n.driver.as_str(), traits.join(" · "), 0),
-            cell(if subnets.is_empty() { "—".to_string() } else { subnets.join(", ") }, "", 44),
+            crate::rows::stacked(n.name.as_str(), n.id.chars().take(12).collect::<String>(), "ID", 46),
+            crate::rows::stacked2(n.driver.as_str(), traits.join(" · "), "Options", (subnets.join(", "), "Subnet", true), 0),
             if attached > 0 { cell(format!("{attached} attached"), "", 61) } else { cell("Unused", "", 60) },
         ],
     )
@@ -301,7 +300,9 @@ pub fn networks(s: &AppState, fl: &Fleet, role: &str) -> (Vec<usize>, Vec<TableR
     }
     s.set_list_pickers_after(ModelRc::default());
     s.set_list_filter_off(true);
-    look(s, &[("Network", 260.0), ("Driver", 200.0), ("Subnet", 180.0), ("Containers", 140.0)], acts, 200.0);
+    // Stacked as the web's (DESIGN.md): the driver with its options and
+    // subnets under it.
+    look(s, &[("Network", 260.0), ("Driver", 300.0), ("Containers", 140.0)], acts, 200.0);
     header(s, "networks", role);
     s.set_list_note(SharedString::new());
     (visible, table)
@@ -323,8 +324,7 @@ pub fn volume_row(v: &DockerVolume) -> TableRow {
     row(
         &v.name,
         vec![
-            cell(volume_name(v), traits.join(" · "), 0),
-            cell(if v.mountpoint.is_empty() { "—" } else { v.mountpoint.as_str() }, "", 44),
+            crate::rows::stacked2(volume_name(v), traits.join(" · "), "Driver", (v.mountpoint.clone(), "Mountpoint", true), 0),
             if users.is_empty() { cell("Unused", "", 60) } else { cell(users.join(", "), "", 61) },
             cell(if v.size >= 0 { kib(v.size) } else { "—".into() }, "", 0),
         ],
@@ -348,7 +348,9 @@ pub fn volumes(s: &AppState, fl: &Fleet, role: &str) -> (Vec<usize>, Vec<TableRo
     }
     s.set_list_pickers_after(ModelRc::default());
     s.set_list_filter_off(true);
-    look(s, &[("Volume", 240.0), ("Mountpoint", 380.0), ("Used By", 160.0), ("Size", 110.0)], acts, 170.0);
+    // Stacked as the web's (DESIGN.md): the name with its driver and its
+    // mount point under it.
+    look(s, &[("Volume", 460.0), ("Used By", 180.0), ("Size", 110.0)], acts, 170.0);
     header(s, "volumes", role);
     s.set_list_note(SharedString::new());
     let mut tools = vec![crate::pages::action("eng-refresh", "@refresh", false, false)];
@@ -560,14 +562,21 @@ mod tests {
         let r = network_row(&n);
         let cells: Vec<_> = slint::Model::iter(&r.cells).map(|c| (c.text.to_string(), c.sub.to_string())).collect();
         assert_eq!(cells[1], ("bridge".into(), "local · attachable".into()));
-        assert_eq!(cells[2].0, "172.20.0.0/16");
-        assert_eq!(cells[3].0, "1 attached");
+        let driver = slint::Model::row_data(&r.cells, 1).unwrap();
+        assert_eq!((driver.label.as_str(), driver.sub2.as_str(), driver.label2.as_str(), driver.mono2), ("Options", "172.20.0.0/16", "Subnet", true));
+        assert_eq!(cells[2].0, "1 attached");
+        assert_eq!(slint::Model::row_count(&r.cells), 3, "stacked into three columns");
         assert!(network_text(&n).contains("172.20.0.0/16 via 172.20.0.1"));
 
         let v: DockerVolume = serde_json::from_value(json!({"name": "media_config", "driver": "local", "scope": "local", "mountpoint": "/var/lib/docker/volumes/media_config/_data", "size": -1, "containers": [{"id": "c1", "name": "jellyfin", "target": "/config", "readOnly": true, "state": "running"}]})).unwrap();
         let r = volume_row(&v);
-        assert_eq!(slint::Model::row_data(&r.cells, 2).unwrap().text, "jellyfin");
-        assert_eq!(slint::Model::row_data(&r.cells, 3).unwrap().text, "—");
+        let name = slint::Model::row_data(&r.cells, 0).unwrap();
+        assert_eq!(
+            (name.sub.as_str(), name.sub2.as_str(), name.label2.as_str()),
+            ("local · local", "/var/lib/docker/volumes/media_config/_data", "Mountpoint")
+        );
+        assert_eq!(slint::Model::row_data(&r.cells, 1).unwrap().text, "jellyfin");
+        assert_eq!(slint::Model::row_data(&r.cells, 2).unwrap().text, "—");
         assert!(volume_text(&v).contains("/config (read-only)"));
     }
 

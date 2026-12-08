@@ -47,8 +47,10 @@ const (
 )
 
 // Event is one change: Kind "api" with ID the API path that changed
-// (without /api), or Kind "job" with ID an execution whose state changed
-// and Resource what it works on.
+// (without /api), Kind "state" with ID the API path whose data a Server's
+// cached state feeds and Resource the kind of state (docs/CACHE.md), or
+// Kind "job" with ID an execution whose state changed and Resource what it
+// works on.
 type Event struct {
 	Kind     string `json:"kind"`
 	ID       string `json:"id"`
@@ -161,6 +163,21 @@ func (m *Module) Watch(next http.Handler) http.Handler {
 			slog.ErrorContext(r.Context(), "Live updates: could not publish", "path", r.URL.Path, "request_id", platform.RequestID(r.Context()), "error", err)
 		}
 	})
+}
+
+// StateChanged tells open views that a Server's last known state of kind
+// (containers, images, volumes, networks or host) changed: the event's ID
+// is path, the API path (without /api) that shows it, and its Resource the
+// kind. It goes through Valkey, or Postgres NOTIFY when Valkey is not in
+// use.
+func (m *Module) StateChanged(ctx context.Context, path, kind string) {
+	raw, _ := json.Marshal(payload{K: "state", I: clip(path), R: kind})
+	if shared.Publish(ctx, shared.TopicLive, string(raw)) {
+		return
+	}
+	if _, err := m.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, m.channel, string(raw)); err != nil {
+		slog.WarnContext(ctx, "Live updates: could not publish a state change", "path", path, "error", err)
+	}
 }
 
 // quiet paths change nothing another view shows, or are personal: signing

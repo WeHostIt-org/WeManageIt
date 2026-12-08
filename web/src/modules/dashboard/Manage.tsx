@@ -47,6 +47,7 @@ import {
 import { PermissionTable, folderPath } from "./DashboardSettings";
 import { registryId } from "./panels";
 import { panelTypes } from "../observe/panels/registry";
+import { HelpTip } from "../../components/HelpTip";
 
 // Manage lists a person's dashboards and the folders they may see:
 // create (blank, from a template, as a copy or by importing Grafana JSON),
@@ -748,6 +749,7 @@ function MoveDialog({
         }}
       >
         <Field
+          helpDoc="dashboard"
           label="Folder"
           hint="The folder's permissions decide who else may open it"
         >
@@ -803,10 +805,10 @@ function FolderPermissionsDialog({
   }, [folder.id]);
   return (
     <Modal title={`Who May Use ${folder.title}`} onClose={onClose} wide>
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         Permissions apply to the dashboards and library panels in this folder
         and in the folders inside it. Sharing is for signed-in people only.
-      </p>
+      </HelpTip>
       {error && <p className="inline-error">{error}</p>}
       <p role="status" className="dg-note">
         {note}
@@ -867,11 +869,11 @@ function Library({ folders }: { folders: Folder[] }) {
   );
   return (
     <div>
-      <p className="dg-note help-text">
+      <HelpTip doc="dashboard" className="dg-note">
         A library panel is kept once and shown on many dashboards; editing it
         changes it everywhere. Save a panel as a library panel from the panel
         editor.
-      </p>
+      </HelpTip>
       {error && <p className="inline-error">{error}</p>}
       <label className="dg-search">
         <Search size={15} aria-hidden="true" />

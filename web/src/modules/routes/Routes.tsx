@@ -11,6 +11,8 @@ import {
   Modal,
   SectionTitle,
 } from "../../components/ui";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Named = { id: string; name: string };
 type Route = {
@@ -256,6 +258,7 @@ function Editor({
             </Field>
           )}
           <Field
+            helpDoc="routes"
             label="Path"
             hint={
               v.kind === "static"
@@ -313,6 +316,7 @@ function Editor({
               </select>
             </Field>
             <Field
+              helpDoc="routes"
               label="Arguments"
               hint="Merging passes the query, path parameters and JSON body, checked against the inputs."
             >
@@ -339,6 +343,7 @@ function Editor({
             )}
             {v.input === "preprocessor" && (
               <Field
+                helpDoc="routes"
                 label="Preprocessor"
                 hint="Receives request: {method, path, params, query, headers, body}; returns an object of arguments."
               >
@@ -525,10 +530,10 @@ function Files({ route, close }: { route: Route; close: () => void }) {
     <Modal title={`${route.name} · Files`} onClose={close}>
       <ErrorBox error={error} />
       <p className="muted">Uploading replaces every file.</p>
-      <p className="muted help-text">
+      <HelpTip doc="routes" className="muted">
         A folder serves its index.html. Pages are sandboxed: they cannot act as
         signed-in users.
-      </p>
+      </HelpTip>
       <div className="form-actions">
         <label className="button">
           <Upload size={16} /> Upload files
@@ -650,11 +655,11 @@ function Tokens({
         </button>
       </div>
       <ErrorBox error={error} />
-      <p className="muted help-text">
+      <HelpTip doc="routes" className="muted">
         Send a token as Authorization: Bearer or ?token=. Action and Flow
         endpoints: POST /hooks/actions/&lt;id&gt; or /hooks/flows/&lt;id&gt;
         (add /wait for the result); they run as the token's creator.
-      </p>
+      </HelpTip>
       {created?.token && (
         <div className="notice" role="status">
           <Copyable
@@ -674,7 +679,7 @@ function Tokens({
               <small>
                 by {t.createdBy} ·{" "}
                 {t.lastUsed
-                  ? "last used " + new Date(t.lastUsed).toLocaleString()
+                  ? "last used " + formatDateTime(t.lastUsed)
                   : "never used"}
               </small>
               <button
@@ -792,6 +797,7 @@ export default function Routes({
   return (
     <>
       <SectionTitle
+        helpDoc="routes"
         eyebrow="AUTOMATION"
         title="HTTP Routes"
         description="Your own HTTP endpoints: run Actions and Flows from requests, stream their output, or serve static files."
@@ -974,13 +980,13 @@ export default function Routes({
           onClose={() => setSecret(null)}
         >
           <p>Shown once.</p>
-          <p className="help-text">
+          <HelpTip doc="routes">
             Send X-WMI-Timestamp (unix seconds, within 5 minutes),
             X-WMI-Delivery (an ID unique to each delivery) and X-WMI-Signature:
             sha256= and the hex HMAC-SHA256 of timestamp.delivery.METHOD.
             path?query.body, where path?query is the request URI, such as
             /r/orders/7?page=2. Each delivery is accepted once.
-          </p>
+          </HelpTip>
           <Copyable label="Secret" text={secret.secret} />
         </Modal>
       )}

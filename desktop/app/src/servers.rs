@@ -133,7 +133,7 @@ pub(crate) fn trust_mode(m: &str) -> Option<&'static str> {
 
 /// A date as the browser shows it (11/20/2026), in this computer's time zone.
 pub(crate) fn day(t: &str) -> String {
-    let d = crate::imageupdates::local(t, wmi_desktop_platform::utc_offset_minutes() as i64).0;
+    let d = crate::imageupdates::local(t, crate::datetime::offset_minutes() as i64).0;
     if d.is_empty() {
         t.get(..10).unwrap_or(t).to_string()
     } else {
@@ -143,7 +143,7 @@ pub(crate) fn day(t: &str) -> String {
 
 /// A moment as the browser shows it (11/20/2026, 4:41:00 AM).
 pub(crate) fn stamp(t: &str) -> String {
-    crate::rows::local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
+    crate::rows::local_time(t, crate::datetime::offset_minutes() as i64)
 }
 
 /// The label and value rows of a card, as the web's.
@@ -334,6 +334,18 @@ fn address(s: &SshServer) -> String {
     }
 }
 
+// How many enrolments a key has had, as the web's Servers page words it:
+// "1 of 1 enrolment used", "2 of 5 enrolments used", "3 enrolments · unlimited
+// uses".
+fn enrolments(uses: i64, max: i64) -> String {
+    let noun = |n: i64| if n == 1 { "enrolment" } else { "enrolments" };
+    if max > 0 {
+        format!("{uses} of {max} {} used", noun(max))
+    } else {
+        format!("{uses} {} · unlimited uses", noun(uses))
+    }
+}
+
 fn key_state(k: &AgentKey, today: &str) -> &'static str {
     if k.revoked {
         "Revoked"
@@ -387,11 +399,7 @@ pub fn sections(f: &Fleet) -> ModelRc<ListSection> {
             .iter()
             .map(|k| {
                 let mut cells = vec![cell(k.name.as_str(), "", 0), cell(key_state(k, &today), "", 0)];
-                cells.push(cell(
-                    format!("{} enrolments{}", k.uses, if k.max_uses > 0 { format!(" / {}", k.max_uses) } else { " · unlimited uses".into() }),
-                    "",
-                    52,
-                ));
+                cells.push(cell(enrolments(k.uses, k.max_uses), "", 52));
                 cells.push(cell(format!("Expires {}", when(&k.expires_at, now())), "", 52));
                 let only = if k.server_name.is_empty() { String::new() } else { format!("Only for {}. ", k.server_name) };
                 let approve = if k.auto_approve { "Servers get work at once." } else { "Servers wait for approval." };
@@ -560,6 +568,14 @@ pub fn woke(name: &str, answer: &serde_json::Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn key_counts_read_as_the_web() {
+        assert_eq!(enrolments(1, 1), "1 of 1 enrolment used");
+        assert_eq!(enrolments(2, 5), "2 of 5 enrolments used");
+        assert_eq!(enrolments(1, 0), "1 enrolment · unlimited uses");
+        assert_eq!(enrolments(3, 0), "3 enrolments · unlimited uses");
+    }
 
     #[test]
     fn cards_read_as_the_web() {

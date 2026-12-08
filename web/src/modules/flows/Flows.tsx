@@ -95,6 +95,8 @@ import {
   type StepType,
 } from "./model";
 import { tabKeys } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type RunInfo = ExecutionInfo;
 type Summary = {
@@ -1341,6 +1343,7 @@ export default function Flows({
     <>
       {job && <JobDialog id={job} onClose={() => setJob("")} />}
       <SectionTitle
+        helpDoc="flows"
         eyebrow="AUTOMATION"
         title="Flows"
         description="Workflows of steps in any language, Actions and other Flows, with branches, loops, retries and failure handling."
@@ -1364,15 +1367,15 @@ export default function Flows({
                 <div className="split-menu" role="menu">
                   <button role="menuitem" onClick={() => startNew("graph")}>
                     <strong>Builder Flow</strong>
-                    <small className="help-text">
+                    <HelpTip as="small" doc="flows">
                       Nodes on a canvas, connected in any shape.
-                    </small>
+                    </HelpTip>
                   </button>
                   <button role="menuitem" onClick={() => startNew("openflow")}>
                     <strong>Outline Flow</strong>
-                    <small className="help-text">
+                    <HelpTip as="small" doc="flows">
                       Steps in a list, with branches and loops.
-                    </small>
+                    </HelpTip>
                   </button>
                   <button
                     role="menuitem"
@@ -1382,9 +1385,9 @@ export default function Flows({
                     }}
                   >
                     <strong>From a Template…</strong>
-                    <small className="help-text">
+                    <HelpTip as="small" doc="flows">
                       Start from a built-in or workspace template.
-                    </small>
+                    </HelpTip>
                   </button>
                   <button
                     role="menuitem"
@@ -1395,9 +1398,9 @@ export default function Flows({
                     }}
                   >
                     <strong>Import…</strong>
-                    <small className="help-text">
+                    <HelpTip as="small" doc="flows">
                       An OpenFlow document, or a workflow exported from n8n.
-                    </small>
+                    </HelpTip>
                   </button>
                 </div>
               )}
@@ -1729,15 +1732,16 @@ export default function Flows({
                     role="toolbar"
                     aria-label="Selected steps"
                   >
-                    <span
-                      className={
-                        "muted small" + (selected.length ? "" : " help-text")
-                      }
+                    <HelpTip
+                      as="span"
+                      doc="flows"
+                      keep={!!selected.length}
+                      className="muted small"
                     >
                       {selected.length
                         ? `${selected.length} selected`
                         : "Select a step; Ctrl- or Shift-click selects several."}
-                    </span>
+                    </HelpTip>
                     <button
                       type="button"
                       disabled={!selected.length}
@@ -1847,7 +1851,7 @@ export default function Flows({
             <fieldset className="nd-readonly" disabled={!canWrite}>
               {tab === "inputs" && (
                 <>
-                  <p className="muted small help-text">
+                  <HelpTip doc="flows" className="muted small">
                     {editing.kind === "graph" ? (
                       <>
                         The Flow's inputs: the Start node outputs them as one
@@ -1861,7 +1865,7 @@ export default function Flows({
                       </>
                     )}{" "}
                     Runs, tests, Schedules and callers fill them in.
-                  </p>
+                  </HelpTip>
                   <SchemaEditor
                     schema={schemaOf(editing)}
                     inferred={{ supported: false, main: false }}
@@ -1889,6 +1893,7 @@ export default function Flows({
                     </Field>
                   )}
                   <Field
+                    helpDoc="flows"
                     label="Runs at once"
                     hint="How many runs of the saved Flow may be active together; 1 runs them one after another. Empty is 10."
                   >
@@ -1911,6 +1916,7 @@ export default function Flows({
                     />
                   </Field>
                   <Field
+                    helpDoc="flows"
                     label="Nodes at once"
                     hint="How many nodes of one run may run together. Empty is 4."
                   >
@@ -1934,6 +1940,7 @@ export default function Flows({
                   </Field>
                   <h3 className="flow-settings-heading">When a Run Fails</h3>
                   <Field
+                    helpDoc="flows"
                     label="Retry failed runs"
                     hint="Each retry starts from the node that failed. Tests, cancelled runs and rejected Approvals are not retried."
                   >
@@ -1966,6 +1973,7 @@ export default function Flows({
                     </select>
                   </Field>
                   <Field
+                    helpDoc="flows"
                     label="Wait before the first retry"
                     hint="Each later retry waits twice as long, up to 6 hours."
                   >
@@ -2020,6 +2028,7 @@ export default function Flows({
                     </select>
                   </Field>
                   <Field
+                    helpDoc="flows"
                     label="Error Flow"
                     hint="Runs once a run has failed for good, with one item describing the failure. Leave empty for none."
                   >
@@ -2104,6 +2113,7 @@ export default function Flows({
               {tab === "settings" && editing.kind !== "graph" && def && (
                 <div className="form-grid">
                   <Field
+                    helpDoc="flows"
                     label="Return early after"
                     hint="The caller gets this step's result as soon as it finishes; the rest of the Flow continues."
                   >
@@ -2126,6 +2136,7 @@ export default function Flows({
                     </select>
                   </Field>
                   <Field
+                    helpDoc="flows"
                     label="When a step fails"
                     hint="A failure handler runs with error.message and error.step; its result becomes the run's result."
                   >
@@ -2215,7 +2226,7 @@ export default function Flows({
                             key={r.jobId}
                             className={run?.jobId === r.jobId ? "active" : ""}
                           >
-                            <td>{new Date(r.createdAt).toLocaleString()}</td>
+                            <td>{formatDateTime(r.createdAt)}</td>
                             <td>
                               <Badge tone={tone(r.state)}>
                                 {r.skipped ? "skipped" : r.state}
@@ -2600,6 +2611,7 @@ export default function Flows({
             }}
           >
             <Field
+              helpDoc="flows"
               label="Note"
               hint="Kept with the version, in its history and when comparing versions."
             >
@@ -2641,6 +2653,7 @@ export default function Flows({
           onClose={() => setDialog(null)}
         >
           <Field
+            helpDoc="flows"
             label="OpenFlow (JSON or YAML)"
             hint="Replaces the editor's steps; save to keep them."
           >

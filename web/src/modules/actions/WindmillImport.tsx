@@ -11,6 +11,7 @@ import { Field, Modal, TableWrap } from "../../components/ui";
 import type { RuntimeOption } from "./RuntimeFields";
 import type { InputSchema } from "./SchemaForm";
 import { languageMark } from "./ScriptExplorer";
+import { HelpTip } from "../../components/HelpTip";
 
 type Script = {
   path: string;
@@ -176,10 +177,10 @@ export default function WindmillImport({
     <Modal title="Import Scripts From Windmill" onClose={onClose} wide>
       {!preview ? (
         <div className="import-start">
-          <p className="help-text">
+          <HelpTip doc="actions">
             Run <code>wmill sync pull</code> in your Windmill workspace, then
             choose that folder, or choose single script files.
-          </p>
+          </HelpTip>
           <div
             className={"import-drop" + (dragging ? " dragging" : "")}
             onDragOver={(e) => {
@@ -224,10 +225,10 @@ export default function WindmillImport({
               {error}
             </p>
           )}
-          <p className="muted small help-text">
+          <HelpTip doc="actions" className="muted small">
             Scripts are created as version 1 and run nowhere until you test or
             run them.
-          </p>
+          </HelpTip>
         </div>
       ) : outcomes && !busy ? (
         <div className="import-done">
@@ -370,6 +371,7 @@ export default function WindmillImport({
           <div className="form-grid">
             {needServer && (
               <Field
+                helpDoc="actions"
                 label="Server for container scripts"
                 hint="Python, Bun, Go and other container runtimes start short-lived containers here. Change it per script in Settings."
               >
@@ -388,6 +390,7 @@ export default function WindmillImport({
             )}
             {needConnection && (
               <Field
+                helpDoc="actions"
                 label="Database connection for SQL scripts"
                 hint="A Shared configuration secret with the connection URL."
               >

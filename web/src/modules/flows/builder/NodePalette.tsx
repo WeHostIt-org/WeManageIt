@@ -8,6 +8,7 @@ import {
   type PaletteEntry,
 } from "./graph";
 import { NodeIcon } from "./icons";
+import { HelpTip } from "../../../components/HelpTip";
 
 export const DRAG_TYPE = "application/x-wmi-node-type";
 // DRAG_OPERATION carries the operation of a plugin node's entry.
@@ -120,9 +121,9 @@ const NodePalette = forwardRef<
                             ? `${s.title}: ${e.operation.title}`
                             : s.title}
                         </strong>
-                        <small className="help-text">
+                        <HelpTip as="small" doc="flows.builder">
                           {e.operation?.description || s.description}
-                        </small>
+                        </HelpTip>
                       </span>
                     </button>
                   </li>

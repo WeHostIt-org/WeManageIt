@@ -120,7 +120,7 @@ func TestOIDCVerificationLinkingAndState(t *testing.T) {
 	cookie, state = start(false)
 	w = callback(cookie, state, "good")
 	session := findCookie(t, w, "wmi_session")
-	me := decode[map[string]string](t, f.call(t, "GET", "/api/me", nil, session, 200))
+	me := f.me(t, session)
 	if me["id"] != f.id {
 		t.Fatal("link created another account", me)
 	}

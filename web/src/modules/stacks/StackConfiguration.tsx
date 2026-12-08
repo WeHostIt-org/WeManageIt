@@ -16,6 +16,7 @@ import { ReferenceButton, TestReference } from "../connections/SecretReference";
 import { appendReference } from "../connections/references";
 import { cleanCommands } from "./commands";
 import { StackCommands } from "./StackCommands";
+import { HelpTip } from "../../components/HelpTip";
 export const emptyConfiguration = (): StackConfiguration => ({
   source: "editor",
   files: [],
@@ -124,7 +125,9 @@ function SettingRow({
     <div className="stack-setting" id={id}>
       <div className="stack-setting-text">
         <h4>{title}</h4>
-        <p className={keep ? undefined : "help-text"}>{description}</p>
+        <HelpTip doc="stacks" keep={keep}>
+          {description}
+        </HelpTip>
       </div>
       <div className="stack-setting-control">{children}</div>
     </div>
@@ -188,9 +191,9 @@ function OverrideFiles({
           Add File
         </button>
       </div>
-      <p className="muted small help-text">
+      <HelpTip doc="stacks" className="muted small">
         Files merge after compose.yaml in the order below.
-      </p>
+      </HelpTip>
       {value.files.map((file, i) => (
         <div className="stack-override" key={i}>
           <div className="stack-file-heading">
@@ -762,6 +765,7 @@ export function StackSettings({
               {git && (
                 <>
                   <Field
+                    helpDoc="stacks"
                     label="Repository"
                     hint="A repository saved under Git. Its account's credentials fetch it; they never leave Core."
                   >
@@ -779,6 +783,7 @@ export function StackSettings({
                   </Field>
                   <div className="form-grid">
                     <Field
+                      helpDoc="stacks"
                       label="Branch"
                       hint={`Empty follows the repository's branch${repository ? ` (${repository.branch})` : ""}.`}
                     >
@@ -837,6 +842,7 @@ export function StackSettings({
               {git ? (
                 <>
                   <Field
+                    helpDoc="stacks"
                     label="Run directory"
                     hint="A directory in the repository; empty is its root."
                   >
@@ -885,6 +891,7 @@ export function StackSettings({
                     />
                   </Field>
                   <Field
+                    helpDoc="stacks"
                     label="Host env files"
                     hint="Optional. One absolute path per line, such as the project's .env, passed with --env-file before the environment below. A missing file is skipped."
                   >
@@ -942,10 +949,10 @@ export function StackSettings({
                     })
                   }
                 />
-                <small className="muted help-text">
+                <HelpTip as="small" doc="stacks" className="muted">
                   A KEY=bao://… line is read from OpenBao at each deploy and
                   never stored with the Stack.
-                </small>
+                </HelpTip>
               </div>
               {git && (
                 <>
@@ -982,10 +989,10 @@ export function StackSettings({
                       Add Env File
                     </button>
                   </div>
-                  <p className="muted small help-text">
+                  <HelpTip doc="stacks" className="muted small">
                     Repository files passed with --env-file, in order, before
                     the environment above.
-                  </p>
+                  </HelpTip>
                   {envFiles.map((f, i) => (
                     <div className="stack-env-file" key={i}>
                       <Field label={`Env file ${i + 1}`}>
@@ -1250,11 +1257,11 @@ export function StackSettings({
                 id="stack-commands"
                 title="Commands"
                 description={
-                  <span className="help-text">
+                  <HelpTip as="span" doc="stacks">
                     Each action uses Compose, or the project&apos;s own script
                     in the working directory, such as mailcow&apos;s update.sh.
                     Only instance administrators may change them.
-                  </span>
+                  </HelpTip>
                 }
               >
                 <StackCommands
@@ -1271,7 +1278,10 @@ export function StackSettings({
               description={
                 <>
                   One option per line.
-                  <span className="help-text">{` Global: --profile=name, --parallel=4, --compatibility. Deploy: --pull=always, --force-recreate, --no-recreate, --no-deps, --wait, --wait-timeout=120, --no-build, --quiet-pull, --always-recreate-deps, --renew-anon-volumes${value.source === "editor" ? "" : ", --build"}. Deploy, stop and down accept --timeout=30; down accepts --remove-orphans.`}</span>
+                  <HelpTip
+                    as="span"
+                    doc="stacks"
+                  >{` Global: --profile=name, --parallel=4, --compatibility. Deploy: --pull=always, --force-recreate, --no-recreate, --no-deps, --wait, --wait-timeout=120, --no-build, --quiet-pull, --always-recreate-deps, --renew-anon-volumes${value.source === "editor" ? "" : ", --build"}. Deploy, stop and down accept --timeout=30; down accepts --remove-orphans.`}</HelpTip>
                 </>
               }
             >
@@ -1441,10 +1451,10 @@ export function SharedValues({ close }: { close?: () => void }) {
   const content = (
     <>
       <ErrorBox error={error} />
-      <p className="help-text">
+      <HelpTip doc="stacks">
         Values for container environments, Compose interpolation and builds.
         Changes affect future submissions only.
-      </p>
+      </HelpTip>
       {!loaded ? (
         <LoadingPlaceholder label="Loading values…" />
       ) : items.length === 0 ? (
@@ -1553,6 +1563,7 @@ export function SharedValues({ close }: { close?: () => void }) {
           </Field>
         ) : (
           <Field
+            helpDoc="stacks"
             label="Shared value"
             hint={
               version && type === "secret" && stored === "secret"

@@ -38,7 +38,7 @@ spec:
           image: pgvector/pgvector:0.8.6-pg18-bookworm
           # A database restore replaces every table in one transaction, which
           # needs a bigger lock table than the default (docs/BACKUPS.md).
-          args: ["postgres", "-c", "max_locks_per_transaction=256"]
+          args: ["postgres", "-c", "max_locks_per_transaction=256", "-c", "max_connections=200"]
           env:
             - name: POSTGRES_USER
               value: wmi

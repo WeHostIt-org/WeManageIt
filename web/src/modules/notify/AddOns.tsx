@@ -11,6 +11,7 @@ import {
 import { compareVersions, type Market } from "../marketplace/types";
 import "./notify.css";
 import { currentEdition, serves } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 // The Add-Ons tab (plugin API 8): installed plugins that add to
 // Notifications, with what each adds and how much of it is in use, and the
@@ -250,9 +251,9 @@ export function AddOns({ admin }: { admin: boolean }) {
           </TableWrap>
         )}
       </Panel>
-      <p className="muted notify-small help-text">
+      <HelpTip doc="notify" className="muted notify-small">
         Find more under Marketplace › Notifications.
-      </p>
+      </HelpTip>
     </div>
   );
 }

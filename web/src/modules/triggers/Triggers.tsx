@@ -13,6 +13,8 @@ import {
 } from "../../components/ui";
 import { poll } from "../../lib/poll";
 import { confirmAction } from "../../components/ConfirmDialog";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Trigger = {
   id: string;
@@ -401,6 +403,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
   return (
     <>
       <SectionTitle
+        helpDoc="triggers"
         eyebrow="TRIGGERS"
         title="Triggers"
         description="Start Actions and Flows from email, queues, database changes and other events."
@@ -456,9 +459,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
                 <td>
                   {t.events ?? 0}
                   {t.lastEventAt && (
-                    <small>
-                      last {new Date(t.lastEventAt).toLocaleString()}
-                    </small>
+                    <small>last {formatDateTime(t.lastEventAt)}</small>
                   )}
                 </td>
                 <td className="button-row">
@@ -483,9 +484,9 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
               </button>
             }
           >
-            <span className="help-text">
+            <HelpTip as="span" doc="triggers">
               A trigger starts its Action or Flow with each event from a source.
-            </span>
+            </HelpTip>
           </Empty>
         )}
       </TableWrap>
@@ -555,6 +556,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
                 </select>
               </Field>
               <Field
+                helpDoc="triggers"
                 label="Pass the event as"
                 hint="An argument name; empty passes the event's fields as the arguments."
               >
@@ -567,6 +569,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
               </Field>
               {kind.secret && (
                 <Field
+                  helpDoc="triggers"
                   label={"Credentials: " + kind.secret}
                   hint={
                     kind.secretRequired
@@ -595,6 +598,7 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
               {edit.kind === "plugin" && (
                 <>
                   <Field
+                    helpDoc="triggers"
                     label="Event"
                     hint={
                       event
@@ -661,7 +665,12 @@ export default function Triggers({ workspaceId }: { workspaceId: string }) {
                     </label>
                   );
                 return (
-                  <Field key={s.key} label={s.label} hint={s.hint}>
+                  <Field
+                    helpDoc="triggers"
+                    key={s.key}
+                    label={s.label}
+                    hint={s.hint}
+                  >
                     {s.type === "select" ? (
                       <select
                         value={String(v ?? "")}

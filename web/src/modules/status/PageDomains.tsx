@@ -25,6 +25,8 @@ import {
   type Settings,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 const tlsModes = Object.entries(domainTlsLabel) as [DomainTls, string][];
 
@@ -43,8 +45,7 @@ const resolvers: [keyof DomainCheck["dns"], string][] = [
 const isIPv4 = (s: string) => /^\d{1,3}(\.\d{1,3}){3}$/.test(s);
 const isIP = (s: string) => isIPv4(s) || s.includes(":");
 
-const day = (at: string) =>
-  new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" });
+const day = (at: string) => formatDate(at, { dateStyle: "medium" });
 
 type DnsRecord = { type: string; name: string; value: string };
 
@@ -242,10 +243,10 @@ export default function PageDomains({
   if (!domains) return <LoadingPlaceholder label="Loading domains…" />;
   return (
     <div className="st-domains">
-      <p className="st-quiet help-text">
+      <HelpTip doc="status.pages" className="st-quiet">
         A name is verified once requests for it reach this{" "}
         {currentEdition().product}; then it gets its certificate.
-      </p>
+      </HelpTip>
       <p className="sr-only" aria-live="polite">
         {announce}
       </p>
@@ -456,10 +457,10 @@ function Setup({ d, targets }: { d: Domain; targets: string[] }) {
       </h3>
       <p className="st-quiet">
         Create this record at your DNS provider.{" "}
-        <span className="help-text">
+        <HelpTip as="span" doc="status.pages">
           Changes can take a few minutes to show; Check DNS also runs every 10
           minutes while the name is pending.
-        </span>
+        </HelpTip>
       </p>
       <div className="table-scroll">
         <table className="st-table st-records">

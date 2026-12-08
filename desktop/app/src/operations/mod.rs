@@ -502,16 +502,17 @@ pub fn ago(t: &str, now: i64) -> String {
     secs(t).map(|x| span(now - x)).unwrap_or_else(|| "—".into())
 }
 
-/// A time as `Today 03:00`, `Yesterday 23:00` or `2026-11-12 08:30` (UTC,
-/// as the rest of the app shows times).
+/// A time as `Today 3:00 AM`, `Yesterday 11:00 PM` or the date and time, in
+/// the person's date and time settings (crate::datetime).
 pub fn when(t: &str, now: i64) -> String {
     let Some(x) = secs(t) else { return "—".into() };
-    let clock = t.get(11..16).unwrap_or("");
-    match now.div_euclid(86_400) - x.div_euclid(86_400) {
+    let off = crate::datetime::offset_minutes() as i64 * 60;
+    let clock = crate::datetime::clock(x);
+    match (now + off).div_euclid(86_400) - (x + off).div_euclid(86_400) {
         0 => format!("Today {clock}"),
         1 => format!("Yesterday {clock}"),
         -1 => format!("Tomorrow {clock}"),
-        _ => crate::rows::short_time(t),
+        _ => crate::datetime::datetime(x),
     }
 }
 
@@ -851,7 +852,7 @@ mod tests {
         assert_eq!(secs("1970-01-01T01:00:00.123+01:00"), Some(0));
         assert_eq!(span(400), "6 min");
         let now = secs("2026-11-18T12:00:00Z").unwrap();
-        assert_eq!(when("2026-11-18T03:00:00Z", now), "Today 03:00");
-        assert_eq!(when("2026-11-17T23:00:00Z", now), "Yesterday 23:00");
+        assert_eq!(when("2026-11-18T03:00:00Z", now), "Today 3:00 AM");
+        assert_eq!(when("2026-11-17T23:00:00Z", now), "Yesterday 11:00 PM");
     }
 }

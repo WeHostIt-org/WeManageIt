@@ -19,6 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { poll } from "../lib/poll";
+import { formatDateTime, formatRelative } from "../lib/datetime";
 
 export type Crumb = { label: string; onClick?: () => void };
 
@@ -416,23 +417,10 @@ export function Status({
   );
 }
 
-// ago describes how long ago a moment was, in words.
-export function ago(at: string | number | Date, now = Date.now()) {
-  const diff = Math.round((now - new Date(at).getTime()) / 1000);
-  // Future moments, such as a next run, read "in …".
-  const future = diff < -1;
-  const seconds = Math.abs(diff);
-  const say = (n: number, unit: string) => {
-    const words = `${n} ${unit}${n === 1 ? "" : "s"}`;
-    return future ? `in ${words}` : `${words} ago`;
-  };
-  if (seconds < 45) return seconds <= 1 ? "just now" : say(seconds, "second");
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return say(minutes, "minute");
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return say(hours, "hour");
-  return say(Math.round(hours / 24), "day");
-}
+// ago describes how long ago a moment was, in words; future moments, such
+// as a next run, read "in …". The exact time is formatDateTime's.
+export const ago = (at: string | number | Date, now = Date.now()) =>
+  formatRelative(at, now);
 
 // Ago shows a relative time that stays current, with the exact time on
 // hover and for assistive technology.
@@ -449,7 +437,7 @@ export function Ago({
   }, []);
   const d = new Date(at);
   return (
-    <time dateTime={d.toISOString()} title={d.toLocaleString()}>
+    <time dateTime={d.toISOString()} title={formatDateTime(d)}>
       {prefix}
       {ago(d)}
     </time>

@@ -200,7 +200,7 @@ export function KindFields({
         );
     }
     return (
-      <Field key={f.key} label={f.label} hint={hint}>
+      <Field helpDoc="alerts" key={f.key} label={f.label} hint={hint}>
         {input}
       </Field>
     );

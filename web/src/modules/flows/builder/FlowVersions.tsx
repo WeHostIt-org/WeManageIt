@@ -4,6 +4,8 @@ import { RotateCcw } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { Badge, Modal, TableWrap } from "../../../components/ui";
 import { useLive } from "../../../lib/live";
+import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 type Version = {
   version: number;
@@ -46,10 +48,10 @@ export function FlowVersions({
   if (!list) return <LoadingPlaceholder label="Loading versions…" />;
   return (
     <section aria-label="Versions">
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         Every save keeps a version. Restoring one saves it again as the newest
         version.
-      </p>
+      </HelpTip>
       <TableWrap>
         <table aria-label="Flow versions">
           <thead>
@@ -70,7 +72,7 @@ export function FlowVersions({
                   {v.version === version && <Badge tone="good">current</Badge>}
                 </td>
                 <td>{v.kind === "graph" ? "Builder" : "Outline"}</td>
-                <td>{new Date(v.savedAt).toLocaleString()}</td>
+                <td>{formatDateTime(v.savedAt)}</td>
                 <td>{v.savedBy}</td>
                 <td>{v.note}</td>
                 <td className="bn-version-actions">

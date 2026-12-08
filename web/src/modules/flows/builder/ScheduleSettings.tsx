@@ -4,6 +4,13 @@ import { useLive } from "../../../lib/live";
 import { StateIcon } from "../../../components/ui";
 import type { GraphNode } from "./graph";
 import { INTERVALS, WEEKDAYS, WEEKDAY_LABELS, scheduleCron } from "./schedule";
+import {
+  formatDateTime,
+  formatFields,
+  inWeekOrder,
+  shownZone,
+} from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 // The Schedule node's settings (docs/flow-nodes/schedule.md): Interval or
 // Cron, a time zone, an end date and missed runs, with the next five runs
@@ -20,8 +27,7 @@ type Managed = {
 };
 type Occurrence = { outcome: string; detail: string };
 
-const browserZone = () =>
-  Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const browserZone = () => shownZone() || "UTC";
 
 function zones(): string[] {
   const intl = Intl as unknown as {
@@ -36,7 +42,7 @@ function zones(): string[] {
 
 function when(value: string, timezone: string) {
   try {
-    return new Intl.DateTimeFormat(undefined, {
+    return formatFields(new Date(value), {
       weekday: "short",
       day: "numeric",
       month: "short",
@@ -45,9 +51,9 @@ function when(value: string, timezone: string) {
       minute: "2-digit",
       timeZone: timezone,
       timeZoneName: "short",
-    }).format(new Date(value));
+    });
   } catch {
-    return new Date(value).toLocaleString();
+    return formatDateTime(value);
   }
 }
 
@@ -341,7 +347,7 @@ export function ScheduleSettings({
                 role="group"
                 aria-labelledby={id("weekdays")}
               >
-                {WEEKDAYS.map((d, i) => (
+                {inWeekOrder(WEEKDAYS).map(([d, i]) => (
                   <button
                     key={d}
                     type="button"
@@ -439,9 +445,9 @@ export function ScheduleSettings({
             </button>
           ))}
         </div>
-        <small className="help-text">
+        <HelpTip as="small" doc="flows.builder">
           When Core was down or jobs were paused at the time.
-        </small>
+        </HelpTip>
       </div>
       <section className="nd-schedule-preview" aria-live="polite">
         <h4>Next Five Runs</h4>

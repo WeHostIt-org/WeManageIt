@@ -2,7 +2,7 @@
 
 The inventory is one list of everything WeManageIt knows: servers, clusters and Proxmox guests, Compose stacks and their services, containers and volumes, Kubernetes objects, Swarms, websites, domains, endpoints and certificates, backup policies and repositories, registries, uptime monitors and status pages, Automation items, Git repositories, builds and checkouts, plugin assets, and assets you add by hand. It shows how they relate, who owns them, how critical they are and what breaking one would affect. The design record, kept as history, is [docs/design/service-map-inventory.md](design/service-map-inventory.md).
 
-It replaces the **Resources** page: **Infrastructure → Inventory**. The old `#Resources` link opens it, and `GET /api/resources` still works. Its tabs are **Assets**, **Projects**, **Matches** and, for administrators, **Sources and Settings**; the **Service Map** button opens the map.
+It replaces the **Resources** page: **Infrastructure → Inventory**. The Assets table shows each asset's name with its kind under it, its health with its criticality under it (sort by any of the four from the headers), where it is, and its owner with project and stage under it. The old `#Resources` link opens it, and `GET /api/resources` still works. Its tabs are **Assets**, **Projects**, **Matches** and, for administrators, **Sources and Settings**; the **Service Map** button opens the map.
 
 ## Where the data comes from
 
@@ -44,7 +44,7 @@ Agents report their machine identity while **host management** is on for the ser
 
 ## Hardware
 
-**Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty and end of life. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable under **Sources and Settings → Warranty and Ownership**). **Import CSV** checks the file before importing; **Export CSV** exports the list.
+**Infrastructure → Hardware** lists servers and equipment with manufacturer, model, serial, asset tag, site and rack, lifecycle, warranty and end of life: the model with its manufacturer under it, the serial with its asset tag, and the lifecycle with its warranty and end-of-life dates. Discovered values fill the fields; a value you change is kept as an override, shown beside what discovery reports. Warranty alerts fire 90 and 30 days before the end (configurable under **Sources and Settings → Warranty and Ownership**). **Import CSV** checks the file before importing; **Export CSV** exports the list.
 
 ## Service map
 

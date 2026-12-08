@@ -4,6 +4,7 @@ import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Panel, ResourceHeader, Status } from "../../components/workspace";
 import { allows, api, message, type Role } from "../../lib/api";
 import type { OnCallStep, Policy, Schedule, Shift } from "./model";
+import { formatDateTime, shownZone } from "../../lib/datetime";
 
 type User = { id: string; username: string };
 
@@ -18,7 +19,7 @@ function useUsers() {
 }
 
 const fmt = (s: string) =>
-  new Date(s).toLocaleString(undefined, {
+  formatDateTime(s, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -218,9 +219,7 @@ function NewSchedule({
   onSaved: (s: Schedule) => void;
 }) {
   const [name, setName] = useState("");
-  const [timezone, setTimezone] = useState(
-    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
-  );
+  const [timezone, setTimezone] = useState(shownZone() || "UTC");
   const [rotation, setRotation] = useState<"daily" | "weekly">("weekly");
   const [handoff, setHandoff] = useState(() => {
     const d = new Date();
@@ -359,6 +358,7 @@ function NewOverride({
       <form className="inc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field
+          helpDoc="incidents"
           label="Who"
           hint={admin ? undefined : "Leave empty to take the shift yourself"}
         >

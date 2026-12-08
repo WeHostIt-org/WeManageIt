@@ -12,6 +12,7 @@ import { WorkspaceTitle } from "../workspaces/WorkspaceHome";
 import type { Workspace } from "../workspaces/shared";
 import type { ConnectionResource } from "./Connections";
 import "./connections.css";
+import { HelpTip } from "../../components/HelpTip";
 
 type Config = {
   configured: boolean;
@@ -198,10 +199,10 @@ function Configure({
         }}
       >
         <ErrorBox error={error} />
-        <p className="muted small help-text">
+        <HelpTip doc="connections" className="muted small">
           The workspace's tables live in one of its PostgreSQL resources.
           Queries use it as you, checked each time.
-        </p>
+        </HelpTip>
         <Field label="PostgreSQL resource">
           <select
             value={resourceId}
@@ -217,6 +218,7 @@ function Configure({
           </select>
         </Field>
         <Field
+          helpDoc="connections"
           label="Schemas"
           hint="The search path, first first: unqualified table names resolve in these schemas."
         >
@@ -444,10 +446,10 @@ function RowEditor({
             )}
           </div>
         ))}
-        <p className="muted small help-text">
+        <HelpTip doc="connections" className="muted small">
           Values are sent as text; PostgreSQL converts them to each column's
           type. Empty fields use the column's default.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Cancel

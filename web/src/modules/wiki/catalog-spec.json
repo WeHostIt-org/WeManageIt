@@ -19,6 +19,16 @@
           "label": "Help and accessibility"
         },
         {
+          "file": "DATE-TIME.md",
+          "label": "Date and time",
+          "pages": ["Settings"]
+        },
+        {
+          "file": "SECTIONS.md",
+          "label": "Sidebar and sections",
+          "pages": ["Settings", "Identity & access"]
+        },
+        {
           "file": "ARCHITECTURE.md",
           "label": "Architecture"
         },
@@ -68,6 +78,10 @@
         {
           "file": "LIVE-UPDATES.md",
           "label": "Live Updates"
+        },
+        {
+          "file": "CACHE.md",
+          "label": "Server state cache"
         },
         {
           "file": "RELEASES.md",

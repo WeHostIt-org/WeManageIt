@@ -47,6 +47,7 @@ import {
   type WorkloadList,
   type WorkloadState,
 } from "./Dashboard";
+import { formatDateTime } from "../../lib/datetime";
 
 type Overview = {
   version: string;
@@ -310,7 +311,7 @@ export default function Kubernetes({
       {overview?.snapshotAt && (
         <p className="notice" role="status">
           This cluster's agent is asleep. Showing its snapshot from{" "}
-          {new Date(overview.snapshotAt).toLocaleString()}.
+          {formatDateTime(overview.snapshotAt)}.
         </p>
       )}
       {overview && (

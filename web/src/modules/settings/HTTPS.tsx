@@ -5,6 +5,8 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { Facts, Status, Ago } from "../../components/workspace";
+import { formatDate } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Certificate = {
   subject: string;
@@ -214,7 +216,7 @@ export function HTTPS() {
             "Expires",
             c ? (
               <>
-                {new Date(c.notAfter).toLocaleDateString()} (
+                {formatDate(c.notAfter)} (
                 <Ago at={c.notAfter} />)
               </>
             ) : undefined,
@@ -267,10 +269,10 @@ export function HTTPS() {
       )}
       {s.authority && (
         <p className="muted small">
-          <span className="help-text">
+          <HelpTip as="span" doc="settings.https">
             Trust the local certificate authority once on each device to remove
             browser warnings.
-          </span>{" "}
+          </HelpTip>{" "}
           <a href="/api/tls/authority" download>
             <Download size={14} aria-hidden="true" /> Download authority
           </a>
@@ -279,10 +281,10 @@ export function HTTPS() {
       {s.acme.available && (
         <details open={s.acme.enabled}>
           <summary>Certificates from Let&rsquo;s Encrypt</summary>
-          <p className="muted small help-text">
+          <HelpTip doc="settings.https" className="muted small">
             For public names that reach Core on port 443 (or 80). Core renews 30
             days before expiry.
-          </p>
+          </HelpTip>
           {s.acme.names.length > 0 && (
             <ul className="acme-names">
               {s.acme.names.map((n) => (
@@ -293,8 +295,7 @@ export function HTTPS() {
                   )}
                   {n.state === "valid" ? (
                     <Status tone="good">
-                      Issued, expires{" "}
-                      {new Date(n.notAfter!).toLocaleDateString()}
+                      Issued, expires {formatDate(n.notAfter!)}
                     </Status>
                   ) : n.state === "failed" ? (
                     <Status tone="warn">Not issued yet</Status>
@@ -324,6 +325,7 @@ export function HTTPS() {
           ) : (
             <form onSubmit={(e) => setACME(e, true)}>
               <Field
+                helpDoc="settings.https"
                 label="Public names"
                 hint="Separate with commas. Each must point at this Core from the internet."
               >
@@ -337,6 +339,7 @@ export function HTTPS() {
                 />
               </Field>
               <Field
+                helpDoc="settings.https"
                 label="Contact email (optional)"
                 hint="Let's Encrypt writes here only about problems with the certificates."
               >
@@ -385,9 +388,9 @@ export function HTTPS() {
       {files ? (
         <p className="muted small">
           Core reads its certificate from TLS_CERT_FILE and TLS_KEY_FILE.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="settings.https">
             Replaced files are picked up within 30 seconds.
-          </span>
+          </HelpTip>
         </p>
       ) : (
         <>
@@ -395,6 +398,7 @@ export function HTTPS() {
             <summary>Generate a New Certificate</summary>
             <form onSubmit={generate}>
               <Field
+                helpDoc="settings.https"
                 label="Hostnames and addresses"
                 hint="Separate with commas. Wildcards such as *.example.com and IP addresses work."
               >
@@ -425,6 +429,7 @@ export function HTTPS() {
             <summary>Upload a Certificate</summary>
             <form onSubmit={upload}>
               <Field
+                helpDoc="settings.https"
                 label="Certificate (PEM)"
                 hint="The server certificate first, then any intermediates in order."
               >
@@ -439,6 +444,7 @@ export function HTTPS() {
                 />
               </Field>
               <Field
+                helpDoc="settings.https"
                 label="Private key (PEM)"
                 hint="Unencrypted RSA (2048 bits or more), ECDSA or Ed25519. Stored encrypted; never shown again."
               >

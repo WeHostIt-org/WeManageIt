@@ -2,6 +2,7 @@
 // Overview's "Continue working" list. Storage may be unavailable; then the
 // list is simply empty.
 import { areaTitle, pageAreas, pageTitle, type Page } from "./workspaces";
+import { pageVisible, sectionView } from "./sections";
 import {
   isSettingsHash,
   parseSettingsHash,
@@ -56,4 +57,15 @@ export function recordVisit(user: string, visit: Omit<Visit, "at">) {
   } catch {
     /* Remembering visits is a convenience. */
   }
+}
+
+/** The recent visits to show: none to a page the person hid
+ * (lib/sections.ts). recentVisits keeps them, so showing the page again
+ * brings them back. */
+export function shownVisits(user: string): Visit[] {
+  const view = sectionView();
+  return recentVisits(user).filter(
+    (v) =>
+      !Object.hasOwn(pageAreas, v.hash) || pageVisible(view, v.hash as Page),
+  );
 }

@@ -122,6 +122,7 @@ export function QueueSettings({
           <section aria-labelledby={heading + "-routing"}>
             <h3 id={heading + "-routing"}>Routing</h3>
             <Field
+              helpDoc="jobs"
               label="Worker tags Core runs"
               hint="Comma-separated. Empty runs untagged work only; other tagged work waits for a worker group with its tag."
             >

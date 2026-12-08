@@ -1,5 +1,6 @@
 // Runbooks: step-by-step procedures people work through (docs/RUNBOOKS.md).
 
+import { formatDateTime } from "../../lib/datetime";
 export type StepKind =
   | "instruction"
   | "check"
@@ -286,7 +287,7 @@ export function summary(run: Run) {
     `# ${run.title}`,
     "",
     `RUN-${run.number} · ${run.runbookName} version ${run.version || "draft"} · ${runWords[run.state]}`,
-    `Started by ${run.startedBy} at ${new Date(run.startedAt).toLocaleString()}`,
+    `Started by ${run.startedBy} at ${formatDateTime(run.startedAt)}`,
   ];
   if (run.subject) lines.push(`Subject: ${run.subject.name}`);
   if (run.incident) lines.push(`Incident: INC-${run.incident.number}`);

@@ -17,6 +17,7 @@ import {
 } from "./Dashboard";
 import { can, type Me } from "./Access";
 import { ManifestDialog } from "./Manifest";
+import { HelpTip } from "../../components/HelpTip";
 
 export type ConfigDetail = {
   name: string;
@@ -407,11 +408,11 @@ function EditValues({
           <p className="muted">
             Used by {detail.usedBy.map((u) => `${u.kind} ${u.name}`).join(", ")}
             .
-            <span className="help-text">
+            <HelpTip as="span" doc="kubernetes">
               {" "}
               Variables change when their pods restart; mounted files update on
               their own after a short delay.
-            </span>
+            </HelpTip>
           </p>
         )}
         <KeyValues
@@ -909,9 +910,9 @@ export function ConfigSection({
           what={secret ? "Secrets" : "ConfigMaps"}
         >
           {secret && (
-            <p className="panel-note help-text">
+            <HelpTip doc="kubernetes" className="panel-note">
               Lists show key names and sizes only, never values.
-            </p>
+            </HelpTip>
           )}
           <ConfigTable
             rows={rows.data ?? []}

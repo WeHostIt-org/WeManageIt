@@ -24,6 +24,7 @@ import {
   type BulkAction,
   type Outcome,
 } from "./bulk";
+import { HelpTip } from "../../components/HelpTip";
 
 const plural = (n: number) => `${n} Stack${n === 1 ? "" : "s"}`;
 
@@ -285,10 +286,10 @@ export function BulkDialog({
               </ul>
             </>
           )}
-          <p className="muted small help-text">
+          <HelpTip doc="stacks" className="muted small">
             {BULK_LIMIT} run at a time; each is an execution of its own in
             Executions.
-          </p>
+          </HelpTip>
           {operation && run.length > 0 && (
             <ImpactGate
               targets={run.map((r) => "stack:" + r.stack.id)}

@@ -3,6 +3,7 @@ import { ErrorBox, Field } from "../../components/ui";
 import { Ago, Panel, ResourceHeader } from "../../components/workspace";
 import { api, message } from "../../lib/api";
 import { loadPolicy, readPolicy, type Policy } from "./model";
+import { HelpTip } from "../../components/HelpTip";
 
 // EmbedPolicy is where administrators decide what people may embed.
 export default function EmbedPolicy() {
@@ -61,6 +62,7 @@ export default function EmbedPolicy() {
       <Panel title="What People May Embed">
         <form className="wv-policy" onSubmit={save}>
           <Field
+            helpDoc="webviews"
             label="Who may embed any address"
             hint="Everyone else may embed only the allowed hosts, your Servers' addresses and WeManageIt's."
           >
@@ -98,10 +100,10 @@ export default function EmbedPolicy() {
             />
             <span>
               <strong>Allow plain http:// addresses</strong>
-              <small className="help-text">
+              <HelpTip as="small" doc="webviews">
                 When WeManageIt uses https://, browsers open http:// pages in
                 their own tab.
-              </small>
+              </HelpTip>
             </span>
           </label>
           <label className="wv-check wv-policy-check">
@@ -112,17 +114,17 @@ export default function EmbedPolicy() {
             />
             <span>
               <strong>Let WeManageIt check pages</strong>
-              <small className="help-text">
+              <HelpTip as="small" doc="webviews">
                 WeManageIt fetches each added page to read its title and icon
                 and see whether it can be framed. It never connects to loopback,
                 link-local or cloud metadata addresses.
-              </small>
+              </HelpTip>
             </span>
           </label>
-          <p className="wv-quiet help-text">
+          <HelpTip doc="webviews" className="wv-quiet">
             Pages already on boards show as blocked until the policy allows them
             again.
-          </p>
+          </HelpTip>
           <div className="form-actions">
             <span className="wv-quiet" role="status">
               {saved ? "Saved" : ""}

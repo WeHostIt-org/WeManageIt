@@ -61,6 +61,8 @@ import {
 } from "./model";
 import { LinksTab, ProtocolsTab } from "./ShareLinks";
 import "./fileshare.css";
+import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Server = { id: string; name: string; online: boolean; revoked: boolean };
 
@@ -314,16 +316,16 @@ function ShareList({ user }: { user: User }) {
             }
           >
             {manager ? (
-              <span className="help-text">
+              <HelpTip as="span" doc="fileshare">
                 A share is a folder, disk or Docker volume on a server, with the
                 people who may use it.
-              </span>
+              </HelpTip>
             ) : (
               <>
                 You manage no shares.{" "}
-                <span className="help-text">
+                <HelpTip as="span" doc="fileshare">
                   You need File sharing management or a Manage grant on a share.
-                </span>
+                </HelpTip>
               </>
             )}
           </Empty>
@@ -559,6 +561,7 @@ function ShareDialog({
             />
           </Field>
           <Field
+            helpDoc="fileshare"
             label="Slug"
             hint={`In paths: /${slug || "slug"} on the File Share page and over protocols.`}
           >
@@ -617,7 +620,9 @@ function ShareDialog({
                   onClick={() => setSource(id)}
                 >
                   <strong>{label}</strong>
-                  <small className="help-text">{detail}</small>
+                  <HelpTip as="small" doc="fileshare">
+                    {detail}
+                  </HelpTip>
                 </button>
               ))}
             </div>
@@ -653,6 +658,7 @@ function ShareDialog({
                     </select>
                   </Field>
                   <Field
+                    helpDoc="fileshare"
                     label="Remote Folder"
                     hint="A folder under the connection’s base folder, such as /outbound."
                   >
@@ -664,10 +670,10 @@ function ShareDialog({
                     />
                   </Field>
                 </div>
-                <p className="fs-callout info help-text">
+                <HelpTip doc="fileshare" className="fs-callout info">
                   The remote server sees WeManageIt, not the person: Activity
                   here is the record of who did what.
-                </p>
+                </HelpTip>
               </>
             )}
             {!remote && (
@@ -825,7 +831,9 @@ function ShareDialog({
             />
             <span>
               Read Only
-              <small className="help-text">Every grant is capped at Read</small>
+              <HelpTip as="small" doc="fileshare">
+                Every grant is capped at Read
+              </HelpTip>
             </span>
           </label>
           <label className="fs-check">
@@ -836,9 +844,9 @@ function ShareDialog({
             />
             <span>
               Show Hidden Files
-              <small className="help-text">
+              <HelpTip as="small" doc="fileshare">
                 Dot files; upload part files are always hidden
-              </small>
+              </HelpTip>
             </span>
           </label>
           {user.role === "admin" && (
@@ -878,16 +886,16 @@ function ShareDialog({
               </label>
             ))}
           </div>
-          <small className="muted help-text">
+          <HelpTip as="small" doc="fileshare" className="muted">
             The web File Share page works now; SFTP, SCP, WebDAV and FTPS answer
             once an administrator turns them on.
-          </small>
+          </HelpTip>
         </fieldset>
         <div className="form-actions">
           {!share && (
-            <span className="muted help-text">
+            <HelpTip as="span" doc="fileshare" className="muted">
               Next: grant access on the share’s Access tab
-            </span>
+            </HelpTip>
           )}
           <button type="button" onClick={onClose}>
             Cancel
@@ -1062,7 +1070,7 @@ function ShareDetail({
                 ? `of ${bytes(share.quotaBytes)} quota`
                 : "No quota") +
               (share.usedAt
-                ? ` · scanned ${new Date(share.usedAt).toLocaleString()}`
+                ? ` · scanned ${formatDateTime(share.usedAt)}`
                 : ""),
           },
           {
@@ -1119,9 +1127,9 @@ function ShareDetail({
               ) : grants.length === 0 ? (
                 <p className="panel-note">
                   Nobody has access yet.{" "}
-                  <span className="help-text">
+                  <HelpTip as="span" doc="fileshare">
                     Grant Access gives people or groups a level on this share.
-                  </span>
+                  </HelpTip>
                 </p>
               ) : (
                 <TableWrap>
@@ -1250,7 +1258,7 @@ function ShareDetail({
                   ["Anonymous", anonymousText(share.anonymous.protocols)],
                   [
                     "Created",
-                    `${share.createdBy || "—"} · ${new Date(share.createdAt).toLocaleDateString()}`,
+                    `${share.createdBy || "—"} · ${formatDate(share.createdAt)}`,
                   ],
                 ]}
               />
@@ -1440,6 +1448,7 @@ function GrantDialog({
         ) : (
           <>
             <Field
+              helpDoc="fileshare"
               label="Who"
               hint="Users, Share Users, WeManageIt groups, or a directory group from an SSO or LDAP provider"
             >
@@ -1493,6 +1502,7 @@ function GrantDialog({
             )}
             {who?.principal === "directory-group" && (
               <Field
+                helpDoc="fileshare"
                 label="Directory Group"
                 hint={`The group’s name as ${who.name} reports it at sign-in.`}
               >

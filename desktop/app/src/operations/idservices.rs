@@ -20,12 +20,12 @@ fn when(x: &str) -> String {
     if x.is_empty() {
         "never".into()
     } else {
-        crate::rows::local_time(x, wmi_desktop_platform::utc_offset_minutes() as i64)
+        crate::rows::local_time(x, crate::datetime::offset_minutes() as i64)
     }
 }
 
 fn day(x: &str) -> String {
-    crate::imageupdates::local(x, wmi_desktop_platform::utc_offset_minutes() as i64).0
+    crate::imageupdates::local(x, crate::datetime::offset_minutes() as i64).0
 }
 
 /// People who can own an account (not other service accounts).

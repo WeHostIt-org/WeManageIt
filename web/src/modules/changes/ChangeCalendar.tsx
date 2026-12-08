@@ -49,6 +49,8 @@ import {
   type View,
 } from "./model";
 import "./changes.css";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Named = { id: string; name: string; environmentId?: string };
 
@@ -91,6 +93,7 @@ export default function ChangeCalendar({ role }: { role: Role }) {
   return (
     <>
       <SectionTitle
+        helpDoc="changes"
         eyebrow="Automation"
         title="Change Calendar"
         description="Past and planned changes, and the freeze windows that hold them back."
@@ -141,14 +144,14 @@ function CalendarView({ names }: { names: Record<string, string> }) {
   const list = useMemo(() => (cal ? items(cal) : []), [cal]);
   const title =
     view === "month"
-      ? day.toLocaleDateString([], { month: "long", year: "numeric" })
+      ? formatDate(day, { month: "long", year: "numeric" })
       : view === "day"
-        ? day.toLocaleDateString([], {
+        ? formatDate(day, {
             weekday: "long",
             day: "numeric",
             month: "long",
           })
-        : `${from.toLocaleDateString([], { day: "numeric", month: "short" })} – ${addDays(to, -1).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}`;
+        : `${formatDate(from, { day: "numeric", month: "short" })} – ${formatDate(addDays(to, -1), { day: "numeric", month: "short", year: "numeric" })}`;
   return (
     <div className="change-calendar">
       <div className="change-toolbar">
@@ -273,13 +276,13 @@ function DayCell({
       aria-label={day.toDateString()}
     >
       <div className="change-day-head">
-        {day.toLocaleDateString([], { weekday: "short", day: "numeric" })}
+        {formatDate(day, { weekday: "short", day: "numeric" })}
       </div>
       {freezes.map((f) => (
         <div
           key={f.freezeId + f.from}
           className={"change-band freeze state-surface " + f.mode}
-          title={`${f.title}: ${modeLabel(f.mode)}, ${new Date(f.from).toLocaleString()} – ${new Date(f.to).toLocaleString()}`}
+          title={`${f.title}: ${modeLabel(f.mode)}, ${formatDateTime(f.from)} – ${formatDateTime(f.to)}`}
         >
           {f.title}
         </div>
@@ -289,7 +292,7 @@ function DayCell({
           key={b.id}
           href={b.link || undefined}
           className="change-band window state-surface"
-          title={`${b.title} (${b.source}), ${new Date(b.from).toLocaleString()} – ${new Date(b.to).toLocaleString()}`}
+          title={`${b.title} (${b.source}), ${formatDateTime(b.from)} – ${formatDateTime(b.to)}`}
         >
           {b.title}
         </a>
@@ -309,7 +312,7 @@ function DayCell({
 }
 
 function ItemLine({ item: i }: { item: Item }) {
-  const time = new Date(i.at).toLocaleTimeString([], {
+  const time = formatTime(i.at, {
     hour: "2-digit",
     minute: "2-digit",
   });
@@ -354,7 +357,7 @@ function Agenda({
       {active.map((d) => (
         <section key={d.toISOString()}>
           <h3>
-            {d.toLocaleDateString([], {
+            {formatDate(d, {
               weekday: "long",
               day: "numeric",
               month: "long",
@@ -366,8 +369,7 @@ function Agenda({
               <p key={f.freezeId + f.from}>
                 <Status tone={modeTone(f.mode)}>
                   Freeze {f.title}: {modeLabel(f.mode)},{" "}
-                  {new Date(f.from).toLocaleString()} –{" "}
-                  {new Date(f.to).toLocaleString()}
+                  {formatDateTime(f.from)} – {formatDateTime(f.to)}
                 </Status>
               </p>
             ))}
@@ -524,11 +526,11 @@ function Freezes({
             ) : undefined
           }
         >
-          <span className="help-text">
+          <HelpTip as="span" doc="changes">
             {archived
               ? "Archived freezes are kept so the ledger keeps naming them."
               : "A freeze window blocks changes, holds them for an approval or warns."}
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -576,7 +578,7 @@ function Freezes({
                     <Status tone="bad">On {untilWords(f.current?.to)}</Status>
                   ) : f.next ? (
                     <span className="muted">
-                      Next {new Date(f.next.from).toLocaleString()}
+                      Next {formatDateTime(f.next.from)}
                     </span>
                   ) : (
                     <span className="muted">Not planned</span>
@@ -800,7 +802,11 @@ function FreezeEditor({
           ))}
         </fieldset>
         <div className="form-grid">
-          <Field label="Mode" hint={modes.find(([v]) => v === f.mode)?.[2]}>
+          <Field
+            helpDoc="changes"
+            label="Mode"
+            hint={modes.find(([v]) => v === f.mode)?.[2]}
+          >
             <select
               value={f.mode}
               onChange={(e) => set({ mode: e.target.value as Freeze["mode"] })}
@@ -1004,10 +1010,10 @@ function Requests() {
       <ErrorBox error={error} />
       {list && !list.length && (
         <Empty title="No Change Requests">
-          <span className="help-text">
+          <HelpTip as="span" doc="changes">
             When a freeze needs an approval, a refused change can ask for one;
             once approved it is let through once.
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1122,10 +1128,10 @@ function Overrides({
       <ErrorBox error={error} />
       {list && !list.length && (
         <Empty title="No Overrides">
-          <span className="help-text">
+          <HelpTip as="span" doc="changes">
             An emergency override lifts freezes for a while, with a reason; each
             one is audited and sent to Alerters.
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {list && list.length > 0 && (
@@ -1227,10 +1233,10 @@ function OverrideDialog({
           every change, until it ends or is revoked. It is audited and sent to
           Alerters.
         </p>
-        <p className="help-text">
+        <HelpTip doc="changes">
           To lift a freeze for one change, start the change and override it from
           the refusal.
-        </p>
+        </HelpTip>
         <ErrorBox error={error} />
         <Field
           label="Reason"

@@ -16,6 +16,7 @@ import {
   memberRoles,
   roleLabel,
 } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 // Settings holds a workspace's settings, members and invitations, and
 // lets administrators create and delete workspaces.
@@ -162,11 +163,11 @@ export default function Settings({
         </form>
         <section className="panel" aria-label="Members">
           <h3>Members</h3>
-          <p className="muted small help-text">
+          <HelpTip doc="workspaces" className="muted small">
             Members read the workspace&apos;s items; workspace admins also
             manage members, settings and folders. Only administrators create,
             edit, run, move or restore items.
-          </p>
+          </HelpTip>
           {members.length === 0 ? (
             <p className="muted">No members yet.</p>
           ) : (
@@ -288,9 +289,9 @@ export default function Settings({
           {manage && (
             <p className="muted small">
               Use an existing account's exact user name.{" "}
-              <span className="help-text">
+              <HelpTip as="span" doc="workspaces">
                 They accept the invitation under Automation.
-              </span>
+              </HelpTip>
             </p>
           )}
           {manage && invitations.length > 0 && (

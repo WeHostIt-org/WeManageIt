@@ -741,7 +741,7 @@ impl App {
     pub(crate) fn redraw_map(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let st = slint::ComponentHandle::global::<AppState>(&ui);
-        draw(&st, &view(), &choice(), wmi_desktop_platform::utc_offset_minutes() as i64);
+        draw(&st, &view(), &choice(), crate::datetime::offset_minutes() as i64);
     }
 
     /// A choice that changes what the server sends reads the graph again.

@@ -14,6 +14,8 @@ import {
 import { useLive } from "../../lib/live";
 import { DiffView, kindLabels } from "./Versions";
 import { Ago, Status, type Tone } from "../../components/workspace";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Ref = { kind: string; name: string };
 type Change = {
@@ -237,7 +239,7 @@ function PromotionDialog({
     <Modal title={`${p.sourceName} → ${p.targetName}`} onClose={onClose} wide>
       <ErrorBox error={error} />
       <p className="muted">
-        Requested by {p.createdBy} on {new Date(p.createdAt).toLocaleString()}
+        Requested by {p.createdBy} on {formatDateTime(p.createdAt)}
         {p.message ? " · " + p.message : ""} ·{" "}
         <Status tone={statusTone[p.status] as Tone}>{p.status}</Status>
       </p>
@@ -266,7 +268,7 @@ function PromotionDialog({
               </Status>{" "}
               {r.reviewer}
               {r.comment ? ": " + r.comment : ""}{" "}
-              <small>{new Date(r.at).toLocaleString()}</small>
+              <small>{formatDateTime(r.at)}</small>
             </p>
           ))}
         </section>
@@ -409,6 +411,7 @@ function NewPromotion({
             />
           </Field>
           <Field
+            helpDoc="delivery"
             label="To"
             hint="A workspace paired as this one's production is chosen for you."
           >
@@ -486,10 +489,10 @@ function NewPromotion({
         {preview && preview.items.length > 0 && (
           <>
             <h3>Items That Differ</h3>
-            <p className="muted small help-text">
+            <HelpTip doc="delivery" className="muted small">
               What they need (the Actions a Flow runs, what a route starts)
               comes with them.
-            </p>
+            </HelpTip>
             {preview.changes?.map((c) => {
               const key = c.kind + "/" + c.name;
               return (
@@ -685,6 +688,7 @@ export default function Promotions({
   return (
     <>
       <SectionTitle
+        helpDoc="delivery"
         eyebrow="DELIVERY"
         title="Changes & Promotion"
         description="Promote reviewed, tested items from development to production, here or on another instance."
@@ -735,8 +739,7 @@ export default function Promotions({
                   </Status>
                 </td>
                 <td>
-                  {p.createdBy}{" "}
-                  <small>{new Date(p.createdAt).toLocaleString()}</small>
+                  {p.createdBy} <small>{formatDateTime(p.createdAt)}</small>
                 </td>
                 <td>
                   <button onClick={() => setOpen(p.id)}>Review</button>
@@ -755,10 +758,10 @@ export default function Promotions({
               </button>
             }
           >
-            <span className="help-text">
+            <HelpTip as="span" doc="delivery">
               Promote changes to send this workspace's items to another
               workspace or instance.
-            </span>
+            </HelpTip>
           </Empty>
         )}
       </TableWrap>

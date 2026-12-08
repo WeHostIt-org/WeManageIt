@@ -11,6 +11,7 @@ import {
   type ServiceMode,
   type UpdatePolicy,
 } from "./serviceTypes";
+import { HelpTip } from "../../components/HelpTip";
 
 const MiB = 1 << 20;
 const list = (text: string) =>
@@ -194,11 +195,11 @@ export default function ServiceEditor({
         title={editing ? `Edit ${initial!.name}` : "New Service"}
         kind="Swarm service"
         meta={
-          <span className="help-text">
+          <HelpTip as="span" doc="swarm">
             {editing
               ? "Docker rolls the change out with the update policy"
               : "Docker schedules the tasks as soon as you create it"}
-          </span>
+          </HelpTip>
         }
       />
       <div className="sectioned">
@@ -243,6 +244,7 @@ export default function ServiceEditor({
                 />
               </Field>
               <Field
+                helpDoc="swarm"
                 label="Image"
                 hint="Such as nginx:1.27. Registry credentials for the manager server apply."
               >
@@ -254,6 +256,7 @@ export default function ServiceEditor({
                 />
               </Field>
               <Field
+                helpDoc="swarm"
                 label="Mode"
                 hint={
                   editing
@@ -290,6 +293,7 @@ export default function ServiceEditor({
           <Section id="svc-command" title="Command and Environment">
             <div className="form-grid">
               <Field
+                helpDoc="swarm"
                 label="Entrypoint"
                 hint="Replaces the image's entrypoint. Leave empty to keep it."
               >
@@ -340,11 +344,11 @@ export default function ServiceEditor({
           </Section>
           <Section id="svc-network" title="Ports and Networks">
             <h3>Published Ports</h3>
-            <p className="field-hint help-text">
+            <HelpTip doc="swarm" className="field-hint">
               Leave the published port empty to let Docker pick one. The routing
               mesh answers on every node; host mode only on nodes running a
               task.
-            </p>
+            </HelpTip>
             <div className="swarm-rows">
               {v.ports.map((p, i) => (
                 <div key={i}>
@@ -441,10 +445,10 @@ export default function ServiceEditor({
               <Plus size={16} aria-hidden="true" /> Add Port
             </button>
             <h3>Networks</h3>
-            <p className="field-hint help-text">
+            <HelpTip doc="swarm" section="Networks" className="field-hint">
               Overlay networks by name, with comma-separated aliases the service
               also answers to.
-            </p>
+            </HelpTip>
             <div className="swarm-rows">
               {v.networks.map((n, i) => (
                 <div key={i}>
@@ -504,10 +508,10 @@ export default function ServiceEditor({
             </button>
           </Section>
           <Section id="svc-storage" title="Storage">
-            <p className="field-hint help-text">
+            <HelpTip doc="swarm" className="field-hint">
               Volumes are created on each node when missing; host paths must
               exist on every node that runs a task.
-            </p>
+            </HelpTip>
             <div className="swarm-rows">
               {v.mounts.map((m, i) => (
                 <div key={i}>
@@ -605,10 +609,10 @@ export default function ServiceEditor({
             </button>
           </Section>
           <Section id="svc-files" title="Configs and Secrets">
-            <p className="field-hint help-text">
+            <HelpTip doc="swarm" className="field-hint">
               Each task gets them as files, readable by everyone in the
               container (0444) unless you set a mode and owner.
-            </p>
+            </HelpTip>
             <h3>Configs</h3>
             <FileReferences
               kind="configs"
@@ -638,6 +642,7 @@ export default function ServiceEditor({
                 />
               </Field>
               <Field
+                helpDoc="swarm"
                 label="Spread over"
                 hint="Node attributes to spread tasks evenly over, such as node.labels.zone, one per line."
               >
@@ -667,10 +672,10 @@ export default function ServiceEditor({
             </Field>
           </Section>
           <Section id="svc-resources" title="Resources">
-            <p className="field-hint help-text">
+            <HelpTip doc="swarm" className="field-hint">
               Limits cap each task; reservations make the scheduler place a task
               only where that much is free. 0 means none.
-            </p>
+            </HelpTip>
             <div className="swarm-split">
               {(
                 [
@@ -681,7 +686,7 @@ export default function ServiceEditor({
                   ["pidsLimit", "Process limit", "Processes", 1, 1],
                 ] as const
               ).map(([key, label, hint, step, scale]) => (
-                <Field key={key} label={label} hint={hint}>
+                <Field helpDoc="swarm" key={key} label={label} hint={hint}>
                   <input
                     type="number"
                     min={0}

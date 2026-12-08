@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS search_docs(type text NOT NULL,id text NOT NULL,name 
  min_role text NOT NULL DEFAULT 'viewer',grantable boolean NOT NULL DEFAULT false,refs text[] NOT NULL DEFAULT '{}',link text NOT NULL DEFAULT '',
  source text NOT NULL DEFAULT 'core',hash text NOT NULL DEFAULT '',generation integer NOT NULL DEFAULT 0,updated_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(type,id));
+ALTER TABLE search_docs ADD COLUMN IF NOT EXISTS changed_at timestamptz NOT NULL DEFAULT now();
 CREATE INDEX IF NOT EXISTS search_docs_keywords ON search_docs USING gin(keywords);
 CREATE INDEX IF NOT EXISTS search_docs_text ON search_docs USING gin((to_tsvector('simple',words)));
 CREATE INDEX IF NOT EXISTS search_docs_acl ON search_docs USING gin(acl_any);
@@ -102,6 +103,14 @@ func migrate(ctx context.Context, db *pgxpool.Pool) error {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, schemaV2); err != nil {
+			return err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='search' AND version=3)`).Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV3); err != nil {
 			return err
 		}
 	}

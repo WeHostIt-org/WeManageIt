@@ -7,6 +7,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Facts, Panel, Status } from "../../components/workspace";
 import RowMenu from "../../components/RowMenu";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Verb =
   "read" | "logs" | "exec" | "operate" | "deploy" | "secrets" | "manage";
@@ -380,15 +381,15 @@ function SettingsPanel({
               />
               <span>
                 {label}
-                <small
-                  className={
-                    key === "bindings" && !direct ? undefined : "help-text"
-                  }
+                <HelpTip
+                  as="small"
+                  doc="kubernetes"
+                  keep={key === "bindings" && !direct}
                 >
                   {key === "bindings" && !direct
                     ? "Clusters connected through an agent are read-only."
                     : hint}
-                </small>
+                </HelpTip>
               </span>
             </label>
           ))}
@@ -434,11 +435,11 @@ function Bindings({ base, direct }: { base: string; direct: boolean }) {
         </button>
       }
     >
-      <p className="panel-text help-text">
+      <HelpTip doc="kubernetes" className="panel-text">
         Requests made for a person impersonate{" "}
         <code>wemanageit:&lt;username&gt;</code>, so the cluster enforces the
         same roles and namespaces.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {plan && (
         <>
@@ -590,7 +591,7 @@ function AddEntry({
             </optgroup>
           </select>
         </Field>
-        <Field label="Role" hint={roleWords[role].does}>
+        <Field helpDoc="kubernetes" label="Role" hint={roleWords[role].does}>
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as ClusterRole)}

@@ -6,6 +6,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field, LiveNotice } from "../../components/ui";
 import { Facts, bytes } from "../../components/workspace";
 import { useSettingsCard } from "./shell";
+import { HelpTip } from "../../components/HelpTip";
 
 type Binary = {
   store: "local" | "s3";
@@ -149,10 +150,10 @@ export function FlowBinaryData() {
   return (
     <section className="panel flow-binary" aria-label="Binary Data">
       {title}
-      <p className="muted help-text">
+      <HelpTip doc="settings.flows" className="muted">
         Files in Flow items are kept encrypted, once for each distinct content,
         and removed when the runs that hold them are pruned.
-      </p>
+      </HelpTip>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && (
@@ -194,9 +195,9 @@ export function FlowBinaryData() {
           ))}
         </div>
         {store === "local" ? (
-          <p className="muted small help-text">
+          <HelpTip doc="settings.flows" className="muted small">
             In the flow-binary folder of Core&apos;s data directory.
-          </p>
+          </HelpTip>
         ) : (
           <div className="form-grid">
             <Field
@@ -222,6 +223,7 @@ export function FlowBinaryData() {
               </select>
             </Field>
             <Field
+              helpDoc="settings.flows"
               label="Prefix"
               hint={
                 "Files go under this prefix in " +
@@ -328,11 +330,11 @@ export function FlowPrivateHosts() {
         <Network size={20} />
         Private Hosts
       </h3>
-      <p className="muted help-text">
+      <HelpTip doc="settings.flows" className="muted">
         HTTP Request nodes without a Credential may not call private, loopback
         or link-local addresses, except these hosts. Cloud metadata addresses
         are always refused.
-      </p>
+      </HelpTip>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
       {notice && (

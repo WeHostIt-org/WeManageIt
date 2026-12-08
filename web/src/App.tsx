@@ -187,6 +187,7 @@ import {
   type UpcomingPage,
 } from "./modules/notify/Notifications";
 import { wikiFromLocation, wikiHash, type WikiRoute } from "./lib/wiki";
+import { setHelpPage } from "./lib/help-docs";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { keepTabWithin } from "./components/ConfirmDialog";
 import {
@@ -195,6 +196,7 @@ import {
   type Workspace,
 } from "./modules/workspaces/shared";
 import { poll } from "./lib/poll";
+import { cachedRead, invalidateCached, setCacheScope } from "./lib/pagecache";
 import {
   backupServers,
   currentEdition,
@@ -211,7 +213,21 @@ import {
   type EditionStatus,
 } from "./lib/edition";
 import { visibleCategories } from "./lib/settings-catalog";
+import { loadDateTimePrefs, useDateTimePrefs } from "./lib/datetime-sync";
+import {
+  adminHidden,
+  pageSection,
+  pageVisible,
+  saveSections,
+  setOfferedPages,
+  setSectionView,
+  setSidebarCollapsed,
+  useSectionView,
+  type SectionView,
+} from "./lib/sections";
+import { PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
+import { HiddenByAdministrator } from "./components/HiddenSection";
 
 // named lazily loads a module's named export as a component.
 function named<M extends Record<K, ComponentType<any>>, K extends keyof M>(
@@ -622,6 +638,23 @@ export default function App() {
     area: WorkspaceArea;
     available: WorkspaceArea[];
   }>({ plugins: [], area: "Overview", available: [] });
+  // Date and time preferences follow the account (lib/datetime-sync.ts):
+  // read at sign-in, and a change draws every page again.
+  useDateTimePrefs();
+  useEffect(() => {
+    if (user) void loadDateTimePrefs();
+  }, [user?.id]);
+  // Sections the person hid (lib/sections.ts). A sign-in on this page
+  // reads them here; a page that opened signed in had them from /me.
+  const sectionView = useSectionView();
+  useEffect(() => {
+    if (!user) return;
+    if (user.sections) setSectionView(user.sections);
+    else
+      void api<SectionView>("/me/sections")
+        .then(setSectionView)
+        .catch(() => {});
+  }, [user?.id]);
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
@@ -889,8 +922,12 @@ export default function App() {
             location.replace(me.data.home || "/files/");
             return;
           }
-          if (me.ok) setUser(me.data);
-          else if (me.status === 401 || me.status === 403) setUser(null);
+          // Hidden sections and the collapsed sidebar come with /me, so the
+          // first drawing is already right (lib/sections.ts).
+          if (me.ok) {
+            if (me.data.sections) setSectionView(me.data.sections);
+            setUser(me.data);
+          } else if (me.status === 401 || me.status === 403) setUser(null);
           else
             throw new Error(
               `${currentEdition().product} answered ${me.status}`,
@@ -936,7 +973,10 @@ export default function App() {
       window.removeEventListener(maintenanceEvent, maintaining);
     };
   }, []);
-  async function refresh() {
+  // fresh reads each Server's health again; the timer reads it through the
+  // page cache, which reads it again only after a change signal for it
+  // (docs/LIVE-UPDATES.md#page-cache).
+  async function refresh(fresh = true) {
     setRefreshing(true);
     try {
       const [envs, s] = await Promise.all([
@@ -955,11 +995,10 @@ export default function App() {
       const checked = serves(edition, "containers") ? envs : [];
       const results = await Promise.all(
         checked.map(async (e) => {
+          const path = `/environments/${e.id}/health`;
           try {
-            return {
-              id: e.id,
-              data: await api<Health>("/environments/" + e.id + "/health"),
-            };
+            if (fresh) invalidateCached(path);
+            return { id: e.id, data: await cachedRead<Health>(path) };
           } catch (error) {
             return { id: e.id, error: message(error) };
           }
@@ -981,12 +1020,17 @@ export default function App() {
       setRefreshing(false);
     }
   }
+  // The page cache holds one person's reads, per Automation workspace; a
+  // changed role starts afresh (lib/pagecache.ts). Set while rendering, so
+  // pages, whose effects run before this component's, read in the right
+  // scope; it does nothing when the scope is unchanged.
+  setCacheScope(user ? user.id + ":" + user.role : "", workspaceId);
   // Client errors are reported to Core only while someone is signed in.
   useEffect(() => setReportingSignedIn(!!user), [user]);
   useEffect(() => {
     if (!user) return;
     void refresh();
-    return poll(refresh, settings.refreshSeconds * 1000);
+    return poll(() => refresh(false), settings.refreshSeconds * 1000);
   }, [user?.id, settings.refreshSeconds]);
   const siteKey = (id: string) => "wmi.website." + id;
   async function loadSites(prefer?: string) {
@@ -1137,6 +1181,8 @@ export default function App() {
         kind: areaTitle(pageAreas[page]),
       });
   }, [user?.id, page, detail]);
+  // A help text with no topic of its own links to the open page's guide.
+  useEffect(() => setHelpPage(page), [page]);
   // People who chose it start on their dashboard after signing in.
   useEffect(() => {
     if (!user || location.hash || !pageServed(edition, "Dashboard")) return;
@@ -1947,7 +1993,7 @@ export default function App() {
   setPickerWorkspace(workspaceId);
   // A standalone app lists only the pages of the modules it serves, so the
   // sidebar, the area menu and the command palette lead nowhere missing.
-  const allNav: typeof nav = editionPages(edition, [
+  const servedNav: typeof nav = editionPages(edition, [
     ...nav,
     ...(admin
       ? ([
@@ -1959,6 +2005,15 @@ export default function App() {
         ] as typeof nav)
       : []),
   ]);
+  // Sections the person hid, or their administrator did, leave the
+  // sidebar, the area menu and search (lib/sections.ts). A hidden page
+  // still opens from a link; one an administrator hid says so instead.
+  setOfferedPages(servedNav.map(([p]) => p));
+  const allNav = servedNav.filter(([p]) => pageVisible(sectionView, p));
+  const hiddenCount = servedNav.length - allNav.length;
+  const hiddenByAdmin =
+    !detail && !wiki && adminHidden(sectionView, pageSection(page));
+  const collapsed = sectionView.sidebarCollapsed && !narrow;
   const available = workspaceAreas.filter((a) =>
     allNav.some(([p]) => p !== "Settings" && pageAreas[p] === a),
   );
@@ -1978,10 +2033,14 @@ export default function App() {
       onHome={() => go(start)}
     />
   );
+  // A workspace the person hid while in it (from Settings, say) gives the
+  // sidebar to the first one they still see.
   const navArea =
     trimmed && !available.includes(area)
       ? pageAreas[home as Exclude<Page, "Settings">]
-      : area;
+      : hiddenCount > 0 && !available.includes(area) && available.length > 0
+        ? available[0]
+        : area;
   const areaNav = allNav.filter(
     ([p]) => p !== "Settings" && pageAreas[p] === navArea,
   );
@@ -2034,7 +2093,9 @@ export default function App() {
       <aside
         id="app-navigation"
         ref={navDrawer}
-        className={"sidebar " + (mobile ? "open" : "")}
+        className={
+          "sidebar " + (mobile ? "open" : "") + (collapsed ? " collapsed" : "")
+        }
         inert={narrow && !mobile}
       >
         <Brand home />
@@ -2085,6 +2146,7 @@ export default function App() {
           {areaNav.map(([label, Icon]) => (
             <button
               key={label}
+              title={collapsed ? navTitle(label) : undefined}
               aria-current={page === label ? "page" : undefined}
               className={page === label ? "active" : ""}
               onClick={() => {
@@ -2096,8 +2158,8 @@ export default function App() {
                 go(label);
               }}
             >
-              <Icon size={19} />
-              {navTitle(label)}
+              <Icon size={19} aria-hidden />
+              <span className="nav-text">{navTitle(label)}</span>
               {label === "Environments" && (
                 <span className="nav-count">{environments.length}</span>
               )}
@@ -2122,10 +2184,11 @@ export default function App() {
                   key={p.id}
                   aria-current={current ? "page" : undefined}
                   className={current ? "active" : ""}
+                  title={collapsed ? p.manifest.page!.title : undefined}
                   onClick={() => openPlugin(p.id, "", "Integrations")}
                 >
-                  <Puzzle size={19} />
-                  {p.manifest.page!.title}
+                  <Puzzle size={19} aria-hidden />
+                  <span className="nav-text">{p.manifest.page!.title}</span>
                   {placed !== "Integrations" && (
                     <span
                       className="nav-area"
@@ -2151,10 +2214,11 @@ export default function App() {
                     key={p.id}
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
+                    title={collapsed ? p.manifest.page!.title : undefined}
                     onClick={() => openPlugin(p.id, "", area)}
                   >
-                    <Puzzle size={19} />
-                    {p.manifest.page!.title}
+                    <Puzzle size={19} aria-hidden />
+                    <span className="nav-text">{p.manifest.page!.title}</span>
                   </button>
                 );
               })}
@@ -2167,12 +2231,23 @@ export default function App() {
         <nav aria-label="Administration">
           <button
             aria-current={page === "Settings" ? "page" : undefined}
+            title={collapsed ? "Settings" : undefined}
             className={page === "Settings" ? "active" : ""}
             onClick={() => go("Settings")}
           >
-            <SettingsIcon size={19} />
-            Settings
+            <SettingsIcon size={19} aria-hidden />
+            <span className="nav-text">Settings</span>
           </button>
+          {hiddenCount > 0 && (
+            <button
+              className="nav-hidden-link"
+              title={collapsed ? "Show Hidden Sections" : undefined}
+              onClick={() => openSettings("account", "sections")}
+            >
+              <EyeOff size={19} aria-hidden />
+              <span className="nav-text">Show Hidden Sections</span>
+            </button>
+          )}
         </nav>
       </aside>
       {narrow && mobile && (
@@ -2195,6 +2270,20 @@ export default function App() {
             onClick={() => setMobile(true)}
           >
             <Menu />
+          </button>
+          <button
+            className="sidebar-toggle icon-button"
+            aria-label={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            title={collapsed ? "Expand Sidebar" : "Collapse Sidebar"}
+            aria-expanded={!collapsed}
+            aria-controls="app-navigation"
+            onClick={() => setSidebarCollapsed(!collapsed)}
+          >
+            {collapsed ? (
+              <PanelLeftOpen aria-hidden />
+            ) : (
+              <PanelLeftClose aria-hidden />
+            )}
           </button>
           <WorkspaceSwitcher
             area={navArea}
@@ -2236,6 +2325,33 @@ export default function App() {
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
           {serves(edition, "changes") && <FreezeBanner />}
+          {!hiddenByAdmin &&
+            !detail &&
+            !wiki &&
+            !missing &&
+            !pageVisible(sectionView, page) && (
+              <div
+                className="notice live-notice hidden-page-notice"
+                role="status"
+              >
+                <span>{pageTitle(page)} is hidden in your sections.</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void saveSections({
+                      hidden: sectionView.hidden.filter(
+                        (k) =>
+                          k !== pageSection(page) &&
+                          k !== pageSection(page).split("/")[0],
+                      ),
+                      sidebarCollapsed: sectionView.sidebarCollapsed,
+                    }).catch((e) => setError(message(e)))
+                  }
+                >
+                  Show It
+                </button>
+              </div>
+            )}
           <ChangeRefusedDialog />
           <ErrorBox error={error} />
           <ErrorBoundary label="Page" resetKey={routeKey}>
@@ -2290,11 +2406,15 @@ export default function App() {
                   edition leaves out says so in its place. */}
               <PageSuspense
                 instead={
-                  pageTrimmed
-                    ? notIncluded(
-                        page === "Plugin" ? "Plugins" : pageTitle(page),
-                      )
-                    : undefined
+                  pageTrimmed ? (
+                    notIncluded(page === "Plugin" ? "Plugins" : pageTitle(page))
+                  ) : hiddenByAdmin ? (
+                    <HiddenByAdministrator
+                      title={pageTitle(page)}
+                      homeLabel={`Go To ${pageTitle(start)}`}
+                      onHome={() => go(start)}
+                    />
+                  ) : undefined
                 }
                 fallback={
                   <RouteLoading label={`Opening ${pageTitle(page)}…`} delayed />

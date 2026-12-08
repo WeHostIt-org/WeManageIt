@@ -10,6 +10,7 @@ import {
   Status,
   type Tone,
 } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 export type SecurityPolicy = {
   sessionHours: number;
@@ -200,12 +201,12 @@ export function SecurityPolicyPanel() {
             title="Emergency Access"
             meta={`${summary.emergencyAccounts.length}`}
           >
-            <p className="muted help-text">
+            <HelpTip doc="auth" className="muted">
               Emergency accounts are administrators with a local password and a
               second factor that work during a provider outage. Mark one on a
               person&apos;s page, and confirm with its second factor at least
               every 90 days.
-            </p>
+            </HelpTip>
             {summary.emergencyAccounts.length === 0 ? (
               <Status tone="warn">No emergency account</Status>
             ) : (
@@ -308,12 +309,12 @@ export function SecurityPolicyPanel() {
                 </label>
               ))}
             </fieldset>
-            <p className="muted identity-note help-text">
+            <HelpTip doc="auth" className="muted identity-note">
               A session below its role&apos;s requirement can only manage its
               own security until the person confirms with the required factor. A
               provider&apos;s own MFA counts only when its sign-in policy trusts
               it.
-            </p>
+            </HelpTip>
             <label className="check">
               <input
                 type="checkbox"
@@ -674,10 +675,10 @@ export function Elevations({ me }: { me: string }) {
   return (
     <div className="identity-detail">
       <ErrorBox error={error} />
-      <p className="muted help-text">
+      <HelpTip doc="auth" className="muted">
         People request a higher role for a limited time. Someone else approves
         it, and it ends on its own.
-      </p>
+      </HelpTip>
       <Panel
         title="Requests"
         meta={
@@ -844,10 +845,10 @@ export function MyElevation({
   return (
     <section className="panel" aria-labelledby="elevation-title">
       <h3 id="elevation-title">Temporary Access</h3>
-      <p className="help-text">
+      <HelpTip doc="auth">
         Ask for a higher role for a limited time. Someone else approves it, and
         it ends on its own.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">
@@ -921,7 +922,7 @@ export function MyElevation({
               <option value="admin">admin</option>
             </select>
           </Field>
-          <Field label="For (minutes)" hint={`5–${maxMinutes}.`}>
+          <Field helpDoc="auth" label="For (minutes)" hint={`5–${maxMinutes}.`}>
             <input
               type="number"
               min={5}

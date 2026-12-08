@@ -273,6 +273,12 @@ func (m *Module) wake(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]any{"ok": true, "next": c.seen.Add(c.interval)})
 }
 
+// AsleepIn is Asleep for an agent whose mode the caller already read, as
+// the Servers list does for every Server at once.
+func (m *Module) AsleepIn(id, mode string) bool {
+	return m.asleep(connection{mode: mode}, id)
+}
+
 // Asleep reports whether an asynchronous agent is between check-ins.
 func (m *Module) Asleep(ctx context.Context, id string) bool {
 	c, err := m.connection(ctx, id)

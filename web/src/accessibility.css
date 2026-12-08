@@ -100,6 +100,173 @@ label > input:is([type="radio"], [type="checkbox"]) {
 :root[data-help="off"] [role="alertdialog"] .help-text {
   display: revert;
 }
+/* HelpTip's "?": with Help off it stands beside the item a hidden help text
+   explains and opens that text in a pop-up. With Help on the text shows in
+   place, so the "?" goes. Quiet until hovered or focused; the hit area is
+   24px however small it draws (WCAG 2.5.8). */
+:root[data-help="on"] .help-tip,
+:root[data-help="on"] .help-tip-pop,
+[role="alertdialog"] .help-tip {
+  display: none;
+}
+:root[data-help="off"] .help-tip-pop .help-text {
+  display: revert;
+}
+/* Inline, after a word joiner: a heading or label that wraps takes its last
+   word to the next line with the "?", never the "?" alone. */
+.help-tip {
+  display: inline;
+  margin-inline-start: var(--space-4);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+.help-tip::before {
+  content: "\2060";
+}
+/* A "?" for a label's help (HelpTip "beside"): the label takes the width it
+   needs and the "?" stands at the end of it, out of the flow, so nothing
+   moves. Without anchor positioning the label and the "?" share a line
+   instead. A help text that shares a heading's "?" (HelpTip "join") has
+   none of its own. */
+@supports (anchor-name: --a) {
+  :root[data-help="off"] [data-help-beside] {
+    width: fit-content;
+    max-width: calc(100% - 1.75rem);
+  }
+  .help-tip.help-tip-beside {
+    position: absolute;
+    left: anchor(right);
+    top: anchor(center);
+    translate: 0 -50%;
+  }
+}
+@supports not (anchor-name: --a) {
+  :root[data-help="off"] [data-help-beside="flex"] {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  :root[data-help="off"] [data-help-beside="grid"] {
+    display: inline-grid;
+    vertical-align: middle;
+  }
+  :root[data-help="off"] [data-help-beside="block"] {
+    display: inline-block;
+    vertical-align: middle;
+  }
+  .help-tip-beside::after {
+    content: "\A";
+    white-space: pre;
+  }
+}
+.help-tip.help-tip-joined,
+.help-tip-more:empty {
+  display: none;
+}
+.help-tip > button.help-tip-button {
+  position: relative;
+  display: inline-grid;
+  vertical-align: middle;
+  place-items: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  min-height: 0;
+  /* Takes no more height on its line than a small word, so a line with a
+     "?" is no taller than without one. */
+  margin-block: -0.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--secondary);
+  cursor: pointer;
+  transition: color var(--duration-150) var(--ease-standard);
+}
+.help-tip-button::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
+}
+.help-tip-button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--cyan);
+}
+.help-tip-button svg {
+  width: 1rem;
+  height: 1rem;
+}
+.help-tip-pop {
+  position: fixed;
+  z-index: 60;
+  width: min(20rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-menu);
+  background: var(--panel);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: start;
+  white-space: normal;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 8px 24px rgb(0 0 0 / 0.2);
+  animation: a11y-open var(--duration-180) var(--ease-standard);
+}
+.help-tip-pop:focus {
+  outline: none;
+}
+.help-tip-pop:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.help-tip-title {
+  font-weight: 600;
+}
+.help-tip-body > * {
+  margin: 0;
+}
+.help-tip-body > * + * {
+  margin-top: var(--space-6);
+}
+.help-tip-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 1.5rem;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--edge);
+  color: var(--cyan);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .help-tip-pop {
+    animation: none;
+  }
+}
+:root[data-motion="minimal"] .help-tip-pop {
+  animation: none;
+}
+@media (forced-colors: active) {
+  .help-tip-button {
+    color: ButtonText;
+  }
+  .help-tip-pop {
+    border-color: CanvasText;
+  }
+}
+/* A field's label and its "?" share a line (ui.tsx Field). */
+.field-label-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
 
 /* Roomy spacing, beside Compact in evolution.css. */
 :root[data-density="roomy"] {

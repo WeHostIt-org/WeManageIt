@@ -3,6 +3,7 @@ import { Plus, Users } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import type { Member } from "./shared";
+import { HelpTip } from "../../components/HelpTip";
 
 type Group = {
   id: string;
@@ -73,9 +74,9 @@ export default function Groups({
           </button>
         )}
       </div>
-      <p className="muted help-text">
+      <HelpTip doc="workspaces" className="muted">
         Approvals in workflows and Flows can be limited to a group's members.
-      </p>
+      </HelpTip>
       {editing === undefined && <ErrorBox error={error} />}
       {groups.length === 0 ? (
         <Empty title="No Groups Yet">

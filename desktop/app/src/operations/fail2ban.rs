@@ -91,7 +91,7 @@ fn is_address(text: &str) -> bool {
 
 /// Bans per hour, or per day past 48 hours: (label, bans).
 fn bars(points: &[Value]) -> Vec<(String, i64)> {
-    let off = wmi_desktop_platform::utc_offset_minutes() as i64 * 60;
+    let off = crate::datetime::offset_minutes() as i64 * 60;
     let local = |p: &Value| super::secs(&s(p, "at")).map(|x| super::oncall::stamp(x + off)).unwrap_or_default();
     if points.len() <= 48 {
         return points

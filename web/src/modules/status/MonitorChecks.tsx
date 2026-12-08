@@ -12,6 +12,7 @@ import {
   type MonitorVantage,
 } from "./model";
 import { currentEdition } from "../../lib/edition";
+import { HelpTip } from "../../components/HelpTip";
 
 // MonitorChecks shows each vantage point's latest result for a monitor and
 // how they last agreed.
@@ -93,24 +94,24 @@ export default function MonitorChecks({
         {v.where === "core" ? (
           <p className="st-quiet st-decision">
             Only {currentEdition().product} checks this monitor.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="status">
               Choose agents under Settings → Vantage points so outages are
               confirmed before anyone is told.
-            </span>
+            </HelpTip>
           </p>
         ) : (
-          <p
-            className={
-              "st-quiet st-decision" + (v.degraded ? "" : " help-text")
-            }
+          <HelpTip
+            doc="status"
+            keep={v.degraded}
+            className="st-quiet st-decision"
           >
-            <span className="help-text">
+            <HelpTip as="span" doc="status">
               An agent counts while it is online and its result is at most twice
               the interval plus 30 seconds old.
-            </span>
+            </HelpTip>
             {v.degraded &&
               ` ${currentEdition().product}'s network is degraded: its own failures do not count now.`}
-          </p>
+          </HelpTip>
         )}
       </Panel>
       {d && v.decisionAt && (

@@ -463,7 +463,7 @@ pub fn page(s: &AppState, which: &str) {
             s.set_list_selected(-1);
         }
         "changes" => {
-            let start = changes::monday(super::now(), 0);
+            let start = changes::week_of(super::now(), 0);
             let at = |d: i64, clock: &str| format!("{}T{clock}:00Z", crate::rows::date(start / 86_400 + d));
             let cal: wmi_desktop_core::ops::ChangeCalendar = serde_json::from_value(serde_json::json!({
                 "events": [

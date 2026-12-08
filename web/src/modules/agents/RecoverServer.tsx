@@ -41,6 +41,8 @@ import {
   type ServerPoint,
   type ServerRunResult,
 } from "./serverBackup";
+import { formatDate, formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 // The agent options backups use, in the order the page lists them.
 const backupOptions = ["backups", "machine-backups", "backup-commands"];
@@ -121,7 +123,7 @@ export function RecoverServerView({
                 {" · "}
                 <Ago at={host.lastSeen} prefix="last connected " />
                 {" · certificate expires "}
-                {new Date(host.certificateExpires).toLocaleDateString()}
+                {formatDate(host.certificateExpires)}
               </>
             )}
           </>
@@ -266,7 +268,7 @@ export function RecoverServerView({
                     <tbody>
                       {backup.points.map((p) => (
                         <tr key={p.id}>
-                          <td>{new Date(p.time).toLocaleString()}</td>
+                          <td>{formatDateTime(p.time)}</td>
                           <td>{p.policy}</td>
                           <td>{p.repository}</td>
                           <td>{bytes(p.bytes)}</td>
@@ -336,11 +338,11 @@ export function RecoverServerView({
                 )
               }
             >
-              <p className="panel-text help-text">
+              <HelpTip doc="agents" className="panel-text">
                 What this Server&rsquo;s agent may do for backups. They are
                 switched on from the Server; Change Agent Options writes the
                 command.
-              </p>
+              </HelpTip>
               <ul className="agent-options" aria-label="Backup agent options">
                 {backupOptions.map((id) => {
                   const o = optionById(id)!;
@@ -351,7 +353,9 @@ export function RecoverServerView({
                         <input type="checkbox" checked={!!on} disabled />
                         <span className="agent-option-text">
                           <strong>{o.name}</strong>
-                          <small className="help-text">{o.about}</small>
+                          <HelpTip as="small" doc="agents">
+                            {o.about}
+                          </HelpTip>
                         </span>
                         <span className="agent-option-tags">
                           <Badge tone={on ? "good" : "neutral"}>

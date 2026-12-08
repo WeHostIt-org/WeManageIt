@@ -31,6 +31,36 @@ Core needs `/var/run/docker.sock` mounted, as `compose.yaml` does. Only one upgr
 
 **Upgrade agents** (**Upgrade** per agent, or **Upgrade N Agents** for every agent older than Core): available once Core runs the newest release and the feed has given its signed manifest. Until then the page says why (Core is behind, or the release check failed) and offers no upgrade that would be refused. It also lists what older agents lack, by the release that brought it. Core works through each agent: it pulls the agent image on that server and starts the helper there, which replaces the agent the same way. Core then waits for the agent to reconnect with the new version before the next server, and stops the rollout at the first that does not. Agents report the container they run in and its image; agents from before in-app upgrades are found by their container's command (one per server) the first time.
 
+### Valkey and in-app upgrades
+
+Core requires Valkey ([CACHE.md](CACHE.md)). When an in-app upgrade replaces a Core that runs as a plain Docker or Docker Compose container and has no Valkey configured (`VALKEY_ADDR` and `VALKEY_URL` unset), the upgrade helper, which runs the new image, adds one **before it touches Core**:
+
+1. It pulls `valkey/valkey` at the same tag and digest as the Compose files' `valkey` service (Docker Hub, no credentials).
+2. It creates a small volume for the password and writes a new random password (64 hex characters) into it as a root-only file. The password is written through a container that is created and never started, the way `docker cp` copies a file: it is not in any container's environment, command line or labels, so `docker inspect` does not show it, and it is never in the upgrade's log.
+3. It starts a Valkey container with the Compose service's settings: memory only (`--save '' --appendonly no`), `--maxmemory 256mb --maxmemory-policy noeviction`, the password from the volume (mounted read-only), restart `unless-stopped`, the same health check, no capabilities but the four the image needs, and no published port. It joins Core's network (for a Compose project only the project's `default` network) with the alias `valkey`.
+4. It waits until Valkey reports healthy, then replaces Core as usual, adding `VALKEY_ADDR=<Valkey container>:6379`, `VALKEY_PASSWORD_FILE=/run/wmi-valkey/password`, the password volume (read-only at `/run/wmi-valkey`) and `WMI_VALKEY_PROVISIONED`, which tells Core to show the notice below.
+
+What it creates:
+
+| | Compose project `<project>` | Plain Docker |
+|---|---|---|
+| Valkey container | `<project>-valkey-1` (`<project>_valkey_1` for Compose v1), with the project's Compose labels and `com.docker.compose.service=valkey` | `wmi-valkey` |
+| Password volume | `<project>_wmi-valkey-secret` | `wmi-valkey-secret` |
+
+Both carry the label `org.wemanageit.valkey`. No data is moved: Valkey holds only Core's cache, which Core refills from the Servers.
+
+The confirmation on Settings → Updates & Platform → Versions says when an upgrade will add Valkey, and the upgrade's log shows each step. A retry, or a later upgrade, finds the container and password and reuses them; when Core already has Valkey, nothing is added. If the new Core does not become healthy, the old Core is put back exactly as it was, and the Valkey container and volume stay (they are harmless and the next attempt reuses them). If Valkey cannot be added (the pull fails, no network, a container with that name that the upgrade did not create), the upgrade stops before Core is touched, the current Core keeps running, and the error points here: add Valkey by hand as [Upgrade notes](#upgrade-notes) describe, then upgrade again.
+
+**Afterwards, update your Compose file.** The upgrade cannot edit it: the helper does not see the host's files, and a rewritten file would lose your comments and layout. Until the file has Valkey, the next `docker compose up -d` recreates Core without Valkey, and Core does not start. Settings → Updates & Platform → Versions (and the header) show **Add Valkey to Your Compose File** with the file's path and a **Copy Valkey Service** button until Core is recreated from a file that has it. Take from the new `compose.yaml`:
+
+- the `valkey` service (the copied text) and the `valkey_password` entry under `secrets:`;
+- in the `app` service: `VALKEY_ADDR: valkey:6379`, `VALKEY_PASSWORD_FILE: /run/secrets/valkey_password`, `valkey_password` under `secrets:`, and `valkey` with `condition: service_healthy` under `depends_on:`;
+- create the password: `umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .secrets/valkey_password`.
+
+Then `docker compose up -d`. Compose recreates the Valkey container from the file (same name, its own password) and Core with the file's settings, and the notice goes away. The `…wmi-valkey-secret` volume is then unused; remove it with `docker volume rm` if you like. Do not run `docker compose up --remove-orphans` before the file has the service: it would remove the Valkey container Core uses. Plain Docker installs: keep the variables and the volume above when you recreate Core with `docker run`.
+
+**Not added automatically:** Docker Swarm, Kubernetes manifests, Helm, AWS Fargate and native installs, and a Core container on Docker's default `bridge` network or with `network_mode: host`. On Swarm and Kubernetes-hosted Docker, and with those network modes, the helper stops before it touches Core and says why (and from this version on, Versions says so up front and offers no upgrade until Valkey is configured); the others cannot use in-app upgrades. Follow the steps for your install in [Upgrade notes](#upgrade-notes).
+
 
 ### Native agents
 
@@ -112,6 +142,18 @@ If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` 
 
 ### Upgrade notes
 
+- **Next release: Core's database pool defaults to 40 connections.** It was 20 (or 4 per CPU when that was more, up to 64). One Core can now use about 60 connections with its lock and search connections, so on a PostgreSQL server shared with other Cores or applications, check that `max_connections` (100 by default) covers them all ([Connection limits](DEPLOYMENT.md#connection-limits)). `DATABASE_MAX_CONNS` and `pool_max_conns` still set the size. The bundled PostgreSQL (Compose, Swarm, Kubernetes) now starts with `max_connections=200`; an existing installation keeps its old compose file and PostgreSQL's default of 100 until `-c max_connections=200` is added to the `db` command (beside `max_locks_per_transaction=256`) and PostgreSQL is restarted.
+- **Next release: Valkey is required.** Core keeps each Server's last known state in Valkey and answers pages from it, so a slow or offline Server no longer holds pages up ([CACHE.md](CACHE.md)). Core refuses to start without `VALKEY_ADDR` (or `VALKEY_URL`) and a reachable Valkey, and the error says so. **Add Valkey before you upgrade Core:**
+  - **Docker Compose** (`compose.yaml` and the edition files): take the new file's `valkey` service, its `valkey_password` secret, and the `app` service's `VALKEY_ADDR`, `VALKEY_PASSWORD_FILE`, `secrets` and `depends_on` lines. Create the password with `umask 077; od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .secrets/valkey_password` (`scripts/start.sh` and `start.ps1` do it for new installs). Then run `docker compose pull && docker compose up -d`.
+  - **In-app upgrades** on Docker and Docker Compose installs add Valkey by themselves before they replace Core ([Valkey and in-app upgrades](#valkey-and-in-app-upgrades)); afterwards, add the `valkey` service to your Compose file as Versions asks. The release you upgrade from shows its usual confirmation, without a word about Valkey, because it predates this; the upgrade's log says what is added. On Swarm, Kubernetes-hosted Docker, `network_mode: host` or the default `bridge` network the upgrade stops before touching Core and the current Core keeps running: add Valkey as below first.
+  - **Docker Swarm:** `printf '%s' "$(openssl rand -hex 24)" | docker secret create wemanageit_valkey_password -`, then deploy the new `deploy/swarm/stack.yaml`.
+  - **Kubernetes manifests:** `kubectl -n wemanageit create secret generic wemanageit-valkey --from-literal=password="$(openssl rand -hex 24)"`, then apply the new `deploy/kubernetes` (it adds `valkey.yaml`).
+  - **Helm:** `helm upgrade` runs Valkey and generates its password (`valkey.bundled: true`), or set `valkey.address` and `valkey.passwordSecret` for your own.
+  - **AWS Fargate:** create an ElastiCache for Valkey cache with in-transit encryption and an AUTH token, store the token in Secrets Manager, and update the stack with `ValkeyAddress` and `ValkeyPasswordSecretArn`.
+  - **Native installs:** install Valkey or Redis 7+ ([Native installation](NATIVE.md#what-core-needs-on-the-machine)) and add `VALKEY_ADDR` and `VALKEY_PASSWORD` to `core.env`.
+  - **High availability:** every Core must use the same Valkey.
+  - If you used the Valkey add-on's **Use for Core**, you can point `VALKEY_ADDR` and the password at that installation instead. Either way, Core's own Valkey now takes the place of that setting ([ADDONS.md](ADDONS.md#valkey-shared-state-for-core-replicas)).
+  - List responses for containers, images, volumes, networks and host details now carry `X-WMI-State-Source`, `X-WMI-State-At` and `X-WMI-State-Age`. They can answer 503 with `Retry-After` while a Server that has never answered is still being read. Scripts that call these APIs should retry on 503.
 - **Next release: Change Agent Options.** Agents now report which options they run with, and **Change Agent Options** (on each Server, and on any refusal such as *Restart the agent with -backups*) writes the command to run on the server to change them; WeManageIt still cannot change them itself ([AGENT-SETUP.md](AGENT-SETUP.md#change-agent-options-in-wemanageit)). Upgrade agents to see **On Now**; older agents show **Unknown**. `install.sh --update-options` now also takes `--backup-commands`, `--compliance-tools` and `--plugin-relay` (each kept when not given, turned off with its `--no-` form) and `--no-projects`. `-plugin-relay` moves before `-docker-restricted` in `install.conf`; nothing else changes for scripts that already run `--update-options`.
 - **Next release: no SMB.** File Sharing does not serve SMB and has no SMB client: no sound pure-Go SMB server exists, and a weak one would face a whole network. Windows and macOS clients map WebDAV as a network drive, or use SFTP or FTPS. See [SMB](FILE-SHARING.md#smb).
 - **Next release: NFS LAN connectors.** A server whose agent runs with the new `-file-connector nfs` option (`install.sh --update-options --file-connector nfs` and the server's other options) can present shares to its own network over NFS v3, read-only, from File sharing → Protocols → LAN Connectors. Upgrade the agent first: older agents show **Agent Too Old**. Nothing listens until an administrator adds a connector on such a server. See [NFS on your network](FILE-SHARING.md#nfs-on-your-network-lan-connectors).

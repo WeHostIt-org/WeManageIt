@@ -162,7 +162,8 @@ func TestSearch(t *testing.T) {
 		paths := []string{}
 		for _, q := range queries {
 			e := url.QueryEscape(q)
-			paths = append(paths, "/api/search?q="+e, "/api/search/results?facets=1&q="+e, "/api/search/text?q="+url.QueryEscape("in:logs "+q))
+			paths = append(paths, "/api/search?q="+e, "/api/search/results?facets=1&q="+e, "/api/search/text?q="+url.QueryEscape("in:logs "+q),
+				"/api/search?detail=full&q="+e, "/api/search/results?detail=full&q="+e)
 		}
 		for _, field := range []string{"server", "workspace", "type", "tag", "kind"} {
 			paths = append(paths, "/api/search/suggest?field="+field+"&prefix=c", "/api/search/suggest?field="+field+"&prefix=")
@@ -270,6 +271,8 @@ func TestSearch(t *testing.T) {
 		t.Fatal("a hidden result was recorded as recent")
 	}
 
+	searchDetail(t, core, root, vera, web)
+
 	// Snapshots leave the index out and keep saved searches.
 	conn, err := pgx.Connect(ctx, db.Config().ConnString())
 	if err != nil {
@@ -280,7 +283,7 @@ func TestSearch(t *testing.T) {
 	if _, err := backup.Dump(ctx, conn, &dump, "test"); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(dump.String(), `CREATE TABLE "search_docs"`) || !strings.Contains(dump.String(), `CREATE TABLE "search_saved"`) || strings.Contains(dump.String(), "_wmi_trgm") {
+	if strings.Contains(dump.String(), `CREATE TABLE "search_docs"`) || !strings.Contains(dump.String(), `CREATE TABLE "search_saved"`) || !strings.Contains(dump.String(), `CREATE TABLE "search_prefs"`) || strings.Contains(dump.String(), "_wmi_trgm") {
 		t.Fatal("the snapshot carries the search index")
 	}
 

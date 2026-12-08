@@ -8,6 +8,7 @@ import {
   WindowsEditor,
   type Window,
 } from "../../components/MaintenanceWindows";
+import { formatDateTime } from "../../lib/datetime";
 
 type Pending = {
   name: string;
@@ -212,6 +213,7 @@ export function PackagePlans({
               </select>
             </Field>
             <Field
+              helpDoc="hosts"
               label="Verify with a Procedure"
               hint="Runs after the upgrade (and restart); the update fails if it fails."
             >
@@ -237,8 +239,8 @@ export function PackagePlans({
         <section aria-label="Latest plan">
           <p>
             <strong>Plan</strong> by {latest.createdBy} ·{" "}
-            {new Date(latest.createdAt).toLocaleString()} ·{" "}
-            {latest.packages.length} package(s) · restart {latest.reboot}
+            {formatDateTime(latest.createdAt)} · {latest.packages.length}{" "}
+            package(s) · restart {latest.reboot}
             {latest.stale && (
               <>
                 {" "}
@@ -273,8 +275,7 @@ export function PackagePlans({
                   disabled={busy}
                   onClick={() => void run(latest, "window")}
                 >
-                  Run in the Next Window (
-                  {new Date(settings.nextWindow).toLocaleString()})
+                  Run in the Next Window ({formatDateTime(settings.nextWindow)})
                 </button>
               )}
             </div>
@@ -291,7 +292,7 @@ export function PackagePlans({
                   {(r.evidence.upgraded ?? []).join(", ") ||
                     p.packages.map((u) => u.name).join(", ")}
                   {r.evidence.rebooted &&
-                    ` · restarted (up since ${new Date(r.evidence.bootAfter!).toLocaleString()})`}
+                    ` · restarted (up since ${formatDateTime(r.evidence.bootAfter!)})`}
                   {r.evidence.procedureState &&
                     ` · Procedure ${r.evidence.procedureState}`}
                   {r.evidence.verified && " · verified"}
@@ -300,12 +301,12 @@ export function PackagePlans({
                   {r.evidence.gate && ` · backup gate ${r.evidence.gate}`}
                   {r.override && ` · outside the windows: ${r.override}`}
                   {r.status === "scheduled" && r.scheduledFor && (
-                    <> · starts {new Date(r.scheduledFor).toLocaleString()}</>
+                    <> · starts {formatDateTime(r.scheduledFor)}</>
                   )}
                   {r.status === "failed" && <small> · {r.message}</small>}
                   <small> · {r.requestedBy}</small>
                 </span>
-                <time>{new Date(r.createdAt).toLocaleString()}</time>
+                <time>{formatDateTime(r.createdAt)}</time>
                 {r.jobId && (
                   <button onClick={() => setJob(r.jobId)}>Execution</button>
                 )}
@@ -369,7 +370,7 @@ function WindowSettings({
         {settings.open
           ? "open now"
           : settings.nextWindow
-            ? "next " + new Date(settings.nextWindow).toLocaleString()
+            ? "next " + formatDateTime(settings.nextWindow)
             : "none"}
       </summary>
       <WindowsEditor

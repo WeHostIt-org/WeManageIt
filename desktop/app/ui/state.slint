@@ -967,14 +967,38 @@ export struct InboxPreview {
 export struct SearchRow {
     header: bool,
     title: string,
+    // A header's "More in the browser"; a hit's extras as a screen reader
+    // hears them after its name and type.
     detail: string,
     index: int,
     here: bool,
+    // What the level of detail shows (searchdetail.rs): the type's label,
+    // where it is, its status, the matched text (before, match, after),
+    // tags, the facts line, and how many lines a row of this level takes.
+    type-label: string,
+    where-text: string,
+    status: string,
+    snippet-key: string,
+    snippet-before: string,
+    snippet-match: string,
+    snippet-after: string,
+    tags: string,
+    facts: string,
+    lines: int,
+}
+
+// A box in the Custom search detail checklist, or a group's heading.
+export struct SdItem {
+    key: string,
+    label: string,
+    heading: bool,
+    checked: bool,
+    locked: bool,
 }
 
 export enum Page { connect, waiting, shell }
 
-export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, later, web, not-included }
+export enum Section { overview, infra, environments, servers, server, containers, stacks, stack, images, image-updates, networks, volumes, hosts, inventory, hardware, monitoring, swarm, kubernetes, proxmox, azure, platform, templates, servicemap, backups, status, incidents, incident, oncall, changes, approvals, fleets, catalog, terminals, executions, alerts, notifications, about, appearance, sections, later, web, not-included }
 
 // A box on the Service Map, in canvas pixels (servicemap.rs): health
 // tone 1 good, 2 warning, 3 bad; outlined at risk, with its dashed
@@ -1039,6 +1063,17 @@ export struct StkSvc {
 }
 
 // An edge's words on the Service Map.
+// A row of the Sections page (sections.rs): a workspace, or one of its
+// pages under it, with whether it shows and the reason an administrator
+// locked it (empty when it is the person's choice).
+export struct SecRow {
+    key: string,
+    label: string,
+    page: bool,
+    shown: bool,
+    lock: string,
+}
+
 export struct SmLabel {
     x: float,
     y: float,
@@ -1194,6 +1229,45 @@ export global AppState {
     // it shows whatever Help is set to (the web's keepDescription).
     in property <bool> list-description-keep;
     callback appearance-changed();
+    // Open The Guide in a help pop-up (help.rs): a topic and a heading in
+    // its guide; an empty topic is the open page's guide.
+    callback open-help(string, string);
+    // `--demo … --help-open <item>`: opens that item's help pop-up.
+    in property <string> help-demo;
+    // Date And Time (datetime.rs), saved to the account: the time zone box
+    // (empty is Automatic) and the zones matching what is typed; the
+    // choices by index in datetime.rs's lists (0 is Automatic); a preview of
+    // now with them; and a save's outcome.
+    in-out property <string> dt-zone-text;
+    in property <[string]> dt-zone-matches;
+    in property <[string]> dt-format-options: ["Automatic"];
+    in property <int> dt-format-index;
+    in property <int> dt-clock-index;
+    in property <int> dt-week-index;
+    in property <string> dt-preview;
+    in property <string> dt-status;
+    callback dt-zone-edited(string);
+    callback dt-zone-chosen(string);
+    // A choice: "dateFormat", "clock" or "weekStart", and its index.
+    callback dt-choose(string, int);
+    callback dt-reset();
+    // Sections (sections.rs, docs/SECTIONS.md): the collapsed sidebar,
+    // saved to the account; the Sections page's rows; whether anything is
+    // hidden (Show Hidden Sections) and whether the person hid anything
+    // themselves (Show All Sections); a change's outcome and Undo; the line
+    // over a page that is hidden in the person's sections.
+    in-out property <bool> sidebar-collapsed;
+    in property <[SecRow]> sec-rows;
+    in property <bool> sec-any-hidden;
+    in property <bool> sec-own-hidden;
+    in property <string> sec-status;
+    in property <bool> sec-can-undo;
+    in property <string> sec-notice;
+    callback toggle-sidebar();
+    callback sec-switch(string, bool);
+    callback sec-undo();
+    callback sec-show-all();
+    callback sec-show-it();
     // The account menu under the avatar.
     in-out property <bool> account-open;
     callback check(string);
@@ -1241,6 +1315,9 @@ export global AppState {
     // Not Included: the page the edition does not serve, and its area.
     in property <string> not-included-page;
     in property <string> not-included-area;
+    // An administrator hid the page for this person (sections.rs): it says
+    // Hidden By Your Administrator instead of Not Included.
+    in property <bool> not-included-hidden;
     callback choose-section(Section);
     // The catalog page shown when section is catalog (Phases 4–6): an
     // index into the app's list of pages.
@@ -1269,6 +1346,14 @@ export global AppState {
     callback search-edited(string);
     // A hit (-1 for the full search page), and whether to use the browser.
     callback search-open-row(int, bool);
+    // The level of detail (searchdetail.rs): Minimal to Full, then Custom
+    // (5), its checklist, a sample row and the last save.
+    in property <int> sd-level;
+    in property <[SdItem]> sd-items;
+    in property <SearchRow> sd-preview;
+    in property <string> sd-status;
+    callback sd-choose(int);
+    callback sd-toggle(string);
     callback refresh();
     callback open-in-browser();
     // A web app page shown in the window (webpage.rs): its name, a note when
@@ -1321,6 +1406,9 @@ export global AppState {
     in property <[TableRow]> list-rows;
     in property <string> list-empty: "Nothing to show.";
     in property <string> list-summary;
+    // The page cache's As Of line (pagecache.rs) and the Server's problem.
+    in property <string> as-of;
+    in property <string> as-of-problem;
     // The failed request's ID under the summary, shown only while the
     // summary is still list-summary-request-for (src/pages.rs summary).
     in property <string> list-summary-request-id;
@@ -1870,6 +1958,10 @@ export global AppState {
     callback choose-settings();
     // Icons from the web's set for the top bar and switcher.
     in property <image> settings-icon;
+    // The sidebar's collapse button and Show Hidden Sections (sections.rs).
+    in property <image> panel-open-icon;
+    in property <image> panel-close-icon;
+    in property <image> eye-off-icon;
     in property <image> chevron-icon;
     in property <image> check-icon;
     in property <image> search-icon;

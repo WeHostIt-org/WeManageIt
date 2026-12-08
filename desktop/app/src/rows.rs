@@ -7,7 +7,18 @@ use wmi_desktop_terminal::Row;
 use crate::{TableCell, TableColumn, TableRow, TermRow, TermRun};
 
 pub(crate) fn cell(text: impl Into<SharedString>, sub: impl Into<SharedString>, tone: i32) -> TableCell {
-    TableCell { text: text.into(), sub: sub.into(), tone }
+    TableCell { text: text.into(), sub: sub.into(), tone, ..Default::default() }
+}
+
+/// A merged cell (DESIGN.md, "Stacked Cells"): the main value with detail
+/// lines under it that screen readers name ("Image: nginx"). A second line
+/// is (text, label, monospaced); an empty one is left out.
+pub(crate) fn stacked(text: impl Into<SharedString>, sub: impl Into<SharedString>, label: &str, tone: i32) -> TableCell {
+    TableCell { text: text.into(), sub: sub.into(), tone, label: label.into(), ..Default::default() }
+}
+
+pub(crate) fn stacked2(text: impl Into<SharedString>, sub: impl Into<SharedString>, label: &str, second: (String, &str, bool), tone: i32) -> TableCell {
+    TableCell { sub2: second.0.into(), label2: second.1.into(), mono2: second.2, ..stacked(text, sub, label, tone) }
 }
 
 pub(crate) fn columns(cols: &[(&str, f32)]) -> ModelRc<TableColumn> {
@@ -29,7 +40,7 @@ pub(crate) fn or_dash(s: &str) -> &str {
 /// A time as the web shows one (the browser's en-US toLocaleString), in
 /// local time: `2026-11-15T10:04:31.5Z` as `11/15/2026, 10:04:31 AM` in UTC.
 pub fn short_time(t: &str) -> String {
-    local_time(t, wmi_desktop_platform::utc_offset_minutes() as i64)
+    local_time(t, crate::datetime::offset_minutes() as i64)
 }
 
 /// short_time at a given offset from UTC, in minutes.

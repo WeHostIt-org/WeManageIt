@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // AttentionItem is one thing the dashboard asks someone to look at, with
@@ -25,6 +26,32 @@ type AttentionItem struct {
 	ResourceID    string    `json:"resourceId,omitempty"`
 	ResourceName  string    `json:"resourceName,omitempty"`
 	At            time.Time `json:"at"`
+	// section is the sidebar section the item is about when its page does
+	// not say: the alert type's, for alerts.
+	section string
+}
+
+// Section is the sidebar section an item is about ("" for none).
+func (i AttentionItem) Section() string {
+	if i.section != "" {
+		return i.section
+	}
+	return sections.ForPage(i.Page)
+}
+
+// shownItems leaves out the items about sections the person hid (or an
+// administrator hid for them), except critical ones, as notifications do.
+func shownItems(e sections.Effective, items []AttentionItem) []AttentionItem {
+	if !e.Hides() {
+		return items
+	}
+	out := []AttentionItem{}
+	for _, i := range items {
+		if e.Shows(i.Section(), i.Level) {
+			out = append(out, i)
+		}
+	}
+	return out
 }
 
 // Attention is the dashboard's attention queue. Unavailable names sources
@@ -135,6 +162,9 @@ func (m *Module) attention(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if e, err := sections.ForUser(ctx, m.DB, u.ID); err == nil {
+		out.Items = shownItems(e, out.Items)
+	}
 	rank := map[string]int{"critical": 0, "warning": 1}
 	sort.SliceStable(out.Items, func(i, j int) bool {
 		a, b := out.Items[i], out.Items[j]
@@ -194,7 +224,7 @@ func (m *Module) openAlerts(ctx context.Context) ([]AttentionItem, error) {
 		if err := rows.Scan(&i.ID, &kind, &i.Level, &i.Title, &i.Detail, &i.EnvironmentID, &i.ResourceKind, &i.ResourceID, &i.ResourceName, &i.At); err != nil {
 			return nil, err
 		}
-		i.Source, i.Page = "alert", alertPages[kind]
+		i.Source, i.Page, i.section = "alert", alertPages[kind], sections.ForEvent("alert."+kind)
 		if i.Page == "" {
 			i.Page = "Alerts"
 		}

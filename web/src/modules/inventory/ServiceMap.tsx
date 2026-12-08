@@ -21,6 +21,7 @@ import {
   useProjects,
 } from "./shared";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
 
 function focusFromHash() {
   const q = new URLSearchParams(location.hash.split("?")[1] ?? "");
@@ -209,6 +210,7 @@ export default function ServiceMap() {
   return (
     <>
       <SectionTitle
+        helpDoc="inventory"
         eyebrow="INFRASTRUCTURE"
         title="Service Map"
         description="How what you run depends on each other, with health from monitors, alerts and incidents."
@@ -430,7 +432,7 @@ export default function ServiceMap() {
               {node.incidents > 0 && <p>{node.incidents} open incidents</p>}
               {node.changed && (
                 <p className="small muted">
-                  Changed {new Date(node.changed).toLocaleString()}
+                  Changed {formatDateTime(node.changed)}
                 </p>
               )}
               <h3>Relationships Here</h3>

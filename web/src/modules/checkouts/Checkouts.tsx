@@ -16,6 +16,8 @@ import {
   useResourceDetails,
 } from "../resources/Resources";
 import { RunsOn, useBuilders, type Builder } from "../builders/Builders";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 export type Checkout = {
   id: string;
@@ -177,6 +179,7 @@ function CheckoutForm({
           </p>
         )}
         <Field
+          helpDoc="checkouts"
           label="On-clone script"
           hint="Runs with sh in the checkout after the first pull."
         >
@@ -189,6 +192,7 @@ function CheckoutForm({
           />
         </Field>
         <Field
+          helpDoc="checkouts"
           label="On-pull script"
           hint="Runs after every later pull. Files you build are kept."
         >
@@ -201,6 +205,7 @@ function CheckoutForm({
           />
         </Field>
         <Field
+          helpDoc="checkouts"
           label="Saved command"
           hint="Run on demand and by Procedures, such as a build or a maintenance script."
         >
@@ -307,6 +312,7 @@ export default function Checkouts() {
   return (
     <>
       <SectionTitle
+        helpDoc="checkouts"
         eyebrow="REPOSITORIES ON SERVERS"
         title="Checkouts"
         description="Keep a repository's scripts and tools on a Server, run them after every pull and whenever you need them."
@@ -334,10 +340,10 @@ export default function Checkouts() {
           }
         >
           {ready ? (
-            <span className="help-text">
+            <HelpTip as="span" doc="checkouts">
               Core fetches each commit and sends it to the Server, so the Server
               needs neither Git nor the credentials.
-            </span>
+            </HelpTip>
           ) : (
             "Add a Git repository and enroll a Server first. Start the Server's agent with -checkouts to let it hold checkouts and run their scripts."
           )}
@@ -377,9 +383,7 @@ export default function Checkouts() {
                   {c.lastCommit ? c.lastCommit.slice(0, 12) : "—"}
                 </dd>
                 <dt>Pulled</dt>
-                <dd>
-                  {c.syncedAt ? new Date(c.syncedAt).toLocaleString() : "—"}
-                </dd>
+                <dd>{c.syncedAt ? formatDateTime(c.syncedAt) : "—"}</dd>
                 <dt>Scripts</dt>
                 <dd>
                   {[
@@ -448,6 +452,7 @@ export default function Checkouts() {
             }}
           >
             <Field
+              helpDoc="checkouts"
               label="Command"
               hint={
                 running.builderId

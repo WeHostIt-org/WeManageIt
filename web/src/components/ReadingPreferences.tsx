@@ -7,6 +7,7 @@ import {
   textSizes,
   type Appearance,
 } from "../lib/theme";
+import { HelpTip } from "./HelpTip";
 
 export default function ReadingPreferences() {
   const [look, setLook] = useState(appearance);
@@ -23,10 +24,10 @@ export default function ReadingPreferences() {
       aria-labelledby="reading-title"
     >
       <h2 id="reading-title">Appearance &amp; Reading</h2>
-      <p className="muted help-text">
+      <HelpTip doc="help" className="muted">
         Saved in this browser. The Accessibility button in the header has the
         same settings.
-      </p>
+      </HelpTip>
       <div className="reading-columns">
         <div>
           <fieldset className="segmented">
@@ -49,12 +50,12 @@ export default function ReadingPreferences() {
               </label>
             ))}
           </fieldset>
-          <label className="text-size-label" htmlFor="reading-size">
-            Text size{" "}
+          <div className="text-size-label">
+            <label htmlFor="reading-size">Text size</label>
             <output htmlFor="reading-size">
               {Math.round((look.textSize / 16) * 100)}%
             </output>
-          </label>
+          </div>
           <input
             id="reading-size"
             type="range"
@@ -68,10 +69,10 @@ export default function ReadingPreferences() {
               choose({ textSize: textSizes[Number(e.target.value)] })
             }
           />
-          <p id="reading-size-help" className="muted small help-text">
+          <HelpTip doc="help" id="reading-size-help" className="muted small">
             Eight steps, from 88% to 175%. Comfortable is 100%. Use the arrow
             keys to adjust.
-          </p>
+          </HelpTip>
           <fieldset className="segmented" aria-describedby="density-help">
             <legend>Spacing</legend>
             {(
@@ -92,10 +93,10 @@ export default function ReadingPreferences() {
               </label>
             ))}
           </fieldset>
-          <p id="density-help" className="muted small help-text">
+          <HelpTip doc="help" id="density-help" className="muted small">
             Compact fits more on screen. Roomy puts more space between settings
             and headings.
-          </p>
+          </HelpTip>
           <fieldset className="segmented">
             <legend>Theme</legend>
             {(["system", "light", "dark"] as const).map((theme) => (
@@ -145,10 +146,10 @@ export default function ReadingPreferences() {
             />
             Extra reading space
           </label>
-          <p id="reading-spacing-help" className="muted small help-text">
+          <HelpTip doc="help" id="reading-spacing-help" className="muted small">
             More space between lines, letters, and words. Code and terminal
             alignment stays intact.
-          </p>
+          </HelpTip>
           <label className="check">
             <input
               type="checkbox"
@@ -158,9 +159,9 @@ export default function ReadingPreferences() {
             />
             Underline text links
           </label>
-          <p id="underline-links-help" className="muted small help-text">
+          <HelpTip doc="help" id="underline-links-help" className="muted small">
             Recognize links without relying on colour.
-          </p>
+          </HelpTip>
           <fieldset className="segmented" aria-describedby="motion-help">
             <legend>Motion</legend>
             {(
@@ -181,10 +182,15 @@ export default function ReadingPreferences() {
               </label>
             ))}
           </fieldset>
-          <p id="motion-help" className="muted small help-text">
+          <HelpTip
+            doc="help"
+            section="Motion"
+            id="motion-help"
+            className="muted small"
+          >
             Minimal is used when your device asks for less motion, until you
             choose otherwise.
-          </p>
+          </HelpTip>
           <div
             className="reading-sample"
             role="group"

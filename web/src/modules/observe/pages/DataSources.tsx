@@ -25,6 +25,7 @@ import {
 import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 import { newTarget } from "./QueryEditors";
 import { currentEdition, serves } from "../../../lib/edition";
+import { HelpTip } from "../../../components/HelpTip";
 
 export function healthStatus(
   h: Health | undefined,
@@ -581,10 +582,10 @@ function SourceForm({
               {kind.pluginCredentials && withPlugins && (
                 <fieldset className="ox-secrets">
                   <legend>Use a plugin connection</legend>
-                  <p className="muted ox-small help-text">
+                  <HelpTip doc="observe" className="muted ox-small">
                     Instead of entering credentials, reuse a connection an
                     installed plugin already holds. Every use is audited.
-                  </p>
+                  </HelpTip>
                   <div className="ox-grid">
                     <Field label="Plugin">
                       <select
@@ -732,11 +733,16 @@ function SettingInput({
           onChange={(e) => onChange(e.target.checked)}
         />
         {field.label}
-        {field.help && <small className="muted help-text"> {field.help}</small>}
+        {field.help && (
+          <HelpTip as="small" doc="observe" className="muted">
+            {" "}
+            {field.help}
+          </HelpTip>
+        )}
       </label>
     );
   return (
-    <Field label={field.label} hint={field.help}>
+    <Field helpDoc="observe" label={field.label} hint={field.help}>
       {field.type === "select" ? (
         <select
           value={String(value ?? "")}

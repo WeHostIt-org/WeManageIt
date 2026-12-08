@@ -338,7 +338,7 @@ export default function TimeSeriesPanel(props: PanelProps) {
     const theme = chartTheme();
     const axes: uPlot.Axis[] = [
       model.isTime
-        ? timeAxis(theme)
+        ? timeAxis(theme, {}, timeZone)
         : valueAxis(theme, {
             side: 2,
             values: unitValues(model.series[0]?.field.config?.unit),

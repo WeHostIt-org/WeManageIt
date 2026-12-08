@@ -122,7 +122,7 @@ func TestLDAPTLSLoginAndDirectorySynchronization(t *testing.T) {
 	f.call(t, "POST", "/api/auth/directory/"+p.ID+"/login", credentials{Username: "*)(uid=*)", Password: testPassword}, nil, 401)
 	w := f.call(t, "POST", "/api/auth/directory/"+p.ID+"/login", credentials{Username: "alice", Password: testPassword}, nil, 200)
 	cookie := findCookie(t, w, "wmi_session")
-	me := decode[map[string]string](t, f.call(t, "GET", "/api/me", nil, cookie, 200))
+	me := f.me(t, cookie)
 	if me["role"] != "viewer" || !strings.HasPrefix(me["username"], "alice-") {
 		t.Fatal(me)
 	}

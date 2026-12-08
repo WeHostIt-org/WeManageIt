@@ -179,6 +179,44 @@ class Operations:
         """
         return self.call("GET", "/api/me", query, None)
 
+    def read_your_date_and_time_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your date and time settings.
+
+        own is your choice and instance the administrator's default; a field set to auto in own uses instance, and auto in both uses the browser (UTC with ISO dates in emails and reports).
+
+        ``GET /api/me/datetime`` · requires any role.
+        """
+        return self.call("GET", "/api/me/datetime", query, None)
+
+    def save_your_date_and_time_settings(self, body: Any) -> Any:
+        """Save your date and time settings.
+
+        timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Follows your account to every browser, and to the emails and digests sent to you. API values stay RFC 3339 in UTC.
+
+        ``PUT /api/me/datetime`` · requires any role.
+        Body schema: ``DateTimePrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/datetime", None, body)
+
+    def read_your_sections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your sections.
+
+        The workspaces and pages you hid (hidden; workspace or workspace/page, such as observe or observe/alert-rules), whether your sidebar is collapsed, and locks: the sections an administrator set to Always Shown or Always Hidden for you, with where it was set (user, group, instance, workspace or page) and conflict when your groups disagree. Also in GET /api/me as sections.
+
+        ``GET /api/me/sections`` · requires any role.
+        """
+        return self.call("GET", "/api/me/sections", query, None)
+
+    def save_your_sections(self, body: Any) -> Any:
+        """Save your sections.
+
+        hidden (up to 500 section names) and sidebarCollapsed. A preference, not a permission: hidden sections leave the sidebar, search, widgets, counts and notifications, except critical ones and on-call pages, and the API still answers. Locks decide the sections they name.
+
+        ``PUT /api/me/sections`` · requires any role.
+        Body schema: ``SectionPrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/sections", None, body)
+
     def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
         """Reset a person's second factors.
 
@@ -468,7 +506,7 @@ class Operations:
     def read_docker_engine_health(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Docker engine health.
 
-        engine is Docker or Podman (from the engine's version components) with its apiVersion.
+        engine is Docker or Podman (from the engine's version components) with its apiVersion. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/health`` · requires any role.
         """
@@ -506,7 +544,7 @@ class Operations:
     def list_docker_containers(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Docker containers.
 
-        Engine response fields may vary by API version.
+        Engine response fields may vary by API version. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/containers`` · requires any role.
         """
@@ -515,7 +553,7 @@ class Operations:
     def page_docker_containers(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Page Docker containers.
 
-        Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset.
+        Filtered, sorted and paged by Core for very large hosts. q matches name, image or ID; state filters (states counts every match by state); sort name, image, state or created; order asc or desc; limit 1–200 (default 50); offset. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/containers/page`` · requires any role.
         """
@@ -631,7 +669,7 @@ class Operations:
     def list_local_images(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List local images.
 
-        Newest first. containers counts the containers (running or not) using each image; dangling images have no tags.
+        Newest first. containers counts the containers (running or not) using each image; dangling images have no tags. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/images`` · requires any role.
         """
@@ -688,7 +726,7 @@ class Operations:
     def list_docker_networks(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Docker networks.
 
-        Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none.
+        Every network with its driver, scope, flags, subnets, options, labels and attached containers with their addresses. predefined marks bridge, host and none. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/networks`` · requires any role.
         """
@@ -734,7 +772,7 @@ class Operations:
     def list_docker_volumes(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Docker volumes.
 
-        Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself.
+        Every volume with its driver, mountpoint, options, labels and the containers mounting it. Query sizes=true also measures disk usage (slow on large hosts); size is -1 when not measured. anonymous marks volumes Docker named itself. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/volumes`` · requires any role.
         """
@@ -2397,7 +2435,7 @@ class Operations:
     def read_engine_host_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read engine host details.
 
-        Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status.
+        Hostname, OS/kernel, CPU/RAM, engine version, storage and logging drivers, root directory, plugins and host-management status. Answered from Core's cache of the Server's state (docs/CACHE.md): X-WMI-State-Source (cache, live or direct), X-WMI-State-At and X-WMI-State-Age (seconds) say how old it is, and X-WMI-State-Error the last refresh's error; 503 with Retry-After while a first read of an unreachable Server is pending.
 
         ``GET /api/environments/{id}/host`` · requires any role.
         """
@@ -4222,7 +4260,7 @@ class Operations:
     def read_infrastructure_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Infrastructure Overview.
 
-        Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
+        Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds. Items about a section the caller hid are left out, except critical ones, and the counts follow.
 
         ``GET /api/infrastructure/overview`` · requires any role.
         """
@@ -9337,7 +9375,7 @@ class Operations:
     def get_core_s_use_of_valkey(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Get Core's use of Valkey.
 
-        Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. Without Valkey, or while it is unreachable, Core keeps that state in process and in Postgres.
+        Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here.
 
         ``GET /api/addons/valkey/core`` · requires administrator.
         """
@@ -9346,7 +9384,7 @@ class Operations:
     def set_core_s_use_of_valkey(self, body: Any) -> Any:
         """Set Core's use of Valkey.
 
-        Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure.
+        Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.
 
         ``PUT /api/addons/valkey/core`` · requires administrator.
         Body schema: ``ValkeyInput`` in the OpenAPI contract.
@@ -11238,7 +11276,7 @@ class Operations:
     def read_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read versions.
 
-        Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown).
+        Core's version, the newest release from the release feed (update available, current or unknown for development builds and before a check), and each agent's reported version and platform (current, behind, ahead or unknown). coreUpgrade.valkey, when set, says that upgrading Core also adds a Valkey container (Core requires one) and where; Core installs where the upgrade cannot add one (Swarm, Kubernetes, host networking) are not eligible. valkeyNotice is set after an in-app upgrade added Valkey to a Compose install whose file does not have the valkey service yet: container, the Compose file (file) and the service to add (service).
 
         ``GET /api/versions`` · requires administrator.
         """
@@ -11907,6 +11945,53 @@ class Operations:
         ``GET /api/settings`` · requires any role.
         """
         return self.call("GET", "/api/settings", query, None)
+
+    def read_date_and_time_defaults(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the date and time defaults.
+
+        The instance default each person's own date and time settings fall back to. Each field is auto (the browser's) or a choice.
+
+        ``GET /api/settings/datetime`` · requires any role.
+        """
+        return self.call("GET", "/api/settings/datetime", query, None)
+
+    def save_date_and_time_defaults(self, body: Any) -> Any:
+        """Save the date and time defaults.
+
+        timeZone (auto or an IANA zone), dateFormat (auto, ymd, dmy, mdy or dmony), clock (auto, 12 or 24) and weekStart (auto, monday, sunday or saturday); empty fields are auto. Applies to emails, digests and reports for people without their own choice, and to pages they open. Display only: nothing runs at a different time. Audited.
+
+        ``PUT /api/settings/datetime`` · requires administrator.
+        Body schema: ``DateTimePrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/settings/datetime", None, body)
+
+    def read_section_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the section settings.
+
+        Every Always Shown and Always Hidden section setting for the instance, groups (scopeName is the group) and people (scopeName is the username). Sections not listed are the person's choice.
+
+        ``GET /api/sections/policies`` · requires administrator.
+        """
+        return self.call("GET", "/api/sections/policies", query, None)
+
+    def set_sections_for_instance_group_or_person(self, body: Any) -> Any:
+        """Set sections for the instance, a group or a person.
+
+        scope instance, group or user, scopeId the group or person, and modes: section name to shown (Always Shown), hidden (Always Hidden) or choice (User's Choice). A person's setting beats their groups', which beat the instance's; when groups disagree, Always Shown wins. A workspace Always Hidden hides its pages; a page Always Shown keeps its workspace. Not a permission. Audited (settings.sections).
+
+        ``PUT /api/sections/policies`` · requires administrator.
+        Body schema: ``SectionPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/sections/policies", None, body)
+
+    def read_person_s_sections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a person's sections.
+
+        What decides the person's view, as GET /api/me/sections returns it for them.
+
+        ``GET /api/sections/people/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/sections/people/{id}", {"id": id}), query, None)
 
     def list_core_s_replicas(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Core's replicas.
@@ -13751,7 +13836,7 @@ class Operations:
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 
-        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out.
+        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
 
         ``GET /api/notifications`` · requires any role.
         """
@@ -14440,7 +14525,7 @@ class Operations:
     def list_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List alerts.
 
-        Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved.
+        Open alerts first, then the most recent, with their deliveries. state=open returns only open alerts; limit 1–1000 (default 200). Image updates are one-time events recorded as already resolved. Alerts below critical from sections you do not see are left out unless include=hidden.
 
         ``GET /api/alerts`` · requires any role.
         """
@@ -15717,7 +15802,7 @@ class Operations:
     def search_everything(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search everything.
 
-        q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search.
+        q of 1–200 characters in the search query language (docs/SEARCH.md); kinds limits it to types (comma-separated). Up to 8 matches per type from the caller's scope, ranked, with matching commands; a one-character query searches the caller's recent items. Results never include what the caller cannot open, and more is computed in their scope. While the index is first built, answers come from the previous search. detail picks how much each hit carries: minimal (name, type, ID and where it opens), basic (adds context: server, stack, workspace, folder), standard (adds status), detailed (adds snippet, the text other than the name that matched with UTF-16 match offsets, and tags), full (adds fields, the type’s key fields, detail and changed) or custom; fields adds items (location, status, snippet, tags, keys, description, changed). Without either, hits carry context and detail as before. Every item comes from what the caller may open.
 
         ``GET /api/search`` · requires any role.
         """
@@ -15726,7 +15811,7 @@ class Operations:
     def search_resources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search resources.
 
-        q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see.
+        q, kinds, cursor, limit (1–100, default 25) and facets=1 for facet counts. Totals and facets count only what is in the caller's scope; a reference facet (server, workspace) names only what the caller can see. detail and fields as for GET /api/search.
 
         ``GET /api/search/results`` · requires any role.
         """
@@ -15744,7 +15829,7 @@ class Operations:
     def list_searchable_types_and_fields(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List searchable types and fields.
 
-        Types, their fields, and the text sources (in:) the caller may search.
+        Types, their fields and sidebar section, and the text sources (in:) the caller may search. Types whose section the caller hid are left out, and so are their results in every search.
 
         ``GET /api/search/types`` · requires any role.
         """
@@ -15852,10 +15937,29 @@ class Operations:
         """
         return self.call("PUT", "/api/search/settings", None, body)
 
+    def read_your_search_detail(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your search detail.
+
+        How much you see of each search result: level (minimal, the default, basic, standard, detailed, full or custom) and items, what custom shows (name, type, location, status, snippet, tags, description, id, changed and key:<type>/<field>). Follows your account to every browser.
+
+        ``GET /api/me/search`` · requires any role.
+        """
+        return self.call("GET", "/api/me/search", query, None)
+
+    def save_your_search_detail(self, body: Any) -> Any:
+        """Save your search detail.
+
+        level and items as returned; name is always shown. At most 300 items.
+
+        ``PUT /api/me/search`` · requires any role.
+        Body schema: ``SearchPrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/search", None, body)
+
     def read_dashboard_summary(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the dashboard summary.
 
-        Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+        Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days. Alerts and counts about a section the caller hid are left out, except critical alerts.
 
         ``GET /api/summary`` · requires any role.
         """
@@ -15864,7 +15968,7 @@ class Operations:
     def read_what_needs_attention(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read what needs attention.
 
-        The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+        The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read. Items about a section the caller hid (or an administrator hid for them) are left out, except critical ones.
 
         ``GET /api/attention`` · requires any role.
         """

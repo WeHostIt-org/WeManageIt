@@ -4,6 +4,7 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { Status } from "../../components/workspace";
+import { HelpTip } from "../../components/HelpTip";
 
 type Plan = {
   changes: {
@@ -74,11 +75,11 @@ export function InstanceConfig() {
         <FileCode2 size={20} />
         Configuration as Code
       </h3>
-      <p className="muted help-text">
+      <HelpTip className="muted">
         The instance and worker configuration as one YAML document, for Git and
         review. Sections a document leaves out are not changed, and secrets are
         never part of it.
-      </p>
+      </HelpTip>
       <div className="button-row">
         <button type="button" onClick={() => void download()}>
           <Download size={16} />

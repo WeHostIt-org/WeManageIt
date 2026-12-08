@@ -23,6 +23,7 @@ import {
   workspaceAreas,
   type WorkspaceArea,
 } from "../lib/workspaces";
+import { HelpTip } from "./HelpTip";
 // Keyed by area, so an area added to workspaceAreas without an icon or a
 // description fails the type check instead of rendering an undefined icon,
 // which blanked the page when the list was positional.
@@ -150,13 +151,13 @@ export default function WorkspaceSwitcher({
                 <AreaIcon size={21} />
                 <span>
                   <strong>{areaTitle(name)}</strong>
-                  <small className={allowed ? "help-text" : undefined}>
+                  <HelpTip as="small" keep={!allowed}>
                     {allowed
                       ? descriptions[name]
                       : name === "Websites"
                         ? "An administrator adds you to a site"
                         : "Administrator access required"}
-                  </small>
+                  </HelpTip>
                 </span>
                 {name === area && <Check size={18} />}
               </button>

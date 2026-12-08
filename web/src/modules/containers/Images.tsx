@@ -21,7 +21,12 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
+import { CellLine } from "../../components/StackedCell";
 import { JobDialog } from "../jobs/Executions";
+import { useCached } from "../../lib/pagecache";
+import { useRemembered, useScrollMemory } from "../../lib/remember";
+import { StateAge } from "../../components/StateAge";
+import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 
 type Image = {
   id: string;
@@ -86,13 +91,11 @@ export default function Images({
 }) {
   const admin = user.role === "admin",
     operator = user.role !== "viewer";
-  const [images, setImages] = useState<Image[]>([]),
-    [updates, setUpdates] = useState<Record<string, Update>>({}),
+  const [updates, setUpdates] = useState<Record<string, Update>>({}),
     [checking, setChecking] = useState(false),
-    [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
-    [search, setSearch] = useState(""),
-    [filter, setFilter] = useState("all"),
+    [search, setSearch] = useRemembered("images:search", ""),
+    [filter, setFilter] = useRemembered("images:filter", "all"),
     [detail, setDetail] = useState<{
       title: string;
       text?: string;
@@ -103,22 +106,15 @@ export default function Images({
     [pull, setPull] = useState(""),
     [job, setJob] = useState("");
   const base = "/environments/" + selected + "/images";
-  async function load() {
-    if (!selected) return;
-    setLoading(true);
-    try {
-      setImages(await api<Image[]>(base));
-      setError("");
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setLoading(false);
-    }
-  }
-  useEffect(() => {
-    setUpdates({});
-    void load();
-  }, [selected]);
+  // The page cache shows the last list at once and reads it again when the
+  // Server's images or containers change (lib/pagecache.ts).
+  const list = useCached<Image[]>(selected ? base : null);
+  const images = list.data ?? [],
+    loading = !!selected && !list.data && !list.error,
+    load = list.reload,
+    shown = error || (list.error ? message(list.error) : "");
+  useScrollMemory("images:" + selected, images.length > 0);
+  useEffect(() => setUpdates({}), [selected]);
   async function check() {
     setChecking(true);
     try {
@@ -186,6 +182,7 @@ export default function Images({
         />
       )}
       <SectionTitle
+        helpDoc="containers"
         eyebrow="WORKLOADS"
         title="Images"
         description="What each engine has pulled or built, what uses it, and what is out of date."
@@ -263,17 +260,16 @@ export default function Images({
               <RefreshCw size={17} />
             </button>
           </div>
-          <ErrorBox error={error} />
+          <ErrorBox error={shown} />
+          <StateAge snap={list} />
           {(() => {
             const c = environments.find((e) => e.id === selected)?.connection;
             return c?.mode === "async" && c.asleep ? (
               <p className="notice" role="note">
                 This server checks in every {every(c.checkinSeconds)} and is
                 asleep. The list is its snapshot from{" "}
-                {c.snapshotAt
-                  ? new Date(c.snapshotAt).toLocaleTimeString()
-                  : "its next check-in"}
-                ; changes wake it and run after its next check-in.
+                {c.snapshotAt ? formatTime(c.snapshotAt) : "its next check-in"};
+                changes wake it and run after its next check-in.
               </p>
             ) : null;
           })()}
@@ -288,8 +284,7 @@ export default function Images({
               <thead>
                 <tr>
                   <th>IMAGE</th>
-                  <th>SIZE</th>
-                  <th>CREATED</th>
+                  <th className="numeric">SIZE</th>
                   <th>USED BY</th>
                   <th>ACTIONS</th>
                 </tr>
@@ -297,12 +292,12 @@ export default function Images({
               <tbody>
                 {visible.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="muted">
+                    <td colSpan={4} className="muted">
                       {loading ? (
                         <LoadingPlaceholder
                           label="Loading images…"
                           headers={false}
-                          columns={5}
+                          columns={4}
                           rows={4}
                           inset
                         />
@@ -336,10 +331,14 @@ export default function Images({
                           </div>
                         ))
                       )}
-                      <small className="mono">{short(i.id)}</small>
+                      <CellLine label="ID" mono>
+                        {short(i.id)}
+                      </CellLine>
+                      <CellLine label="Created">
+                        {formatDate(i.created)}
+                      </CellLine>
                     </td>
-                    <td>{bytes(i.size)}</td>
-                    <td>{new Date(i.created).toLocaleDateString()}</td>
+                    <td className="numeric">{bytes(i.size)}</td>
                     <td>
                       {i.containers > 0 ? (
                         <Badge tone="good">
@@ -410,7 +409,7 @@ export default function Images({
                         {l.comment && <small>{l.comment}</small>}
                       </td>
                       <td>{bytes(l.size)}</td>
-                      <td>{new Date(l.created).toLocaleString()}</td>
+                      <td>{formatDateTime(l.created)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -608,6 +607,7 @@ function PullDialog({
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <Field
+          helpDoc="containers"
           label="Image reference"
           hint="Private images use the credentials of a matching registry. Containers keep their current image until they are redeployed."
         >

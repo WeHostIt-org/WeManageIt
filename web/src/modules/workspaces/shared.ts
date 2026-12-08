@@ -2,6 +2,7 @@
 // Schedules with members, folders, a trash and search. Not to be confused
 // with the product areas in lib/workspaces.ts.
 
+import { formatDateTime } from "../../lib/datetime";
 export type MemberRole = "admin" | "developer" | "operator" | "viewer";
 export type WorkspaceRole = "owner" | MemberRole;
 // Member roles, highest first, with what each may do.
@@ -214,4 +215,4 @@ export const stateTone = (state?: string) =>
       : state === "running" || state === "pending"
         ? "warn"
         : "neutral";
-export const when = (iso: string) => new Date(iso).toLocaleString();
+export const when = (iso: string) => formatDateTime(iso);

@@ -188,7 +188,7 @@ pub fn members_form(g: &Value, members: &[Value], users: &[Value]) -> Form {
         .iter()
         .map(|m| {
             let who = if s(m, "status") == "active" { s(m, "username").into_owned() } else { format!("{} ({})", s(m, "username"), s(m, "status")) };
-            vec![who, s(m, "via").into_owned(), crate::imageupdates::local(&s(m, "addedAt"), wmi_desktop_platform::utc_offset_minutes() as i64).0]
+            vec![who, s(m, "via").into_owned(), crate::imageupdates::local(&s(m, "addedAt"), crate::datetime::offset_minutes() as i64).0]
         })
         .collect();
     fields.push(table);
@@ -359,7 +359,7 @@ fn grant_run(app: &crate::App) {
     let at = if expires.is_empty() {
         Value::Null
     } else {
-        match local_stamp(&expires, wmi_desktop_platform::utc_offset_minutes() as i64) {
+        match local_stamp(&expires, crate::datetime::offset_minutes() as i64) {
             Some(t) => json!(t),
             None => return app.summary("Expires must be a date and time, YYYY-MM-DD HH:MM."),
         }

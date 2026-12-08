@@ -14,6 +14,7 @@ import {
 } from "../../lib/workspaces";
 import { Failure } from "./parts";
 import type { Installed } from "./types";
+import { HelpTip } from "../../components/HelpTip";
 
 const integrations = areaIds.Integrations;
 
@@ -61,11 +62,11 @@ export default function AppearsIn({
   return (
     <Panel title="Appears In" className="plugin-setup">
       <form onSubmit={save}>
-        <p className="plugin-setup-intro help-text">
+        <HelpTip doc="marketplace" className="plugin-setup-intro">
           Integrations lists every plugin. Choose another workspace area whose
           sidebar also lists{" "}
           {plugin.manifest.page?.title ?? plugin.manifest.name} under Plugins.
-        </p>
+        </HelpTip>
         <div className="field">
           <label htmlFor={id}>Appears In</label>
           <select

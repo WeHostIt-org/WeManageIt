@@ -3,6 +3,7 @@ import { api, message, type Environment } from "../../lib/api";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, Status } from "../../components/workspace";
 import type { Repository } from "./Repositories";
+import { HelpTip } from "../../components/HelpTip";
 
 type Replication = {
   from: string;
@@ -83,10 +84,10 @@ export function ReplicationDialog({
     <Modal title={"Replication into " + repository.name} onClose={onClose}>
       <form onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="muted help-text">
+        <HelpTip doc="backups" className="muted">
           Copies the snapshots of another repository into {repository.name}. A
           copy adds what is missing and never deletes.
-        </p>
+        </HelpTip>
         {current?.copiedAt && (
           <p>
             <Status tone={current.status === "succeeded" ? "good" : "bad"}>
@@ -109,6 +110,7 @@ export function ReplicationDialog({
         </Field>
         {from && (
           <Field
+            helpDoc="backups"
             label="Through Server"
             hint="Its agent reaches both repositories. Repositories that need different values of the same backend variable cannot be copied by one restic."
           >
@@ -121,10 +123,10 @@ export function ReplicationDialog({
             </select>
           </Field>
         )}
-        <p className="muted small help-text">
+        <HelpTip doc="backups" className="muted small">
           To copy on a schedule, add the step "Copy snapshots into a backup
           repository" to a scheduled Procedure.
-        </p>
+        </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
             Close

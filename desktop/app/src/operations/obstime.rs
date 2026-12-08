@@ -190,13 +190,13 @@ const PICK: &str = "yyyy-mm-dd hh:mm";
 
 /// Epoch seconds as a local day and time: 2026-11-25 02:24.
 fn local(secs: i64) -> String {
-    jiff::Timestamp::from_second(secs).map(|t| t.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
+    jiff::Timestamp::from_second(secs).map(|t| t.to_zoned(crate::datetime::zone()).strftime("%Y-%m-%d %H:%M").to_string()).unwrap_or_default()
 }
 
 /// A local day and time typed or picked, as RFC 3339 for Core.
 fn picked(v: &str) -> Option<String> {
     let dt = jiff::civil::DateTime::strptime("%Y-%m-%d %H:%M", v.trim()).ok()?;
-    dt.to_zoned(jiff::tz::TimeZone::system()).ok().map(|z| z.timestamp().to_string())
+    dt.to_zoned(crate::datetime::zone()).ok().map(|z| z.timestamp().to_string())
 }
 /// The dialog's From and To (blank: the last hour, to now).
 pub fn chosen(body: &Value) -> (String, String) {

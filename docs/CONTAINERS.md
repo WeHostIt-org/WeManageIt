@@ -8,6 +8,8 @@ Opening a container opens its page (`#container/<environment>/<name>/<tab>`). It
 
 ## Using the module
 
+The Containers list keeps its filter, sort, page and scroll position while you visit other pages, shows at once when you come back, and updates in place when the Server's containers change; see [Page cache](LIVE-UPDATES.md#page-cache). When the list is older than a minute, or Core could not read the Server, it says **As Of** with the time.
+
 Administrators can create standalone containers from **Infrastructure → Containers → Create Container**. The editor supports image selection, optional public-image pull, optional startup, restart policy, TCP/UDP port bindings with IPv4/IPv6 host addresses, named volumes and Linux host bind paths with read-only access, one existing Docker network, environment variables, labels, and command arguments. Arguments use one argument per line without shell interpolation. Pulls from private registries use the credentials saved under [Registries](REGISTRIES.md).
 
 Use **Edit / redeploy** on a container to load its current configuration. Change fields or submit the unchanged form to redeploy. The name is immutable during replacement. Explicit replacement confirmation is required. Both create and replacement return a persistent execution; leaving the browser does not cancel it.
@@ -97,7 +99,7 @@ The API is `GET …/containers/{id}/removal` (what removal would do) and `POST �
 
 ## Containers from Komodo, Portainer or a hand-run Compose project
 
-The Containers list shows every container the Server's Docker engine reports, running or stopped, whatever started it: Stacks, Compose projects started by hand or by another tool, Swarm tasks, standalone containers and WeManageIt's own agent. Nothing is hidden.
+The Containers list shows every container the Server's Docker engine reports, running or stopped, whatever started it: Stacks, Compose projects started by hand or by another tool, Swarm tasks, standalone containers and WeManageIt's own agent. Nothing is hidden. Each row shows the name with the image under it, the state with its status and creation date under it (sort by either from the column's header), and the published ports, one per line.
 
 WeManageIt takes full control of what came from Komodo, Portainer or Coolify:
 

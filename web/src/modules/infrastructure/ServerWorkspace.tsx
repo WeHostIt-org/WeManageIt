@@ -1,4 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { cachedRead } from "../../lib/pagecache";
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, SquareTerminal } from "lucide-react";
 import type { FindingFocus } from "../vulnerabilities/Vulnerabilities";
@@ -150,7 +151,9 @@ export default function ServerWorkspace({
     let live = true;
     const load = () => {
       if (has("containers"))
-        api<Container[]>(`/environments/${id}/containers`)
+        // Through the page cache: a read only after the Server's containers
+        // changed (lib/pagecache.ts).
+        cachedRead<Container[]>(`/environments/${id}/containers`)
           .then((c) => live && (setContainers(c), setContainerError("")))
           .catch(
             (e) => live && (setContainers(null), setContainerError(message(e))),
@@ -175,7 +178,7 @@ export default function ServerWorkspace({
     };
     load();
     if (has("hosts"))
-      api<HostDetails>(`/environments/${id}/host`)
+      cachedRead<HostDetails>(`/environments/${id}/host`)
         .then((h) => live && setHost(h))
         .catch(() => {});
     const stopTimer = poll(load, refreshSeconds * 1000);

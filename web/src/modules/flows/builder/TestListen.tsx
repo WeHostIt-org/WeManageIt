@@ -12,6 +12,7 @@ import {
   type Listen,
 } from "./listen";
 import { poll } from "../../../lib/poll";
+import { HelpTip } from "../../../components/HelpTip";
 
 // ListenButton starts listening for a test event on a Webhook or Form
 // node; a Flow with unsaved changes is saved first, so the node's route
@@ -193,18 +194,18 @@ export function ListenCard({
         </span>
       </label>
       {form ? (
-        <p className="small muted help-text">
+        <HelpTip doc="flows.builder" className="small muted">
           The first submission of the test form is kept as this node's item; it
           starts no run.
-        </p>
+        </HelpTip>
       ) : (
         <>
           <p className="small muted">
             Send <strong>{method.toUpperCase()}</strong>
             {authHint(auth)}.{" "}
-            <span className="help-text">
+            <HelpTip as="span" doc="flows.builder">
               The first request is kept as this node's item; it starts no run.
-            </span>
+            </HelpTip>
           </p>
           <pre className="nd-listen-curl mono">{curl}</pre>
           <span className="nd-listen-actions">

@@ -22,6 +22,9 @@ type EventType struct {
 	SourceID        string `json:"sourceId"`
 	DefaultSeverity string `json:"defaultSeverity"`
 	Confirmed       bool   `json:"confirmed"`
+	// Section is the part of the app the type comes from (internal/sections),
+	// empty for none: people who hide it get only its critical events.
+	Section string `json:"section,omitempty"`
 }
 
 // alertLabels names WeManageIt's alert types as the Alerts page does, in

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Play, Radio, Search, X } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { cachedRead, pageCache } from "../../lib/pagecache";
 import { Badge, ErrorBox, Field, SectionTitle } from "../../components/ui";
+import { HelpTip } from "../../components/HelpTip";
 
 type Schema = {
   $ref?: string;
@@ -61,7 +63,11 @@ function sample(s: Schema, spec: Spec, depth = 0): unknown {
   return "";
 }
 export default function APIExplorer() {
-  const [spec, setSpec] = useState<Spec>();
+  // The catalogue only changes with Core, so the page cache keeps it for an
+  // hour and the page opens with it at once (lib/pagecache.ts).
+  const [spec, setSpec] = useState<Spec | undefined>(
+    () => pageCache().snapshot<Spec>("/openapi.json").data,
+  );
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
@@ -83,7 +89,7 @@ export default function APIExplorer() {
   const socket = useRef<WebSocket | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
-    api<Spec>("/openapi.json")
+    cachedRead<Spec>("/openapi.json", 3_600_000)
       .then(setSpec)
       .catch((e) => setError(message(e)));
     return () => {
@@ -256,6 +262,7 @@ export default function APIExplorer() {
     return (
       <>
         <SectionTitle
+          helpDoc="api"
           eyebrow=""
           title="API Explorer"
           description="HTTP reference and live execution updates."
@@ -271,6 +278,7 @@ export default function APIExplorer() {
   return (
     <>
       <SectionTitle
+        helpDoc="api"
         eyebrow=""
         title="API Explorer"
         description="Find an endpoint, inspect its contract, and send a request to this workspace."
@@ -285,13 +293,13 @@ export default function APIExplorer() {
         }
       />
       <ErrorBox error={error} />
-      <div className="api-guide help-text">
+      <HelpTip as="div" doc="api" className="api-guide">
         <strong>Use the same permissions everywhere.</strong>
         <p>
           Requests use your browser session by default. A <code>202</code>{" "}
           response means work was queued; follow its execution before retrying.
         </p>
-      </div>
+      </HelpTip>
       <div className="api-explorer">
         <aside className="api-catalog" aria-label="API endpoints">
           <Field label="Search endpoints">
@@ -349,10 +357,10 @@ export default function APIExplorer() {
           </div>
           <h2>{endpoint.summary}</h2>
           <Badge>{endpoint["x-access"]}</Badge>
-          <p className={endpoint.description ? undefined : "help-text"}>
+          <HelpTip doc="api" keep={!!endpoint.description}>
             {endpoint.description ||
               "Uses the workspace's standard authentication, validation and error responses."}
-          </p>
+          </HelpTip>
           {!isSocket && (
             <>
               <div className="api-auth">
@@ -371,6 +379,7 @@ export default function APIExplorer() {
                 </Field>
                 {authMode === "key" && (
                   <Field
+                    helpDoc="api"
                     label="API key"
                     hint="Kept in this page's memory only; cleared when you leave."
                   >
@@ -403,6 +412,7 @@ export default function APIExplorer() {
               {bodySchema && (
                 <>
                   <Field
+                    helpDoc="api"
                     label="Request body (JSON)"
                     hint="The template shows field shapes. Replace values and remove optional fields you do not need."
                   >
@@ -484,10 +494,10 @@ export default function APIExplorer() {
           {isSocket && (
             <div className="api-stream">
               <h3>Watch an Execution</h3>
-              <p className="help-text">
+              <HelpTip doc="api">
                 Shows the current job, then changed snapshots every two seconds.
                 Reconnect to read the latest state after a disconnect.
-              </p>
+              </HelpTip>
               <Field label="Execution ID">
                 <input
                   disabled={stream === "Connecting" || stream === "Watching"}

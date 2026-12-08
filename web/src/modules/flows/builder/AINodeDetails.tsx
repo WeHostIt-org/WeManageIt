@@ -14,6 +14,8 @@ import {
   type ToolInput,
   type ToolSettings,
 } from "./graph";
+import { formatDateTime } from "../../../lib/datetime";
+import { HelpTip } from "../../../components/HelpTip";
 
 // The Node Details sections of AI nodes (docs/FLOWS-AI.md): a tool node's
 // tool settings, an AI Agent's tools and remembered conversations, and a
@@ -100,11 +102,11 @@ function ToolSection({
   return (
     <section className="nd-ai" aria-label="Tool">
       <h4>Tool of {agent}</h4>
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         {mcp
           ? `${agent} may call this server's tools; this node runs once for each call.`
           : `${agent} calls this node when it decides to, with one item; it does not run in the Flow's order.`}
-      </p>
+      </HelpTip>
       {!mcp && (
         <>
           <div className="field">
@@ -136,9 +138,9 @@ function ToolSection({
                 set({ ...tool, description: e.target.value }, "description")
               }
             />
-            <small className="help-text">
+            <HelpTip as="small" doc="flows.builder">
               What the tool does and when to use it, for the model.
-            </small>
+            </HelpTip>
           </div>
           <div className="field">
             <span className="nd-label-text">Tool inputs</span>
@@ -219,10 +221,10 @@ function ToolSection({
                 <Plus size={15} /> Add Input
               </button>
             </div>
-            <small className="help-text">
+            <HelpTip as="small" doc="flows.builder">
               What the model gives the tool; read each as{" "}
               <code>{"{{ $tool.input.name }}"}</code> in this node's parameters.
-            </small>
+            </HelpTip>
           </div>
         </>
       )}
@@ -236,11 +238,11 @@ function ToolSection({
         />
         Require approval: ask a person before each call
       </label>
-      <p className="muted small help-text">
+      <HelpTip doc="flows.builder" className="muted small">
         {mcp
           ? "This WeManageIt's tools that make changes always ask for an approval."
           : "WeManageIt nodes that make changes always ask for an approval, as they do in any Flow."}
-      </p>
+      </HelpTip>
     </section>
   );
 }
@@ -354,7 +356,7 @@ function Conversations({
               </span>
               <small className="muted">
                 {s.turns} {s.turns === 1 ? "turn" : "turns"} ·{" "}
-                {new Date(s.lastAt).toLocaleString()}
+                {formatDateTime(s.lastAt)}
               </small>
               {!readOnly && (
                 <button

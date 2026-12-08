@@ -1,0 +1,105 @@
+// Sections (sections.rs, docs/SECTIONS.md): the person's own hidden
+// workspaces and pages, as the web's Settings › Your Account › Sections.
+// Each workspace and its pages has a box: ticked is Shown. A change is
+// saved to the account at once; Undo puts back the one before. A section an
+// administrator locked cannot be switched and says why.
+import { Graphite } from "../theme/graphite.slint";
+import { Tokens } from "../theme/tokens.slint";
+import { Panel, Heading, Body, Small, Button } from "../components/basics.slint";
+import { CheckBox } from "../components/inputs.slint";
+import { AppState, SecRow } from "../state.slint";
+import { HelpTip } from "../components/helptip.slint";
+
+component SectionRow inherits HorizontalLayout {
+    in property <SecRow> item;
+    spacing: 14px;
+    padding-left: root.item.page ? 28px : 0px;
+    CheckBox {
+        width: 300px - (root.item.page ? 28px : 0px);
+        text: root.item.label;
+        checked: root.item.shown;
+        enabled: root.item.lock == "";
+        font-size: root.item.page ? Tokens.scaled(14px) : Tokens.scaled(15px);
+        toggled => {
+            AppState.sec-switch(root.item.key, self.checked);
+        }
+    }
+    Text {
+        width: 90px;
+        text: (root.item.lock != "" ? "Locked · " : "") + (root.item.shown ? "Shown" : "Hidden");
+        color: root.item.shown ? Graphite.foreground : Graphite.secondary;
+        font-size: Tokens.small-font;
+        vertical-alignment: center;
+        accessible-role: AccessibleRole.none;
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.item.lock;
+        color: Graphite.secondary;
+        font-size: Tokens.small-font;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+}
+export component SectionsPage inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+    Small {
+        text: "Settings";
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Heading {
+            text: "Sections";
+        }
+        VerticalLayout {
+            alignment: center;
+            HelpTip {
+                item: "Sections";
+                text: "Hidden workspaces and pages leave the sidebar, search, widgets and notifications. Critical alerts sent to you still arrive. Links to a hidden page still open it. Saved to your account, so the web app follows it too.";
+                doc: "settings.sections";
+            }
+        }
+    }
+    if AppState.help-choice: Body {
+        text: "Hidden workspaces and pages leave the sidebar, search, widgets and notifications. Critical alerts sent to you still arrive. Links to a hidden page still open it. Saved to your account, so the web app follows it too.";
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        alignment: start;
+        if AppState.sec-can-undo: Button {
+            text: "Undo";
+            clicked => {
+                AppState.sec-undo();
+            }
+        }
+        Button {
+            text: "Show All Sections";
+            enabled: AppState.sec-own-hidden;
+            clicked => {
+                AppState.sec-show-all();
+            }
+        }
+        Small {
+            vertical-alignment: center;
+            text: AppState.sec-status;
+            accessible-role: AccessibleRole.text;
+        }
+    }
+    if !AppState.sec-any-hidden: Small {
+        text: "Nothing is hidden.";
+    }
+    Panel {
+        VerticalLayout {
+            padding: Tokens.panel-padding;
+            spacing: 10px;
+            for r in AppState.sec-rows: SectionRow {
+                item: r;
+            }
+        }
+    }
+    if AppState.help-choice: Small {
+        text: "The button at the top left collapses the sidebar to icons on every page.";
+    }
+}

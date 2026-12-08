@@ -10,6 +10,7 @@ import (
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // Scope is what the person making a request may see. It is computed for
@@ -50,6 +51,30 @@ type Scope struct {
 	// resource mode).
 	kinds []string
 	m     *Module
+	// view is the person's sections, read for requests; a scope built
+	// outside one (ScopeFor) hides nothing.
+	view sections.Effective
+}
+
+// typeShown says whether the person sees results of a type: its section
+// is not hidden for them (sections.ForSearchType).
+func (s *Scope) typeShown(name string) bool {
+	return s.view.Visible(sections.ForSearchType(name))
+}
+
+// hiddenTypes are the registered types whose results the person does not
+// see, for the entity query.
+func (s *Scope) hiddenTypes() []string {
+	if !s.view.Hides() {
+		return nil
+	}
+	var out []string
+	for _, t := range s.m.types.all() {
+		if !s.typeShown(t.Name) {
+			out = append(out, t.Name)
+		}
+	}
+	return out
 }
 
 var roleRanks = map[string]int{"viewer": 1, "operator": 2, "admin": 3}
@@ -62,6 +87,11 @@ func roleRank(r string) int { return roleRanks[r] }
 func (m *Module) scope(r *http.Request) (*Scope, error) {
 	u := workspaces.Caller(r.Context())
 	s := &Scope{User: u, m: m, req: r}
+	if m.DB != nil {
+		if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
+			s.view = e
+		}
+	}
 	if u.Role == "admin" {
 		s.All = true
 		return s, nil

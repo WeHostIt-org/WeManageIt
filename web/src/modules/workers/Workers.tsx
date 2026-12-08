@@ -13,6 +13,8 @@ import {
 import { confirmAction } from "../../components/ConfirmDialog";
 import { QueuePanel } from "./Queue";
 import { poll } from "../../lib/poll";
+import { formatDateTime } from "../../lib/datetime";
+import { HelpTip } from "../../components/HelpTip";
 
 type Worker = {
   id: string;
@@ -162,6 +164,7 @@ export default function Workers() {
   return (
     <>
       <SectionTitle
+        helpDoc="workers"
         eyebrow="WORKERS"
         title="Workers"
         description="Pools of workers, by tag, that run Actions and Flow steps on other machines."
@@ -190,10 +193,10 @@ export default function Workers() {
           }
         >
           Core runs untagged work itself.{" "}
-          <span className="help-text">
+          <HelpTip as="span" doc="workers">
             Create a group, tag Actions or Flow steps with it, and start{" "}
             <code>wmi-worker</code> with the group's token.
-          </span>
+          </HelpTip>
         </Empty>
       )}
       {groups.map((g) => (
@@ -259,7 +262,7 @@ export default function Workers() {
                       <Badge tone={w.alive ? "good" : "bad"}>
                         {w.alive ? "live" : "lost"}
                       </Badge>{" "}
-                      <small>{new Date(w.lastSeen).toLocaleString()}</small>
+                      <small>{formatDateTime(w.lastSeen)}</small>
                     </td>
                   </tr>
                 ))}
@@ -316,7 +319,7 @@ export default function Workers() {
                   >
                     {e.kind}
                   </Badge>{" "}
-                  <small>{new Date(e.at).toLocaleString()}</small> {e.message}
+                  <small>{formatDateTime(e.at)}</small> {e.message}
                 </li>
               ))}
             </ul>
@@ -409,6 +412,7 @@ export default function Workers() {
               </Field>
             </div>
             <Field
+              helpDoc="workers"
               label="Initialization script"
               hint="Runs in the worker's shell when it starts (install binaries, mount drives)."
             >
@@ -422,6 +426,7 @@ export default function Workers() {
               />
             </Field>
             <Field
+              helpDoc="workers"
               label="Periodic script"
               hint="Runs every few minutes (clean caches, rotate files)."
             >

@@ -58,6 +58,7 @@ import NodeDetails, {
 import { tidy } from "./tidy";
 import type { CollabStatus } from "../../../lib/collab";
 import type { FlowRoom, PeerView } from "./coedit";
+import { HelpTip } from "../../../components/HelpTip";
 
 // Collab is the co-editing room of the open Flow and who is in it.
 export type Collab = {
@@ -1051,9 +1052,9 @@ function JsonView({
         >
           <Copy size={15} /> {copied ? "Copied" : "Copy"}
         </button>
-        <span className="muted small help-text">
+        <HelpTip as="span" doc="flows.builder" className="muted small">
           Apply checks the document; saving the Flow checks it fully.
-        </span>
+        </HelpTip>
       </div>
     </section>
   );

@@ -48,7 +48,7 @@ export function customPlotOptions(spec: CustomPlotSpec): {
   const indexAxisValues = (_u: uPlot, splits: number[]) =>
     splits.map((v) => (spec.xLabels ? spec.xLabels(v) : String(v)));
   const xAxis: uPlot.Axis = spec.xTime
-    ? timeAxis(theme)
+    ? timeAxis(theme, {}, spec.timeZone)
     : spec.xLabels
       ? valueAxis(theme, {
           side: spec.horizontal ? 3 : 2,

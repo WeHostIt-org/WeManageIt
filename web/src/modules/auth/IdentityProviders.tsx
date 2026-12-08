@@ -28,6 +28,7 @@ import {
   type RenamePlan,
   type WorkspaceRef,
 } from "./identityTypes";
+import { HelpTip } from "../../components/HelpTip";
 
 type Check = { name: string; ok: boolean; detail: string };
 type MigrationItem = {
@@ -378,10 +379,10 @@ function Overview({
               ],
             ]}
           />
-          <p className="muted identity-note help-text">
+          <HelpTip doc="auth" className="muted identity-note">
             Test sign-ins work before the provider is enabled and never create
             an account or a session.
-          </p>
+          </HelpTip>
           {checks && (
             <ul className="identity-list" aria-label="Connection checks">
               {checks.map((c) => (
@@ -570,10 +571,10 @@ function DirectoryTest({
     <Modal title={`Test Sign-In to ${p.name}`} onClose={onClose}>
       <form className="form-stack" onSubmit={submit}>
         <ErrorBox error={error} />
-        <p className="help-text">
+        <HelpTip doc="auth">
           Checks a directory account&apos;s password and reads its groups. No
           account or session is created.
-        </p>
+        </HelpTip>
         <Field label="Directory username">
           <input name="username" autoComplete="off" required />
         </Field>
@@ -737,10 +738,10 @@ function PolicyForm({
               )}
             </fieldset>
           ) : (
-            <p className="muted help-text">
+            <HelpTip doc="auth" className="muted">
               Directory accounts are provisioned by the directory&apos;s own
               setting under Security.
-            </p>
+            </HelpTip>
           )}
           {!isDirectory(p.kind) && (
             <Field label="Approval for new accounts">
@@ -761,6 +762,7 @@ function PolicyForm({
           {sso && (
             <>
               <Field
+                helpDoc="auth"
                 label="Tenant claim"
                 hint="Such as tid (Entra ID) or hd (Google). Leave empty to accept every tenant."
               >
@@ -786,20 +788,21 @@ function PolicyForm({
             </Status>
           </p>
         )}
-        <p className="muted identity-note help-text">
+        <HelpTip doc="auth" className="muted identity-note">
           The sign-up mode under Sign-in settings decides whether any provider
           may add accounts. New accounts start as viewers.
-        </p>
+        </HelpTip>
       </Panel>
       {sso && (
         <Panel title="Account Names">
-          <p className="muted identity-note help-text">
+          <HelpTip doc="auth" className="muted identity-note">
             New accounts are named from {p.name}&apos;s claims. Names and email
             addresses never link to an existing account: only the exact subject
             does.
-          </p>
+          </HelpTip>
           <div className="identity-form-grid">
             <Field
+              helpDoc="auth"
               label="Username claim"
               hint="Leave empty to try preferred_username, then the email address (its local part first), name and nickname."
             >
@@ -812,6 +815,7 @@ function PolicyForm({
               />
             </Field>
             <Field
+              helpDoc="auth"
               label="Email claim"
               hint="Not used when the provider marks the address unverified, or when another account already uses it."
             >
@@ -832,9 +836,9 @@ function PolicyForm({
               Update display name and email from {p.name} at each sign-in
             </label>
           </div>
-          <p className="muted identity-note help-text">
+          <HelpTip doc="auth" className="muted identity-note">
             Usernames never change at sign-in.
-          </p>
+          </HelpTip>
         </Panel>
       )}
       <Panel title="Required For">
@@ -890,6 +894,7 @@ function PolicyForm({
       <Panel title="What Mappings May Grant">
         <div className="identity-form-grid">
           <Field
+            helpDoc="auth"
             label="Ceiling"
             hint="Rules can never grant more than this, whatever they say."
           >
@@ -903,6 +908,7 @@ function PolicyForm({
             </select>
           </Field>
           <Field
+            helpDoc="auth"
             label="Group evidence stays valid for (hours)"
             hint="Provider-granted access is withdrawn when the provider has not confirmed it for this long. 0 means 168 (a week)."
           >
@@ -925,6 +931,7 @@ function PolicyForm({
             Refuse sign-in when no rule grants access
           </label>
           <Field
+            helpDoc="auth"
             label="Credential expiry"
             hint="When the client secret or bind password expires, if the provider says. A warning appears 30 days before."
           >
@@ -951,6 +958,7 @@ function PolicyForm({
             {policy.trustMfa && (
               <div className="identity-form-grid">
                 <Field
+                  helpDoc="auth"
                   label="acr or amr values meaning a second factor"
                   hint="One per line, such as mfa or otp."
                 >
@@ -986,16 +994,17 @@ function PolicyForm({
                 </Field>
               </div>
             )}
-            <p className="muted identity-note help-text">
+            <HelpTip doc="auth" className="muted identity-note">
               Without trust, or when the claims are missing, a sign-in through{" "}
               {p.name} counts as one factor. Logouts at {p.name} end{" "}
               {currentEdition().product}
               sessions when it sends back-channel logouts to{" "}
               <code>/auth/backchannel/{p.id}</code>.
-            </p>
+            </HelpTip>
           </>
         )}
         <Field
+          helpDoc="auth"
           label="Sign in again after (hours)"
           hint="Caps sessions from this provider, for providers that cannot send logouts. 0 uses the session policy."
         >
@@ -1066,11 +1075,11 @@ function RenamePanel({ p }: { p: IdentityProvider }) {
   const count = plan?.renames.length ?? 0;
   return (
     <Panel title="Rename From Last Sign-In" className="identity-renames">
-      <p className="muted identity-note help-text">
+      <HelpTip doc="auth" className="muted identity-note">
         Accounts {p.name} created before names came from claims are called{" "}
         <code>{p.kind}-</code> followed by 16 characters. Usernames set any
         other way are never changed.
-      </p>
+      </HelpTip>
       <ErrorBox error={error} />
       {notice && (
         <p className="success" role="status">
@@ -1228,9 +1237,9 @@ function Credentials({
             <Status tone={p.staged ? "good" : "neutral"}>
               {p.staged ? "New credentials staged" : "Nothing staged"}
             </Status>
-            <small className="muted help-text">
+            <HelpTip as="small" doc="auth" className="muted">
               The live credentials stay in use until promotion.
-            </small>
+            </HelpTip>
           </li>
           <li>
             <Status
@@ -1464,10 +1473,10 @@ function MigrationPanel({
         </p>
       )}
       <Panel title="Migrate to Another Provider">
-        <p className="muted identity-note help-text">
+        <HelpTip doc="auth" className="muted identity-note">
           Each person needs the exact subject the new provider reports for them.
           Emails and names are never matched.
-        </p>
+        </HelpTip>
         <div className="identity-form-grid">
           <Field label="Target provider">
             <select
@@ -1493,6 +1502,7 @@ function MigrationPanel({
             Move roles and workspace grants {p.name} gave them
           </label>
           <Field
+            helpDoc="auth"
             label="People"
             hint="One per line: username, a space, then their subject at the target."
           >
