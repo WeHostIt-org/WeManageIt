@@ -60,7 +60,17 @@ export function placeFor(text: HTMLElement): {
 } {
   const holder = text.parentElement?.closest<HTMLElement>(holderSel);
   if (holder) return { at: holder, how: "after" };
-  const prev = text.previousElementSibling;
+  // A text that is all its paragraph holds (an empty state's) counts as
+  // the paragraph.
+  let el: HTMLElement = text;
+  while (
+    el.parentElement?.matches("p, div") &&
+    !el.previousSibling?.textContent?.trim() &&
+    !el.nextSibling?.textContent?.trim() &&
+    el.parentElement.childElementCount === 1
+  )
+    el = el.parentElement;
+  const prev = el.previousElementSibling;
   if (prev instanceof HTMLElement && prev.matches(headingSel))
     return { at: prev, how: "append" };
   return { at: text, how: "after" };
