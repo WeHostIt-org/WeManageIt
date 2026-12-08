@@ -375,10 +375,16 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	defer m.touch(id)
 	timeout := time.NewTimer(20 * time.Second)
 	defer timeout.Stop()
-	tick := time.NewTicker(150 * time.Millisecond)
+	// A queued task wakes the poll at once (see queue); the tick is only a
+	// fallback.
+	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
 		m.mu.Lock()
+		if m.queued == nil {
+			m.queued = make(chan struct{})
+		}
+		queued := m.queued
 		var task *agentprotocol.Task
 		for _, p := range m.tasks {
 			if p.agent == id && !p.delivered && p.ctx.Err() == nil {
@@ -411,9 +417,18 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 		case <-timeout.C:
 			w.WriteHeader(204)
 			return
+		case <-queued:
 		case <-tick.C:
 		}
 	}
+}
+
+// notifyQueued wakes every waiting poll; m.mu must be held.
+func (m *Module) notifyQueued() {
+	if m.queued != nil {
+		close(m.queued)
+	}
+	m.queued = make(chan struct{})
 }
 func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, result agentprotocol.Result) {
 	m.mu.Lock()
@@ -457,7 +472,8 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	m.controlMu.Lock()
 	defer m.controlMu.Unlock()
 	var online, approved bool
-	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END,approved FROM agents WHERE id=$1`, id).Scan(&online, &approved); err != nil || !online {
+	var mode string
+	if err := m.DB.QueryRow(ctx, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END,approved,mode FROM agents WHERE id=$1`, id).Scan(&online, &approved, &mode); err != nil || !online {
 		return nil, errors.New("Server is offline or revoked")
 	}
 	if !approved && !readOnlyTask(task) {
@@ -494,9 +510,13 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	}
 	m.tasks[task.ID] = p
 	m.activity[id] = time.Now()
+	m.notifyQueued()
 	m.mu.Unlock()
 	// A sleeping asynchronous agent picks the task up after its next check-in.
-	_, _ = m.DB.Exec(ctx, `UPDATE agents SET wake=true WHERE id=$1 AND mode='async'`, id)
+	// (Standard agents are always connected: no write for them.)
+	if mode == "async" {
+		_, _ = m.DB.Exec(ctx, `UPDATE agents SET wake=true WHERE id=$1 AND mode='async'`, id)
+	}
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
