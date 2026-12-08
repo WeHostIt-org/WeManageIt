@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Play, Radio, Search, X } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { cachedRead, pageCache } from "../../lib/pagecache";
 import { Badge, ErrorBox, Field, SectionTitle } from "../../components/ui";
 
 type Schema = {
@@ -61,7 +62,11 @@ function sample(s: Schema, spec: Spec, depth = 0): unknown {
   return "";
 }
 export default function APIExplorer() {
-  const [spec, setSpec] = useState<Spec>();
+  // The catalogue only changes with Core, so the page cache keeps it for an
+  // hour and the page opens with it at once (lib/pagecache.ts).
+  const [spec, setSpec] = useState<Spec | undefined>(
+    () => pageCache().snapshot<Spec>("/openapi.json").data,
+  );
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
@@ -83,7 +88,7 @@ export default function APIExplorer() {
   const socket = useRef<WebSocket | null>(null);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
-    api<Spec>("/openapi.json")
+    cachedRead<Spec>("/openapi.json", 3_600_000)
       .then(setSpec)
       .catch((e) => setError(message(e)));
     return () => {

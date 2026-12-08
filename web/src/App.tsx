@@ -195,6 +195,7 @@ import {
   type Workspace,
 } from "./modules/workspaces/shared";
 import { poll } from "./lib/poll";
+import { cachedRead, invalidateCached, setCacheScope } from "./lib/pagecache";
 import {
   backupServers,
   currentEdition,
@@ -936,7 +937,10 @@ export default function App() {
       window.removeEventListener(maintenanceEvent, maintaining);
     };
   }, []);
-  async function refresh() {
+  // fresh reads each Server's health again; the timer reads it through the
+  // page cache, which reads it again only after a change signal for it
+  // (docs/LIVE-UPDATES.md#page-cache).
+  async function refresh(fresh = true) {
     setRefreshing(true);
     try {
       const [envs, s] = await Promise.all([
@@ -955,11 +959,10 @@ export default function App() {
       const checked = serves(edition, "containers") ? envs : [];
       const results = await Promise.all(
         checked.map(async (e) => {
+          const path = `/environments/${e.id}/health`;
           try {
-            return {
-              id: e.id,
-              data: await api<Health>("/environments/" + e.id + "/health"),
-            };
+            if (fresh) invalidateCached(path);
+            return { id: e.id, data: await cachedRead<Health>(path) };
           } catch (error) {
             return { id: e.id, error: message(error) };
           }
@@ -981,12 +984,17 @@ export default function App() {
       setRefreshing(false);
     }
   }
+  // The page cache holds one person's reads, per Automation workspace; a
+  // changed role starts afresh (lib/pagecache.ts). Set while rendering, so
+  // pages, whose effects run before this component's, read in the right
+  // scope; it does nothing when the scope is unchanged.
+  setCacheScope(user ? user.id + ":" + user.role : "", workspaceId);
   // Client errors are reported to Core only while someone is signed in.
   useEffect(() => setReportingSignedIn(!!user), [user]);
   useEffect(() => {
     if (!user) return;
     void refresh();
-    return poll(refresh, settings.refreshSeconds * 1000);
+    return poll(() => refresh(false), settings.refreshSeconds * 1000);
   }, [user?.id, settings.refreshSeconds]);
   const siteKey = (id: string) => "wmi.website." + id;
   async function loadSites(prefer?: string) {
