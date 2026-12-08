@@ -106,11 +106,36 @@ server)
   docker network create "$name" > /dev/null
   cleanup() {
     docker logs "$name-server" > /tmp/server.log 2>&1 || true
-    docker rm -f "$name-server" "$name-db" > /dev/null 2>&1 || true
+    docker rm -f "$name-server" "$name-db" "$name-valkey" > /dev/null 2>&1 || true
     docker network rm "$name" > /dev/null 2>&1 || true
+    rm -rf "${valkey_secret:-}"
   }
   trap cleanup EXIT
+  valkey_state() {
+    docker inspect -f 'valkey: state {{.State.Status}}, health {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}, exit code {{.State.ExitCode}}, out of memory {{.State.OOMKilled}}' "$name-valkey" >&2 || true
+    docker logs --tail 20 "$name-valkey" >&2 || true
+  }
   docker run -d --name "$name-db" --network "$name" -e POSTGRES_USER=wmi -e POSTGRES_PASSWORD=smoke -e POSTGRES_DB=wemanageit pgvector/pgvector:0.8.6-pg18-bookworm@sha256:2ba9ca5f2e7daa0f0e7723cba1ee9167bab54efd3640516a44ac1a928dd67e7a postgres -c max_locks_per_transaction=256 > /dev/null
+  # Core requires Valkey. Start it the way compose.yaml's valkey service
+  # does: the same pinned image (internal/selfupgrade.ValkeyImage), the
+  # password from a root-owned 0600 secret written into a config file on a
+  # tmpfs, no persistence, noeviction, the same capabilities and health
+  # check. The Docker-in-Docker daemon cannot see a bind mount, so the
+  # secret directory is copied in before the container starts.
+  valkey_image=valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
+  valkey_cmd="umask 077 && printf 'requirepass \"%s\"\\n' \"\$(cat /run/secrets/valkey_password)\" > /run/valkey/valkey.conf && chown valkey:valkey /run/valkey/valkey.conf && exec docker-entrypoint.sh valkey-server /run/valkey/valkey.conf --save '' --appendonly no --maxmemory 256mb --maxmemory-policy noeviction"
+  valkey_secret=$(mktemp -d)
+  printf 'smoke-valkey\n' > "$valkey_secret/valkey_password"
+  chmod 0600 "$valkey_secret/valkey_password"
+  docker create --name "$name-valkey" --network "$name" \
+    --tmpfs /run/valkey:size=64k,mode=0755 \
+    --security-opt no-new-privileges:true --cap-drop ALL \
+    --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add SETGID --cap-add SETUID \
+    --health-cmd 'REDISCLI_AUTH="$(cat /run/secrets/valkey_password)" valkey-cli ping | grep -q PONG' \
+    --health-interval 1s --health-timeout 5s --health-retries 15 \
+    "$valkey_image" sh -c "$valkey_cmd" > /dev/null
+  docker cp "$valkey_secret" "$name-valkey:/run/secrets"
+  docker start "$name-valkey" > /dev/null
   # Ready over TCP: the image's first start runs a temporary server on the
   # Unix socket only and then restarts, so the socket answers before the
   # database Core will reach does.
@@ -128,18 +153,34 @@ server)
     docker logs --tail 40 "$name-db" >&2 || true
     exit 1
   fi
+  valkey_ready=""
+  for i in $(seq 60); do
+    if [ "$(docker inspect -f '{{.State.Health.Status}}' "$name-valkey" 2>/dev/null)" = healthy ]; then
+      valkey_ready=yes
+      break
+    fi
+    sleep 1
+  done
+  if [ -z "$valkey_ready" ]; then
+    echo "the smoke test's Valkey did not become healthy:" >&2
+    valkey_state
+    exit 1
+  fi
   # Start Core the way compose.yaml does, from a password file that belongs
   # to root with mode 0600, as a Compose file secret bind-mounted from the
   # host does: the entrypoint must give the wmi user a copy it can read. (A
   # bind mount would not reach the Docker-in-Docker daemon, so the file is
-  # copied in before the container starts; docker cp makes it root's.)
+  # copied in before the container starts; docker cp makes it root's.) The
+  # Valkey password reaches Core the same way.
   secret=$(mktemp)
   printf 'smoke\n' > "$secret"
   chmod 0600 "$secret"
   docker create --name "$name-server" --network "$name" -e DATABASE_HOST="$name-db:5432" -e DATABASE_SSLMODE=disable \
-    -e DATABASE_PASSWORD_FILE=/run/db_password "$image" > /dev/null
+    -e DATABASE_PASSWORD_FILE=/run/db_password \
+    -e VALKEY_ADDR="$name-valkey:6379" -e VALKEY_PASSWORD_FILE=/run/valkey_password "$image" > /dev/null
   docker cp "$secret" "$name-server:/run/db_password"
   rm -f "$secret"
+  docker cp "$valkey_secret/valkey_password" "$name-server:/run/valkey_password"
   docker start "$name-server" > /dev/null
   health=""
   for i in $(seq 60); do
@@ -155,6 +196,7 @@ server)
     echo "server did not become healthy" >&2
     docker inspect -f 'database: state {{.State.Status}}, exit code {{.State.ExitCode}}, out of memory {{.State.OOMKilled}}' "$name-db" >&2 || true
     docker logs --tail 20 "$name-db" >&2 || true
+    valkey_state
     exit 1
     ;;
   esac
