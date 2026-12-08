@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"wemanageit/internal/edition"
 	"wemanageit/internal/modules/environments"
@@ -95,6 +96,15 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 	}
 	client := &http.Client{Transport: roundTripper, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	engine := &Engine{HTTP: client, Base: base, Name: e.Name, Security: e.Security}
+	// The engine's version is remembered for a while, so each request does
+	// not first ask for it: on a Server with an agent that is a round trip.
+	key := e.Kind + "|" + e.Endpoint
+	if v, ok := engineVersions.Load(key); ok {
+		if known := v.(knownVersion); time.Since(known.at) < engineVersionTTL {
+			engine.Product, engine.Version, engine.APIVersion, engine.Prefix = known.product, known.version, known.api, known.prefix
+			return engine, nil
+		}
+	}
 	var version struct {
 		APIVersion string `json:"ApiVersion"`
 		Version    string
@@ -124,9 +134,25 @@ func NewEngine(ctx context.Context, e environments.Environment, c *environments.
 		minor = 47
 	}
 	engine.Prefix = fmt.Sprintf("/v1.%d", minor)
+	engineVersions.Store(key, knownVersion{product: engine.Product, version: engine.Version, api: engine.APIVersion, prefix: engine.Prefix, at: time.Now()})
 	return engine, nil
 }
-func (e *Engine) Close() { e.HTTP.CloseIdleConnections() }
+
+// engineVersions remembers each engine's version (knownVersion) by kind
+// and endpoint for engineVersionTTL.
+var engineVersions sync.Map
+
+const engineVersionTTL = 2 * time.Minute
+
+type knownVersion struct {
+	product, version, api, prefix string
+	at                            time.Time
+}
+
+// ForgetEngineVersion drops what is remembered about an endpoint's engine,
+// such as after the engine was upgraded.
+func ForgetEngineVersion(kind, endpoint string) { engineVersions.Delete(kind + "|" + endpoint) }
+func (e *Engine) Close()                        { e.HTTP.CloseIdleConnections() }
 func (e *Engine) Call(ctx context.Context, method, path string, body any) ([]byte, error) {
 	return e.CallWith(ctx, method, path, body, nil)
 }

@@ -1,6 +1,7 @@
 package containers
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"wemanageit/internal/platform"
 )
@@ -157,14 +159,9 @@ func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Invalid engine response")
 		return
 	}
+	inspectNetworks(r.Context(), e, list)
 	out := []Network{}
 	for _, item := range list {
-		if detail, err := e.Call(r.Context(), "GET", "/networks/"+url.PathEscape(item.ID), nil); err == nil {
-			var full rawNetwork
-			if json.Unmarshal(detail, &full) == nil {
-				item = full
-			}
-		}
 		out = append(out, item.network())
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -174,6 +171,29 @@ func (m *Module) listNetworks(w http.ResponseWriter, r *http.Request) {
 		return out[i].Name < out[j].Name
 	})
 	platform.JSON(w, 200, out)
+}
+
+// inspectNetworks replaces each listed network with its inspection, which
+// names its containers; a network that cannot be inspected keeps what the
+// list said. Four run at a time: an agent runs four operations at once.
+func inspectNetworks(ctx context.Context, e *Engine, list []rawNetwork) {
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 4)
+	for i := range list {
+		wg.Add(1)
+		slots <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if detail, err := e.Call(ctx, "GET", "/networks/"+url.PathEscape(list[i].ID), nil); err == nil {
+				var full rawNetwork
+				if json.Unmarshal(detail, &full) == nil {
+					list[i] = full
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func networkPath(w http.ResponseWriter, r *http.Request) (string, bool) {
