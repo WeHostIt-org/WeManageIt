@@ -143,6 +143,21 @@ func TestValkeyMatchesCompose(t *testing.T) {
 	}
 }
 
+// The image smoke test (scripts/smoke-image.sh), which the release job runs
+// before publishing, starts Core with the same Valkey.
+func TestSmokeImageStartsValkey(t *testing.T) {
+	b, err := os.ReadFile("../../scripts/smoke-image.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	for _, want := range []string{"valkey_image=" + ValkeyImage + "\n", "--maxmemory-policy noeviction", "-e VALKEY_ADDR=", "-e VALKEY_PASSWORD_FILE="} {
+		if !strings.Contains(s, want) {
+			t.Errorf("scripts/smoke-image.sh lacks %q", want)
+		}
+	}
+}
+
 // fakeDocker is a small stateful Docker engine: containers by ID and name,
 // volumes, images and the file archive API.
 type fakeDocker struct {
