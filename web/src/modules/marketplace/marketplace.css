@@ -466,11 +466,10 @@
   padding: var(--space-6) var(--space-8) var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
   text-align: left;
-  white-space: nowrap;
+  white-space: normal;
 }
 /* The preview's cells wrap, as the plugin's real table does. */
 .lands-table td {
-  white-space: normal;
   overflow-wrap: anywhere;
 }
 .lands-table th {
