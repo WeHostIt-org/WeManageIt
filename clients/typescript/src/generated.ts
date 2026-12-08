@@ -1076,7 +1076,7 @@ export type SearchResults = { commands: ({ body: unknown; confirm: string; id: s
 export type SearchSettings = { auditQueryText?: boolean; };
 export type SearchStatus = { blind: number; documents: number; generation: number; indexes: ({ name: string; ready: boolean; table: string; })[] | null; labels: Record<string, string> | null; lag: number; lastError: string; lastReconcile: string | null; mismatches: number; outbox: number; rebuildDone: string | null; rebuildStarted: string | null; rebuilding: boolean; trigram: boolean; typeErrors: Record<string, string> | null; types: Record<string, number> | null; warning: string; };
 export type SearchSuggestions = { values: ({ count: number; label: string; value: string; })[] | null; };
-export type SearchTypes = { common: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; source: string; } | null)[] | null; };
+export type SearchTypes = { common: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; sources: string[] | null; types: ({ fields: ({ facet: boolean; kind: string; label: string; name: string; ref: string; })[] | null; icon: string; label: string; name: string; section: string; source: string; } | null)[] | null; };
 export type Secret = { path: string; secret: string; };
 export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
 export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
@@ -4081,7 +4081,7 @@ export interface Operations {
   readServerMonitoringStatus(query?: Query): Promise<MonitoredServer[]>;
   /**
    * Read the Infrastructure Overview.
-   * Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds.
+   * Servers the caller may read with their latest usage (a live sample while someone has the overview open, refreshed every liveSeconds), thresholds and agent connection, what needs attention (open server, container, stack, Kubernetes and swarm alerts, threshold breaches, offline agents, waiting image updates and failed deployments, each with its open incident) and counts. unavailable names sources that could not be read. Calling it asks the active Core to sample usage live for 30 seconds. Items about a section the caller hid are left out, except critical ones, and the counts follow.
    * `GET /api/infrastructure/overview` · requires any role.
    */
   readInfrastructureOverview(query?: Query): Promise<InfrastructureOverview>;
@@ -11442,7 +11442,7 @@ export interface Operations {
   searchLogsExecutionsAuditAndAlertHistory(query?: Query): Promise<TextSearchPage>;
   /**
    * List searchable types and fields.
-   * Types, their fields, and the text sources (in:) the caller may search.
+   * Types, their fields and sidebar section, and the text sources (in:) the caller may search. Types whose section the caller hid are left out, and so are their results in every search.
    * `GET /api/search/types` · requires any role.
    */
   listSearchableTypesAndFields(query?: Query): Promise<SearchTypes>;
@@ -11513,13 +11513,13 @@ export interface Operations {
   saveSearchSettings(body: SearchSettings): Promise<SearchSettings>;
   /**
    * Read the dashboard summary.
-   * Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days.
+   * Environment, server and open alert counts for everyone. Administrators also get backups (enabled policies, those needing attention, those failing), executions (running, queued; failed and succeeded in the last 24 hours), GitOps automations failing or waiting, enabled schedules with failed or blocked runs in the last 24 hours, and servers whose certificates expire within 14 days. Alerts and counts about a section the caller hid are left out, except critical alerts.
    * `GET /api/summary` · requires any role.
    */
   readDashboardSummary(query?: Query): Promise<Summary>;
   /**
    * Read what needs attention.
-   * The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read.
+   * The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read. Items about a section the caller hid (or an administrator hid for them) are left out, except critical ones.
    * `GET /api/attention` · requires any role.
    */
   readWhatNeedsAttention(query?: Query): Promise<Attention>;

@@ -186,7 +186,11 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 		out.Groups = append(out.Groups, *byType[typ])
 	}
 	if !single {
-		out.Groups = append(out.Groups, m.liveHits(ctx, s, raw)...)
+		for _, g := range m.liveHits(ctx, s, raw) {
+			if s.typeShown(g.Type) {
+				out.Groups = append(out.Groups, g)
+			}
+		}
 	}
 	out.Commands = m.matchCommands(r, s, raw, hits)
 	platform.JSON(w, 200, out)
@@ -272,6 +276,13 @@ func (m *Module) base(b *sqlBuilder, s *Scope, n query.Node, kinds []string) (en
 	where := q.where + " AND " + cond + " AND d.source NOT IN (SELECT unnest(" + b.arg(m.disabledSources()) + "::text[]))"
 	if len(kinds) > 0 {
 		where += " AND d.type=ANY(" + b.arg(kinds) + ")"
+	}
+	// Results of a type whose section the person hid are left out.
+	if hidden := s.hiddenTypes(); len(hidden) > 0 {
+		where += " AND d.type<>ALL(" + b.arg(hidden) + ")"
+	}
+	if !s.typeShown("plugin:") {
+		where += " AND d.type NOT LIKE 'plugin:%'"
 	}
 	return q, where, nil
 }
@@ -645,7 +656,9 @@ func (m *Module) typesHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	out := TypesResponse{Types: []*Type{}, Common: common, Sources: []string{"entities"}}
 	for _, t := range m.types.all() {
-		out.Types = append(out.Types, t)
+		if s.typeShown(t.Name) {
+			out.Types = append(out.Types, t)
+		}
 	}
 	for _, src := range m.textSources() {
 		if src.allowed(r, s) {

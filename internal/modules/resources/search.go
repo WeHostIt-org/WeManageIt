@@ -10,6 +10,7 @@ import (
 
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
 
 // Result is one global search match.
@@ -105,6 +106,17 @@ func (m *Module) Search(w http.ResponseWriter, r *http.Request) {
 	if m.Containers != nil {
 		found = m.containers(r.Context(), needle, servers, &out)
 		out.add(found)
+	}
+	// Results of a kind whose section the person hid are left out, as the
+	// search index's are.
+	if e, err := sections.ForUser(r.Context(), m.DB, platform.CurrentUser(r).ID); err == nil && e.Hides() {
+		kept := []Result{}
+		for _, f := range out.Results {
+			if e.Visible(sections.ForSearchType(f.Kind)) {
+				kept = append(kept, f)
+			}
+		}
+		out.Results = kept
 	}
 	platform.JSON(w, 200, out)
 }

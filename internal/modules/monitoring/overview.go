@@ -9,7 +9,33 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/sections"
 )
+
+// shownItems leaves out the items about sections the person hid (or an
+// administrator hid for them), by the page each item opens, except
+// critical ones, as notifications do; the image update and failed
+// deployment counts follow. Counts from items are made after this.
+func shownItems(e sections.Effective, out *Infrastructure) {
+	if !e.Hides() {
+		return
+	}
+	items := []Item{}
+	failed := 0
+	for _, it := range out.Items {
+		if !e.Shows(sections.ForPage(it.Page), it.Level) {
+			continue
+		}
+		if it.Source == "deployment" {
+			failed++
+		}
+		items = append(items, it)
+	}
+	out.Items, out.Counts.FailedDeployments = items, failed
+	if !e.Visible(sections.ForPage("Image updates")) {
+		out.Counts.ImageUpdates = 0
+	}
+}
 
 // Infrastructure is the Infrastructure overview: every server the caller
 // may read with its live usage and agent, what needs attention across
@@ -154,6 +180,9 @@ func (m *Module) infrastructure(w http.ResponseWriter, r *http.Request) {
 	if add("deployments", err) {
 		out.Counts.FailedDeployments = len(failed)
 		out.Items = append(out.Items, failed...)
+	}
+	if e, err := sections.ForUser(ctx, m.DB, platform.CurrentUser(r).ID); err == nil {
+		shownItems(e, &out)
 	}
 
 	for _, it := range out.Items {

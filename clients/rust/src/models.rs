@@ -52604,6 +52604,8 @@ pub struct SearchTypesTypesItem {
     pub label: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
 }

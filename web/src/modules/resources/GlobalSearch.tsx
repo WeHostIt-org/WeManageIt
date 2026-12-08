@@ -57,7 +57,7 @@ import {
 } from "../search/parts";
 import "../search/search.css";
 import { searchEverythingEvent } from "../../lib/searchEverything";
-import { labelVisible, pageOfLabel, sectionView } from "../../lib/sections";
+import { pageOfLabel } from "../../lib/sections";
 
 export type { Destination };
 
@@ -200,16 +200,9 @@ export default function GlobalSearch({
           path,
           ctl.signal,
         );
-        const results = isLegacy(r) ? fromLegacy(r) : r;
-        // Results that list on a page the person hid are left out
-        // (lib/sections.ts).
-        const view = sectionView();
-        setFound({
-          ...results,
-          groups: (results.groups ?? []).filter((g) =>
-            labelVisible(view, g.label),
-          ),
-        });
+        // Core leaves out results of a type whose section the person hid
+        // (docs/SECTIONS.md).
+        setFound(isLegacy(r) ? fromLegacy(r) : r);
         setError("");
       } catch (e) {
         if (ctl.signal.aborted) return;

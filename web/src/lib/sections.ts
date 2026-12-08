@@ -211,18 +211,11 @@ export const setOfferedPages = (pages: Page[]) => {
 };
 export const offeredPages = () => offered;
 
-/** The page a search result type lists on, by its label ("Compose
- * stacks", "Servers"), when one has that name. */
+/** The page a name refers to (a search command's page), when one has that
+ * name. Search results are filtered by type in Core, not by name. */
 export function pageOfLabel(label: string): Page | undefined {
   const l = label.trim().toLowerCase();
   return (Object.keys(pageAreas) as Page[]).find(
     (p) => p !== "Settings" && p.toLowerCase() === l,
   );
 }
-
-/** Whether search results of a type show: not when they list on a page
- * the person does not see. */
-export const labelVisible = (view: SectionView, label: string) => {
-  const p = pageOfLabel(label);
-  return !p || pageVisible(view, p);
-};

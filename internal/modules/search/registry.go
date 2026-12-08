@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"wemanageit/internal/sections"
 )
 
 // Doc is one searchable entity. It holds only what matches and displays a
@@ -66,6 +68,9 @@ type Type struct {
 	Visible func(ctx context.Context, s *Scope, ids []string) map[string]bool `json:"-"`
 	// Source is "core" or "plugin:<id>".
 	Source string `json:"source"`
+	// Section is the sidebar section the type's results belong to
+	// (sections.ForSearchType): a person who hides it gets none of them.
+	Section string `json:"section"`
 }
 
 // common are the fields every entity type has.
@@ -96,6 +101,7 @@ func (g *registry) add(t *Type) {
 	if t.Fields == nil {
 		t.Fields = []Field{}
 	}
+	t.Section = sections.ForSearchType(t.Name)
 	g.types[t.Name] = t
 }
 

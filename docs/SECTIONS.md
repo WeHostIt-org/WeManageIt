@@ -21,7 +21,8 @@ Open **Settings → Your Account → Sections**. It lists every workspace you ca
 A hidden section leaves:
 
 - the sidebar and the workspace menu (a workspace whose pages you all hid leaves the menu);
-- the command palette and search results (pages, results that list on a hidden page, and commands that open one);
+- the command palette and search (pages, commands that open one, and every result of a type that lists on a hidden page). See [Overview and search](#overview-and-search);
+- **Needs Attention** on the Overview and dashboard, the summary counts, and the Infrastructure Overview's items and counts, except critical alerts;
 - dashboard widgets that read its data, which say **Hidden in your sections** instead;
 - counts and badges in the sidebar;
 - your notifications: the inbox under the bell and its unread count, the Alerts list, and emails, chat, push and digests that routes send you. See [Notifications](#notifications);
@@ -99,11 +100,41 @@ Account security alerts, Core and worker failures, OpenBao sealed, and events fr
 
 Notifications silenced this way are not sent later when you show the section again. In a route's trace, a silenced delivery is **suppressed** with "does not see" and the section. Alerts sent to shared channels (a team's Slack channel, say) are not anyone's own, so hiding does not change them.
 
+## Overview and search
+
+Core leaves your hidden sections out of what it sums up for you, with the same rule as notifications: anything **critical** still shows.
+
+- **Needs Attention** (`GET /api/attention`): an alert belongs to its event type's section (the table above); other items belong to the page they open: approvals to Automation → Approvals, vulnerabilities to Security & Access → Vulnerabilities, failed executions to Automation → Executions, expiring server certificates to Infrastructure → Servers. Items about Core's own certificate and encryption open Settings and always show.
+- **Summary counts** (`GET /api/summary`): open and critical alert counts leave out warnings from your hidden sections. The counts of a hidden page are left out: Environments, Servers (and expiring certificates), Image Updates, Executions, GitOps Automation, Schedules and Backups.
+- **Infrastructure Overview** (`GET /api/infrastructure/overview`): items belong to the page they open (Servers, Monitoring, Containers, Kubernetes, Compose Stacks, Docker Swarm, Proxmox, Image Updates, Executions). Critical, warning and firing counts are made from the items you see, failed deployments count only when Executions shows, and image updates only when Image Updates shows.
+- **Search**: every search result type belongs to the section of the page its results list on, and Core leaves out every result of a type whose section you hid: in the command palette, the Search page, its totals and facets, and the type list (`GET /api/search/types`, which gives each type's `section`). Plugin result types, including plugins' live results, belong to Integrations.
+
+| Search results | Section |
+|---|---|
+| Servers | Infrastructure → Environments |
+| Compose stacks, stack services | Infrastructure → Compose Stacks |
+| Containers | Infrastructure → Containers |
+| Docker Swarms | Infrastructure → Docker Swarm |
+| Inventory | Infrastructure → Inventory |
+| Git repositories, registries, Git webhooks | Integrations → the page of that name |
+| Plugins | Integrations → Marketplace |
+| Plugin pages and plugin result types | Integrations |
+| Checkouts, image builds, build runners, resource syncs, HTTP routes | Automation → the page of that name |
+| Actions, flows, apps, procedures, schedules, pipelines | Automation → the page of that name |
+| Connection resources | Automation → Connections |
+| Workspaces | Automation |
+| Websites | Websites → Sites |
+| Backup policies | Backup & Recovery → Backups |
+| Uptime monitors, status pages | Status → the page of that name |
+| Users, groups | Security & Access → Identity & Access |
+
+The administrator pages that show every event (Notification Events, a route's trace) and direct links are unchanged.
+
 ## Security
 
 Hiding a section is a preference, not a security boundary:
 
-- Permissions and roles still decide what someone may see and do. Someone who may open a hidden page can still open it from a link, and the API answers exactly as before.
+- Permissions and roles still decide what someone may see and do. Someone who may open a hidden page can still open it from a link, and the page's own API answers exactly as before; only the summaries above and search leave it out.
 - **Always Hidden** shows **Hidden By Your Administrator** instead of the page in the web app, but it is not a permission either: to stop someone using a part of WeManageIt, change their role or permissions ([Permissions](PERMISSIONS.md)).
 - Hiding never removes data and never stops anything running.
 

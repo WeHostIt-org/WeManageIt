@@ -403,3 +403,97 @@ func (s *Silencer) Silenced(ctx context.Context, userID, eventType, level string
 	}
 	return e.Silenced(eventType, level)
 }
+
+// searchSections maps each search result type to the page its results
+// list on. Every type Core registers has one (a test checks); plugin
+// types (plugin:<id>:<type>) are Integrations.
+var searchSections = map[string]string{
+	"server":        "infrastructure/environments",
+	"stack":         "infrastructure/compose-stacks",
+	"service":       "infrastructure/compose-stacks",
+	"container":     "infrastructure/containers",
+	"swarm":         "infrastructure/docker-swarm",
+	"asset":         "infrastructure/inventory",
+	"repository":    "integrations/git-repositories",
+	"registry":      "integrations/registries",
+	"webhook":       "integrations/git-webhooks",
+	"plugin":        "integrations/marketplace",
+	"plugin-page":   "integrations",
+	"checkout":      "automation/checkouts",
+	"build":         "automation/image-builds",
+	"builder":       "automation/build-runners",
+	"sync":          "automation/resource-syncs",
+	"route":         "automation/http-routes",
+	"action":        "automation/actions",
+	"flow":          "automation/flows",
+	"app":           "automation/apps",
+	"procedure":     "automation/procedures",
+	"schedule":      "automation/schedules",
+	"resource":      "automation/connections",
+	"pipeline":      "automation/pipelines",
+	"workspace":     "automation",
+	"website":       "websites/sites",
+	"backup-policy": "backup-recovery/backups",
+	"monitor":       "status/monitors",
+	"status-page":   "status/status-pages",
+	"user":          "security-access/identity-access",
+	"group":         "security-access/identity-access",
+	// Kinds of the search Core answers with while the index is first built
+	// (resources.Search).
+	"environment": "infrastructure/environments",
+	"automation":  "automation/gitops-automation",
+}
+
+// ForSearchType is the section a search result type's results belong to,
+// or "" for a type no mapping names.
+func ForSearchType(name string) string {
+	if strings.HasPrefix(name, "plugin:") {
+		return "integrations"
+	}
+	return searchSections[name]
+}
+
+// pageSections names the section of each page Core's summaries point to
+// (Page in attention items), as the web app names them (pageAreas).
+var pageSections = map[string]string{
+	"Monitoring":      "infrastructure/monitoring",
+	"Servers":         "infrastructure/servers",
+	"Environments":    "infrastructure/environments",
+	"Containers":      "infrastructure/containers",
+	"Compose stacks":  "infrastructure/compose-stacks",
+	"Docker Swarm":    "infrastructure/docker-swarm",
+	"Kubernetes":      "infrastructure/kubernetes",
+	"Proxmox":         "infrastructure/proxmox",
+	"Image updates":   "infrastructure/image-updates",
+	"Executions":      "automation/executions",
+	"Approvals":       "automation/approvals",
+	"Vulnerabilities": "security-access/vulnerabilities",
+	"Compliance":      "security-access/compliance",
+	"Fail2ban":        "security-access/fail2ban",
+	"Backups":         "backup-recovery/backups",
+	"Monitors":        "status/monitors",
+	"Incidents":       "incidents/incidents",
+	"Alert rules":     "observe/alert-rules",
+	"Data sources":    "observe/data-sources",
+	"Cost":            "overview/cost",
+	"Alerts":          "overview/alerts",
+	"Change calendar": "automation/change-calendar",
+}
+
+// ForPage is the section of a page Core links to by name, or "" for
+// Settings and pages it does not name.
+func ForPage(page string) string { return pageSections[page] }
+
+// SearchSections and PageSections list the mappings, for tests.
+func SearchSections() map[string]string { return searchSections }
+func PageSections() map[string]string   { return pageSections }
+
+// Shows says whether an item about a section, at a level, is shown to the
+// person: critical items always are, like notifications.
+func (e Effective) Shows(section, level string) bool {
+	return level == Critical || e.Visible(section)
+}
+
+// Hides says whether the person hides anything at all, so callers can
+// skip work for most people.
+func (e Effective) Hides() bool { return len(e.Hidden) > 0 || len(e.Locks) > 0 }

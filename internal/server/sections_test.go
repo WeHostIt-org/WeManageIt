@@ -147,4 +147,54 @@ func TestHiddenSections(t *testing.T) {
 	if got = titles(f.viewer, "/api/alerts?include=hidden"); !got["Backup partly failed: a"] {
 		t.Fatalf("viewer alerts with hidden %v", got)
 	}
+
+	// Needs Attention and the summary counts follow the same rule.
+	attention := func(c *http.Client) map[string]bool {
+		var a struct{ Items []struct{ Title string } }
+		json.Unmarshal(f.call(c, "GET", "/api/attention", nil, 200), &a)
+		out := map[string]bool{}
+		for _, i := range a.Items {
+			out[i.Title] = true
+		}
+		return out
+	}
+	if got = attention(f.viewer); got["Backup partly failed: a"] || !got["Backup failed: b"] || !got["Certificate expiring: x"] {
+		t.Fatalf("viewer attention %v", got)
+	}
+	if got = attention(f.operator); !got["Backup partly failed: a"] || got["Certificate expiring: x"] {
+		t.Fatalf("operator attention %v", got)
+	}
+	summary := func(c *http.Client) (open, critical int) {
+		var s struct{ Alerts struct{ Open, Critical int } }
+		json.Unmarshal(f.call(c, "GET", "/api/summary", nil, 200), &s)
+		return s.Alerts.Open, s.Alerts.Critical
+	}
+	// Three open alerts, one critical: each person misses the one warning
+	// from a section hidden for them (the instance hides Status from the
+	// administrator too).
+	for who, c := range map[string]*http.Client{"viewer": f.viewer, "operator": f.operator, "admin": f.admin} {
+		if open, critical := summary(c); open != 2 || critical != 1 {
+			t.Fatalf("%s summary %d open, %d critical", who, open, critical)
+		}
+	}
+
+	// Search: the types of a hidden section are not offered, nor searched.
+	searchTypes := func(c *http.Client) map[string]bool {
+		var r struct{ Types []struct{ Name, Section string } }
+		json.Unmarshal(f.call(c, "GET", "/api/search/types", nil, 200), &r)
+		out := map[string]bool{}
+		for _, ty := range r.Types {
+			out[ty.Name] = true
+			if ty.Section == "" {
+				t.Errorf("search type %s has no section", ty.Name)
+			}
+		}
+		return out
+	}
+	if got = searchTypes(f.viewer); got["backup-policy"] || !got["server"] {
+		t.Fatalf("viewer search types %v", got)
+	}
+	if got = searchTypes(f.admin); !got["backup-policy"] {
+		t.Fatalf("admin search types %v", got)
+	}
 }
