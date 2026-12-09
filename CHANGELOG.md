@@ -2,6 +2,75 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.33.0 — 2026-12-09
+
+### Features
+
+- Add Valkey automatically during in-app Core upgrades ([`d4073786`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d40737860ef2d369b2ba19fd72d96ccdef0c35e1))
+- Add a shared stacked-cell pattern so tables fit the page ([`32e70954`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/32e7095472e32e6ead2ea93530e26a56d1e24324))
+- Add an in-memory page cache that follows the live stream ([`fb3f09ff`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fb3f09ffb07d3721b40a06ecf960edb87d5d5799))
+- Add HelpTip: a "?" beside each item that opens its help ([`c9124f5f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c9124f5f2d3738db7d9c55f025721834fc42e2d8))
+- Add the collapsible sidebar and hidden sections to the web app ([`fdcf1781`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fdcf178124a8cbcf64bfdb086f590246650d71b2))
+- Add a cache of each Server's state backed by Valkey ([`835bb900`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/835bb900bf3c001c34015d4863fa4e239e41bf64))
+- Add Date And Time settings to the web app ([`1be9b3c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1be9b3c8475dcbd1b84f9b24a33d101d4d69fb40))
+- Add date and time preferences to Core ([`24b0403c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/24b0403c959e172fedeceda6d7c6bd1bb1e2f5af))
+
+### Fixes and improvements
+
+- Say before a Core upgrade that it adds Valkey, and ask for the Compose file ([`4ec38fa4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4ec38fa478cffebbc5960e3fc844f5b4e8271eab))
+- Let in-app upgrades add settings to the replacement container ([`1217470e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1217470e5f5866f8b1883ec81d92b125d7d0a487))
+- Make the search and full-Valkey tests deterministic ([`a13e5410`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a13e5410c7a0311a86e9d6c2beb5e331fad6835e))
+- Place each help "?" beside its item, never alone on a line ([`bb8ed7fb`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bb8ed7fbcd9dbb93fcced4df3a72b19b3627e4c7))
+- Import pgconn once in the database package ([`2e8329f4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2e8329f4411e37c0d68b1a497c1d12f50333bcec))
+- Let button labels wrap inside phone cards ([`b4ead76e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b4ead76e8b9601e58c81a6b2c6e443d5ef9952cf))
+- Break long names in tick-box labels and list links on phones ([`1af59daa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1af59daa83af02077e4c9313490dda3b5c38361f))
+- Let Marketplace preview headers wrap as well ([`f7517b87`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7517b8742eb79c5fe85390947183ea2896b92a2))
+- Format As Of with the shared date formatter and add its help ([`487efb31`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/487efb31acc2f166c74eb62798655d7d708eadcd))
+- Stack the Subscribers list and let plugin previews wrap ([`df2f1eb7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/df2f1eb77d028b4c1f4e76f388070cd6a87cd26a))
+- Stack the Activity and workspace tables; keep Runbooks and Web Apps in the page ([`ff611d80`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ff611d802e3679de8d84433550623b30356c6ed3))
+- Fit the notification preferences table in its panel ([`5fbb89cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5fbb89cfac1d0ce3308b011df97dc3d2fc0e92b0))
+- Stack the Inventory and Hardware tables ([`9cb879ce`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9cb879ce2c39266b2e26c91dc244cb98cec8dcf5))
+- Stack the Containers, Images, Networks and Volumes tables ([`f394fab0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f394fab0fd5d4514e5bdd4a8c5ed461560e161c2))
+- Show search results at a chosen level of detail ([`ecf316d3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ecf316d3ed7f026f99618c9925d2f4240cbed780))
+- Let search ask Core for a level of detail ([`2085d5be`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2085d5be3941decd23648dc7600e86128dfad4bd))
+- Put an empty state's "?" beside its title ([`aab9353f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aab9353f59b3e02e054b9af1edeb75379ecbf830))
+- Show Containers, Images, Volumes, Networks and Hosts from the page cache ([`b5c8dcde`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b5c8dcde9cce8816a6a648087a33e679fe936af5))
+- Convert every help text to HelpTip ([`368a132e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/368a132e9b2a1d81e911fe685253c1c2b80c076d))
+- Leave hidden sections out of Needs Attention, summaries and search ([`eee8a378`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eee8a378f13c6ba20622dc73b5ee9dc18781c7ff))
+- Read Servers live when Valkey is full instead of failing the cache ([`d45561c3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d45561c3b4dbd5829b7d4c4a4bf611b45bc43f86))
+- Show the administrator's Sections table as cards on a phone ([`114ba5c7`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/114ba5c7b6fa981cc9aabe0840f2dfe7698e4ffc))
+- Keep hidden pages out of recent visits and tidy the Sections cards ([`9885fdf2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9885fdf2a8e8b7b7484830274158a5a1fd35f29b))
+- Answer Server pages from the state cache and require Valkey ([`dadffb5d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/dadffb5d14d804e5577ed3c31a2ac71f8b529d8a))
+- Document the sidebar toggle and hidden sections ([`264e9e4c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/264e9e4ceec4c0b57fcda8a6daadff67d644cd97))
+- Let people hide sections, with administrator control, in Core ([`d8c6fb64`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d8c6fb64caaa490fbfcc9cd868a598a7710a64c5))
+- Run Valkey beside Core in every install path ([`73d7797c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/73d7797c214fa8ace607aa799283527fc67243f8))
+- Keep the date format choices compact ([`5ad52da5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5ad52da54cf558d29da8b537372a92c66a77fc17))
+- Route every date the web app shows through the formatter ([`276e08b6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/276e08b682f78b2a8b2b6e152639ad5f73b5a637))
+- Write emails, digests and reports with the date and time preferences ([`378583c8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/378583c8f5f78ec7e8be25f0eac0ce3d2ecc0fa7))
+- Load the Networks page and every engine request with fewer round trips ([`bd79a5fa`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bd79a5fa8a0948fa66a12d15fcf9ae6089547126))
+- Hand queued work to a Server's agent at once ([`826f2a76`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/826f2a76351f6c054778f084648a2c172100f841))
+- Raise Core's database pool default to 40 connections ([`e8c61229`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e8c6122905c9eba3a93a76919516996d186aef37))
+
+### Documentation, tests and tooling
+
+- Start Valkey in the image smoke test ([`2bc32baf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2bc32baf0a883747a407fce23fddebb60594877e))
+- Sort the search detail checklist groups with sort_by_key ([`56fae668`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/56fae668208fcbeaf305e671537d172aac3713ca))
+- Word enrolment counts as the web app does ([`c9999eb6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c9999eb60b8a4d9bad94b94118b27bf52da4d8c0))
+- Stack table cells in the desktop app so tables fit at 1280 pixels ([`b6a4e26f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/b6a4e26f941e906667df99e25e6f67f7a9d71653))
+- Keep pages in a cache and show As Of in the desktop app ([`91498c1c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/91498c1c9e9ab30180f88b1f6e46f843600cdda3))
+- Add search detail levels to the desktop app ([`29103afc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/29103afccf4c45010e53d339c1f2fc57cfaa9e5e))
+- Add per-item help icons to the desktop app ([`da1db15d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da1db15d445b2eea7cd9982ec149d4b793cc4eb4))
+- Add the collapsible sidebar and hidden sections to the desktop app ([`1a049eb2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1a049eb2efbc914fa69953f8ba08a1ed4bd37515))
+- Add Date And Time settings to the desktop app ([`1b44e0ec`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1b44e0ecbf26b64650472a45f5e0dcb506b06209))
+- Say CI test pools open 40 connections, the new default ([`da4c046e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/da4c046ececacc0d366fd3b8e0103c583b6924ed))
+- Document the per-item help "?" and its guide link ([`6b1370c5`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6b1370c5e2fa05abd91d07d1a37fc636458d6c0b))
+- Document the page cache, As Of and what still polls ([`d14c1f59`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d14c1f59e6fc6fd7b1b52b2cb05db88dc967a8dc))
+- Format the sections server test ([`729f1a6d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/729f1a6d9d16c84be05c6895a2edd246d3c324f9))
+- Never evict from Core's Valkey and document how to size it ([`212b9fae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/212b9fae3f91171c5f681e7aca37b2a983a0456d))
+- Test that Core refuses to start without a working Valkey ([`fec015f3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fec015f3b9a77f46375cb0cb5b39375d4cb4b8af))
+- Document the Server state cache and the Valkey Core now requires ([`af89c78e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/af89c78e47645c2f79e43a166db47e89d32c8c4b))
+- Ship the bundled PostgreSQL with max_connections=200 ([`18499068`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/18499068529aeeeea11af05b6919da22fda49bf8))
+
 ## 1.32.1 — 2026-12-08
 
 ### Fixes and improvements
