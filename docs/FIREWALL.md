@@ -425,7 +425,8 @@ A feed is turned off until you turn it on. **Sync Now** downloads it at once. Do
 redirects are refused, so the token reaches only the address you gave. Tokens are stored encrypted, never shown again,
 never written to the audit trail or the logs.
 
-At most 100,000 entries are kept per feed. Entries that do not read, ranges wider than a /8 (IPv4) or /16 (IPv6), and
+At most 50 feeds and 100,000 entries per feed are kept. A failed download's message, which everyone signed in sees,
+never names your own feed's address. Entries that do not read, ranges wider than a /8 (IPv4) or /16 (IPv6), and
 private, shared, loopback, link-local and multicast ranges are skipped and counted, so a feed listing `10.0.0.0/8` or
 `0.0.0.0/0` cannot match your own networks.
 

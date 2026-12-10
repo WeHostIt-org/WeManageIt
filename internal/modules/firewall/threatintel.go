@@ -72,6 +72,9 @@ const (
 	listMaxEntries = 1000
 	// feedPurpose seals feed tokens.
 	feedPurpose = "firewall.feed"
+	// maxFeeds caps the feeds kept, so feeds together keep at most
+	// maxFeeds × feedMaxEntries entries.
+	maxFeeds = 50
 	// matchBatch is how many events or flow records one pass matches.
 	matchBatch = 20000
 )
@@ -710,6 +713,11 @@ func (m *Module) createFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	var count int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM fw_threat_feeds`).Scan(&count); err != nil || count >= maxFeeds {
+		platform.Error(w, 409, fmt.Sprintf("WeManageIt keeps at most %d feeds; remove one first", maxFeeds))
+		return
+	}
 	if _, err = tx.Exec(ctx, `INSERT INTO fw_threat_feeds(id,kind,name,url,token,enabled,action,confidence,sync_minutes,expiry_hours,created_by,created_at,updated_by,updated_at)
  VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$11,$12)`, id, in.Kind, in.Name, in.URL, token, in.Enabled, in.Action, in.Confidence, in.SyncMinutes, in.ExpiryHours, u.Username, now); err != nil {
 		if strings.Contains(err.Error(), "fw_threat_feeds_name") {
@@ -981,7 +989,13 @@ func (m *Module) syncFeed(ctx context.Context, id string) error {
 	for _, u := range urls {
 		body, err := fetch(ctx, u, header)
 		if err != nil {
-			return fail("Could not download " + redactURL(u) + ": " + err.Error())
+			// Everyone signed in sees the message: your own feed's address,
+			// which only administrators see, is left out of it.
+			where := "the feed"
+			if kind != "url" {
+				where = redactURL(u)
+			}
+			return fail("Could not download " + where + ": " + err.Error())
 		}
 		sum.Write(body)
 		list, sk, tr := parseFeed(body, feedMaxEntries-len(entries))
