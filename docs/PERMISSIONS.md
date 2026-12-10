@@ -100,7 +100,7 @@ Rights grant features rather than resources:
 | Compliance approval | Approving changes compliance policies hold, waivers and host baselines |
 | Compliance remediation | Running approved compliance remediation plans |
 | Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material |
-| Database sensitive data | Query text and client addresses on the Databases pages you may read, unmasked ([Databases](DATABASES.md#who-sees-what)) |
+| Database sensitive data | Query text and client addresses on the Databases pages you may read, unmasked; without it they are masked and hidden before they leave Core ([Databases](DATABASES.md#who-sees-what)) |
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
 | Worker management | Worker groups, tokens and events, and service log settings |

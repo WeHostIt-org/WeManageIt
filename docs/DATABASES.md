@@ -1,6 +1,6 @@
 # Databases
 
-**Infrastructure → Databases** shows PostgreSQL, Valkey and Redis servers live: connections, transactions, cache hits, memory, keys and more, refreshed every 1 to 5 seconds while you watch and in the background otherwise. It only reads. Nothing on this page changes a database, and the logins it uses cannot change one either.
+**Infrastructure → Databases** shows PostgreSQL, Valkey and Redis servers live: connections, transactions, cache hits, memory, keys and more, refreshed every 1 to 5 seconds while you watch and in the background otherwise. For PostgreSQL it also lists every session, who blocks whom and the busiest statements. It only reads. Nothing on this page changes a database, and the logins it uses cannot change one either.
 
 The page is part of the full WeManageIt and of [WeObserveIt](WEOBSERVEIT.md).
 
@@ -31,6 +31,8 @@ WeObserveIt does not read servers' containers, so there you add each database by
 | TLS Mode | `require` by default. `verify-full` also checks the certificate's name |
 | User and Password | The monitoring login. The password is write-only: it is sealed like other credentials, never shown again and never written to the audit trail or the log. Leave it empty when editing to keep it |
 | Background Interval | Seconds, 5 to 300. Empty uses the default from **Settings** |
+
+**Settings** (administrators) sets the default background interval and the two PostgreSQL thresholds, **Long Running Query** and **Idle In Transaction** (seconds, 60 by default). Changes are audited as `databases.settings`.
 
 A found database keeps its server and container: **Add Login** only saves the login.
 
@@ -67,15 +69,66 @@ Open a monitored database to watch it. **Refresh Every** chooses 1, 2 or 5 secon
 
 Rates (per second) are worked out by Core from counters. The first sample, and the first after a restart, show a dash, never zero. Values the login cannot read show **Unknown**.
 
-**PostgreSQL** shows connections against `max_connections` (Near Limit from 80%, Full from 95%), active and idle-in-transaction sessions, transactions per second, cache hit ratio, primary or standby, uptime and version.
+**Pause** freezes what the page shows, on every tab, so you can read a busy list; the state reads **Paused** with the time of the sample shown. **Resume** jumps to the newest sample. Sampling goes on while paused. Screen readers hear the state (Live, Stale, Sampling Failed, Paused) when it changes, not every update.
+
+The summary for **PostgreSQL** shows connections against `max_connections` (Near Limit from 80%, Full from 95%), active and idle-in-transaction sessions, transactions per second, cache hit ratio, primary or standby, uptime and version. The tabs below it show the rest: see [PostgreSQL live view](#postgresql-live-view).
 
 **Valkey and Redis** show used memory against `maxmemory` with the eviction policy (Filling from 80%, Nearly Full from 90%, or No Limit), operations per second, network in and out, clients and blocked clients, keys, hit ratio, evicted keys and rejected connections, uptime and version.
 
+## PostgreSQL live view
+
+A monitored PostgreSQL has four tabs under the summary. Each tab is part of the Databases page: hiding **Infrastructure → Databases** in [Sections](SECTIONS.md) hides them all.
+
+### Overview
+
+| Panel | What it shows |
+|---|---|
+| **Connections** | Sessions in use against `max_connections` with **Near Limit** and **Full**, and how many are active, idle, idle in a transaction, or **Not Readable** (the login lacks `pg_monitor`) |
+| **Throughput** | Transactions and rows returned, fetched, inserted, updated and deleted per second, from `pg_stat_database`, with a chart of the recent samples (transactions and rows written). The chart's **Show Data** lists the values |
+| **Container Traffic** | The database container's network bytes in and out per second, from the container metrics agents send to Observe (`container_network_receive_bytes_total` and `container_network_transmit_bytes_total`, averaged over two minutes and read at most every 15 seconds). PostgreSQL has no network counters of its own, so this is the container's traffic, not PostgreSQL's. It says **Not available** for databases added by address, and until the server's agent sends metrics (Observe → Agents, every 15 seconds by default) |
+| **Cache And Conflicts** | Cache hit ratio, temp files and temp bytes, deadlocks and recovery conflicts, and the size of every database the login may connect to (read every 30 seconds) |
+| **Checkpoints And WAL** | Timed and requested checkpoints per minute (**More Than Timed** when requested ones outnumber them, a sign `max_wal_size` is small), buffers written by checkpoints and the background writer, WAL generated per second and full page images. PostgreSQL 17 and later read `pg_stat_checkpointer`; older servers `pg_stat_bgwriter` |
+| **Vacuum And Wraparound** | Autovacuum workers running against `autovacuum_max_workers`, and the oldest transaction ID age against the wraparound limit (2^31): **Watch** from 50%, **Near Wraparound** from 75% |
+| **Replication** | On a primary, each connected standby with its state, sync state, how far its replay is behind in bytes and its replay lag. On a standby, its receiver's status, the time since the last replayed transaction and how far replay is behind what was received |
+| **I/O By Backend** | `pg_stat_io` (PostgreSQL 16 and later): reads, hits, writes, extends and evictions per second for each backend type and context |
+
+### Activity
+
+Every session in `pg_stat_activity` (up to 150, those in a transaction longest first; the count says when there are more), without WeManageIt's own reading and PostgreSQL's internal processes: PID, state, application, user, database, client address, what it waits for, how long its query and its transaction have run, and the query text.
+
+- **Long Running** marks a query active for at least the **Long Running Query** threshold, **Idle In Transaction Too Long** an open transaction idle for at least the **Idle In Transaction** threshold. Both are 60 seconds by default; administrators change them in **Settings**. Other states read **Active**, **Waiting For A Lock**, **Blocked**, **Idle**, **Idle In Transaction** and **Idle In Failed Transaction**, each in words with an icon.
+- **Blocking** appears when a session waits for a lock another holds: a tree from each holder down to the sessions waiting for it, with the lock and how long they have waited. It is built from `pg_blocking_pids` and `pg_locks`, read only for sessions waiting on a lock.
+- **Show** narrows the list to active sessions, open idle transactions, waiting sessions or those over a threshold. **Group By Application** groups sessions by `application_name`, WeManageIt's own (names starting with `wemanageit`, such as Core's pool, the job dispatcher and the Flows listener) first.
+- Without `pg_monitor` the tab says that other users' sessions are not readable, and **Missing Permissions** has the grant.
+
+Nothing on this tab changes the database: WeManageIt does not cancel queries or end sessions.
+
+### Statements
+
+The busiest statements from the `pg_stat_statements` extension: the top 25 by total time, by mean time and by calls, with **Sort By** to choose. Each shows its calls and calls per second, total time and time per second, mean time and rows. Per second is the change since the previous reading; statements are read every 10 seconds while someone watches.
+
+When the extension is not usable, the tab says why and lists the steps. WeManageIt never changes a database setting for you:
+
+1. Add `pg_stat_statements` to `shared_preload_libraries` in `postgresql.conf`, or run `ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements';` as a superuser.
+2. Restart PostgreSQL.
+3. In the database WeManageIt connects to, run `CREATE EXTENSION IF NOT EXISTS pg_stat_statements;` as a superuser.
+
+With `pg_monitor`, the monitoring login sees every user's statements; without it, other users' text reads `<insufficient privilege>`.
+
+### Connection
+
+The database's address, login, background interval and, for administrators, the monitoring login setup.
+
+### What it costs the database
+
+While someone watches, each sample is one read-only transaction on one connection: a few catalog views, the session list (150 rows at most) and, every 10 seconds, `pg_stat_statements`. Database sizes are read every 30 seconds. With nobody watching, background samples read only the counters, not the session list or statements.
 ## Who sees what
 
 - Administrators see every database and make every change: adding, editing logins, removing and settings. Changes are refused through a raised (delegated) request.
 - Anyone else sees the databases they hold a read permission on, of the kind **Databases** (Identity & Access → Permissions, with Applies To one database, all, or a pattern). Core's own databases stay with administrators.
-- The right **Database sensitive data** will show query text and client addresses unmasked, once the page shows them.
+- Query text and client addresses (of sessions and standbys) are sensitive: they can hold names, addresses and secrets. Administrators see them as they are. Anyone else sees query text with every value masked (strings, numbers and comments become `?`) and cut to 200 characters, marked **Values masked**, and client addresses as **Hidden**, unless they hold the right **Database sensitive data** (Identity & Access → Roles). Core masks before sending: the raw text never reaches their browser, the API or the live stream.
+- People who may see the raw text can tick **Mask Query Text And Addresses** on the Activity tab (`mask=1` in the API), for example while sharing their screen.
+- Every time raw query text is sent (a live view opened, a sample read), the audit trail records `databases.query_text` with the database, never the text itself. Query text is shown live only: it is never stored, logged or written to Observe.
 
 Every change is in the audit trail as `databases.add`, `databases.update`, `databases.remove` and `databases.settings`, with whether a login is saved and never the password.
 
@@ -85,4 +138,4 @@ Each database is a **Database** asset in the [inventory](INVENTORY.md), running 
 
 ## API and CLI
 
-The routes are under `/api/databases` ([API](openapi.json)): list, add, read, change and remove, `/settings`, `/{id}/sample` for the newest sample, and `/{id}/live`, a server-sent event stream (`open`, then `sample` events). The `wmi` command line has the same operations, generated from the API.
+The routes are under `/api/databases` ([API](openapi.json)): list, add, read, change and remove, `/settings`, `/{id}/sample` for the newest sample, and `/{id}/live`, a server-sent event stream (`open`, then `sample` events). A PostgreSQL sample read while someone watches has `postgres` (`sessions`, `standbys` or `receiver`, `io` and `statements`) and `traffic`. Both routes take `mask=1`. The `wmi` command line has the same operations, generated from the API ([CLI](CLI.md#any-api-operation)). For example, `wmi call readDatabaseSLatestSample <id>` prints the newest sample with the current sessions as JSON, and `wmi call readDatabaseSLatestSample <id> -q mask=1` prints it masked.
