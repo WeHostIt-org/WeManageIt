@@ -435,9 +435,11 @@ func (m *Module) rules(ctx context.Context, u platform.User, id string) ([]Respo
 	return out, nil
 }
 
-// checkTargets checks the person may use what a rule names: execute access
-// to every Server, and administrators only for connections and zones.
-func (m *Module) checkTargets(ctx context.Context, u platform.User, s ResponseSpec) error {
+// checkAccess checks the person may act on what a rule names: execute
+// access to every Server, and administrators only for connections and
+// zones. It is what managing, answering and owning a saved rule need; a
+// feed removed since does not lock the rule (its runs and preview say so).
+func (m *Module) checkAccess(ctx context.Context, u platform.User, s ResponseSpec) error {
 	if u.Role != "admin" && (len(s.Connections) > 0 || len(s.Zones) > 0 || slices.Contains(s.Engines, "cloudflare")) {
 		return errors.New("Only administrators may use CrowdSec connections and Cloudflare zones")
 	}
@@ -445,6 +447,15 @@ func (m *Module) checkTargets(ctx context.Context, u platform.User, s ResponseSp
 		if !m.canExecute(ctx, u, env) {
 			return errors.New("You may not run things on every Server the rule names")
 		}
+	}
+	return nil
+}
+
+// checkTargets checks a rule being written: checkAccess, and that its
+// Servers, blocking feeds and engines exist.
+func (m *Module) checkTargets(ctx context.Context, u platform.User, s ResponseSpec) error {
+	if err := m.checkAccess(ctx, u, s); err != nil {
+		return err
 	}
 	if len(s.Servers) > 0 {
 		var n int
@@ -633,7 +644,7 @@ func (m *Module) ruleFor(w http.ResponseWriter, r *http.Request, id string) (Res
 		platform.Error(w, 404, "There is no such rule")
 		return ResponseRule{}, false
 	}
-	if err := m.checkTargets(ctx, u, list[0].Spec); err != nil {
+	if err := m.checkAccess(ctx, u, list[0].Spec); err != nil {
 		platform.Error(w, 403, err.Error())
 		return ResponseRule{}, false
 	}
@@ -775,9 +786,27 @@ type EnginePlaces struct {
 	Problem string   `json:"problem,omitempty"`
 }
 
-// protectedRanges are never banned by a rule: the Never Ban list,
-// WeManageIt's public address, the management networks and the addresses
-// of the machine Core runs on.
+// cloudflareRanges are Cloudflare's published edge ranges
+// (cloudflare.com/ips). A request proxied by Cloudflare reaches a Server
+// from one of them; a proxy or log that does not restore the visitor's
+// address records Cloudflare's instead, and banning it would cut off every
+// visitor that edge serves. They are never banned.
+var cloudflareRanges = func() []netip.Prefix {
+	var out []netip.Prefix
+	for _, s := range []string{"173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18",
+		"190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14",
+		"172.64.0.0/13", "131.0.72.0/22", "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32",
+		"2a06:98c0::/29", "2c0f:f248::/32"} {
+		out = append(out, netip.MustParsePrefix(s))
+	}
+	return out
+}()
+
+// protectedRanges are never banned by a rule or a Cloudflare change: the
+// Never Ban list, WeManageIt's public address, the management networks, the
+// addresses of the machine Core runs on, the public addresses the Servers'
+// agents report or connect from, the addresses administrators and
+// operators signed in from in the last day, and Cloudflare's edge ranges.
 func (m *Module) protectedRanges(ctx context.Context, s Settings) []netip.Prefix {
 	var never []string
 	if m.NeverBan != nil {
@@ -794,26 +823,139 @@ func (m *Module) protectedRanges(ctx context.Context, s Settings) []netip.Prefix
 		}
 	}
 	out = append(out, coreAddresses()...)
+	if o, err := m.owned(ctx, 24*time.Hour); err == nil {
+		for addr := range o.owners {
+			if p, err := intrusion.ParsePrefix(addr); err == nil {
+				out = append(out, p)
+			}
+		}
+	}
+	out = append(out, m.operatorAddresses(ctx)...)
+	out = append(out, cloudflareRanges...)
 	return out
 }
 
-// candidates are the addresses a rule's condition holds for at now.
-func (m *Module) candidates(ctx context.Context, ruleID string, spec ResponseSpec, protected []netip.Prefix) ([]Candidate, error) {
+// operatorAddresses are the addresses administrators and operators used
+// in the last day, so a rule never bans the people who run WeManageIt.
+func (m *Module) operatorAddresses(ctx context.Context) []netip.Prefix {
+	var out []netip.Prefix
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT s.address FROM sessions s JOIN users u ON u.id=s.user_id
+ WHERE s.address<>'' AND s.expires_at>$1 AND s.last_seen>$2 AND u.role IN ('admin','operator') LIMIT 500`, m.now(), m.now().Add(-24*time.Hour))
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a string
+		if rows.Scan(&a) == nil {
+			if p, err := intrusion.ParsePrefix(a); err == nil {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// spoofableSources record a packet's source address without a completed
+// connection (a dropped SYN, a UDP packet, a single packet an IDS
+// signature matched), so anyone can forge it.
+var spoofableSources = []string{"host_fw", "ids", "netflow"}
+
+// forwardedSources name the client from forwarded headers when the proxy is
+// set to trust them.
+var forwardedSources = []string{"traefik", "pangolin"}
+
+// spoofWarnings says when a rule can be made to ban an address that never
+// attacked: when forgeable sources alone can meet its condition.
+func spoofWarnings(s ResponseSpec) []string {
+	srcs := s.Sources
+	if len(srcs) == 0 {
+		srcs = Sources
+	}
+	var out []string
+	forged := 0
+	for _, src := range srcs {
+		if slices.Contains(spoofableSources, src) {
+			forged++
+		}
+	}
+	if forged > 0 && forged >= s.MinSources && len(s.Feeds) == 0 {
+		out = append(out, "Host firewall, IDS and traffic records log packets whose source address can be forged without a connection, so this rule could be made to ban an address that never attacked you. Ask for a second source that needs a connection (CrowdSec, Fail2ban, Cloudflare or a proxy) or a threat intel feed.")
+	}
+	for _, src := range srcs {
+		if slices.Contains(forwardedSources, src) {
+			out = append(out, "Traefik and Pangolin name the client from X-Forwarded-For when they are set to trust it. Make sure they trust it only from your own load balancers or Cloudflare, or a visitor can name any address.")
+			break
+		}
+	}
+	return out
+}
+
+// eventScope is the Servers whose events a rule counts for actor: an
+// administrator's every event; anyone else's only those of the rule's own
+// Servers, which they may run things on.
+func eventScope(actor platform.User, spec ResponseSpec) []string {
+	if actor.Role == "admin" {
+		return nil
+	}
+	return nonNil(spec.Servers)
+}
+
+// ruleActor is whom a rule runs for: its owner while it enforces, else the
+// person who last changed it. Someone not found counts as not an
+// administrator.
+func (m *Module) ruleActor(ctx context.Context, r ResponseRule, owner platform.User) platform.User {
+	if r.Mode == "enforce" {
+		return owner
+	}
+	var id string
+	if m.ActiveUser == nil || m.DB.QueryRow(ctx, `SELECT id::text FROM users WHERE username=$1`, r.UpdatedBy).Scan(&id) != nil {
+		return platform.User{}
+	}
+	u, ok := m.ActiveUser(ctx, id)
+	if !ok {
+		return platform.User{}
+	}
+	return u
+}
+
+// feedProblem says when feeds a rule names were removed, turned off or no
+// longer block, so it counts fewer addresses or none.
+func (m *Module) feedProblem(ctx context.Context, spec ResponseSpec) string {
+	if len(spec.Feeds) == 0 {
+		return ""
+	}
+	var n int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_threat_feeds WHERE id::text=ANY($1) AND enabled AND action='block'`, spec.Feeds).Scan(&n); err != nil || n == len(spec.Feeds) {
+		return ""
+	}
+	if n == 0 {
+		return "Every threat intel feed the rule uses was removed, turned off or no longer blocks, so it matches nothing"
+	}
+	return fmt.Sprintf("%d of the rule's %d threat intel feeds were removed, turned off or no longer block", len(spec.Feeds)-n, len(spec.Feeds))
+}
+
+// candidates are the addresses a rule's condition holds for at now, from
+// the events of scope's Servers (nil: every event).
+func (m *Module) candidates(ctx context.Context, ruleID string, spec ResponseSpec, protected []netip.Prefix, scope []string) ([]Candidate, error) {
 	now := m.now().UTC()
 	feeds := spec.Feeds
 	if feeds == nil {
 		feeds = []string{}
 	}
+	all := scope == nil
 	rows, err := m.DB.Query(ctx, `SELECT host(e.src_ip),sum(e.weight),array_agg(DISTINCT e.source),COALESCE(array_agg(DISTINCT e.environment_id::text) FILTER (WHERE e.environment_id IS NOT NULL),'{}'),
  ARRAY(SELECT DISTINCT f.name FROM fw_threat_entries t JOIN fw_threat_feeds f ON f.id=t.feed_id WHERE f.id::text=ANY($4) AND f.enabled AND f.action='block' AND f.confidence>=$5
   AND t.network >>= e.src_ip AND (t.expires_at IS NULL OR t.expires_at>$6)),
  EXISTS(SELECT 1 FROM fw_active_responses r WHERE r.rule_id::text=$9 AND r.address=e.src_ip AND r.expires_at>$6)
  FROM sec_events e WHERE e.at>=$1 AND NOT e.ip_truncated AND e.src_ip IS NOT NULL AND masklen(e.src_ip)=CASE WHEN family(e.src_ip)=4 THEN 32 ELSE 128 END
  AND (cardinality($2::text[])=0 OR e.source=ANY($2)) AND e.action=ANY($3)
+ AND ($10 OR e.environment_id::text=ANY($11))
  AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM fw_threat_entries t JOIN fw_threat_feeds f ON f.id=t.feed_id WHERE f.id::text=ANY($4) AND f.enabled AND f.action='block'
   AND f.confidence>=$5 AND t.network >>= e.src_ip AND (t.expires_at IS NULL OR t.expires_at>$6)))
  GROUP BY e.src_ip HAVING sum(e.weight)>=$7 AND count(DISTINCT e.source)>=$8 ORDER BY 2 DESC,1 LIMIT 500`,
-		now.Add(-time.Duration(spec.WindowMinutes)*time.Minute), nonNil(spec.Sources), spec.Actions, feeds, spec.MinConfidence, now, spec.Threshold, spec.MinSources, ruleID)
+		now.Add(-time.Duration(spec.WindowMinutes)*time.Minute), nonNil(spec.Sources), spec.Actions, feeds, spec.MinConfidence, now, spec.Threshold, spec.MinSources, ruleID,
+		all, nonNil(scope))
 	if err != nil {
 		return nil, err
 	}
@@ -891,7 +1033,7 @@ func (m *Module) placesOf(ctx context.Context, s ResponseSpec) []EnginePlaces {
 // containerWarning says what a host ban does not cover.
 const containerWarning = "CrowdSec's firewall bouncer and Fail2ban usually ban in the host's input chain. Ports Docker publishes are forwarded, not input, so a ban there does not stop traffic to containers unless the bouncer or the jail's action also writes the DOCKER-USER chain. Check your bouncer and jail configuration."
 
-func (m *Module) preview(ctx context.Context, ruleID string, name string, version int, spec ResponseSpec) (RulePreview, error) {
+func (m *Module) preview(ctx context.Context, actor platform.User, ruleID string, name string, version int, spec ResponseSpec) (RulePreview, error) {
 	s, err := m.Settings(ctx)
 	if err != nil {
 		return RulePreview{}, err
@@ -907,10 +1049,14 @@ func (m *Module) preview(ctx context.Context, ruleID string, name string, versio
 		rows.Close()
 	}
 	p := RulePreview{Text: describeSpec(spec, feeds), Warnings: []string{}, NeedsApproval: s.ResponseApproval != "never", On: s.ActiveResponse}
-	if p.Candidates, err = m.candidates(ctx, firstNonEmpty(ruleID, "00000000-0000-0000-0000-000000000000"), spec, m.protectedRanges(ctx, s)); err != nil {
+	if p.Candidates, err = m.candidates(ctx, firstNonEmpty(ruleID, "00000000-0000-0000-0000-000000000000"), spec, m.protectedRanges(ctx, s), eventScope(actor, spec)); err != nil {
 		return p, err
 	}
 	p.Places = m.placesOf(ctx, spec)
+	p.Warnings = append(p.Warnings, spoofWarnings(spec)...)
+	if msg := m.feedProblem(ctx, spec); msg != "" {
+		p.Warnings = append(p.Warnings, msg+".")
+	}
 	if slices.Contains(spec.Engines, "crowdsec") || slices.Contains(spec.Engines, "fail2ban") {
 		p.Warnings = append(p.Warnings, containerWarning)
 	}
@@ -948,7 +1094,7 @@ func (m *Module) previewUnsaved(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, err.Error())
 		return
 	}
-	p, err := m.preview(ctx, "", in.Name, 0, in.Spec)
+	p, err := m.preview(ctx, u, "", in.Name, 0, in.Spec)
 	if err != nil {
 		platform.Error(w, 500, "Could not preview the rule")
 		return
@@ -961,7 +1107,7 @@ func (m *Module) previewRule(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	p, err := m.preview(r.Context(), rule.ID, rule.Name, rule.Version, rule.Spec)
+	p, err := m.preview(r.Context(), platform.CurrentUser(r), rule.ID, rule.Name, rule.Version, rule.Spec)
 	if err != nil {
 		platform.Error(w, 500, "Could not preview the rule")
 		return
@@ -1082,7 +1228,7 @@ func (m *Module) ResponseApprovalPermit(ctx context.Context, a approvals.Approva
 	if err != nil || len(list) != 1 {
 		return false, "The rule is not found"
 	}
-	if !m.mayResponse(ctx, u) || m.checkTargets(ctx, u, list[0].Spec) != nil {
+	if !m.mayResponse(ctx, u) || m.checkAccess(ctx, u, list[0].Spec) != nil {
 		return false, "Answering needs the Firewall Active Response right and execute access to the rule's Servers"
 	}
 	return true, ""
@@ -1135,7 +1281,7 @@ func (m *Module) undoResponse(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Confirm by typing the address")
 		return
 	}
-	if err := m.checkTargets(ctx, u, rule.Spec); err != nil {
+	if err := m.checkAccess(ctx, u, rule.Spec); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
 	}
@@ -1229,7 +1375,7 @@ func (m *Module) ownerOf(ctx context.Context, r ResponseRule) (platform.User, st
 	if !m.mayResponse(ctx, u) {
 		return u, "The person who enforced the rule no longer has the Firewall Active Response right"
 	}
-	if err := m.checkTargets(ctx, u, r.Spec); err != nil {
+	if err := m.checkAccess(ctx, u, r.Spec); err != nil {
 		return u, "The person who enforced the rule: " + err.Error()
 	}
 	return u, ""
@@ -1289,12 +1435,20 @@ func (m *Module) runRule(ctx context.Context, r ResponseRule, protected []netip.
 			return
 		}
 	}
-	list, err := m.candidates(ctx, r.ID, r.Spec, protected)
+	actor := m.ruleActor(ctx, r, owner)
+	list, err := m.candidates(ctx, r.ID, r.Spec, protected, eventScope(actor, r.Spec))
 	if err != nil {
 		note("Could not read the events: " + clip(err.Error(), 200))
 		return
 	}
 	made, msg := 0, ""
+	if problem := m.feedProblem(ctx, r.Spec); problem != "" {
+		// A rule never outlives its feeds silently.
+		msg = problem
+		if enforce {
+			m.raiseResponse(ctx, r, "Active response rule "+r.Name+" lost a feed", problem)
+		}
+	}
 	var used int
 	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM fw_active_responses WHERE rule_id::text=$1 AND created_at>=$2 AND state IN ('active','partial','failed','held')`, r.ID, now.Add(-time.Hour)).Scan(&used)
 	for _, c := range list {
@@ -1350,7 +1504,7 @@ func (m *Module) respond(ctx context.Context, r ResponseRule, owner platform.Use
 			var steps []ResponseStep
 			switch e {
 			case "crowdsec", "fail2ban":
-				st := ResponseStep{Engine: e, Where: strings.Join(m.placesOf(ctx, ResponseSpec{Engines: []string{e}, Servers: r.Spec.Servers, Connections: r.Spec.Connections, Jail: r.Spec.Jail})[0].Places, ", ")}
+				st := ResponseStep{Engine: e, Where: clip(strings.Join(m.placesOf(ctx, ResponseSpec{Engines: []string{e}, Servers: r.Spec.Servers, Connections: r.Spec.Connections, Jail: r.Spec.Jail})[0].Places, ", "), 300)}
 				b := m.banner(e)
 				if b == nil {
 					st.State, st.Message = "failed", engineTitle(e)+" is not part of this edition"
@@ -1382,8 +1536,11 @@ func (m *Module) respond(ctx context.Context, r ResponseRule, owner platform.Use
 		}
 	}
 	steps, _ := json.Marshal(x.Steps)
+	// A response is shown to who may read the rule's Servers and the
+	// Servers whose events made it, as matches are.
+	envs := sortedUniq(append(slices.Clone(r.Spec.Servers), c.envs...))
 	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_active_responses(id,rule_id,rule_name,address,state,events,sources,feeds,environment_ids,steps,message,created_at,expires_at)
- VALUES($1::uuid,$2::uuid,$3,$4::inet,$5,$6,$7,$8,$9::uuid[],$10,$11,$12,$13)`, x.ID, r.ID, r.Name, c.Address, x.State, c.Events, c.Sources, c.Feeds, r.Spec.Servers, steps, x.Message, now, expires); err != nil {
+ VALUES($1::uuid,$2::uuid,$3,$4::inet,$5,$6,$7,$8,$9::uuid[],$10,$11,$12,$13)`, x.ID, r.ID, r.Name, c.Address, x.State, c.Events, c.Sources, c.Feeds, envs, steps, x.Message, now, expires); err != nil {
 		slog.WarnContext(ctx, "Firewall: recording an active response failed", "rule", r.ID, "error", err)
 		return
 	}

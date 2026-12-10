@@ -107,8 +107,9 @@ name, after a recent sign-in), administrators can, on the **Cloudflare** tab:
 
 Every change shows a preview first and is confirmed by typing the address, the zone or the connection it names. It
 needs a recent sign-in, the change calendar and, for changes that block more, an approval (always by default; a
-setting). Addresses on the Never Ban list, your own, WeManageIt's, Core's and the management networks are never
-blocked. Each zone's outcome is audited.
+setting). Addresses on the Never Ban list, your own, WeManageIt's, Core's, your Servers', those administrators and
+operators signed in from, the management networks and Cloudflare's own edge ranges are never blocked. Each zone's
+outcome is audited.
 
 Every access rule WeManageIt makes carries a note starting `WeManageIt` with its own ID and end date. At the end date,
 WeManageIt removes the rule, but only while the note is unchanged: a rule edited or removed in Cloudflare is left
@@ -480,8 +481,15 @@ refuses is recorded as **Held**.
 
 ### Limits
 
-- Addresses on the Never Ban list, the management networks, WeManageIt's public address and the addresses of the
-  machine Core runs on are never banned; they are recorded as **Protected**.
+- Addresses on the Never Ban list, the management networks, WeManageIt's public address, the addresses of the
+  machine Core runs on, the public addresses your Servers' agents report or connect from, the addresses administrators
+  and operators signed in from in the last day, and Cloudflare's edge ranges are never banned; they are recorded as
+  **Protected**.
+- A rule made or last changed by someone who is not an administrator counts only the events of its own Servers. An
+  administrator's rule counts every Server's events and Cloudflare's. A response is shown to those who may read the
+  rule's Servers and the Servers whose events made it.
+- A rule whose threat intel feed was removed, turned off or switched to Alert keeps running on its other feeds (or
+  matches nothing); its preview and its last run say so, and an enforcing rule raises an alert.
 - A rule bans at most its hourly cap (50 by default, 1 to 1,000). At the cap it stops for the hour and raises an
   alert.
 - A ban lasts 1 minute to 30 days. An address a rule acted on is not acted on again until that ends.
@@ -494,6 +502,21 @@ refuses is recorded as **Held**.
 CrowdSec's firewall bouncer and Fail2ban usually ban in the host's input chain. Ports Docker publishes are forwarded,
 not input, so such a ban does not stop traffic to containers unless the bouncer or the jail's action also writes the
 `DOCKER-USER` chain. Check your bouncer and jail configuration; the preview says so too.
+
+### Forged addresses
+
+Some sources record an address that anyone can forge, so a rule built only on them can be made to ban an address
+that never attacked you:
+
+| Source | Forgeable | Why |
+| --- | --- | --- |
+| Host firewall (`host_fw`), IDS (`ids`), traffic (`netflow`) | Yes | They log single packets (a dropped SYN, a UDP packet) before any connection exists. |
+| Traefik, Pangolin | When the proxy trusts forwarded headers | The client is read from `X-Forwarded-For` when the proxy is set to trust it; trust it only from your own load balancers or Cloudflare. |
+| Fail2ban, CrowdSec | As their logs are | SSH and other logins need a connection; web logs behind a proxy are as good as the proxy's forwarded header setting. |
+| Cloudflare | No | Cloudflare records the address that connected to it. |
+
+The preview warns when forgeable sources alone can meet a rule's condition. Ask for a second source that needs a
+connection (**Minimum Sources** 2) or a threat intel feed.
 
 ## How fresh it is
 
