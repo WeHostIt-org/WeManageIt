@@ -96,6 +96,9 @@ type ScanRefusedPlan struct {
 	Server        string `json:"server"`
 	Address       string `json:"address,omitempty"`
 	Reason        string `json:"reason"`
+	// conflictEnv is the other Server claiming Address, named in Reason
+	// only to who may read it.
+	conflictEnv string
 }
 
 // ScanPlan is what a scan would do: shown before it starts and named in
@@ -214,7 +217,7 @@ func (m *Module) plan(ctx context.Context, in ScanInput, s Settings) (ScanPlan, 
 		for _, a := range f.owned {
 			switch {
 			case a.Conflict != "":
-				p.Refused = append(p.Refused, ScanRefusedPlan{EnvironmentID: env, Server: f.name, Address: a.Address, Reason: "Also claimed by " + a.Conflict})
+				p.Refused = append(p.Refused, ScanRefusedPlan{EnvironmentID: env, Server: f.name, Address: a.Address, Reason: "Also claimed by " + a.Conflict, conflictEnv: a.conflictEnv})
 				continue
 			case vantageAddrs[a.Address]:
 				p.Refused = append(p.Refused, ScanRefusedPlan{EnvironmentID: env, Server: f.name, Address: a.Address, Reason: "The vantage point's own address"})
@@ -432,6 +435,12 @@ func (m *Module) previewScan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Scanning needs the External Exposure Scans right and execute access to every Server and the vantage point")
 		return
 	}
+	visible := m.visibleTo(ctx, u)
+	for i, x := range p.Refused {
+		if x.conflictEnv != "" && !visible(x.conflictEnv) {
+			p.Refused[i].Reason = "Also claimed by another Server"
+		}
+	}
 	platform.JSON(w, 200, p)
 }
 
@@ -639,9 +648,9 @@ func (m *Module) startScan(w http.ResponseWriter, r *http.Request) {
 			addrs = append(addrs, t.Address+" ("+t.Server+")")
 		}
 		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: ScanApprovalKind, RunID: id, Key: "scan", SourceID: id, SourceName: "Firewall Exposure",
-			Title:        fmt.Sprintf("External scan of %d addresses from %s", len(p.Targets), p.VantageName),
-			Description:  fmt.Sprintf("%s asks to scan %d ports from %s on: %s.", u.Username, p.PortCount, p.VantageName, strings.Join(addrs, ", ")),
-			DisallowSelf: !s.ScanSelfApproval, Groups: s.ScanApprovalGroups, Roles: []string{"admin", "operator"}, Timeout: 24 * time.Hour, StartedBy: u})
+			Title:       fmt.Sprintf("External scan of %d addresses from %s", len(p.Targets), p.VantageName),
+			Description: fmt.Sprintf("%s asks to scan %d ports from %s on: %s.", u.Username, p.PortCount, p.VantageName, strings.Join(addrs, ", ")),
+			RequireAuth: true, DisallowSelf: !s.ScanSelfApproval, Groups: s.ScanApprovalGroups, Roles: []string{"admin", "operator"}, Timeout: 24 * time.Hour, StartedBy: u})
 		if err != nil {
 			platform.Error(w, 400, err.Error())
 			return
@@ -666,6 +675,27 @@ func (m *Module) startScan(w http.ResponseWriter, r *http.Request) {
 	out, _ := scanRun(m.DB.QueryRow(ctx, `SELECT `+scanColumns+` FROM fw_scans WHERE id::text=$1`, id))
 	out.MayStop = true
 	platform.JSON(w, 202, out)
+}
+
+// ApprovalPermit decides, after the approval's own checks, who may answer a
+// scan's approval: someone who may run things on every Server it covers
+// and on the vantage point, as starting it needs. Approving launches the
+// scan, so it is not left to a role alone.
+func (m *Module) ApprovalPermit(ctx context.Context, a approvals.Approval, u platform.User) (bool, string) {
+	run, err := scanRun(m.DB.QueryRow(ctx, `SELECT `+scanColumns+` FROM fw_scans WHERE id::text=$1`, a.RunID))
+	if err != nil {
+		return false, "The scan is not found"
+	}
+	envs := []string{run.Vantage}
+	for _, t := range run.Targets {
+		envs = append(envs, t.EnvironmentID)
+	}
+	for _, env := range uniq(envs) {
+		if !m.canExecute(ctx, u, env) {
+			return false, "Answering needs execute access to every Server the scan covers and to the vantage point"
+		}
+	}
+	return true, ""
 }
 
 // ApprovalResolved runs an approved scan, or closes a rejected one.

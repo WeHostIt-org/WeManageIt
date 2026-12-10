@@ -1,12 +1,14 @@
 package firewall
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 )
 
@@ -175,6 +177,40 @@ func TestScanRunNeedsEveryPlannedProof(t *testing.T) {
 	}
 	if len(f.scans) != 1 || f.scans[0].RatePerSecond != 5 || f.scans[0].Targets[0].Address != "100.24.0.11" {
 		t.Fatalf("scans %+v", f.scans)
+	}
+}
+
+// TestScanApprovalAnswerers: a scan's approval needs signing in (no resume
+// link answers it), and only someone who may run things on every Server it
+// covers and on the vantage point may answer it.
+func TestScanApprovalAnswerers(t *testing.T) {
+	f := newExposureFixture(t)
+	f.collect()
+	f.setSettings(func(s *Settings) { s.ExposureScans, s.ScanVantage = true, f.vantage })
+	_, run := f.startScan(t)
+	if run.State != "approval" || f.approval == nil || !f.approval.RequireAuth {
+		t.Fatalf("approval %+v (%s)", f.approval, run.State)
+	}
+	a := approvals.Approval{ID: "approval-1", RunID: run.ID, Kind: ScanApprovalKind}
+	f.m.CanExecute = func(_ context.Context, user, _, id string) bool { return user == "lee" || id == f.vantage }
+	if ok, _ := f.m.ApprovalPermit(f.ctx, a, platform.User{ID: "sam", Role: "operator"}); ok {
+		t.Fatal("an operator who may not run things on the target answered")
+	}
+	if ok, why := f.m.ApprovalPermit(f.ctx, a, platform.User{ID: "lee", Role: "operator"}); !ok {
+		t.Fatal(why)
+	}
+	if ok, _ := f.m.ApprovalPermit(f.ctx, approvals.Approval{RunID: platform.ID()}, platform.User{ID: "lee", Role: "admin"}); ok {
+		t.Fatal("an unknown scan")
+	}
+}
+
+// TestHideConflicts: a Server claiming the same address is named only to
+// someone who may read it.
+func TestHideConflicts(t *testing.T) {
+	list := []OwnedAddress{{Address: "100.24.0.10", Conflict: "secret-db", conflictEnv: "e2"}, {Address: "100.24.0.11", Conflict: "web-2", conflictEnv: "e3"}}
+	hideConflicts(list, func(id string) bool { return id == "e3" })
+	if list[0].Conflict != "another Server" || list[1].Conflict != "web-2" {
+		t.Fatalf("%+v", list)
 	}
 }
 

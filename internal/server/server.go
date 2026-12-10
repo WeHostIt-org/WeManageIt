@@ -1647,7 +1647,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
 	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
-	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Resolved: firewallModule.ApprovalResolved})
+	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
