@@ -339,6 +339,68 @@ func TestGatewayListeners(t *testing.T) {
 	}
 }
 
+// An HTTP endpoint's public path: unknown slugs do not grow the source
+// cache without bound, and an unsigned request is refused before it can
+// spend the endpoint's rate or be unpacked; the signature covers the body
+// as sent.
+func TestHTTPEndpointUnauthenticatedLimits(t *testing.T) {
+	m, db := testModule(t)
+	ctx := context.Background()
+	_, _ = db.Exec(ctx, `INSERT INTO environments VALUES($1,'web-a')`, envA)
+	private, public := mux(m)
+
+	for i := 0; i < maxCachedSources+500; i++ {
+		if w := pushTo(public, "/ingest/v1/http/nope-"+strconv.Itoa(i), "application/json", "{}", nil); w.Code != 404 {
+			t.Fatalf("unknown endpoint: %d", w.Code)
+		}
+	}
+	if w := pushTo(public, "/ingest/v1/http/"+strings.Repeat("x", 5000), "application/json", "{}", nil); w.Code != 404 {
+		t.Fatalf("long slug: %d", w.Code)
+	}
+	m.sources.mu.Lock()
+	cached := len(m.sources.by)
+	m.sources.mu.Unlock()
+	if cached > maxCachedSources {
+		t.Fatalf("%d source lookups cached", cached)
+	}
+
+	endpoint := func(slug string, bytesPerS int) {
+		t.Helper()
+		ep := map[string]any{"name": slug, "protocol": "http", "slug": slug, "signingSecret": "s3cret", "bytesPerSecond": bytesPerS,
+			"config":   map[string]any{"mapping": map[string]any{"format": "json", "signal": "logs", "body": "msg"}},
+			"newToken": map[string]any{"environmentId": envA}}
+		if w := call(t, private, "POST", "/api/observe/ingest-sources", ep, adminUser, nil); w.Code != 201 {
+			t.Fatalf("endpoint: %d %s", w.Code, w.Body)
+		}
+	}
+	sign := func(b []byte) string {
+		mac := hmac.New(sha256.New, []byte("s3cret"))
+		mac.Write(b)
+		return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	}
+	// 100 bytes a second allows a burst of 200: forged requests must not
+	// spend it.
+	endpoint("limited", 100)
+	body := `{"msg":"` + strings.Repeat("a", 120) + `"}`
+	for i := 0; i < 3; i++ {
+		if w := pushTo(public, "/ingest/v1/http/limited", "application/json", body, map[string]string{"X-Hub-Signature-256": "sha256=00"}); w.Code != 401 {
+			t.Fatalf("forged signature %d: %d", i, w.Code)
+		}
+	}
+	if w := pushTo(public, "/ingest/v1/http/limited", "application/json", body, map[string]string{"X-Hub-Signature-256": sign([]byte(body))}); w.Code != 200 {
+		t.Fatalf("signed push after forged ones: %d %s", w.Code, w.Body)
+	}
+	// A compressed body is signed as sent.
+	endpoint("packed", 0)
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	_, _ = zw.Write([]byte(`{"msg":"packed"}`))
+	_ = zw.Close()
+	if w := pushTo(public, "/ingest/v1/http/packed", "application/json", gz.String(), map[string]string{"Content-Encoding": "gzip", "X-Hub-Signature-256": sign(gz.Bytes())}); w.Code != 200 {
+		t.Fatalf("signed gzip push: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestAutomationWrite(t *testing.T) {
 	m, db := testModule(t)
 	ctx := context.Background()
