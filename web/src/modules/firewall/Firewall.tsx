@@ -260,7 +260,7 @@ function OverviewTab({
             </thead>
             <tbody>
               {data.servers.map((s) => {
-                const st = stateText(s.state, s.message);
+                const st = stateText(s.state);
                 const f = freshness(s.checkedAt, now, 5, s.staleReason);
                 return (
                   <tr key={s.environmentId}>
@@ -275,6 +275,9 @@ function OverviewTab({
                     </td>
                     <td>
                       <Status tone={st.tone}>{st.text}</Status>
+                      {s.state !== "ok" && s.message && (
+                        <div className="muted">{s.message}</div>
+                      )}
                       {s.conflicts.length > 0 && (
                         <div>
                           <Status tone="warn">
@@ -545,7 +548,11 @@ function RulesTab({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const servers = overview?.servers ?? [];
-  const chosen = server || servers[0]?.environmentId || "";
+  // Without a choice, the first Server that can be read.
+  const chosen =
+    server ||
+    (servers.find((s) => s.state === "ok") ?? servers[0])?.environmentId ||
+    "";
   const load = useCallback(async () => {
     if (!chosen) return;
     try {
@@ -629,54 +636,58 @@ function RulesTab({
             </div>
           ))}
           <Panel title="Engines" flush>
-            <div className="table-scroll">
-              <table aria-label="Firewall engines on this Server">
-                <thead>
-                  <tr>
-                    <th>ENGINE</th>
-                    <th>STATE</th>
-                    <th>VERSION</th>
-                    <th>DEFAULT POLICY</th>
-                    <th>RULES</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.engineDetails.map((e) => {
-                    const es = engineStateText(e.state);
-                    return (
-                      <tr key={e.id}>
-                        <td>
-                          {engineLabel(e.id)}
-                          {view.controlling === e.id && (
-                            <div className="muted">Controlling</div>
-                          )}
-                        </td>
-                        <td>
-                          <Status tone={es.tone}>{es.text}</Status>
-                          {e.message && (
-                            <div className="muted">{e.message}</div>
-                          )}
-                        </td>
-                        <td>
-                          {e.version || "-"}
-                          {e.backend && (
-                            <div className="muted">{e.backend}</div>
-                          )}
-                        </td>
-                        <td>
-                          {(e.policies ?? [])
-                            .map(
-                              (p) => `${p.direction || p.scope}: ${p.policy}`,
-                            )
-                            .join(", ") || "-"}
-                        </td>
-                        <td>{e.rules}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            {view.engineDetails.length === 0 ? (
+              <p className="panel-note">No engine read.</p>
+            ) : (
+              <div className="table-scroll">
+                <table aria-label="Firewall engines on this Server">
+                  <thead>
+                    <tr>
+                      <th>ENGINE</th>
+                      <th>STATE</th>
+                      <th>VERSION</th>
+                      <th>DEFAULT POLICY</th>
+                      <th>RULES</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {view.engineDetails.map((e) => {
+                      const es = engineStateText(e.state);
+                      return (
+                        <tr key={e.id}>
+                          <td>
+                            {engineLabel(e.id)}
+                            {view.controlling === e.id && (
+                              <div className="muted">Controlling</div>
+                            )}
+                          </td>
+                          <td>
+                            <Status tone={es.tone}>{es.text}</Status>
+                            {e.message && (
+                              <div className="muted">{e.message}</div>
+                            )}
+                          </td>
+                          <td>
+                            {e.version || "-"}
+                            {e.backend && (
+                              <div className="muted">{e.backend}</div>
+                            )}
+                          </td>
+                          <td>
+                            {(e.policies ?? [])
+                              .map(
+                                (p) => `${p.direction || p.scope}: ${p.policy}`,
+                              )
+                              .join(", ") || "-"}
+                          </td>
+                          <td>{e.rules}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </Panel>
           <Panel
             title="Rules"
@@ -1066,13 +1077,15 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "rules", label: "Rules" },
     ...(admin ? [{ id: "settings", label: "Settings" }] : []),
   ];
+  // The bar speaks for the Servers that can be read; the others say why
+  // in their own row.
+  const readable = overview?.servers.filter((s) => s.state === "ok") ?? [];
   const oldest =
-    overview?.servers
+    readable
       .map((s) => s.checkedAt)
       .filter((c): c is string => !!c)
       .sort()[0] ?? null;
-  const staleReason =
-    overview?.servers.find((s) => s.staleReason)?.staleReason ?? "";
+  const staleReason = readable.find((s) => s.staleReason)?.staleReason ?? "";
   return (
     <>
       <SectionTitle
@@ -1093,7 +1106,7 @@ export default function FirewallPage({ user }: { user: User }) {
             )
           ) : (
             <>
-              {overview.servers.length > 0 && (
+              {readable.length > 0 && (
                 <LiveBar
                   checkedAt={oldest}
                   reason={staleReason}
