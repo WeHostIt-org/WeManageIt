@@ -99,7 +99,7 @@ CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',2);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, fimSchema}
+var migrations = []string{schema, fimSchema, casesSchema}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -124,6 +124,12 @@ type Module struct {
 	// FIMScan asks a Server's agent for a file integrity scan (the agents
 	// module); nil leaves file integrity monitoring off.
 	FIMScan func(ctx context.Context, agent string, in agentprotocol.FIMScanRequest) (agentprotocol.FIMScan, error)
+	// Files keeps Cases' uploads (the binary data store); nil refuses
+	// uploads.
+	Files EvidenceStore
+	// ReadIncident reads an Incident as the person making r may see it
+	// (the incidents module); nil where the edition runs no Incidents.
+	ReadIncident func(r *http.Request, ref string) (IncidentRef, bool)
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -217,6 +223,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/detections/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/detections/settings", m.saveSettings)
 	m.registerFIM(mux)
+	m.registerCases(mux)
 }
 
 // Settings are the detection engine's settings, kept in the settings
@@ -318,6 +325,7 @@ func (m *Module) lookup(addr string) (string, int64, string) {
 func (m *Module) Run(ctx context.Context) {
 	next := time.Time{}
 	upkeep := time.Time{}
+	deadlines := time.Time{}
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -333,6 +341,12 @@ func (m *Module) Run(ctx context.Context) {
 		}
 		if m.FIMScan != nil {
 			m.scanDue(ctx)
+		}
+		if now.Sub(deadlines) >= time.Minute {
+			deadlines = now
+			if err := m.caseDeadlines(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "Cases: checking targets failed", "error", err)
+			}
 		}
 		if now.Sub(upkeep) >= time.Hour {
 			upkeep = now
@@ -366,6 +380,9 @@ func (m *Module) Upkeep(ctx context.Context) error {
 		return err
 	}
 	if err := m.ensureStarter(ctx); err != nil {
+		return err
+	}
+	if err := m.caseUpkeep(ctx); err != nil {
 		return err
 	}
 	_, err := m.DB.Exec(ctx, `DELETE FROM sec_rule_seen s USING sec_rules r WHERE r.id=s.rule_id

@@ -3687,6 +3687,170 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/fim/baseline", {"id": id}), query, None)
 
+    def list_security_cases(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List security Cases.
+
+        Newest first, open ones before closed, 100 by default and at most 500 (limit); before (a number) pages. status (open, all, new, investigating, contained, closed), severity, assignee (me, none or a person's ID) and q (title, summary or CASE-number) narrow it. Only Cases the reader may see: administrators all; others those assigned or shared to them, and those tied to Servers that they may read every one of. Cases tied to no Server are for administrators unless assigned or shared.
+
+        ``GET /api/cases`` · requires any role.
+        """
+        return self.call("GET", "/api/cases", query, None)
+
+    def open_security_case(self, body: Any) -> Any:
+        """Open a security Case.
+
+        Needs the Security cases right (cases.work) or an administrator. detection and alert add a hit or an alert the opener may read as the first evidence; indicators add addresses, hosts, users or Servers. The opener (unless an administrator) is put on the sharing list. Audited (cases.create).
+
+        ``POST /api/cases`` · requires any role.
+        Body schema: ``CaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/cases", None, body)
+
+    def read_case_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Case settings.
+
+        Whether ban actions are offered on Cases (off by default), how long closed Cases are kept and the response and resolution targets per severity.
+
+        ``GET /api/cases/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/cases/settings", query, None)
+
+    def save_case_settings(self, body: Any) -> Any:
+        """Save the Case settings.
+
+        Current version required (409). Closed Cases are kept 30-3,650 days; targets are 0-8,760 hours (0 is none). Audited (cases.settings).
+
+        ``PUT /api/cases/settings`` · requires administrator.
+        Body schema: ``CaseSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/cases/settings", None, body)
+
+    def list_people_case_may_be_assigned_or_shared_to(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List people a Case may be assigned or shared to.
+
+        Active people, by name. Empty unless the reader holds the Security cases right or is an administrator.
+
+        ``GET /api/cases/people`` · requires any role.
+        """
+        return self.call("GET", "/api/cases/people", query, None)
+
+    def search_stored_records_to_add_to_case(self, body: Any) -> Any:
+        """Search stored records to add to a Case.
+
+        Read-only. Searches security events, traffic, file changes, logs (where Observe runs) or, for administrators, the audit trail, over the last 1-168 hours of the Servers the reader may read (or one of them), with an optional condition in the detection rules' language. At most 20,000 records are read and 200 returned, latest first; more says the read was cut. Credentials in free text are masked.
+
+        ``POST /api/cases/evidence/search`` · requires any role.
+        Body schema: ``EvidenceSearch`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/cases/evidence/search", None, body)
+
+    def read_case(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Case.
+
+        By ID or number (12 or CASE-12), with its timeline (items, oldest first). 404 when the reader may not see it. A linked Incident shows only when the reader may open it.
+
+        ``GET /api/cases/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cases/{id}", {"id": id}), query, None)
+
+    def change_case(self, id: str, body: Any) -> Any:
+        """Change a Case.
+
+        Needs the Security cases right, the Case's assignment or an administrator. Current version required (409). Closing needs a closure (resolved, false_positive, benign, duplicate, other). Leaving New records the response time; changing the severity moves the targets. Each change is on the timeline and audited (cases.update). 204 when the change took the Case out of the reader's sight.
+
+        ``PATCH /api/cases/{id}`` · requires any role.
+        Body schema: ``CaseUpdate`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/cases/{id}", {"id": id}), None, body)
+
+    def add_to_case(self, id: str, body: Any) -> Any:
+        """Add to a Case.
+
+        A hit, alert or stored record the reader may read (copied, with credentials in free text masked), an indicator, a note, a task or a link (https or an in-app page). At most 2,000 entries per Case; a closed Case takes only notes. Copied addresses follow the firewall's full-address period. Audited (cases.item.add).
+
+        ``POST /api/cases/{id}/items`` · requires any role.
+        Body schema: ``CaseItemInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cases/{id}/items", {"id": id}), None, body)
+
+    def mark_case_task_done_or_not(self, id: str, item: str, body: Any) -> Any:
+        """Mark a Case task done or not.
+
+        Same right as changing the Case. Audited (cases.task).
+
+        ``POST /api/cases/{id}/items/{item}/done`` · requires any role.
+        Body schema: ``CaseTaskDone`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cases/{id}/items/{item}/done", {"id": id, "item": item}), None, body)
+
+    def upload_file_to_case(self, id: str, body: Any) -> Any:
+        """Upload a file to a Case.
+
+        Multipart form data: the file in the field file (at most 10 MB) and an optional note. Accepted: PDF, PNG, JPEG, GIF, packet captures, ZIP, gzip and text files, checked by their contents; programs and scripts are refused. Stored encrypted in the binary data store. Audited (cases.upload).
+
+        ``POST /api/cases/{id}/uploads`` · requires any role.
+        Body schema: ``CaseUpload`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cases/{id}/uploads", {"id": id}), None, body)
+
+    def download_file_of_case(self, id: str, item: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a file of a Case.
+
+        Needs read access to the Case. Always a download (application/octet-stream, attachment, sandboxed), never shown or run in the browser. Audited (cases.upload.download).
+
+        ``GET /api/cases/{id}/uploads/{item}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cases/{id}/uploads/{item}", {"id": id, "item": item}), query, None)
+
+    def share_case(self, id: str, body: Any) -> Any:
+        """Share a Case.
+
+        Replaces the people the Case is shared with (at most 50 active people). Sharing shows them the whole Case, evidence included. Same right as changing the Case. Audited (cases.share).
+
+        ``PUT /api/cases/{id}/sharing`` · requires any role.
+        Body schema: ``CaseSharing`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/cases/{id}/sharing", {"id": id}), None, body)
+
+    def merge_case_into_another(self, id: str, body: Any) -> Any:
+        """Merge a Case into another.
+
+        Moves this Case's evidence, notes, tasks and files into the open Case named by into (ID or number), adds its Servers, shares and tags there, and closes this one as a duplicate. Needs the right to change both. Returns the Case merged into. Audited (cases.merge).
+
+        ``POST /api/cases/{id}/merge`` · requires any role.
+        Body schema: ``CaseMerge`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cases/{id}/merge", {"id": id}), None, body)
+
+    def link_incident_to_case(self, id: str, body: Any) -> Any:
+        """Link an Incident to a Case.
+
+        incident is an Incident's ID or number (INC-7) the reader may open; empty unlinks. Not where the edition has no Incidents. Audited (cases.incident).
+
+        ``PUT /api/cases/{id}/incident`` · requires any role.
+        Body schema: ``CaseIncidentLink`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/cases/{id}/incident", {"id": id}), None, body)
+
+    def record_response_on_case(self, id: str, body: Any) -> Any:
+        """Record a response on a Case.
+
+        Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).
+
+        ``POST /api/cases/{id}/responses`` · requires any role.
+        Body schema: ``CaseResponseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cases/{id}/responses", {"id": id}), None, body)
+
+    def export_case(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a Case.
+
+        format=pdf (default) or json: the Case and its timeline as the reader sees it; uploads are listed, not included. Needs read access to the Case. Audited (cases.export).
+
+        ``GET /api/cases/{id}/export`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cases/{id}/export", {"id": id}), query, None)
+
     def read_server_s_firewall(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Server's firewall.
 

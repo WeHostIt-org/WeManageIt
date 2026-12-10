@@ -499,6 +499,10 @@ func (m *Module) recordHit(ctx context.Context, r *ruleRun, h *hit, now time.Tim
 		r.ID, r.Version, r.c.def.Source, r.Severity, env, h.Key, group, h.First, h.Last, now, h.Count, raw, key).Scan(&id); err != nil {
 		return err
 	}
+	// The rule may open a Case for the hit, or add it to its open one.
+	if err = m.caseFromHit(ctx, tx, r, h, id, copySamples(samples), now); err != nil {
+		return err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}

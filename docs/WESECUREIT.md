@@ -146,6 +146,11 @@ changes to system files, SSH keys, scheduled jobs, services, sudo rules, users a
 containers with host access, as metadata and hashes, never file contents. Detection rules over these changes raise
 alerts.
 
+## Cases
+
+WeSecureIt includes [Cases](CASES.md): security investigations with a timeline of hits, alerts, stored records, notes,
+tasks and files, response targets and exports. WeSecureIt has no Incidents, so Cases there do not link to one.
+
 ## CrowdSec
 
 WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:

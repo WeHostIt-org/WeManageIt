@@ -28,6 +28,10 @@ type RuleInput struct {
 	Definition  Definition `json:"definition"`
 	// Alert raises an alert for each new hit (on by default).
 	Alert bool `json:"alert"`
+	// Case is what a new hit does with Cases: none (the default), open (a
+	// Case of its own) or append (to the open Case of the same rule and
+	// Server, opening one when there is none).
+	Case string `json:"case"`
 	// Origin is native, sigma or starter; SigmaID, Author, License and
 	// OriginText (the Sigma YAML) keep an imported rule's attribution.
 	Origin     string `json:"origin,omitempty"`
@@ -86,6 +90,9 @@ func (in *RuleInput) normalize() {
 	if in.Origin == "" {
 		in.Origin = "native"
 	}
+	if in.Case == "" {
+		in.Case = "none"
+	}
 	in.Definition.normalize()
 }
 
@@ -105,6 +112,8 @@ func (in RuleInput) validate() error {
 		return errors.New("A rule has at most 20 references")
 	case in.Origin != "native" && in.Origin != "sigma" && in.Origin != "starter":
 		return errors.New("Unknown origin")
+	case !contains(CaseModes, in.Case):
+		return errors.New("A hit opens no Case (none), a Case of its own (open) or adds to the open one (append)")
 	case len(in.OriginText) > maxSigmaBytes || len(in.SigmaID) > 100 || len(in.Author) > 200 || len(in.License) > 100:
 		return errors.New("The imported rule is too large")
 	}
@@ -123,13 +132,13 @@ func (in RuleInput) validate() error {
 }
 
 const ruleColumns = `r.id::text,r.name,r.description,r.severity,r.status,r.tags,r.refs,r.definition,r.alert,r.origin,r.sigma_id,r.author,r.license,
- r.version,r.created_at,r.created_by,r.updated_at,r.updated_by,r.last_run_at,r.last_took_ms,r.last_error,r.last_hit_at`
+ r.version,r.created_at,r.created_by,r.updated_at,r.updated_by,r.last_run_at,r.last_took_ms,r.last_error,r.last_hit_at,r.case_mode`
 
 func scanRule(row pgx.Row) (Rule, error) {
 	var r Rule
 	var tags, refs, def []byte
 	err := row.Scan(&r.ID, &r.Name, &r.Description, &r.Severity, &r.Status, &tags, &refs, &def, &r.Alert, &r.Origin, &r.SigmaID, &r.Author, &r.License,
-		&r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy, &r.LastRunAt, &r.LastTook, &r.LastError, &r.LastHitAt)
+		&r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy, &r.LastRunAt, &r.LastTook, &r.LastError, &r.LastHitAt, &r.Case)
 	if err != nil {
 		return r, err
 	}
@@ -200,7 +209,7 @@ func (m *Module) readRules(ctx context.Context, sc scope, id string) ([]Rule, er
 		var r Rule
 		var tags, refs, def []byte
 		if err := rows.Scan(&r.ID, &r.Name, &r.Description, &r.Severity, &r.Status, &tags, &refs, &def, &r.Alert, &r.Origin, &r.SigmaID, &r.Author, &r.License,
-			&r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy, &r.LastRunAt, &r.LastTook, &r.LastError, &r.LastHitAt,
+			&r.Version, &r.CreatedAt, &r.CreatedBy, &r.UpdatedAt, &r.UpdatedBy, &r.LastRunAt, &r.LastTook, &r.LastError, &r.LastHitAt, &r.Case,
 			&r.Hits24h, &r.Hits7d, &r.FalsePositives, &r.Suppressions); err != nil {
 			return nil, err
 		}

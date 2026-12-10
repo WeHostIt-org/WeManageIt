@@ -415,9 +415,9 @@ func (m *Module) createRule(w http.ResponseWriter, r *http.Request) {
 	if in.Status == "enabled" {
 		enabledAt = now
 	}
-	if _, err = tx.Exec(ctx, `INSERT INTO sec_rules(id,name,description,severity,status,tags,refs,definition,alert,origin,sigma_id,author,license,origin_text,created_at,created_by,updated_at,updated_by,enabled_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$15,$16,$17)`, id, in.Name, in.Description, in.Severity, in.Status, tags, refs, def, in.Alert,
-		in.Origin, in.SigmaID, in.Author, in.License, in.OriginText, now, actor(u), enabledAt); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO sec_rules(id,name,description,severity,status,tags,refs,definition,alert,origin,sigma_id,author,license,origin_text,created_at,created_by,updated_at,updated_by,enabled_at,case_mode)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$15,$16,$17,$18)`, id, in.Name, in.Description, in.Severity, in.Status, tags, refs, def, in.Alert,
+		in.Origin, in.SigmaID, in.Author, in.License, in.OriginText, now, actor(u), enabledAt, in.Case); err != nil {
 		platform.Error(w, 500, "Could not save the rule")
 		return
 	}
@@ -481,8 +481,8 @@ func (m *Module) write(w http.ResponseWriter, r *http.Request, old Rule, in Rule
  version=version+1,updated_at=$12,updated_by=$13,
  enabled_at=CASE WHEN $6='enabled' AND status<>'enabled' THEN $12 ELSE enabled_at END,
  learned_at=CASE WHEN definition<>$9::jsonb THEN NULL ELSE learned_at END,
- last_error=CASE WHEN $6<>'enabled' THEN '' ELSE last_error END
- WHERE id::text=$1 AND version=$2 RETURNING version`, old.ID, in.Version, in.Name, in.Description, in.Severity, in.Status, tags, refs, def, in.Alert, in.OriginText, now, actor(u)).Scan(&version)
+ last_error=CASE WHEN $6<>'enabled' THEN '' ELSE last_error END, case_mode=$14
+ WHERE id::text=$1 AND version=$2 RETURNING version`, old.ID, in.Version, in.Name, in.Description, in.Severity, in.Status, tags, refs, def, in.Alert, in.OriginText, now, actor(u), in.Case).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "The rule changed since you opened it; reload and try again")
 		return

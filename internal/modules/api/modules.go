@@ -91,6 +91,7 @@ var moduleRules = map[string]string{
 	"/api/environments/{}/web-apps":               "webviews",
 	"/api/escalation-policies":                    "incidents",
 	"/api/detections":                             "secanalytics",
+	"/api/cases":                                  "secanalytics",
 	"/api/fim":                                    "secanalytics",
 	"/api/events":                                 "live",
 	"/api/fail2ban":                               "fail2ban",

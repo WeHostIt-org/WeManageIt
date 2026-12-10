@@ -2070,6 +2070,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
 	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
 	secAnalytics.FIMScan = agentModule.FIMScan
+	// Cases (docs/CASES.md) keep uploads in the binary data store Flows
+	// use, under an owner of their own, and link to Incidents as the person
+	// may see them.
+	secAnalytics.Files = caseFiles{flowModule}
+	if has("incidents") {
+		secAnalytics.ReadIncident = func(r *http.Request, ref string) (secanalytics.IncidentRef, bool) {
+			i, _, ok := incidentModule.ReadIncident(r, ref)
+			if !ok {
+				return secanalytics.IncidentRef{}, false
+			}
+			return secanalytics.IncidentRef{ID: i.ID, Number: i.Number, Title: i.Title, State: i.State}, true
+		}
+	}
 	if has("observability") {
 		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
 	}

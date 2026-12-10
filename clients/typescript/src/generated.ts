@@ -65,7 +65,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "security_detection" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "security_detection" | "security_case_overdue" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -181,6 +181,19 @@ export type BuilderInput = { aws?: { accessKeyId?: string; agentImage?: string; 
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type CandidateCheck = { artifactId?: string; environmentId?: string; findingId?: string; };
+export type Case = { assigneeId: string; assigneeName: string; can: string[] | null; closedAt: string | null; closure: string; createdAt: string; createdBy: string; evidence: number; id: string; incident: { id: string; number: number; state: string; title: string; } | null; incidentHidden: boolean; items: ({ body: string; createdAt: string; createdBy: string; data: Record<string, string> | null; done: boolean; environmentId: string; fileName: string; fileSize: number; fileType: string; id: number; kind: string; observedAt: string | null; ref: string; samples: (Record<string, string> | null)[] | null; server: string; source: string; state: string; title: string; truncated: boolean; })[] | null; lessons: string; mergedInto: number | null; mitre: string[] | null; number: number; openTasks: number; overdue: string; resolveBy: string | null; respondBy: string | null; respondedAt: string | null; ruleId: string; ruleName: string; servers: ({ id: string; name: string; })[] | null; severity: string; sharedWith: ({ id: string; name: string; })[] | null; status: string; summary: string; tags: string[] | null; tasks: number; title: string; updatedAt: string; updatedBy: string; version: number; };
+export type CaseExport = string;
+export type CaseIncidentLink = { incident: string; };
+export type CaseInput = { alert?: number; assigneeId?: string; detection?: number; indicators?: ({ type?: string; value?: string; })[] | null; severity?: string; summary?: string; tags?: string[] | null; title: string; };
+export type CaseItemInput = { at?: string; body?: string; key?: string; kind: string; ref?: string; server?: string; source?: string; title?: string; type?: string; url?: string; value?: string; };
+export type CaseMerge = { into: string; };
+export type CasePerson = { id: string; name: string; };
+export type CaseResponseInput = { request: string; tool: string; };
+export type CaseSettings = { keepClosedDays?: number; responses?: boolean; sla?: Record<string, { resolveHours?: number; respondHours?: number; }> | null; version: number; };
+export type CaseSharing = { users: string[] | null; };
+export type CaseTaskDone = { done?: boolean; };
+export type CaseUpdate = { assigneeId?: string | null; closure?: string | null; lessons?: string | null; severity?: string | null; status?: string | null; summary?: string | null; tags?: string[] | null | null; title?: string | null; version: number; };
+export type CaseUpload = { file: string; note?: string; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
 export type ChangeAction = { makesChanges: boolean; };
 export type ChangeCalendar = { bands: ({ from: string; id: string; link: string; source: string; title: string; to: string; })[] | null; events: ({ actor: string; at: string; class: string; decision: string; finishedAt: string | null; freezeIds: string[] | null; id: string; jobId: string; kind: string; label: string; origin: string; overrideId: string; requestId: string; runbookRunId: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; freezes: ({ freezeId: string; from: string; mode: string; title: string; to: string; })[] | null; from: string; overrides: ({ active: boolean; actor: string; changes: number; classes: string[] | null; endsAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; incidentId: string; number: number; reason: string; revokedAt: string | null; revokedBy: string; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; startsAt: string; })[] | null; planned: ({ at: string; automatic: boolean; class: string; conflict: string; freezes: ({ id: string; mode: string; title: string; until: string | null; })[] | null; id: string; kind: string; label: string; link: string; servers: string[] | null; source: string; stacks: string[] | null; until: string | null; })[] | null; requests: ({ approvalId: string; class: string; createdAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; jobId: string; kind: string; label: string; number: number; origin: string; passUntil: string | null; reason: string; requestedBy: string; resolvedAt: string | null; resource: string; responder: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; to: string; truncated: boolean; };
@@ -333,13 +346,13 @@ export type DesktopStepUpResult = { proof: string; token: string; };
 export type DesktopTokenInput = { code?: string; codeVerifier?: string; redirectUri?: string; };
 export type Detection = { count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; };
 export type DetectionFalsePositive = { falsePositive?: boolean; note?: string; };
-export type DetectionRule = { alert: boolean; author: string; available: boolean; createdAt: string; createdBy: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; falsePositives: number; hits24h: number; hits7d: number; id: string; lastError: string; lastHitAt: string | null; lastRunAt: string | null; lastTookMs: number; license: string; mitre: string[] | null; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; state: string; status: string; suppressions: number; tags: string[] | null; updatedAt: string; updatedBy: string; version: number; };
-export type DetectionRuleInput = { alert?: boolean; author?: string; definition: { baselineDays?: number; groupBy?: string[] | null; kind?: string; newFields?: string[] | null; source?: string; thresholds?: ({ distinct?: string; min?: number; where?: string; })[] | null; where?: string; windowMinutes?: number; }; description?: string; license?: string; name: string; origin?: string; originText?: string; references?: string[] | null; severity?: string; sigmaId?: string; status?: string; tags?: string[] | null; version?: number; };
+export type DetectionRule = { alert: boolean; author: string; available: boolean; case: string; createdAt: string; createdBy: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; falsePositives: number; hits24h: number; hits7d: number; id: string; lastError: string; lastHitAt: string | null; lastRunAt: string | null; lastTookMs: number; license: string; mitre: string[] | null; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; state: string; status: string; suppressions: number; tags: string[] | null; updatedAt: string; updatedBy: string; version: number; };
+export type DetectionRuleInput = { alert?: boolean; author?: string; case?: string; definition: { baselineDays?: number; groupBy?: string[] | null; kind?: string; newFields?: string[] | null; source?: string; thresholds?: ({ distinct?: string; min?: number; where?: string; })[] | null; where?: string; windowMinutes?: number; }; description?: string; license?: string; name: string; origin?: string; originText?: string; references?: string[] | null; severity?: string; sigmaId?: string; status?: string; tags?: string[] | null; version?: number; };
 export type DetectionRuleStatus = { status: string; version: number; };
-export type DetectionRuleVersion = { rule: { alert: boolean; author: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
+export type DetectionRuleVersion = { rule: { alert: boolean; author: string; case: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
 export type DetectionSettings = { enabled?: boolean; intervalSeconds?: number; maxHitsPerRun?: number; version: number; };
 export type DetectionSigmaInput = { yaml: string; };
-export type DetectionSigmaResult = { rule: { alert: boolean; author: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; warnings: string[] | null; };
+export type DetectionSigmaResult = { rule: { alert: boolean; author: string; case: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; warnings: string[] | null; };
 export type DetectionSourceFields = { available: boolean; fields: ({ label: string; name: string; type: string; })[] | null; source: string; };
 export type DetectionSuppression = { active: boolean; condition: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; hits: number; id: string; reason: string; ruleId: string; };
 export type DetectionSuppressionInput = { condition: string; hours: number; reason: string; };
@@ -377,6 +390,8 @@ export type EnvironmentSecurity = { denyBindMounts?: boolean; denyCapabilities?:
 export type Error = { error: string; request_id?: string; };
 export type EscalationPolicy = { ackTimeoutMinutes?: number; alerterIds?: string[] | null; description?: string; fallback?: string; id?: string; name: string; now?: ({ delayMinutes?: number; people?: ({ id?: string; name?: string; schedule?: string; until?: string | null; })[] | null; position?: number; problems?: string[] | null; })[] | null; repeats?: number; steps: ({ delayMinutes?: number; position?: number; targets?: ({ id?: string; kind?: string; })[] | null; })[] | null; team?: string; teamId?: string; updatedAt?: string; version?: number; warnings?: string[] | null; };
 export type EventStream = string;
+export type EvidenceResult = { more: boolean; records: ({ at: string; environmentId: string; fields: Record<string, string> | null; key: string; server: string; title: string; })[] | null; };
+export type EvidenceSearch = { hours?: number; limit?: number; server?: string; source: string; where?: string; };
 export type ExceptionDecision = { approve: boolean; note?: string; };
 export type ExceptionRequest = { advisory?: string; containment?: unknown; expiresAt: string; justification: string; kind: string; mitigation?: string; package?: string; residualRisk?: string; restoreWhen?: string; scope: string; scopeId?: string; };
 export type ExceptionStatus = { status: string; };
@@ -3777,6 +3792,108 @@ export interface Operations {
    * `GET /api/environments/{id}/fim/baseline` · requires any role.
    */
   listServerSFileBaseline(id: string, query?: Query): Promise<FIMBaselineEntry[]>;
+  /**
+   * List security Cases.
+   * Newest first, open ones before closed, 100 by default and at most 500 (limit); before (a number) pages. status (open, all, new, investigating, contained, closed), severity, assignee (me, none or a person's ID) and q (title, summary or CASE-number) narrow it. Only Cases the reader may see: administrators all; others those assigned or shared to them, and those tied to Servers that they may read every one of. Cases tied to no Server are for administrators unless assigned or shared.
+   * `GET /api/cases` · requires any role.
+   */
+  listSecurityCases(query?: Query): Promise<Case[]>;
+  /**
+   * Open a security Case.
+   * Needs the Security cases right (cases.work) or an administrator. detection and alert add a hit or an alert the opener may read as the first evidence; indicators add addresses, hosts, users or Servers. The opener (unless an administrator) is put on the sharing list. Audited (cases.create).
+   * `POST /api/cases` · requires any role.
+   */
+  openSecurityCase(body: CaseInput): Promise<Case>;
+  /**
+   * Read the Case settings.
+   * Whether ban actions are offered on Cases (off by default), how long closed Cases are kept and the response and resolution targets per severity.
+   * `GET /api/cases/settings` · requires administrator.
+   */
+  readCaseSettings(query?: Query): Promise<CaseSettings>;
+  /**
+   * Save the Case settings.
+   * Current version required (409). Closed Cases are kept 30-3,650 days; targets are 0-8,760 hours (0 is none). Audited (cases.settings).
+   * `PUT /api/cases/settings` · requires administrator.
+   */
+  saveCaseSettings(body: CaseSettings): Promise<CaseSettings>;
+  /**
+   * List people a Case may be assigned or shared to.
+   * Active people, by name. Empty unless the reader holds the Security cases right or is an administrator.
+   * `GET /api/cases/people` · requires any role.
+   */
+  listPeopleCaseMayBeAssignedOrSharedTo(query?: Query): Promise<CasePerson[]>;
+  /**
+   * Search stored records to add to a Case.
+   * Read-only. Searches security events, traffic, file changes, logs (where Observe runs) or, for administrators, the audit trail, over the last 1-168 hours of the Servers the reader may read (or one of them), with an optional condition in the detection rules' language. At most 20,000 records are read and 200 returned, latest first; more says the read was cut. Credentials in free text are masked.
+   * `POST /api/cases/evidence/search` · requires any role.
+   */
+  searchStoredRecordsToAddToCase(body: EvidenceSearch): Promise<EvidenceResult>;
+  /**
+   * Read a Case.
+   * By ID or number (12 or CASE-12), with its timeline (items, oldest first). 404 when the reader may not see it. A linked Incident shows only when the reader may open it.
+   * `GET /api/cases/{id}` · requires any role.
+   */
+  readCase(id: string, query?: Query): Promise<Case>;
+  /**
+   * Change a Case.
+   * Needs the Security cases right, the Case's assignment or an administrator. Current version required (409). Closing needs a closure (resolved, false_positive, benign, duplicate, other). Leaving New records the response time; changing the severity moves the targets. Each change is on the timeline and audited (cases.update). 204 when the change took the Case out of the reader's sight.
+   * `PATCH /api/cases/{id}` · requires any role.
+   */
+  changeCase(id: string, body: CaseUpdate): Promise<Case>;
+  /**
+   * Add to a Case.
+   * A hit, alert or stored record the reader may read (copied, with credentials in free text masked), an indicator, a note, a task or a link (https or an in-app page). At most 2,000 entries per Case; a closed Case takes only notes. Copied addresses follow the firewall's full-address period. Audited (cases.item.add).
+   * `POST /api/cases/{id}/items` · requires any role.
+   */
+  addToCase(id: string, body: CaseItemInput): Promise<Case>;
+  /**
+   * Mark a Case task done or not.
+   * Same right as changing the Case. Audited (cases.task).
+   * `POST /api/cases/{id}/items/{item}/done` · requires any role.
+   */
+  markCaseTaskDoneOrNot(id: string, item: string, body: CaseTaskDone): Promise<Case>;
+  /**
+   * Upload a file to a Case.
+   * Multipart form data: the file in the field file (at most 10 MB) and an optional note. Accepted: PDF, PNG, JPEG, GIF, packet captures, ZIP, gzip and text files, checked by their contents; programs and scripts are refused. Stored encrypted in the binary data store. Audited (cases.upload).
+   * `POST /api/cases/{id}/uploads` · requires any role.
+   */
+  uploadFileToCase(id: string, body: CaseUpload): Promise<Case>;
+  /**
+   * Download a file of a Case.
+   * Needs read access to the Case. Always a download (application/octet-stream, attachment, sandboxed), never shown or run in the browser. Audited (cases.upload.download).
+   * `GET /api/cases/{id}/uploads/{item}` · requires any role.
+   */
+  downloadFileOfCase(id: string, item: string, query?: Query): Promise<FlowFile>;
+  /**
+   * Share a Case.
+   * Replaces the people the Case is shared with (at most 50 active people). Sharing shows them the whole Case, evidence included. Same right as changing the Case. Audited (cases.share).
+   * `PUT /api/cases/{id}/sharing` · requires any role.
+   */
+  shareCase(id: string, body: CaseSharing): Promise<Case>;
+  /**
+   * Merge a Case into another.
+   * Moves this Case's evidence, notes, tasks and files into the open Case named by into (ID or number), adds its Servers, shares and tags there, and closes this one as a duplicate. Needs the right to change both. Returns the Case merged into. Audited (cases.merge).
+   * `POST /api/cases/{id}/merge` · requires any role.
+   */
+  mergeCaseIntoAnother(id: string, body: CaseMerge): Promise<Case>;
+  /**
+   * Link an Incident to a Case.
+   * incident is an Incident's ID or number (INC-7) the reader may open; empty unlinks. Not where the edition has no Incidents. Audited (cases.incident).
+   * `PUT /api/cases/{id}/incident` · requires any role.
+   */
+  linkIncidentToCase(id: string, body: CaseIncidentLink): Promise<Case>;
+  /**
+   * Record a response on a Case.
+   * Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).
+   * `POST /api/cases/{id}/responses` · requires any role.
+   */
+  recordResponseOnCase(id: string, body: CaseResponseInput): Promise<Case>;
+  /**
+   * Export a Case.
+   * format=pdf (default) or json: the Case and its timeline as the reader sees it; uploads are listed, not included. Needs read access to the Case. Audited (cases.export).
+   * `GET /api/cases/{id}/export` · requires any role.
+   */
+  exportCase(id: string, query?: Query): Promise<CaseExport>;
   /**
    * Read a Server's firewall.
    * Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.
@@ -12118,6 +12235,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addSSHServer: ["POST","/api/ssh-servers",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
+  addToCase: ["POST","/api/cases/{id}/items",["id"],true],
   addToYourQuickAccess: ["POST","/api/me/quick-access/items",[],true],
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
@@ -12194,6 +12312,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeActionItem: ["PATCH","/api/incidents/{id}/action-items/{item}",["id","item"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
+  changeCase: ["PATCH","/api/cases/{id}",["id"],true],
   changeCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}",["id"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
@@ -12526,6 +12645,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dismissUptimeVantageRequest: ["DELETE","/api/uptime/vantage/requests/{id}",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
+  downloadFileOfCase: ["GET","/api/cases/{id}/uploads/{item}",["id","item"],false],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
   downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
   downloadGeoIPDatabasesNow: ["POST","/api/firewall/geoip/update",[],false],
@@ -12552,6 +12672,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportActivityHistory: ["GET","/api/audit/export",[],false],
+  exportCase: ["GET","/api/cases/{id}/export",["id"],false],
   exportCostLines: ["GET","/api/costs/lines",[],false],
   exportDashboardAsGrafanaJSON: ["GET","/api/dashboards/{id}/export",["id"],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
@@ -12617,6 +12738,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   keepFilesChangedOnServer: ["POST","/api/stacks/{id}/drift/propose",["id"],true],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
+  linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listAIModelPrices: ["GET","/api/flows/ai/prices",[],false],
@@ -12812,6 +12934,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listOverrides: ["GET","/api/oncall/schedules/{id}/overrides",["id"],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
+  listPeopleCaseMayBeAssignedOrSharedTo: ["GET","/api/cases/people",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listPipelines: ["GET","/api/pipelines",[],false],
   listPluginCatalogs: ["GET","/api/marketplace/catalogs",[],false],
@@ -12870,6 +12993,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSearchableTypesAndFields: ["GET","/api/search/types",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
   listSecretSKeys: ["GET","/api/secret-references/keys",[],false],
+  listSecurityCases: ["GET","/api/cases",[],false],
   listSecurityEvents: ["GET","/api/firewall/events",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
@@ -12963,6 +13087,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mapTeleportNodeToServer: ["PUT","/api/teleport/connections/{id}/nodes/{node}",["id","node"],true],
   mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
   markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
+  markCaseTaskDoneOrNot: ["POST","/api/cases/{id}/items/{item}/done",["id","item"],true],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
   markHitAsFalsePositive: ["POST","/api/detections/hits/{id}/false-positive",["id"],true],
   markIncidentInvestigating: ["POST","/api/incidents/{id}/investigate",["id"],true],
@@ -12972,6 +13097,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   measureShareSUsage: ["POST","/api/file-shares/{id}/usage",["id"],false],
+  mergeCaseIntoAnother: ["POST","/api/cases/{id}/merge",["id"],true],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
@@ -12990,6 +13116,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
   openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
+  openSecurityCase: ["POST","/api/cases",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   orderNotificationRoutes: ["POST","/api/notify/routes/order",[],true],
   overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
@@ -13097,6 +13224,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCaptureSManifest: ["GET","/api/backup-snapshots/{id}/manifest",["id"],false],
+  readCase: ["GET","/api/cases/{id}",["id"],false],
+  readCaseSettings: ["GET","/api/cases/settings",[],false],
   readChangeCalendar: ["GET","/api/changes/calendar",[],false],
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readChatNodeSChat: ["GET","/api/flows/{id}/nodes/{node}/chat",["id","node"],false],
@@ -13400,6 +13529,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
   recordEvidenceForManualControl: ["PUT","/api/compliance/frameworks/{id}/controls/{control}/evidence",["id","control"],true],
   recordOpenedResult: ["POST","/api/search/recent",[],true],
+  recordResponseOnCase: ["POST","/api/cases/{id}/responses",["id"],true],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -13571,6 +13701,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveCase: ["PUT","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",["id","evaluation","caseId"],true],
+  saveCaseSettings: ["PUT","/api/cases/settings",[],true],
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
   saveCrowdSecSettings: ["PUT","/api/crowdsec/settings",[],true],
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
@@ -13631,6 +13762,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
+  searchStoredRecordsToAddToCase: ["POST","/api/cases/evidence/search",[],true],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
   sendPieceOfHostUpload: ["PATCH","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],true],
@@ -13673,6 +13805,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSAILimit: ["PUT","/api/flows/ai/limits",[],true],
   setWorkspaceSErrorHandler: ["PUT","/api/workspaces/{id}/error-handler",["id"],true],
+  shareCase: ["PUT","/api/cases/{id}/sharing",["id"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
@@ -13840,6 +13973,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
+  uploadFileToCase: ["POST","/api/cases/{id}/uploads",["id"],true],
   uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
   uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
   uploadPinnedFile: ["POST","/api/flows/{id}/pinned-files",["id"],true],
