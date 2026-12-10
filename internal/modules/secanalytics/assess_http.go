@@ -142,6 +142,10 @@ func (m *Module) saveAssess(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Choosing a Server's assessment needs the Configuration Assessment right or an administrator")
 		return
 	}
+	if !m.mayChangeServer(ctx, u, env) {
+		platform.Error(w, 403, "Choosing a Server's assessment needs write access to it")
+		return
+	}
 	var in AssessConfig
 	if !decode(w, r, 8<<10, &in) {
 		return
@@ -210,6 +214,10 @@ func (m *Module) assessNow(w http.ResponseWriter, r *http.Request) {
 	ctx, u, env := r.Context(), platform.CurrentUser(r), r.PathValue("id")
 	if !m.mayAssess(ctx, u) {
 		platform.Error(w, 403, "Assessing a Server needs the Configuration Assessment right or an administrator")
+		return
+	}
+	if !m.mayChangeServer(ctx, u, env) {
+		platform.Error(w, 403, "Assessing a Server needs write access to it")
 		return
 	}
 	if m.Assess == nil {

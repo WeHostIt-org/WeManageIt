@@ -146,6 +146,13 @@ func TestAssessConfig(t *testing.T) {
 		t.Fatalf("viewer %d %s", code, b)
 	}
 	f.rights["op-1|"+AssessRight] = true
+	// The right alone does not reach a Server its holder may not change.
+	f.rights["holder-1|"+AssessRight] = true
+	for _, req := range [][2]string{{"PUT", "/api/environments/" + f.envA + "/assessment"}, {"POST", "/api/environments/" + f.envA + "/assessment/run"}} {
+		if code, b := f.call("holder-1", "viewer", req[0], req[1], c); code != 403 || !strings.Contains(string(b), "write access") {
+			t.Fatalf("%s %s with the right but without write access: %d %s", req[0], req[1], code, b)
+		}
+	}
 	code, b := f.call("op-1", "operator", "PUT", "/api/environments/"+f.envA+"/assessment", c)
 	if code != 200 {
 		t.Fatalf("with the right %d %s", code, b)

@@ -114,6 +114,11 @@ type Module struct {
 	Firewall *firewall.Module
 	// CanRead checks a person's read access to a Server.
 	CanRead func(ctx context.Context, userID, kind, id string) bool
+	// CanWrite checks a person's write access to a Server: the routes that
+	// choose what a Server's agent reads need it besides their right, which
+	// alone the gateway does not tie to the Server. Nil refuses everyone
+	// but administrators.
+	CanWrite func(ctx context.Context, userID, kind, id string) bool
 	// HasRight checks a feature right (ManageRight).
 	HasRight func(ctx context.Context, userID, right string) bool
 	// Raise and Resolve open and close alerts (the alerts module).

@@ -2118,7 +2118,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.HasRight = firewallModule, a.CanRead, a.HasRight
+	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
 	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
 	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
 	secAnalytics.FIMScan = agentModule.FIMScan

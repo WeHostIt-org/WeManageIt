@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -208,7 +209,15 @@ func TestFIMConfigRights(t *testing.T) {
 	}
 	f.mu.Lock()
 	f.rights["op-1|"+FIMRight] = true
+	f.rights["holder-1|"+FIMRight] = true
 	f.mu.Unlock()
+	// The right alone does not reach a Server the holder may not change:
+	// the gateway serves a right's route without the Server's check.
+	for _, req := range [][2]string{{"PUT", "/api/environments/" + f.envA + "/fim"}, {"POST", "/api/environments/" + f.envA + "/fim/scan"}} {
+		if code, b := f.call("holder-1", "viewer", req[0], req[1], c); code != 403 || !strings.Contains(string(b), "write access") {
+			t.Fatalf("%s %s with the right but without write access: %d %s", req[0], req[1], code, b)
+		}
+	}
 	for _, bad := range []func(*FIMConfig){
 		func(c *FIMConfig) { c.Paths = []string{"/var/lib/docker"} },
 		func(c *FIMConfig) { c.Paths = []string{"/etc/../root"} },

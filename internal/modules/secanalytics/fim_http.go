@@ -34,6 +34,14 @@ func (m *Module) mayFIM(ctx context.Context, u platform.User) bool {
 	return realAdmin(ctx, u) || (m.HasRight != nil && m.HasRight(ctx, u.ID, FIMRight))
 }
 
+// mayChangeServer says whether a person may change a Server: an
+// administrator, or someone with write access to it. A right that matches
+// a route raises the request at the gateway without its resource check, so
+// the routes that hold one check the Server here.
+func (m *Module) mayChangeServer(ctx context.Context, u platform.User, env string) bool {
+	return realAdmin(ctx, u) || (m.CanWrite != nil && m.CanWrite(ctx, u.ID, "server", env))
+}
+
 // FIMServer is a Server's file integrity state.
 type FIMServer struct {
 	EnvironmentID string                     `json:"environmentId"`
@@ -204,6 +212,10 @@ func (m *Module) saveFIM(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Choosing what is watched on a Server needs the File Integrity Collection right or an administrator")
 		return
 	}
+	if !m.mayChangeServer(ctx, u, env) {
+		platform.Error(w, 403, "Choosing what is watched on a Server needs write access to it")
+		return
+	}
 	var in FIMConfig
 	if !decode(w, r, 32<<10, &in) {
 		return
@@ -280,6 +292,10 @@ func (m *Module) scanNow(w http.ResponseWriter, r *http.Request) {
 	ctx, u, env := r.Context(), platform.CurrentUser(r), r.PathValue("id")
 	if !m.mayFIM(ctx, u) {
 		platform.Error(w, 403, "Scanning a Server's files needs the File Integrity Collection right or an administrator")
+		return
+	}
+	if !m.mayChangeServer(ctx, u, env) {
+		platform.Error(w, 403, "Scanning a Server's files needs write access to it")
 		return
 	}
 	if m.FIMScan == nil {

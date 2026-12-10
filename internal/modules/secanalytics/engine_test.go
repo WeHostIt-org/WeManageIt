@@ -90,6 +90,11 @@ CREATE TABLE IF NOT EXISTS agents(id text PRIMARY KEY,last_seen timestamptz NOT 
 	m.CanRead = func(_ context.Context, user, kind, id string) bool {
 		return kind == "server" && id == f.envA && strings.HasPrefix(user, "reader-a")
 	}
+	// Operators (op-*) may change every Server; nobody else but
+	// administrators may change any.
+	m.CanWrite = func(_ context.Context, user, kind, id string) bool {
+		return kind == "server" && strings.HasPrefix(user, "op-")
+	}
 	m.HasRight = func(_ context.Context, user, right string) bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
