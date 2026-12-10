@@ -7,6 +7,7 @@ import {
   setCustomUnits,
 } from "../observe/lib/units";
 import { paletteProblem } from "./DashboardLook";
+import { argumentList, fillArguments } from "./PanelActions";
 
 test("kiosk and hidden controls come from the link", () => {
   const c = chromeOf(
@@ -67,4 +68,19 @@ test("palette colours must be readable on the panel", () => {
   assert.notEqual(paletteProblem("url(x)", NaN), "");
   assert.notEqual(paletteProblem("#ffff00", 1.1), "");
   assert.equal(paletteProblem("blue", 4.2), "");
+});
+
+test("an Action button's confirmation lists exactly what is sent", () => {
+  const fill = (s: string) => s.replace("${server}", "db-prod-1");
+  const sent = fillArguments(
+    { host: "${server}", force: true, opts: { n: 2 } },
+    fill,
+  );
+  assert.deepEqual(sent, { host: "db-prod-1", force: true, opts: { n: 2 } });
+  assert.deepEqual(argumentList(sent), [
+    ["force", "true"],
+    ["host", "db-prod-1"],
+    ["opts", '{"n":2}'],
+  ]);
+  assert.deepEqual(argumentList({}), []);
 });

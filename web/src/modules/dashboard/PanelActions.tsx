@@ -1,5 +1,6 @@
 // A panel's Action buttons: each runs an existing Action as the viewer,
-// after a confirmation that names the Action and its target. The run goes
+// after a confirmation that names the Action and lists the arguments it
+// sends, fixed when the confirmation opens. The run goes
 // through the Actions API with the viewer's own rights (Actions need an
 // administrator) and is audited with the panel it came from. Public
 // dashboards and snapshots never render these buttons.
@@ -28,6 +29,19 @@ export function fillArguments(
   return out;
 }
 
+// argumentList is the arguments as the confirmation lists them, each value
+// as the text that is sent (objects as JSON), sorted by name.
+export function argumentList(
+  args: Record<string, unknown>,
+): [string, string][] {
+  return Object.keys(args)
+    .sort()
+    .map((k) => {
+      const v = args[k];
+      return [k, typeof v === "string" ? v : (JSON.stringify(v) ?? String(v))];
+    });
+}
+
 export default function PanelActions({
   actions,
   dashboardId,
@@ -43,6 +57,8 @@ export default function PanelActions({
 }) {
   const [pending, setPending] = useState<{
     a: PanelAction;
+    // args are fixed when the confirmation opens: what it lists is sent.
+    args: Record<string, unknown>;
     loaded?: Loaded;
     error?: string;
     busy?: boolean;
@@ -52,20 +68,21 @@ export default function PanelActions({
   if (!list.length) return null;
 
   async function open(a: PanelAction) {
-    setPending({ a, busy: true });
+    const args = fillArguments(a.arguments, fill);
+    setPending({ a, args, busy: true });
     try {
       const loaded = await api<Loaded>(
         `/actions/${encodeURIComponent(a.action)}`,
       );
-      setPending({ a, loaded });
+      setPending({ a, args, loaded });
     } catch (e) {
-      setPending({ a, error: message(e) });
+      setPending({ a, args, error: message(e) });
     }
   }
 
   async function run() {
     if (!pending?.loaded) return;
-    const { a, loaded } = pending;
+    const { args, loaded } = pending;
     setPending({ ...pending, busy: true, error: "" });
     try {
       const job = await api<{ id?: string }>(
@@ -73,7 +90,7 @@ export default function PanelActions({
         "POST",
         {
           version: loaded.version,
-          arguments: fillArguments(a.arguments, fill),
+          arguments: args,
           source: `dashboard:${dashboardId}/panel:${panelId}`,
         },
       );
@@ -83,7 +100,10 @@ export default function PanelActions({
     }
   }
 
+  // The confirmation shows what is sent: the panel's free-text target is a
+  // label only, so the arguments themselves are listed too.
   const target = pending?.a.target ? fill(pending.a.target) : "";
+  const sentList = argumentList(pending?.args ?? {});
   return (
     <>
       {list.map((a, i) => (
@@ -110,19 +130,35 @@ export default function PanelActions({
                 : pending.error}
             </p>
           )}
-          {pending.loaded && !pending.done && (
-            <p>
-              This runs the Action <strong>{pending.loaded.name}</strong>
-              {target ? (
-                <>
-                  {" "}
-                  on <strong>{target}</strong>
-                </>
-              ) : (
-                " with its saved arguments"
-              )}{" "}
-              as you. The run is recorded in the audit log.
-            </p>
+          {pending.loaded && pending.done === undefined && (
+            <>
+              <p>
+                This runs the Action <strong>{pending.loaded.name}</strong>
+                {target && (
+                  <>
+                    {" "}
+                    on <strong>{target}</strong>
+                  </>
+                )}{" "}
+                as you
+                {sentList.length
+                  ? " with these arguments"
+                  : " with its saved arguments"}
+                . The run is recorded in the audit log.
+              </p>
+              {sentList.length > 0 && (
+                <dl className="dg-action-args">
+                  {sentList.map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>
+                        <code>{v}</code>
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </>
           )}
           {pending.done !== undefined && (
             <p role="status">
