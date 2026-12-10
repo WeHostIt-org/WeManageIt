@@ -1005,7 +1005,7 @@ function SettingsTab() {
             </Field>
             <Field
               label="Scans Need Approval"
-              hint="Broad means more than one Server or more than 100 ports. A scan of an address proven only by its interface always waits."
+              hint="Broad means more than one Server or more than 100 ports. A scan of an address proven one way only, by its interface or by the agent's connection, always waits."
               keepHint
             >
               <select

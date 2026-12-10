@@ -182,7 +182,12 @@ func (m *Module) plan(ctx context.Context, in ScanInput, s Settings) (ScanPlan, 
 			vantageAddrs[a.Address] = true
 		}
 	}
-	interfaceOnly := false
+	// oneProof: an address proven only one way. An interface alone is the
+	// Server's own word; a connection alone may be a NAT or load balancer
+	// address that others share (several hosts behind one gateway, a proxy
+	// in front of Core). Only an address on the Server's interface that its
+	// agent also connects from is its own beyond doubt.
+	oneProof := false
 	for _, env := range envs {
 		f := byEnv[env]
 		if f == nil {
@@ -220,8 +225,8 @@ func (m *Module) plan(ctx context.Context, in ScanInput, s Settings) (ScanPlan, 
 			}
 			n++
 			t := ScanTargetPlan{EnvironmentID: env, Server: f.name, Address: a.Address, Proofs: a.Proofs, Ports: list, Names: f.namesFor(a.Address)}
-			if !contains(a.Proofs, "connection") {
-				interfaceOnly = true
+			if !contains(a.Proofs, "connection") || !contains(a.Proofs, "interface") {
+				oneProof = true
 			}
 			p.Targets = append(p.Targets, t)
 			p.PortCount += len(list)
@@ -236,12 +241,12 @@ func (m *Module) plan(ctx context.Context, in ScanInput, s Settings) (ScanPlan, 
 	case "always":
 		p.NeedsApproval = true
 	case "never":
-		p.NeedsApproval = interfaceOnly
+		p.NeedsApproval = oneProof
 	default:
-		p.NeedsApproval = p.Broad || interfaceOnly
+		p.NeedsApproval = p.Broad || oneProof
 	}
-	if interfaceOnly {
-		p.Notes = append(p.Notes, "Some addresses are proven only by the Server's own interface list, so the scan waits for approval")
+	if oneProof {
+		p.Notes = append(p.Notes, "Some addresses are proven only one way (only by the Server's own interface list, or only by the address its agent connects from, which a NAT or load balancer may share), so the scan waits for approval")
 	}
 	p.Notes = append(p.Notes, m.vantageNotes(vantageAddrs, p.Targets)...)
 	if p.Rate > 0 {
@@ -615,7 +620,9 @@ func (m *Module) startScan(w http.ResponseWriter, r *http.Request) {
 		state = "approval"
 	}
 	profile := firstNonEmpty(in.Profile, "common")
-	opts, _ := json.Marshal(map[string]bool{"banners": in.Banners, "tls": in.TLS})
+	// The pace runs as previewed (the digest covers it), whatever the
+	// settings say by the time an approval comes.
+	opts, _ := json.Marshal(scanOptions{Banners: in.Banners, TLS: in.TLS, Rate: p.Rate, Concurrency: p.Concurrency})
 	if _, err = tx.Exec(ctx, `INSERT INTO fw_scans(id,state,vantage_id,vantage_name,targets,profile,port_count,digest,notes,requested_by,requested_by_name,created_at,options)
  VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, state, p.Vantage, p.VantageName, targets, profile, p.PortCount, p.Digest, notes, u.ID, u.Username, m.now().UTC(), opts); err != nil {
 		platform.Error(w, 500, "Could not start the scan")
@@ -697,35 +704,87 @@ func (m *Module) launchScan(id string) {
 	}()
 }
 
-// stillOwned checks a target again when its turn comes: a fresh read of
-// the Server's interfaces for an interface proof, the agent's latest
-// direct connection for a connection proof. Anything else is refused.
-func (m *Module) stillOwned(ctx context.Context, t ScanTargetPlan) (bool, string) {
-	tgt, err := m.targetOf(ctx, t.EnvironmentID)
-	if err != nil {
-		return false, "The Server no longer has host management on"
+// scanOptions are what a scan was started with, kept with it.
+type scanOptions struct {
+	Banners     bool `json:"banners"`
+	TLS         bool `json:"tls"`
+	Rate        int  `json:"rate,omitempty"`
+	Concurrency int  `json:"concurrency,omitempty"`
+}
+
+// stillOwned checks one Server's targets again when its turn comes: a
+// fresh read of its interfaces (an interface proof must come from that
+// read, not an older one) and the agent's direct connection in the last
+// peerWindow. Every proof the plan named must still hold, since whether
+// the scan waited for approval was decided on them; anything else is
+// refused.
+func (m *Module) stillOwned(ctx context.Context, env string, targets []ScanTargetPlan) ([]ScanTargetPlan, []map[string]any) {
+	var keep []ScanTargetPlan
+	var refused []map[string]any
+	refuse := func(t ScanTargetPlan, why string) {
+		refused = append(refused, map[string]any{"address": t.Address, "reason": why})
 	}
-	if contains(t.Proofs, "interface") && m.Listen != nil {
+	tgt, err := m.targetOf(ctx, env)
+	if err != nil {
+		for _, t := range targets {
+			refuse(t, "The Server no longer has host management on")
+		}
+		return nil, refused
+	}
+	needIface := false
+	for _, t := range targets {
+		needIface = needIface || contains(t.Proofs, "interface")
+	}
+	ifaceFresh := false
+	if needIface && m.Listen != nil {
+		start := m.now().UTC()
 		_ = m.readExposure(ctx, tgt)
+		var state string
+		var okAt *time.Time
+		if m.DB.QueryRow(ctx, `SELECT state,ok_at FROM fw_exposure_hosts WHERE environment_id::text=$1`, env).Scan(&state, &okAt) == nil {
+			ifaceFresh = state == agentprotocol.ExposureOK && okAt != nil && !okAt.Before(start.Add(-time.Second))
+		}
 	}
 	o, err := m.owned(ctx, peerWindow)
 	if err != nil {
-		return false, "Ownership could not be checked again"
+		for _, t := range targets {
+			refuse(t, "Ownership could not be checked again")
+		}
+		return nil, refused
 	}
-	for _, a := range o.byEnv[t.EnvironmentID] {
-		if a.Address != t.Address {
+	now := map[string]OwnedAddress{}
+	for _, a := range o.byEnv[env] {
+		now[a.Address] = a
+	}
+	for _, t := range targets {
+		a, ok := now[t.Address]
+		switch {
+		case !ok:
+			refuse(t, "No longer verified as this Server's address")
+			continue
+		case a.Conflict != "":
+			refuse(t, "Now also claimed by "+a.Conflict)
 			continue
 		}
-		if a.Conflict != "" {
-			return false, "Now also claimed by " + a.Conflict
-		}
+		why := ""
 		for _, p := range t.Proofs {
-			if contains(a.Proofs, p) {
-				return true, ""
+			switch {
+			case p == "interface" && !ifaceFresh:
+				why = "The Server's interfaces could not be read again"
+			case !contains(a.Proofs, p):
+				why = "No longer proven by its " + p
 			}
 		}
+		if len(t.Proofs) == 0 {
+			why = "No proof"
+		}
+		if why != "" {
+			refuse(t, why)
+			continue
+		}
+		keep = append(keep, t)
 	}
-	return false, "No longer verified as this Server's address"
+	return keep, refused
 }
 
 // runScan scans one Server at a time from the vantage point, checking the
@@ -763,7 +822,7 @@ func (m *Module) runScan(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	var opts map[string]bool
+	var opts scanOptions
 	var rawOpts []byte
 	_ = m.DB.QueryRow(ctx, `SELECT options FROM fw_scans WHERE id::text=$1`, id).Scan(&rawOpts)
 	_ = json.Unmarshal(rawOpts, &opts)
@@ -787,7 +846,9 @@ func (m *Module) runScan(ctx context.Context, id string) error {
 	if err != nil || m.Scan == nil {
 		return finish("failed", "The vantage point is no longer a Server with an agent", "")
 	}
-	s, _ := m.Settings(ctx)
+	if s, err := m.Settings(ctx); err == nil && (opts.Rate == 0 || opts.Concurrency == 0) {
+		opts.Rate, opts.Concurrency = s.ScanRate, s.ScanConcurrency
+	}
 	// One agent task per Server.
 	var order []string
 	byEnv := map[string][]ScanTargetPlan{}
@@ -806,13 +867,12 @@ func (m *Module) runScan(ctx context.Context, id string) error {
 		if s2, err := m.Settings(ctx); err != nil || !s2.ExposureScans {
 			return finish("stopped", "Stopped: external scans were turned off", source)
 		}
-		req := agentprotocol.ExposureScanRequest{ScanID: id, RatePerSecond: s.ScanRate, Concurrency: s.ScanConcurrency, Banners: opts["banners"], TLS: opts["tls"]}
-		var refused []map[string]any
-		for _, t := range byEnv[env] {
-			if ok, why := m.stillOwned(ctx, t); !ok {
-				refused = append(refused, map[string]any{"address": t.Address, "reason": why})
-				continue
-			}
+		// A heartbeat per Server, so a long ownership check is not taken for
+		// a Core that stopped.
+		_, _ = m.DB.Exec(ctx, `UPDATE fw_scans SET beat_at=$2 WHERE id::text=$1`, id, m.now().UTC())
+		req := agentprotocol.ExposureScanRequest{ScanID: id, RatePerSecond: opts.Rate, Concurrency: opts.Concurrency, Banners: opts.Banners, TLS: opts.TLS}
+		keep, refused := m.stillOwned(ctx, env, byEnv[env])
+		for _, t := range keep {
 			req.Targets = append(req.Targets, agentprotocol.ScanTarget{Address: t.Address, Ports: t.Ports, Names: t.Names})
 		}
 		if len(refused) > 0 {
@@ -832,7 +892,9 @@ func (m *Module) runScan(ctx context.Context, id string) error {
 		if res.State != agentprotocol.ExposureOK && len(res.Ports) == 0 {
 			return finish("failed", firstNonEmpty(res.Message, "The vantage point could not scan"), source)
 		}
-		source = firstNonEmpty(res.Source, source)
+		if a, err := netip.ParseAddr(res.Source); err == nil {
+			source = a.Unmap().String()
+		}
 		if err := m.keepResults(context.WithoutCancel(ctx), id, env, req, res); err != nil {
 			return finish("failed", "Could not keep the results", source)
 		}

@@ -351,9 +351,9 @@ type Settings struct {
 	ScanRate        int `json:"scanRate"`
 	ScanConcurrency int `json:"scanConcurrency"`
 	// ScanApproval is when a scan waits for Approvals: broad (more than one
-	// Server, more than 100 ports, or an address proven only by its
-	// interface), always, or never (still broad scans of addresses proven
-	// only by an interface wait).
+	// Server, more than 100 ports, or an address proven one way only),
+	// always, or never (scans of addresses proven one way only, by the
+	// interface or by the agent's connection, still wait).
 	ScanApproval string `json:"scanApproval"`
 	// ScanApprovalGroups may approve; empty means administrators and
 	// operators.

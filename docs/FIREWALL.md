@@ -208,9 +208,12 @@ types:
 - **Connection**: the Server's agent connected to Core from that address directly (HTTPS ending at Core, no proxy in
   between) in the last 10 minutes. A TCP handshake from the address reached Core, so it routes to the Server. Behind a
   reverse proxy the connecting address is the proxy's, so it is not kept.
-- **Interface**: the authenticated agent reports the address on one of the Server's network interfaces that is up. A
-  scan with an address proven only this way always waits for approval, because whoever controls a Server could make
-  its agent report an address that is not its own.
+- **Interface**: the authenticated agent reports the address on one of the Server's network interfaces that is up.
+
+Only an address proven both ways is the Server's own beyond doubt. A scan with an address proven one way only always
+waits for approval, whatever the policy: whoever controls a Server could make its agent report an interface address
+that is not its own, and an address seen only as where the agent connects from may be a NAT gateway or load balancer
+that other hosts share (behind a cloud provider's one-to-one NAT the public address is seen only this way).
 
 An address two Servers claim is refused. Private, loopback, link-local, shared (carrier-grade NAT), documentation,
 benchmarking, multicast, reserved, NAT64, 6to4, Teredo, IPv4-compatible (`::a.b.c.d`) and IPv4-translated addresses,
@@ -220,7 +223,9 @@ IPv6 protocol assignments (`2001::/23`) and segment routing, and cloud metadata 
 **Names cannot redirect it.** Nothing in the scan resolves a name. Names from Cloudflare records and Traefik routers
 are sent only as the TLS server name, to read the right certificate; the agent connects to IP addresses only and
 refuses a name as a target. When each Server's turn comes, Core checks its addresses again (a fresh read of its
-interfaces; the agent's latest direct connection) and skips any that no longer hold.
+interfaces; the agent's direct connection in the last 10 minutes) and skips any address for which a proof the preview
+showed no longer holds, or whose interfaces cannot be read again then. The scan runs at the rate and concurrency the
+preview showed. Only what the vantage point reports for the addresses and ports asked about is kept.
 
 **Starting one.** **Scan From Outside** on the Exposure tab:
 
@@ -229,8 +234,9 @@ interfaces; the agent's latest direct connection) and skips any that no longer h
 2. **Preview** lists every address with its proof, ports and TLS names, what is refused and why, the port count, how
    long it takes at the rate, and whether it needs approval.
 3. **Start Scan** asks you to confirm every address by name, then for a recent sign-in. The change calendar is asked
-   (kind `firewall.exposure.scan`), and a broad scan (more than one Server or more than 100 ports), or any scan when
-   the policy says **Always**, waits for [Approvals](APPROVALS.md); by default whoever started it cannot approve it.
+   (kind `firewall.exposure.scan`), and a broad scan (more than one Server or more than 100 ports), a scan with an
+   address proven one way only, or any scan when the policy says **Always**, waits for [Approvals](APPROVALS.md); by
+   default whoever started it cannot approve it.
 
 One scan runs at a time. The vantage point's agent scans one Server at a time, with at most 20 connections a second
 (10 by default), 8 at once (4 by default), 3 seconds per connection and 180 seconds per Server, at most 16 addresses
@@ -346,7 +352,7 @@ download at another HTTPS address holding the same files; private and internal a
 | Vantage Point | None | A Server whose agent runs with `-exposure-scanner` |
 | Scan Rate | 10 a second | 1–20 |
 | Connections at Once | 4 | 1–8 |
-| Scans Need Approval | When broad | When broad, always or never (a scan of an address proven only by its interface always waits) |
+| Scans Need Approval | When broad | When broad, always or never (a scan of an address proven one way only, by its interface or by the agent's connection, always waits) |
 | Approval Groups | Administrators and operators | Up to 20 groups |
 | Starter May Approve | Off | |
 

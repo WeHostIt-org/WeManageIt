@@ -64,6 +64,120 @@ func TestScanKeepsOnlyAskedResults(t *testing.T) {
 	}
 }
 
+// startScan previews and starts a scan of the fixture's Server on port 22,
+// confirming every address, and returns it.
+func (f *exposureFixture) startScan(t *testing.T) (ScanPlan, ScanRun) {
+	t.Helper()
+	in := ScanInput{EnvironmentIDs: []string{f.env}, Profile: "custom", Ports: []int{22}}
+	code, body := f.call("admin", "POST", "/api/firewall/exposure/scans/preview", in)
+	var p ScanPlan
+	if code != 200 || json.Unmarshal(body, &p) != nil {
+		t.Fatalf("preview %d %s", code, body)
+	}
+	in.Digest = p.Digest
+	for _, tg := range p.Targets {
+		in.Confirm = append(in.Confirm, tg.Address)
+	}
+	code, body = f.call("admin", "POST", "/api/firewall/exposure/scans", in)
+	var run ScanRun
+	if code != 202 || json.Unmarshal(body, &run) != nil {
+		t.Fatalf("start %d %s", code, body)
+	}
+	return p, run
+}
+
+func (f *exposureFixture) setInterfaces(addrs ...string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	l := f.listen["agent-1"]
+	l.Addresses = []agentprotocol.InterfaceAddress{}
+	for _, a := range addrs {
+		l.Addresses = append(l.Addresses, agentprotocol.InterfaceAddress{Interface: "eth0", Address: a})
+	}
+	f.listen["agent-1"] = l
+}
+
+// TestScanConnectionOnlyWaitsForApproval: an address proven only by where
+// the agent connects from may be a NAT gateway or load balancer that other
+// hosts share, so even with the policy set to never, the scan waits for
+// approval. On an interface as well, it does not.
+func TestScanConnectionOnlyWaitsForApproval(t *testing.T) {
+	f := newExposureFixture(t)
+	f.setInterfaces()
+	f.collect()
+	f.setSettings(func(s *Settings) { s.ExposureScans, s.ScanVantage, s.ScanApproval = true, f.vantage, "never" })
+	p, run := f.startScan(t)
+	if len(p.Targets) != 1 || p.Targets[0].Address != "100.24.0.11" || !p.NeedsApproval || run.State != "approval" {
+		t.Fatalf("connection only: %+v %s", p, run.State)
+	}
+	f.m.stop(f.ctx, run.ID, "test")
+	f.setInterfaces("100.24.0.11")
+	f.collect()
+	if p, run := f.startScan(t); p.NeedsApproval || run.State != "queued" {
+		t.Fatalf("proven both ways: %+v %s", p, run.State)
+	}
+}
+
+// TestScanRunNeedsEveryPlannedProof: a scan that skipped approval because
+// its address was proven both ways does not run on one proof alone; an
+// interface proof must come from a read at run time, not an older one; and
+// the pace is the previewed one, not what the settings say later.
+func TestScanRunNeedsEveryPlannedProof(t *testing.T) {
+	f := newExposureFixture(t)
+	f.setInterfaces("100.24.0.11")
+	f.collect()
+	f.setSettings(func(s *Settings) {
+		s.ExposureScans, s.ScanVantage, s.ScanApproval, s.ScanRate = true, f.vantage, "never", 5
+	})
+	_, run := f.startScan(t)
+	if run.State != "queued" {
+		t.Fatalf("state %s", run.State)
+	}
+	// The address leaves the interface; the agent still connects from it
+	// (as through a NAT gateway). The settings' pace changes meanwhile.
+	f.setInterfaces()
+	f.setSettings(func(s *Settings) { s.ScanRate = 20 })
+	if err := f.m.runScan(f.ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.scans) != 0 {
+		t.Fatalf("scanned on the connection alone: %+v", f.scans)
+	}
+
+	// Proven both ways again, but the Server cannot be read at run time:
+	// the interface proof from the earlier read does not count.
+	f.setInterfaces("100.24.0.11")
+	f.collect()
+	f.setSettings(func(s *Settings) { s.ScanRate = 5 })
+	_, run = f.startScan(t)
+	f.mu.Lock()
+	saved := f.listen["agent-1"]
+	delete(f.listen, "agent-1")
+	f.mu.Unlock()
+	f.setSettings(func(s *Settings) { s.ScanRate = 20 })
+	if err := f.m.runScan(f.ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.scans) != 0 {
+		t.Fatalf("scanned on a stale interface read: %+v", f.scans)
+	}
+
+	// Readable again: it runs, at the previewed pace.
+	f.mu.Lock()
+	f.listen["agent-1"] = saved
+	f.mu.Unlock()
+	f.collect()
+	f.setSettings(func(s *Settings) { s.ScanRate = 5 })
+	_, run = f.startScan(t)
+	f.setSettings(func(s *Settings) { s.ScanRate = 20 })
+	if err := f.m.runScan(f.ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.scans) != 1 || f.scans[0].RatePerSecond != 5 || f.scans[0].Targets[0].Address != "100.24.0.11" {
+		t.Fatalf("scans %+v", f.scans)
+	}
+}
+
 func TestPrintable(t *testing.T) {
 	for in, want := range map[string]string{
 		"plain":                 "plain",

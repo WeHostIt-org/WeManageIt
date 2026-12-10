@@ -496,10 +496,11 @@ func TestScanKillSwitch(t *testing.T) {
 	f := newExposureFixture(t)
 	f.collect()
 	f.setSettings(func(s *Settings) { s.ExposureScans, s.ScanVantage, s.ScanApproval = true, f.vantage, "never" })
-	// Only the connection-proven address: no approval.
+	// Only the address on the interface the agent also connects from:
+	// proven both ways, no approval.
 	f.mu.Lock()
 	l := f.listen["agent-1"]
-	l.Addresses = []agentprotocol.InterfaceAddress{}
+	l.Addresses = []agentprotocol.InterfaceAddress{{Interface: "eth0", Address: "100.24.0.11"}}
 	f.listen["agent-1"] = l
 	f.mu.Unlock()
 	f.collect()
