@@ -73,6 +73,8 @@ A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query 
 
 **Manage Dashboards → Import** imports a Grafana dashboard (JSON from schema 16 on): upload or paste its JSON, or give a grafana.com dashboard ID or address. Fetching from grafana.com is off until an administrator turns it on (`grafanaCom` in `PUT /api/observe/settings`; there is no switch on a page yet); otherwise download the JSON from grafana.com and paste it. Map its data sources to WeManageIt's, read the per-panel report of what imports and what does not, and import. Queries mapped to WeManageIt metrics are checked against its PromQL. Node Exporter dashboards work with WeManageIt's own metrics, since agents use node_exporter metric names.
 
+A panel's data source maps to a WeManageIt data source of the same kind: Prometheus, Loki, Graphite, InfluxDB, PostgreSQL, MySQL, Microsoft SQL Server, ClickHouse (the official plugin), Elasticsearch and OpenSearch, CloudWatch, Azure Monitor, Google Cloud Monitoring, Zabbix, Infinity and JSON API, CSV (the CSV plugin), SQLite, Google Sheets, Jaeger, Zipkin and Tempo. Their queries import as they are. Panels on other plugins import without data until you choose a source for them.
+
 ## Data and permissions
 
 A dashboard stores only its settings. Its widgets' data is read when the dashboard opens and again every refresh interval (**Settings → General → Workspace**, or the dashboard's own **Refresh every**) while the page is visible.

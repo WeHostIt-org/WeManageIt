@@ -154,12 +154,19 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | PostgreSQL, MySQL/MariaDB | **Match** | Text SQL with macros, read-only enforcement (§7.4) | O11 |
 | Elasticsearch / OpenSearch | **Partial** | Read-only: Lucene query string with metric aggregations (count, avg, sum, min, max, percentiles, cardinality) and date histogram or terms group-by; raw documents and logs mode. No PPL/SQL modes in the first cut | O11 |
 | CloudWatch | **Partial** | Metrics (`GetMetricData` with metric search and math expressions) and Logs Insights queries; SigV4 hand-written; static keys or assume-role. Cross-account observability **Defer** | O11 |
-| Zabbix | **Match** for metrics | JSON-RPC: host group → host → application/tag → item, history and trends, problems as annotations and table. Can reuse the Zabbix plugin's connection (§7.5) | O11 |
+| Zabbix | **Match** for metrics | JSON-RPC: host group → host → application/tag → item, history and trends, problems as annotations and table, text and log items as a table with a regex filter (O17). Can reuse the Zabbix plugin's connection (§7.5) | O11, O17 |
 | JSON/HTTP (Infinity-like) | **Match** | GET/POST JSON, CSV, XML with JSONPath/columns, backend-side fetch only | O5 |
-| Tempo, Jaeger, Zipkin (external traces) | **Partial** | Jaeger and Tempo (TraceQL passthrough) trace lookup and search. Zipkin **Defer** | O7 |
+| Tempo, Jaeger, Zipkin (external traces) | **Partial** | Jaeger and Tempo (TraceQL passthrough) trace lookup and search; Zipkin trace by ID and search by service, span, tags and duration (O17). Service graphs from Zipkin dependencies **Defer** | O7, O17 |
 | Mixed data source per panel, `-- Dashboard --` (reuse another panel's results) | **Match** | | O3 |
 | Expressions (server-side math, reduce, resample, threshold) | **Match** | Same as Grafana SSE; used by panels and alert rules (§6.6) | O9 |
-| Other Grafana data sources (Graphite, OpenTSDB, Azure Monitor, Google Cloud Monitoring, MS SQL, Splunk, Datadog…) | **Defer** | Added on demand behind the same interface. MS SQL is the likeliest next | — |
+| Microsoft SQL Server | **Match** | T-SQL with macros; each query in a rolled-back transaction with a lock timeout, timeout and row limit; dialled through the outbound guard. Named instances **Skip** (give the port) | O17 |
+| Graphite | **Partial** | Render API targets, metric tree and tag metadata for variables, glob formatting of multi-value variables. Annotations and the visual target builder **Defer** | O17 |
+| ClickHouse | **Match** | HTTP interface, SQL with the official plugin's macros, `readonly=2` with time and row limits (or a server-enforced read-only user) | O17 |
+| Azure Monitor | **Partial** | Client secret sign-in; metrics of resources with dimension filters, Log Analytics (KQL) and Resource Graph; public, China and US Government clouds. Managed identity, workload identity and Application Insights traces **Skip** | O17 |
+| Google Cloud Monitoring | **Partial** | Service account key sign-in; metric queries (filters, aligner, reducer, group by) and PromQL. MQL **Skip** (deprecated by Google), SLO queries **Defer** | O17 |
+| SQLite and CSV files | **Match** | From an address or a File Sharing share read through the adder's grants and recorded in Activity; SQLite on a read-only copy with an authorizer (no ATTACH, PRAGMA or writes); CSV typed from values or a schema | O17 |
+| Google Sheets | **Match** | API key or service account key, range as a table or time series, answers cached for five minutes by default | O17 |
+| Other Grafana data sources (OpenTSDB, Splunk, Datadog…) | **Defer** | Added on demand behind the same interface; a way for others to add sources is in [observe-plugin-data-sources.md](observe-plugin-data-sources.md) | — |
 | Data source plugins from the Grafana catalog | **Skip** | Same reason as panel plugins | — |
 
 ### 2.6 Alerting
