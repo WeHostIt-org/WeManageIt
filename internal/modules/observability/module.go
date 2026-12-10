@@ -448,6 +448,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerSettings(private)
 	m.registerDatasources(private)
 	m.registerQuery(private)
+	m.registerEditor(private)
 	m.registerIngest(private, public)
 	m.registerSources(private)
 	m.registerPush(public)

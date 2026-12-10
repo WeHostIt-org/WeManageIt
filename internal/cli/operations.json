@@ -8735,6 +8735,30 @@
     "Status": 200
   },
   {
+    "Name": "checkQuery",
+    "Method": "POST",
+    "Path": "/api/observe/editor/check",
+    "Title": "Check a query",
+    "Note": "Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.",
+    "Access": "user",
+    "Input": "ObserveEditorCheckInput",
+    "Output": "ObserveEditorCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listQueryFunctions",
+    "Method": "GET",
+    "Path": "/api/observe/editor/functions",
+    "Title": "List query functions",
+    "Note": "language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveEditorFunction[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listYourQueryHistory",
     "Method": "GET",
     "Path": "/api/observe/history",

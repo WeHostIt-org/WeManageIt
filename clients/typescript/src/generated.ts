@@ -814,6 +814,9 @@ export type ObserveCorrelation = { description: string; field: string; id: strin
 export type ObserveCorrelationInput = { description?: string; field?: string; label?: string; sourceUid?: string; target?: { datasourceUid?: string; query?: Record<string, unknown> | null; }; transform?: ({ expression?: string; field?: string; mapValue?: string; type?: string; })[] | null; version?: number; };
 export type ObserveDatasource = { allowPrivate: boolean; builtin: boolean; canEdit: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; groups: string[] | null; health: { at: string | null; error: string; failures: number; ok: boolean | null; }; id: string; isDefault: boolean; kind: string; name: string; pluginConnection: string; pluginId: string; provisionedFrom: string; queryLanguage: string; secrets: Record<string, boolean> | null; settings: Record<string, unknown> | null; uid: string; url: string; users: string[] | null; version: number; viaAgent: string; workspaceId: string; };
 export type ObserveDatasourceInput = { allowPrivate?: boolean; groups?: string[] | null; isDefault?: boolean; kind?: string; name: string; pluginConnection?: string; pluginId?: string; secrets?: Record<string, string | null> | null; settings?: Record<string, unknown> | null; url?: string; users?: string[] | null; version?: number; viaAgent?: string; workspaceId?: string; };
+export type ObserveEditorCheck = { formatted: string; problem: { end: number; message: string; start: number; } | null; valid: boolean; };
+export type ObserveEditorCheckInput = { format?: boolean; language?: string; query?: string; };
+export type ObserveEditorFunction = { doc: string; kind: string; name: string; signature: string; };
 export type ObserveEvents = string;
 export type ObserveFlameGraph = { nodes: ({ label: string; level: number; self: number; selfRight: number | null; total: number; totalRight: number | null; })[] | null; total: number; totalRight: number | null; unit: string; };
 export type ObserveFrames = (Record<string, unknown>)[];
@@ -843,7 +846,7 @@ export type ObserveProfileTarget = { createdBy: string; enabled: boolean; enviro
 export type ObserveProfileTargetInput = { enabled?: boolean; environmentId?: string; service: string; url: string; version?: number; };
 export type ObserveProfileType = { group: string; id: string; label: string; unit: string; };
 export type ObserveProfilesStatus = { admin: boolean; gateways: ({ id: string; name: string; profiles: boolean; server: string; })[] | null; profilers: ({ id: string; name: string; server: string; serverId: string; status: string; })[] | null; store: { id: string; installed: boolean; server: string; state: string; }; };
-export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; noCache?: boolean; panels?: ({ id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; refreshMs?: number; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
+export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; noCache?: boolean; panels?: ({ cacheTimeout?: string; compareTo?: string; id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; refreshMs?: number; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
 export type ObserveQueryResult = { panels: Record<string, { from: number; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; to: number; }> | null; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; };
 export type ObserveReport = { createdBy?: string; dashboardId?: string; enabled?: boolean; id?: string; lastError?: string; lastRun?: string | null; name?: string; panelsCsv?: string[] | null; range?: string; recipients?: string[] | null; schedule?: string; version?: number; };
 export type ObserveRule = { annotations: Record<string, string> | null; condition: string; conditionMode: string; covers: { all: boolean; environments: string[] | null; instance: boolean; sources: string[] | null; }; dashboardUid: string; execErrState: string; for: number; group: { folderId: string; id: string; intervalSeconds: number; name: string; }; health: string; keepFiringFor: number; kind: string; labels: Record<string, string> | null; lastDurationMs: number; lastError: string; lastEval: string | null; muteWindows: string[] | null; noDataState: string; panelId: string; paused: boolean; provisionedFrom: string; queries: unknown[] | null; record: { from: string; metric: string; } | null; sloId: string; state: Record<string, number> | null; title: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
@@ -5190,6 +5193,18 @@ export interface Operations {
    * `GET /api/observe/traces/{traceId}` · requires any role.
    */
   readTrace(traceId: string, query?: Query): Promise<ObserveFrames>;
+  /**
+   * Check a query.
+   * Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.
+   * `POST /api/observe/editor/check` · requires any role.
+   */
+  checkQuery(body: ObserveEditorCheckInput): Promise<ObserveEditorCheck>;
+  /**
+   * List query functions.
+   * language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.
+   * `GET /api/observe/editor/functions` · requires any role.
+   */
+  listQueryFunctions(query?: Query): Promise<ObserveEditorFunction[]>;
   /**
    * List your query history.
    * Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.
@@ -11846,6 +11861,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkQuery: ["POST","/api/observe/editor/check",[],true],
   checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
@@ -12402,6 +12418,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listProxmoxGuestOperations: ["GET","/api/proxmox/{id}/operations",["id"],false],
+  listQueryFunctions: ["GET","/api/observe/editor/functions",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
   listRemediationPlans2: ["GET","/api/compliance/plans",[],false],

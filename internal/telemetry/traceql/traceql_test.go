@@ -86,6 +86,11 @@ func TestMatch(t *testing.T) {
 		if got := ids(pq.Match(sample())); got != want {
 			t.Errorf("%s: got %q, want %q", q, got, want)
 		}
+		// The printed form reads back to the same query.
+		again, err := Parse(pq.String())
+		if err != nil || again.String() != pq.String() || ids(again.Match(sample())) != want {
+			t.Errorf("%s printed as %s: %v", q, pq.String(), err)
+		}
 	}
 }
 

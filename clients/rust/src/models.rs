@@ -39633,6 +39633,55 @@ pub struct ObserveDatasourceInput {
     pub workspace_id: ::std::option::Option<::std::string::String>,
 }
 
+/// `ObserveEditorCheck` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveEditorCheck {
+    #[serde(rename = "formatted")]
+    pub formatted: ::std::string::String,
+    #[serde(rename = "problem", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problem: ::std::option::Option<ObserveEditorCheckProblem>,
+    #[serde(rename = "valid")]
+    pub valid: bool,
+}
+
+/// `ObserveEditorCheckInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveEditorCheckInput {
+    #[serde(rename = "format", skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<bool>,
+    #[serde(rename = "language", skip_serializing_if = "::std::option::Option::is_none")]
+    pub language: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "query", skip_serializing_if = "::std::option::Option::is_none")]
+    pub query: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveEditorCheckProblem {
+    #[serde(rename = "end")]
+    pub end: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "start")]
+    pub start: i64,
+}
+
+/// `ObserveEditorFunction` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveEditorFunction {
+    #[serde(rename = "doc")]
+    pub doc: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "signature")]
+    pub signature: ::std::string::String,
+}
+
 pub type ObserveEvents = ::std::string::String;
 
 /// `ObserveFlameGraph` in the OpenAPI contract.
@@ -40897,6 +40946,10 @@ pub struct ObserveQueryRequestAdhocItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ObserveQueryRequestPanelsItem {
+    #[serde(rename = "cacheTimeout", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cache_timeout: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "compareTo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub compare_to: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
     pub id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "intervalMs", skip_serializing_if = "::std::option::Option::is_none")]

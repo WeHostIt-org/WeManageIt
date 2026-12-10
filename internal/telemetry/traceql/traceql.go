@@ -84,10 +84,50 @@ func (f *Filter) String() string {
 	}
 	return "{ " + f.Cond.String() + " }"
 }
-func (s *SetOp) String() string { return "(" + s.L.String() + " " + s.Op + " " + s.R.String() + ")" }
-func (a *And) String() string   { return "(" + a.L.String() + " && " + a.R.String() + ")" }
-func (o *Or) String() string    { return "(" + o.L.String() + " || " + o.R.String() + ")" }
-func (n *Not) String() string   { return "!" + n.C.String() }
+// setPrec and condPrec order operators for printing: || binds loosest.
+func setPrec(e SetExpr) int {
+	if s, ok := e.(*SetOp); ok {
+		switch s.Op {
+		case "||":
+			return 1
+		case "&&":
+			return 2
+		}
+		return 3
+	}
+	return 4
+}
+
+func condPrec(c Cond) int {
+	switch c.(type) {
+	case *Or:
+		return 1
+	case *And:
+		return 2
+	}
+	return 3
+}
+
+func paren(s string, inner, outer int) string {
+	if inner < outer {
+		return "(" + s + ")"
+	}
+	return s
+}
+
+func (s *SetOp) String() string {
+	p := setPrec(s)
+	// Operators group to the left, so a right operand of equal rank needs
+	// parentheses.
+	return paren(s.L.String(), setPrec(s.L), p) + " " + s.Op + " " + paren(s.R.String(), setPrec(s.R), p+1)
+}
+func (a *And) String() string {
+	return paren(a.L.String(), condPrec(a.L), 2) + " && " + paren(a.R.String(), condPrec(a.R), 3)
+}
+func (o *Or) String() string {
+	return paren(o.L.String(), condPrec(o.L), 1) + " || " + paren(o.R.String(), condPrec(o.R), 2)
+}
+func (n *Not) String() string { return "!" + paren(n.C.String(), condPrec(n.C), 3) }
 func (True) String() string     { return "true" }
 func (c *Compare) String() string {
 	return c.Attr + " " + c.Op + " " + c.Value.String()

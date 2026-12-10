@@ -5976,6 +5976,25 @@ class Operations:
         """
         return self.call("GET", self._path("/api/observe/traces/{traceId}", {"traceId": trace_id}), query, None)
 
+    def check_query(self, body: Any) -> Any:
+        """Check a query.
+
+        Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.
+
+        ``POST /api/observe/editor/check`` · requires any role.
+        Body schema: ``ObserveEditorCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/editor/check", None, body)
+
+    def list_query_functions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List query functions.
+
+        language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.
+
+        ``GET /api/observe/editor/functions`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/editor/functions", query, None)
+
     def list_your_query_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List your query history.
 
