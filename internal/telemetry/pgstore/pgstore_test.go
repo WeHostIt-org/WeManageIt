@@ -252,6 +252,13 @@ func TestSpans(t *testing.T) {
 	if err != nil || len(found) != 1 || found[0].RootService != "web" || found[0].Spans != 2 || found[0].Errors != 1 {
 		t.Fatalf("search %+v %v", found, err)
 	}
+	many, err := st.TracesSpans(ctx, sc, []string{"abc", "def"}, now-1e9, now+1e9, 100)
+	if err != nil || len(many["abc"]) != 2 || len(many["def"]) != 0 || many["abc"][1].Attrs["http.route"] != "/x" {
+		t.Fatalf("traces spans %+v %v", many, err)
+	}
+	if capped, _ := st.TracesSpans(ctx, TraceScope{All: true}, []string{"abc", "def"}, now-1e9, now+1e9, 1); len(capped["abc"])+len(capped["def"]) != 1 {
+		t.Fatalf("span cap ignored: %+v", capped)
+	}
 	edges, err := st.ServiceGraph(ctx, sc, now-1e9, now+1e9)
 	if err != nil || len(edges) != 1 || edges[0].Client != "web" || edges[0].Server != "api" {
 		t.Fatalf("graph %+v %v", edges, err)

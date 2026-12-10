@@ -476,17 +476,9 @@ func (m *Module) runRuleQuery(ctx context.Context, q ruleQuery, sc ruleScope, no
 	sq := sources.Query{RefID: q.RefID, Raw: q.Raw, MaxDataPoints: t.MaxDataPoints, IntervalMs: t.IntervalMs}
 	dialect := query.DialectPromQL
 	if k, ok := m.kindOf(ctx, q.UID); ok {
-		switch k.QueryLanguage {
-		case "sql", "influxql":
-			dialect = query.DialectSQL
-		case "lucene":
-			dialect = query.DialectLucene
-		case "logql":
-			dialect = query.DialectLogQL
-		case "json", "cloudwatch", "zabbix", "traceql":
-			dialect = query.DialectRaw
-		}
+		dialect = dialectOf(k.QueryLanguage)
 	}
+
 	step := (sources.Request{From: from, To: to}).Step(sq)
 	vars := query.Globals(from, to, step, 15*time.Second, "", "")
 	raw, err := interpolateJSON(q.Raw, vars, dialect, from, to)
@@ -605,11 +597,22 @@ func (m *Module) evalRule(ctx context.Context, rule *storedRule, sils []silenceM
 			u.next.Value = math.NaN()
 		}
 		silenced := isMuted || silencedBy(sils, u.next.Labels, rule.Group.FolderID)
+		// Notification policies choose the Alerters; when every policy that
+		// takes the instance is muted by its time intervals, it waits as
+		// under a silence (notifypolicy.go).
+		var route []string
+		if isFiring(u.next.State) && !u.next.Raised && !silenced {
+			var held bool
+			route, held = m.routeAlert(ctx, u.next.Labels, now)
+			silenced = held
+		}
 		u.next.Silenced = silenced
 		switch {
 		case isFiring(u.next.State) && !u.next.Raised && !silenced:
 			if m.Raise != nil {
-				if err := m.Raise(ctx, alertEvent(rule, fp, u.next.Labels, u.next.Value)); err == nil {
+				ev := alertEvent(rule, fp, u.next.Labels, u.next.Value)
+				ev.Route = route
+				if err := m.Raise(ctx, ev); err == nil {
 					u.next.Raised = true
 				}
 			}

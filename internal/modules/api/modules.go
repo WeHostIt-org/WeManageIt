@@ -63,6 +63,7 @@ var moduleRules = map[string]string{
 	"/api/costs":                                  "costs",
 	"/api/credentials":                            "connresources",
 	"/api/dashboard-folders":                      "dashboards",
+	"/api/dashboard-playlists":                    "dashboards",
 	"/api/dashboard-import":                       "dashboards",
 	"/api/dashboard-library-panels":               "dashboards",
 	"/api/dashboards":                             "dashboards",

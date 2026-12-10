@@ -129,6 +129,14 @@ const (
 	// detail drift). Applying the rule set again or adopting what is there
 	// resolves it.
 	FirewallDrift = "firewall_drift"
+	// FirewallThreatMatch is an address an alerting threat intel feed lists
+	// seen in security events or traffic (warning, key
+	// firewall-threat:<feed>). It is resolved after an hour without a match.
+	FirewallThreatMatch = "firewall_threat_match"
+	// FirewallResponse is an active response rule that could not act: a
+	// ban failed, the rule reached its hourly cap, or its owner lost the
+	// right (warning, key firewall-response:<rule>).
+	FirewallResponse = "firewall_response"
 	// ChangeFreeze is a change freeze window that started (info, open while
 	// it is on) or an emergency override of one (warning, open until it
 	// ends or is revoked).
@@ -170,7 +178,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, FirewallThreatMatch, FirewallResponse}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

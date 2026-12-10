@@ -21,7 +21,9 @@ import PanelView from "../panels/PanelView";
 import { panelTypes, suggestPanels } from "../panels/registry";
 import type { PanelJobResult } from "../lib/worker";
 import type { Frame } from "../lib/frames";
-import { QueryList, newTarget } from "../pages/QueryEditors";
+import { QueryList, newTarget, nextRefId } from "../pages/QueryEditors";
+import { EXPR } from "../pages/expression";
+import { LibraryPicker, type SavedQuery } from "../pages/library";
 import type {
   Datasource as PagesDatasource,
   Target as PagesTarget,
@@ -99,6 +101,13 @@ const noData = new Set([
   "obs.placeholder",
 ]);
 
+// isBlank tells a query nobody has written yet.
+function isBlank(t: Target) {
+  return !["expr", "query", "rawSql", "target", "labelSelector"].some(
+    (k) => typeof t[k] === "string" && (t[k] as string).trim() !== "",
+  );
+}
+
 function modelOf(w: Widget): PanelModel {
   const c = { ...(configOf(w) as Record<string, unknown>) };
   delete c.library;
@@ -126,6 +135,7 @@ export default function PanelEditor(props: PanelEditorProps) {
   const [note, setNote] = useState("");
   const [savingLibrary, setSavingLibrary] = useState(false);
   const [usage, setUsage] = useState<number | null>(null);
+  const [inserting, setInserting] = useState(false);
   const preview = useRef<HTMLDivElement>(null);
   const c = model.config as PanelConfig;
 
@@ -236,16 +246,20 @@ export default function PanelEditor(props: PanelEditorProps) {
     const next = sources.find((s) => s.uid === uid);
     if (!next) return;
     const sameLanguage = next.queryLanguage === ds?.queryLanguage;
+    // Expressions stay: they read the queries, not a data source.
+    const exprs = (c.targets ?? []).filter((t) => dsUID(t.datasource) === EXPR);
     const targets = sameLanguage
-      ? (c.targets ?? []).map((t) => ({
-          ...t,
-          datasource: { uid: next.uid, type: next.kind },
-        }))
+      ? (c.targets ?? []).map((t) =>
+          dsUID(t.datasource) === EXPR
+            ? t
+            : { ...t, datasource: { uid: next.uid, type: next.kind } },
+        )
       : [
           newTarget(
             next as unknown as PagesDatasource,
-            [],
+            exprs as unknown as PagesTarget[],
           ) as unknown as Target,
+          ...exprs,
         ];
     const m = {
       ...model,
@@ -253,6 +267,40 @@ export default function PanelEditor(props: PanelEditorProps) {
         ...model.config,
         datasource: { uid: next.uid, type: next.kind },
         targets,
+      },
+    };
+    setModel(m);
+    run(m);
+  };
+
+  // insertSaved adds a saved query's queries to the panel under free
+  // letters. From another data source they replace the panel's queries and
+  // data source, keeping its expressions.
+  const insertSaved = (s: SavedQuery) => {
+    const same = s.datasourceUid === ds?.uid;
+    const keep = same
+      ? (c.targets ?? []).filter(
+          (t) => dsUID(t.datasource) === EXPR || !isBlank(t),
+        )
+      : (c.targets ?? []).filter((t) => dsUID(t.datasource) === EXPR);
+    const taken = [...keep] as unknown as PagesTarget[];
+    const added = s.queries.map((q) => {
+      const n = {
+        ...q,
+        refId: nextRefId(taken),
+        datasource: { uid: s.datasourceUid, type: s.datasourceType },
+      };
+      taken.push(n);
+      return n as unknown as Target;
+    });
+    const m = {
+      ...model,
+      config: {
+        ...model.config,
+        ...(same
+          ? {}
+          : { datasource: { uid: s.datasourceUid, type: s.datasourceType } }),
+        targets: [...keep, ...added],
       },
     };
     setModel(m);
@@ -557,6 +605,42 @@ export default function PanelEditor(props: PanelEditorProps) {
                           }
                         />
                       </label>
+                      <label>
+                        Compare with
+                        <select
+                          value={c.compareTo ?? ""}
+                          onChange={(e) =>
+                            setConfig("compareTo", e.target.value || undefined)
+                          }
+                        >
+                          <option value="">Nothing</option>
+                          <option value="1h">An hour earlier</option>
+                          <option value="1d">A day earlier</option>
+                          <option value="1w">A week earlier</option>
+                          <option value="30d">30 days earlier</option>
+                          {c.compareTo &&
+                            !["1h", "1d", "1w", "30d"].includes(
+                              c.compareTo,
+                            ) && (
+                              <option value={c.compareTo}>
+                                {c.compareTo} earlier
+                              </option>
+                            )}
+                        </select>
+                      </label>
+                      <label>
+                        Cache timeout
+                        <input
+                          placeholder="e.g. 5m"
+                          value={c.cacheTimeout ?? ""}
+                          onChange={(e) =>
+                            setConfig(
+                              "cacheTimeout",
+                              e.target.value || undefined,
+                            )
+                          }
+                        />
+                      </label>
                       <label className="check">
                         <input
                           type="checkbox"
@@ -570,6 +654,11 @@ export default function PanelEditor(props: PanelEditorProps) {
                         />{" "}
                         Hide the time override
                       </label>
+                      <p className="help-text oe-wide">
+                        Compare with draws each series again, dashed, from that
+                        far back. Cache timeout lets results be reused for up to
+                        an hour, but never longer than the refresh interval.
+                      </p>
                     </fieldset>
                     {ds ? (
                       <QueryList
@@ -583,6 +672,8 @@ export default function PanelEditor(props: PanelEditorProps) {
                         }
                         onChange={(t) => setConfig("targets", t)}
                         onRun={() => run()}
+                        panel
+                        onInsert={() => setInserting(true)}
                       />
                     ) : (
                       <LoadingPlaceholder label="Loading data sources…" inset />
@@ -709,6 +800,18 @@ export default function PanelEditor(props: PanelEditorProps) {
             };
             setModel(m);
             run(m);
+          }}
+        />
+      )}
+      {inserting && (
+        <LibraryPicker
+          sources={sources as unknown as PagesDatasource[]}
+          ds={ds?.uid}
+          useLabel="Insert"
+          onClose={() => setInserting(false)}
+          onUse={(s) => {
+            setInserting(false);
+            insertSaved(s);
           }}
         />
       )}

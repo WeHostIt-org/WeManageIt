@@ -14,6 +14,10 @@ import {
   Play,
   Radio,
   ScanSearch,
+  ScrollText,
+  Shapes,
+  BookMarked,
+  BookmarkPlus,
   Star,
   Trash2,
   X,
@@ -52,12 +56,24 @@ import {
   type QueryResponse,
   type Range,
   type Target,
+  UID,
 } from "./api";
+import { LibraryPicker, queryText, SaveQueryDialog } from "./library";
+import { LogPatterns, withFilter } from "./patterns";
 import { FrameTable, TimePicker, useLoad, Viz } from "./common";
 import { isProfilesSource, newTarget, QueryList } from "./QueryEditors";
 import { isFlameFrame } from "../profiles/flame";
 import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
 import { formatDateTime } from "../../../lib/datetime";
+import { poll } from "../../../lib/poll";
+import { RefreshPicker } from "../../dashboard/Toolbar";
+import {
+  clampRefresh,
+  refreshMsOf,
+  useLiveSettings,
+} from "../../dashboard/live";
+import { LiveAnnouncer } from "../../dashboard/LiveStatus";
+import "../editor/observe-editor.css";
 import { HelpTip } from "../../../components/HelpTip";
 
 type Pane = { ds: string; queries: Target[] };
@@ -107,6 +123,21 @@ export default function Explore({ user }: { user: User }) {
   });
   const [runAll, setRunAll] = useState(0);
   const [history, setHistory] = useState<number | null>(null);
+  // Live updates: run the queries again every interval (at or above the
+  // instance's minimum) while the range ends now, the page is visible and
+  // they are not paused.
+  const liveSettings = useLiveSettings();
+  const [refresh, setRefresh] = useState("");
+  const [paused, setPaused] = useState(false);
+  const relative = range.to.trim().startsWith("now");
+  const refreshMs =
+    paused || !relative
+      ? 0
+      : refreshMsOf(clampRefresh(refresh, liveSettings.minRefreshSeconds));
+  useEffect(() => {
+    if (!refreshMs) return;
+    return poll(() => setRunAll((n) => n + 1), refreshMs);
+  }, [refreshMs]);
   // Fill in a data source and a first query once the list is known.
   useEffect(() => {
     const list = sources.data;
@@ -185,6 +216,32 @@ export default function Explore({ user }: { user: User }) {
               }}
               onRefresh={() => setRunAll((n) => n + 1)}
             />
+            <div className="ox-live">
+              <RefreshPicker
+                value={refresh}
+                onChange={(v) => {
+                  setRefresh(v);
+                  setPaused(false);
+                }}
+                onRefresh={() => setRunAll((n) => n + 1)}
+                busy={false}
+                hideRefresh
+                minSeconds={liveSettings.minRefreshSeconds}
+                paused={paused}
+                onPause={setPaused}
+              />
+              {refresh && !relative && (
+                <p className="help-text">
+                  Live updates need a time range that ends now.
+                </p>
+              )}
+              <LiveAnnouncer
+                refresh={relative ? refresh : ""}
+                paused={paused}
+                streaming={false}
+                stale={false}
+              />
+            </div>
             <button
               type="button"
               aria-pressed={panes.length > 1}
@@ -232,6 +289,7 @@ export default function Explore({ user }: { user: User }) {
               pane={p}
               range={range}
               runAll={runAll}
+              refreshMs={refreshMs}
               user={user}
               onChange={(n) =>
                 setPanes((ps) => ps.map((x, j) => (j === i ? n : x)))
@@ -312,6 +370,7 @@ function ExplorePane({
   pane,
   range,
   runAll,
+  refreshMs,
   user,
   onChange,
   onRange,
@@ -324,6 +383,7 @@ function ExplorePane({
   pane: Pane;
   range: Range;
   runAll: number;
+  refreshMs: number;
   user: User;
   onChange: (p: Pane) => void;
   onRange: (r: Range) => void;
@@ -348,6 +408,10 @@ function ExplorePane({
   const [tail, setTail] = useState(false);
   const [live, setLive] = useState<Frame | null>(null);
   const [more, setMore] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [inserting, setInserting] = useState(false);
+  const [logView, setLogView] = useState<"lines" | "patterns">("lines");
+  const [again, setAgain] = useState(0);
   const abort = useRef<AbortController | null>(null);
   const sent = useRef<{ body: unknown } | null>(null);
   const run = async () => {
@@ -367,6 +431,7 @@ function ExplorePane({
         ...q,
         datasource: { uid: ds.uid, type: ds.kind },
       })),
+      refreshMs: refreshMs || undefined,
     };
     sent.current = { body };
     const started = performance.now();
@@ -411,6 +476,26 @@ function ExplorePane({
     if (runAll > 0) void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runAll]);
+  // A change made from the results (a pattern filter, a library query)
+  // runs once the new queries are in place.
+  useEffect(() => {
+    if (again > 0) void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [again]);
+  const firstLog = pane.queries.find((q) => !q.hide);
+  const addLineFilter = (filter: string) => {
+    if (!firstLog) return;
+    onChange({
+      ...pane,
+      queries: pane.queries.map((q) =>
+        q === firstLog
+          ? { ...q, expr: withFilter(String(q.expr ?? ""), filter) }
+          : q,
+      ),
+    });
+    setLogView("lines");
+    setAgain((n) => n + 1);
+  };
   const frames = framesOf(res);
   const kind = resultKind(ds, frames);
   // Live tail streams new lines for the first log query.
@@ -627,6 +712,16 @@ function ExplorePane({
           <button type="button" onClick={openHistory}>
             <History size={16} aria-hidden="true" /> History
           </button>
+          <button
+            type="button"
+            onClick={() => setSaving(true)}
+            disabled={!ds || !pane.queries.some((q) => queryText(q).trim())}
+          >
+            <BookmarkPlus size={16} aria-hidden="true" /> Save to Library
+          </button>
+          <button type="button" onClick={() => setInserting(true)}>
+            <BookMarked size={16} aria-hidden="true" /> Insert From Library
+          </button>
           {ranAt && (
             <span className="muted ox-small" role="status">
               Ran <Ago at={ranAt} />
@@ -725,52 +820,86 @@ function ExplorePane({
                 }}
               />
             )}
-            <div className="button-row">
-              <button
-                type="button"
-                aria-pressed={tail}
-                onClick={() => setTail(!tail)}
+            {ds?.uid === UID.logs && !tail && (
+              <div
+                className="button-row"
+                role="group"
+                aria-label="Show the logs as"
               >
-                {tail ? (
-                  <Pause size={16} aria-hidden="true" />
-                ) : (
-                  <Radio size={16} aria-hidden="true" />
-                )}
-                {tail ? "Stop Live Tail" : "Live Tail"}
-              </button>
-              {tail && <Status tone="good">Streaming new lines</Status>}
-              {!tail && res && (
                 <button
                   type="button"
-                  onClick={() => void loadMore()}
-                  disabled={more}
+                  aria-pressed={logView === "lines"}
+                  onClick={() => setLogView("lines")}
                 >
-                  {more ? "Loading older lines…" : "Load Older Lines"}
+                  <ScrollText size={16} aria-hidden="true" /> Lines
                 </button>
-              )}
-            </div>
-            <Viz
-              type="logs"
-              title={tail ? "Live Lines" : "Log Lines"}
-              frames={
-                tail && live
-                  ? [live]
-                  : frames.filter(
-                      (f) =>
-                        f.meta?.type === "logs" ||
-                        !f.fields.some((x) => x.type === "number"),
-                    )
-              }
-              range={range}
-              height={480}
-              options={{
-                showTime: true,
-                wrapLogMessage: true,
-                sortOrder: "Descending",
-              }}
-              onOpenTrace={(id) => void openTrace(id)}
-              onRelated={setRelated}
-            />
+                <button
+                  type="button"
+                  aria-pressed={logView === "patterns"}
+                  onClick={() => setLogView("patterns")}
+                >
+                  <Shapes size={16} aria-hidden="true" /> Patterns
+                </button>
+              </div>
+            )}
+            {logView === "patterns" && ds?.uid === UID.logs && !tail ? (
+              <LogPatterns
+                uid={ds.uid}
+                expr={String(firstLog?.expr ?? "")}
+                range={range}
+                run={runAll + again}
+                onFilter={addLineFilter}
+              />
+            ) : (
+              <>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    aria-pressed={tail}
+                    onClick={() => setTail(!tail)}
+                  >
+                    {tail ? (
+                      <Pause size={16} aria-hidden="true" />
+                    ) : (
+                      <Radio size={16} aria-hidden="true" />
+                    )}
+                    {tail ? "Stop Live Tail" : "Live Tail"}
+                  </button>
+                  {tail && <Status tone="good">Streaming new lines</Status>}
+                  {!tail && res && (
+                    <button
+                      type="button"
+                      onClick={() => void loadMore()}
+                      disabled={more}
+                    >
+                      {more ? "Loading older lines…" : "Load Older Lines"}
+                    </button>
+                  )}
+                </div>
+                <Viz
+                  type="logs"
+                  title={tail ? "Live Lines" : "Log Lines"}
+                  frames={
+                    tail && live
+                      ? [live]
+                      : frames.filter(
+                          (f) =>
+                            f.meta?.type === "logs" ||
+                            !f.fields.some((x) => x.type === "number"),
+                        )
+                  }
+                  range={range}
+                  height={480}
+                  options={{
+                    showTime: true,
+                    wrapLogMessage: true,
+                    sortOrder: "Descending",
+                  }}
+                  onOpenTrace={(id) => void openTrace(id)}
+                  onRelated={setRelated}
+                />
+              </>
+            )}
           </div>
         )}
         {res && kind === "traces" && (
@@ -867,6 +996,39 @@ function ExplorePane({
           labels={related}
           range={range}
           onClose={() => setRelated(null)}
+        />
+      )}
+      {saving && ds && (
+        <SaveQueryDialog
+          ds={ds}
+          queries={pane.queries.filter((q) => queryText(q).trim())}
+          onClose={() => setSaving(false)}
+        />
+      )}
+      {inserting && (
+        <LibraryPicker
+          sources={sources}
+          ds={ds?.uid}
+          useLabel="Use in Explore"
+          onClose={() => setInserting(false)}
+          onUse={(s) => {
+            setInserting(false);
+            if (!sources.some((x) => x.uid === s.datasourceUid)) {
+              setError("You may not query this saved query's data source.");
+              return;
+            }
+            setRes(null);
+            setVolume(null);
+            setTail(false);
+            onChange({
+              ds: s.datasourceUid,
+              queries: s.queries.map((q) => ({
+                ...q,
+                datasource: { uid: s.datasourceUid, type: s.datasourceType },
+              })),
+            });
+            setAgain((n) => n + 1);
+          }}
         />
       )}
       {adding && ds && (

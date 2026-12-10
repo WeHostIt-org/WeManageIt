@@ -455,7 +455,13 @@ function SourceForm({
                     maxLength={120}
                   />
                 </Field>
-                {(kind.urlRequired || url) && (
+                {(kind.urlRequired ||
+                  url ||
+                  // File sources read an address unless a share is chosen.
+                  ((kind.settingFields ?? []).some(
+                    (f) => f.name === "location",
+                  ) &&
+                    settings.location !== "share")) && (
                   <Field label="Address (URL)">
                     <input
                       type="url"

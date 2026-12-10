@@ -7,6 +7,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/telemetry/grafana"
@@ -23,6 +26,44 @@ func (m *Module) Read(ctx context.Context, dashboardID, userID string) (json.Raw
 	}
 	b, err := json.Marshal(d)
 	return b, d.Name, err
+}
+
+// FolderByTitle finds the top-level folder with this title, making it
+// when there is none, for Grafana instance migrations that keep the source
+// instance's folders. An empty title or Grafana's "General" is no folder
+// (""). Making the folder goes through the same handler (and checks) as
+// POST /api/dashboard-folders; the import then checks edit access to it.
+func (m *Module) FolderByTitle(ctx context.Context, r *http.Request, title string) (string, error) {
+	title = strings.TrimSpace(title)
+	if title == "" || strings.EqualFold(title, "General") {
+		return "", nil
+	}
+	var id string
+	err := m.DB.QueryRow(ctx, `SELECT id::text FROM dashboard_folders WHERE parent_id IS NULL AND title=$1 ORDER BY created_at LIMIT 1`, title).Scan(&id)
+	if err == nil {
+		return id, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", err
+	}
+	body, _ := json.Marshal(FolderInput{Title: title})
+	req := httptest.NewRequest("POST", "/api/dashboard-folders", bytes.NewReader(body))
+	req = req.WithContext(platform.WithUser(ctx, platform.CurrentUser(r)))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	m.createFolder(rec, req)
+	if rec.Code >= 300 {
+		var e struct {
+			Error string `json:"error"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &e)
+		return "", errors.New("folder " + title + ": " + e.Error)
+	}
+	var f Folder
+	if err := json.Unmarshal(rec.Body.Bytes(), &f); err != nil {
+		return "", err
+	}
+	return f.ID, nil
 }
 
 // ImportGrafana imports a Grafana dashboard as the person making r, for

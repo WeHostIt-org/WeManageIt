@@ -100,6 +100,7 @@ export default function CodeEditor({
   jump,
   insert,
   readOnly = false,
+  problems,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -127,6 +128,7 @@ export default function CodeEditor({
   // A new object inserts its text at the cursor, as one undoable edit.
   insert?: { text: string };
   readOnly?: boolean;
+  problems?: { message: string; start: number; end: number }[];
 }) {
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null),
@@ -246,6 +248,28 @@ export default function CodeEditor({
     if (!shared.current && model && model.getValue() !== value)
       model.setValue(value);
   }, [value]);
+  // problems are checks made elsewhere (a query parsed on the server),
+  // marked by character offsets.
+  useEffect(() => {
+    const model = editor.current?.getModel();
+    if (!model || !problems) return;
+    monaco.editor.setModelMarkers(
+      model,
+      "wmi-check",
+      problems.map((p) => {
+        const s = model.getPositionAt(p.start);
+        const e = model.getPositionAt(Math.max(p.end, p.start + 1));
+        return {
+          severity: monaco.MarkerSeverity.Error,
+          message: p.message,
+          startLineNumber: s.lineNumber,
+          startColumn: s.column,
+          endLineNumber: e.lineNumber,
+          endColumn: e.column,
+        };
+      }),
+    );
+  }, [problems]);
   // jump moves the cursor to a line, such as the first problem.
   useEffect(() => {
     if (!jump || !editor.current) return;

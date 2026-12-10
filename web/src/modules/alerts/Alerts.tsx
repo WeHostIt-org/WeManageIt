@@ -123,6 +123,8 @@ export const alertTypes: [string, string][] = [
   ["crowdsec_down", "CrowdSec stopped answering"],
   ["firewall_exposure", "Firewall exposure finding"],
   ["firewall_drift", "Firewall rules drifted"],
+  ["firewall_threat_match", "Firewall threat intel match"],
+  ["firewall_response", "Firewall active response problem"],
   ["database", "Database alert rule"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
