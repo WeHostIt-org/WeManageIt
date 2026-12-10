@@ -104,6 +104,7 @@ import {
   rowOf,
   runsQueries,
   useAnnotations,
+  annotationsForPanel,
   useLibrary,
   useListItems,
   useObsData,
@@ -119,8 +120,11 @@ import { clampRefresh, refreshMsOf, useLiveSettings } from "./live";
 import { LiveAnnouncer } from "./LiveStatus";
 import { currentEdition } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
+import PanelActions, { type PanelAction } from "./PanelActions";
+import { panelStyle, setSeriesPalette } from "../observe/lib/palette";
 
 const PanelView = lazy(() => import("../observe/panels/PanelView"));
+
 const PanelEditor = lazy(() => import("../observe/editor/PanelEditor"));
 const Inspector = lazy(() => import("../observe/editor/Inspector"));
 const Import = lazy(() => import("./Import"));
@@ -407,6 +411,11 @@ function DashboardView({
   }, [board?.id]);
 
   const shown = session?.draft ?? board;
+  // The dashboard's own series palette, while it is shown.
+  setSeriesPalette(
+    (shown?.look as { palette?: string[] } | undefined)?.palette ?? null,
+  );
+  useEffect(() => () => setSeriesPalette(null), []);
   const wide = shown?.columns === 24 ? 24 : 12;
   const cols = columns(bp, wide);
   const hasObs =
@@ -1069,7 +1078,11 @@ function DashboardView({
             ...l,
             url: interpolate(l.url, scope, { format: "percentencode" }),
           }))}
-          annotations={annotations.annotations}
+          annotations={annotationsForPanel(
+            annotations.annotations,
+            annoQueries,
+            inst.copyOf ?? id,
+          )}
           vars={varMap}
           height={height}
           onChangeTimeRange={(r) =>
@@ -1142,6 +1155,9 @@ function DashboardView({
           className={
             "dg-widget framed obs" + (c.transparent ? " transparent" : "")
           }
+          style={panelStyle(
+            c.style as Parameters<typeof panelStyle>[0] | undefined,
+          )}
           aria-label={title}
           tabIndex={0}
           onKeyDown={(e) => panelKey(e, id, base)}
@@ -1172,6 +1188,19 @@ function DashboardView({
                   )}
                 </p>
               </details>
+            )}
+            {Array.isArray(c.actions) && board && (
+              <PanelActions
+                actions={c.actions as PanelAction[]}
+                dashboardId={board.id}
+                panelId={base}
+                panelTitle={title}
+                fill={(s) =>
+                  interpolate(s, scopeOf(vars, { repeat: inst.repeat }), {
+                    format: "text",
+                  })
+                }
+              />
             )}
             {actions.length > 0 && <RowMenu label={title} actions={actions} />}
           </header>

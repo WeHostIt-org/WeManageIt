@@ -991,3 +991,13 @@
     display: none;
   }
 }
+
+/* A panel's Action buttons, in its header. */
+.dg-panel-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 24px;
+  padding: 0 var(--space-6);
+  font-size: var(--text-detail);
+}
