@@ -1,8 +1,11 @@
 package fwrules
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -245,6 +248,127 @@ func FuzzParse(f *testing.F) {
 			t.Fatalf("script names another table:\n%s", s)
 		}
 	})
+}
+
+// ruleLineRE is every line a rule may render to: nothing but the matches,
+// counter, log, verdict and comment Render writes, from validated tokens.
+var ruleLineRE = regexp.MustCompile(`^\t\t(?:[io]ifname "[A-Za-z0-9_.-]{1,15}\*?" )?(?:ip6? [sd]addr (?:[0-9a-f.:/]+|\{ [0-9a-f.:/]+(?:, [0-9a-f.:/]+)+ \}) )?(?:(?:tcp|udp) dport (?:[0-9]+(?:-[0-9]+)?|\{ [0-9]+(?:-[0-9]+)?(?:, [0-9]+(?:-[0-9]+)?)+ \}) |meta l4proto (?:tcp|udp|icmp|ipv6-icmp) )?counter (?:log prefix "wmi:[a-z0-9-]{1,24} " )?(?:accept|drop|reject) comment "wmi:[a-z0-9-]{1,24}(?: [A-Za-z0-9 _.,:/()+@#-]{1,64})?"$`)
+
+// scriptLinesOK checks a script line by line against what Render may
+// write: the fixed head that replaces only WeManageIt's table, the two
+// chains with their fixed type, hook and priority, the built-in rules, and
+// rule lines that match ruleLineRE.
+func scriptLinesOK(s string, policy string) error {
+	fixed := []string{
+		"add table inet wmi_managed", "delete table inet wmi_managed", "table inet wmi_managed {",
+		"\tchain input {", "\t\ttype filter hook input priority 10; policy " + policy + ";",
+		"\t\tiif \"lo\" accept comment \"wmi:loopback\"", "\t\tct state established,related accept comment \"wmi:established\"",
+	}
+	lines := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
+	for i, want := range fixed {
+		if i >= len(lines) || lines[i] != want {
+			return fmt.Errorf("line %d is %q, want %q", i+1, lines[min(i, len(lines)-1)], want)
+		}
+	}
+	out := false
+	for i := len(fixed); i < len(lines); i++ {
+		l := lines[i]
+		switch {
+		case l == "\t}" && !out:
+			if i+4 >= len(lines) || lines[i+1] != "\tchain output {" || lines[i+2] != "\t\ttype filter hook output priority 10; policy accept;" ||
+				lines[i+3] != "\t\toif \"lo\" accept comment \"wmi:loopback\"" || lines[i+4] != "\t\tct state established,related accept comment \"wmi:established\"" {
+				return fmt.Errorf("the output chain is not as written at line %d", i+2)
+			}
+			out, i = true, i+4
+		case l == "\t}" && out:
+			if i != len(lines)-2 || lines[i+1] != "}" {
+				return fmt.Errorf("text after the table at line %d", i+2)
+			}
+			return nil
+		case !ruleLineRE.MatchString(l):
+			return fmt.Errorf("line %d is not a rule line: %q", i+1, l)
+		}
+	}
+	return errors.New("the table is not closed")
+}
+
+// FuzzRender: whatever any field of a rule holds, a rule set that passes
+// Normalize renders only lines from the fixed grammar, so it cannot touch
+// another table or change a chain's type, hook, priority or policy, and it
+// reads back from nft's listing as itself.
+func FuzzRender(f *testing.F) {
+	f.Add("ssh", "in", "accept", "tcp", "eth0", "SSH", "198.51.100.0/24", "2001:db8::/32", 22, 22, true, "drop")
+	f.Add("x", "out", "reject", "udp", "br-*", `a"; flush ruleset; table ip x {`, "0.0.0.0/0", "::/0", 1, 65535, false, "accept")
+	f.Add("y", "in", "drop", "icmpv6", "wg0", "include \"/etc/x\"", "fe80::/10", "::ffff:1.2.3.4", 0, 0, false, "drop")
+	f.Add("z", "in", "drop", "", "", "define $x = 1", "", "", 0, 0, true, "")
+	f.Fuzz(func(t *testing.T, id, dir, action, proto, iface, comment, a1, a2 string, from, to int, log bool, policy string) {
+		r := Rule{ID: id, Direction: dir, Action: action, Proto: proto, Interface: iface, Comment: comment, Log: log}
+		for _, a := range []string{a1, a2} {
+			if a != "" {
+				r.Remote = append(r.Remote, a)
+			}
+		}
+		if from != 0 || to != 0 {
+			r.Ports = []PortRange{{from, to}}
+		}
+		rs, err := Normalize(Ruleset{InputPolicy: policy, Rules: []Rule{r, {ID: "last", Direction: Out, Action: Accept}}})
+		if err != nil {
+			return
+		}
+		s := Render(rs)
+		if err := scriptLinesOK(s, rs.InputPolicy); err != nil {
+			t.Fatalf("%v\n%s", err, s)
+		}
+		if got, present, err := Parse(JSON(rs)); err != nil || !present || !Equal(&got, &rs) {
+			t.Fatalf("round trip: %v", err)
+		}
+	})
+}
+
+// TestRenderGrammar runs the line grammar over the templates and the
+// injection attempts that Normalize must refuse, including Unicode
+// look-alikes of quotes, semicolons and letters.
+func TestRenderGrammar(t *testing.T) {
+	for _, id := range []string{"default-deny", "ssh-admin", "game-server", "pangolin-netbird"} {
+		rs, err := Template(id, []string{"198.51.100.0/24", "2001:db8::/32"}, PortRange{27015, 27030})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := scriptLinesOK(Render(rs), rs.InputPolicy); err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+	}
+	base := Rule{ID: "r1", Direction: In, Action: Drop}
+	for name, change := range map[string]func(*Rule){
+		"fullwidth quote in comment":  func(r *Rule) { r.Comment = "a＂b" },
+		"right quote in comment":      func(r *Rule) { r.Comment = "a”b" },
+		"greek question mark":         func(r *Rule) { r.Comment = "a; flush ruleset" },
+		"cyrillic letter in iface":    func(r *Rule) { r.Interface = "еth0" },
+		"cyrillic letter in id":       func(r *Rule) { r.ID = "rе" },
+		"variable in comment":         func(r *Rule) { r.Comment = "$x" },
+		"line separator in comment":   func(r *Rule) { r.Comment = "a b" },
+		"nul in interface":            func(r *Rule) { r.Interface = "eth0\x00" },
+		"backslash in comment":        func(r *Rule) { r.Comment = `a\"b` },
+		"long id":                     func(r *Rule) { r.ID = strings.Repeat("a", 25) },
+		"very long address":           func(r *Rule) { r.Remote = []string{strings.Repeat("1", 5000)} },
+		"address with trailing junk":  func(r *Rule) { r.Remote = []string{"1.2.3.4/32 }"} },
+		"direction with chain":        func(r *Rule) { r.Direction = "in; chain x" },
+		"policy-like action":          func(r *Rule) { r.Action = "accept;" },
+		"protocol with statement":     func(r *Rule) { r.Proto = "tcp flush" },
+		"interface with set":          func(r *Rule) { r.Interface = "{eth0}" },
+		"interface dash dash":         func(r *Rule) { r.Interface = "--" + strings.Repeat("x", 14) },
+		"comment with only brackets":  func(r *Rule) { r.Comment = "[]" },
+		"comment with angle brackets": func(r *Rule) { r.Comment = "<x>" },
+	} {
+		r := base
+		change(&r)
+		if _, err := Normalize(Ruleset{InputPolicy: Accept, Rules: []Rule{r}}); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	if _, err := Normalize(Ruleset{InputPolicy: "drop; flush ruleset"}); err == nil {
+		t.Error("a policy with a statement accepted")
+	}
 }
 
 // FuzzNormalize: a comment or interface that passes never breaks out of
