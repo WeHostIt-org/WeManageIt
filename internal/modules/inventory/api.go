@@ -913,6 +913,7 @@ var CoreKinds = []KindInfo{
 	{Kind: "http-route", Label: "HTTP route", Category: "web", Icon: "route", Hidden: true},
 	{Kind: "backup-policy", Label: "Backup policy", Category: "data", Icon: "backup"},
 	{Kind: "backup-repository", Label: "Backup repository", Category: "data", Icon: "database"},
+	{Kind: "database", Label: "Database", Category: "data", Icon: "database"},
 	{Kind: "volume", Label: "Volume", Category: "data", Icon: "disk"},
 	{Kind: "proxmox-storage", Label: "Proxmox storage", Category: "data", Icon: "disk"},
 	{Kind: "object-storage", Label: "Object storage", Category: "data", Icon: "bucket"},

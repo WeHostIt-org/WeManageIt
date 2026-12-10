@@ -165,6 +165,7 @@ var moduleRules = map[string]string{
 	"/api/prom":                                   "observability",
 	"/api/promotions":                             "delivery",
 	"/api/proxmox":                                "proxmox",
+	"/api/databases":                              "databases",
 	"/api/proxmox-update-plans":                   "proxmox",
 	"/api/proxmox-updates":                        "proxmox",
 	"/api/push":                                   "uptime",

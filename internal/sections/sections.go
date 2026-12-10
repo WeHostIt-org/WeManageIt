@@ -464,6 +464,7 @@ var pageSections = map[string]string{
 	"Docker Swarm":    "infrastructure/docker-swarm",
 	"Kubernetes":      "infrastructure/kubernetes",
 	"Proxmox":         "infrastructure/proxmox",
+	"Databases":       "infrastructure/databases",
 	"Image updates":   "infrastructure/image-updates",
 	"Executions":      "automation/executions",
 	"Approvals":       "automation/approvals",

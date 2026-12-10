@@ -36,7 +36,7 @@ const (
 // resourceKinds are permission kinds of resource mode; userListed ones
 // any role may list outside it (their list routes are "user").
 var (
-	resourceKinds = []string{"server", "stack", "swarm", "registry", "backup-policy", "uptime-monitor", "status-page", "procedure", "repository", "build", "checkout"}
+	resourceKinds = []string{"server", "stack", "swarm", "registry", "backup-policy", "uptime-monitor", "status-page", "procedure", "repository", "build", "checkout", "database"}
 	userListed    = map[string]bool{"server": true, "swarm": true, "uptime-monitor": true, "status-page": true}
 )
 

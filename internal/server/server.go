@@ -41,6 +41,7 @@ import (
 	"wemanageit/internal/modules/costs"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
@@ -2148,6 +2149,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	terminalModule.SSH, terminalModule.StepUp = stepcaModule, a.Recent
 	lead("stepca", func(ctx context.Context) error { go stepcaModule.Run(ctx); return nil })
+	// Databases: live views of PostgreSQL and Valkey (docs/DATABASES.md).
+	// Discovery reads containers only in editions that manage them.
+	databaseModule, err := databases.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	if err = databaseModule.UseCoreValkey(migrationCtx, opts.Valkey); err != nil {
+		return nil, err
+	}
+	databaseModule.Tunnel, databaseModule.HasRight = agentModule.Tunnel, a.HasRight
+	if has("containers") {
+		databaseModule.Containers = containerModule.List
+	}
+	databaseModule.Register(route("databases", private))
+	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.

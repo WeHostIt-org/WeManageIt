@@ -13467,6 +13467,228 @@ pub struct DataTablesSchemaTablesItemColumnsItem {
 
 pub type DatabaseArchive = ::std::string::String;
 
+/// `DatabaseInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseInput {
+    #[serde(rename = "allowPrivate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_private: ::std::option::Option<bool>,
+    #[serde(rename = "backgroundSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub background_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "clearLogin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clear_login: ::std::option::Option<bool>,
+    #[serde(rename = "database", skip_serializing_if = "::std::option::Option::is_none")]
+    pub database: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "engine", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engine: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "password", skip_serializing_if = "::std::option::Option::is_none")]
+    pub password: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "port", skip_serializing_if = "::std::option::Option::is_none")]
+    pub port: ::std::option::Option<i64>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "throughAgent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub through_agent: ::std::option::Option<bool>,
+    #[serde(rename = "tlsMode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tls_mode: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "username", skip_serializing_if = "::std::option::Option::is_none")]
+    pub username: ::std::option::Option<::std::string::String>,
+}
+
+/// `DatabaseInstance` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseInstance {
+    #[serde(rename = "allowPrivate")]
+    pub allow_private: bool,
+    #[serde(rename = "backgroundSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub background_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "backgroundSecondsUsed")]
+    pub background_seconds_used: i64,
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "database")]
+    pub database: ::std::string::String,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "environmentName")]
+    pub environment_name: ::std::string::String,
+    #[serde(rename = "hasLogin")]
+    pub has_login: bool,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "lastError")]
+    pub last_error: ::std::string::String,
+    #[serde(rename = "lastSampleAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_sample_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "setup", skip_serializing_if = "::std::option::Option::is_none")]
+    pub setup: ::std::option::Option<DatabaseInstanceSetup>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "stackId")]
+    pub stack_id: ::std::string::String,
+    #[serde(rename = "stackName")]
+    pub stack_name: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "throughAgent")]
+    pub through_agent: bool,
+    #[serde(rename = "tlsMode")]
+    pub tls_mode: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseInstanceSetup {
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+}
+
+/// `DatabaseSample` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSample {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "gauges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gauges: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "info", skip_serializing_if = "::std::option::Option::is_none")]
+    pub info: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "interval")]
+    pub interval: i64,
+    #[serde(rename = "missing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<::std::vec::Vec<DatabaseSampleMissingItem>>,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "rates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rates: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "uptimeSeconds")]
+    pub uptime_seconds: i64,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleMissingItem {
+    #[serde(rename = "grant")]
+    pub grant: ::std::string::String,
+    #[serde(rename = "what")]
+    pub what: ::std::string::String,
+}
+
+/// `DatabaseSampleView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleView {
+    #[serde(rename = "sample", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sample: ::std::option::Option<DatabaseSampleViewSample>,
+    #[serde(rename = "stale")]
+    pub stale: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSample {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "durationMs")]
+    pub duration_ms: i64,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "gauges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gauges: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "info", skip_serializing_if = "::std::option::Option::is_none")]
+    pub info: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "interval")]
+    pub interval: i64,
+    #[serde(rename = "missing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleMissingItem>>,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "rates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rates: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, f64>>,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "uptimeSeconds")]
+    pub uptime_seconds: i64,
+    #[serde(rename = "version")]
+    pub version: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleMissingItem {
+    #[serde(rename = "grant")]
+    pub grant: ::std::string::String,
+    #[serde(rename = "what")]
+    pub what: ::std::string::String,
+}
+
+/// `DatabaseSaved` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSaved {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
+/// `DatabaseSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSettings {
+    #[serde(rename = "backgroundSeconds")]
+    pub background_seconds: i64,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
 /// `DateTimePrefs` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

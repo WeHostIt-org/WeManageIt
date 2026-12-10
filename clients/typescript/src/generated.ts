@@ -297,6 +297,12 @@ export type DataTablesResult = { affected: number; columns: ({ name: string; typ
 export type DataTablesRow = { key?: Record<string, unknown> | null; schema: string; table: string; values?: Record<string, unknown> | null; };
 export type DataTablesSchema = { name: string; tables: ({ columns: ({ default: string | null; name: string; nullable: boolean; type: string; })[] | null; key: string[] | null; kind: string; name: string; rows: number; })[] | null; };
 export type DatabaseArchive = string;
+export type DatabaseInput = { allowPrivate?: boolean; backgroundSeconds?: number | null; clearLogin?: boolean; database?: string; engine?: string; environmentId?: string; host?: string; name?: string; password?: string; port?: number; revision?: number; throughAgent?: boolean; tlsMode?: string; username?: string; };
+export type DatabaseInstance = { allowPrivate: boolean; backgroundSeconds: number | null; backgroundSecondsUsed: number; container: string; database: string; engine: string; environmentId: string; environmentName: string; hasLogin: boolean; host: string; id: string; image: string; lastError: string; lastSampleAt: string | null; name: string; port: number; revision: number; role: string; setup: { commands: string[] | null; note: string; } | null; source: string; stackId: string; stackName: string; status: string; throughAgent: boolean; tlsMode: string; username: string; version: string; };
+export type DatabaseSample = { at: string; durationMs: number; engine: string; error: string; gauges: Record<string, number> | null; info: Record<string, string> | null; interval: number; missing: ({ grant: string; what: string; })[] | null; ok: boolean; rates: Record<string, number | null> | null; role: string; skipped: number; uptimeSeconds: number; version: string; };
+export type DatabaseSampleView = { sample: { at: string; durationMs: number; engine: string; error: string; gauges: Record<string, number> | null; info: Record<string, string> | null; interval: number; missing: ({ grant: string; what: string; })[] | null; ok: boolean; rates: Record<string, number | null> | null; role: string; skipped: number; uptimeSeconds: number; version: string; } | null; stale: boolean; };
+export type DatabaseSaved = { id: string; revision: number; };
+export type DatabaseSettings = { backgroundSeconds: number; revision: number; updatedAt?: string | null; updatedBy?: string; };
 export type DateTimePrefs = { clock?: string; dateFormat?: string; timeZone?: string; weekStart?: string; };
 export type DateTimeSettings = { instance: { clock: string; dateFormat: string; timeZone: string; weekStart: string; }; own: { clock: string; dateFormat: string; timeZone: string; weekStart: string; }; };
 export type DefinitionBundle = { items: ({ folder: string; kind: string; name: string; spec: Record<string, unknown> | null; })[] | null; variables: ({ name: string; secret: boolean; value: string | null; })[] | null; };
@@ -3207,6 +3213,54 @@ export interface Operations {
    * `POST /api/plugins/{id}/imports/{imp}/{importId}/apply` · requires administrator.
    */
   applyPluginImport(id: string, imp: string, importId: string, body: PluginImportApplyInput): Promise<Job>;
+  /**
+   * List databases.
+   * PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.
+   * `GET /api/databases` · requires administrator.
+   */
+  listDatabases(query?: Query): Promise<DatabaseInstance[]>;
+  /**
+   * Add a database by address.
+   * engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.
+   * `POST /api/databases` · requires administrator.
+   */
+  addDatabaseByAddress(body: DatabaseInput): Promise<DatabaseSaved>;
+  /**
+   * Read Databases settings.
+   * backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default).
+   * `GET /api/databases/settings` · requires administrator.
+   */
+  readDatabasesSettings(query?: Query): Promise<DatabaseSettings>;
+  /**
+   * Change Databases settings.
+   * Current revision required. Administrators only. Audited as databases.settings.
+   * `PUT /api/databases/settings` · requires administrator.
+   */
+  changeDatabasesSettings(body: DatabaseSettings): Promise<DatabaseSettings>;
+  /**
+   * Read a database.
+   * Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.
+   * `GET /api/databases/{id}` · requires administrator.
+   */
+  readDatabase(id: string, query?: Query): Promise<DatabaseInstance>;
+  /**
+   * Change a database.
+   * Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.
+   * `PUT /api/databases/{id}` · requires administrator.
+   */
+  changeDatabase(id: string, body: DatabaseInput): Promise<DatabaseSaved>;
+  /**
+   * Remove a database.
+   * Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.
+   * `DELETE /api/databases/{id}` · requires administrator.
+   */
+  removeDatabase(id: string): Promise<OK>;
+  /**
+   * Read a database's latest sample.
+   * The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. Needs read on the database.
+   * `GET /api/databases/{id}/sample` · requires administrator.
+   */
+  readDatabaseSLatestSample(id: string, query?: Query): Promise<DatabaseSampleView>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -11561,6 +11615,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
+  addDatabaseByAddress: ["POST","/api/databases",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
   addExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods",["id"],true],
@@ -11662,6 +11717,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
+  changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
+  changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
@@ -12140,6 +12197,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDataSources: ["GET","/api/observe/datasources",[],false],
   listDataTableSchemas: ["GET","/api/workspaces/{id}/datatables/schema",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
+  listDatabases: ["GET","/api/databases",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
@@ -12560,6 +12618,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDashboardVersion: ["GET","/api/dashboards/{id}/versions/{version}",["id","version"],false],
   readDataSource: ["GET","/api/observe/datasources/{uid}",["uid"],false],
   readDataSourceMetadata: ["GET","/api/observe/datasources/{uid}/metadata",["uid"],false],
+  readDatabase: ["GET","/api/databases/{id}",["id"],false],
+  readDatabaseSLatestSample: ["GET","/api/databases/{id}/sample",["id"],false],
+  readDatabasesSettings: ["GET","/api/databases/settings",[],false],
   readDateAndTimeDefaults: ["GET","/api/settings/datetime",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
@@ -12825,6 +12886,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
+  removeDatabase: ["DELETE","/api/databases/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],

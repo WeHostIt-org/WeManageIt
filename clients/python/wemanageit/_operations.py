@@ -2877,6 +2877,81 @@ class Operations:
         """
         return self.call("POST", self._path("/api/plugins/{id}/imports/{imp}/{importId}/apply", {"id": id, "imp": imp, "importId": import_id}), None, body)
 
+    def list_databases(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List databases.
+
+        PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.
+
+        ``GET /api/databases`` · requires administrator.
+        """
+        return self.call("GET", "/api/databases", query, None)
+
+    def add_database_by_address(self, body: Any) -> Any:
+        """Add a database by address.
+
+        engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.
+
+        ``POST /api/databases`` · requires administrator.
+        Body schema: ``DatabaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/databases", None, body)
+
+    def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Databases settings.
+
+        backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default).
+
+        ``GET /api/databases/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/databases/settings", query, None)
+
+    def change_databases_settings(self, body: Any) -> Any:
+        """Change Databases settings.
+
+        Current revision required. Administrators only. Audited as databases.settings.
+
+        ``PUT /api/databases/settings`` · requires administrator.
+        Body schema: ``DatabaseSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/databases/settings", None, body)
+
+    def read_database(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a database.
+
+        Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.
+
+        ``GET /api/databases/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/databases/{id}", {"id": id}), query, None)
+
+    def change_database(self, id: str, body: Any) -> Any:
+        """Change a database.
+
+        Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.
+
+        ``PUT /api/databases/{id}`` · requires administrator.
+        Body schema: ``DatabaseInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/databases/{id}", {"id": id}), None, body)
+
+    def remove_database(self, id: str) -> Any:
+        """Remove a database.
+
+        Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.
+
+        ``DELETE /api/databases/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/databases/{id}", {"id": id}), None, None)
+
+    def read_database_s_latest_sample(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a database's latest sample.
+
+        The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. Needs read on the database.
+
+        ``GET /api/databases/{id}/sample`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/databases/{id}/sample", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
