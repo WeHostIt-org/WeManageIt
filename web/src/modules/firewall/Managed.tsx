@@ -178,12 +178,12 @@ export function ChangeDialog({
                 [
                   "auto",
                   "Automatic",
-                  "WeManageIt confirms once the agent answers after the change.",
+                  "WeManageIt confirms once the agent reaches Core after the change. This proves nothing about SSH or your own access.",
                 ],
                 [
                   "manual",
                   "By Hand",
-                  "You press Keep Rules within the window.",
+                  "You press Keep Rules within the window, after checking a new SSH session works.",
                 ],
               ] as const
             ).map(([id, label, hint]) => (
@@ -954,7 +954,7 @@ function RuleSetDialog({
             nothing on any Server until a change is applied.
           </p>
         </fieldset>
-        <div className="form-actions">
+        <div className="form-actions sticky-actions">
           <button type="button" onClick={onClose}>
             Cancel
           </button>
