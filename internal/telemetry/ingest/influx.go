@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"bytes"
 	"errors"
 	"math"
 	"path"
@@ -77,23 +78,23 @@ func ParseLineProtocol(body []byte, unit int64, now time.Time, rules InfluxRules
 	sb := newSeriesBuilder()
 	types := map[string]string{}
 	nowMs := now.UnixMilli()
-	for i, line := range strings.Split(string(body), "\n") {
-		line = strings.TrimRight(line, "\r")
-		trimmed := strings.TrimSpace(line)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") {
-			continue
+	eachLine(body, func(lineNo int, raw []byte) bool {
+		raw = bytes.TrimSpace(raw)
+		if len(raw) == 0 || raw[0] == '#' {
+			return true
 		}
-		p, err := parseInfluxLine(trimmed)
+		line := string(raw)
+		p, err := parseInfluxLine(line)
 		if err != nil {
-			rep.Reject(i+1, err.Error(), line)
-			continue
+			rep.Reject(lineNo, err.Error(), line)
+			return true
 		}
 		ts := nowMs
 		if p.ts != "" {
 			n, err := strconv.ParseInt(p.ts, 10, 64)
 			if err != nil {
-				rep.Reject(i+1, "invalid timestamp", line)
-				continue
+				rep.Reject(lineNo, "invalid timestamp", line)
+				return true
 			}
 			if unit < 1e6 {
 				ts = n / (1e6 / unit)
@@ -134,7 +135,8 @@ func ParseLineProtocol(body []byte, unit int64, now time.Time, rules InfluxRules
 				}
 			}
 		}
-	}
+		return true
+	})
 	b := sb.finish()
 	for name, t := range types {
 		b.Metadata = append(b.Metadata, Metadata{Metric: name, Type: t})

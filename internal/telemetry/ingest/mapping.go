@@ -348,20 +348,25 @@ func (m Mapping) records(body []byte, contentType string) ([]any, error) {
 		return []any{doc}, nil
 	case "ndjson":
 		var out []any
-		for i, line := range bytes.Split(body, []byte("\n")) {
+		eachLine(body, func(n int, line []byte) bool {
 			line = bytes.TrimSpace(line)
 			if len(line) == 0 {
-				continue
+				return true
+			}
+			// Past MaxRecords the request is refused: stop reading.
+			if len(out) > MaxRecords {
+				return false
 			}
 			dec := json.NewDecoder(bytes.NewReader(line))
 			dec.UseNumber()
 			var doc any
 			if err := dec.Decode(&doc); err != nil {
-				out = append(out, lineError{i + 1, "not JSON", string(line)})
-				continue
+				out = append(out, lineError{n, "not JSON", clip(string(line[:min(len(line), maxRejectText+1)]))})
+				return true
 			}
 			out = append(out, doc)
-		}
+			return true
+		})
 		return out, nil
 	case "csv":
 		r := csv.NewReader(bytes.NewReader(body))
@@ -372,7 +377,7 @@ func (m Mapping) records(body []byte, contentType string) ([]any, error) {
 			return nil, errors.New("the body needs a CSV header row")
 		}
 		var out []any
-		for line := 2; ; line++ {
+		for line := 2; len(out) <= MaxRecords; line++ {
 			row, err := r.Read()
 			if err == io.EOF {
 				break
