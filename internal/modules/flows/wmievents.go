@@ -11,6 +11,7 @@ import (
 
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // WeManageIt Event triggers start graph Flows when something happens in
@@ -30,6 +31,9 @@ type Event struct {
 	Kind, ID string
 	// Data is the trigger's item.
 	Data map[string]any
+	// Tenant is the tenant the event belongs to. Unset, it is the tenant
+	// of the context Fire is called with. Runs it starts belong to it.
+	Tenant tenant.ID
 }
 
 // EventTypes are the events WeManageIt Event triggers start on, by group.
@@ -183,6 +187,14 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 		return 0
 	}
 	ctx = context.WithoutCancel(ctx)
+	// The event carries its tenant explicitly; the runs it starts are
+	// queued as that tenant (jobs.EnqueueTx records it on the execution).
+	// TN1 has only the platform tenant, so every saved Flow still hears
+	// every event; matching Flows to the event's tenant comes with TN3.
+	if !e.Tenant.Valid() {
+		e.Tenant = tenant.Of(ctx)
+	}
+	ctx = tenant.With(ctx, e.Tenant)
 	flows, err := m.eventFlows(ctx)
 	if err != nil {
 		slog.ErrorContext(ctx, "Flows: reading WeManageIt Event triggers failed", "error", err)
