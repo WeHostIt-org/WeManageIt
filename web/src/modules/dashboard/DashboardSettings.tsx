@@ -1075,7 +1075,59 @@ function Annotations({
                     }
                   />
                 </Field>
-              ) : (
+              ) : null}
+              {builtin && (a.tags ?? []).length > 1 && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!a.matchAny}
+                    onChange={(e) =>
+                      set(i, { matchAny: e.target.checked || undefined })
+                    }
+                  />{" "}
+                  Match any tag (otherwise all)
+                </label>
+              )}
+              <Field
+                label="Panels"
+                hint="Panel IDs, comma separated; empty shows it on every panel"
+              >
+                <input
+                  value={(a.filter?.ids ?? []).join(", ")}
+                  onChange={(e) => {
+                    const ids = e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    set(i, {
+                      filter: ids.length
+                        ? { exclude: !!a.filter?.exclude, ids }
+                        : undefined,
+                    });
+                  }}
+                />
+              </Field>
+              {(a.filter?.ids ?? []).length > 0 && (
+                <Field label="Those panels">
+                  <select
+                    value={a.filter?.exclude ? "exclude" : "include"}
+                    onChange={(e) =>
+                      set(i, {
+                        filter: {
+                          ids: a.filter?.ids ?? [],
+                          exclude: e.target.value === "exclude",
+                        },
+                      })
+                    }
+                  >
+                    <option value="include">Show it only on them</option>
+                    <option value="exclude">
+                      Show it on every other panel
+                    </option>
+                  </select>
+                </Field>
+              )}
+              {builtin ? null : (
                 <Field
                   helpDoc="dashboard"
                   label="Query"

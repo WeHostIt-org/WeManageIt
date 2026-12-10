@@ -111,6 +111,11 @@ export type AnnotationQuery = {
   query?: string;
   target?: Record<string, unknown>;
   tags?: string[];
+  // Grafana: every tag must match unless matchAny; limit caps the count.
+  matchAny?: boolean;
+  limit?: number;
+  // Which panels show this query's annotations (Grafana's filter).
+  filter?: { exclude?: boolean; ids?: (string | number)[] };
   titleFormat?: string;
   textFormat?: string;
   [key: string]: unknown;

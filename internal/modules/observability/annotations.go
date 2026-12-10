@@ -115,7 +115,21 @@ func (m *Module) listAnnotations(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Scope could not be determined")
 		return
 	}
-	list, err := m.annotationsIn(r.Context(), from.UnixMilli(), to.UnixMilli(), dashboard, tags, scope)
+	// Grafana's rules: every tag must match unless matchAny=true.
+	filter := AnnotationFilter{Tags: tags, MatchAny: q.Get("matchAny") == "true", PanelID: q.Get("panelId")}
+	if len(filter.PanelID) > 64 {
+		platform.Error(w, 400, "panelId holds up to 64 characters")
+		return
+	}
+	if l := q.Get("limit"); l != "" {
+		n, err := strconv.Atoi(l)
+		if err != nil || n < 1 {
+			platform.Error(w, 400, "limit is a positive number")
+			return
+		}
+		filter.Limit = n
+	}
+	list, err := m.annotationsFiltered(r.Context(), from.UnixMilli(), to.UnixMilli(), dashboard, filter, scope)
 	if err != nil {
 		platform.Error(w, 500, "Annotations could not be read")
 		return

@@ -796,8 +796,18 @@ export function useAnnotations(
               from: String(input.range.from),
               to: String(input.range.to),
             });
-            if (!q.tags?.length) p.set("dashboard", input.dashboard);
-            else p.set("tags", q.tags.join(","));
+            // Grafana's tag queries: every tag must match unless matchAny.
+            const tq = (q.target ?? {}) as {
+              tags?: string[];
+              matchAny?: boolean;
+              limit?: number;
+            };
+            const tags = q.tags?.length ? q.tags : (tq.tags ?? []);
+            if (!tags.length) p.set("dashboard", input.dashboard);
+            else p.set("tags", tags.join(","));
+            if (q.matchAny ?? tq.matchAny) p.set("matchAny", "true");
+            const limit = Number(q.limit ?? tq.limit);
+            if (limit > 0) p.set("limit", String(Math.min(2000, limit)));
             const list = await api<unknown>("/observe/annotations?" + p);
             const items = (
               Array.isArray(list)
@@ -1038,3 +1048,25 @@ export const panelScope = (
   inst: Instance | undefined,
   extra: Parameters<typeof scopeOf>[1],
 ) => scopeOf(vars, { ...extra, repeat: inst?.repeat });
+
+// annotationsForPanel keeps the annotations a panel shows: a query's
+// filter (Grafana's {exclude, ids}) names the panels it marks, or the
+// panels it skips.
+export function annotationsForPanel(
+  list: Annotation[],
+  queries: AnnotationQuery[],
+  panelId: string,
+): Annotation[] {
+  const filters = new Map<string, { exclude?: boolean; ids?: unknown[] }>();
+  for (const q of queries) {
+    const f = q.filter as { exclude?: boolean; ids?: unknown[] } | undefined;
+    if (f?.ids?.length) filters.set(q.name, f);
+  }
+  if (!filters.size) return list;
+  return list.filter((a) => {
+    const f = a.source ? filters.get(a.source) : undefined;
+    if (!f) return true;
+    const named = (f.ids ?? []).some((id) => String(id) === panelId);
+    return f.exclude ? !named : named;
+  });
+}
