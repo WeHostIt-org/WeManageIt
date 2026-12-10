@@ -377,12 +377,21 @@ func TestAutomationWorkspaces(t *testing.T) {
 	call(admin, "POST", "/api/workspaces/"+ops+"/trash/"+bin[0].ID+"/restore", nil, 409)
 	call(admin, "PUT", "/api/resources/action/"+taken, map[string]any{"description": "", "tags": []string{"spare"}, "links": []any{}}, 200)
 	call(admin, "DELETE", "/api/actions/"+taken, map[string]int{"version": 1}, 200)
+	// A snapshot taken before tables had tenant_id (docs/TENANCY.md)
+	// still restores, owned by the platform tenant.
+	if _, err := db.Exec(ctx, `UPDATE workspace_trash SET data=data-'tenant_id',metadata=metadata-'tenant_id' WHERE id::text=$1`, bin[0].ID); err != nil {
+		t.Fatal(err)
+	}
 	var restored item
 	json.Unmarshal(call(admin, "POST", "/api/workspaces/"+ops+"/trash/"+bin[0].ID+"/restore", nil, 200), &restored)
 	if restored.ID != cleanup || restored.Folder != "Maintenance jobs" || !slices.Equal(restored.Tags, []string{"disk"}) || restored.LastRun == nil {
 		t.Fatalf("restored %+v", restored)
 	}
 	call(admin, "GET", "/api/actions/"+cleanup, nil, 200)
+	var owner int64
+	if err := db.QueryRow(ctx, `SELECT tenant_id FROM actions WHERE id::text=$1`, cleanup).Scan(&owner); err != nil || owner != 1 {
+		t.Fatalf("restored action's tenant %d %v", owner, err)
+	}
 	// A Schedule comes back disabled, after its Procedure.
 	call(admin, "DELETE", "/api/schedules/"+nightly, map[string]int{"version": 1}, 200)
 	call(admin, "DELETE", "/api/procedures/"+deploy, map[string]int{"version": 1}, 200)

@@ -11,6 +11,7 @@ import (
 	"time"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // maxItems is how many runs one polled occurrence starts.
@@ -66,12 +67,44 @@ func (m *Module) Tick(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	owners, err := m.tenants(ctx, candidates)
+	if err != nil {
+		return err
+	}
 	for _, s := range candidates {
-		if err = m.dispatch(ctx, s, now); err != nil {
+		// Each Schedule fires as the tenant that owns it, read from its
+		// row, never from the poller's own context.
+		if err = m.dispatch(tenant.With(ctx, owners[s.ID]), s, now); err != nil {
 			return err
 		}
 	}
 	return m.followUp(ctx)
+}
+
+// tenants returns the tenant that owns each Schedule.
+func (m *Module) tenants(ctx context.Context, list []Schedule) (map[string]tenant.ID, error) {
+	out := map[string]tenant.ID{}
+	if len(list) == 0 {
+		return out, nil
+	}
+	ids := make([]string, len(list))
+	for i, s := range list {
+		ids[i] = s.ID
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,tenant_id FROM schedules WHERE id::text=ANY($1)`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var of tenant.ID
+		if err := rows.Scan(&id, &of); err != nil {
+			return nil, err
+		}
+		out[id] = of
+	}
+	return out, rows.Err()
 }
 
 // starter prepares a run of a Schedule's target with arguments.

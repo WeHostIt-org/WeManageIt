@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // TrashEntry is a deleted item kept for its workspace's retention.
@@ -121,10 +122,13 @@ func (m *Module) restore(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// The same SQL works for every kind: drop a vanished folder, disable
-	// schedules, then rebuild the row from its snapshot.
+	// schedules, then rebuild the row from its snapshot. A snapshot taken
+	// before the table had tenant_id (docs/TENANCY.md) gets the tenant
+	// restoring it; jsonb_populate_record leaves keys a table lacks out.
+	owner := int64(tenant.Of(ctx))
 	_, err = tx.Exec(ctx, `INSERT INTO `+info.table+` SELECT r.* FROM
- (SELECT CASE WHEN EXISTS(SELECT 1 FROM workspace_folders WHERE id::text=$1::jsonb->>'folder_id') THEN $1::jsonb ELSE jsonb_set($1::jsonb,'{folder_id}','null') END d) x,
- jsonb_populate_record(NULL::`+info.table+`,CASE WHEN $2::text='schedule' THEN jsonb_set(x.d,'{enabled}','false') ELSE x.d END) r`, string(data), kind)
+ (SELECT jsonb_build_object('tenant_id',$3::bigint) || CASE WHEN EXISTS(SELECT 1 FROM workspace_folders WHERE id::text=$1::jsonb->>'folder_id') THEN $1::jsonb ELSE jsonb_set($1::jsonb,'{folder_id}','null') END d) x,
+ jsonb_populate_record(NULL::`+info.table+`,CASE WHEN $2::text='schedule' THEN jsonb_set(x.d,'{enabled}','false') ELSE x.d END) r`, string(data), kind, owner)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		platform.Error(w, 409, "An item named "+name+" already exists in this workspace; rename or delete it first")
@@ -135,7 +139,7 @@ func (m *Module) restore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if metadata != nil {
-		if _, err = tx.Exec(ctx, `INSERT INTO resource_metadata SELECT * FROM jsonb_populate_record(NULL::resource_metadata,$1::jsonb) ON CONFLICT DO NOTHING`, string(metadata)); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO resource_metadata SELECT * FROM jsonb_populate_record(NULL::resource_metadata,jsonb_build_object('tenant_id',$2::bigint) || $1::jsonb) ON CONFLICT DO NOTHING`, string(metadata), owner); err != nil {
 			platform.Error(w, 500, "Could not restore the item's tags")
 			return
 		}

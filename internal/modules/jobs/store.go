@@ -12,6 +12,8 @@ import (
 	"time"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy"
 )
 
 var ErrBusy = errors.New("An execution is already pending or running for this resource")
@@ -193,6 +195,12 @@ INSERT INTO module_migrations VALUES('jobs',3);`); err != nil {
 			return nil, err
 		}
 	}
+	// Executions carry their tenant in tenant_id (docs/TENANCY.md). Not a
+	// numbered migration: it is checked on every start, so a database whose
+	// tenancy was rolled back gets the column again.
+	if err = tenancy.Own(ctx, tx, "jobs"); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -301,8 +309,10 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	if o.DebounceKey != "" && o.DebounceSeconds > 0 {
 		key = o.DebounceKey
 	}
-	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload,tag,priority,debounce_key,run_after,delegation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING `+columns,
-		platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b)), o.Tag, o.Priority, key, runAfter, grant))
+	// The execution keeps the tenant it was queued for; the worker runs it
+	// as that tenant, never as whatever its own context carries.
+	j, err := scan(tx.QueryRow(ctx, `INSERT INTO jobs(id,kind,resource,label,actor_id,actor,payload,tag,priority,debounce_key,run_after,delegation,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+columns,
+		platform.ID(), kind, resource, label, u.ID, u.Username, m.Vault.Seal(string(b)), o.Tag, o.Priority, key, runAfter, grant, int64(tenant.Of(ctx))))
 	if err != nil {
 		var pgerr *pgconn.PgError
 		if errors.As(err, &pgerr) && pgerr.Code == "23505" {

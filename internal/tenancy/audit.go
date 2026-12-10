@@ -1,0 +1,76 @@
+package tenancy
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform/tenant"
+)
+
+// Finding is an adopted table with rows that would change visibility
+// when its policies are enforced.
+type Finding struct {
+	Table string `json:"table"`
+	Mode  Mode   `json:"mode"`
+	// Foreign rows belong to a tenant other than the platform: in TN1,
+	// where nothing creates another tenant, any is a leak or a bug.
+	Foreign int64 `json:"foreign"`
+	// Orphaned rows name a tenant that does not exist; enforcement would
+	// hide them from everyone.
+	Orphaned int64 `json:"orphaned"`
+}
+
+// Check counts, for every adopted table, the rows enforcement would
+// treat differently from today. It reads every row, so it is for tests,
+// support and the switch to enforcement, never for a request or Core's
+// start. With the connection counters (tenant.Stats), it is how audit
+// mode's would-be violations are counted.
+func Check(ctx context.Context, q querier) ([]Finding, error) {
+	modes, err := tableModes(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	st, err := states(ctx, q, nil)
+	if err != nil {
+		return nil, err
+	}
+	out := []Finding{}
+	for _, name := range Adopted() {
+		s, ok := st[name]
+		if !ok || s.columnType != "bigint" {
+			continue
+		}
+		f := Finding{Table: name, Mode: modeOf(modes, name)}
+		t := pgx.Identifier{name}.Sanitize()
+		if err := q.QueryRow(ctx, `SELECT count(*) FILTER (WHERE `+Column+`<>`+tenant.Platform.String()+`),
+ count(*) FILTER (WHERE NOT EXISTS(SELECT 1 FROM tenants x WHERE x.id=t.`+Column+`)) FROM `+t+` t`).Scan(&f.Foreign, &f.Orphaned); err != nil {
+			return nil, err
+		}
+		if f.Foreign > 0 || f.Orphaned > 0 {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// RollbackSQL undoes TN1 in one transaction: it drops the policies and
+// tenant_id of every adopted table (tenancy_tables lists exactly those, so
+// aci_connections' own tenant_id is never touched), turns row-level
+// security off again and drops the tenancy tables. docs/TENANCY.md quotes
+// it; TestTenancyUpgrade runs it. A Core of this version or later adopts
+// the tables again when it next starts; an earlier Core never reads them.
+// The application role is left in place: it is cluster-wide and harmless
+// (DROP OWNED BY wemanageit_app; DROP ROLE wemanageit_app; removes it).
+const RollbackSQL = `DO $$
+DECLARE t record; p record;
+BEGIN
+ FOR t IN SELECT name FROM tenancy_tables LOOP
+  IF to_regclass(quote_ident(t.name)) IS NULL THEN CONTINUE; END IF;
+  FOR p IN SELECT polname FROM pg_policy WHERE polrelid=to_regclass(quote_ident(t.name)) AND polname LIKE 'tenant\_%' LOOP
+   EXECUTE format('DROP POLICY %I ON %I', p.polname, t.name);
+  END LOOP;
+  EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
+ END LOOP;
+END $$;
+DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;
+DELETE FROM module_migrations WHERE module='tenancy';`

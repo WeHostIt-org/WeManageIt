@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform/tenant"
 )
 
 // PoolSize is the default size of Core's connection pool. Core also holds
@@ -230,6 +231,37 @@ func DatabaseTransport(ctx context.Context, db *pgxpool.Pool) (DatabaseLink, err
 	return link, nil
 }
 
+// tenantKey is where a pooled connection remembers the tenant its
+// session is set to.
+const tenantKey = "wmi.tenant"
+
+// PrepareTenant is the pool's PrepareConn hook and the one place every
+// pooled query passes through: it sets the session's app.tenant_id to the
+// tenant the work taking the connection acts for (tenant.Of), so
+// row-level security policies see the right tenant whichever module runs
+// the query and however it was written. A connection keeps its setting
+// between uses, so only a connection whose setting differs pays a round
+// trip; in phase TN1 every connection is set once, to the platform tenant.
+//
+// The setting is made outside any transaction (the pool never hands out a
+// connection inside one), so no rollback can undo it behind the record.
+// A connection whose setting fails is closed, not reused.
+func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
+	id := tenant.Note(ctx)
+	data := c.PgConn().CustomData()
+	if current, ok := data[tenantKey].(tenant.ID); ok && current == id {
+		return true, nil
+	}
+	// The ID is an integer, so it is written into the statement: the
+	// simple protocol keeps it to one round trip and no prepared statement.
+	if err := c.PgConn().Exec(ctx, `SELECT set_config('`+tenant.Setting+`','`+id.String()+`',false)`).Close(); err != nil {
+		delete(data, tenantKey)
+		return false, err
+	}
+	data[tenantKey] = id
+	return true, nil
+}
+
 // migrationLock is the advisory lock key, per schema, held while Core's
 // base tables are created there. Modules lock their own tables likewise.
 const migrationLock = `hashtext(current_schema() || ':wmi.migrations')`
@@ -252,6 +284,9 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	if !strings.Contains(url, "pool_max_conns") {
 		config.MaxConns = maxConnsFromEnv()
 	}
+	// Every connection the pool hands out runs as the tenant of the work
+	// that takes it (docs/TENANCY.md).
+	config.PrepareConn = PrepareTenant
 	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
