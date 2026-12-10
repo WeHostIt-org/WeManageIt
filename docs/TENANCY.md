@@ -67,7 +67,7 @@ Every right is flagged in [`internal/modules/auth/tenancyscope.go`](../internal/
 | `costs.manage` | Platform-only | Currency rates and Cost settings |
 | `recovery.export` | Platform-only | Database backups hold every tenant |
 | `auth.policy` | Platform-only | The authentication policy and permission mode |
-| `deployment.operate`, `security.analyze`, `compliance.approve`, `compliance.remediate`, `backup.operate`, `inventory.manage`, `observability.write`, `builds.create`, `incidents.manage`, `notifications.read`, `notifications.manage`, `notifications.retry`, `changes.manage`, `changes.override`, `costs.read`, `restore.destructive`, `backup.delete`, `remediation.approve` | Tenant-safe | Act on resources and records a tenant owns |
+| `deployment.operate`, `security.analyze`, `compliance.approve`, `compliance.remediate`, `backup.operate`, `inventory.manage`, `observability.write`, `builds.create`, `incidents.manage`, `notifications.read`, `notifications.manage`, `notifications.retry`, `changes.manage`, `changes.override`, `costs.read`, `restore.destructive`, `backup.delete`, `remediation.approve`, `databases.sensitive` | Tenant-safe | Act on resources and records a tenant owns (`databases.sensitive` shows query text and addresses only of databases the person may already read) |
 
 The flag is not part of the API or the UI in TN1.
 

@@ -65,7 +65,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -297,6 +297,12 @@ export type DataTablesResult = { affected: number; columns: ({ name: string; typ
 export type DataTablesRow = { key?: Record<string, unknown> | null; schema: string; table: string; values?: Record<string, unknown> | null; };
 export type DataTablesSchema = { name: string; tables: ({ columns: ({ default: string | null; name: string; nullable: boolean; type: string; })[] | null; key: string[] | null; kind: string; name: string; rows: number; })[] | null; };
 export type DatabaseArchive = string;
+export type DatabaseInput = { allowPrivate?: boolean; backgroundSeconds?: number | null; clearLogin?: boolean; database?: string; engine?: string; environmentId?: string; host?: string; name?: string; password?: string; port?: number; revision?: number; throughAgent?: boolean; tlsMode?: string; username?: string; };
+export type DatabaseInstance = { allowPrivate: boolean; backgroundSeconds: number | null; backgroundSecondsUsed: number; container: string; database: string; engine: string; environmentId: string; environmentName: string; hasLogin: boolean; host: string; id: string; image: string; lastError: string; lastSampleAt: string | null; name: string; port: number; revision: number; role: string; setup: { commands: string[] | null; note: string; } | null; source: string; stackId: string; stackName: string; status: string; throughAgent: boolean; tlsMode: string; username: string; version: string; };
+export type DatabaseSample = { at: string; durationMs: number; engine: string; error: string; gauges: Record<string, number> | null; info: Record<string, string> | null; interval: number; missing: ({ grant: string; what: string; })[] | null; ok: boolean; postgres: { io: ({ backendType: string; context: string; evictions: number | null; extends: number | null; hits: number | null; reads: number | null; writes: number | null; })[] | null; readsAllSessions: boolean; receiver: { replayDelaySeconds: number | null; replayLagBytes: number | null; status: string; } | null; sessions: ({ application: string; backendType: string; blockedBy: number[] | null; client: string; clientHidden: boolean; database: string; flags: string[] | null; pid: number; query: string; queryMasked: boolean; querySeconds: number | null; state: string; stateSeconds: number | null; transactionSeconds: number | null; user: string; waitEvent: string; waitEventType: string; waiting: string; weManageIt: boolean; })[] | null; sessionsTotal: number; standbys: ({ application: string; client: string; clientHidden: boolean; flushLagSeconds: number | null; lagBytes: number | null; pid: number; replayLagSeconds: number | null; state: string; syncState: string; writeLagSeconds: number | null; })[] | null; statements: { at: string; installed: boolean; items: ({ calls: number; callsPerSecond: number | null; database: string; id: string; meanMs: number; query: string; queryMasked: boolean; rows: number; timeMsPerSecond: number | null; totalMs: number; user: string; })[] | null; problem: string; setup: string[] | null; } | null; } | null; rates: Record<string, number | null> | null; role: string; skipped: number; traffic: { at: string | null; container: string; inBytesPerSecond: number | null; outBytesPerSecond: number | null; problem: string; } | null; uptimeSeconds: number; valkey: { clients: ({ addr: string; addrHidden: boolean; ageSeconds: number; command: string; db: number; flags: string; id: string; idleSeconds: number; name: string; outputMemory: number; queryBuffer: number; subscriptions: number; totalMemory: number; user: string; weManageIt: boolean; })[] | null; clientsProblem: string; clientsTotal: number; commands: ({ calls: number; callsPerSecond: number | null; failedCalls: number; name: string; rejectedCalls: number; usec: number; usecPerCall: number; usecPerSecond: number | null; })[] | null; latency: ({ at: string; event: string; latestMs: number; maxMs: number; })[] | null; latencyProblem: string; pubsub: { channels: number; namesHidden: boolean; patterns: number; problem: string; top: ({ channel: string; subscribers: number; })[] | null; }; replicas: ({ addr: string; addrHidden: boolean; lagBytes: number | null; lagSeconds: number | null; name: string; offset: number; state: string; })[] | null; slowLog: { entries: ({ args: string[] | null; argsMasked: boolean; at: string; client: string; clientHidden: boolean; clientName: string; command: string; durationMicros: number; id: number; })[] | null; length: number; problem: string; }; } | null; version: string; };
+export type DatabaseSampleView = { sample: { at: string; durationMs: number; engine: string; error: string; gauges: Record<string, number> | null; info: Record<string, string> | null; interval: number; missing: ({ grant: string; what: string; })[] | null; ok: boolean; postgres: { io: ({ backendType: string; context: string; evictions: number | null; extends: number | null; hits: number | null; reads: number | null; writes: number | null; })[] | null; readsAllSessions: boolean; receiver: { replayDelaySeconds: number | null; replayLagBytes: number | null; status: string; } | null; sessions: ({ application: string; backendType: string; blockedBy: number[] | null; client: string; clientHidden: boolean; database: string; flags: string[] | null; pid: number; query: string; queryMasked: boolean; querySeconds: number | null; state: string; stateSeconds: number | null; transactionSeconds: number | null; user: string; waitEvent: string; waitEventType: string; waiting: string; weManageIt: boolean; })[] | null; sessionsTotal: number; standbys: ({ application: string; client: string; clientHidden: boolean; flushLagSeconds: number | null; lagBytes: number | null; pid: number; replayLagSeconds: number | null; state: string; syncState: string; writeLagSeconds: number | null; })[] | null; statements: { at: string; installed: boolean; items: ({ calls: number; callsPerSecond: number | null; database: string; id: string; meanMs: number; query: string; queryMasked: boolean; rows: number; timeMsPerSecond: number | null; totalMs: number; user: string; })[] | null; problem: string; setup: string[] | null; } | null; } | null; rates: Record<string, number | null> | null; role: string; skipped: number; traffic: { at: string | null; container: string; inBytesPerSecond: number | null; outBytesPerSecond: number | null; problem: string; } | null; uptimeSeconds: number; valkey: { clients: ({ addr: string; addrHidden: boolean; ageSeconds: number; command: string; db: number; flags: string; id: string; idleSeconds: number; name: string; outputMemory: number; queryBuffer: number; subscriptions: number; totalMemory: number; user: string; weManageIt: boolean; })[] | null; clientsProblem: string; clientsTotal: number; commands: ({ calls: number; callsPerSecond: number | null; failedCalls: number; name: string; rejectedCalls: number; usec: number; usecPerCall: number; usecPerSecond: number | null; })[] | null; latency: ({ at: string; event: string; latestMs: number; maxMs: number; })[] | null; latencyProblem: string; pubsub: { channels: number; namesHidden: boolean; patterns: number; problem: string; top: ({ channel: string; subscribers: number; })[] | null; }; replicas: ({ addr: string; addrHidden: boolean; lagBytes: number | null; lagSeconds: number | null; name: string; offset: number; state: string; })[] | null; slowLog: { entries: ({ args: string[] | null; argsMasked: boolean; at: string; client: string; clientHidden: boolean; clientName: string; command: string; durationMicros: number; id: number; })[] | null; length: number; problem: string; }; } | null; version: string; } | null; stale: boolean; };
+export type DatabaseSaved = { id: string; revision: number; };
+export type DatabaseSettings = { alertRules?: { blocked?: boolean; blockedClients?: boolean; blockedClientsCount?: number; blockedMinutes?: number; connections?: boolean; connectionsPercent?: number; idleTransaction?: boolean; idleTransactionMinutes?: number; memory?: boolean; memoryPercent?: number; rejectedWrites?: boolean; replication?: boolean; replicationMegabytes?: number; valkeyReplication?: boolean; valkeyReplicationMegabytes?: number; xidAge?: boolean; xidAgePercent?: number; } | null; backgroundSeconds: number; idleTransactionSeconds?: number; longQuerySeconds?: number; revision: number; updatedAt?: string | null; updatedBy?: string; };
 export type DateTimePrefs = { clock?: string; dateFormat?: string; timeZone?: string; weekStart?: string; };
 export type DateTimeSettings = { instance: { clock: string; dateFormat: string; timeZone: string; weekStart: string; }; own: { clock: string; dateFormat: string; timeZone: string; weekStart: string; }; };
 export type DefinitionBundle = { items: ({ folder: string; kind: string; name: string; spec: Record<string, unknown> | null; })[] | null; variables: ({ name: string; secret: boolean; value: string | null; })[] | null; };
@@ -577,7 +583,7 @@ export type InfrastructureOverview = { counts: { critical: number; failedDeploym
 export type InstanceConfig = { document: string; };
 export type InstanceConfigInput = { document: string; prune?: boolean; };
 export type InstanceConfigPlan = { applied: boolean; changes: ({ action: string; error: string; fields: ({ field: string; from: unknown; to: unknown; })[] | null; name: string; section: string; })[] | null; problems: string[] | null; };
-export type InstanceHealth = { alerts: ({ acknowledged: boolean; acknowledgedBy: string[] | null; id: number; level: string; message: string; startedAt: string; title: string; })[] | null; checkedAt: string | null; checks: ({ action: string; detail: string; key: string; level: string; ok: boolean; since: string | null; title: string; })[] | null; };
+export type InstanceHealth = { alerts: ({ acknowledged: boolean; acknowledgedBy: string[] | null; id: number; level: string; link: string; message: string; startedAt: string; title: string; })[] | null; checkedAt: string | null; checks: ({ action: string; detail: string; key: string; level: string; link: string; ok: boolean; since: string | null; title: string; })[] | null; };
 export type InstanceWorkspaces = { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; };
 export type InstanceWorkspacesChange = { addMembers?: ({ role?: string; userId?: string; username?: string; })[] | null; color?: string | null; ids?: string[] | null; removeMembers?: string[] | null; trashDays?: number | null; };
 export type InstanceWorkspacesChanged = { changed: number; instance: { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; }; };
@@ -3272,6 +3278,54 @@ export interface Operations {
    * `POST /api/plugins/{id}/imports/{imp}/{importId}/apply` · requires administrator.
    */
   applyPluginImport(id: string, imp: string, importId: string, body: PluginImportApplyInput): Promise<Job>;
+  /**
+   * List databases.
+   * PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.
+   * `GET /api/databases` · requires administrator.
+   */
+  listDatabases(query?: Query): Promise<DatabaseInstance[]>;
+  /**
+   * Add a database by address.
+   * engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.
+   * `POST /api/databases` · requires administrator.
+   */
+  addDatabaseByAddress(body: DatabaseInput): Promise<DatabaseSaved>;
+  /**
+   * Read Databases settings.
+   * backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
+   * `GET /api/databases/settings` · requires administrator.
+   */
+  readDatabasesSettings(query?: Query): Promise<DatabaseSettings>;
+  /**
+   * Change Databases settings.
+   * Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.
+   * `PUT /api/databases/settings` · requires administrator.
+   */
+  changeDatabasesSettings(body: DatabaseSettings): Promise<DatabaseSettings>;
+  /**
+   * Read a database.
+   * Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.
+   * `GET /api/databases/{id}` · requires administrator.
+   */
+  readDatabase(id: string, query?: Query): Promise<DatabaseInstance>;
+  /**
+   * Change a database.
+   * Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.
+   * `PUT /api/databases/{id}` · requires administrator.
+   */
+  changeDatabase(id: string, body: DatabaseInput): Promise<DatabaseSaved>;
+  /**
+   * Remove a database.
+   * Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.
+   * `DELETE /api/databases/{id}` · requires administrator.
+   */
+  removeDatabase(id: string): Promise<OK>;
+  /**
+   * Read a database's latest sample.
+   * The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. A Valkey or Redis sample also has valkey: commands (INFO commandstats with the change per second), clients (CLIENT LIST, up to 200), slowLog (the 32 newest entries), latency (LATENCY LATEST), pubsub and replicas. Query text, Valkey command arguments, channel names and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked), arguments as ? (argsMasked), no channel names (namesHidden) and no client addresses (clientHidden, addrHidden). Serving them raw is audited as databases.query_text, without the text. Needs read on the database.
+   * `GET /api/databases/{id}/sample` · requires administrator.
+   */
+  readDatabaseSLatestSample(id: string, query?: Query): Promise<DatabaseSampleView>;
   /**
    * List Proxmox clusters.
    * Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -11656,6 +11710,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
+  addDatabaseByAddress: ["POST","/api/databases",[],true],
   addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
@@ -11759,6 +11814,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
+  changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
+  changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
@@ -12238,6 +12295,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDataSources: ["GET","/api/observe/datasources",[],false],
   listDataTableSchemas: ["GET","/api/workspaces/{id}/datatables/schema",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
+  listDatabases: ["GET","/api/databases",[],false],
   listDefaultFavourites: ["GET","/api/quick-access/defaults",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
@@ -12661,6 +12719,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDashboardVersion: ["GET","/api/dashboards/{id}/versions/{version}",["id","version"],false],
   readDataSource: ["GET","/api/observe/datasources/{uid}",["uid"],false],
   readDataSourceMetadata: ["GET","/api/observe/datasources/{uid}/metadata",["uid"],false],
+  readDatabase: ["GET","/api/databases/{id}",["id"],false],
+  readDatabaseSLatestSample: ["GET","/api/databases/{id}/sample",["id"],false],
+  readDatabasesSettings: ["GET","/api/databases/settings",[],false],
   readDateAndTimeDefaults: ["GET","/api/settings/datetime",[],false],
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
@@ -12928,6 +12989,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
+  removeDatabase: ["DELETE","/api/databases/{id}",["id"],false],
   removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],

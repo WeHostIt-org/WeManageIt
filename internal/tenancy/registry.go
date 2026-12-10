@@ -123,7 +123,8 @@ workspace_keys workspace_members workspace_permissions workspace_storage workspa
 // pendingTables are tenant-owned tables other branches add (Quick Access
 // and the change calendar's iCal feed). They are adopted on the first
 // start after they exist.
-const pendingTables = `quick_access quick_access_seeded quick_access_defaults change_ical_tokens`
+const pendingTables = `quick_access quick_access_seeded quick_access_defaults change_ical_tokens
+database_instances database_settings`
 
 // notAdopted are tenant-owned tables that do not get tenant_id in TN1,
 // and why.

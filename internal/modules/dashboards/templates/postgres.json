@@ -1,0 +1,186 @@
+{
+  "name": "PostgreSQL",
+  "description": "Connections, transactions, rows, cache hits, waits and replication of the PostgreSQL servers on the Databases page, from the wmi_postgres_* metrics",
+  "time": { "from": "now-24h", "to": "now" },
+  "variables": [
+    {
+      "type": "query",
+      "name": "database",
+      "label": "Database",
+      "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+      "query": "label_values(wmi_postgres_up, database_name)",
+      "definition": "label_values(wmi_postgres_up, database_name)",
+      "multi": true,
+      "includeAll": true,
+      "allValue": ".*",
+      "current": { "text": ["All"], "value": ["$__all"] },
+      "refresh": 2,
+      "sort": 1
+    }
+  ],
+  "widgets": [
+    {
+      "id": "connections-used",
+      "type": "obs.stat",
+      "title": "Connections In Use",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "Connections against max_connections, the highest of the databases shown.",
+        "targets": [{ "refId": "A", "expr": "max(wmi_postgres_connections_used_ratio{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percentunit",
+            "color": { "mode": "thresholds" },
+            "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "red", "value": 0.95 }] }
+          },
+          "overrides": []
+        },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" }
+      }
+    },
+    {
+      "id": "tps",
+      "type": "obs.stat",
+      "title": "Transactions Per Second",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "Commits and rollbacks per second, all databases shown.",
+        "targets": [{ "refId": "A", "expr": "sum(wmi_postgres_transactions_per_second{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] } }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" }
+      }
+    },
+    {
+      "id": "cache-hit",
+      "type": "obs.stat",
+      "title": "Cache Hit Ratio",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "Blocks found in shared buffers, the lowest of the databases shown.",
+        "targets": [{ "refId": "A", "expr": "min(wmi_postgres_cache_hit_ratio{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percentunit",
+            "color": { "mode": "thresholds" },
+            "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "orange", "value": 0.9 }, { "color": "green", "value": 0.99 }] }
+          },
+          "overrides": []
+        },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+      }
+    },
+    {
+      "id": "oldest-idle",
+      "type": "obs.stat",
+      "title": "Oldest Idle Transaction",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "The longest a session has been idle in an open transaction.",
+        "targets": [{ "refId": "A", "expr": "max(wmi_postgres_oldest_idle_in_transaction_seconds{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "color": { "mode": "thresholds" },
+            "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 300 }] }
+          },
+          "overrides": []
+        },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+      }
+    },
+    {
+      "id": "connections",
+      "type": "obs.timeseries",
+      "title": "Connections By State",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [
+          { "refId": "A", "expr": "sum by (database_name) (wmi_postgres_active{database_name=~\"$database\"})", "legendFormat": "{{database_name}} active" },
+          { "refId": "B", "expr": "sum by (database_name) (wmi_postgres_idle{database_name=~\"$database\"})", "legendFormat": "{{database_name}} idle" },
+          { "refId": "C", "expr": "sum by (database_name) (wmi_postgres_idle_in_transaction{database_name=~\"$database\"})", "legendFormat": "{{database_name}} idle in transaction" },
+          { "refId": "D", "expr": "max by (database_name) (wmi_postgres_max_connections{database_name=~\"$database\"})", "legendFormat": "{{database_name}} max_connections" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "throughput",
+      "type": "obs.timeseries",
+      "title": "Transactions And Rows Written",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [
+          { "refId": "A", "expr": "sum by (database_name) (wmi_postgres_transactions_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} transactions" },
+          { "refId": "B", "expr": "sum by (database_name) (wmi_postgres_tup_inserted_per_second{database_name=~\"$database\"} + wmi_postgres_tup_updated_per_second{database_name=~\"$database\"} + wmi_postgres_tup_deleted_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} rows written" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "waits",
+      "type": "obs.timeseries",
+      "title": "Idle Transactions And Lock Waits",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "How long the oldest idle transaction and the oldest lock wait have lasted.",
+        "targets": [
+          { "refId": "A", "expr": "max by (database_name) (wmi_postgres_oldest_idle_in_transaction_seconds{database_name=~\"$database\"})", "legendFormat": "{{database_name}} idle in transaction" },
+          { "refId": "B", "expr": "max by (database_name) (wmi_postgres_oldest_lock_wait_seconds{database_name=~\"$database\"})", "legendFormat": "{{database_name}} lock wait" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "replication",
+      "type": "obs.timeseries",
+      "title": "Replication Lag",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "On a primary, how far the furthest standby's replay is behind, in bytes.",
+        "targets": [{ "refId": "A", "expr": "max by (database_name) (wmi_postgres_replication_lag_bytes{database_name=~\"$database\"})", "legendFormat": "{{database_name}}" }],
+        "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "xid",
+      "type": "obs.timeseries",
+      "title": "Transaction ID Age",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "The oldest transaction ID age against the wraparound limit.",
+        "targets": [{ "refId": "A", "expr": "max by (database_name) (wmi_postgres_xid_age_ratio{database_name=~\"$database\"})", "legendFormat": "{{database_name}}" }],
+        "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "size",
+      "type": "obs.timeseries",
+      "title": "Database Size",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [{ "refId": "A", "expr": "max by (database_name) (wmi_postgres_database_size_bytes{database_name=~\"$database\"})", "legendFormat": "{{database_name}}" }],
+        "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    }
+  ],
+  "layouts": {
+    "lg": [
+      { "i": "connections-used", "x": 0, "y": 0, "w": 3, "h": 4 },
+      { "i": "tps", "x": 3, "y": 0, "w": 3, "h": 4 },
+      { "i": "cache-hit", "x": 6, "y": 0, "w": 3, "h": 4 },
+      { "i": "oldest-idle", "x": 9, "y": 0, "w": 3, "h": 4 },
+      { "i": "connections", "x": 0, "y": 4, "w": 6, "h": 8 },
+      { "i": "throughput", "x": 6, "y": 4, "w": 6, "h": 8 },
+      { "i": "waits", "x": 0, "y": 12, "w": 6, "h": 8 },
+      { "i": "replication", "x": 6, "y": 12, "w": 6, "h": 8 },
+      { "i": "xid", "x": 0, "y": 20, "w": 6, "h": 8 },
+      { "i": "size", "x": 6, "y": 20, "w": 6, "h": 8 }
+    ]
+  }
+}

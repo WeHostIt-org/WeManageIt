@@ -46,6 +46,7 @@ It names its resources as:
 | Docker Swarms | The Swarm, its nodes, services, tasks, stacks, configs, secrets, networks and volumes ([Docker Swarm](SWARM.md#access)) |
 | Uptime monitors | The monitor and its history. Execute checks, pauses, resumes and sets a manual monitor; write changes, deletes and clones it, replaces its push token and reads saved responses ([Status](STATUS.md#who-can-do-what)) |
 | Status pages | The page. Write lets someone who is not an administrator edit its content, design and files ([Status pages](STATUS-PAGES.md#who-can-do-what)) |
+| Databases | Watching the database live on the Databases page. Adding, changing and removing databases stay with administrators, and Core's own databases are never covered ([Databases](DATABASES.md#who-sees-what)) |
 
 Servers, stacks and Docker Swarms also have **specific permissions**, needed on top of the level (servers have all five, stacks Logs, Swarms Logs and Inspect):
 
@@ -99,6 +100,7 @@ Rights grant features rather than resources:
 | Compliance approval | Approving changes compliance policies hold, waivers and host baselines |
 | Compliance remediation | Running approved compliance remediation plans |
 | Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material |
+| Database sensitive data | Query text and client addresses on the Databases pages you may read, unmasked; without it they are masked and hidden before they leave Core ([Databases](DATABASES.md#who-sees-what)) |
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
 | Worker management | Worker groups, tokens and events, and service log settings |

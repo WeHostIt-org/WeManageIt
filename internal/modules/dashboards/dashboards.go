@@ -1103,7 +1103,7 @@ var templateFiles embed.FS
 // Templates are the starter dashboards, in the order they are offered.
 func Templates() ([]Template, error) {
 	out := []Template{}
-	for _, key := range []string{"operator-home", "flow-insights", "blank"} {
+	for _, key := range []string{"operator-home", "flow-insights", "postgres", "valkey", "blank"} {
 		b, err := templateFiles.ReadFile("templates/" + key + ".json")
 		if err != nil {
 			return nil, err

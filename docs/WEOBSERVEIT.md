@@ -77,6 +77,10 @@ Agents on your Servers send their host's metrics and its container and journal l
 
 Keep agents at WeObserveIt's version; **Settings → Updates & Platform → Versions** upgrades them after WeObserveIt.
 
+## Databases
+
+**Infrastructure → Databases** watches PostgreSQL, Valkey and Redis servers live, Core's own included. WeObserveIt does not read servers' containers, so add each database by address, directly or through a Server's agent ([Databases](DATABASES.md)).
+
 ## What WeObserveIt Leaves Out
 
 WeObserveIt has every part of the full WeManageIt's Observe and Dashboards except those that need Core add-ons or parts it does not run. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):
