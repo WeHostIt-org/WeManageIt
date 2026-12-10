@@ -859,6 +859,9 @@ export type ObservePublicLinkInput = { acknowledgePublic: boolean; dashboardId: 
 export type ObservePublicLinks = { enabled: boolean; links: ObservePublicLink[]; };
 export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; noCache?: boolean; panels?: ({ cacheTimeout?: string; compareTo?: string; id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; refreshMs?: number; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
 export type ObserveQueryResult = { panels: Record<string, { from: number; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; to: number; }> | null; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; };
+export type ObserveRenderInput = { dashboardId: string; format?: string; height?: number; panelId?: string; rangeSeconds?: number; vars?: Record<string, string[] | null> | null; width?: number; };
+export type ObserveRenderStatus = { enabled: boolean; installed: boolean; };
+export type ObserveRendered = string;
 export type ObserveReport = { createdBy?: string; dashboardId?: string; enabled?: boolean; id?: string; lastError?: string; lastRun?: string | null; name?: string; panelsCsv?: string[] | null; range?: string; recipients?: string[] | null; schedule?: string; version?: number; };
 export type ObserveRule = { annotations: Record<string, string> | null; condition: string; conditionMode: string; covers: { all: boolean; environments: string[] | null; instance: boolean; sources: string[] | null; }; dashboardUid: string; execErrState: string; for: number; group: { folderId: string; id: string; intervalSeconds: number; name: string; }; health: string; keepFiringFor: number; kind: string; labels: Record<string, string> | null; lastDurationMs: number; lastError: string; lastEval: string | null; muteWindows: string[] | null; noDataState: string; panelId: string; paused: boolean; provisionedFrom: string; queries: unknown[] | null; record: { from: string; metric: string; } | null; sloId: string; state: Record<string, number> | null; title: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
 export type ObserveRuleImport = { content?: string; datasources?: Record<string, string> | null; dryRun?: boolean; folderId?: string; format?: string; };
@@ -5628,6 +5631,18 @@ export interface Operations {
    * `POST /api/observe/public-dashboards` · requires any role.
    */
   makePublicDashboardLink(body: ObservePublicLinkInput): Promise<ObservePublicLinkCreated>;
+  /**
+   * Read rendering status.
+   * installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.
+   * `GET /api/observe/render/status` · requires any role.
+   */
+  readRenderingStatus(query?: Query): Promise<ObserveRenderStatus>;
+  /**
+   * Draw a dashboard or panel as PNG or PDF.
+   * Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.
+   * `POST /api/observe/render` · requires any role.
+   */
+  drawDashboardOrPanelAsPNGOrPDF(body: ObserveRenderInput): Promise<ObserveRendered>;
   /**
    * Revoke a public dashboard link.
    * Its creator, the dashboard's administrators or an administrator; it stops at once.
@@ -12273,6 +12288,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
   downloadSSHServerFile: ["GET","/api/ssh-servers/{id}/files/download",["id"],false],
   downloadScanSRawToolReport: ["GET","/api/compliance/scans/{id}/raw",["id"],false],
+  drawDashboardOrPanelAsPNGOrPDF: ["POST","/api/observe/render",[],true],
   drawPluginSContainerPanel: ["POST","/api/environments/{id}/plugin-panels/{plugin}",["id","plugin"],true],
   drawPluginSIdentityAccessTab: ["POST","/api/plugins/{id}/identity-tab",["id"],true],
   dryRunPlan: ["POST","/api/compliance/plans/{id}/dry-run",["id"],false],
@@ -12982,6 +12998,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationPlan2: ["GET","/api/compliance/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
+  readRenderingStatus: ["GET","/api/observe/render/status",[],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],
   readRepositorySKeys: ["GET","/api/backup-repositories/{id}/keys",["id"],false],
   readRepositorySReplication: ["GET","/api/backup-repositories/{id}/replication",["id"],false],

@@ -2115,6 +2115,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
+	obsModule.Renderers = func(ctx context.Context) []observability.RendererState {
+		if !has("addons") {
+			return nil
+		}
+		list, err := addonModule.Renderers(ctx)
+		if err != nil {
+			return nil
+		}
+		out := []observability.RendererState{}
+		for _, r := range list {
+			out = append(out, observability.RendererState{URL: r.URL, Status: r.Status})
+		}
+		return out
+	}
 	obsModule.Dashboard = dashboardModule.Read
 	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
 		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
@@ -2209,6 +2223,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// A public dashboard: its own page without the app shell, under a
 	// strict policy, served only for a live link (publicdash.go).
 	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
+	// A render job's page, for the Renderer add-on's browser only (render.go).
+	public.HandleFunc("GET /render/jobs/{id}", obsModule.RenderPage(filepath.Join(webDir, "public-dashboard.html")))
 	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {

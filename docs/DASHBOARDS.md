@@ -96,6 +96,7 @@ Add `kiosk` to a dashboard's link (`#dashboard/<name>?kiosk`) to hide the menu, 
 - **Public Link**: a read-only link that works without signing in, when an administrator allows it. See [Public dashboards](#public-dashboards).
 - **Snapshot**: stores the data the panels show now, not the queries, for anyone signed in who has the link, until it expires (at most 30 days). Your snapshots are listed there and under [Observe → Snapshots](OBSERVABILITY.md#snapshots).
 - **Export**: the dashboard as JSON.
+- **Image or PDF**: the dashboard, or the panel, as a PNG or PDF file. See [Images and PDF](#images-and-pdf).
 - **Scheduled Reports**: every hour, day or week, send a link to a fresh snapshot, with a CSV of chosen panels (attached to emails, linked elsewhere), through chosen Alerters. Reports run with their creator's access.
 
 ## Public dashboards
@@ -122,6 +123,21 @@ What a public page shows, and what it never does:
 - The page is its own document, without the app, under a strict Content Security Policy: it loads only its own files, cannot be framed, and is not indexed.
 
 Making and revoking links are audited (`observability.public_dashboard.create`, `.revoke`). Views are counted on the link, not audited one by one.
+
+## Images and PDF
+
+**Share → Image or PDF** draws the dashboard, or one panel, as a PNG image or a PDF file, as you see it with the current variables. Choose the format, a size (320 to 3840 pixels wide, 200 to 4320 high) and a time range (up to 90 days), then **Download**.
+
+It needs two things from an administrator: **Settings → Observability → Dashboard Sharing → Allow PNG and PDF rendering**, and the [Renderer add-on](ADDONS.md) installed and running. The Renderer is a headless Chromium; Core's Docker image has no browser, so drawing is an add-on rather than part of Core. Keep its listen address at 127.0.0.1 when Core runs on the same server, or a private address only Core reaches: its DevTools port has no password.
+
+How a drawing stays safe:
+
+- Core makes a job that lives one minute, with a credential that opens only that job's page and data. Core adds the credential to the browser's requests itself, only for Core's own address (its public address, **Settings → General**).
+- Every other request the page makes, to any other host, port or scheme, is refused before it leaves the browser.
+- The data is read as you, with your access at that moment. Panels with custom code, Action buttons and links are left out, as on public dashboards.
+- Each drawing runs in a fresh browser context that is thrown away afterwards. At most two run at once (a third waits with "try again"), each for at most 30 seconds, and a file over 20 MiB is refused.
+
+Drawings are audited (`observability.render`).
 
 ## Grafana dashboards
 
@@ -159,6 +175,8 @@ Core makes those reads **as you**, through the same API, permission checks and f
 | `POST /api/observe/public-dashboards` | Make a public link: `dashboardId`, `expiresHours`, `maxRangeSeconds`, `defaultRangeSeconds`, `refreshSeconds`, `variables` (allowed values by name) and `acknowledgePublic: true`. Returns the key once. |
 | `POST /api/observe/public-dashboards/{id}/revoke` | Revoke a link. |
 | `GET /public/dashboards/{key}` | The public page (no session). |
+| `GET /api/observe/render/status` | Whether rendering is allowed and a Renderer is running. |
+| `POST /api/observe/render` | Draw a dashboard or panel: `dashboardId`, `panelId`, `format` (`png` or `pdf`), `width`, `height`, `rangeSeconds`, `vars`. Returns the file. |
 | `GET /public/api/dashboards/{key}`, `GET …/{key}/data?range=<seconds>&var-<name>=<value>` | The public page's dashboard and data (no session; nothing else is accepted). |
 
 A layout is `{ "lg": [{ "i": "<widget id>", "x": 0, "y": 0, "w": 6, "h": 8 }], "md": [...] }`. `x` and `w` are in columns; `y` and `h` are in rows. `lg` must place every widget. `xl`, `md`, `sm` and `xs` appear only for widths someone arranged themselves.

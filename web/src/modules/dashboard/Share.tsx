@@ -2,7 +2,8 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 // Share (design §10.3, decision 7): a link with the time range and the
 // variables, a snapshot for signed-in people, exports as WeManageIt or
 // Grafana JSON, scheduled reports (a link plus CSV, decision 10), and,
-// when an administrator allows them, public links (SharePublic.tsx).
+// when an administrator allows them, public links (SharePublic.tsx) and
+// PNG or PDF files drawn by the Renderer add-on (ShareRender.tsx).
 import { useEffect, useState } from "react";
 import { Copy, Download, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -15,6 +16,7 @@ import { download } from "./obsapi";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { PublicLinkTab } from "./SharePublic";
+import { RenderTab } from "./ShareRender";
 
 type Report = {
   id?: string;
@@ -64,6 +66,7 @@ export default function Share({
           { id: "snapshot", label: "Snapshot" },
           { id: "public", label: "Public Link" },
           { id: "export", label: "Export" },
+          { id: "render", label: "Image or PDF" },
           { id: "reports", label: "Scheduled Reports" },
         ]}
       >
@@ -73,6 +76,9 @@ export default function Share({
         )}
         {tab === "public" && <PublicLinkTab board={board} />}
         {tab === "export" && <ExportTab board={board} />}
+        {tab === "render" && (
+          <RenderTab board={board} link={link} panelId={panelId} />
+        )}
         {tab === "reports" && <ReportsTab board={board} panels={panels} />}
       </Tabs>
     </Modal>

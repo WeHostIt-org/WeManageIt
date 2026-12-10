@@ -6635,6 +6635,25 @@ class Operations:
         """
         return self.call("POST", "/api/observe/public-dashboards", None, body)
 
+    def read_rendering_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read rendering status.
+
+        installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.
+
+        ``GET /api/observe/render/status`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/render/status", query, None)
+
+    def draw_dashboard_or_panel_as_p_n_g_or_p_d_f(self, body: Any) -> Any:
+        """Draw a dashboard or panel as PNG or PDF.
+
+        Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.
+
+        ``POST /api/observe/render`` · requires any role.
+        Body schema: ``ObserveRenderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/render", None, body)
+
     def revoke_public_dashboard_link(self, id: str) -> Any:
         """Revoke a public dashboard link.
 

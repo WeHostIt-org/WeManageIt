@@ -144,6 +144,10 @@ type Module struct {
 	Sockets *platform.Registry
 	// public limits and caches public dashboard requests (publicdash.go).
 	public publicGate
+	// Renderers lists installed Renderer add-ons; renders holds the jobs
+	// being drawn (render.go).
+	Renderers func(ctx context.Context) []RendererState
+	renders   renderJobs
 }
 
 type cachedSource struct {
@@ -467,6 +471,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerExtras(private)
 	m.registerCompat(private)
 	m.registerPublic(private, public)
+	m.registerRender(private, public)
 }
 
 var errNotFound = errors.New("not found")

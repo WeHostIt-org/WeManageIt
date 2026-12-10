@@ -9637,6 +9637,30 @@
     "Status": 201
   },
   {
+    "Name": "readRenderingStatus",
+    "Method": "GET",
+    "Path": "/api/observe/render/status",
+    "Title": "Read rendering status",
+    "Note": "installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveRenderStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "drawDashboardOrPanelAsPNGOrPDF",
+    "Method": "POST",
+    "Path": "/api/observe/render",
+    "Title": "Draw a dashboard or panel as PNG or PDF",
+    "Note": "Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.",
+    "Access": "user",
+    "Input": "ObserveRenderInput",
+    "Output": "ObserveRendered",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "revokePublicDashboardLink",
     "Method": "POST",
     "Path": "/api/observe/public-dashboards/{id}/revoke",

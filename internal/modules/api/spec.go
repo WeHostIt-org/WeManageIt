@@ -1084,6 +1084,8 @@ var catalog = []route{
 	{"DELETE", "/api/observe/snapshots/{id}", "Delete a snapshot", "", "OK", "user", 200, "Its creator or an administrator."},
 	{"GET", "/api/observe/public-dashboards", "List public dashboard links", "", "ObservePublicLinks", "user", 200, "Whether public dashboards are on (enabled) and links: with dashboard=<id>, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own."},
 	{"POST", "/api/observe/public-dashboards", "Make a public dashboard link", "ObservePublicLinkInput", "ObservePublicLinkCreated", "user", 201, "403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=&var-<name>=."},
+	{"GET", "/api/observe/render/status", "Read rendering status", "", "ObserveRenderStatus", "user", 200, "installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering."},
+	{"POST", "/api/observe/render", "Draw a dashboard or panel as PNG or PDF", "ObserveRenderInput", "ObserveRendered", "user", 200, "Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you."},
 	{"POST", "/api/observe/public-dashboards/{id}/revoke", "Revoke a public dashboard link", "", "OK", "user", 200, "Its creator, the dashboard's administrators or an administrator; it stops at once."},
 	{"GET", "/api/observe/reports", "List scheduled reports", "", "ObserveReport[]", "user", 200, "Your reports (all for administrators); dashboard= narrows them."},
 	{"POST", "/api/observe/reports", "Create a scheduled report", "ObserveReport", "ID", "user", 200, "A link to a snapshot of the dashboard and CSV of chosen panels, sent to Alerters on a schedule (hourly, daily HH:MM or weekly DAY HH:MM, UTC). The report runs with your access."},
@@ -2421,6 +2423,10 @@ func specification(routes []route) schema {
 			if r.output == "FlowFile" {
 				success["content"] = schema{"application/octet-stream": schema{"schema": schema{"type": "string", "format": "binary"}}}
 			}
+			if r.output == "ObserveRendered" {
+				success["content"] = schema{"image/png": schema{"schema": schema{"type": "string", "format": "binary"}},
+					"application/pdf": schema{"schema": schema{"type": "string", "format": "binary"}}}
+			}
 			if r.status == 202 {
 				success["description"] = "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry."
 				success["headers"] = schema{"Location": schema{"description": "Job status URL", "schema": schema{"type": "string"}}}
@@ -2557,7 +2563,8 @@ func schemas() schema {
 		"ObserveTarget": typed(observability.TargetState{}), "ObserveSnapshot": typed(observability.Snapshot{}), "ObserveSnapshotInput": required(typed(observability.SnapshotInput{}), "name", "acknowledgeDataSharing"),
 		"ObserveSnapshotCreated": fields("id key url"),
 		"ObservePublicLink":      typed(observability.PublicLink{}), "ObservePublicLinkInput": required(typed(observability.PublicLinkInput{}), "dashboardId", "acknowledgePublic"),
-		"ObservePublicLinkCreated": fields("id key url"), "ObservePublicLinks": schema{"type": "object", "properties": map[string]any{"enabled": schema{"type": "boolean"}, "links": schema{"type": "array", "items": ref("ObservePublicLink")}}}, "ObserveSnapshotData": schema{"type": "object", "additionalProperties": true}, "ObserveReport": typed(observability.Report{}),
+		"ObservePublicLinkCreated": fields("id key url"), "ObserveRenderStatus": fields("installed:bool enabled:bool"), "ObserveRendered": schema{"type": "string", "format": "binary"},
+		"ObserveRenderInput": required(typed(observability.DashboardRenderInput{}), "dashboardId"), "ObservePublicLinks": schema{"type": "object", "properties": map[string]any{"enabled": schema{"type": "boolean"}, "links": schema{"type": "array", "items": ref("ObservePublicLink")}}}, "ObserveSnapshotData": schema{"type": "object", "additionalProperties": true}, "ObserveReport": typed(observability.Report{}),
 		"ObserveMigrationInput": required(typed(observability.MigrationInput{}), "url", "token"), "ObserveMigration": schema{"type": "object", "additionalProperties": true}, "ObserveMigrationApply": typed(observability.ApplyInput{}),
 		"DashboardVersion": typed(dashboards.DashboardVersion{}), "DashboardFolder": typed(dashboards.Folder{}), "DashboardPlaylist": typed(dashboards.Playlist{}), "DashboardPlaylistInput": required(typed(dashboards.PlaylistInput{}), "name", "items"), "DashboardPlaylistPlay": fields("playlist:object dashboards:object"), "DashboardFolderInput": required(typed(dashboards.FolderInput{}), "title"), "DashboardFolderPermissions": typed(dashboards.FolderPermissions{}),
 		"DashboardLibraryPanel": typed(dashboards.LibraryPanel{}), "DashboardLibraryPanelInput": required(typed(dashboards.LibraryPanelInput{}), "name", "type"), "DashboardLibraryConnections": typed(dashboards.LibraryConnections{}),

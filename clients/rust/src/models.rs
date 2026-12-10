@@ -41365,6 +41365,38 @@ pub struct ObserveQueryResultResultsValueFramesItemMetaStatsItem {
     pub value: f64,
 }
 
+/// `ObserveRenderInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveRenderInput {
+    #[serde(rename = "dashboardId")]
+    pub dashboard_id: ::std::string::String,
+    #[serde(rename = "format", skip_serializing_if = "::std::option::Option::is_none")]
+    pub format: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "height", skip_serializing_if = "::std::option::Option::is_none")]
+    pub height: ::std::option::Option<i64>,
+    #[serde(rename = "panelId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub panel_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rangeSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub range_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "vars", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vars: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+    #[serde(rename = "width", skip_serializing_if = "::std::option::Option::is_none")]
+    pub width: ::std::option::Option<i64>,
+}
+
+/// `ObserveRenderStatus` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveRenderStatus {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "installed")]
+    pub installed: bool,
+}
+
+pub type ObserveRendered = ::std::string::String;
+
 /// `ObserveReport` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

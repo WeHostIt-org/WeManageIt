@@ -81,6 +81,34 @@ func address(params map[string]string, endpoint string, i Installation, detail s
 	return urls, detail
 }
 
+// Renderer is an installed Renderer add-on: a headless browser's DevTools
+// address, which Core drives to draw dashboards as PNG or PDF.
+type Renderer struct {
+	Installation string
+	Environment  string
+	URL          string
+	Status       string
+	Detail       string
+}
+
+// Renderers lists installed Renderer add-ons.
+func (m *Module) Renderers(ctx context.Context) ([]Renderer, error) {
+	installs, err := m.installations(ctx, "renderer")
+	if err != nil {
+		return nil, err
+	}
+	var out []Renderer
+	for _, i := range installs["renderer"] {
+		r := Renderer{Installation: i.ID, Environment: i.Environment, Status: i.Status}
+		params, endpoint := m.deploymentValues(ctx, i.ID, i.EnvironmentID)
+		var urls []string
+		urls, r.Detail = address(params, endpoint, i, i.Detail, "PORT")
+		r.URL = urls[0]
+		out = append(out, r)
+	}
+	return out, nil
+}
+
 // Collector is an installed telemetry collector (the Alloy Gateway): the
 // addresses of its OTLP gRPC and HTTP receivers, and the configuration
 // Core rendered for it. Config holds no secrets.
