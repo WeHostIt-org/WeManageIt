@@ -183,8 +183,8 @@ observed, declared, status and the latest result from outside.
 
 A finding stays open while it is observed and is resolved when it no longer is; it opens again if it comes back. Each
 finding has an **owner**, a **status** (open, acknowledged, suppressed or resolved) and a note. **Acknowledge** (with an
-optional end date) and **Suppress** (with an end date, at most a year ahead) hold it; when the end date passes it opens
-again. Changing a finding needs the **Exposure Review** right and execute access to the Server (or administrator), the
+optional end date) and **Suppress** (with an end date, at most a year ahead) hold it; when the end date passes, or the
+finding becomes more severe (a port that only listened is found open from outside), it opens again. Changing a finding needs the **Exposure Review** right and execute access to the Server (or administrator), the
 version you opened, and is audited. An open finding raises a **Firewall exposure finding** alert (critical for high,
 warning for medium); it is resolved when the finding is resolved, acknowledged or suppressed. See [Alerts](ALERTS.md).
 

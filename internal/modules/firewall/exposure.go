@@ -916,9 +916,12 @@ func (m *Module) evaluateAll(ctx context.Context) {
 }
 
 type findingState struct {
-	id, status string
-	until      *time.Time
+	id, status, severity string
+	until                *time.Time
 }
+
+// severityRank orders severities, low first.
+var severityRank = map[string]int{"low": 0, "medium": 1, "high": 2}
 
 // evaluate keeps one Server's findings: new ones open, ones seen again
 // keep their status (a resolved one opens again), ones gone are resolved,
@@ -936,14 +939,14 @@ func (m *Module) evaluate(ctx context.Context, f *facts, s Settings) error {
 		return err
 	}
 	before := map[string]findingState{}
-	rows, err := tx.Query(ctx, `SELECT id::text,kind,key,status,until FROM sec_exposure_findings WHERE environment_id::text=$1`, f.env)
+	rows, err := tx.Query(ctx, `SELECT id::text,kind,key,status,severity,until FROM sec_exposure_findings WHERE environment_id::text=$1`, f.env)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var st findingState
 		var kind, key string
-		if rows.Scan(&st.id, &kind, &key, &st.status, &st.until) == nil {
+		if rows.Scan(&st.id, &kind, &key, &st.status, &st.severity, &st.until) == nil {
 			before[kind+"|"+key] = st
 		}
 	}
@@ -967,6 +970,11 @@ func (m *Module) evaluate(ctx context.Context, f *facts, s Settings) error {
 		if existed && prev.status != StatusResolved {
 			status, until = prev.status, prev.until
 			if until != nil && !until.After(now) && status != StatusOpen {
+				status, until = StatusOpen, nil
+			}
+			// A hold covers what was judged: a port acknowledged while it
+			// only listened does not hide it once it answers from outside.
+			if status != StatusOpen && severityRank[d.Severity] > severityRank[prev.severity] {
 				status, until = StatusOpen, nil
 			}
 		}

@@ -204,6 +204,35 @@ func TestScanApprovalAnswerers(t *testing.T) {
 	}
 }
 
+// TestHoldDoesNotHideWorse: suppressing a port that only listened does not
+// hide it once the scan finds it open from outside (a higher severity):
+// the finding opens again.
+func TestHoldDoesNotHideWorse(t *testing.T) {
+	f := newExposureFixture(t)
+	f.collect()
+	pg := f.findings("admin")["unexpected_port|tcp/5432"]
+	if pg.Severity != "medium" {
+		t.Fatalf("listening %+v", pg)
+	}
+	until := f.now.Add(30 * 24 * time.Hour)
+	if code, body := f.call("admin", "PUT", "/api/firewall/exposure/findings/"+pg.ID, FindingInput{Status: StatusSuppressed, Until: &until, Version: pg.Version}); code != 200 {
+		t.Fatalf("suppress %d %s", code, body)
+	}
+	f.collect()
+	if x := f.findings("admin")["unexpected_port|tcp/5432"]; x.Status != StatusSuppressed {
+		t.Fatalf("held while the same %+v", x)
+	}
+	scan := platform.ID()
+	f.m.DB.Exec(f.ctx, `INSERT INTO fw_scans(id,state,vantage_name,created_at) VALUES($1,'done','scanner',$2)`, scan, f.now)
+	if _, err := f.m.DB.Exec(f.ctx, `INSERT INTO fw_scan_results VALUES($1,$2,'100.24.0.11',5432,'open','',NULL,$3)`, scan, f.env, f.now); err != nil {
+		t.Fatal(err)
+	}
+	f.m.evaluateAll(f.ctx)
+	if x := f.findings("admin")["unexpected_port|tcp/5432"]; x.Status != StatusOpen || x.Severity != "high" || x.Until != nil {
+		t.Fatalf("open from outside, still held: %+v", x)
+	}
+}
+
 // TestHideConflicts: a Server claiming the same address is named only to
 // someone who may read it.
 func TestHideConflicts(t *testing.T) {
