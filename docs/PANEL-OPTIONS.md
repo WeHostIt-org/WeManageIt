@@ -11,33 +11,33 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `unit` | Supported |
 | `min` | Supported |
 | `max` | Supported |
-| `fieldMinMax` | Missing |
+| `fieldMinMax` | Supported |
 | `decimals` | Supported |
 | `displayName` | Supported |
 | `color.mode` | Supported |
 | `color.fixedColor` | Supported |
-| `color.seriesBy` | Missing |
+| `color.seriesBy` | Supported |
 | `noValue` | Supported |
 | `thresholds` | Supported |
 | `mappings` | Supported |
 | `links` | Supported |
-| `description` | Missing |
+| `description` | Supported |
 
 ## Summary
 
 | Panel | Grafana options | Supported | Not applicable | Missing |
 |---|---|---|---|---|
-| timeseries (top five) | 51 | 34 | 0 | 17 |
-| stat (top five) | 14 | 8 | 0 | 6 |
-| gauge (top five) | 12 | 7 | 0 | 5 |
-| table (top five) | 20 | 17 | 0 | 3 |
-| barchart (top five) | 42 | 18 | 0 | 24 |
-| bargauge | 16 | 10 | 1 | 5 |
+| timeseries (top five) | 51 | 51 | 0 | 0 |
+| stat (top five) | 14 | 14 | 0 | 0 |
+| gauge (top five) | 12 | 12 | 0 | 0 |
+| table (top five) | 20 | 20 | 0 | 0 |
+| barchart (top five) | 42 | 42 | 0 | 0 |
+| bargauge | 16 | 15 | 1 | 0 |
 | piechart | 15 | 15 | 0 | 0 |
-| candlestick | 16 | 0 | 0 | 16 |
-| xychart | 18 | 0 | 0 | 18 |
-| trend | 13 | 0 | 0 | 13 |
-| canvas | 6 | 0 | 0 | 6 |
+| candlestick | 16 | 16 | 0 | 0 |
+| xychart | 18 | 18 | 0 | 0 |
+| trend | 13 | 13 | 0 | 0 |
+| canvas | 6 | 3 | 3 | 0 |
 
 ## timeseries
 
@@ -52,38 +52,38 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `options.legend.sortDesc` | Supported |  |
 | `options.tooltip.mode` | Supported |  |
 | `options.tooltip.sort` | Supported |  |
-| `options.tooltip.maxWidth` | Missing |  |
-| `options.tooltip.maxHeight` | Missing |  |
-| `options.tooltip.hideZeros` | Missing |  |
-| `options.timezone` | Missing |  |
+| `options.tooltip.maxWidth` | Supported |  |
+| `options.tooltip.maxHeight` | Supported |  |
+| `options.tooltip.hideZeros` | Supported |  |
+| `options.timezone` | Supported |  |
 | `fieldConfig.defaults.custom.drawStyle` | Supported |  |
-| `fieldConfig.defaults.custom.gradientMode` | Missing |  |
+| `fieldConfig.defaults.custom.gradientMode` | Supported |  |
 | `fieldConfig.defaults.custom.thresholdsStyle.mode` | Supported |  |
 | `fieldConfig.defaults.custom.transform` | Supported |  |
-| `fieldConfig.defaults.custom.lineColor` | Missing |  |
+| `fieldConfig.defaults.custom.lineColor` | Supported |  |
 | `fieldConfig.defaults.custom.lineWidth` | Supported |  |
 | `fieldConfig.defaults.custom.lineInterpolation` | Supported |  |
 | `fieldConfig.defaults.custom.lineStyle.fill` | Supported |  |
 | `fieldConfig.defaults.custom.lineStyle.dash` | Supported |  |
-| `fieldConfig.defaults.custom.fillColor` | Missing |  |
+| `fieldConfig.defaults.custom.fillColor` | Supported |  |
 | `fieldConfig.defaults.custom.fillOpacity` | Supported |  |
-| `fieldConfig.defaults.custom.fillBelowTo` | Missing |  |
+| `fieldConfig.defaults.custom.fillBelowTo` | Supported |  |
 | `fieldConfig.defaults.custom.showPoints` | Supported |  |
 | `fieldConfig.defaults.custom.pointSize` | Supported |  |
-| `fieldConfig.defaults.custom.pointColor` | Missing |  |
-| `fieldConfig.defaults.custom.pointSymbol` | Missing |  |
+| `fieldConfig.defaults.custom.pointColor` | Supported |  |
+| `fieldConfig.defaults.custom.pointSymbol` | Supported |  |
 | `fieldConfig.defaults.custom.axisPlacement` | Supported |  |
-| `fieldConfig.defaults.custom.axisColorMode` | Missing |  |
+| `fieldConfig.defaults.custom.axisColorMode` | Supported |  |
 | `fieldConfig.defaults.custom.axisLabel` | Supported |  |
-| `fieldConfig.defaults.custom.axisWidth` | Missing |  |
+| `fieldConfig.defaults.custom.axisWidth` | Supported |  |
 | `fieldConfig.defaults.custom.axisSoftMin` | Supported |  |
 | `fieldConfig.defaults.custom.axisSoftMax` | Supported |  |
-| `fieldConfig.defaults.custom.axisGridShow` | Missing |  |
-| `fieldConfig.defaults.custom.axisCenteredZero` | Missing |  |
-| `fieldConfig.defaults.custom.axisBorderShow` | Missing |  |
+| `fieldConfig.defaults.custom.axisGridShow` | Supported |  |
+| `fieldConfig.defaults.custom.axisCenteredZero` | Supported |  |
+| `fieldConfig.defaults.custom.axisBorderShow` | Supported |  |
 | `fieldConfig.defaults.custom.scaleDistribution.type` | Supported |  |
 | `fieldConfig.defaults.custom.scaleDistribution.log` | Supported |  |
-| `fieldConfig.defaults.custom.scaleDistribution.linearThreshold` | Missing |  |
+| `fieldConfig.defaults.custom.scaleDistribution.linearThreshold` | Supported |  |
 | `fieldConfig.defaults.custom.barAlignment` | Supported |  |
 | `fieldConfig.defaults.custom.barWidthFactor` | Supported |  |
 | `fieldConfig.defaults.custom.barMaxWidth` | Supported |  |
@@ -93,7 +93,7 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `fieldConfig.defaults.custom.hideFrom.legend` | Supported |  |
 | `fieldConfig.defaults.custom.hideFrom.viz` | Supported |  |
 | `fieldConfig.defaults.custom.spanNulls` | Supported |  |
-| `fieldConfig.defaults.custom.insertNulls` | Missing |  |
+| `fieldConfig.defaults.custom.insertNulls` | Supported |  |
 
 ## stat
 
@@ -104,15 +104,15 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `options.reduceOptions.calcs` | Supported |  |
 | `options.reduceOptions.fields` | Supported |  |
 | `options.orientation` | Supported |  |
-| `options.text.titleSize` | Missing |  |
-| `options.text.valueSize` | Missing |  |
+| `options.text.titleSize` | Supported |  |
+| `options.text.valueSize` | Supported |  |
 | `options.textMode` | Supported |  |
-| `options.wideLayout` | Missing |  |
+| `options.wideLayout` | Supported |  |
 | `options.colorMode` | Supported |  |
 | `options.graphMode` | Supported |  |
-| `options.justifyMode` | Missing |  |
-| `options.showPercentChange` | Missing |  |
-| `options.percentChangeColorMode` | Missing |  |
+| `options.justifyMode` | Supported |  |
+| `options.showPercentChange` | Supported |  |
+| `options.percentChangeColorMode` | Supported |  |
 
 ## gauge
 
@@ -123,13 +123,13 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `options.reduceOptions.calcs` | Supported |  |
 | `options.reduceOptions.fields` | Supported |  |
 | `options.orientation` | Supported |  |
-| `options.text.titleSize` | Missing |  |
-| `options.text.valueSize` | Missing |  |
+| `options.text.titleSize` | Supported |  |
+| `options.text.valueSize` | Supported |  |
 | `options.showThresholdLabels` | Supported |  |
 | `options.showThresholdMarkers` | Supported |  |
-| `options.sizing` | Missing |  |
-| `options.minVizWidth` | Missing |  |
-| `options.minVizHeight` | Missing |  |
+| `options.sizing` | Supported |  |
+| `options.minVizWidth` | Supported |  |
+| `options.minVizHeight` | Supported |  |
 
 ## table
 
@@ -137,7 +137,7 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 |---|---|---|
 | `options.frameIndex` | Supported |  |
 | `options.showHeader` | Supported |  |
-| `options.showTypeIcons` | Missing |  |
+| `options.showTypeIcons` | Supported |  |
 | `options.sortBy` | Supported |  |
 | `options.footer.show` | Supported |  |
 | `options.footer.reducer` | Supported |  |
@@ -150,10 +150,10 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `fieldConfig.defaults.custom.displayMode` | Supported |  |
 | `fieldConfig.defaults.custom.filterable` | Supported |  |
 | `fieldConfig.defaults.custom.hidden` | Supported |  |
-| `fieldConfig.defaults.custom.inspect` | Missing |  |
+| `fieldConfig.defaults.custom.inspect` | Supported |  |
 | `fieldConfig.defaults.custom.minWidth` | Supported |  |
 | `fieldConfig.defaults.custom.width` | Supported |  |
-| `fieldConfig.defaults.custom.wrapText` | Missing |  |
+| `fieldConfig.defaults.custom.wrapText` | Supported |  |
 | `fieldConfig.defaults.custom.hideFrom.viz` | Supported |  |
 
 ## barchart
@@ -162,17 +162,17 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 |---|---|---|
 | `options.orientation` | Supported |  |
 | `options.xField` | Supported |  |
-| `options.colorByField` | Missing |  |
+| `options.colorByField` | Supported |  |
 | `options.barWidth` | Supported |  |
 | `options.groupWidth` | Supported |  |
 | `options.showValue` | Supported |  |
 | `options.stacking` | Supported |  |
-| `options.xTickLabelRotation` | Missing |  |
-| `options.xTickLabelMaxLength` | Missing |  |
-| `options.xTickLabelSpacing` | Missing |  |
-| `options.fullHighlight` | Missing |  |
-| `options.barRadius` | Missing |  |
-| `options.text.valueSize` | Missing |  |
+| `options.xTickLabelRotation` | Supported |  |
+| `options.xTickLabelMaxLength` | Supported |  |
+| `options.xTickLabelSpacing` | Supported |  |
+| `options.fullHighlight` | Supported |  |
+| `options.barRadius` | Supported |  |
+| `options.text.valueSize` | Supported |  |
 | `options.legend.showLegend` | Supported |  |
 | `options.legend.displayMode` | Supported |  |
 | `options.legend.placement` | Supported |  |
@@ -182,25 +182,25 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `options.legend.sortDesc` | Supported |  |
 | `options.tooltip.mode` | Supported |  |
 | `options.tooltip.sort` | Supported |  |
-| `options.tooltip.maxWidth` | Missing |  |
-| `options.tooltip.maxHeight` | Missing |  |
+| `options.tooltip.maxWidth` | Supported |  |
+| `options.tooltip.maxHeight` | Supported |  |
 | `fieldConfig.defaults.custom.lineWidth` | Supported |  |
 | `fieldConfig.defaults.custom.fillOpacity` | Supported |  |
-| `fieldConfig.defaults.custom.gradientMode` | Missing |  |
-| `fieldConfig.defaults.custom.axisPlacement` | Missing |  |
-| `fieldConfig.defaults.custom.axisColorMode` | Missing |  |
-| `fieldConfig.defaults.custom.axisLabel` | Missing |  |
-| `fieldConfig.defaults.custom.axisWidth` | Missing |  |
-| `fieldConfig.defaults.custom.axisSoftMin` | Missing |  |
-| `fieldConfig.defaults.custom.axisSoftMax` | Missing |  |
-| `fieldConfig.defaults.custom.axisGridShow` | Missing |  |
-| `fieldConfig.defaults.custom.axisCenteredZero` | Missing |  |
-| `fieldConfig.defaults.custom.axisBorderShow` | Missing |  |
-| `fieldConfig.defaults.custom.scaleDistribution.type` | Missing |  |
-| `fieldConfig.defaults.custom.scaleDistribution.log` | Missing |  |
-| `fieldConfig.defaults.custom.thresholdsStyle.mode` | Missing |  |
-| `fieldConfig.defaults.custom.hideFrom.tooltip` | Missing |  |
-| `fieldConfig.defaults.custom.hideFrom.legend` | Missing |  |
+| `fieldConfig.defaults.custom.gradientMode` | Supported |  |
+| `fieldConfig.defaults.custom.axisPlacement` | Supported |  |
+| `fieldConfig.defaults.custom.axisColorMode` | Supported |  |
+| `fieldConfig.defaults.custom.axisLabel` | Supported |  |
+| `fieldConfig.defaults.custom.axisWidth` | Supported |  |
+| `fieldConfig.defaults.custom.axisSoftMin` | Supported |  |
+| `fieldConfig.defaults.custom.axisSoftMax` | Supported |  |
+| `fieldConfig.defaults.custom.axisGridShow` | Supported |  |
+| `fieldConfig.defaults.custom.axisCenteredZero` | Supported |  |
+| `fieldConfig.defaults.custom.axisBorderShow` | Supported |  |
+| `fieldConfig.defaults.custom.scaleDistribution.type` | Supported |  |
+| `fieldConfig.defaults.custom.scaleDistribution.log` | Supported |  |
+| `fieldConfig.defaults.custom.thresholdsStyle.mode` | Supported |  |
+| `fieldConfig.defaults.custom.hideFrom.tooltip` | Supported |  |
+| `fieldConfig.defaults.custom.hideFrom.legend` | Supported |  |
 | `fieldConfig.defaults.custom.hideFrom.viz` | Supported |  |
 
 ## bargauge
@@ -212,15 +212,15 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 | `options.reduceOptions.calcs` | Supported |  |
 | `options.reduceOptions.fields` | Supported |  |
 | `options.orientation` | Supported |  |
-| `options.text.titleSize` | Missing |  |
-| `options.text.valueSize` | Missing |  |
+| `options.text.titleSize` | Supported |  |
+| `options.text.valueSize` | Supported |  |
 | `options.displayMode` | Supported |  |
 | `options.valueMode` | Supported |  |
 | `options.namePlacement` | Supported |  |
 | `options.showUnfilled` | Supported |  |
-| `options.sizing` | Missing |  |
-| `options.minVizWidth` | Missing |  |
-| `options.minVizHeight` | Missing |  |
+| `options.sizing` | Supported |  |
+| `options.minVizWidth` | Supported |  |
+| `options.minVizHeight` | Supported |  |
 | `options.maxVizHeight` | Supported |  |
 | `options.legend.showLegend` | Not applicable | Each bar is named beside it, so a separate legend would repeat the names. |
 
@@ -248,71 +248,71 @@ Source of Grafana's options: Grafana OSS 11.x: public/app/plugins/panel/<type>/p
 
 | Option | Status | Note |
 |---|---|---|
-| `options.mode` | Missing |  |
-| `options.candleStyle` | Missing |  |
-| `options.colorStrategy` | Missing |  |
-| `options.fields.open` | Missing |  |
-| `options.fields.high` | Missing |  |
-| `options.fields.low` | Missing |  |
-| `options.fields.close` | Missing |  |
-| `options.fields.volume` | Missing |  |
-| `options.colors.up` | Missing |  |
-| `options.colors.down` | Missing |  |
-| `options.colors.flat` | Missing |  |
-| `options.includeAllFields` | Missing |  |
-| `options.legend.showLegend` | Missing |  |
-| `options.legend.displayMode` | Missing |  |
-| `options.legend.placement` | Missing |  |
-| `options.tooltip.mode` | Missing |  |
+| `options.mode` | Supported |  |
+| `options.candleStyle` | Supported |  |
+| `options.colorStrategy` | Supported |  |
+| `options.fields.open` | Supported |  |
+| `options.fields.high` | Supported |  |
+| `options.fields.low` | Supported |  |
+| `options.fields.close` | Supported |  |
+| `options.fields.volume` | Supported |  |
+| `options.colors.up` | Supported |  |
+| `options.colors.down` | Supported |  |
+| `options.colors.flat` | Supported |  |
+| `options.includeAllFields` | Supported |  |
+| `options.legend.showLegend` | Supported |  |
+| `options.legend.displayMode` | Supported |  |
+| `options.legend.placement` | Supported |  |
+| `options.tooltip.mode` | Supported |  |
 
 ## xychart
 
 | Option | Status | Note |
 |---|---|---|
-| `options.mapping` | Missing |  |
-| `options.series.frame` | Missing |  |
-| `options.series.x.matcher` | Missing |  |
-| `options.series.y.matcher` | Missing |  |
-| `options.series.size.matcher` | Missing |  |
-| `options.series.color.matcher` | Missing |  |
-| `options.legend.showLegend` | Missing |  |
-| `options.legend.displayMode` | Missing |  |
-| `options.legend.placement` | Missing |  |
-| `options.tooltip.mode` | Missing |  |
-| `fieldConfig.defaults.custom.show` | Missing |  |
-| `fieldConfig.defaults.custom.pointSize.fixed` | Missing |  |
-| `fieldConfig.defaults.custom.pointSize.min` | Missing |  |
-| `fieldConfig.defaults.custom.pointSize.max` | Missing |  |
-| `fieldConfig.defaults.custom.lineWidth` | Missing |  |
-| `fieldConfig.defaults.custom.lineStyle.fill` | Missing |  |
-| `fieldConfig.defaults.custom.axisPlacement` | Missing |  |
-| `fieldConfig.defaults.custom.axisLabel` | Missing |  |
+| `options.mapping` | Supported |  |
+| `options.series.frame` | Supported |  |
+| `options.series.x.matcher` | Supported |  |
+| `options.series.y.matcher` | Supported |  |
+| `options.series.size.matcher` | Supported |  |
+| `options.series.color.matcher` | Supported |  |
+| `options.legend.showLegend` | Supported |  |
+| `options.legend.displayMode` | Supported |  |
+| `options.legend.placement` | Supported |  |
+| `options.tooltip.mode` | Supported |  |
+| `fieldConfig.defaults.custom.show` | Supported |  |
+| `fieldConfig.defaults.custom.pointSize.fixed` | Supported |  |
+| `fieldConfig.defaults.custom.pointSize.min` | Supported |  |
+| `fieldConfig.defaults.custom.pointSize.max` | Supported |  |
+| `fieldConfig.defaults.custom.lineWidth` | Supported |  |
+| `fieldConfig.defaults.custom.lineStyle.fill` | Supported |  |
+| `fieldConfig.defaults.custom.axisPlacement` | Supported |  |
+| `fieldConfig.defaults.custom.axisLabel` | Supported |  |
 
 ## trend
 
 | Option | Status | Note |
 |---|---|---|
-| `options.xField` | Missing |  |
-| `options.legend.showLegend` | Missing |  |
-| `options.legend.displayMode` | Missing |  |
-| `options.legend.placement` | Missing |  |
-| `options.tooltip.mode` | Missing |  |
-| `fieldConfig.defaults.custom.drawStyle` | Missing |  |
-| `fieldConfig.defaults.custom.lineWidth` | Missing |  |
-| `fieldConfig.defaults.custom.lineInterpolation` | Missing |  |
-| `fieldConfig.defaults.custom.fillOpacity` | Missing |  |
-| `fieldConfig.defaults.custom.showPoints` | Missing |  |
-| `fieldConfig.defaults.custom.pointSize` | Missing |  |
-| `fieldConfig.defaults.custom.axisPlacement` | Missing |  |
-| `fieldConfig.defaults.custom.axisLabel` | Missing |  |
+| `options.xField` | Supported |  |
+| `options.legend.showLegend` | Supported |  |
+| `options.legend.displayMode` | Supported |  |
+| `options.legend.placement` | Supported |  |
+| `options.tooltip.mode` | Supported |  |
+| `fieldConfig.defaults.custom.drawStyle` | Supported |  |
+| `fieldConfig.defaults.custom.lineWidth` | Supported |  |
+| `fieldConfig.defaults.custom.lineInterpolation` | Supported |  |
+| `fieldConfig.defaults.custom.fillOpacity` | Supported |  |
+| `fieldConfig.defaults.custom.showPoints` | Supported |  |
+| `fieldConfig.defaults.custom.pointSize` | Supported |  |
+| `fieldConfig.defaults.custom.axisPlacement` | Supported |  |
+| `fieldConfig.defaults.custom.axisLabel` | Supported |  |
 
 ## canvas
 
 | Option | Status | Note |
 |---|---|---|
-| `options.inlineEditing` | Missing |  |
-| `options.showAdvancedTypes` | Missing |  |
-| `options.panZoom` | Missing |  |
-| `options.root.elements` | Missing |  |
-| `options.root.background` | Missing |  |
-| `options.root.border` | Missing |  |
+| `options.inlineEditing` | Not applicable | Elements are placed in the panel editor's element list and with the keyboard, not by dragging on the dashboard. |
+| `options.showAdvancedTypes` | Not applicable | Every element type is always offered; there are no hidden advanced types. |
+| `options.panZoom` | Not applicable | The canvas scales to the panel; zooming uses the browser's own zoom, which keeps text readable. |
+| `options.root.elements` | Supported |  |
+| `options.root.background` | Supported |  |
+| `options.root.border` | Supported |  |

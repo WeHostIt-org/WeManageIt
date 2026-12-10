@@ -2196,6 +2196,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	public.HandleFunc("GET /api/maintenance", func(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]bool{"active": false})
 	})
+	// Custom panels' sandbox frame: a fixed document, no session or data.
+	public.HandleFunc("GET /panel-frame/v1", dashboards.PanelFrame)
 	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {

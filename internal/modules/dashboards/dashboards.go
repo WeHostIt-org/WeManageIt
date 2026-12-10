@@ -504,6 +504,9 @@ func validate(in *Input) error {
 	if len(in.Look) > 8192 || json.Unmarshal(in.Look, &look) != nil || look == nil {
 		return errors.New("look must be a JSON object of up to 8 KiB")
 	}
+	if err := checkLook(look); err != nil {
+		return err
+	}
 	if in.UID != "" && !uidPattern.MatchString(in.UID) {
 		return errors.New("uid holds up to 40 letters, digits, dashes and underscores")
 	}
@@ -579,7 +582,10 @@ func checkSettings(in *Input) error {
 		return errors.New("time must be a JSON object of up to 4 KiB")
 	}
 	tc := config(t)
-	if err := checkAll(tc.allow("from", "to", "timezone", "refresh", "hidePicker", "weekStart", "refreshIntervals", "fiscalYearStartMonth", "nowDelay"),
+	if err := checkQuickRanges(t["quickRanges"]); err != nil {
+		return fmt.Errorf("time: %w", err)
+	}
+	if err := checkAll(tc.allow("from", "to", "timezone", "refresh", "hidePicker", "weekStart", "refreshIntervals", "fiscalYearStartMonth", "nowDelay", "quickRanges"),
 		ignore(tc.text("from", 64)), ignore(tc.text("to", 64)), ignore(tc.text("timezone", 64)), ignore(tc.text("refresh", 16)),
 		tc.flag("hidePicker"), ignore(tc.text("weekStart", 16)), ignore(tc.list("refreshIntervals", 20)),
 		ignore(tc.number("fiscalYearStartMonth", 0, 11, 0)), ignore(tc.text("nowDelay", 16))); err != nil {

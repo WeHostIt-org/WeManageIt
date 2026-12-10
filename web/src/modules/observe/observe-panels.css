@@ -1314,3 +1314,141 @@ button.obs-legend-key {
   transition: none !important;
   animation: none !important;
 }
+
+/* ---- O19: new panels and options ---------------------------------------- */
+.obs-svgplot {
+  display: block;
+  overflow: visible;
+}
+.obs-svg-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+.obs-svg-border {
+  stroke: var(--control-edge);
+  stroke-width: 1;
+}
+.obs-svg-axis,
+.obs-svg-axis-label {
+  fill: var(--secondary);
+  font-size: var(--text-detail);
+  font-variant-numeric: tabular-nums;
+}
+.obs-candle line,
+.obs-ohlc line {
+  stroke-width: 1;
+}
+.obs-candle rect {
+  stroke-width: 1;
+}
+.obs-candle-extra {
+  fill: none;
+  stroke: var(--secondary);
+  stroke-width: 1.25;
+}
+.obs-canvas-root {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-inset);
+}
+.obs-canvas-layer {
+  position: absolute;
+  inset: 0;
+}
+.obs-canvas-el {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  overflow: hidden;
+  color: var(--foreground);
+  text-decoration: none;
+}
+.obs-canvas-el.kind-metric-value {
+  font-weight: 650;
+  font-size: 1.6em;
+  font-variant-numeric: tabular-nums;
+}
+.obs-canvas-el.kind-rectangle,
+.obs-canvas-el.kind-ellipse {
+  background: var(--panel-raised);
+}
+.obs-canvas-el.button {
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-inset);
+  background: var(--panel-raised);
+}
+.obs-canvas-el:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.obs-canvas-triangle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.obs-canvas-text {
+  position: relative;
+}
+.obs-canvas-server {
+  width: 14px;
+  height: 18px;
+  margin-right: 6px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+}
+.obs-custom-frame {
+  display: block;
+  border: 0;
+  background: transparent;
+}
+.obs-stat-item.wide {
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 0 12px;
+  text-align: left;
+}
+.obs-stat-item.wide .obs-stat-value {
+  justify-content: flex-end;
+}
+.obs-stat-change {
+  font-size: var(--text-detail);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.obs-scroll {
+  overflow: auto;
+  max-height: 100%;
+}
+.obs-type-icon {
+  display: inline-flex;
+  margin-right: 4px;
+  color: var(--secondary);
+  vertical-align: -1px;
+}
+.obs-table td.wrap,
+.obs-table th.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.obs-inspect {
+  margin-left: 4px;
+  padding: 2px;
+  vertical-align: middle;
+}
+.obs-inspect-value {
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.obs-bar-highlight {
+  position: absolute;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  pointer-events: none;
+}
+.oe-warning {
+  color: var(--status-bad);
+  font-size: var(--text-detail);
+}

@@ -17,16 +17,17 @@ export const standardOptions = [
   "unit",
   "min",
   "max",
-
+  "fieldMinMax",
   "decimals",
   "displayName",
   "color.mode",
   "color.fixedColor",
-
+  "color.seriesBy",
   "noValue",
   "thresholds",
   "mappings",
   "links",
+  "description",
 ];
 
 const legend = [
@@ -38,7 +39,12 @@ const legend = [
   "legend.sortBy",
   "legend.sortDesc",
 ];
-const tooltip = ["tooltip.mode", "tooltip.sort"];
+const tooltip = [
+  "tooltip.mode",
+  "tooltip.sort",
+  "tooltip.maxWidth",
+  "tooltip.maxHeight",
+];
 const reduce = [
   "reduceOptions.values",
   "reduceOptions.limit",
@@ -47,12 +53,14 @@ const reduce = [
 ];
 const axis = [
   "axisPlacement",
-
+  "axisColorMode",
   "axisLabel",
-
+  "axisWidth",
   "axisSoftMin",
   "axisSoftMax",
-
+  "axisGridShow",
+  "axisCenteredZero",
+  "axisBorderShow",
   "scaleDistribution.type",
   "scaleDistribution.log",
 ];
@@ -60,25 +68,26 @@ const hideFrom = ["hideFrom.tooltip", "hideFrom.legend", "hideFrom.viz"];
 
 export const optionCatalog: Record<string, OptionSupport> = {
   timeseries: {
-    options: [...legend, ...tooltip],
+    options: [...legend, ...tooltip, "tooltip.hideZeros", "timezone"],
     custom: [
       "drawStyle",
-
+      "gradientMode",
       "thresholdsStyle.mode",
       "transform",
-
+      "lineColor",
       "lineWidth",
       "lineInterpolation",
       "lineStyle.fill",
       "lineStyle.dash",
-
+      "fillColor",
       "fillOpacity",
-
+      "fillBelowTo",
       "showPoints",
       "pointSize",
-
+      "pointColor",
+      "pointSymbol",
       ...axis,
-
+      "scaleDistribution.linearThreshold",
       "barAlignment",
       "barWidthFactor",
       "barMaxWidth",
@@ -86,20 +95,36 @@ export const optionCatalog: Record<string, OptionSupport> = {
       "stacking.group",
       ...hideFrom,
       "spanNulls",
+      "insertNulls",
     ],
   },
   stat: {
-    options: [...reduce, "orientation", "textMode", "colorMode", "graphMode"],
+    options: [
+      ...reduce,
+      "orientation",
+      "text.titleSize",
+      "text.valueSize",
+      "textMode",
+      "wideLayout",
+      "colorMode",
+      "graphMode",
+      "justifyMode",
+      "showPercentChange",
+      "percentChangeColorMode",
+    ],
     custom: [],
   },
   gauge: {
     options: [
       ...reduce,
       "orientation",
-
+      "text.titleSize",
+      "text.valueSize",
       "showThresholdLabels",
       "showThresholdMarkers",
-
+      "sizing",
+      "minVizWidth",
+      "minVizHeight",
       "style",
     ],
     custom: [],
@@ -108,12 +133,15 @@ export const optionCatalog: Record<string, OptionSupport> = {
     options: [
       ...reduce,
       "orientation",
-
+      "text.titleSize",
+      "text.valueSize",
       "displayMode",
       "valueMode",
       "namePlacement",
       "showUnfilled",
-
+      "sizing",
+      "minVizWidth",
+      "minVizHeight",
       "maxVizHeight",
     ],
     custom: [],
@@ -126,7 +154,7 @@ export const optionCatalog: Record<string, OptionSupport> = {
     options: [
       "frameIndex",
       "showHeader",
-
+      "showTypeIcons",
       "sortBy",
       "footer.show",
       "footer.reducer",
@@ -141,10 +169,10 @@ export const optionCatalog: Record<string, OptionSupport> = {
       "displayMode",
       "filterable",
       "hidden",
-
+      "inspect",
       "minWidth",
       "width",
-
+      "wrapText",
       "hideFrom.viz",
     ],
   },
@@ -152,16 +180,28 @@ export const optionCatalog: Record<string, OptionSupport> = {
     options: [
       "orientation",
       "xField",
-
+      "colorByField",
       "barWidth",
       "groupWidth",
       "showValue",
       "stacking",
-
+      "xTickLabelRotation",
+      "xTickLabelMaxLength",
+      "xTickLabelSpacing",
+      "fullHighlight",
+      "barRadius",
+      "text.valueSize",
       ...legend,
       ...tooltip,
     ],
-    custom: ["lineWidth", "fillOpacity", "hideFrom.viz"],
+    custom: [
+      "lineWidth",
+      "fillOpacity",
+      "gradientMode",
+      ...axis,
+      "thresholdsStyle.mode",
+      ...hideFrom,
+    ],
   },
   piechart: {
     options: [
@@ -176,6 +216,82 @@ export const optionCatalog: Record<string, OptionSupport> = {
       "tooltip.sort",
     ],
     custom: [...hideFrom],
+  },
+  candlestick: {
+    options: [
+      "mode",
+      "candleStyle",
+      "colorStrategy",
+      "fields.open",
+      "fields.high",
+      "fields.low",
+      "fields.close",
+      "fields.volume",
+      "colors.up",
+      "colors.down",
+      "colors.flat",
+      "includeAllFields",
+      "legend.showLegend",
+      "legend.displayMode",
+      "legend.placement",
+      "tooltip.mode",
+    ],
+    custom: [],
+  },
+  xychart: {
+    options: [
+      "mapping",
+      "series.frame",
+      "series.x.matcher",
+      "series.y.matcher",
+      "series.size.matcher",
+      "series.color.matcher",
+      "legend.showLegend",
+      "legend.displayMode",
+      "legend.placement",
+      "tooltip.mode",
+    ],
+    custom: [
+      "show",
+      "pointSize.fixed",
+      "pointSize.min",
+      "pointSize.max",
+      "lineWidth",
+      "lineStyle.fill",
+      "axisPlacement",
+      "axisLabel",
+    ],
+  },
+  trend: {
+    options: [
+      "xField",
+      "legend.showLegend",
+      "legend.displayMode",
+      "legend.placement",
+      "tooltip.mode",
+    ],
+    custom: [
+      "drawStyle",
+      "lineWidth",
+      "lineInterpolation",
+      "fillOpacity",
+      "showPoints",
+      "pointSize",
+      "axisPlacement",
+      "axisLabel",
+    ],
+  },
+  canvas: {
+    options: ["root.elements", "root.background", "root.border"],
+    custom: [],
+    notApplicable: {
+      inlineEditing:
+        "Elements are placed in the panel editor's element list and with the keyboard, not by dragging on the dashboard.",
+      showAdvancedTypes:
+        "Every element type is always offered; there are no hidden advanced types.",
+      panZoom:
+        "The canvas scales to the panel; zooming uses the browser's own zoom, which keeps text readable.",
+    },
   },
 };
 
