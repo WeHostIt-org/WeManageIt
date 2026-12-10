@@ -1,5 +1,6 @@
 import { Badge } from "../../components/ui";
 import { formatDate, formatDateTime } from "../../lib/datetime";
+import type { RunSummary } from "./runSummary";
 
 export type DB = {
   version: string;
@@ -51,10 +52,15 @@ export type Settings = {
   maxAgeHours: number;
   autoRefresh: boolean;
   dbRepository: string;
+  // The scheduled full scan; older Cores send none.
+  fullScan?: "off" | "daily" | "weekly";
+  fullScanTime?: string;
+  fullScanDay?: number;
   version: number;
 };
 export type Overview = {
   settings: Settings;
+  fullScan?: { last: string | null; next: string | null; timeZone: string };
   database: {
     scanner: string;
     adapter: string;
@@ -542,6 +548,7 @@ export type RunStep = {
   backup?: { policy: string; runId: string; finishedAt: string; ran: boolean };
   before: { name: string; imageId: string; health: string; running: boolean }[];
   after: { name: string; imageId: string; health: string; running: boolean }[];
+  findings: { id: string }[] | null;
   resolved: string[];
   remaining: string[];
   rollback: { condition: string; attempted: boolean; result: string };
@@ -562,6 +569,8 @@ export type Run = {
   finishedAt: string | null;
   steps: RunStep[];
   createdAt: string;
+  // Worked out by Core from the steps; older Cores send none.
+  summary?: RunSummary;
 };
 export type Draft = {
   id: string;

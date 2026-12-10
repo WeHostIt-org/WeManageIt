@@ -172,7 +172,60 @@ export function SectionsPreferences() {
   );
 }
 
-type Target = { scope: "instance" | "group" | "user"; id: string };
+export type Target = { scope: "instance" | "group" | "user"; id: string };
+
+/** AppliesTo picks who an administrator setting is for: everyone, a group
+ * or a person, each with how many settings it has. Sections and default
+ * favourites share it. */
+export function AppliesTo({
+  target,
+  groups,
+  people,
+  counts,
+  onChange,
+}: {
+  target: Target;
+  groups: { id: string; name: string }[];
+  people: { id: string; username: string }[];
+  counts: (scope: string, id: string) => number;
+  onChange: (t: Target) => void;
+}) {
+  const setNote = (n: number) => (n ? ` (${n} Set)` : "");
+  return (
+    <Field label="Applies To">
+      <select
+        value={target.scope + ":" + target.id}
+        onChange={(e) => {
+          const [scope, id] = e.target.value.split(/:(.*)/s);
+          onChange({ scope: scope as Target["scope"], id: id ?? "" });
+        }}
+      >
+        <option value="instance:">
+          Everyone (Instance Default){setNote(counts("instance", ""))}
+        </option>
+        {groups.length > 0 && (
+          <optgroup label="Groups">
+            {groups.map((g) => (
+              <option key={g.id} value={"group:" + g.id}>
+                {g.name}
+                {setNote(counts("group", g.id))}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="People">
+          {people.map((u) => (
+            <option key={u.id} value={"user:" + u.id}>
+              {u.username}
+              {setNote(counts("user", u.id))}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+    </Field>
+  );
+}
+
 const modeNames: [SectionMode, string][] = [
   ["choice", "User's Choice"],
   ["shown", "Always Shown"],
@@ -248,40 +301,17 @@ export function SectionPolicies({
   const counts = (scope: string, id: string) =>
     (policies ?? []).filter((p) => p.scope === scope && p.scopeId === id)
       .length;
-  const setNote = (n: number) => (n ? ` (${n} Set)` : "");
   const pick = (
-    <Field label="Applies To">
-      <select
-        value={target.scope + ":" + target.id}
-        onChange={(e) => {
-          const [scope, id] = e.target.value.split(/:(.*)/s);
-          setTarget({ scope: scope as Target["scope"], id: id ?? "" });
-          setNotice("");
-        }}
-      >
-        <option value="instance:">
-          Everyone (Instance Default){setNote(counts("instance", ""))}
-        </option>
-        {groups.length > 0 && (
-          <optgroup label="Groups">
-            {groups.map((g) => (
-              <option key={g.id} value={"group:" + g.id}>
-                {g.name}
-                {setNote(counts("group", g.id))}
-              </option>
-            ))}
-          </optgroup>
-        )}
-        <optgroup label="People">
-          {people.map((u) => (
-            <option key={u.id} value={"user:" + u.id}>
-              {u.username}
-              {setNote(counts("user", u.id))}
-            </option>
-          ))}
-        </optgroup>
-      </select>
-    </Field>
+    <AppliesTo
+      target={target}
+      groups={groups}
+      people={people}
+      counts={counts}
+      onChange={(t) => {
+        setTarget(t);
+        setNotice("");
+      }}
+    />
   );
   const row = (key: string, label: string, page: boolean) => {
     const value = form[key] ?? "choice";

@@ -12,12 +12,15 @@ import {
 import {
   CalendarClock,
   ChevronDown,
+  Pause,
+  Play,
   Plus,
   RefreshCw,
   X,
   ZoomOut,
 } from "lucide-react";
 import type { AdHocFilter, AnnotationQuery, Variable } from "./model";
+import { allowedChoices, clampRefresh } from "./live";
 import { metadata, type Datasource } from "./obsapi";
 import {
   describeRange,
@@ -308,46 +311,87 @@ export function TimePicker({
   );
 }
 
+// RefreshPicker refreshes now, chooses how often the view refreshes (at or
+// above the instance's minimum), and pauses and resumes live updates: a
+// view that updates itself can always be stopped (WCAG 2.2.2).
 export function RefreshPicker({
   value,
   onChange,
   onRefresh,
   busy,
   choices,
+  minSeconds = 5,
+  paused,
+  onPause,
+  streaming,
+  hideRefresh,
 }: {
   value: string;
   onChange: (v: string) => void;
   onRefresh: () => void;
   busy: boolean;
+  // hideRefresh leaves out Refresh where the page has its own.
+  hideRefresh?: boolean;
   choices?: string[];
+  minSeconds?: number;
+  paused?: boolean;
+  onPause?: (paused: boolean) => void;
+  streaming?: boolean;
 }) {
-  const list = (choices?.length ? ["", ...choices] : refreshChoices).filter(
-    (c, i, a) => a.indexOf(c) === i,
+  const list = allowedChoices(
+    choices?.length ? choices : refreshChoices.filter(Boolean),
+    minSeconds,
   );
+  const shown = list.includes(value) ? value : clampRefresh(value, minSeconds);
+  const options = shown && !list.includes(shown) ? [...list, shown] : list;
   return (
     <div className="dg-refresh">
-      <button type="button" onClick={onRefresh} aria-busy={busy || undefined}>
-        <RefreshCw
-          size={16}
-          aria-hidden="true"
-          className={busy ? "spin" : undefined}
-        />{" "}
-        {busy ? "Refreshing…" : "Refresh"}
-      </button>
+      {!hideRefresh && (
+        <button type="button" onClick={onRefresh} aria-busy={busy || undefined}>
+          <RefreshCw
+            size={16}
+            aria-hidden="true"
+            className={busy ? "spin" : undefined}
+          />{" "}
+          {busy ? "Refreshing…" : "Refresh"}
+        </button>
+      )}
       <label>
         <span className="sr-only">Refresh every</span>
         <select
-          value={value}
+          value={shown}
           onChange={(e) => onChange(e.target.value)}
           aria-label="Refresh every"
         >
-          {list.map((c) => (
+          {options.map((c) => (
             <option key={c} value={c}>
               {c ? `Every ${c}` : "Auto refresh off"}
             </option>
           ))}
         </select>
       </label>
+      {shown && onPause && (
+        <button
+          type="button"
+          className="dg-live-toggle"
+          aria-pressed={!!paused}
+          onClick={() => onPause(!paused)}
+        >
+          {paused ? (
+            <Play size={16} aria-hidden="true" />
+          ) : (
+            <Pause size={16} aria-hidden="true" />
+          )}
+          {paused ? "Resume Live Updates" : "Pause Live Updates"}
+        </button>
+      )}
+      {shown && (
+        <span
+          className={"dg-live-state" + (paused ? " is-paused" : " is-live")}
+        >
+          {paused ? "Paused" : streaming ? "Live" : `Every ${shown}`}
+        </span>
+      )}
     </div>
   );
 }

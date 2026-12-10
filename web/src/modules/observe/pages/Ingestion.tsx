@@ -29,6 +29,8 @@ import {
 import { fromPairs } from "./api";
 import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
+import { PushSourcesTab } from "./PushSources";
+import { protocolLabel } from "./push";
 import { poll } from "../../../lib/poll";
 import { currentEdition, serves } from "../../../lib/edition";
 import { HelpTip } from "../../../components/HelpTip";
@@ -52,10 +54,35 @@ type AgentLogs = {
   sources: LogSource[] | null;
   allowPaths: string[] | null;
   redact: boolean;
+  // 0 uses the instance's default collection interval.
   metricsIntervalSeconds: number;
+  effectiveIntervalSeconds?: number;
+  activeSeries?: number;
   default: boolean;
   version: number;
 };
+
+// IntervalHint says what an interval means: the default it falls back to,
+// and the samples per second it writes for the series it collects.
+function IntervalHint({
+  seconds,
+  effective,
+  series,
+}: {
+  seconds: number;
+  effective?: number;
+  series?: number;
+}) {
+  const every = seconds > 0 ? seconds : (effective ?? 15);
+  return (
+    <span className="help-text">
+      {seconds > 0 ? "" : `0 uses the default (every ${every} s). `}
+      {series
+        ? `About ${Math.round(series / every).toLocaleString()} samples per second for ${series.toLocaleString()} series.`
+        : "Shorter intervals give fresher data and write more samples."}
+    </span>
+  );
+}
 type Token = {
   id: string;
   name: string;
@@ -80,7 +107,10 @@ type ScrapeJob = {
   agentServer: string;
   targets: string[] | null;
   discovery: { containers: boolean; httpSd: string };
+  // 0 uses the instance's default collection interval.
   intervalSeconds: number;
+  effectiveIntervalSeconds?: number;
+  activeSeries?: number;
   timeoutSeconds: number;
   metricsPath: string;
   scheme: string;
@@ -110,6 +140,11 @@ type Target = {
 type Stats = {
   counters: Record<string, number>;
   bySource: { source: string; series: number }[] | null;
+  // pushes: per push protocol since Core started (Push Sources).
+  pushes?: Record<
+    string,
+    { requests: number; accepted: number; rejected: number; dropped: number }
+  >;
 };
 
 export default function Ingestion({
@@ -133,6 +168,7 @@ export default function Ingestion({
           { id: "agents", label: "Agents" },
           { id: "collectors", label: "Collectors" },
           { id: "otlp", label: "OTLP and Remote Write" },
+          { id: "push", label: "Push Sources" },
           { id: "tokens", label: "Tokens" },
           { id: "scrape", label: "Scrape Jobs" },
           { id: "profiles", label: "Profiles" },
@@ -144,6 +180,7 @@ export default function Ingestion({
         {tab === "agents" && <Agents />}
         {tab === "collectors" && <CollectorsTab />}
         {tab === "otlp" && <Endpoints />}
+        {tab === "push" && <PushSourcesTab environments={environments} />}
         {tab === "tokens" && <Tokens environments={environments} />}
         {tab === "scrape" && <ScrapeJobs environments={environments} />}
         {tab === "profiles" && <ProfilesTab environments={environments} />}
@@ -216,7 +253,12 @@ function Agents() {
                     {(a.sources ?? []).map((s) => s.kind).join(", ") ||
                       "Containers and journald"}
                   </td>
-                  <td className="num">{a.metricsIntervalSeconds} s</td>
+                  <td className="num">
+                    {a.effectiveIntervalSeconds ?? a.metricsIntervalSeconds} s
+                    {!a.metricsIntervalSeconds && (
+                      <span className="ox-detail">Default</span>
+                    )}
+                  </td>
                   <td>
                     {a.redact ? (
                       <Status tone="good">On</Status>
@@ -306,16 +348,24 @@ function AgentForm({
               <option value="off">Off</option>
             </select>
           </Field>
-          <Field label="Metrics interval (seconds)">
+          <Field label="Metrics Interval (Seconds)">
             <input
               type="number"
-              min={5}
-              max={3600}
+              min={0}
+              max={300}
               value={a.metricsIntervalSeconds}
+              aria-describedby="agent-interval-hint"
               onChange={(e) =>
                 setA({ ...a, metricsIntervalSeconds: Number(e.target.value) })
               }
             />
+            <span id="agent-interval-hint">
+              <IntervalHint
+                seconds={a.metricsIntervalSeconds}
+                effective={agent.effectiveIntervalSeconds}
+                series={agent.activeSeries}
+              />
+            </span>
           </Field>
         </div>
         <label className="check">
@@ -875,7 +925,8 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
                   <th scope="row">
                     {j.name}
                     <span className="ox-detail">
-                      every {j.intervalSeconds} s · {j.scheme}://…
+                      every {j.effectiveIntervalSeconds ?? j.intervalSeconds} s
+                      {!j.intervalSeconds ? " (default)" : ""} · {j.scheme}://…
                       {j.metricsPath}
                     </span>
                   </th>
@@ -1032,7 +1083,7 @@ function ScrapeForm({
       agentServer: "",
       targets: [],
       discovery: { containers: false, httpSd: "" },
-      intervalSeconds: 60,
+      intervalSeconds: 0,
       timeoutSeconds: 10,
       metricsPath: "/metrics",
       scheme: "http",
@@ -1164,15 +1215,24 @@ function ScrapeForm({
               onChange={(e) => setJ({ ...j, metricsPath: e.target.value })}
             />
           </Field>
-          <Field label="Interval (seconds)">
+          <Field label="Interval (Seconds)">
             <input
               type="number"
-              min={5}
+              min={0}
+              max={3600}
               value={j.intervalSeconds}
+              aria-describedby="scrape-interval-hint"
               onChange={(e) =>
                 setJ({ ...j, intervalSeconds: Number(e.target.value) })
               }
             />
+            <span id="scrape-interval-hint">
+              <IntervalHint
+                seconds={j.intervalSeconds ?? 0}
+                effective={job?.effectiveIntervalSeconds}
+                series={job?.activeSeries}
+              />
+            </span>
           </Field>
           <Field label="Timeout (seconds)">
             <input
@@ -1421,6 +1481,50 @@ function IngestStats() {
               </tbody>
             </table>
           </div>
+          {Object.keys(s.data.pushes ?? {}).length > 0 && (
+            <div
+              className="table-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Pushes by protocol"
+            >
+              <table className="ox-table">
+                <caption className="ox-caption">
+                  Pushes by protocol since Core started
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Protocol</th>
+                    <th scope="col" className="num">
+                      Requests
+                    </th>
+                    <th scope="col" className="num">
+                      Accepted
+                    </th>
+                    <th scope="col" className="num">
+                      Rejected
+                    </th>
+                    <th scope="col" className="num">
+                      Dropped
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(s.data.pushes ?? {}).map(([p, v]) => (
+                    <tr key={p}>
+                      <th scope="row">
+                        {p === "automation" ? "Automation" : protocolLabel(p)}
+                      </th>
+                      <td className="num">{v.requests.toLocaleString()}</td>
+                      <td className="num">{v.accepted.toLocaleString()}</td>
+                      <td className="num">{v.rejected.toLocaleString()}</td>
+                      <td className="num">{v.dropped.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
     </>

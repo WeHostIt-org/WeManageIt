@@ -27,6 +27,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 const schema = `
@@ -717,7 +718,9 @@ func (m *Module) claim(w http.ResponseWriter, r *http.Request, g Group) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	pkg, err := m.Actions.RemotePackage(r.Context(), c.Payload, c.ID)
+	// The package (and the run token in it) is made as the execution's
+	// tenant, not the worker's request's.
+	pkg, err := m.Actions.RemotePackage(tenant.With(r.Context(), c.Tenant), c.Payload, c.ID)
 	if err != nil {
 		_ = m.Jobs.FinishRemote(r.Context(), c.ID, in.WorkerID, "failed", "Execution started.\n"+err.Error(), nil)
 		w.WriteHeader(http.StatusNoContent)

@@ -177,15 +177,17 @@ func TestRemediationNoOpCanary(t *testing.T) {
 	// next step is the canary.
 	state, output := wait(call("POST", "/api/vulnerabilities/plans/"+plan.ID+"/runs", map[string]any{"when": "now"}, 202))
 	var runs []struct {
-		Status string
-		Steps  []vulnerabilities.StepResult
+		Status  string
+		Steps   []vulnerabilities.StepResult
+		Summary vulnerabilities.RunSummary
 	}
 	json.Unmarshal(call("GET", "/api/vulnerabilities/runs?plan="+plan.ID, nil, 200), &runs)
 	r := runs[0]
 	mu.Lock()
 	got := slices.Clone(deployed)
 	mu.Unlock()
-	if state != "succeeded" || r.Status != "succeeded" || r.Steps[noop].Status != "unchanged" ||
+	// One finding verified, the other waits on upstream: partial.
+	if state != "succeeded" || r.Status != "partial" || r.Summary.Verified != 1 || r.Summary.Targeted != 2 || r.Steps[noop].Status != "unchanged" ||
 		!strings.Contains(r.Steps[noop].Detail, "No fixed image published yet: aaa/pangolin:ee-latest (aaaaaaaaaaaa) is still the newest image for its tag and still has openssl 3.0.9-1 (fixed in 3.0.11-1~deb12u2)") ||
 		r.Steps[noop].Rollback.Attempted || r.Steps[fix].Status != "succeeded" || r.Steps[fix].Batch != 2 ||
 		!strings.Contains(output, "changed nothing, so the next step is the canary") || !slices.Equal(got, []string{"pangolin", "api"}) {

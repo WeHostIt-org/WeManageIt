@@ -3,9 +3,11 @@
 // and label selector) and a JSON editor for every other kind. Each edits
 // one Grafana-shaped target.
 import { useEffect, useId, useMemo, useState } from "react";
-import { Plus, Trash2, X } from "lucide-react";
+import { BookMarked, Plus, Sigma, Trash2, X } from "lucide-react";
+import { EXPR, ExpressionEditor } from "./expression";
 import { metadata, UID, type Datasource, type Target } from "./api";
 import { Code } from "./common";
+import { LogBuilder, SQLBuilder, TraceBuilder } from "./Builders";
 import { loadTypes } from "../profiles/api";
 import { HelpTip } from "../../../components/HelpTip";
 
@@ -473,33 +475,47 @@ function PromQLEditor({
   );
 }
 
-function ModeSwitch({
+function ModeSwitch<M extends string = "builder" | "code">({
   mode,
   onMode,
   builderLabel = "Builder",
+  modes,
 }: {
-  mode: "builder" | "code";
-  onMode: (m: "builder" | "code") => void;
+  mode: M;
+  onMode: (m: M) => void;
   builderLabel?: string;
+  // modes lists every mode with its button label; by default Builder and
+  // Code.
+  modes?: [M, string][];
 }) {
+  const list =
+    modes ??
+    ([
+      ["builder", builderLabel],
+      ["code", "Code"],
+    ] as [M, string][]);
   return (
     <div className="button-row ox-mode" role="group" aria-label="Editor mode">
-      <button
-        type="button"
-        aria-pressed={mode === "builder"}
-        onClick={() => onMode("builder")}
-      >
-        {builderLabel}
-      </button>
-      <button
-        type="button"
-        aria-pressed={mode === "code"}
-        onClick={() => onMode("code")}
-      >
-        Code
-      </button>
+      {list.map(([m, label]) => (
+        <button
+          key={m}
+          type="button"
+          aria-pressed={mode === m}
+          onClick={() => onMode(m)}
+        >
+          {label}
+        </button>
+      ))}
     </div>
   );
+}
+
+// noBuilder drops a visual builder's fields once the query is written
+// another way, so the builder does not overwrite it when opened again.
+function noBuilder(t: Target): Target {
+  const { builder: _builder, ...rest } = t;
+  void _builder;
+  return rest as Target;
 }
 
 // ---- LogQL ----
@@ -526,8 +542,8 @@ function LogQLEditor({
   onRun: () => void;
 }) {
   const expr = String(target.expr ?? "");
-  const [mode, setMode] = useState<"builder" | "code">(
-    expr ? "code" : "builder",
+  const [mode, setMode] = useState<"builder" | "pipeline" | "code">(
+    target.builder ? "pipeline" : expr ? "code" : "builder",
   );
   const labels = useMeta(ds.uid, "labels");
   const [browse, setBrowse] = useState("");
@@ -539,7 +555,7 @@ function LogQLEditor({
     setSel(s);
     setContains(c);
     setLevel(l);
-    onChange({ ...target, expr: buildLogQL(s, c, l) });
+    onChange({ ...noBuilder(target), expr: buildLogQL(s, c, l) });
   };
   const completions = useMemo(
     () => ({ labels, values: browse ? { [browse]: values } : {} }),
@@ -547,8 +563,18 @@ function LogQLEditor({
   );
   return (
     <div className="ox-editor">
-      <ModeSwitch mode={mode} onMode={setMode} builderLabel="Label browser" />
-      {mode === "builder" ? (
+      <ModeSwitch
+        mode={mode}
+        onMode={setMode}
+        modes={[
+          ["builder", "Label Browser"],
+          ["pipeline", "Builder"],
+          ["code", "Code"],
+        ]}
+      />
+      {mode === "pipeline" ? (
+        <LogBuilder target={target} labels={labels} onChange={onChange} />
+      ) : mode === "builder" ? (
         <div className="ox-builder">
           <div className="ox-browser">
             <div>
@@ -637,7 +663,7 @@ function LogQLEditor({
       ) : (
         <Code
           value={expr}
-          onChange={(v) => onChange({ ...target, expr: v })}
+          onChange={(v) => onChange({ ...noBuilder(target), expr: v })}
           language="logql"
           label={`LogQL query ${target.refId}`}
           onRun={onRun}
@@ -685,17 +711,31 @@ function TraceQLEditor({
   onChange: (t: Target) => void;
   onRun: () => void;
 }) {
-  const [mode, setMode] = useState<"builder" | "code">(
-    target.query ? "code" : "builder",
+  const [mode, setMode] = useState<"builder" | "conditions" | "code">(
+    target.builder ? "conditions" : target.query ? "code" : "builder",
   );
   const services = useMeta(ds.uid, "services");
   const set = (k: string, v: unknown) =>
-    onChange({ ...target, [k]: v, query: mode === "code" ? target.query : "" });
+    onChange({
+      ...noBuilder(target),
+      [k]: v,
+      query: mode === "code" ? target.query : "",
+    });
   const id = useId();
   return (
     <div className="ox-editor">
-      <ModeSwitch mode={mode} onMode={setMode} builderLabel="Search" />
-      {mode === "builder" ? (
+      <ModeSwitch
+        mode={mode}
+        onMode={setMode}
+        modes={[
+          ["builder", "Search"],
+          ["conditions", "Builder"],
+          ["code", "Code"],
+        ]}
+      />
+      {mode === "conditions" ? (
+        <TraceBuilder target={target} services={services} onChange={onChange} />
+      ) : mode === "builder" ? (
         <div className="ox-options ox-trace-fields">
           <label>
             Service
@@ -756,7 +796,7 @@ function TraceQLEditor({
         <>
           <Code
             value={String(target.query ?? "")}
-            onChange={(v) => onChange({ ...target, query: v })}
+            onChange={(v) => onChange({ ...noBuilder(target), query: v })}
             language="traceql"
             label={`TraceQL query or trace ID ${target.refId}`}
             onRun={onRun}
@@ -786,15 +826,31 @@ function SQLEditor({
   onRun: () => void;
 }) {
   const tables = useMeta(ds.uid, "tables", {}, ds.capabilities?.tables ?? true);
+  const visual = ds.queryLanguage === "sql";
+  const [mode, setMode] = useState<"builder" | "code">(
+    visual && (target.builder || !String(target.rawSql ?? "").trim())
+      ? "builder"
+      : "code",
+  );
   return (
     <div className="ox-editor">
-      <Code
-        value={String(target.rawSql ?? "")}
-        onChange={(v) => onChange({ ...target, rawSql: v })}
-        language="sql"
-        label={`SQL query ${target.refId}`}
-        onRun={onRun}
-      />
+      {visual && <ModeSwitch mode={mode} onMode={setMode} />}
+      {visual && mode === "builder" ? (
+        <SQLBuilder
+          ds={ds}
+          target={target}
+          tables={tables}
+          onChange={onChange}
+        />
+      ) : (
+        <Code
+          value={String(target.rawSql ?? "")}
+          onChange={(v) => onChange({ ...noBuilder(target), rawSql: v })}
+          language="sql"
+          label={`SQL query ${target.refId}`}
+          onRun={onRun}
+        />
+      )}
       <div className="ox-options">
         <label>
           Format
@@ -806,14 +862,70 @@ function SQLEditor({
             <option value="time_series">Time series</option>
           </select>
         </label>
-        {tables.length > 0 && (
-          <p className="muted ox-small">
+        {tables.length > 0 && !(visual && mode === "builder") && (
+          <p className="muted ox-small ox-detail">
             Tables: {tables.slice(0, 30).join(", ")}
           </p>
         )}
       </div>
       <p className="muted ox-small">
         Macros: $__timeFilter(column), $__timeFrom(), $__timeTo(), $__interval.
+      </p>
+    </div>
+  );
+}
+
+// ---- Graphite ----
+
+// GraphiteEditor edits one Graphite target. While the target is a plain
+// metric path, the next level of the tree is offered as suggestions.
+function GraphiteEditor({
+  ds,
+  target,
+  onChange,
+  onRun,
+}: {
+  ds: Datasource;
+  target: Target;
+  onChange: (t: Target) => void;
+  onRun: () => void;
+}) {
+  const id = useId();
+  const text = String(target.target ?? "");
+  const plain = /^[\w.*{},-]*$/.test(text);
+  const prefix = plain ? text.slice(0, text.lastIndexOf(".") + 1) : "";
+  const nodes = useMeta(ds.uid, "find", { match: prefix + "*" }, plain);
+  return (
+    <div className="ox-editor">
+      <div className="ox-options">
+        <label className="ox-wide" htmlFor={id}>
+          Target
+          <input
+            id={id}
+            className="ox-mono"
+            list={`${id}-nodes`}
+            value={text}
+            placeholder="sumSeries(servers.*.cpu.user)"
+            spellCheck={false}
+            onChange={(e) => onChange({ ...target, target: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onRun();
+              }
+            }}
+          />
+          <datalist id={`${id}-nodes`}>
+            {nodes.slice(0, 200).map((n) => (
+              <option key={n} value={prefix + n} />
+            ))}
+          </datalist>
+        </label>
+      </div>
+      <p className="help-text">
+        A metric path with wildcards ({"servers.*.cpu"}), a tag query
+        (seriesByTag('name=cpu')) or functions such as
+        aliasByNode(servers.*.cpu, 1). Press Enter to run.
       </p>
     </div>
   );
@@ -1015,78 +1127,137 @@ export function QueryEditor(props: {
     case "sql":
     case "influxql":
       return <SQLEditor {...props} />;
+    case "graphite":
+      return <GraphiteEditor {...props} />;
     default:
       return <JSONEditor {...props} />;
   }
 }
 
-// QueryList edits a list of targets on one data source, A to Z.
+// QueryList edits a list of targets on one data source, A to Z. In a panel
+// (panel set) each query can also be shifted back in time and expressions
+// can be added over the queries' results; onInsert offers the query library.
 export function QueryList({
   ds,
   targets,
   onChange,
   onRun,
+  panel,
+  onInsert,
 }: {
   ds: Datasource;
   targets: Target[];
   onChange: (t: Target[]) => void;
   onRun: () => void;
+  panel?: boolean;
+  onInsert?: () => void;
 }) {
+  const set = (i: number, n: Target) =>
+    onChange(targets.map((x, j) => (j === i ? n : x)));
+  const refIds = targets.map((t) => t.refId);
   return (
     <div className="ox-queries">
-      {targets.map((t, i) => (
-        <section
-          className="ox-query"
-          key={t.refId + ds.uid}
-          aria-label={`Query ${t.refId}`}
-        >
-          <header>
-            <strong>{t.refId}</strong>
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={!t.hide}
-                onChange={(e) =>
-                  onChange(
-                    targets.map((x, j) =>
-                      j === i ? { ...x, hide: !e.target.checked } : x,
-                    ),
-                  )
-                }
-              />
-              Run this query
-            </label>
-            {targets.length > 1 && (
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={`Remove query ${t.refId}`}
-                onClick={() => onChange(targets.filter((_, j) => j !== i))}
-              >
-                <Trash2 size={16} />
-              </button>
-            )}
-          </header>
-          <QueryEditor
-            ds={ds}
-            target={t}
-            onChange={(n) => onChange(targets.map((x, j) => (j === i ? n : x)))}
-            onRun={onRun}
+      {targets.map((t, i) =>
+        t.datasource?.uid === EXPR ? (
+          <ExpressionEditor
+            key={t.refId + "expr"}
+            q={t}
+            refIds={refIds.filter((x) => x !== t.refId)}
+            onChange={(n) => set(i, n)}
+            onRemove={() => onChange(targets.filter((_, j) => j !== i))}
           />
-        </section>
-      ))}
-      {targets.length < 26 && (
-        <button
-          type="button"
-          onClick={() => onChange([...targets, newTarget(ds, targets)])}
-        >
-          <Plus size={16} aria-hidden="true" /> Add a Query
-        </button>
+        ) : (
+          <section
+            className="ox-query"
+            key={t.refId + ds.uid}
+            aria-label={`Query ${t.refId}`}
+          >
+            <header>
+              <strong>{t.refId}</strong>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={!t.hide}
+                  onChange={(e) => set(i, { ...t, hide: !e.target.checked })}
+                />
+                {panel ? "Show this query" : "Run this query"}
+              </label>
+              {panel && (
+                <label className="ox-shift">
+                  Time shift
+                  <input
+                    value={String(t.timeShift ?? "")}
+                    placeholder="e.g. 1d"
+                    size={6}
+                    onChange={(e) =>
+                      set(i, { ...t, timeShift: e.target.value || undefined })
+                    }
+                  />
+                </label>
+              )}
+              {targets.length > 1 && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove query ${t.refId}`}
+                  onClick={() => onChange(targets.filter((_, j) => j !== i))}
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </header>
+            <QueryEditor
+              ds={ds}
+              target={t}
+              onChange={(n) => set(i, n)}
+              onRun={onRun}
+            />
+          </section>
+        ),
+      )}
+      <div className="button-row">
+        {targets.length < 26 && (
+          <button
+            type="button"
+            onClick={() => onChange([...targets, newTarget(ds, targets)])}
+          >
+            <Plus size={16} aria-hidden="true" /> Add a Query
+          </button>
+        )}
+        {panel && targets.length < 26 && (
+          <button
+            type="button"
+            onClick={() =>
+              onChange([
+                ...targets,
+                {
+                  refId: nextRefId(targets),
+                  datasource: { uid: EXPR, type: EXPR },
+                  type: "math",
+                  expression: "",
+                },
+              ])
+            }
+          >
+            <Sigma size={16} aria-hidden="true" /> Add Expression
+          </button>
+        )}
+        {onInsert && (
+          <button type="button" onClick={onInsert}>
+            <BookMarked size={16} aria-hidden="true" /> Insert From Library
+          </button>
+        )}
+      </div>
+      {panel && targets.some((t) => t.datasource?.uid === EXPR) && (
+        <p className="help-text">
+          Expressions run on the server over the other queries' results ($A
+          names query A). Untick Show this query to use a query only as an
+          expression's input.
+        </p>
       )}
     </div>
   );
 }
-
 export function nextRefId(taken: Target[]) {
   for (let i = 0; i < 26; i++) {
     const r = String.fromCharCode(65 + i);
@@ -1111,6 +1282,42 @@ export function newTarget(ds: Datasource, taken: Target[] = []): Target {
   if (ds.queryLanguage === "sql") {
     t.rawSql = "";
     t.format = "table";
+  }
+  // The JSON editor starts from each source's fields, so they can be
+  // filled in rather than looked up.
+  switch (ds.queryLanguage) {
+    case "graphite":
+      t.target = "";
+      break;
+    case "azuremonitor":
+      t.queryType = "Azure Monitor";
+      t.azureMonitor = {
+        resources: [
+          { resourceGroup: "", metricNamespace: "", resourceName: "" },
+        ],
+        metricName: "",
+        aggregation: "Average",
+        timeGrain: "auto",
+      };
+      break;
+    case "cloudmonitoring":
+      t.queryType = "timeSeriesList";
+      t.timeSeriesList = {
+        projectName: "",
+        filters: ["metric.type", "=", ""],
+        perSeriesAligner: "ALIGN_MEAN",
+        alignmentPeriod: "cloud-monitoring-auto",
+      };
+      break;
+    case "googlesheets":
+      t.spreadsheet = "";
+      t.range = "";
+      t.cacheDurationSeconds = 300;
+      break;
+    case "csv":
+      t.format = "table";
+      t.useTimeFilter = false;
+      break;
   }
   return t;
 }

@@ -195,6 +195,11 @@ type Deps struct {
 	HTTP func(guard.Options) *http.Client
 	// Agent sends an HTTP request through an agent (ViaAgent sources).
 	Agent func(ctx context.Context, environmentID string, req *http.Request) (*http.Response, error)
+	// Files reads one file (at most max bytes) of a File Sharing share by
+	// its slug, as the account that added the data source: its grant must
+	// allow downloads, and the read is recorded in the share's Activity.
+	// Nil when File Sharing is not available.
+	Files func(ctx context.Context, share, path string, max int64) ([]byte, error)
 }
 
 // Client returns the HTTP client a source must use for cfg.

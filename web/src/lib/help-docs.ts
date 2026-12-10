@@ -33,6 +33,7 @@ export const helpTopics = {
   containers: { file: "CONTAINERS.md" },
   costs: { file: "COST.md" },
   dashboard: { file: "DASHBOARDS.md" },
+  databases: { file: "DATABASES.md" },
   delivery: { file: "DELIVERY.md" },
   environments: { file: "CONNECTIONS.md" },
   fail2ban: { file: "FAIL2BAN.md" },
@@ -69,6 +70,10 @@ export const helpTopics = {
   "settings.audit": { file: "AUDIT.md" },
   "settings.date-time": { file: "DATE-TIME.md" },
   "settings.flows": { file: "FLOWS.md" },
+  "settings.dashboard-sharing": {
+    file: "DASHBOARDS.md",
+    heading: "Public Dashboards",
+  },
   "settings.https": { file: "TLS.md", heading: "Serving HTTPS" },
   "settings.metrics": { file: "METRICS.md" },
   "settings.opentelemetry": { file: "TRACING.md", heading: "Settings" },

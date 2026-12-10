@@ -59,6 +59,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  BookMarked,
   Flame,
   Plug,
   Archive,
@@ -98,6 +99,8 @@ import {
   Search as SearchIcon,
   Telescope,
   BellOff,
+  Route,
+  FileInput,
   Target,
   Database,
   Inbox,
@@ -155,6 +158,17 @@ import {
 import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import QuickAccessMenu from "./components/QuickAccessMenu";
+import { usePinView, useStarPage } from "./components/QuickAccessStar";
+import {
+  loadQuickAccess,
+  pinnedEntry,
+  quickAccess,
+  setQuickAccess,
+  type QuickAccessEntry,
+} from "./lib/quickaccess";
+import FavouritesBlock from "./components/FavouritesBlock";
+import { useLive } from "./lib/live";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
 import Overview from "./modules/resources/Overview";
@@ -331,6 +345,7 @@ const SSHServerWorkspace = lazy(
   () => import("./modules/files/SSHServerWorkspace"),
 );
 const Proxmox = lazy(() => import("./modules/proxmox/Proxmox"));
+const Databases = lazy(() => import("./modules/databases/Databases"));
 const Marketplace = lazy(() => import("./modules/marketplace/Marketplace"));
 const PluginWorkspace = lazy(
   () => import("./modules/marketplace/PluginWorkspace"),
@@ -483,6 +498,12 @@ const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
 const ObserveProfiles = lazy(() => import("./modules/observe/pages/Profiles"));
 const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
 const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
+const ObserveMigration = lazy(
+  () => import("./modules/observe/pages/GrafanaMigration"),
+);
+const ObservePolicies = lazy(
+  () => import("./modules/observe/pages/NotificationPolicies"),
+);
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
 const ObserveSources = lazy(
   () => import("./modules/observe/pages/DataSources"),
@@ -498,6 +519,9 @@ const ObserveCorrelations = lazy(
 );
 const ObserveSnapshots = lazy(
   () => import("./modules/observe/pages/Snapshots"),
+);
+const ObserveQueryLibrary = lazy(
+  () => import("./modules/observe/pages/QueryLibrary"),
 );
 // bootRead reads a start-up endpoint within 10 seconds, returning its
 // status on failure so a signed-out answer is told apart from an outage.
@@ -654,7 +678,20 @@ export default function App() {
       void api<SectionView>("/me/sections")
         .then(setSectionView)
         .catch(() => {});
+    // Quick Access comes with /me too (lib/quickaccess.ts).
+    if (user.quickAccess) setQuickAccess(user.quickAccess);
+    else void loadQuickAccess().catch(() => {});
   }, [user?.id]);
+  // A change to Quick Access in another tab, window or the desktop app
+  // reaches this one through the live change stream (lib/live.ts), which
+  // carries the path written, never data; while the stream is down it
+  // polls. Only signed-in people subscribe.
+  useLive(["api:/me/quick-access"], () => loadQuickAccess(), {
+    enabled: !!user && user.kind !== "share",
+  });
+  // The open page's title gets the Quick Access star; a resource page, the
+  // Wiki and Page Not Found have none.
+  useStarPage(user && !detail && !wiki && !missing ? page : null);
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
@@ -818,6 +855,13 @@ export default function App() {
             : detail.kind === "pod"
               ? detail.pod
               : undefined;
+  // Pin This View sits beside the star, and on resource pages, whenever
+  // the open page keeps a view in its link (lib/pinview.ts decides).
+  usePinView(
+    user && !wiki && !missing && page !== "Settings" && page !== "Plugin"
+      ? { detailName }
+      : null,
+  );
   // Page Not Found offers the person's start page: Overview, or their
   // dashboard when they chose it (Dashboard preferences).
   const [startPage, setStartPage] = useState<"Overview" | "Dashboard">(
@@ -1820,6 +1864,9 @@ export default function App() {
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
+    // Everyone: people who are not administrators see the instances they
+    // have a read permission on.
+    ["Databases", Database],
     ["Alerts", Siren],
     ["Cost", Coins],
     ["Security", ShieldCheck],
@@ -1948,8 +1995,10 @@ export default function App() {
     ["Logs browser", ScrollText],
     ["Traces", Waypoints],
     ["Profiles", Flame],
+    ["Query Library", BookMarked],
     ["Alert rules", BellRing],
     ["Silences", BellOff],
+    ["Notification policies", Route],
     ["SLOs", Target],
     ["Data sources", Database],
     ...(admin
@@ -1957,6 +2006,7 @@ export default function App() {
           ["Ingestion", Inbox],
           ["Telemetry storage", HardDrive],
           ["Correlations", Link2],
+          ["Grafana migration", FileInput],
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
@@ -2106,6 +2156,20 @@ export default function App() {
         >
           <X />
         </button>
+        <FavouritesBlock
+          area={navArea}
+          collapsed={collapsed}
+          iconOf={(p) => servedNav.find(([x]) => x === p)?.[1]}
+          isCurrent={(e: QuickAccessEntry) =>
+            e.kind === "view"
+              ? location.hash === e.href
+              : // A pinned view of the page, when open, is the current one.
+                !detail &&
+                !wiki &&
+                pageSection(page) === e.pageKey &&
+                !pinnedEntry(quickAccess(), location.hash)
+          }
+        />
         <div className="nav-label">{areaTitle(navArea)}</div>
         {area === "Automation" && automation.length > 0 && (
           <label className="workspace-select">
@@ -2302,6 +2366,7 @@ export default function App() {
             <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
           )}
           <AccountActions
+            quickAccess={<QuickAccessMenu userId={user.id} />}
             user={user}
             refreshSeconds={settings.refreshSeconds}
             onAdd={
@@ -2790,6 +2855,7 @@ export default function App() {
                     }
                   />
                 )}
+                {page === "Databases" && <Databases admin={admin} />}
                 {page === "Proxmox" && admin && (
                   <Proxmox onOpenServer={openServer} />
                 )}
@@ -3069,8 +3135,17 @@ export default function App() {
                     {page === "Logs browser" && <ObserveLogs user={user} />}
                     {page === "Traces" && <ObserveTraces user={user} />}
                     {page === "Profiles" && <ObserveProfiles user={user} />}
+                    {page === "Query Library" && (
+                      <ObserveQueryLibrary user={user} />
+                    )}
                     {page === "Alert rules" && <ObserveRules user={user} />}
                     {page === "Silences" && <ObserveSilences user={user} />}
+                    {page === "Grafana migration" && admin && (
+                      <ObserveMigration user={user} />
+                    )}
+                    {page === "Notification policies" && (
+                      <ObservePolicies user={user} />
+                    )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
                     {page === "Data sources" && (
                       <ObserveSources user={user} environments={environments} />

@@ -53,6 +53,7 @@ var alertLabels = map[string]string{
 	alerts.ObservabilityReport:     "Scheduled Dashboard Report",
 	alerts.SecretBackend:           "OpenBao Sealed or Unreachable",
 	alerts.Fail2ban:                "Fail2ban Ban Spike or Stopped",
+	alerts.Database:                "Database Alert Rule",
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
 	alerts.CostBudget:              "Cost Budget or Cost Source",
 	alerts.AIUsage:                 "AI Usage Limit",

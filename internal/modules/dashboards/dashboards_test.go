@@ -188,7 +188,7 @@ func TestTemplatesAreValid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(all) < 2 || all[0].Key != "operator-home" {
+	if len(all) < 5 || all[0].Key != "operator-home" || all[2].Key != "postgres" || all[3].Key != "valkey" {
 		t.Fatalf("templates %+v", all)
 	}
 	for _, tpl := range all {

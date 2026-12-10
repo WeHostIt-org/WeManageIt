@@ -57,7 +57,14 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
           placement: "bottom",
           calcs: [],
         },
-        tooltip: { mode: "single", sort: "none" },
+        tooltip: {
+          mode: "single",
+          sort: "none",
+          hideZeros: false,
+          maxWidth: 0,
+          maxHeight: 0,
+        },
+        timezone: [],
       },
       fieldConfig: fc({
         color: { mode: "palette-classic" },
@@ -65,13 +72,26 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
           drawStyle: "line",
           lineInterpolation: "linear",
           lineWidth: 1,
+          lineColor: "",
           fillOpacity: 0,
+          fillColor: "",
+          fillBelowTo: "",
+          gradientMode: "none",
           showPoints: "auto",
           pointSize: 5,
+          pointColor: "",
+          pointSymbol: "circle",
           spanNulls: false,
+          insertNulls: 0,
           stacking: { mode: "none", group: "A" },
           axisPlacement: "auto",
-          scaleDistribution: { type: "linear" },
+          axisLabel: "",
+          axisColorMode: "text",
+          axisWidth: 0,
+          axisGridShow: true,
+          axisCenteredZero: false,
+          axisBorderShow: false,
+          scaleDistribution: { type: "linear", log: 2, linearThreshold: 1 },
           thresholdsStyle: { mode: "off" },
         },
         thresholds: defaultThresholds(),
@@ -92,6 +112,10 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
         justifyMode: "auto",
         textMode: "auto",
         orientation: "auto",
+        wideLayout: true,
+        showPercentChange: false,
+        percentChangeColorMode: "standard",
+        text: { titleSize: 0, valueSize: 0 },
       },
       fieldConfig: fc({
         color: { mode: "thresholds" },
@@ -117,6 +141,10 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
         showThresholdMarkers: true,
         showThresholdLabels: false,
         orientation: "auto",
+        sizing: "auto",
+        minVizWidth: 75,
+        minVizHeight: 75,
+        text: { titleSize: 0, valueSize: 0 },
       },
       fieldConfig: fc({
         min: 0,
@@ -139,6 +167,11 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
         showUnfilled: true,
         valueMode: "color",
         namePlacement: "auto",
+        sizing: "auto",
+        minVizWidth: 8,
+        minVizHeight: 16,
+        maxVizHeight: 300,
+        text: { titleSize: 0, valueSize: 0 },
       },
       fieldConfig: fc({
         min: 0,
@@ -165,12 +198,33 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
         showValue: "auto",
         groupWidth: 0.7,
         barWidth: 0.97,
+        barRadius: 0,
+        xField: "",
+        colorByField: "",
+        xTickLabelRotation: 0,
+        xTickLabelMaxLength: 0,
+        xTickLabelSpacing: 0,
+        fullHighlight: false,
+        text: { valueSize: 0 },
         legend: { showLegend: true, displayMode: "list", placement: "bottom" },
-        tooltip: { mode: "single" },
+        tooltip: { mode: "single", maxWidth: 0, maxHeight: 0 },
       },
       fieldConfig: fc({
         color: { mode: "palette-classic" },
-        custom: { fillOpacity: 80, lineWidth: 1 },
+        custom: {
+          fillOpacity: 80,
+          lineWidth: 1,
+          gradientMode: "none",
+          axisPlacement: "auto",
+          axisLabel: "",
+          axisColorMode: "text",
+          axisWidth: 0,
+          axisGridShow: true,
+          axisCenteredZero: false,
+          axisBorderShow: false,
+          scaleDistribution: { type: "linear", log: 2 },
+          thresholdsStyle: { mode: "off" },
+        },
       }),
     },
     suggest: (f) =>
@@ -192,6 +246,7 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
     defaults: {
       options: {
         showHeader: true,
+        showTypeIcons: false,
         cellHeight: "sm",
         footer: { show: false, reducer: ["sum"], countRows: false, fields: "" },
       },
@@ -200,6 +255,8 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
           align: "auto",
           cellOptions: { type: "auto" },
           filterable: false,
+          wrapText: false,
+          inspect: false,
         },
         thresholds: defaultThresholds(),
       }),
@@ -425,6 +482,113 @@ export const panelTypes: Record<string, PanelTypeInfo> = {
     component: lazy(() => import("./News")),
     defaults: { options: { items: [] }, fieldConfig: fc({}) },
     needsData: false,
+  },
+  candlestick: {
+    name: "Candlestick",
+    description: "Open, high, low and close per interval, with volume",
+    component: lazy(() => import("./Candlestick")),
+    defaults: {
+      options: {
+        mode: "candles+volume",
+        candleStyle: "candles",
+        colorStrategy: "open-close",
+        colors: { up: "green", down: "red", flat: "gray" },
+        includeAllFields: false,
+        legend: { showLegend: true, displayMode: "list", placement: "bottom" },
+        tooltip: { mode: "single" },
+      },
+      fieldConfig: fc({}),
+    },
+    suggest: (f) =>
+      has(
+        f,
+        (x) =>
+          hasTime(x) &&
+          ["open", "high", "low", "close"].every((n) =>
+            x.fields.some((y) => y.name.toLowerCase() === n),
+          ),
+      )
+        ? 95
+        : 0,
+  },
+  xychart: {
+    name: "XY chart",
+    description: "Points or lines of one numeric field against another",
+    component: lazy(() => import("./XYChart")),
+    defaults: {
+      options: {
+        mapping: "auto",
+        legend: { showLegend: true, displayMode: "list", placement: "bottom" },
+        tooltip: { mode: "single" },
+      },
+      fieldConfig: fc({
+        color: { mode: "palette-classic" },
+        custom: {
+          show: "points",
+          pointSize: { fixed: 5, min: 3, max: 15 },
+          lineWidth: 1,
+          axisPlacement: "auto",
+        },
+      }),
+    },
+    suggest: (f) =>
+      special(f)
+        ? 0
+        : !has(f, hasTime) &&
+            has(
+              f,
+              (x) => x.fields.filter((y) => y.type === "number").length >= 2,
+            )
+          ? 50
+          : 0,
+  },
+  trend: {
+    name: "Trend",
+    description: "Series over a numeric x field that only grows",
+    component: lazy(() => import("./Trend")),
+    defaults: {
+      options: {
+        legend: { showLegend: true, displayMode: "list", placement: "bottom" },
+        tooltip: { mode: "single" },
+      },
+      fieldConfig: fc({
+        color: { mode: "palette-classic" },
+        custom: {
+          drawStyle: "line",
+          lineInterpolation: "linear",
+          lineWidth: 1,
+          fillOpacity: 0,
+          showPoints: "auto",
+          pointSize: 5,
+          axisPlacement: "auto",
+        },
+      }),
+    },
+    suggest: (f) =>
+      special(f)
+        ? 0
+        : !has(f, hasTime) &&
+            has(
+              f,
+              (x) => x.fields.filter((y) => y.type === "number").length >= 2,
+            )
+          ? 35
+          : 0,
+  },
+  canvas: {
+    name: "Canvas",
+    description: "Text, values, shapes and links placed freely",
+    component: lazy(() => import("./Canvas")),
+    defaults: { options: { root: { elements: [] } }, fieldConfig: fc({}) },
+  },
+  custom: {
+    name: "Custom panel",
+    description: "Your own HTML, CSS and script, run in a sandbox",
+    component: lazy(() => import("./Custom")),
+    defaults: {
+      options: { html: "", css: "", script: "" },
+      fieldConfig: fc({}),
+    },
   },
   placeholder: {
     name: "Not supported yet",

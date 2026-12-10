@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -59,6 +61,46 @@ func TestOperationsMatchActionsClient(t *testing.T) {
 		if !names[n] {
 			t.Fatalf("missing %s", n)
 		}
+	}
+}
+
+// TestChangesICalToken makes, shows and revokes the feed address.
+func TestChangesICalToken(t *testing.T) {
+	calls := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch r.Method + " " + r.URL.Path {
+		case "POST /api/changes/ical-token":
+			w.WriteHeader(201)
+			w.Write([]byte(`{"url":"https://wmi.test/api/changes/calendar.ics?token=wmical_x","hint":"_x"}`))
+		case "GET /api/changes/ical-token":
+			w.Write([]byte(`{"active":true,"token":{"hint":"_x","createdAt":"2026-12-09T10:00:00Z"}}`))
+		case "POST /api/changes/ical-token/revoke":
+			w.Write([]byte(`{"ok":true}`))
+		}
+	}))
+	defer srv.Close()
+	env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+	run := func(args ...string) (int, string, string) {
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String(), stderr.String()
+	}
+	code, out, errs := run("changes", "ical-token", "create", "--kinds", "freezes,planned")
+	if code != 0 || !strings.Contains(out, "token=wmical_x&kinds=freezes%2Cplanned") || !strings.Contains(errs, "keep it secret") {
+		t.Fatalf("create %d %q %q", code, out, errs)
+	}
+	if code, out, _ = run("changes", "ical-token", "show"); code != 0 || !strings.Contains(out, "ending _x") || !strings.Contains(out, "never") {
+		t.Fatalf("show %d %q", code, out)
+	}
+	if code, out, _ = run("changes", "ical-token", "revoke"); code != 0 || !strings.Contains(out, "Revoked") {
+		t.Fatalf("revoke %d %q", code, out)
+	}
+	if code, _, _ = run("changes", "ical-token"); code != 2 {
+		t.Fatalf("usage %d", code)
+	}
+	if len(calls) != 3 {
+		t.Fatalf("calls %v", calls)
 	}
 }
 

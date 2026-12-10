@@ -123,6 +123,12 @@ Resources:
   report <summary|vulnerabilities|sboms|backups|remediation> [--format md|csv|json] [--out FILE]
   report send <kind>          Send a vulnerability report to the Alerters
 
+Your Quick Access (favourite pages; see docs/QUICK-ACCESS.md):
+  quick-access list
+  quick-access add <workspace/page> [--label L]   Such as observe/alert-rules
+  quick-access remove <id|workspace/page>
+  quick-access move <id|workspace/page> <position>   Position within its workspace, from 0
+
 Workspace definitions (the same files as Git sync; see docs/DELIVERY.md):
   init [dir]                  Editor schemas, Deno types and an example Action
   lint [dir] [--env E] [--server [--workspace W]]
@@ -143,6 +149,11 @@ Terminals (Ctrl+] detaches and leaves the session running):
                               Run a command in a container, or open a shell there
   terminals list
   terminals attach|rm <terminal>
+
+Change Calendar (see docs/CHANGE-CALENDAR.md):
+  changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
+                              Make your iCal feed address (shown once; revokes the old one)
+  changes ical-token show|revoke
 
 Any API operation:
   ops [filter]                List operations available to API keys
@@ -262,10 +273,14 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.plugins(ctx, args[1:])
 	case "promote", "promotions":
 		err = c.promotions(ctx, args[1:])
+	case "changes", "change":
+		err = c.changes(ctx, args[1:])
 	case "instance":
 		err = c.instance(ctx, args[1:])
 	case "operator":
 		err = c.operator(ctx, args[1:])
+	case "quick-access", "qa":
+		err = c.quickAccess(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

@@ -46,6 +46,7 @@ test("the sections Core maps notifications to exist", () => {
     "observe/alert-rules",
     "observe/data-sources",
     "observe/snapshots",
+    "observe/query-library",
     "automation",
     "automation/change-calendar",
     "automation/ai-usage",
@@ -87,4 +88,31 @@ test("locks beat the person's choice; a page hides with its workspace", () => {
     }),
     "Always shown for your groups A, B (your groups disagree; shown wins)",
   );
+});
+
+test("Databases is a page of its own that hides like any other", () => {
+  assert.equal(pageSection("Databases"), "infrastructure/databases");
+  const pages = sectionCatalogue().flatMap((e) => e.pages.map((p) => p.key));
+  assert.ok(pages.includes("infrastructure/databases"));
+  const base = { sidebarCollapsed: false, locks: {} };
+  assert.equal(
+    visible({ ...base, hidden: [] }, "infrastructure/databases"),
+    true,
+  );
+  assert.equal(
+    visible(
+      { ...base, hidden: ["infrastructure/databases"] },
+      "infrastructure/databases",
+    ),
+    false,
+  );
+  const locked: SectionView = {
+    ...base,
+    hidden: [],
+    locks: {
+      "infrastructure/databases": { mode: "hidden", source: "instance" },
+    },
+  };
+  assert.equal(visible(locked, "infrastructure/databases"), false);
+  assert.equal(adminHidden(locked, "infrastructure/databases"), true);
 });

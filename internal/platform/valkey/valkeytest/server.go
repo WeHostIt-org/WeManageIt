@@ -1,8 +1,10 @@
 // Package valkeytest is an in-memory fake of the Valkey commands Core uses,
 // for tests: AUTH (with or without a username), PING, CLIENT SETNAME and
-// LIST, INFO, the rate limit script, SELECT, the string commands GET, MGET,
-// SET (EX, PX, NX, XX), DEL, INCR, INCRBY, EXPIRE, TTL, KEYS and SCAN,
-// PUBLISH, SUBSCRIBE and PSUBSCRIBE.
+// LIST, INFO (and INFO all), the rate limit script, SELECT, the string
+// commands GET, MGET, SET (EX, PX, NX, XX), DEL, INCR, INCRBY, EXPIRE, TTL,
+// KEYS and SCAN, PUBLISH, SUBSCRIBE and PSUBSCRIBE, and the monitoring
+// commands SLOWLOG GET and LEN, LATENCY LATEST and PUBSUB CHANNELS, NUMSUB
+// and NUMPAT.
 package valkeytest
 
 import (
@@ -36,6 +38,135 @@ type Server struct {
 	closed bool
 	// Commands counts the commands served, by name.
 	Commands map[string]int
+	total    int
+	slow     []any
+	slowID   int64
+	latency  []any
+	// Refuse lists commands ("SLOWLOG", "CLIENT LIST") answered with NOPERM,
+	// as for a user whose ACL leaves them out.
+	Refuse map[string]bool
+	// Extra lines are added to INFO's reply, such as "evicted_keys:3".
+	Extra []string
+}
+
+// Slow adds a slow log entry, as a command slower than the threshold would.
+func (s *Server) Slow(micros int64, client, name string, args ...string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.slowID++
+	list := make([]any, len(args))
+	for i, a := range args {
+		list[i] = a
+	}
+	s.slow = append([]any{[]any{s.slowID, time.Now().Unix(), micros, list, client, name}}, s.slow...)
+}
+
+// Latency adds a LATENCY LATEST event.
+func (s *Server) Latency(event string, latestMs, maxMs int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.latency = append(s.latency, []any{event, time.Now().Unix(), latestMs, maxMs})
+}
+
+func (s *Server) refused(args []string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	name := strings.ToUpper(args[0])
+	if len(args) > 1 && s.Refuse[name+" "+strings.ToUpper(args[1])] {
+		return true
+	}
+	return s.Refuse[name]
+}
+
+// info is INFO's reply; all adds commandstats and errorstats, as INFO all
+// does.
+func (s *Server) info(all bool) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, channels, patterns := len(s.conns), map[string]bool{}, 0
+	for _, c := range s.conns {
+		for ch := range c.subs {
+			channels[ch] = true
+		}
+		patterns += len(c.patterns)
+	}
+	keys := 0
+	for _, db := range s.data {
+		keys += len(db)
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Server\r\nredis_version:7.2.4\r\nvalkey_version:9.1.3\r\nserver_mode:standalone\r\nuptime_in_seconds:42\r\n# Clients\r\nconnected_clients:%d\r\nblocked_clients:0\r\nmaxclients:10000\r\n", n)
+	b.WriteString("# Memory\r\nused_memory:1048576\r\nused_memory_human:1.00M\r\nused_memory_rss:4194304\r\nused_memory_peak:2097152\r\nmaxmemory:268435456\r\nmaxmemory_human:256.00M\r\nmaxmemory_policy:noeviction\r\nmem_fragmentation_ratio:4.00\r\n")
+	b.WriteString("# Persistence\r\nrdb_changes_since_last_save:3\r\nrdb_bgsave_in_progress:0\r\nrdb_last_save_time:1800000000\r\nrdb_last_bgsave_status:ok\r\naof_enabled:1\r\naof_rewrite_in_progress:0\r\naof_last_bgrewrite_status:ok\r\naof_last_write_status:ok\r\n")
+	fmt.Fprintf(&b, "# Stats\r\ntotal_connections_received:%d\r\ntotal_commands_processed:%d\r\ninstantaneous_ops_per_sec:12\r\ntotal_net_input_bytes:%d\r\ntotal_net_output_bytes:%d\r\ninstantaneous_input_kbps:0.50\r\ninstantaneous_output_kbps:1.25\r\nrejected_connections:0\r\nexpired_keys:0\r\nevicted_keys:0\r\nkeyspace_hits:%d\r\nkeyspace_misses:%d\r\npubsub_channels:%d\r\npubsub_patterns:%d\r\ntotal_error_replies:0\r\n",
+		n, s.total, s.total*40, s.total*90, s.Commands["GET"], s.Commands["MGET"], len(channels), patterns)
+	b.WriteString("# Replication\r\nrole:master\r\nconnected_slaves:0\r\nmaster_repl_offset:0\r\n")
+	if all {
+		b.WriteString("# Commandstats\r\n")
+		names := make([]string, 0, len(s.Commands))
+		for c := range s.Commands {
+			names = append(names, c)
+		}
+		sort.Strings(names)
+		for _, c := range names {
+			calls := s.Commands[c]
+			fmt.Fprintf(&b, "cmdstat_%s:calls=%d,usec=%d,usec_per_call=%.2f,rejected_calls=0,failed_calls=0\r\n", strings.ToLower(c), calls, calls*3, 3.0)
+		}
+		b.WriteString("# Errorstats\r\n")
+	}
+	if keys > 0 {
+		fmt.Fprintf(&b, "# Keyspace\r\ndb0:keys=%d,expires=0,avg_ttl=0\r\n", keys)
+	}
+	for _, l := range s.Extra {
+		b.WriteString(l + "\r\n")
+	}
+	return b.String()
+}
+
+func (s *Server) slowlog(args []string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case len(args) == 3 && strings.EqualFold(args[1], "GET"):
+		n, err := strconv.Atoi(args[2])
+		if err != nil {
+			return valkey.Error("ERR value is not an integer or out of range")
+		}
+		return append([]any{}, s.slow[:min(n, len(s.slow))]...)
+	case len(args) == 2 && strings.EqualFold(args[1], "LEN"):
+		return len(s.slow)
+	}
+	return valkey.Error("ERR unknown subcommand")
+}
+
+func (s *Server) pubsub(args []string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	counts, patterns := map[string]int{}, 0
+	for _, c := range s.conns {
+		for ch := range c.subs {
+			counts[ch]++
+		}
+		patterns += len(c.patterns)
+	}
+	switch strings.ToUpper(cmdArg(args, 1)) {
+	case "CHANNELS":
+		names := make([]string, 0, len(counts))
+		for ch := range counts {
+			names = append(names, ch)
+		}
+		sort.Strings(names)
+		return anyList(names)
+	case "NUMSUB":
+		out := []any{}
+		for _, ch := range args[2:] {
+			out = append(out, ch, counts[ch])
+		}
+		return out
+	case "NUMPAT":
+		return patterns
+	}
+	return valkey.Error("ERR unknown subcommand")
 }
 
 type entry struct {
@@ -45,6 +176,8 @@ type entry struct {
 
 type client struct {
 	name     string
+	last     string
+	since    time.Time
 	db       int
 	subs     map[string]bool
 	patterns map[string]bool
@@ -104,7 +237,7 @@ func (s *Server) accept() {
 			c.Close()
 			return
 		}
-		cl := &client{subs: map[string]bool{}, patterns: map[string]bool{}}
+		cl := &client{subs: map[string]bool{}, patterns: map[string]bool{}, since: time.Now()}
 		s.conns[c] = cl
 		s.mu.Unlock()
 		go s.serve(c, cl)
@@ -141,9 +274,17 @@ func (s *Server) serve(c net.Conn, cl *client) {
 		cmd := strings.ToUpper(args[0])
 		s.mu.Lock()
 		s.Commands[cmd]++
+		s.total++
+		if cmd != "CLIENT" {
+			cl.last = strings.ToLower(cmd)
+		}
 		s.mu.Unlock()
 		if !authed && cmd != "AUTH" {
 			reply(valkey.Error("NOAUTH Authentication required."))
+			continue
+		}
+		if s.refused(args) {
+			reply(valkey.Error("NOPERM User default has no permissions to run the '" + strings.ToLower(args[0]) + "' command"))
 			continue
 		}
 		var out any
@@ -169,7 +310,12 @@ func (s *Server) serve(c net.Conn, cl *client) {
 				i := 0
 				for _, o := range s.conns {
 					i++
-					fmt.Fprintf(&b, "id=%d addr=127.0.0.1:1 name=%s db=0\n", i, o.name)
+					cmd := o.last
+					if o == cl {
+						cmd = "client|list"
+					}
+					fmt.Fprintf(&b, "id=%d addr=127.0.0.1:%d laddr=127.0.0.1:6379 fd=8 name=%s age=%d idle=0 flags=N db=%d sub=%d psub=%d qbuf=0 omem=0 tot-mem=1946 cmd=%s user=default\n",
+						i, 40000+i, o.name, int(time.Since(o.since).Seconds()), o.db, len(o.subs), len(o.patterns), cmpOr(cmd, "NULL"))
 				}
 				s.mu.Unlock()
 				out = b.String()
@@ -177,10 +323,20 @@ func (s *Server) serve(c net.Conn, cl *client) {
 				out = valkey.Error("ERR unknown subcommand")
 			}
 		case "INFO":
-			s.mu.Lock()
-			n := len(s.conns)
-			s.mu.Unlock()
-			out = fmt.Sprintf("# Server\r\nvalkey_version:9.1.3\r\nuptime_in_seconds:42\r\n# Clients\r\nconnected_clients:%d\r\n# Memory\r\nused_memory:1048576\r\nused_memory_human:1.00M\r\nmaxmemory:268435456\r\nmaxmemory_human:256.00M\r\nmaxmemory_policy:noeviction\r\n# Persistence\r\naof_enabled:1\r\n", n)
+			out = s.info(len(args) > 1 && (strings.EqualFold(args[1], "all") || strings.EqualFold(args[1], "everything")))
+		case "SLOWLOG":
+			out = s.slowlog(args)
+		case "LATENCY":
+			if len(args) == 2 && strings.EqualFold(args[1], "LATEST") {
+				s.mu.Lock()
+				list := append([]any{}, s.latency...)
+				s.mu.Unlock()
+				out = list
+			} else {
+				out = valkey.Error("ERR unknown subcommand")
+			}
+		case "PUBSUB":
+			out = s.pubsub(args)
 		case "EVAL":
 			if len(args) != 7 || args[1] != valkey.LimitScript {
 				out = valkey.Error("ERR unsupported script")

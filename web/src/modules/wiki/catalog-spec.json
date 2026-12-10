@@ -3,7 +3,8 @@
     "FEATURE-CHECKLIST.md",
     "VERIFICATION.md",
     "AUTOMATION-DESIGN-PLAN.md",
-    "SECURITY-SCAN.md"
+    "SECURITY-SCAN.md",
+    "TENANCY.md"
   ],
   "sections": [
     {
@@ -27,6 +28,10 @@
           "file": "SECTIONS.md",
           "label": "Sidebar and sections",
           "pages": ["Settings", "Identity & access"]
+        },
+        {
+          "file": "QUICK-ACCESS.md",
+          "label": "Quick Access"
         },
         {
           "file": "ARCHITECTURE.md",
@@ -244,6 +249,11 @@
           "file": "PROXMOX.md",
           "label": "Proxmox VE",
           "pages": ["Proxmox"]
+        },
+        {
+          "file": "DATABASES.md",
+          "label": "Databases",
+          "pages": ["Databases"]
         },
         {
           "file": "AZURE-CONTAINERS.md",
@@ -634,12 +644,14 @@
             "Profiles",
             "Alert rules",
             "Silences",
+            "Notification policies",
             "SLOs",
             "Data sources",
             "Ingestion",
             "Telemetry storage",
             "Correlations",
-            "Snapshots"
+            "Snapshots",
+            "Grafana migration"
           ]
         }
       ]

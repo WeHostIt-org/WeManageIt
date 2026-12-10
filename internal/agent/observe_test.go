@@ -430,8 +430,24 @@ func TestObserveConfig(t *testing.T) {
 		t.Fatal("collection started with everything off")
 	}
 	cfg, err := parseObserveConfig([]byte(`{"metricsIntervalSeconds":1,"logs":"errors"}`))
-	if err != nil || cfg.MetricsIntervalS != 10 || len(cfg.Sources) != 2 || cfg.Sources[0].Mode != "errors" {
+	if err != nil || cfg.MetricsIntervalS != 5 || len(cfg.Sources) != 2 || cfg.Sources[0].Mode != "errors" {
 		t.Fatalf("%+v %v", cfg, err)
+	}
+	// Telemetry is posted as often as it is collected, from 5 s to 10 s.
+	o := &observer{}
+	for _, c := range []struct {
+		cfg  observeConfig
+		want time.Duration
+	}{
+		{observeConfig{MetricsIntervalS: 15}, telemetryFlush},
+		{observeConfig{MetricsIntervalS: 5}, 5 * time.Second},
+		{observeConfig{Scrapes: []observeScrape{{Interval: 7}}}, 7 * time.Second},
+		{observeConfig{MetricsIntervalS: 1}, 5 * time.Second},
+	} {
+		o.cfg = c.cfg
+		if got := o.flushEvery(); got != c.want {
+			t.Errorf("%+v: posts every %v, want %v", c.cfg, got, c.want)
+		}
 	}
 	if _, err = parseObserveConfig([]byte(`{"logs":"verbose"}`)); err == nil {
 		t.Fatal("unknown mode")

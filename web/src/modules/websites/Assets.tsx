@@ -1,4 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { PageStar } from "../../components/QuickAccessStar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, RotateCcw, Search, Upload } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -117,7 +118,10 @@ export default function Assets({ site }: { site: Site }) {
     <>
       <div className="section-title">
         <div>
-          <h1>Assets</h1>
+          <div className="title-with-star">
+            <h1>Assets</h1>
+            <PageStar />
+          </div>
           <p>
             Images in {site.assetDirs.join(", ") || "no asset directory"}.
             Replacing one changes it everywhere it appears once published.

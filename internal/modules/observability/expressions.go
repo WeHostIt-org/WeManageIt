@@ -55,6 +55,8 @@ type exprSpec struct {
 	Conditions  []exprCondition `json:"conditions"`
 
 	math exprNode
+	// hidden is set for a panel expression that is not shown.
+	hidden bool
 }
 
 // exprCondition is a threshold condition or a classic condition.

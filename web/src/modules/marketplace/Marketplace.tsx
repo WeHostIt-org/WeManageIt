@@ -3,6 +3,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 // Official plugins ship with WeManageIt; signed catalogs and uploaded
 // bundles add more. Installing runs as an execution after a review of what
 // the plugin adds and what it can reach.
+import { PageStar } from "../../components/QuickAccessStar";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -441,8 +442,9 @@ function MarketHead({
 }) {
   return (
     <header className="market-head">
-      <div>
+      <div className="title-with-star">
         <h1>Marketplace</h1>
+        <PageStar />
       </div>
       <label className="market-search">
         <Search size={18} aria-hidden="true" />

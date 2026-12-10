@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/tenancy"
 )
 
 type Schedule struct {
@@ -233,6 +234,11 @@ func New(ctx context.Context, db *pgxpool.Pool, queue *jobs.Module, prepare Prep
 		if _, err = tx.Exec(ctx, schemaNodes); err != nil {
 			return nil, err
 		}
+	}
+	// A Schedule fires as its own tenant (tenant_id, docs/TENANCY.md);
+	// checked on every start, like jobs.
+	if err = tenancy.Own(ctx, tx, "schedules"); err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err

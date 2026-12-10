@@ -15,6 +15,13 @@ import {
 import { LiveForm, Note, useLiveForm, useLoad } from "./common";
 import { currentEdition, serves } from "../../../lib/edition";
 import { HelpTip } from "../../../components/HelpTip";
+import {
+  LiveDataPanel,
+  LiveSettingsForm,
+  type LiveSettings,
+  type PathAge,
+  type SampleRate,
+} from "./LiveData";
 
 // Storage engines are Core add-ons or addresses that only the full
 // WeManageIt switches to; a standalone app such as WeObserveIt keeps every
@@ -46,6 +53,7 @@ type Settings = {
   grafanaCom: boolean;
   selfMetrics: boolean;
   localTraces: boolean;
+  live?: LiveSettings;
   version: number;
 };
 type Threshold = {
@@ -80,6 +88,9 @@ type Storage = {
   retention: Retention;
   /** migrationProgress says how far a running copy has got. */
   migrationProgress?: Partial<Record<Signal, string>>;
+  freshness?: PathAge[];
+  sampleRates?: SampleRate[];
+  samplesPerSecond?: number;
 };
 type Signal = "metrics" | "logs" | "traces";
 
@@ -216,6 +227,12 @@ export default function TelemetryStorage(_props: { user: User }) {
               </table>
             </div>
           </Panel>
+          <LiveDataPanel
+            freshness={s.freshness}
+            sampleRates={s.sampleRates}
+            samplesPerSecond={s.samplesPerSecond}
+            counters={s.counters ?? {}}
+          />
           <Panel title="Engines" meta="The store per signal" flush>
             <div
               className="table-scroll"
@@ -360,6 +377,12 @@ export default function TelemetryStorage(_props: { user: User }) {
             </Panel>
           )}
         </>
+      )}
+      {settings.data && (
+        <LiveSettingsForm
+          settings={settings.data}
+          onSaved={(x) => settings.setData(x)}
+        />
       )}
       {settings.data && (
         <RetentionForm

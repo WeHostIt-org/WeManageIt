@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -195,14 +196,33 @@ func (m *Module) open(ctx context.Context, s *storedSource) (sources.Source, err
 	}
 	cfg := sources.Config{UID: s.UID, Kind: s.Kind, Name: s.Name, URL: s.URL, Settings: s.Settings, Secrets: secrets,
 		AllowPrivate: s.AllowPrivate, ViaAgent: s.ViaAgent}
-	src, err := sources.Open(cfg, sources.Deps{HTTP: guard.Client, Agent: m.AgentHTTP})
+	deps := sources.Deps{HTTP: guard.Client, Agent: m.AgentHTTP}
+	if m.ShareRead != nil {
+		id, uid := s.ID, s.UID
+		// Files are read as the account that added the data source, as it
+		// is when read (a revoked grant stops the source).
+		deps.Files = func(ctx context.Context, share, path string, max int64) ([]byte, error) {
+			var by string
+			if err := m.DB.QueryRow(ctx, `SELECT coalesce(created_by,'') FROM obs_datasources WHERE id::text=$1`, id).Scan(&by); err != nil || by == "" {
+				return nil, errors.New("the account that added this data source is not known, so its share cannot be read")
+			}
+			return m.ShareRead(ctx, by, share, path, "observe:"+uid, max)
+		}
+	}
+	src, err := sources.Open(cfg, deps)
 	if err != nil {
 		return nil, sources.Error(err)
 	}
 	if s.PluginID == "" {
 		m.mu.Lock()
+		old, had := m.srcCache[s.ID]
 		m.srcCache[s.ID] = cachedSource{s.Version, src}
 		m.mu.Unlock()
+		// A replaced source may hold a temporary file (SQLite); a query
+		// still using it fails once and the next one opens the new copy.
+		if c, ok := old.src.(io.Closer); had && ok {
+			_ = c.Close()
+		}
 	}
 	return src, nil
 }

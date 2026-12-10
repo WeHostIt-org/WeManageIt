@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/quickaccess"
 	"wemanageit/internal/sections"
 	"wemanageit/internal/version"
 )
@@ -36,6 +37,9 @@ type Me struct {
 	// the administrator's locks, and whether the sidebar is collapsed, so the
 	// web app draws the right navigation from the first paint.
 	Sections *sections.Effective `json:"sections,omitempty"`
+	// QuickAccess is the person's favourite pages, so the header's Quick
+	// Access menu and the page stars need no request of their own.
+	QuickAccess *quickaccess.List `json:"quickAccess,omitempty"`
 }
 
 // displayName reads a person's name to show.
@@ -61,6 +65,14 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	}
 	if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
 		me.Sections = &e
+	}
+	if me.Kind != "share" {
+		limit := quickaccess.InstanceLimit(r.Context(), m.DB)
+		// Default favourites the person has not received yet arrive first.
+		quickaccess.SeedQuietly(r.Context(), m.DB, u.ID, limit)
+		if q, err := quickaccess.Load(r.Context(), m.DB, u.ID, limit); err == nil {
+			me.QuickAccess = &q
+		}
 	}
 	platform.JSON(w, 200, me)
 }

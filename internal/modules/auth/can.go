@@ -52,14 +52,9 @@ func (m *Module) can(r *http.Request, method, path string, body []byte) bool {
 // counts, a delegation never does) through the same authorization steps,
 // with body as the request body. Inactive and expired people may do nothing.
 func (m *Module) UserCan(ctx context.Context, userID, method, path string, body []byte) bool {
-	var u platform.User
-	var elevated string
-	if err := m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role,COALESCE((SELECT e.role FROM auth_elevations e WHERE e.user_id=u.id AND e.state='active' AND e.expires_at>now() ORDER BY e.role='admin' DESC LIMIT 1),'')
- FROM users u WHERE u.id::text=$1 AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, userID).Scan(&u.ID, &u.Username, &u.Role, &elevated); err != nil {
+	u, ok := m.ActiveUser(ctx, userID)
+	if !ok {
 		return false
-	}
-	if roleRank(elevated) > roleRank(u.Role) {
-		u.Role = elevated
 	}
 	ctx = platform.WithUser(platform.WithoutDelegation(ctx), u)
 	r, err := http.NewRequestWithContext(ctx, method, path, nil)
@@ -67,6 +62,22 @@ func (m *Module) UserCan(ctx context.Context, userID, method, path string, body 
 		return false
 	}
 	return m.can(r, method, path, body)
+}
+
+// ActiveUser is a person as they are now, with their own role (an active
+// elevation counts, a delegation never does); false when they are not
+// active or have expired.
+func (m *Module) ActiveUser(ctx context.Context, userID string) (platform.User, bool) {
+	var u platform.User
+	var elevated string
+	if err := m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role,COALESCE((SELECT e.role FROM auth_elevations e WHERE e.user_id=u.id AND e.state='active' AND e.expires_at>now() ORDER BY e.role='admin' DESC LIMIT 1),'')
+ FROM users u WHERE u.id::text=$1 AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, userID).Scan(&u.ID, &u.Username, &u.Role, &elevated); err != nil {
+		return u, false
+	}
+	if roleRank(elevated) > roleRank(u.Role) {
+		u.Role = elevated
+	}
+	return u, true
 }
 
 // CanReadPath reports whether the person making r may read what path shows:

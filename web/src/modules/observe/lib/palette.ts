@@ -182,8 +182,26 @@ export function cssColour(
   return n ? paletteVar(n) : fallback;
 }
 
+// A dashboard's own series palette (look.palette): palette names or
+// contrast-checked hex colours, used in place of the eight defaults while
+// that dashboard is shown. Dash patterns still tell series apart.
+let seriesPalette: string[] | null = null;
+export function setSeriesPalette(list: string[] | null | undefined) {
+  seriesPalette = list?.length ? list.slice(0, 12) : null;
+}
+
 // The categorical colour for the nth series.
 export const seriesColour = (i: number) =>
+  seriesPalette
+    ? cssColour(
+        seriesPalette[
+          ((i % seriesPalette.length) + seriesPalette.length) %
+            seriesPalette.length
+        ],
+        true,
+      )
+    : defaultSeriesColour(i);
+const defaultSeriesColour = (i: number) =>
   paletteVar(
     paletteNames[
       ((i % paletteNames.length) + paletteNames.length) % paletteNames.length
@@ -342,4 +360,54 @@ export function onThemeChange(cb: () => void): () => void {
     attributeFilter: ["data-theme", "data-contrast"],
   });
   return () => mo.disconnect();
+}
+
+// contrastRatio is the WCAG contrast of two colours as the current theme
+// draws them (palette names resolve to the theme's values).
+export function contrastRatio(a: string, b: string): number {
+  const lum = (c: string) => {
+    const rgb = parseColour(resolveColour(cssColour(c, true)));
+    if (!rgb) return null;
+    const ch = (v: number) => {
+      const x = v / 255;
+      return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2]);
+  };
+  const la = lum(a),
+    lb = lum(b);
+  if (la === null || lb === null) return 21;
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+// panelStyle turns a panel's style setting into CSS. The text colour is
+// used only when it reaches 4.5:1 on the background in the current theme;
+// otherwise the theme's text colour stays.
+export function panelStyle(
+  s:
+    | {
+        background?: string;
+        text?: string;
+        border?: string;
+        backgroundImage?: string;
+      }
+    | undefined,
+): Record<string, string> {
+  if (!s) return {};
+  const out: Record<string, string> = {};
+  const bg = s.background ? cssColour(s.background, true) : "";
+  if (bg) out.background = bg;
+  if (s.backgroundImage === "gradient")
+    out.backgroundImage = `linear-gradient(180deg, color-mix(in srgb, ${bg || "var(--panel)"} 85%, var(--foreground)) 0%, ${bg || "var(--panel)"} 100%)`;
+  if (s.border) out.borderColor = cssColour(s.border, true);
+  const against = s.background ?? "var(--panel)";
+  if (s.text && contrastRatio(s.text, against) >= 4.5)
+    out.color = cssColour(s.text, true);
+  else if (s.background && contrastRatio("text", against) < 4.5)
+    // The theme's text does not suit this background: pick black or white.
+    out.color =
+      contrastRatio("#000000", against) >= contrastRatio("#ffffff", against)
+        ? "#000000"
+        : "#ffffff";
+  return out;
 }

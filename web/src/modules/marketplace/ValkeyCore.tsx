@@ -22,6 +22,9 @@ import {
 import type { AddonInstallation } from "./Addons";
 import { poll } from "../../lib/poll";
 import { HelpTip } from "../../components/HelpTip";
+import { Activity } from "lucide-react";
+import { currentEdition, pageServed } from "../../lib/edition";
+import { coreValkeyID, databaseHash } from "../databases/model";
 
 type ValkeyState =
   "off" | "not-installed" | "connecting" | "connected" | "unreachable";
@@ -150,6 +153,15 @@ export function ValkeyCore({
       />
       <ErrorBox error={error} />
       {status?.detail && <p className="muted">{status.detail}</p>}
+      {status?.state === "connected" &&
+        pageServed(currentEdition(), "Databases") && (
+          <p>
+            <a className="button" href={databaseHash(coreValkeyID)}>
+              <Activity size={16} aria-hidden="true" />
+              Open Live View
+            </a>
+          </p>
+        )}
       {status?.state === "connected" && (
         <>
           <Facts

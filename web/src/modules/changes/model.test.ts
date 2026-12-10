@@ -1,8 +1,11 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  classes,
   conflictWords,
   describeScope,
   emptyScope,
+  feedAddress,
+  feedKinds,
   isChangeRefusal,
   items,
   overlaps,
@@ -117,6 +120,26 @@ test("items orders past and planned changes", () => {
   assert.ok(list[0].note.includes(conflictWords("wait")));
   assert.equal(list[1].tone, "bad");
   assert.ok(list[1].note.includes("Blocked"));
+});
+
+test("feedAddress adds only the filters that narrow the feed", () => {
+  const url = "https://wmi.test/api/changes/calendar.ics?token=wmical_x";
+  const all = {
+    kinds: feedKinds.map(([k]) => k),
+    classes: classes.map(([c]) => c),
+    servers: [],
+    stacks: [],
+  };
+  assert.equal(feedAddress(url, all), url);
+  assert.equal(
+    feedAddress(url, {
+      ...all,
+      kinds: ["freezes", "planned"],
+      classes: ["deploys"],
+      servers: ["s1", "s2"],
+    }),
+    url + "&kinds=freezes%2Cplanned&classes=deploys&servers=s1%2Cs2",
+  );
 });
 
 test("isChangeRefusal tells freeze refusals from other errors", () => {

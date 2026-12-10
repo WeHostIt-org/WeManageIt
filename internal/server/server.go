@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,7 @@ import (
 	"wemanageit/internal/modules/costs"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
@@ -102,6 +104,8 @@ import (
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
+	"wemanageit/internal/telemetry/ingest"
+	"wemanageit/internal/tenancy"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -196,6 +200,9 @@ type App struct {
 
 	// Inventory is the asset inventory and service map.
 	Inventory *inventory.Module
+	// Tenancy holds the tenants, the table classification and the
+	// capability switch (docs/TENANCY.md).
+	Tenancy *tenancy.Module
 
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
@@ -1903,7 +1910,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// executions in an edition that cannot show or change them.
 		queue.Gate = nil
 	}
+	changeModule.Base = actionModule.PublicURL
 	changeModule.Register(route("changes", private))
+	changeModule.RegisterFeed(route("changes", public))
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
@@ -1951,6 +1960,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
+	// Panel streams close when their session ends or their access goes.
+	obsModule.SessionCheck, obsModule.Sockets = a.SessionAlive, live
 	toAlert := func(e observability.Event) alerts.Event {
 		files := make([]alerts.Attachment, len(e.Attachments))
 		for i, f := range e.Attachments {
@@ -1999,6 +2010,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
+	// CSV and SQLite data sources can read a file of a share, through the
+	// grants of the account that added them.
+	if fileshareModule != nil {
+		obsModule.ShareRead = fileshareModule.ReadFor
+	}
 	// Container scrape discovery reads the Server's live container list,
 	// where the edition serves containers.
 	if has("containers") {
@@ -2087,6 +2103,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		},
 	}
 	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
+	addonModule.Superseded = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorSuperseded, "alloy-profiler": obsModule.CollectorSuperseded}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
 		if !has("addons") {
@@ -2102,9 +2119,28 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
+	obsModule.Renderers = func(ctx context.Context) []observability.RendererState {
+		if !has("addons") {
+			return nil
+		}
+		list, err := addonModule.Renderers(ctx)
+		if err != nil {
+			return nil
+		}
+		out := []observability.RendererState{}
+		for _, r := range list {
+			out = append(out, observability.RendererState{URL: r.URL, Status: r.Status})
+		}
+		return out
+	}
 	obsModule.Dashboard = dashboardModule.Read
-	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
-		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
+	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, folder string, keep bool) (string, []grafana.PanelReport, error) {
+		// Migrated dashboards keep their folder: found by title, made when missing.
+		folderID, err := dashboardModule.FolderByTitle(ctx, r, folder)
+		if err != nil {
+			return "", nil, err
+		}
+		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, folderID, keep)
 	}
 	obsModule.ReachOf = func(ctx context.Context, userID string) (platform.Reach, platform.User, error) {
 		var u platform.User
@@ -2113,6 +2149,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
 		return a.Reach(req, "read"), u, nil
+	}
+	obsModule.ReachAt = func(ctx context.Context, userID, level string) (platform.Reach, platform.User, error) {
+		var u platform.User
+		if err := db.QueryRow(ctx, `SELECT id::text, username, role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, u, err
+		}
+		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
+		return a.Reach(req, level), u, nil
 	}
 	obsModule.Register(route("observability", private), route("observability", public))
 	lead("observability", obsModule.Start)
@@ -2148,6 +2192,50 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	terminalModule.SSH, terminalModule.StepUp = stepcaModule, a.Recent
 	lead("stepca", func(ctx context.Context) error { go stepcaModule.Run(ctx); return nil })
+	// Databases: live views of PostgreSQL and Valkey (docs/DATABASES.md).
+	// Discovery reads containers only in editions that manage them.
+	databaseModule, err := databases.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	if err = databaseModule.UseCoreValkey(migrationCtx, opts.Valkey); err != nil {
+		return nil, err
+	}
+	databaseModule.Tunnel, databaseModule.HasRight = agentModule.Tunnel, a.HasRight
+	// Postgres has no network counters: the database container's traffic
+	// comes from the container metrics agents send to Observe.
+	databaseModule.Traffic = func(ctx context.Context, env, container string) (float64, float64, bool, error) {
+		sel := `{wmi_environment=` + strconv.Quote(env) + `,name=` + strconv.Quote(container) + `}`
+		read := func(metric string) (float64, bool, error) {
+			list, err := obsModule.Vector(ctx, `sum(rate(`+metric+sel+`[2m]))`, time.Now())
+			if err != nil || len(list) == 0 {
+				return 0, false, err
+			}
+			return list[0].Value, true, nil
+		}
+		in, ok, err := read("container_network_receive_bytes_total")
+		if err != nil || !ok {
+			return 0, 0, false, err
+		}
+		out, ok, err := read("container_network_transmit_bytes_total")
+		return in, out, ok, err
+	}
+	if has("containers") {
+		databaseModule.Containers = containerModule.List
+	}
+	// History goes to Observe's metrics store through its write API, and
+	// the starter alert rules raise database alerts like any other.
+	databaseModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "databases", env, b)
+	}
+	databaseModule.Raise, databaseModule.Resolve, databaseModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	// A starved pool or a stuck dispatcher links to Core's own database,
+	// where the edition has the Databases page.
+	if has("databases") {
+		healthModule.DatabaseLink = "#Databases?db=" + databases.CorePostgresID + "&tab=activity"
+	}
+	databaseModule.Register(route("databases", private))
+	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.
@@ -2183,6 +2271,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	public.HandleFunc("GET /api/maintenance", func(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]bool{"active": false})
 	})
+	// Custom panels' sandbox frame: a fixed document, no session or data.
+	public.HandleFunc("GET /panel-frame/v1", dashboards.PanelFrame)
+	// A public dashboard: its own page without the app shell, under a
+	// strict policy, served only for a live link (publicdash.go).
+	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
+	// A render job's page, for the Renderer add-on's browser only (render.go).
+	public.HandleFunc("GET /render/jobs/{id}", obsModule.RenderPage(filepath.Join(webDir, "public-dashboard.html")))
 	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {
@@ -2223,9 +2318,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
 	}
+	// Tenancy (docs/TENANCY.md, phase TN1): every module's tables exist
+	// now, so tenant-owned ones get tenant_id and their row-level security
+	// policies (audit mode), and the application role is prepared. Nothing
+	// anyone can see changes.
+	tenancyModule, err := tenancy.New(migrationCtx, db)
+	if err != nil {
+		return nil, errors.New("tenancy: " + err.Error())
+	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Handler: Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

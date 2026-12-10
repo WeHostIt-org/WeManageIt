@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Remote executions run on workers that call Core over HTTPS: a worker
@@ -20,6 +21,8 @@ type Claimed struct {
 	Kind    string
 	Payload []byte
 	Actor   string
+	// Tenant is the tenant the execution was queued for.
+	Tenant tenant.ID
 }
 
 // ClaimRemote claims the next pending Action execution for a worker's
@@ -42,8 +45,8 @@ func (m *Module) ClaimRemote(ctx context.Context, worker string, tags []string, 
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
  AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.remote AND r.worker_id::text=$1) < $4
  ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
- UPDATE jobs j SET state='running',remote=true,worker_id=$1::uuid,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.kind,j.payload,j.actor`,
-		worker, tags, dedicated, limit).Scan(&c.ID, &c.Kind, &sealed, &c.Actor)
+ UPDATE jobs j SET state='running',remote=true,worker_id=$1::uuid,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.kind,j.payload,j.actor,j.tenant_id`,
+		worker, tags, dedicated, limit).Scan(&c.ID, &c.Kind, &sealed, &c.Actor, &c.Tenant)
 	if err != nil {
 		return c, false, nil
 	}

@@ -1,4 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { PageStar } from "../../components/QuickAccessStar";
 import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
@@ -339,7 +340,10 @@ export default function PreviewPage({
     <>
       <div className="section-title">
         <div>
-          <h1>Preview</h1>
+          <div className="title-with-star">
+            <h1>Preview</h1>
+            <PageStar />
+          </div>
           <HelpTip doc="websites">
             Previews are built from the site's source, with no production
             settings or secrets, and stop by themselves.

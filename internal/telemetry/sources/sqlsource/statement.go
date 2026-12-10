@@ -23,8 +23,30 @@ func SingleStatement(sql string, d Dialect) (string, error) {
 	for i < n {
 		c := sql[i]
 		switch {
-		case c == '\'' || c == '"' || (c == '`' && d == MySQL):
-			backslash := d == MySQL && c != '`'
+		case c == '[' && (d == MSSQL || d == SQLite):
+			j := i + 1
+			for ; j < n; j++ {
+				if sql[j] != ']' {
+					continue
+				}
+				// ]] is an escaped bracket inside a T-SQL identifier.
+				if d == MSSQL && j+1 < n && sql[j+1] == ']' {
+					j++
+					continue
+				}
+				break
+			}
+			if j >= n {
+				return "", errors.New("the query has an unterminated quoted identifier")
+			}
+			if end >= 0 {
+				return "", ErrMultipleStatements
+			}
+			i = j + 1
+			lastCode = i
+			continue
+		case c == '\'' || c == '"' || (c == '`' && (d == MySQL || d == ClickHouse || d == SQLite)):
+			backslash := (d == MySQL && c != '`') || d == ClickHouse
 			if d == Postgres && c == '\'' && i > 0 && (sql[i-1] == 'E' || sql[i-1] == 'e') && (i < 2 || !isIdent(sql[i-2])) {
 				backslash = true
 			}
@@ -38,10 +60,10 @@ func SingleStatement(sql string, d Dialect) (string, error) {
 			i = k
 			lastCode = i
 			continue
-		case c == '-' && i+1 < n && sql[i+1] == '-' && (d == Postgres || i+2 >= n || isSpace(sql[i+2])):
+		case c == '-' && i+1 < n && sql[i+1] == '-' && (d != MySQL || i+2 >= n || isSpace(sql[i+2])):
 			i = skipLine(sql, i)
 			continue
-		case c == '#' && d == MySQL:
+		case c == '#' && (d == MySQL || d == ClickHouse):
 			i = skipLine(sql, i)
 			continue
 		case c == '/' && i+1 < n && sql[i+1] == '*':
@@ -54,7 +76,7 @@ func SingleStatement(sql string, d Dialect) (string, error) {
 				i += 3
 				continue
 			}
-			k, err := skipBlock(sql, i, d == Postgres)
+			k, err := skipBlock(sql, i, d == Postgres || d == MSSQL || d == ClickHouse)
 			if err != nil {
 				return "", err
 			}

@@ -217,6 +217,92 @@ class Operations:
         """
         return self.call("PUT", "/api/me/sections", None, body)
 
+    def read_your_quick_access(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your Quick Access.
+
+        Your favourite pages (docs/QUICK-ACCESS.md), workspace by workspace in your order: kind page or view, pageKey (the page's section, workspace/page such as observe/alert-rules), href (a view's in-app link), label (your own name, empty for the page's title), position within its workspace, and hiddenByAdmin when an administrator set the page or its workspace to Always Hidden for you (kept, not shown). Also limit, the most entries you may keep, and recent, how many recently opened pages the menu lists. Also in GET /api/me as quickAccess. Only ever your own entries.
+
+        ``GET /api/me/quick-access`` · requires any role.
+        """
+        return self.call("GET", "/api/me/quick-access", query, None)
+
+    def save_your_quick_access(self, body: Any) -> Any:
+        """Save your Quick Access.
+
+        Replaces the whole list in the order given (the order within each workspace is kept), so one call reorders it. items name existing entries by id to keep them; entries not listed are removed. recent 0–20 sets the Recent list's length. 400 for an invalid entry (see POST /api/me/quick-access/items), 409 for a duplicate or more entries than limit.
+
+        ``PUT /api/me/quick-access`` · requires any role.
+        Body schema: ``QuickAccessSave`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/quick-access", None, body)
+
+    def add_to_your_quick_access(self, body: Any) -> Any:
+        """Add to your Quick Access.
+
+        Adds an entry at the end of its workspace. kind page with pageKey (workspace/page in a workspace this server has), or kind view with pageKey and href: an in-app link starting with # or / only; absolute URLs, //host links, javascript: and other schemes, spaces and query parameters named like secrets are refused. label up to 80 characters; labels and links holding API keys or tokens are refused. 409 when it is already there or you have limit entries. A favourite is a shortcut, never a permission.
+
+        ``POST /api/me/quick-access/items`` · requires any role.
+        Body schema: ``QuickAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/me/quick-access/items", None, body)
+
+    def rename_quick_access_entry(self, id: str, body: Any) -> Any:
+        """Rename a Quick Access entry.
+
+        label up to 80 characters on one line; empty shows the page's title again. 404 for an entry that is not yours.
+
+        ``PUT /api/me/quick-access/items/{id}`` · requires any role.
+        Body schema: ``QuickAccessRename`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/me/quick-access/items/{id}", {"id": id}), None, body)
+
+    def remove_quick_access_entry(self, id: str) -> Any:
+        """Remove a Quick Access entry.
+
+        Removes it from your Quick Access only; the page is untouched. 404 for an entry that is not yours.
+
+        ``DELETE /api/me/quick-access/items/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/me/quick-access/items/{id}", {"id": id}), None, None)
+
+    def move_quick_access_entry(self, id: str, body: Any) -> Any:
+        """Move a Quick Access entry.
+
+        Places the entry at position (from 0) among the entries of its workspace; positions past either end go to that end. 404 for an entry that is not yours.
+
+        ``POST /api/me/quick-access/items/{id}/move`` · requires any role.
+        Body schema: ``QuickAccessMove`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/me/quick-access/items/{id}/move", {"id": id}), None, body)
+
+    def list_default_favourites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List default favourites.
+
+        The favourites administrators give everyone (scope instance), a group or one person (scope user), with the same Applies To as Sections: kind page or view, pageKey, href for a view, label and position within its target. Each person receives each default once, the next time their Quick Access is read; a default they remove is never added again (docs/QUICK-ACCESS.md).
+
+        ``GET /api/quick-access/defaults`` · requires administrator.
+        """
+        return self.call("GET", "/api/quick-access/defaults", query, None)
+
+    def add_default_favourite(self, body: Any) -> Any:
+        """Add a default favourite.
+
+        scope instance, group or user with scopeId, and an entry as for POST /api/me/quick-access/items (kind page or view, pageKey, href, label, with the same checks on links and secrets). At most 50 per target. 404 for a group or person that does not exist, 409 when the target already has it. Audited as settings.quick-access-defaults.
+
+        ``POST /api/quick-access/defaults`` · requires administrator.
+        Body schema: ``QuickAccessDefaultInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/quick-access/defaults", None, body)
+
+    def remove_default_favourite(self, id: str) -> Any:
+        """Remove a default favourite.
+
+        Stops the default reaching anyone new. People who already received it keep their entry. Audited as settings.quick-access-defaults.
+
+        ``DELETE /api/quick-access/defaults/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/quick-access/defaults/{id}", {"id": id}), None, None)
+
     def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
         """Reset a person's second factors.
 
@@ -2877,6 +2963,81 @@ class Operations:
         """
         return self.call("POST", self._path("/api/plugins/{id}/imports/{imp}/{importId}/apply", {"id": id, "imp": imp, "importId": import_id}), None, body)
 
+    def list_databases(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List databases.
+
+        PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.
+
+        ``GET /api/databases`` · requires administrator.
+        """
+        return self.call("GET", "/api/databases", query, None)
+
+    def add_database_by_address(self, body: Any) -> Any:
+        """Add a database by address.
+
+        engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.
+
+        ``POST /api/databases`` · requires administrator.
+        Body schema: ``DatabaseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/databases", None, body)
+
+    def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Databases settings.
+
+        backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
+
+        ``GET /api/databases/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/databases/settings", query, None)
+
+    def change_databases_settings(self, body: Any) -> Any:
+        """Change Databases settings.
+
+        Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.
+
+        ``PUT /api/databases/settings`` · requires administrator.
+        Body schema: ``DatabaseSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/databases/settings", None, body)
+
+    def read_database(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a database.
+
+        Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.
+
+        ``GET /api/databases/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/databases/{id}", {"id": id}), query, None)
+
+    def change_database(self, id: str, body: Any) -> Any:
+        """Change a database.
+
+        Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.
+
+        ``PUT /api/databases/{id}`` · requires administrator.
+        Body schema: ``DatabaseInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/databases/{id}", {"id": id}), None, body)
+
+    def remove_database(self, id: str) -> Any:
+        """Remove a database.
+
+        Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.
+
+        ``DELETE /api/databases/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/databases/{id}", {"id": id}), None, None)
+
+    def read_database_s_latest_sample(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a database's latest sample.
+
+        The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. A Valkey or Redis sample also has valkey: commands (INFO commandstats with the change per second), clients (CLIENT LIST, up to 200), slowLog (the 32 newest entries), latency (LATENCY LATEST), pubsub and replicas. Query text, Valkey command arguments, channel names and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked), arguments as ? (argsMasked), no channel names (namesHidden) and no client addresses (clientHidden, addrHidden). Serving them raw is audited as databases.query_text, without the text. Needs read on the database.
+
+        ``GET /api/databases/{id}/sample`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/databases/{id}/sample", {"id": id}), query, None)
+
     def list_proxmox_clusters(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Proxmox clusters.
 
@@ -5437,6 +5598,62 @@ class Operations:
         """
         return self.call("POST", self._path("/api/dashboards/{id}/versions/{version}/restore", {"id": id, "version": version}), None, None)
 
+    def list_dashboard_playlists(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List dashboard playlists.
+
+        Every playlist; playing one shows only the dashboards the caller may read.
+
+        ``GET /api/dashboard-playlists`` · requires any role.
+        """
+        return self.call("GET", "/api/dashboard-playlists", query, None)
+
+    def create_dashboard_playlist(self, body: Any) -> Any:
+        """Create a dashboard playlist.
+
+        Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.
+
+        ``POST /api/dashboard-playlists`` · requires operator or administrator.
+        Body schema: ``DashboardPlaylistInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/dashboard-playlists", None, body)
+
+    def read_dashboard_playlist(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a dashboard playlist.
+
+        By ID or uid.
+
+        ``GET /api/dashboard-playlists/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/dashboard-playlists/{id}", {"id": id}), query, None)
+
+    def change_dashboard_playlist(self, id: str, body: Any) -> Any:
+        """Change a dashboard playlist.
+
+        Audited.
+
+        ``PUT /api/dashboard-playlists/{id}`` · requires operator or administrator.
+        Body schema: ``DashboardPlaylistInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/dashboard-playlists/{id}", {"id": id}), None, body)
+
+    def delete_dashboard_playlist(self, id: str) -> Any:
+        """Delete a dashboard playlist.
+
+        Audited.
+
+        ``DELETE /api/dashboard-playlists/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/dashboard-playlists/{id}", {"id": id}), None, None)
+
+    def resolve_playlist_for_playing(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Resolve a playlist for playing.
+
+        The playlist and its dashboards in order, only those the caller may read (checked in the query).
+
+        ``GET /api/dashboard-playlists/{id}/dashboards`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/dashboard-playlists/{id}/dashboards", {"id": id}), query, None)
+
     def list_dashboard_folders(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List dashboard folders.
 
@@ -5720,6 +5937,93 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/observe/silences/{id}", {"id": id}), None, None)
 
+    def read_notification_policy_tree(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the notification policy tree.
+
+        The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.
+
+        ``GET /api/observe/policies`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/policies", query, None)
+
+    def replace_notification_policy_tree(self, body: Any) -> Any:
+        """Replace the notification policy tree.
+
+        Send the version you read; a stale version gets 409. Provisioned trees are read-only.
+
+        ``PUT /api/observe/policies`` · requires operator or administrator.
+        Body schema: ``ObservePolicyTree`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/observe/policies", None, body)
+
+    def test_where_alert_would_go(self, body: Any) -> Any:
+        """Test where an alert would go.
+
+        The policies that take an alert with these labels at the given time, and whether time intervals hold it back.
+
+        ``POST /api/observe/policies/test`` · requires any role.
+        Body schema: ``ObservePolicyTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/policies/test", None, body)
+
+    def list_time_intervals(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List time intervals.
+
+        Named times in Alertmanager format, with how many policies use each.
+
+        ``GET /api/observe/time-intervals`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/time-intervals", query, None)
+
+    def create_time_interval(self, body: Any) -> Any:
+        """Create a time interval.
+
+        Name and intervals: times, weekdays, days_of_month, months, years and location.
+
+        ``POST /api/observe/time-intervals`` · requires operator or administrator.
+        Body schema: ``ObserveTimeInterval`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/time-intervals", None, body)
+
+    def update_time_interval(self, id: str, body: Any) -> Any:
+        """Update a time interval.
+
+        Send the version you read. A time interval used by policies keeps its name.
+
+        ``PUT /api/observe/time-intervals/{id}`` · requires operator or administrator.
+        Body schema: ``ObserveTimeInterval`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/time-intervals/{id}", {"id": id}), None, body)
+
+    def delete_time_interval(self, id: str) -> Any:
+        """Delete a time interval.
+
+        Refused while policies use it.
+
+        ``DELETE /api/observe/time-intervals/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/time-intervals/{id}", {"id": id}), None, None)
+
+    def plan_provisioning_bundle(self, body: Any) -> Any:
+        """Plan a provisioning bundle.
+
+        Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
+
+        ``POST /api/observe/provisioning/plan`` · requires administrator.
+        Body schema: ``ObserveProvisionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/provisioning/plan", None, body)
+
+    def apply_provisioning_bundle(self, body: Any) -> Any:
+        """Apply a provisioning bundle.
+
+        Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.
+
+        ``POST /api/observe/provisioning/apply`` · requires administrator.
+        Body schema: ``ObserveProvisionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/provisioning/apply", None, body)
+
     def list_s_l_os(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List SLOs.
 
@@ -5855,12 +6159,22 @@ class Operations:
     def run_observability_queries(self, body: Any) -> Any:
         """Run observability queries.
 
-        Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.
+        Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.
 
         ``POST /api/observe/query`` · requires any role.
         Body schema: ``ObserveQueryRequest`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/observe/query", None, body)
+
+    def stream_live_panels(self, body: Any) -> Any:
+        """Stream live panels.
+
+        Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.
+
+        ``POST /api/observe/stream`` · requires any role.
+        Body schema: ``ObserveQueryRequest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/stream", None, body)
 
     def follow_logs_live(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Follow logs live.
@@ -5879,6 +6193,91 @@ class Operations:
         ``GET /api/observe/traces/{traceId}`` · requires any role.
         """
         return self.call("GET", self._path("/api/observe/traces/{traceId}", {"traceId": trace_id}), query, None)
+
+    def check_query(self, body: Any) -> Any:
+        """Check a query.
+
+        Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.
+
+        ``POST /api/observe/editor/check`` · requires any role.
+        Body schema: ``ObserveEditorCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/editor/check", None, body)
+
+    def list_query_functions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List query functions.
+
+        language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.
+
+        ``GET /api/observe/editor/functions`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/editor/functions", query, None)
+
+    def list_saved_queries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved queries.
+
+        The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.
+
+        ``GET /api/observe/queries`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/queries", query, None)
+
+    def save_query(self, body: Any) -> Any:
+        """Save a query.
+
+        Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.
+
+        ``POST /api/observe/queries`` · requires any role.
+        Body schema: ``ObserveSavedQueryInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/queries", None, body)
+
+    def get_saved_query(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get a saved query.
+
+        Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.
+
+        ``GET /api/observe/queries/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/queries/{id}", {"id": id}), query, None)
+
+    def update_saved_query(self, id: str, body: Any) -> Any:
+        """Update a saved query.
+
+        Owner, an edit share or an administrator. Current version required (409 when it changed).
+
+        ``PUT /api/observe/queries/{id}`` · requires any role.
+        Body schema: ``ObserveSavedQueryInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/queries/{id}", {"id": id}), None, body)
+
+    def delete_saved_query(self, id: str) -> Any:
+        """Delete a saved query.
+
+        Owner or an administrator; its shares go with it.
+
+        ``DELETE /api/observe/queries/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/observe/queries/{id}", {"id": id}), None, None)
+
+    def list_saved_query_s_shares(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a saved query's shares.
+
+        Owner or an administrator.
+
+        ``GET /api/observe/queries/{id}/shares`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/queries/{id}/shares", {"id": id}), query, None)
+
+    def replace_saved_query_s_shares(self, id: str, body: Any) -> Any:
+        """Replace a saved query's shares.
+
+        Owner or an administrator. Each share is user:<id> or group:<id>, to view or (canEdit) to edit; at most 100.
+
+        ``PUT /api/observe/queries/{id}/shares`` · requires any role.
+        Body schema: ``ObserveSavedQueryShares`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/queries/{id}/shares", {"id": id}), None, body)
 
     def list_your_query_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List your query history.
@@ -6004,7 +6403,7 @@ class Operations:
     def update_observability_settings(self, body: Any) -> Any:
         """Update observability settings.
 
-        Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.
+        Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.
 
         ``PUT /api/observe/settings`` · requires administrator.
         Body schema: ``ObserveSettings`` in the OpenAPI contract.
@@ -6014,7 +6413,7 @@ class Operations:
     def read_telemetry_storage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read telemetry storage.
 
-        Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.
+        Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.
 
         ``GET /api/observe/storage`` · requires administrator.
         """
@@ -6070,11 +6469,79 @@ class Operations:
     def read_ingestion_statistics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read ingestion statistics.
 
-        Samples, lines and spans written and dropped, and active series by sender.
+        Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.
 
         ``GET /api/observe/ingest/stats`` · requires administrator.
         """
         return self.call("GET", "/api/observe/ingest/stats", query, None)
+
+    def list_ingest_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ingest sources.
+
+        Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.
+
+        ``GET /api/observe/ingest-sources`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/ingest-sources", query, None)
+
+    def add_ingest_source(self, body: Any) -> Any:
+        """Add an ingest source.
+
+        protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/<slug>) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.
+
+        ``POST /api/observe/ingest-sources`` · requires administrator.
+        Body schema: ``ObserveIngestSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/ingest-sources", None, body)
+
+    def update_ingest_source(self, id: str, body: Any) -> Any:
+        """Update an ingest source.
+
+        Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.
+
+        ``PUT /api/observe/ingest-sources/{id}`` · requires administrator.
+        Body schema: ``ObserveIngestSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/ingest-sources/{id}", {"id": id}), None, body)
+
+    def remove_ingest_source(self, id: str) -> Any:
+        """Remove an ingest source.
+
+        The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.
+
+        ``DELETE /api/observe/ingest-sources/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/ingest-sources/{id}", {"id": id}), None, None)
+
+    def preview_ingest_source(self, body: Any) -> Any:
+        """Preview an ingest source.
+
+        Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.
+
+        ``POST /api/observe/ingest-sources/preview`` · requires administrator.
+        Body schema: ``ObserveIngestPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/ingest-sources/preview", None, body)
+
+    def send_test_data_to_ingest_source(self, id: str, body: Any) -> Any:
+        """Send test data to an ingest source.
+
+        Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.
+
+        ``POST /api/observe/ingest-sources/{id}/test`` · requires administrator.
+        Body schema: ``ObserveIngestTestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/observe/ingest-sources/{id}/test", {"id": id}), None, body)
+
+    def write_telemetry(self, body: Any) -> Any:
+        """Write telemetry.
+
+        For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.
+
+        ``POST /api/observe/write`` · requires any role.
+        Body schema: ``ObserveWriteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/write", None, body)
 
     def list_collectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List collectors.
@@ -6211,7 +6678,7 @@ class Operations:
     def list_agent_log_collection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List agent log collection.
 
-        Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
+        Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.
 
         ``GET /api/observe/agent-logs`` · requires any role.
         """
@@ -6230,7 +6697,7 @@ class Operations:
     def list_scrape_jobs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List scrape jobs.
 
-        Prometheus scrape jobs run by Core or by an agent, with their last result.
+        Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.
 
         ``GET /api/observe/scrape-jobs`` · requires administrator.
         """
@@ -6311,6 +6778,53 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/observe/snapshots/{id}", {"id": id}), None, None)
 
+    def list_public_dashboard_links(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List public dashboard links.
+
+        Whether public dashboards are on (enabled) and links: with dashboard=<id>, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.
+
+        ``GET /api/observe/public-dashboards`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/public-dashboards", query, None)
+
+    def make_public_dashboard_link(self, body: Any) -> Any:
+        """Make a public dashboard link.
+
+        403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=&var-<name>=.
+
+        ``POST /api/observe/public-dashboards`` · requires any role.
+        Body schema: ``ObservePublicLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/public-dashboards", None, body)
+
+    def read_rendering_status(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read rendering status.
+
+        installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.
+
+        ``GET /api/observe/render/status`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/render/status", query, None)
+
+    def draw_dashboard_or_panel_as_p_n_g_or_p_d_f(self, body: Any) -> Any:
+        """Draw a dashboard or panel as PNG or PDF.
+
+        Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.
+
+        ``POST /api/observe/render`` · requires any role.
+        Body schema: ``ObserveRenderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/render", None, body)
+
+    def revoke_public_dashboard_link(self, id: str) -> Any:
+        """Revoke a public dashboard link.
+
+        Its creator, the dashboard's administrators or an administrator; it stops at once.
+
+        ``POST /api/observe/public-dashboards/{id}/revoke`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/observe/public-dashboards/{id}/revoke", {"id": id}), None, None)
+
     def list_scheduled_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List scheduled reports.
 
@@ -6358,6 +6872,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/observe/reports/{id}/run", {"id": id}), None, None)
 
+    def list_grafana_migrations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Grafana migrations.
+
+        The last 50 migrations, newest first, with their source and state.
+
+        ``GET /api/observe/migrations`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/migrations", query, None)
+
     def start_migration_from_grafana(self, body: Any) -> Any:
         """Start a migration from Grafana.
 
@@ -6381,7 +6904,7 @@ class Operations:
     def apply_migration(self, id: str, body: Any) -> Any:
         """Apply a migration.
 
-        Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+        Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.
 
         ``POST /api/observe/migrations/{id}/apply`` · requires administrator.
         Body schema: ``ObserveMigrationApply`` in the OpenAPI contract.
@@ -9391,6 +9914,17 @@ class Operations:
         """
         return self.call("PUT", "/api/addons/valkey/core", None, body)
 
+    def update_core_add_on_in_place(self, id: str, installation: str, body: Any) -> Any:
+        """Update a Core add-on in place.
+
+        Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.
+
+        ``PUT /api/addons/{id}/installations/{installation}`` · requires administrator.
+        Body schema: ``AddonUpdateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("PUT", self._path("/api/addons/{id}/installations/{installation}", {"id": id, "installation": installation}), None, body)
+
     def uninstall_core_add_on(self, id: str, installation: str) -> Any:
         """Uninstall a Core add-on.
 
@@ -10037,6 +10571,51 @@ class Operations:
         Body schema: ``ChangeAction`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/changes/actions/{id}", {"id": id}), None, body)
+
+    def read_your_calendar_subscription(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your calendar subscription.
+
+        Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.
+
+        ``GET /api/changes/ical-token`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/ical-token", query, None)
+
+    def make_your_calendar_subscription(self) -> Any:
+        """Make your calendar subscription.
+
+        Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.
+
+        ``POST /api/changes/ical-token`` · requires any role.
+        """
+        return self.call("POST", "/api/changes/ical-token", None, None)
+
+    def revoke_your_calendar_subscription(self) -> Any:
+        """Revoke your calendar subscription.
+
+        The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).
+
+        ``POST /api/changes/ical-token/revoke`` · requires any role.
+        """
+        return self.call("POST", "/api/changes/ical-token/revoke", None, None)
+
+    def list_calendar_subscriptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List calendar subscriptions.
+
+        Every live iCal feed token: owner, hint, when it was made and last used.
+
+        ``GET /api/changes/ical-tokens`` · requires administrator.
+        """
+        return self.call("GET", "/api/changes/ical-tokens", query, None)
+
+    def revoke_calendar_subscription(self, id: str) -> Any:
+        """Revoke a calendar subscription.
+
+        Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).
+
+        ``POST /api/changes/ical-tokens/{id}/revoke`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/ical-tokens/{id}/revoke", {"id": id}), None, None)
 
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
@@ -12072,7 +12651,7 @@ class Operations:
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.
 
-        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
+        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100.
 
         ``PUT /api/settings`` · requires administrator.
         Body schema: ``Settings`` in the OpenAPI contract.

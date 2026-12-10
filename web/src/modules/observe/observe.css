@@ -20,6 +20,24 @@
 .ox-pad {
   padding: var(--panel-pad);
 }
+/* Live Data (Telemetry Storage) and Explore's live updates. */
+.ox-subhead {
+  margin: var(--space-16) 0 var(--space-4);
+  font-size: var(--text-body, 1rem);
+  font-weight: 600;
+}
+.ox-subhead:first-child {
+  margin-top: 0;
+}
+.ox-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+}
+.ox-live .help-text {
+  margin: 0;
+}
 .ox-note {
   border: 1px solid var(--divider);
   border-radius: var(--radius-inset);
@@ -526,6 +544,7 @@
 }
 .ox-pairs,
 .ox-checks,
+.ox-mapping,
 .ox-secrets {
   border: 1px solid var(--divider);
   border-radius: var(--radius-inset);
@@ -536,8 +555,22 @@
   justify-items: start;
   min-width: 0;
 }
+.ox-mapping {
+  justify-items: stretch;
+}
+/* Rejected lines of a push report: line, reason and the line's start. */
+.ox-list {
+  margin: var(--space-6) 0;
+  padding-left: var(--space-16);
+  display: grid;
+  gap: var(--space-4);
+}
+.ox-list code {
+  overflow-wrap: anywhere;
+}
 .ox-pairs legend,
 .ox-checks legend,
+.ox-mapping legend,
 .ox-secrets legend {
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
@@ -556,6 +589,11 @@
 .ox-pair input {
   flex: 1 1 10rem;
   min-width: 0;
+}
+/* A check box in a row (a metric's Counter) keeps beside its label. */
+.ox-pair .check,
+.ox-pair .check input {
+  flex: none;
 }
 .ox-source {
   display: flex;
@@ -886,4 +924,152 @@ a.button.ox-explore-link {
 }
 .ox-profile-filters .ox-pairs {
   margin: var(--space-4) 0 var(--space-12);
+}
+
+/* Query Library and the log Patterns view. */
+.ox-library th[scope="row"] {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 16rem;
+  font-weight: 400;
+}
+.ox-library-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6, 0.375rem);
+  font-weight: 600;
+}
+.ox-library-query {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-library-tags {
+  margin-top: var(--space-4);
+}
+.ox-row-actions {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: end;
+}
+.ox-library-tags button {
+  min-height: 1.75rem;
+  padding-block: 0;
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-patterns code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ox-share {
+  display: grid;
+  grid-template-columns: minmax(3rem, 6rem) auto;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ox-share-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--divider);
+  overflow: hidden;
+}
+.ox-share-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+@media (max-width: 800px) {
+  .ox-library th[scope="row"] {
+    min-width: 12rem;
+  }
+  .ox-row-actions {
+    justify-content: start;
+  }
+}
+
+/* Query editor status: the server's check and Format Query. */
+.ox-code-field {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.ox-code-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.ox-code-status p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ox-shift {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-shift input {
+  width: 5rem;
+}
+
+/* Notification policies (pages/NotificationPolicies.tsx). */
+.np-tree,
+.np-tree ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.np-tree ol {
+  margin-inline-start: var(--space-16);
+  padding-inline-start: var(--space-14);
+  border-inline-start: 1px solid var(--border);
+}
+.np-policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+}
+.np-policy > div:first-child {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.np-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+.np-test > :first-child {
+  flex: 1 1 18rem;
+}
+@media (min-width: 40rem) {
+  .np-test > button {
+    margin-block-start: 1.85rem;
+  }
+}
+
+/* Grafana migration (pages/GrafanaMigration.tsx): counts as a two-column list. */
+.ox-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-4) var(--space-16);
+  margin: 0 0 var(--space-12);
+}
+.ox-facts dt {
+  font-weight: 600;
+}
+.ox-facts dd {
+  margin: 0;
+}
+
+.ox-result {
+  margin-block-start: var(--space-16);
 }

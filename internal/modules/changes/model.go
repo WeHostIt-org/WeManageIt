@@ -239,6 +239,13 @@ type Module struct {
 	Planned []func(ctx context.Context, from, to time.Time) ([]Planned, error)
 	// Bands adds windows to the calendar (maintenance and allow windows).
 	Bands []func(ctx context.Context, from, to time.Time) ([]Band, error)
+	// FeedUser is the owner of an iCal feed token as they are now, when
+	// they are active and may read the change calendar; false otherwise.
+	FeedUser func(ctx context.Context, userID string) (platform.User, bool)
+	// Base is WeManageIt's public address, for feed addresses and links.
+	Base func(ctx context.Context) string
+	// feedLimits limits reads of each feed token.
+	feedLimits feedLimiter
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 	// Interval is how often the freeze ticker runs.
@@ -282,6 +289,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='changes' AND version=3)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, icalSchema); err != nil {
+			return nil, err
+		}
+	}
 	// Actions say whether they make changes (on by default); read-only
 	// Actions run during freezes.
 	if _, err = tx.Exec(ctx, `ALTER TABLE actions ADD COLUMN IF NOT EXISTS makes_changes boolean NOT NULL DEFAULT true`); err != nil {
@@ -312,6 +327,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/changes/overrides", m.createOverride)
 	mux.HandleFunc("POST /api/changes/overrides/{id}/revoke", m.revokeOverride)
 	mux.HandleFunc("PUT /api/changes/actions/{id}", m.setAction)
+	mux.HandleFunc("GET /api/changes/ical-token", m.myToken)
+	mux.HandleFunc("POST /api/changes/ical-token", m.createToken)
+	mux.HandleFunc("POST /api/changes/ical-token/revoke", m.revokeMyToken)
+	mux.HandleFunc("GET /api/changes/ical-tokens", m.listTokens)
+	mux.HandleFunc("POST /api/changes/ical-tokens/{id}/revoke", m.revokeToken)
 }
 
 const freezeColumns = `id::text,title,description,schedule,scope,classes,applies_to,mode,deferred,approval,override,enabled,archived_at,archived_by,created_by,updated_by,version,created_at,updated_at`
