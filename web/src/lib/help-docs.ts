@@ -36,6 +36,7 @@ export const helpTopics = {
   delivery: { file: "DELIVERY.md" },
   environments: { file: "CONNECTIONS.md" },
   fail2ban: { file: "FAIL2BAN.md" },
+  firewall: { file: "FIREWALL.md" },
   files: { file: "FILES.md" },
   fileshare: { file: "FILE-SHARING.md" },
   fleets: { file: "FLEETS.md" },

@@ -66,6 +66,9 @@ Differences from the systemd service:
 - The identity lives in the `agent-identity` volume. Without it, a recreated container needs a new onboarding key.
 - Checkout scripts and build pre-build commands run inside the agent container, not on the host. Bind paths in Compose files and host build contexts still refer to the host, because the host's Docker engine resolves them.
 - Host management needs the host filesystem mounted read-only, such as `-v /:/host:ro` with `-host-root /host`.
+- [Firewall](FIREWALL.md) reads also need the host's network namespace (`network_mode: host`, and `pid: host` so the
+  agent can confirm it) and the `NET_ADMIN` capability, which listing the nftables and iptables rulesets requires
+  (`cap_add: [NET_ADMIN]`). The native agent running as root has both.
 - `-terminal` opens shells inside the agent container, not on the host. Use the systemd service for host shells.
 - Host Scripts (`-host-scripts`) are refused in a container, where they would run inside the agent's container. Use the systemd service.
 

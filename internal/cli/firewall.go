@@ -1,0 +1,210 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// fwServer is a Server on GET /api/firewall.
+type fwServer struct {
+	EnvironmentID string     `json:"environmentId"`
+	Name          string     `json:"name"`
+	State         string     `json:"state"`
+	Message       string     `json:"message"`
+	Controlling   string     `json:"controlling"`
+	Rules         int        `json:"rules"`
+	Conflicts     []string   `json:"conflicts"`
+	CheckedAt     *time.Time `json:"checkedAt"`
+	StaleReason   string     `json:"staleReason"`
+}
+
+type fwEvent struct {
+	ID     int64     `json:"id"`
+	At     time.Time `json:"at"`
+	Source string    `json:"source"`
+	Action string    `json:"action"`
+	SrcIP  string    `json:"srcIp"`
+	Port   int       `json:"port"`
+	Proto  string    `json:"proto"`
+	Rule   string    `json:"rule"`
+	Server string    `json:"server"`
+	Weight int       `json:"weight"`
+}
+
+type fwOverview struct {
+	Servers []fwServer `json:"servers"`
+	Recent  []fwEvent  `json:"recent"`
+}
+
+// firewall reads Firewall Management: status, blocks and watch. It changes
+// nothing on any Server.
+func (c *CLI) firewall(ctx context.Context, args []string) error {
+	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5]")
+	if len(args) == 0 {
+		return usage
+	}
+	fs := flag.NewFlagSet("firewall", flag.ContinueOnError)
+	fs.SetOutput(c.Stderr)
+	asJSON := fs.Bool("json", false, "print JSON")
+	source := fs.String("source", "", "only this source")
+	server := fs.String("server", "", "only this Server (name or ID)")
+	interval := fs.Int("interval", 2, "seconds between reads, 1-5")
+	rest, err := parse(fs, args[1:])
+	if err != nil {
+		return err
+	}
+	now := time.Now()
+	switch args[0] {
+	case "status":
+		var o fwOverview
+		if err = c.api(ctx, "GET", "/api/firewall", nil, &o); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(o.Servers)
+		}
+		c.printServers(o.Servers, now)
+		return nil
+	case "blocks":
+		q := url.Values{}
+		if len(rest) > 0 {
+			q.Set("q", rest[0])
+		}
+		if *source != "" {
+			q.Set("source", *source)
+		}
+		var v struct {
+			Blocks []struct {
+				Address string   `json:"address"`
+				Sources []string `json:"sources"`
+				Servers int      `json:"servers"`
+				Geo     string   `json:"geo"`
+			} `json:"blocks"`
+			More bool `json:"more"`
+		}
+		if err = c.api(ctx, "GET", "/api/firewall/blocks?"+q.Encode(), nil, &v); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(v.Blocks)
+		}
+		rows := [][]string{}
+		for _, b := range v.Blocks {
+			rows = append(rows, []string{b.Address, strings.Join(b.Sources, ","), strconv.Itoa(b.Servers), dash(b.Geo)})
+		}
+		c.table("ADDRESS\tSOURCES\tSERVERS\tCOUNTRY", rows)
+		if v.More {
+			fmt.Fprintln(c.Stdout, "More exist; search for an address or range to narrow the list.")
+		}
+		return nil
+	case "watch":
+		if *interval < 1 || *interval > 5 {
+			return errors.New("--interval is 1 to 5 seconds")
+		}
+		return c.watchFirewall(ctx, *server, time.Duration(*interval)*time.Second)
+	}
+	return usage
+}
+
+func dash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
+}
+
+func (c *CLI) printServers(list []fwServer, now time.Time) {
+	rows := [][]string{}
+	for _, s := range list {
+		age := "never"
+		if s.CheckedAt != nil {
+			age = now.Sub(*s.CheckedAt).Round(time.Second).String() + " ago"
+		}
+		state := s.State
+		if s.Message != "" && s.State != "ok" {
+			state += ": " + s.Message
+		}
+		if len(s.Conflicts) > 0 {
+			state += fmt.Sprintf(" (%d conflicts)", len(s.Conflicts))
+		}
+		rows = append(rows, []string{s.Name, state, dash(s.Controlling), strconv.Itoa(s.Rules), age})
+	}
+	c.table("SERVER\tSTATE\tCONTROLLING\tRULES\tREAD", rows)
+}
+
+// watchFirewall reads the firewall every interval, asking Core to keep it
+// within that age, and prints new events as they arrive, until ctx ends.
+func (c *CLI) watchFirewall(ctx context.Context, server string, interval time.Duration) error {
+	var last int64 = -1
+	env := ""
+	secs := strconv.Itoa(int(interval / time.Second))
+	for {
+		var o fwOverview
+		if err := c.api(ctx, "GET", "/api/firewall?live=1&max="+secs, nil, &o); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if server != "" && env == "" {
+			for _, s := range o.Servers {
+				if s.Name == server || s.EnvironmentID == server {
+					env = s.EnvironmentID
+				}
+			}
+			if env == "" {
+				return fmt.Errorf("no Server %q has its firewall read", server)
+			}
+		}
+		path := "/api/firewall/events?limit=200"
+		if env != "" {
+			path += "&environment=" + url.QueryEscape(env)
+		}
+		var events []fwEvent
+		if err := c.api(ctx, "GET", path, nil, &events); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if last < 0 {
+			for _, s := range o.Servers {
+				if env == "" || s.EnvironmentID == env {
+					c.printServers([]fwServer{s}, time.Now())
+				}
+			}
+			last = 0
+			if len(events) > 0 {
+				last = events[0].ID
+			}
+		} else {
+			for i := len(events) - 1; i >= 0; i-- {
+				e := events[i]
+				if e.ID <= last {
+					continue
+				}
+				port := ""
+				if e.Port > 0 {
+					port = fmt.Sprintf(" port %d/%s", e.Port, strings.ToLower(e.Proto))
+				}
+				weight := ""
+				if e.Weight > 1 {
+					weight = fmt.Sprintf(" (x%d)", e.Weight)
+				}
+				fmt.Fprintf(c.Stdout, "%s  %s  %s  %s %s%s%s  %s\n", e.At.Local().Format("15:04:05"), dash(e.Server), e.Source, e.Action, dash(e.SrcIP), port, weight, e.Rule)
+				last = e.ID
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(interval):
+		}
+	}
+}

@@ -1,0 +1,92 @@
+import { assert, test } from "../observe/lib/testing";
+import {
+  engineStateText,
+  filterRules,
+  freshness,
+  ruleMatch,
+  stateText,
+  storedInterval,
+  storeInterval,
+  type FirewallRule,
+} from "./model";
+
+test("freshness is fresh within the live maximum and says why it is stale", () => {
+  const now = Date.parse("2026-12-01T12:00:10Z");
+  assert.deepEqual(freshness("2026-12-01T12:00:07Z", now), {
+    fresh: true,
+    ageSeconds: 3,
+    text: "Updated 3 s ago",
+  });
+  const old = freshness("2026-12-01T11:58:10Z", now, 5, "The agent is offline");
+  assert.equal(old.fresh, false);
+  assert.equal(old.text, "Updated 2 min ago. The agent is offline");
+  assert.equal(freshness(null, now).text, "Not read yet");
+  assert.equal(freshness("2026-12-01T12:00:04Z", now, 5).fresh, false);
+});
+
+test("states are words with a tone, never colour alone", () => {
+  assert.equal(stateText("ok").text, "Read");
+  assert.equal(
+    stateText("unavailable", "Run it with host networking").text,
+    "Run it with host networking",
+  );
+  assert.equal(stateText("error").tone, "bad");
+  assert.equal(engineStateText("inactive").text, "Inactive");
+});
+
+test("the refresh interval is one of the choices, 2 s by default", () => {
+  const store = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  };
+  assert.equal(storedInterval(s), 2);
+  storeInterval(5, s);
+  assert.equal(storedInterval(s), 5);
+  storeInterval(30, s);
+  assert.equal(storedInterval(s), 5);
+  store.set("wmi.firewall.interval", "0");
+  assert.equal(storedInterval(s), 2);
+});
+
+const rules: FirewallRule[] = [
+  {
+    engine: "ufw",
+    chain: "ufw-user-input",
+    action: "accept",
+    proto: "tcp",
+    ports: "22",
+    expressed: true,
+    native: "-A ufw-user-input -p tcp --dport 22 -j ACCEPT",
+  },
+  {
+    engine: "nftables",
+    chain: "input",
+    action: "drop",
+    set: "blocklist",
+    expressed: true,
+  },
+  {
+    engine: "nftables",
+    chain: "input",
+    action: "accept",
+    state: "ESTABLISHED,RELATED",
+    expressed: true,
+  },
+];
+
+test("ruleMatch words a rule's match", () => {
+  assert.equal(ruleMatch(rules[0]), "TCP, port 22");
+  assert.equal(ruleMatch(rules[1]), "from set blocklist");
+  assert.equal(
+    ruleMatch({ engine: "ufw", action: "drop", expressed: true }),
+    "Everything",
+  );
+});
+
+test("filterRules searches words and native text, per engine", () => {
+  assert.equal(filterRules(rules, "dport 22").length, 1);
+  assert.equal(filterRules(rules, "", "nftables").length, 2);
+  assert.equal(filterRules(rules, "blocklist", "ufw").length, 0);
+  assert.equal(filterRules(rules, "established").length, 1);
+});

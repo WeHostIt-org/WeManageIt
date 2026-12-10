@@ -4891,6 +4891,118 @@
     "Status": 202
   },
   {
+    "Name": "readFleetSFirewalls",
+    "Method": "GET",
+    "Path": "/api/firewall",
+    "Title": "Read the fleet's firewalls",
+    "Note": "Servers whose firewall is read (agent Servers with host management on, only those the caller may read): state, controlling engine, engines, rule counts, conflicts and when each was read, with blocked and allowed events per hour over 24 hours, top blocked sources and ports, recent events and the merged blocked-address count. live=1 reads again, in the background, every shown Server whose data is older than max seconds (1-5, default 5) unless live reads are off in the settings. Read-only: nothing changes on any Server.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listBlockedAddressesAcrossSources",
+    "Method": "GET",
+    "Path": "/api/firewall/blocks",
+    "Title": "List blocked addresses across sources",
+    "Note": "Addresses and ranges blocked by the host firewall's own drop and reject rules and sets, Fail2ban bans and any other registered source (such as CrowdSec decisions), merged per address with every Server and source blocking it, most widely blocked first, at most 2,000. q narrows to an address or range; source to one source. Each source's state says whether it answered.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallBlocks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecurityEvents",
+    "Method": "GET",
+    "Path": "/api/firewall/events",
+    "Title": "List security events",
+    "Note": "Newest first from the security event store: firewall log lines, ruleset changes and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (an event id) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecurityEvent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFirewallEngines",
+    "Method": "GET",
+    "Path": "/api/firewall/engines",
+    "Title": "List firewall engines",
+    "Note": "Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallEngine[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFirewallSettings",
+    "Method": "GET",
+    "Path": "/api/firewall/settings",
+    "Title": "Read the firewall settings",
+    "Note": "Live reads, the background interval, log reading, event and full-address retention, each source's write budget and switch, GeoIP and its mirror, and the stored GeoIP databases.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallSettingsView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFirewallSettings",
+    "Method": "PUT",
+    "Path": "/api/firewall/settings",
+    "Title": "Save the firewall settings",
+    "Note": "Current version required (409 when it changed). fullIpDays is at most 30. Audited.",
+    "Access": "admin",
+    "Input": "FirewallSettings",
+    "Output": "FirewallSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "downloadGeoIPDatabasesNow",
+    "Method": "POST",
+    "Path": "/api/firewall/geoip/update",
+    "Title": "Download the GeoIP databases now",
+    "Note": "Downloads DB-IP's free country and ASN databases (CC BY 4.0) from download.db-ip.com or the mirror over HTTPS and keeps them. Needs GeoIP on. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "GeoIPDatabase[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFirewall",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall",
+    "Title": "Read a Server's firewall",
+    "Note": "Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFirewallNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/refresh",
+    "Title": "Read a Server's firewall now",
+    "Note": "Runs read-only commands (nft -j list ruleset, iptables-save, firewall-cmd --list-all-zones) and reads UFW's files through the agent, and keeps the result. Changes nothing on the Server. Needs host management on and an agent that shares the host's network namespace.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readFleetSFail2ban",
     "Method": "GET",
     "Path": "/api/fail2ban",

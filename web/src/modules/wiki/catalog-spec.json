@@ -470,6 +470,15 @@
           "pages": ["Fail2ban"]
         },
         {
+          "file": "FIREWALL.md",
+          "label": "Firewall",
+          "pages": ["Firewall"]
+        },
+        {
+          "file": "FIREWALL-ENGINES.md",
+          "label": "Firewall Engines"
+        },
+        {
           "file": "VULNERABILITIES.md",
           "label": "Vulnerabilities",
           "pages": ["Vulnerabilities", "Software"]

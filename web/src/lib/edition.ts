@@ -123,6 +123,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Software: "software",
   Compliance: "compliance",
   Fail2ban: "fail2ban",
+  Firewall: "firewall",
   "Identity & access": "auth",
   Marketplace: "plugins",
   Plugin: "plugins",

@@ -51,6 +51,7 @@ import {
   ShieldAlert,
   PackageSearch,
   ShieldBan,
+  BrickWall,
   Menu,
   X,
   Code2,
@@ -440,6 +441,7 @@ const Vulnerabilities = lazy(
 const Software = lazy(() => import("./modules/software/Software"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
+const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
 const Import = lazy(() => import("./modules/imports/Import"));
 const Alerts = lazy(() => import("./modules/alerts/Alerts"));
@@ -1866,6 +1868,7 @@ export default function App() {
     ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
+    ["Firewall", BrickWall],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -3051,6 +3054,7 @@ export default function App() {
                   <Compliance role={user.role} userId={user.id} />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
+                {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Fail2ban" && (
                   <Fail2banPage
                     user={user}

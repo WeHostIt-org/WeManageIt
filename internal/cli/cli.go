@@ -150,6 +150,13 @@ Terminals (Ctrl+] detaches and leaves the session running):
   terminals list
   terminals attach|rm <terminal>
 
+Firewall (read-only):
+  firewall status [--json]    Every Server's firewall state and freshness
+  firewall blocks [address|range] [--source S] [--json]
+                              Blocked addresses merged across sources
+  firewall watch [--server NAME] [--interval 1-5]
+                              Follow firewall events live until Ctrl+C
+
 Any API operation:
   ops [filter]                List operations available to API keys
   ops <operation>             Describe one operation
@@ -243,6 +250,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":
 		err = c.reports(ctx, args[1:])
+	case "firewall":
+		err = c.firewall(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
 	case "backup-policies", "backup-policy":

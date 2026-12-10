@@ -127,6 +127,12 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 - **Procedure substitutions** are refused, and a plan that already has them must clear them before it runs.
 - **A backup before each step** is not offered, because WeSecureIt takes no backups of your Servers. A *Backup no older than* gate set in the full WeManageIt fails closed with a message that says so; set it to zero under **Policy** to turn it off.
 
+## Firewall
+
+WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocked addresses and firewall events, read
+through the agents. It changes nothing on the Servers. WeSecureIt has no Fail2ban module, so Fail2ban's bans are not
+one of its block sources.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:
