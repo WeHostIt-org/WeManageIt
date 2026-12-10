@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -518,6 +519,114 @@ func TestFirewallSavedTableValidated(t *testing.T) {
 			t.Fatal("trusted a file others may write")
 		}
 	})
+}
+
+// TestFirewallClockSetBack: the wall clock set back during the window (by
+// an administrator, NTP stepping, a wrong RTC) does not stretch it: the
+// timer runs on the monotonic clock, and the change is restored when it
+// fires.
+func TestFirewallClockSetBack(t *testing.T) {
+	m, eng, clk, old, next := setup(t)
+	if res := m.apply(context.Background(), request("k1", &next, ""), []int{22}); res.State != agentprotocol.ApplyApplied {
+		t.Fatalf("%+v", res)
+	}
+	m.now = func() time.Time { return clk.now().Add(-24 * time.Hour) }
+	clk.advance(61 * time.Second)
+	if !fwrules.Equal(eng.current(), &old) {
+		t.Fatal("a clock set back kept the change past its window")
+	}
+}
+
+// TestFirewallReplayedApply: an apply that arrives again after its change
+// was rolled back or confirmed does not load the rules again.
+func TestFirewallReplayedApply(t *testing.T) {
+	m, eng, _, old, next := setup(t)
+	req := request("r1", &next, fwrules.Digest(&old))
+	if res := m.apply(context.Background(), req, []int{22}); res.State != agentprotocol.ApplyApplied {
+		t.Fatalf("%+v", res)
+	}
+	if r := m.rollbackNow(context.Background(), "r1"); r.State != agentprotocol.ChangeRolledBack {
+		t.Fatalf("%+v", r)
+	}
+	if res := m.apply(context.Background(), req, []int{22}); res.State != agentprotocol.ApplyRefused || !strings.Contains(res.Message, "already ran") {
+		t.Fatalf("replayed after rollback: %+v", res)
+	}
+	if !fwrules.Equal(eng.current(), &old) || len(eng.loads) != 2 {
+		t.Fatalf("loaded again: %d loads", len(eng.loads))
+	}
+	req2 := request("r2", &next, fwrules.Digest(&old))
+	m.apply(context.Background(), req2, []int{22})
+	m.confirm(context.Background(), "r2")
+	if res := m.apply(context.Background(), req2, []int{22}); res.State != agentprotocol.ApplyRefused {
+		t.Fatalf("replayed after confirmation: %+v", res)
+	}
+}
+
+// TestFirewallConfirmNeedsNewConnection: a confirmation arrives over a
+// connection opened before the change, which established-connection rules
+// always let through; the change is kept only when a new connection to
+// Core gets through as well, and otherwise rolled back when the window ends.
+func TestFirewallConfirmNeedsNewConnection(t *testing.T) {
+	m, eng, clk, old, next := setup(t)
+	cut := true
+	m.reach = func(context.Context) error {
+		if cut {
+			return errors.New("connect: connection timed out")
+		}
+		return nil
+	}
+	m.apply(context.Background(), request("n1", &next, ""), []int{22})
+	if c := m.confirm(context.Background(), "n1"); c.State != agentprotocol.ChangeFailed || !strings.Contains(c.Message, "new connection") {
+		t.Fatalf("%+v", c)
+	}
+	clk.advance(61 * time.Second)
+	if !fwrules.Equal(eng.current(), &old) {
+		t.Fatal("kept a change after which the agent could not connect to Core")
+	}
+	cut = false
+	m.apply(context.Background(), request("n2", &next, ""), []int{22})
+	if c := m.confirm(context.Background(), "n2"); c.State != agentprotocol.ChangeConfirmed {
+		t.Fatalf("%+v", c)
+	}
+}
+
+func TestCoreEndpoint(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://core.example.com":         "core.example.com:443",
+		"http://core.example.com":          "core.example.com:80",
+		"https://core.example.com:8443/x":  "core.example.com:8443",
+		"http://[2001:db8::1]:8080":        "2001:db8::1:8080",
+		"HTTP://core.example.com/agent/ws": "core.example.com:80",
+	} {
+		h, p := coreEndpoint(in)
+		if got := h + ":" + strconv.Itoa(p); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}
+
+// TestFirewallRecoverWithoutFlag: an agent restarted without
+// -firewall-manage still rolls back a change nobody confirmed.
+func TestFirewallRecoverWithoutFlag(t *testing.T) {
+	m, eng, clk, old, next := setup(t)
+	m.apply(context.Background(), request("f1", &next, ""), []int{22})
+	for _, tm := range clk.timers {
+		tm.stopped = true
+	}
+	clk.advance(2 * time.Minute)
+	c := &Client{config: Config{StateFile: filepath.Join(filepath.Dir(m.dir), "identity.json"), HostRoot: "/host"}}
+	restarted := newFwManager(t, eng, clk, m.dir)
+	c.fwOnce.Do(func() { c.fw = restarted })
+	c.recoverFirewall()
+	if !fwrules.Equal(eng.current(), &old) {
+		t.Fatal("a change was kept because the flag was dropped")
+	}
+	// Nothing saved and no flag: nothing to do, and no manager made.
+	idle := &Client{config: Config{StateFile: filepath.Join(t.TempDir(), "identity.json")}}
+	idle.recoverFirewall()
+	if idle.fw != nil {
+		t.Fatal("made a firewall manager for an agent that never changed a firewall")
+	}
 }
 
 func TestWithSSH(t *testing.T) {

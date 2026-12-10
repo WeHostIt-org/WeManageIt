@@ -160,6 +160,9 @@ type fwManager struct {
 	// listable says whether the table can be read at all (host root, nft,
 	// the host's network namespace); nil is yes.
 	listable func() bool
+	// reach opens a new connection to Core before a change is kept; nil
+	// skips it (tests).
+	reach func(ctx context.Context) error
 }
 
 // fwPending is a change waiting for confirmation, as saved on disk.
@@ -213,6 +216,7 @@ func (c *Client) firewallManager() *fwManager {
 			},
 			writable: c.firewallWritable,
 			probes:   c.firewallProbes,
+			reach:    c.firewallReachCore,
 			listable: func() bool {
 				same, known := c.sameNetns()
 				return c.config.HostRoot != "" && hostBinary(c.config.HostRoot, "nft") && (same || !known)
@@ -220,6 +224,32 @@ func (c *Client) firewallManager() *fwManager {
 		}
 	})
 	return c.fw
+}
+
+// recoverFirewall runs at start. A change saved as waiting for confirmation
+// is rolled back on time even when the agent was restarted without
+// -firewall-manage: dropping the flag must not keep rules nobody confirmed.
+// It needs -host-root to reach the host's nft; without it the agent says
+// so and leaves the saved change for a start that has it.
+func (c *Client) recoverFirewall() {
+	if !c.config.FirewallManage && !c.firewallPendingSaved() {
+		return
+	}
+	if c.config.HostRoot == "" {
+		slog.Error("Firewall: a change waits for confirmation or rollback, but the agent has no -host-root to restore the previous rules; start it with -host-root")
+		return
+	}
+	c.firewallManager().recover(context.Background())
+}
+
+// firewallPendingSaved reports whether a change waiting for confirmation is
+// saved on disk.
+func (c *Client) firewallPendingSaved() bool {
+	if c.config.StateFile == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(filepath.Dir(c.config.StateFile), "firewall", fwPendingFile))
+	return err == nil
 }
 
 // firewallWritable says whether this agent may change the host firewall.
@@ -248,14 +278,7 @@ func (c *Client) firewallProbes(ctx context.Context) []fwrules.Probe {
 	}
 	// The agent's connection to Core: new outgoing connections (it
 	// reconnects) and replies on established ones.
-	port := 443
-	host := ""
-	if u, err := url.Parse(c.config.Core); err == nil {
-		host = u.Hostname()
-		if p, err := strconv.Atoi(u.Port()); err == nil && p > 0 {
-			port = p
-		}
-	}
+	host, port := coreEndpoint(c.config.Core)
 	var addrs []netip.Addr
 	if a, err := netip.ParseAddr(host); err == nil {
 		addrs = append(addrs, a.Unmap())
@@ -302,6 +325,40 @@ func (c *Client) firewallProbes(ctx context.Context) []fwrules.Probe {
 		}
 	}
 	return probes
+}
+
+// coreEndpoint is the host and TCP port the agent connects to for Core: the
+// URL's port, or the scheme's (80 for http, 443 otherwise). The agent uses
+// no proxy for Core, so this is where its connections really go.
+func coreEndpoint(core string) (string, int) {
+	u, err := url.Parse(core)
+	if err != nil {
+		return "", 443
+	}
+	if p, err := strconv.Atoi(u.Port()); err == nil && p > 0 && p <= 65535 {
+		return u.Hostname(), p
+	}
+	if strings.EqualFold(u.Scheme, "http") {
+		return u.Hostname(), 80
+	}
+	return u.Hostname(), 443
+}
+
+// firewallReachCore opens a new TCP connection to Core and closes it. A
+// confirmation travels over a connection that was open before the change,
+// which the table always lets through (established connections come
+// first), so it alone does not prove the agent could connect again; this
+// does: a new connection passes the output chain as a new one.
+func (c *Client) firewallReachCore(ctx context.Context) error {
+	host, port := coreEndpoint(c.config.Core)
+	if host == "" {
+		return errors.New("no Core address")
+	}
+	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return err
+	}
+	return conn.Close()
 }
 
 // sshPorts are the TCP ports sshd listens on, or 22 when none is seen.
@@ -429,6 +486,12 @@ func (m *fwManager) apply(ctx context.Context, in agentprotocol.FirewallApplyReq
 		}
 		return agentprotocol.FirewallApplyResult{State: agentprotocol.ApplyBusy, Message: "Another change is waiting for confirmation on this Server", Blocked: []fwrules.Blocked{}}
 	}
+	// A change ID runs once: an apply that arrives again after its change
+	// was confirmed or rolled back (a replay, or Core retrying late) must not
+	// load the rules a second time.
+	if s := m.settled(in.ChangeID); s.State != agentprotocol.ChangeUnknown {
+		return refused("This change already ran on this Server ("+s.State+"); preview it again", nil)
+	}
 	// The management paths, against the resulting rule set. Removing the
 	// table can only open, never close.
 	if next != nil {
@@ -498,10 +561,10 @@ func (m *fwManager) timeout(id string) {
 		}
 		return
 	}
-	if m.now().Before(p.Until) {
-		m.armLocked(id, p.Until.Sub(m.now()))
-		return
-	}
+	// The timer runs on the monotonic clock, so the window has passed when
+	// it fires, whatever the wall clock says: a clock set back during the
+	// window must not stretch it (Until is wall-clock time, kept only for a
+	// restart, which recover bounds).
 	m.restoreLocked(context.Background(), p, "Core did not confirm within "+strconv.Itoa(p.Window)+" seconds")
 }
 
@@ -521,6 +584,20 @@ func (m *fwManager) confirm(ctx context.Context, id string) agentprotocol.Firewa
 	if _, got, err := m.readTable(ctx); err != nil || got != p.Digest {
 		m.restoreLocked(ctx, p, "The table changed during the window")
 		return agentprotocol.FirewallChangeResult{State: agentprotocol.ChangeRolledBack, Message: "The table changed during the window; the previous one was restored"}
+	}
+	// The confirmation came over a connection that was open before the
+	// change; keep the change only if a new one to Core gets through too.
+	if m.reach != nil {
+		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err := m.reach(rctx)
+		cancel()
+		if err != nil {
+			return agentprotocol.FirewallChangeResult{State: agentprotocol.ChangeFailed, Message: printableAgent("The agent could not open a new connection to Core ("+err.Error()+"); the change is not kept and is rolled back when the window ends unless a later confirmation gets through", 300)}
+		}
+		if !m.now().Before(p.Until) {
+			m.restoreLocked(ctx, p, "Confirmed after the window ended")
+			return agentprotocol.FirewallChangeResult{State: agentprotocol.ChangeRolledBack, Message: "The window had ended; the previous table was restored"}
+		}
 	}
 	if err := m.saveConfirmed(fwConfirmed{ChangeID: id, Digest: p.Digest, At: m.now().UTC()}); err != nil {
 		return agentprotocol.FirewallChangeResult{State: agentprotocol.ChangeFailed, Message: "Could not note the confirmation; the change is still waiting: " + err.Error()}

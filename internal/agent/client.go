@@ -331,11 +331,10 @@ func New(config Config) (*Client, error) {
 	}
 	c.identifyContainer()
 	c.identifyInstall()
-	if config.FirewallManage {
-		// A firewall change left waiting by a stopped agent is rolled back
-		// now if its window passed, or when it does: Core need not answer.
-		c.firewallManager().recover(context.Background())
-	}
+	// A firewall change left waiting by a stopped agent is rolled back now
+	// if its window passed, or when it does: Core need not answer, and the
+	// agent need not still run with -firewall-manage.
+	c.recoverFirewall()
 	c.cleanHostScripts()
 	c.install = agentprotocol.Install
 	agentprotocol.Restrictions = "none"

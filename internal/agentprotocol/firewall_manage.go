@@ -21,8 +21,11 @@ const (
 	// FirewallConfirmTask arrives within the window.
 	FirewallApplyTask = "firewall-apply"
 	// FirewallConfirmTask keeps an applied change (body FirewallChangeRequest).
-	// It reaches the agent only through a task Core sends after the change,
-	// so it proves the agent still reaches Core.
+	// It reaches the agent through a task Core sends after the change, over
+	// a connection that may predate it (established connections always
+	// pass), so the agent also opens a new connection to Core before it
+	// keeps the change. It proves the agent reaches Core; it says nothing
+	// about SSH or anyone else's path to the Server.
 	FirewallConfirmTask = "firewall-confirm"
 	// FirewallRollbackTask restores the saved table now (body
 	// FirewallChangeRequest).
