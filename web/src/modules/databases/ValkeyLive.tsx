@@ -30,6 +30,8 @@ import {
   type ValkeyClient,
 } from "./model";
 
+const MiB = 1024 * 1024;
+
 const perMinute = (r: number | null | undefined) =>
   r === null || r === undefined ? r : r * 60;
 const total = (n: number | undefined) =>
@@ -122,14 +124,20 @@ export function ValkeyOverview({
             },
           ]}
         />
+        {/* In MiB: raw bytes give axis labels (268.4M) wider than the chart's
+            label margin. */}
         <LineChart
           label="Used memory, recent samples"
-          unit="B"
-          max={g.maxmemory || 0}
+          unit=" MiB"
+          max={g.maxmemory ? g.maxmemory / MiB : 0}
           series={[
             {
               label: "Used Memory",
-              points: series(samples, (x) => x.gauges?.used_memory),
+              points: series(samples, (x) =>
+                x.gauges?.used_memory === undefined
+                  ? undefined
+                  : x.gauges.used_memory / MiB,
+              ),
             },
           ]}
         />
