@@ -3,7 +3,11 @@
 // Every second series is hatched, so neighbouring series differ by
 // texture as well as hue.
 import { useCallback, useMemo, useRef, useState } from "react";
-import { getDisplayProcessor, type DisplayValue } from "../lib/fieldConfig";
+import {
+  getDisplayProcessor,
+  namedSteps,
+  type DisplayValue,
+} from "../lib/fieldConfig";
 import {
   fieldDisplayName,
   frameLength,
@@ -11,7 +15,12 @@ import {
   type Field,
   type Frame,
 } from "../lib/frames";
-import { cssColour, resolveColour, seriesColour } from "../lib/palette";
+import {
+  cssColour,
+  resolveColour,
+  seriesColour,
+  withAlpha,
+} from "../lib/palette";
 import { dateTimeIso, formattedValueToString } from "../lib/units";
 import { customPlotOptions, hatch, pxr } from "./canvasPlot";
 import {
@@ -59,6 +68,21 @@ function buildBars(
     null;
   const n = frameLength(frame);
   const xProc = xField ? getDisplayProcessor(xField, { timeZone }) : null;
+  // colorByField: each bar takes the colour that field's thresholds or
+  // mappings give its row.
+  const colourField = options.colorByField
+    ? frame.fields.find(
+        (f) =>
+          f.name === options.colorByField ||
+          fieldDisplayName(f, frame) === options.colorByField,
+      )
+    : undefined;
+  const colourProc = colourField
+    ? getDisplayProcessor(colourField, { keepColours, timeZone })
+    : null;
+  const rowColours = colourProc
+    ? colourField!.values.map((v) => colourProc(v).color)
+    : null;
   const labels = Array.from({ length: n }, (_, i) =>
     xField
       ? xField.type === "time"
@@ -87,7 +111,7 @@ function buildBars(
     });
     k++;
   }
-  return { frame, xField, labels, series, n };
+  return { frame, xField, labels, series, n, rowColours };
 }
 
 export default function BarChartPanel(props: PanelProps) {
@@ -169,8 +193,22 @@ export default function BarChartPanel(props: PanelProps) {
         lo = Math.min(lo, neg);
       }
     }
+    const c = series[0].field.config?.custom ?? {};
+    if (typeof c.axisSoftMin === "number") lo = Math.min(lo, c.axisSoftMin);
+    if (typeof c.axisSoftMax === "number") hi = Math.max(hi, c.axisSoftMax);
+    if (c.axisCenteredZero) {
+      const m = Math.max(Math.abs(lo), Math.abs(hi));
+      lo = -m;
+      hi = m;
+    }
     if (hi === lo) hi = lo + 1;
     const pad = (hi - lo) * 0.08;
+    const log =
+      c.scaleDistribution?.type === "log" ? (c.scaleDistribution.log ?? 2) : 0;
+    const fillAlpha = (c.fillOpacity ?? 80) / 100;
+    const radius = Math.max(0, Math.min(0.5, Number(options.barRadius) || 0));
+    const valueSize = Number(options.text?.valueSize) || 0;
+    const maxLen = Number(options.xTickLabelMaxLength) || 0;
     const unit =
       stacking === "percent" ? "percentunit" : series[0].field.config?.unit;
     const draw = (u: uPlot) => {
@@ -178,8 +216,45 @@ export default function BarChartPanel(props: PanelProps) {
       const r = pxr();
       const fills = series.map((s) => {
         const c = resolveColour(s.color);
-        return s.hatched ? hatch(ctx, c, theme.panel) : c;
+        return s.hatched ? hatch(ctx, c, theme.panel) : withAlpha(c, fillAlpha);
       });
+      // Thresholds as lines or bands, from the first series.
+      const tStyle: string = c.thresholdsStyle?.mode ?? "off";
+      const tSteps = namedSteps(series[0].field.config?.thresholds);
+      if (tStyle !== "off" && tSteps.length > 1) {
+        const { left, top, width: bw, height: bh } = u.bbox;
+        tSteps.forEach((st, k) => {
+          if (k === 0) return;
+          const col = resolveColour(cssColour(st.color, keepColours));
+          const p = u.valToPos(st.value as number, "y", true);
+          const next =
+            k + 1 < tSteps.length
+              ? u.valToPos(tSteps[k + 1].value as number, "y", true)
+              : horizontal
+                ? left + bw
+                : top;
+          if (tStyle.includes("area")) {
+            ctx.fillStyle = withAlpha(col, 0.1);
+            if (horizontal) ctx.fillRect(p, top, next - p, bh);
+            else ctx.fillRect(left, Math.min(p, next), bw, Math.abs(next - p));
+          }
+          if (tStyle.includes("line") || tStyle.includes("dashed")) {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = r;
+            ctx.setLineDash(tStyle.includes("dashed") ? [6 * r, 4 * r] : []);
+            ctx.beginPath();
+            if (horizontal) {
+              ctx.moveTo(p, top);
+              ctx.lineTo(p, top + bh);
+            } else {
+              ctx.moveTo(left, p);
+              ctx.lineTo(left + bw, p);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        });
+      }
       const strokes = series.map((s) => resolveColour(s.color));
       ctx.save();
       for (let i = 0; i < n; i++) {
@@ -221,21 +296,36 @@ export default function BarChartPanel(props: PanelProps) {
             p1 = u.valToPos(b, "y", true);
           const lo2 = Math.min(p0, p1),
             len = Math.max(1, Math.abs(p1 - p0));
-          ctx.fillStyle = fills[j] as string;
-          ctx.strokeStyle = strokes[j];
-          ctx.lineWidth = r;
-          if (horizontal) {
-            ctx.fillRect(lo2, catStart, len, catSize);
-            ctx.strokeRect(lo2, catStart, len, catSize);
-          } else {
-            ctx.fillRect(catStart, lo2, catSize, len);
-            ctx.strokeRect(catStart, lo2, catSize, len);
+          const own = model.rowColours?.[i];
+          const solid = own ? resolveColour(own) : strokes[j];
+          let fill: string | CanvasPattern | CanvasGradient = own
+            ? withAlpha(solid, fillAlpha)
+            : fills[j];
+          if (c.gradientMode && c.gradientMode !== "none" && !s.hatched) {
+            const g = horizontal
+              ? ctx.createLinearGradient(lo2, 0, lo2 + len, 0)
+              : ctx.createLinearGradient(0, lo2 + len, 0, lo2);
+            g.addColorStop(0, withAlpha(solid, fillAlpha * 0.3));
+            g.addColorStop(1, withAlpha(solid, fillAlpha));
+            fill = g;
           }
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = solid;
+          ctx.lineWidth = (c.lineWidth ?? 1) * r;
+          const [rx, ry, rw, rh] = horizontal
+            ? [lo2, catStart, len, catSize]
+            : [catStart, lo2, catSize, len];
+          ctx.beginPath();
+          const rr = radius * Math.min(rw, rh);
+          if (rr > 0 && "roundRect" in ctx) ctx.roundRect(rx, ry, rw, rh, rr);
+          else ctx.rect(rx, ry, rw, rh);
+          ctx.fill();
+          if (ctx.lineWidth > 0) ctx.stroke();
           // Value labels outside the bar end, when there is room.
           const text = formattedValueToString(s.proc(raw));
           ctx.font = theme.font.replace(
             /^(\d+)px/,
-            (_m, px) => `${Math.round(Number(px) * r)}px`,
+            (_m, px) => `${Math.round((valueSize || Number(px)) * r)}px`,
           );
           const tw = ctx.measureText(text).width;
           const fits = horizontal ? catSize >= 11 * r : catSize >= tw + 2 * r;
@@ -271,9 +361,40 @@ export default function BarChartPanel(props: PanelProps) {
       theme,
       xTime: false,
       xRange: [-0.5, n - 0.5],
-      xLabels: (v) => model.labels[Math.round(v)] ?? "",
-      yRange: [lo < 0 ? lo - pad : 0, hi + pad],
+      xLabels: (v) => {
+        const l = model.labels[Math.round(v)] ?? "";
+        return maxLen > 0 && l.length > maxLen ? l.slice(0, maxLen) + "…" : l;
+      },
+      yRange: log
+        ? [Math.max(lo, 1e-9) || 1, hi + pad]
+        : [lo < 0 ? lo - pad : 0, hi + pad],
+      yLog: log || undefined,
       yUnit: unit,
+      xLabelStep:
+        Number(options.xTickLabelSpacing) > 0
+          ? Math.ceil(
+              (n * Number(options.xTickLabelSpacing)) /
+                Math.max(1, horizontal ? chartH : chartW),
+            )
+          : undefined,
+      xAxisExtra: Number(options.xTickLabelRotation)
+        ? {
+            rotate: Number(options.xTickLabelRotation),
+            size: 34 + Math.abs(Number(options.xTickLabelRotation)) * 0.6,
+          }
+        : undefined,
+      yAxisExtra: {
+        ...(c.axisLabel ? { label: c.axisLabel } : {}),
+        ...(c.axisPlacement === "hidden" ? { show: false } : {}),
+        ...(c.axisGridShow === false ? { grid: { show: false } } : {}),
+        ...(c.axisBorderShow
+          ? { border: { show: true, stroke: theme.text, width: 1 } }
+          : {}),
+        ...(c.axisWidth ? { size: c.axisWidth } : {}),
+        ...(c.axisColorMode === "series"
+          ? { stroke: resolveColour(series[0].color) }
+          : {}),
+      },
       horizontal,
       timeZone,
       draw,
@@ -294,6 +415,14 @@ export default function BarChartPanel(props: PanelProps) {
     groupWidth,
     barWidth,
     timeZone,
+    options.barRadius,
+    options.text?.valueSize,
+    options.xTickLabelMaxLength,
+    options.xTickLabelRotation,
+    options.xTickLabelSpacing,
+    chartW,
+    chartH,
+    keepColours,
   ]);
 
   const onCreate = useCallback((u: uPlot | null) => (plotRef.current = u), []);
@@ -344,6 +473,37 @@ export default function BarChartPanel(props: PanelProps) {
           style={{ width: chartW, height: chartH }}
           onMouseLeave={() => setHover(null)}
         >
+          {hover &&
+            options.fullHighlight &&
+            plotRef.current &&
+            (() => {
+              const u = plotRef.current!;
+              const a = u.valToPos(hover.idx - 0.5, "x"),
+                b = u.valToPos(hover.idx + 0.5, "x");
+              const lo = Math.min(a, b),
+                size = Math.abs(b - a);
+              return (
+                <div
+                  className="obs-bar-highlight"
+                  aria-hidden="true"
+                  style={
+                    horizontal
+                      ? {
+                          left: box.left,
+                          width: box.width,
+                          top: box.top + lo,
+                          height: size,
+                        }
+                      : {
+                          top: box.top,
+                          height: box.height,
+                          left: box.left + lo,
+                          width: size,
+                        }
+                  }
+                />
+              );
+            })()}
           {built && (
             <UPlotChart
               options={built.options}
@@ -359,35 +519,49 @@ export default function BarChartPanel(props: PanelProps) {
               top={box.top + hover.top}
               width={chartW}
             >
-              <div className="obs-tooltip-head">{model.labels[hover.idx]}</div>
-              <table>
-                <tbody>
-                  {model.series.map((s, j) => (
-                    <tr key={j}>
-                      <th scope="row">
-                        <Swatch color={s.color} shape="square" />
-                        {s.label}
-                      </th>
-                      <td>
-                        {s.values[hover.idx] === null
-                          ? "No value"
-                          : describeValue(s.proc(s.values[hover.idx]))}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div
+                style={{
+                  maxWidth: options.tooltip?.maxWidth || undefined,
+                  maxHeight: options.tooltip?.maxHeight || undefined,
+                  overflowY: options.tooltip?.maxHeight ? "auto" : undefined,
+                }}
+              >
+                <div className="obs-tooltip-head">
+                  {model.labels[hover.idx]}
+                </div>
+                <table>
+                  <tbody>
+                    {model.series
+                      .filter((s) => !s.field.config?.custom?.hideFrom?.tooltip)
+                      .map((s, j) => (
+                        <tr key={j}>
+                          <th scope="row">
+                            <Swatch color={s.color} shape="square" />
+                            {s.label}
+                          </th>
+                          <td>
+                            {s.values[hover.idx] === null
+                              ? "No value"
+                              : describeValue(s.proc(s.values[hover.idx]))}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
             </Tooltip>
           )}
         </div>
         {legendVisible(legendOpts) && model.series.length > 1 && (
           <Legend
-            items={model.series.map((s, j) => ({
-              key: String(j),
-              label: s.label + (s.hatched ? " (hatched)" : ""),
-              color: s.color,
-              shape: "square",
-            }))}
+            items={model.series
+              .filter((s) => !s.field.config?.custom?.hideFrom?.legend)
+              .map((s, j) => ({
+                key: String(j),
+                label: s.label + (s.hatched ? " (hatched)" : ""),
+                color: s.color,
+                shape: "square",
+              }))}
             options={legendOpts}
             label={title}
           />
