@@ -78646,6 +78646,9 @@
       "ObserveAgentLogs": {
         "additionalProperties": false,
         "properties": {
+          "activeSeries": {
+            "type": "integer"
+          },
           "allowPaths": {
             "anyOf": [
               {
@@ -78661,6 +78664,9 @@
           },
           "default": {
             "type": "boolean"
+          },
+          "effectiveIntervalSeconds": {
+            "type": "integer"
           },
           "environmentId": {
             "type": "string"
@@ -80443,6 +80449,9 @@
           "from": {
             "type": "string"
           },
+          "noCache": {
+            "type": "boolean"
+          },
           "panels": {
             "anyOf": [
               {
@@ -80495,6 +80504,9 @@
                 "type": "null"
               }
             ]
+          },
+          "refreshMs": {
+            "type": "integer"
           },
           "timezone": {
             "type": "string"
@@ -81655,6 +81667,9 @@
       "ObserveScrapeJob": {
         "additionalProperties": false,
         "properties": {
+          "activeSeries": {
+            "type": "integer"
+          },
           "agentServer": {
             "type": "string"
           },
@@ -81688,6 +81703,9 @@
               }
             },
             "type": "object"
+          },
+          "effectiveIntervalSeconds": {
+            "type": "integer"
           },
           "enabled": {
             "type": "boolean"
@@ -81858,6 +81876,9 @@
       "ObserveScrapeJobInput": {
         "additionalProperties": false,
         "properties": {
+          "activeSeries": {
+            "type": "integer"
+          },
           "agentServer": {
             "type": "string"
           },
@@ -81911,6 +81932,9 @@
               }
             },
             "type": "object"
+          },
+          "effectiveIntervalSeconds": {
+            "type": "integer"
           },
           "enabled": {
             "type": "boolean"
@@ -82210,6 +82234,21 @@
           },
           "grafanaCom": {
             "type": "boolean"
+          },
+          "live": {
+            "additionalProperties": false,
+            "properties": {
+              "defaultIntervalSeconds": {
+                "type": "integer"
+              },
+              "minRefreshSeconds": {
+                "type": "integer"
+              },
+              "streaming": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
           },
           "localTraces": {
             "type": "boolean"
@@ -289353,7 +289392,7 @@
     },
     "/api/observe/agent-logs": {
       "get": {
-        "description": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.",
+        "description": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.",
         "operationId": "get_api_observe_agent_logs",
         "parameters": [],
         "responses": {
@@ -295495,7 +295534,7 @@
     },
     "/api/observe/query": {
       "post": {
-        "description": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.",
+        "description": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.",
         "operationId": "post_api_observe_query",
         "parameters": [
           {
@@ -298003,7 +298042,7 @@
     },
     "/api/observe/scrape-jobs": {
       "get": {
-        "description": "Prometheus scrape jobs run by Core or by an agent, with their last result.",
+        "description": "Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.",
         "operationId": "get_api_observe_scrape_jobs",
         "parameters": [],
         "responses": {
@@ -298816,7 +298855,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.",
+        "description": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.",
         "operationId": "put_api_observe_settings",
         "parameters": [
           {
@@ -300877,7 +300916,7 @@
     },
     "/api/observe/storage": {
       "get": {
-        "description": "Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.",
+        "description": "Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.",
         "operationId": "get_api_observe_storage",
         "parameters": [],
         "responses": {
@@ -301147,6 +301186,149 @@
           "observe"
         ],
         "x-access": "admin"
+      }
+    },
+    "/api/observe/stream": {
+      "post": {
+        "description": "Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.",
+        "operationId": "post_api_observe_stream",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ObserveQueryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObserveEvents"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Stream live panels",
+        "tags": [
+          "observe"
+        ],
+        "x-access": "user"
       }
     },
     "/api/observe/tail": {

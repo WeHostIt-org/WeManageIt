@@ -39135,10 +39135,14 @@ pub struct OK {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ObserveAgentLogs {
+    #[serde(rename = "activeSeries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub active_series: ::std::option::Option<i64>,
     #[serde(rename = "allowPaths", skip_serializing_if = "::std::option::Option::is_none")]
     pub allow_paths: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "default", skip_serializing_if = "::std::option::Option::is_none")]
     pub default: ::std::option::Option<bool>,
+    #[serde(rename = "effectiveIntervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub effective_interval_seconds: ::std::option::Option<i64>,
     #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
     pub environment_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "metricsIntervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40040,10 +40044,14 @@ pub struct ObserveQueryRequest {
     pub dashboard: ::std::option::Option<::std::string::String>,
     #[serde(rename = "from", skip_serializing_if = "::std::option::Option::is_none")]
     pub from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "noCache", skip_serializing_if = "::std::option::Option::is_none")]
+    pub no_cache: ::std::option::Option<bool>,
     #[serde(rename = "panels", skip_serializing_if = "::std::option::Option::is_none")]
     pub panels: ::std::option::Option<::std::vec::Vec<ObserveQueryRequestPanelsItem>>,
     #[serde(rename = "queries", skip_serializing_if = "::std::option::Option::is_none")]
     pub queries: ::std::option::Option<::std::vec::Vec<::serde_json::Value>>,
+    #[serde(rename = "refreshMs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub refresh_ms: ::std::option::Option<i64>,
     #[serde(rename = "timezone", skip_serializing_if = "::std::option::Option::is_none")]
     pub timezone: ::std::option::Option<::std::string::String>,
     #[serde(rename = "to", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40630,6 +40638,8 @@ pub struct ObserveSLOSli {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ObserveScrapeJob {
+    #[serde(rename = "activeSeries")]
+    pub active_series: i64,
     #[serde(rename = "agentServer")]
     pub agent_server: ::std::string::String,
     #[serde(rename = "allowPrivate")]
@@ -40640,6 +40650,8 @@ pub struct ObserveScrapeJob {
     pub basic_user: ::std::string::String,
     #[serde(rename = "discovery")]
     pub discovery: ObserveScrapeJobDiscovery,
+    #[serde(rename = "effectiveIntervalSeconds")]
+    pub effective_interval_seconds: i64,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "environmentId")]
@@ -40693,6 +40705,8 @@ pub struct ObserveScrapeJobDiscovery {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct ObserveScrapeJobInput {
+    #[serde(rename = "activeSeries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub active_series: ::std::option::Option<i64>,
     #[serde(rename = "agentServer", skip_serializing_if = "::std::option::Option::is_none")]
     pub agent_server: ::std::option::Option<::std::string::String>,
     #[serde(rename = "allowPrivate", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40707,6 +40721,8 @@ pub struct ObserveScrapeJobInput {
     pub bearer_token: ::std::option::Option<::std::string::String>,
     #[serde(rename = "discovery", skip_serializing_if = "::std::option::Option::is_none")]
     pub discovery: ::std::option::Option<ObserveScrapeJobInputDiscovery>,
+    #[serde(rename = "effectiveIntervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub effective_interval_seconds: ::std::option::Option<i64>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40846,6 +40862,8 @@ pub struct ObserveSettings {
     pub enabled: ::std::option::Option<bool>,
     #[serde(rename = "grafanaCom", skip_serializing_if = "::std::option::Option::is_none")]
     pub grafana_com: ::std::option::Option<bool>,
+    #[serde(rename = "live", skip_serializing_if = "::std::option::Option::is_none")]
+    pub live: ::std::option::Option<ObserveSettingsLive>,
     #[serde(rename = "localTraces", skip_serializing_if = "::std::option::Option::is_none")]
     pub local_traces: ::std::option::Option<bool>,
     #[serde(rename = "retention", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40943,6 +40961,17 @@ pub struct ObserveSettingsBudgets {
     pub series_per_sender: ::std::option::Option<i64>,
     #[serde(rename = "timeoutSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub timeout_seconds: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSettingsLive {
+    #[serde(rename = "defaultIntervalSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub default_interval_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "minRefreshSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_refresh_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "streaming", skip_serializing_if = "::std::option::Option::is_none")]
+    pub streaming: ::std::option::Option<bool>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -6095,13 +6095,24 @@ impl Client {
 
     /// Run observability queries.
     ///
-    /// Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.
+    /// Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.
     ///
     /// `POST /api/observe/query` · requires any role.
     ///
     /// Body schema: `ObserveQueryRequest` in the OpenAPI contract.
     pub async fn run_observability_queries<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/observe/query", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stream live panels.
+    ///
+    /// Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.
+    ///
+    /// `POST /api/observe/stream` · requires any role.
+    ///
+    /// Body schema: `ObserveQueryRequest` in the OpenAPI contract.
+    pub async fn stream_live_panels<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/stream", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Follow logs live.
@@ -6249,7 +6260,7 @@ impl Client {
 
     /// Update observability settings.
     ///
-    /// Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.
+    /// Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.
     ///
     /// `PUT /api/observe/settings` · requires administrator.
     ///
@@ -6260,7 +6271,7 @@ impl Client {
 
     /// Read telemetry storage.
     ///
-    /// Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.
+    /// Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.
     ///
     /// `GET /api/observe/storage` · requires administrator.
     pub async fn read_telemetry_storage(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -6465,7 +6476,7 @@ impl Client {
 
     /// List agent log collection.
     ///
-    /// Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
+    /// Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.
     ///
     /// `GET /api/observe/agent-logs` · requires any role.
     pub async fn list_agent_log_collection(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -6485,7 +6496,7 @@ impl Client {
 
     /// List scrape jobs.
     ///
-    /// Prometheus scrape jobs run by Core or by an agent, with their last result.
+    /// Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.
     ///
     /// `GET /api/observe/scrape-jobs` · requires administrator.
     pub async fn list_scrape_jobs(&self, query: &[(&str, &str)]) -> Result<Value> {
