@@ -65,7 +65,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -272,6 +272,20 @@ export type CreateUser = { password: string; role: "viewer" | "operator" | "admi
 export type Credential = { access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; };
 export type CredentialList = { credentials: ({ access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; })[] | null; redirectUrl: string; };
 export type Credentials = { password: string; username: string; };
+export type CrowdSecActionInput = { confirm: string; connections?: string[] | null; decisionId?: number; duration?: string; reason?: string; scope?: string; servers?: string[] | null; type?: string; value: string; };
+export type CrowdSecAlert = { asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; };
+export type CrowdSecBouncerInput = { name: string; };
+export type CrowdSecChangeInput = { comment?: string; confirm: string; expiresHours?: number; name?: string; op: string; value?: string; };
+export type CrowdSecConnection = { alerts24h: number; auth: string; checkedAt: string | null; createdAt: string; decisions: number; hasSecret: boolean; id: string; machineId: string; message: string; name: string; okAt: string | null; relayServer: string; relayServerName: string; revision: number; state: string; url: string; };
+export type CrowdSecConnectionInput = { auth: string; machineId?: string; name: string; relayServer?: string; revision?: number; secret?: string; url: string; };
+export type CrowdSecConnectionTest = { alerts: number; decisions: number; message: string; ok: boolean; };
+export type CrowdSecDecision = { asName: string; connectionId: string; country: string; environmentId: string; firstSeen: string; id: number; origin: string; place: string; scenario: string; scope: string; simulated: boolean; source: string; type: string; until: string | null; value: string; };
+export type CrowdSecEvent = { actor: string; at: string; engine: string; id: number; kind: string; origin: string; place: string; scenario: string; scope: string; truncated: boolean; type: string; value: string; };
+export type CrowdSecFleet = { alerts24h: number; bouncers: ({ authType: string; environmentId: string; ipAddress: string; lastPull: string | null; name: string; server: string; stale: boolean; type: string; valid: boolean; version: string; })[] | null; byOrigin: ({ count: number; name: string; })[] | null; byScope: ({ count: number; name: string; })[] | null; byType: ({ count: number; name: string; })[] | null; connections: ({ alerts24h: number; auth: string; checkedAt: string | null; createdAt: string; decisions: number; hasSecret: boolean; id: string; machineId: string; message: string; name: string; okAt: string | null; relayServer: string; relayServerName: string; revision: number; state: string; url: string; })[] | null; countries: ({ count: number; name: string; })[] | null; decisions: number; hourly: ({ at: string; decisions: number; })[] | null; machines: ({ authType: string; environmentId: string; ipAddress: string; lastHeartbeat: string | null; machineId: string; server: string; stale: boolean; validated: boolean; version: string; })[] | null; networks: ({ count: number; name: string; })[] | null; plugins: string[] | null; running: number; scenarios: ({ count: number; name: string; })[] | null; servers: ({ alerts24h: number; bouncers: number; checkedAt: string | null; decisions: number; environmentId: string; hubUpdates: number; lapi: boolean; message: string; mode: string; name: string; staleBouncers: number; state: string; version: string; })[] | null; };
+export type CrowdSecNewBouncer = { key: string; name: string; };
+export type CrowdSecRequest = { approvalId: string; createdAt: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; };
+export type CrowdSecServer = { alerts: ({ asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; })[] | null; allowlists: ({ description: string; items: ({ comment: string; expiration: string; value: string; })[] | null; name: string; })[] | null; bouncers: ({ authType: string; environmentId: string; ipAddress: string; lastPull: string | null; name: string; server: string; stale: boolean; type: string; valid: boolean; version: string; })[] | null; checkedAt: string | null; counts: ({ action: string; count: number; origin: string; reason: string; })[] | null; decisions: ({ asName: string; connectionId: string; country: string; environmentId: string; firstSeen: string; id: number; origin: string; place: string; scenario: string; scope: string; simulated: boolean; source: string; type: string; until: string | null; value: string; })[] | null; hostManagement: boolean; hub: ({ kind: string; latestVersion: string; localVersion: string; name: string; status: string; tainted: boolean; updateAvailable: boolean; })[] | null; lapi: boolean; machines: ({ authType: string; environmentId: string; ipAddress: string; lastHeartbeat: string | null; machineId: string; server: string; stale: boolean; validated: boolean; version: string; })[] | null; message: string; mode: string; more: boolean; okAt: string | null; requests: ({ approvalId: string; createdAt: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; })[] | null; state: string; truncated: boolean; version: string; };
+export type CrowdSecSettings = { approval?: { expiresHours?: number; groups?: string[] | null; mode?: string; noSelfApproval?: boolean; workspace?: string; }; bouncerStaleMinutes?: number; eventDays?: number; hubAlerts?: boolean; machineStaleMinutes?: number; pollMinutes?: number; reviewChanges?: boolean; spikeFactor?: number; spikeMinimum?: number; stepUpFleet?: boolean; version: number; };
 export type Dashboard = { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
 export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
 export type DashboardFolder = { access: string; createdAt: string; dashboards: number; id: string; owner: string; ownerId: string; parentId: string; provisionedFrom: string; title: string; uid: string; updatedAt: string; version: number; };
@@ -579,6 +593,7 @@ export type InstanceWorkspacesChange = { addMembers?: ({ role?: string; userId?:
 export type InstanceWorkspacesChanged = { changed: number; instance: { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; }; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
+export type IntrusionOverview = { blocked: ({ engines: string[] | null; places: ({ connectionId: string; engine: string; environmentId: string; origin: string; place: string; reason: string; type: string; until: string | null; })[] | null; since: string; value: string; })[] | null; both: number; crowdsecBlocked: number; fail2ban: boolean; fail2banBlocked: number; history: ({ actor: string; at: string; engine: string; id: number; kind: string; origin: string; place: string; scenario: string; scope: string; truncated: boolean; type: string; value: string; })[] | null; more: boolean; neverBan: string[] | null; neverBanVersion: number; };
 export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
 export type InventoryAttributes = { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
 export type InventoryBackstage = { repositories?: ({ entities?: number; errors?: string[] | null; paths?: string[] | null; repositoryId?: string; })[] | null; };
@@ -754,6 +769,8 @@ export type NetworkConnection = { aliases?: string[] | null; container: string; 
 export type NetworkCreated = { id: string; warning: string; };
 export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
 export type NetworkPrune = { removed: string[]; };
+export type NeverBan = { neverBan: string[]; version: number; };
+export type NeverBanInput = { neverBan: string[]; version: number; };
 export type NewAPIKey = { days: number; name: string; role: "viewer" | "operator" | "admin"; };
 export type NewInvitation = { id: string; link: string; token: string; };
 export type NewKey = { id: string; key: string; };
@@ -3501,6 +3518,144 @@ export interface Operations {
    * `PUT /api/fail2ban/settings` · requires administrator.
    */
   saveFail2banSettings(body: Fail2banSettings): Promise<Fail2banSettings>;
+  /**
+   * Read a Server's CrowdSec.
+   * Active decisions (at most 5,000; more is set beyond), alerts of the last 24 hours, bouncers and machines with whether they went stale, hub items, allowlists, decision counts and the latest requests, as last read through the agent with read-only cscli commands. state is unknown before the first read, then ok, not_installed, not_running, unavailable or error; lapi reports whether the Local API runs there.
+   * `GET /api/environments/{id}/crowdsec` · requires any role.
+   */
+  readServerSCrowdSec(id: string, query?: Query): Promise<CrowdSecServer>;
+  /**
+   * List a Server's CrowdSec history.
+   * Newest first: decisions CrowdSec added (kind decision) and that ended, and bans and unbans made from WeManageIt (with who). Community blocklists are left out. limit (default 200, at most 1,000), before (an event id) pages; q filters to an address or text in the scenario. Addresses older than 30 days are kept as their network (truncated).
+   * `GET /api/environments/{id}/crowdsec/events` · requires any role.
+   */
+  listServerSCrowdSecHistory(id: string, query?: Query): Promise<CrowdSecEvent[]>;
+  /**
+   * Read a Server's CrowdSec now.
+   * Runs read-only cscli commands through the agent and keeps the result. Needs the agent's -host-root, or CrowdSec in a container.
+   * `POST /api/environments/{id}/crowdsec/refresh` · requires any role.
+   */
+  readServerSCrowdSecNow(id: string): Promise<CrowdSecServer>;
+  /**
+   * Ban an address with CrowdSec.
+   * Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+   * `POST /api/environments/{id}/crowdsec/ban` · requires operator or administrator.
+   */
+  banAddressWithCrowdSec(id: string, body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * Unban an address with CrowdSec.
+   * Deletes the decisions on value on this Server, or the one decision decisionId. Same right, confirmation, approvals and audit as Ban.
+   * `POST /api/environments/{id}/crowdsec/unban` · requires operator or administrator.
+   */
+  unbanAddressWithCrowdSec(id: string, body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * Ask for a CrowdSec change.
+   * Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+   * `POST /api/environments/{id}/crowdsec/changes` · requires administrator.
+   */
+  askForCrowdSecChange(id: string, body: CrowdSecChangeInput): Promise<Job>;
+  /**
+   * Add a CrowdSec bouncer.
+   * Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+   * `POST /api/environments/{id}/crowdsec/bouncers` · requires administrator.
+   */
+  addCrowdSecBouncer(id: string, body: CrowdSecBouncerInput): Promise<CrowdSecNewBouncer>;
+  /**
+   * Read the fleet's CrowdSec.
+   * Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.
+   * `GET /api/crowdsec` · requires any role.
+   */
+  readFleetSCrowdSec(query?: Query): Promise<CrowdSecFleet>;
+  /**
+   * List active CrowdSec decisions.
+   * Newest first, at most limit (default 1,000, at most 5,000). q is an address (decisions on it or a range holding it), a range (decisions inside it) or text in the scenario; source (env:<id> or lapi:<id>), type, origin and scope match exactly.
+   * `GET /api/crowdsec/decisions` · requires any role.
+   */
+  listActiveCrowdSecDecisions(query?: Query): Promise<CrowdSecDecision[]>;
+  /**
+   * List CrowdSec alerts.
+   * Newest first, over hours (default 24). source narrows to a Server or connection; q to an address, scenario, country or network; before (Unix seconds) and limit page.
+   * `GET /api/crowdsec/alerts` · requires any role.
+   */
+  listCrowdSecAlerts(query?: Query): Promise<CrowdSecAlert[]>;
+  /**
+   * List CrowdSec requests.
+   * Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.
+   * `GET /api/crowdsec/requests` · requires any role.
+   */
+  listCrowdSecRequests(query?: Query): Promise<CrowdSecRequest[]>;
+  /**
+   * Ban an address in several places.
+   * Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+   * `POST /api/crowdsec/ban` · requires operator or administrator.
+   */
+  banAddressInSeveralPlaces(body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * Unban an address in several places.
+   * Deletes the decisions on value on servers and connections, or everywhere a decision on it is held without either.
+   * `POST /api/crowdsec/unban` · requires operator or administrator.
+   */
+  unbanAddressInSeveralPlaces(body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * List CrowdSec connections.
+   * Local APIs read for the fleet's decisions, with their state; never their credentials.
+   * `GET /api/crowdsec/connections` · requires any role.
+   */
+  listCrowdSecConnections(query?: Query): Promise<CrowdSecConnection[]>;
+  /**
+   * Add a CrowdSec connection.
+   * A Local API address with a bouncer API key (decisions, read-only) or a machine login (decisions, alerts, Ban and Unban), reached directly through the outbound guard or through relayServer's agent. The credential is sealed and never returned, logged or audited.
+   * `POST /api/crowdsec/connections` · requires administrator.
+   */
+  addCrowdSecConnection(body: CrowdSecConnectionInput): Promise<CrowdSecConnection>;
+  /**
+   * Change a CrowdSec connection.
+   * Current revision required. An empty secret keeps the one saved, unless the address or login changes. Audited.
+   * `PUT /api/crowdsec/connections/{id}` · requires administrator.
+   */
+  changeCrowdSecConnection(id: string, body: CrowdSecConnectionInput): Promise<CrowdSecConnection>;
+  /**
+   * Remove a CrowdSec connection.
+   * Removes the connection and what was read through it. Audited.
+   * `DELETE /api/crowdsec/connections/{id}` · requires administrator.
+   */
+  removeCrowdSecConnection(id: string): Promise<unknown>;
+  /**
+   * Test a CrowdSec connection.
+   * Reads the Local API once without keeping anything. Audited.
+   * `POST /api/crowdsec/connections/{id}/test` · requires administrator.
+   */
+  testCrowdSecConnection(id: string): Promise<CrowdSecConnectionTest>;
+  /**
+   * Read a CrowdSec connection now.
+   * Reads the Local API and keeps the result.
+   * `POST /api/crowdsec/connections/{id}/refresh` · requires any role.
+   */
+  readCrowdSecConnectionNow(id: string): Promise<CrowdSecConnection>;
+  /**
+   * Read the CrowdSec settings.
+   * How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+   * `GET /api/crowdsec/settings` · requires administrator.
+   */
+  readCrowdSecSettings(query?: Query): Promise<CrowdSecSettings>;
+  /**
+   * Save the CrowdSec settings.
+   * Current version required. Audited.
+   * `PUT /api/crowdsec/settings` · requires administrator.
+   */
+  saveCrowdSecSettings(body: CrowdSecSettings): Promise<CrowdSecSettings>;
+  /**
+   * Read Intrusion Protection.
+   * Addresses and ranges Fail2ban and CrowdSec block across the Servers the caller may read (community blocklists left out), blocked by both first, at most 1,000; the Never Ban list both share, with its version; and recent history of both.
+   * `GET /api/intrusion` · requires any role.
+   */
+  readIntrusionProtection(query?: Query): Promise<IntrusionOverview>;
+  /**
+   * Save the Never Ban list.
+   * Addresses and ranges Fail2ban and CrowdSec never ban. Current version required. Audited.
+   * `PUT /api/intrusion/never-ban` · requires administrator.
+   */
+  saveNeverBanList(body: NeverBanInput): Promise<NeverBan>;
   /**
    * Read the Cost overview.
    * A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -11621,6 +11776,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],true],
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
+  addCrowdSecBouncer: ["POST","/api/environments/{id}/crowdsec/bouncers",["id"],true],
+  addCrowdSecConnection: ["POST","/api/crowdsec/connections",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
@@ -11680,6 +11837,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
+  askForCrowdSecChange: ["POST","/api/environments/{id}/crowdsec/changes",["id"],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
   askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
@@ -11694,7 +11852,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   backUpServerNow: ["POST","/api/backup-servers/{id}/run",["id"],false],
   backfillPipeline: ["POST","/api/pipelines/{id}/backfill",["id"],true],
+  banAddressInSeveralPlaces: ["POST","/api/crowdsec/ban",[],true],
   banAddressOnSeveralServers: ["POST","/api/fail2ban/ban",[],true],
+  banAddressWithCrowdSec: ["POST","/api/environments/{id}/crowdsec/ban",["id"],true],
   banAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/ban",["id"],true],
   bindConnectionSScopesToWorkspaces: ["PUT","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
@@ -11724,6 +11884,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
+  changeCrowdSecConnection: ["PUT","/api/crowdsec/connections/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
@@ -12142,6 +12303,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActionItemsAcrossIncidents: ["GET","/api/action-items",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
+  listActiveCrowdSecDecisions: ["GET","/api/crowdsec/decisions",[],false],
   listAddressesFail2banBansAcrossFleet: ["GET","/api/fail2ban/addresses",[],false],
   listAdmissionDecisions: ["GET","/api/compliance/admissions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
@@ -12194,6 +12356,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCorrelations: ["GET","/api/observe/correlations",[],false],
   listCostBudgets: ["GET","/api/costs/budgets",[],false],
   listCredentials: ["GET","/api/credentials",[],false],
+  listCrowdSecAlerts: ["GET","/api/crowdsec/alerts",[],false],
+  listCrowdSecConnections: ["GET","/api/crowdsec/connections",[],false],
+  listCrowdSecRequests: ["GET","/api/crowdsec/requests",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
@@ -12375,6 +12540,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSecretSKeys: ["GET","/api/secret-references/keys",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
+  listServerSCrowdSecHistory: ["GET","/api/environments/{id}/crowdsec/events",["id"],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
   listServersBackups: ["GET","/api/backup-servers",[],false],
@@ -12618,6 +12784,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCostTrend: ["GET","/api/costs/trend",[],false],
   readCostsByDimension: ["GET","/api/costs/breakdown",[],false],
   readCredential: ["GET","/api/credentials/{id}",["id"],false],
+  readCrowdSecConnectionNow: ["POST","/api/crowdsec/connections/{id}/refresh",["id"],false],
+  readCrowdSecSettings: ["GET","/api/crowdsec/settings",[],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
   readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
@@ -12658,6 +12826,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
   readFlameGraph: ["POST","/api/observe/profiles/flamegraph",[],true],
+  readFleetSCrowdSec: ["GET","/api/crowdsec",[],false],
   readFleetSFail2ban: ["GET","/api/fail2ban",[],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
@@ -12691,6 +12860,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readInstanceHealth: ["GET","/api/health/instance",[],false],
+  readIntrusionProtection: ["GET","/api/intrusion",[],false],
   readInventoryAsset: ["GET","/api/inventory/assets/{id}",["id"],false],
   readInventorySettings: ["GET","/api/inventory/settings",[],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
@@ -12783,6 +12953,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServerSBackups: ["GET","/api/backup-servers/{id}",["id"],false],
   readServerSConnectorOptions: ["GET","/api/file-connectors/servers/{environment}",["environment"],false],
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
+  readServerSCrowdSec: ["GET","/api/environments/{id}/crowdsec",["id"],false],
+  readServerSCrowdSecNow: ["POST","/api/environments/{id}/crowdsec/refresh",["id"],false],
   readServerSFail2ban: ["GET","/api/environments/{id}/fail2ban",["id"],false],
   readServerSFail2banNow: ["POST","/api/environments/{id}/fail2ban/refresh",["id"],false],
   readServerSFileSettings: ["GET","/api/environments/{id}/host/files/settings",["id"],false],
@@ -12891,6 +13063,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
+  removeCrowdSecConnection: ["DELETE","/api/crowdsec/connections/{id}",["id"],false],
   removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
@@ -13046,6 +13219,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveCase: ["PUT","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",["id","evaluation","caseId"],true],
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
+  saveCrowdSecSettings: ["PUT","/api/crowdsec/settings",[],true],
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
@@ -13061,6 +13235,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveInventoryView: ["POST","/api/inventory/views",[],true],
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
+  saveNeverBanList: ["PUT","/api/intrusion/never-ban",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
@@ -13177,6 +13352,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testBinaryDataStore: ["POST","/api/flows/settings/binary/test",[],true],
   testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  testCrowdSecConnection: ["POST","/api/crowdsec/connections/{id}/test",["id"],false],
   testDataSource: ["POST","/api/observe/datasources/{uid}/test",["uid"],false],
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
@@ -13200,7 +13376,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnICSFeed: ["POST","/api/oncall/schedules/{id}/ics",["id"],false],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   unarchiveNotification: ["POST","/api/notifications/{id}/unarchive",["id"],false],
+  unbanAddressInSeveralPlaces: ["POST","/api/crowdsec/unban",[],true],
   unbanAddressOnSeveralServers: ["POST","/api/fail2ban/unban",[],true],
+  unbanAddressWithCrowdSec: ["POST","/api/environments/{id}/crowdsec/unban",["id"],true],
   unbanAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/unban",["id"],true],
   undoExclusion: ["DELETE","/api/vulnerabilities/plans/{id}/exclusions/{index}",["id","index"],false],
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],

@@ -4975,6 +4975,304 @@
     "Status": 200
   },
   {
+    "Name": "readServerSCrowdSec",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/crowdsec",
+    "Title": "Read a Server's CrowdSec",
+    "Note": "Active decisions (at most 5,000; more is set beyond), alerts of the last 24 hours, bouncers and machines with whether they went stale, hub items, allowlists, decision counts and the latest requests, as last read through the agent with read-only cscli commands. state is unknown before the first read, then ok, not_installed, not_running, unavailable or error; lapi reports whether the Local API runs there.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listServerSCrowdSecHistory",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/crowdsec/events",
+    "Title": "List a Server's CrowdSec history",
+    "Note": "Newest first: decisions CrowdSec added (kind decision) and that ended, and bans and unbans made from WeManageIt (with who). Community blocklists are left out. limit (default 200, at most 1,000), before (an event id) pages; q filters to an address or text in the scenario. Addresses older than 30 days are kept as their network (truncated).",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSCrowdSecNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/refresh",
+    "Title": "Read a Server's CrowdSec now",
+    "Note": "Runs read-only cscli commands through the agent and keeps the result. Needs the agent's -host-root, or CrowdSec in a container.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressWithCrowdSec",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/ban",
+    "Title": "Ban an address with CrowdSec",
+    "Note": "Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressWithCrowdSec",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/unban",
+    "Title": "Unban an address with CrowdSec",
+    "Note": "Deletes the decisions on value on this Server, or the one decision decisionId. Same right, confirmation, approvals and audit as Ban.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "askForCrowdSecChange",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/changes",
+    "Title": "Ask for a CrowdSec change",
+    "Note": "Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.",
+    "Access": "admin",
+    "Input": "CrowdSecChangeInput",
+    "Output": "CrowdSecRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "addCrowdSecBouncer",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/bouncers",
+    "Title": "Add a CrowdSec bouncer",
+    "Note": "Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.",
+    "Access": "admin",
+    "Input": "CrowdSecBouncerInput",
+    "Output": "CrowdSecNewBouncer",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readFleetSCrowdSec",
+    "Method": "GET",
+    "Path": "/api/crowdsec",
+    "Title": "Read the fleet's CrowdSec",
+    "Note": "Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecFleet",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listActiveCrowdSecDecisions",
+    "Method": "GET",
+    "Path": "/api/crowdsec/decisions",
+    "Title": "List active CrowdSec decisions",
+    "Note": "Newest first, at most limit (default 1,000, at most 5,000). q is an address (decisions on it or a range holding it), a range (decisions inside it) or text in the scenario; source (env:\u003cid\u003e or lapi:\u003cid\u003e), type, origin and scope match exactly.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecDecision[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCrowdSecAlerts",
+    "Method": "GET",
+    "Path": "/api/crowdsec/alerts",
+    "Title": "List CrowdSec alerts",
+    "Note": "Newest first, over hours (default 24). source narrows to a Server or connection; q to an address, scenario, country or network; before (Unix seconds) and limit page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecAlert[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCrowdSecRequests",
+    "Method": "GET",
+    "Path": "/api/crowdsec/requests",
+    "Title": "List CrowdSec requests",
+    "Note": "Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressInSeveralPlaces",
+    "Method": "POST",
+    "Path": "/api/crowdsec/ban",
+    "Title": "Ban an address in several places",
+    "Note": "Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressInSeveralPlaces",
+    "Method": "POST",
+    "Path": "/api/crowdsec/unban",
+    "Title": "Unban an address in several places",
+    "Note": "Deletes the decisions on value on servers and connections, or everywhere a decision on it is held without either.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listCrowdSecConnections",
+    "Method": "GET",
+    "Path": "/api/crowdsec/connections",
+    "Title": "List CrowdSec connections",
+    "Note": "Local APIs read for the fleet's decisions, with their state; never their credentials.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCrowdSecConnection",
+    "Method": "POST",
+    "Path": "/api/crowdsec/connections",
+    "Title": "Add a CrowdSec connection",
+    "Note": "A Local API address with a bouncer API key (decisions, read-only) or a machine login (decisions, alerts, Ban and Unban), reached directly through the outbound guard or through relayServer's agent. The credential is sealed and never returned, logged or audited.",
+    "Access": "admin",
+    "Input": "CrowdSecConnectionInput",
+    "Output": "CrowdSecConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCrowdSecConnection",
+    "Method": "PUT",
+    "Path": "/api/crowdsec/connections/{id}",
+    "Title": "Change a CrowdSec connection",
+    "Note": "Current revision required. An empty secret keeps the one saved, unless the address or login changes. Audited.",
+    "Access": "admin",
+    "Input": "CrowdSecConnectionInput",
+    "Output": "CrowdSecConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCrowdSecConnection",
+    "Method": "DELETE",
+    "Path": "/api/crowdsec/connections/{id}",
+    "Title": "Remove a CrowdSec connection",
+    "Note": "Removes the connection and what was read through it. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "testCrowdSecConnection",
+    "Method": "POST",
+    "Path": "/api/crowdsec/connections/{id}/test",
+    "Title": "Test a CrowdSec connection",
+    "Note": "Reads the Local API once without keeping anything. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CrowdSecConnectionTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCrowdSecConnectionNow",
+    "Method": "POST",
+    "Path": "/api/crowdsec/connections/{id}/refresh",
+    "Title": "Read a CrowdSec connection now",
+    "Note": "Reads the Local API and keeps the result.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCrowdSecSettings",
+    "Method": "GET",
+    "Path": "/api/crowdsec/settings",
+    "Title": "Read the CrowdSec settings",
+    "Note": "How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CrowdSecSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveCrowdSecSettings",
+    "Method": "PUT",
+    "Path": "/api/crowdsec/settings",
+    "Title": "Save the CrowdSec settings",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "CrowdSecSettings",
+    "Output": "CrowdSecSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readIntrusionProtection",
+    "Method": "GET",
+    "Path": "/api/intrusion",
+    "Title": "Read Intrusion Protection",
+    "Note": "Addresses and ranges Fail2ban and CrowdSec block across the Servers the caller may read (community blocklists left out), blocked by both first, at most 1,000; the Never Ban list both share, with its version; and recent history of both.",
+    "Access": "user",
+    "Input": "",
+    "Output": "IntrusionOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveNeverBanList",
+    "Method": "PUT",
+    "Path": "/api/intrusion/never-ban",
+    "Title": "Save the Never Ban list",
+    "Note": "Addresses and ranges Fail2ban and CrowdSec never ban. Current version required. Audited.",
+    "Access": "admin",
+    "Input": "NeverBanInput",
+    "Output": "NeverBan",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",

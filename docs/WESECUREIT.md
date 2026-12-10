@@ -127,6 +127,11 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 - **Procedure substitutions** are refused, and a plan that already has them must clear them before it runs.
 - **A backup before each step** is not offered, because WeSecureIt takes no backups of your Servers. A *Backup no older than* gate set in the full WeManageIt fails closed with a message that says so; set it to zero under **Policy** to turn it off.
 
+## CrowdSec
+
+WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:
+see [CrowdSec](CROWDSEC.md). Intrusion Protection shows CrowdSec only, since WeSecureIt has no Fail2ban.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:

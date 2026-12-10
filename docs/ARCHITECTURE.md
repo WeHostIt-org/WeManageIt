@@ -373,6 +373,10 @@ SAML providers (`saml.go`) are `auth_providers` rows of kind `saml` whose sealed
 
 `internal/modules/fail2ban` shows each agent-managed Server's Fail2ban jails and banned addresses, keeps their history, bans and unbans addresses as audited executions (behind Approvals when the policy asks), and raises alerts on ban spikes. The agent runs fixed `fail2ban-client` commands on the host or in a Fail2ban container; Core asks every 5 minutes. See [FAIL2BAN.md](FAIL2BAN.md).
 
+## CrowdSec
+
+`internal/modules/crowdsec` reads CrowdSec on agent-managed Servers (fixed `cscli` commands) and on Local APIs reached through the outbound guard with sealed credentials, keeps decisions, alerts and history, bans and unbans as audited requests behind a right, protection checks and Approvals, and raises alerts. `internal/intrusion` holds what it shares with Fail2ban: address matching, protection, approval policy and address truncation. Other features use `crowdsec.DecisionService`. See [CROWDSEC.md](CROWDSEC.md).
+
 ## Software inventory
 
 `internal/modules/software` indexes the packages of every SBOM the vulnerabilities module keeps (images once per image ID, and each Server's operating system packages), so they can be listed per Server and Stack, searched across the fleet and exported as CycloneDX or SPDX. Where software runs follows the latest scans. See [VULNERABILITIES.md](VULNERABILITIES.md#software-inventory).
