@@ -303,6 +303,122 @@
     "Status": 200
   },
   {
+    "Name": "readYourQuickAccess",
+    "Method": "GET",
+    "Path": "/api/me/quick-access",
+    "Title": "Read your Quick Access",
+    "Note": "Your favourite pages (docs/QUICK-ACCESS.md), workspace by workspace in your order: kind page or view, pageKey (the page's section, workspace/page such as observe/alert-rules), href (a view's in-app link), label (your own name, empty for the page's title), position within its workspace, and hiddenByAdmin when an administrator set the page or its workspace to Always Hidden for you (kept, not shown). Also limit, the most entries you may keep, and recent, how many recently opened pages the menu lists. Also in GET /api/me as quickAccess. Only ever your own entries.",
+    "Access": "user",
+    "Input": "",
+    "Output": "QuickAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveYourQuickAccess",
+    "Method": "PUT",
+    "Path": "/api/me/quick-access",
+    "Title": "Save your Quick Access",
+    "Note": "Replaces the whole list in the order given (the order within each workspace is kept), so one call reorders it. items name existing entries by id to keep them; entries not listed are removed. recent 0–20 sets the Recent list's length. 400 for an invalid entry (see POST /api/me/quick-access/items), 409 for a duplicate or more entries than limit.",
+    "Access": "user",
+    "Input": "QuickAccessSave",
+    "Output": "QuickAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addToYourQuickAccess",
+    "Method": "POST",
+    "Path": "/api/me/quick-access/items",
+    "Title": "Add to your Quick Access",
+    "Note": "Adds an entry at the end of its workspace. kind page with pageKey (workspace/page in a workspace this server has), or kind view with pageKey and href: an in-app link starting with # or / only; absolute URLs, //host links, javascript: and other schemes, spaces and query parameters named like secrets are refused. label up to 80 characters; labels and links holding API keys or tokens are refused. 409 when it is already there or you have limit entries. A favourite is a shortcut, never a permission.",
+    "Access": "user",
+    "Input": "QuickAccessInput",
+    "Output": "QuickAccess",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "renameQuickAccessEntry",
+    "Method": "PUT",
+    "Path": "/api/me/quick-access/items/{id}",
+    "Title": "Rename a Quick Access entry",
+    "Note": "label up to 80 characters on one line; empty shows the page's title again. 404 for an entry that is not yours.",
+    "Access": "user",
+    "Input": "QuickAccessRename",
+    "Output": "QuickAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeQuickAccessEntry",
+    "Method": "DELETE",
+    "Path": "/api/me/quick-access/items/{id}",
+    "Title": "Remove a Quick Access entry",
+    "Note": "Removes it from your Quick Access only; the page is untouched. 404 for an entry that is not yours.",
+    "Access": "user",
+    "Input": "",
+    "Output": "QuickAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveQuickAccessEntry",
+    "Method": "POST",
+    "Path": "/api/me/quick-access/items/{id}/move",
+    "Title": "Move a Quick Access entry",
+    "Note": "Places the entry at position (from 0) among the entries of its workspace; positions past either end go to that end. 404 for an entry that is not yours.",
+    "Access": "user",
+    "Input": "QuickAccessMove",
+    "Output": "QuickAccess",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDefaultFavourites",
+    "Method": "GET",
+    "Path": "/api/quick-access/defaults",
+    "Title": "List default favourites",
+    "Note": "The favourites administrators give everyone (scope instance), a group or one person (scope user), with the same Applies To as Sections: kind page or view, pageKey, href for a view, label and position within its target. Each person receives each default once, the next time their Quick Access is read; a default they remove is never added again (docs/QUICK-ACCESS.md).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "QuickAccessDefaults",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addDefaultFavourite",
+    "Method": "POST",
+    "Path": "/api/quick-access/defaults",
+    "Title": "Add a default favourite",
+    "Note": "scope instance, group or user with scopeId, and an entry as for POST /api/me/quick-access/items (kind page or view, pageKey, href, label, with the same checks on links and secrets). At most 50 per target. 404 for a group or person that does not exist, 409 when the target already has it. Audited as settings.quick-access-defaults.",
+    "Access": "admin",
+    "Input": "QuickAccessDefaultInput",
+    "Output": "QuickAccessDefaults",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeDefaultFavourite",
+    "Method": "DELETE",
+    "Path": "/api/quick-access/defaults/{id}",
+    "Title": "Remove a default favourite",
+    "Note": "Stops the default reaching anyone new. People who already received it keep their entry. Audited as settings.quick-access-defaults.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "QuickAccessDefaults",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "resetPersonSSecondFactors",
     "Method": "POST",
     "Path": "/api/users/{id}/mfa/reset",
@@ -17382,7 +17498,7 @@
     "Method": "PUT",
     "Path": "/api/settings",
     "Title": "Save workspace settings",
-    "Note": "refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.",
+    "Note": "refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100.",
     "Access": "admin",
     "Input": "Settings",
     "Output": "Settings",

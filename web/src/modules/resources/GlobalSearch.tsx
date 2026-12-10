@@ -15,7 +15,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ArrowLeft, Info, Search, X } from "lucide-react";
+import { ArrowLeft, Info, Pin, Search, Star, X } from "lucide-react";
 import {
   fromLegacy,
   isLegacy,
@@ -66,7 +66,21 @@ import {
   rowStyle,
   useSearchTypes,
 } from "../search/detail";
-import { pageOfLabel } from "../../lib/sections";
+import {
+  offeredPages,
+  pageOfLabel,
+  pageSection,
+  useSectionView,
+} from "../../lib/sections";
+import {
+  entryArea,
+  entryHref,
+  entryTitle,
+  pageOfKey,
+  paletteFavourites,
+  useQuickAccess,
+  type QuickAccessEntry,
+} from "../../lib/quickaccess";
 
 export type { Destination };
 
@@ -84,6 +98,8 @@ type Option = {
   icon?: string;
   spans?: Span[];
   hit?: Hit;
+  // fav marks a Quick Access entry: a filled star, or a pin for a view.
+  fav?: QuickAccessEntry["kind"];
   choose: () => void;
 };
 // count is the number of a type's results, with more when there are
@@ -140,6 +156,8 @@ export default function GlobalSearch({
   const visible = useMemo(() => shown(detail), [detail]);
   const ask = detailQuery(detail);
   const types = useSearchTypes(open && remote);
+  const quick = useQuickAccess();
+  const sectionView = useSectionView();
 
   function show() {
     setOpen(true);
@@ -344,6 +362,39 @@ export default function GlobalSearch({
       ];
     }
     const out: Group[] = [];
+    // The person's Quick Access comes first, each marked with a star (a pin
+    // for a pinned view) and named as such: every one when nothing is
+    // typed, the matching ones as they type.
+    const favourites =
+      mode === "all" || mode === "pages"
+        ? paletteFavourites(quick, sectionView, offeredPages(), term)
+        : [];
+    if (favourites.length)
+      out.push({
+        label: "Favourites",
+        options: favourites.map((e) => {
+          const page = pageOfKey(e.pageKey),
+            area = entryArea(e);
+          return {
+            key: "fav-" + e.id,
+            label: entryTitle(e),
+            sub: [
+              e.kind === "view" ? "Pinned View" : "Favourite",
+              e.label && page ? pageTitle(page) : "",
+              area ? areaTitle(area) : "",
+            ]
+              .filter(Boolean)
+              .join(" · "),
+            fav: e.kind,
+            choose: () => {
+              close();
+              const href = entryHref(e);
+              if (href?.startsWith("#")) onOpen({ kind: "link", hash: href });
+              else if (href) location.assign(href);
+            },
+          };
+        }),
+      });
     if (!term) {
       if (mode === "commands")
         out.push({
@@ -393,46 +444,52 @@ export default function GlobalSearch({
         !settingShown ||
         settingShown(m.category ?? "", m.card),
     );
+    // A starred page is already listed under Favourites.
+    const starred = new Set(
+      favourites.filter((e) => e.kind === "page").map((e) => e.pageKey),
+    );
     const pageOptions: Option[] = local.flatMap((m): Option[] =>
-      m.kind === "page"
-        ? [
-            {
-              key: "page-" + m.page,
-              label: pageTitle(m.page as Page),
-              sub:
-                m.area === m.page
-                  ? undefined
-                  : areaTitle(m.area as WorkspaceArea),
-              icon: "page",
-              choose: () => {
-                close();
-                onOpen({ kind: "page", page: m.page });
-              },
-            },
-          ]
-        : m.kind === "setting"
+      m.kind === "page" && starred.has(pageSection(m.page as Page))
+        ? []
+        : m.kind === "page"
           ? [
               {
-                key: "setting-" + (m.category ?? "") + (m.card ?? m.title),
-                label: titleCase(m.title),
-                sub: m.card
-                  ? "Settings › " +
-                    (settingsCategories.find((c) => c.slug === m.category)
-                      ?.title ?? "")
-                  : "Settings",
-                icon: "settings",
+                key: "page-" + m.page,
+                label: pageTitle(m.page as Page),
+                sub:
+                  m.area === m.page
+                    ? undefined
+                    : areaTitle(m.area as WorkspaceArea),
+                icon: "page",
                 choose: () => {
                   close();
-                  onOpen({
-                    kind: "page",
-                    page: "Settings",
-                    category: m.category,
-                    section: m.card,
-                  });
+                  onOpen({ kind: "page", page: m.page });
                 },
               },
             ]
-          : [],
+          : m.kind === "setting"
+            ? [
+                {
+                  key: "setting-" + (m.category ?? "") + (m.card ?? m.title),
+                  label: titleCase(m.title),
+                  sub: m.card
+                    ? "Settings › " +
+                      (settingsCategories.find((c) => c.slug === m.category)
+                        ?.title ?? "")
+                    : "Settings",
+                  icon: "settings",
+                  choose: () => {
+                    close();
+                    onOpen({
+                      kind: "page",
+                      page: "Settings",
+                      category: m.category,
+                      section: m.card,
+                    });
+                  },
+                },
+              ]
+            : [],
     );
     if (pageOptions.length)
       out.push({ label: "Pages and Settings", options: pageOptions });
@@ -520,6 +577,8 @@ export default function GlobalSearch({
     userId,
     remote,
     settingShown,
+    quick,
+    sectionView,
   ]);
   const options = groups.flatMap((g) => g.options);
   const optionId = (i: number) => `${id}-option-${i}`;
@@ -732,8 +791,22 @@ export default function GlobalSearch({
                       }}
                       onMouseMove={() => i !== active && setActive(i)}
                     >
-                      <span className="search-option-icon">
-                        <TypeIcon icon={o.icon} />
+                      <span
+                        className={
+                          "search-option-icon" + (o.fav ? " palette-fav" : "")
+                        }
+                      >
+                        {o.fav === "view" ? (
+                          <Pin size={16} aria-hidden="true" />
+                        ) : o.fav ? (
+                          <Star
+                            size={16}
+                            aria-hidden="true"
+                            fill="currentColor"
+                          />
+                        ) : (
+                          <TypeIcon icon={o.icon} />
+                        )}
                       </span>
                       {hit ? (
                         <HitBody

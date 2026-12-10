@@ -92,7 +92,11 @@ const roleOptions = (
 
 /** Workspace is the workspace's name and how often lists refresh. */
 export function Workspace(props: GeneralProps) {
-  const g = useGeneral("workspace", ["instanceName", "refreshSeconds"], props);
+  const g = useGeneral(
+    "workspace",
+    ["instanceName", "refreshSeconds", "quickAccessLimit"],
+    props,
+  );
   return (
     <section className="panel" aria-label="Workspace">
       <h3>
@@ -128,6 +132,20 @@ export function Workspace(props: GeneralProps) {
             value={g.form.refreshSeconds}
             onChange={(e) =>
               g.setForm({ ...g.form, refreshSeconds: Number(e.target.value) })
+            }
+          />
+        </Field>
+        <Field
+          label="Quick Access Limit"
+          hint="The most favourites one person can keep, from 10 to 1000 (100 by default)."
+        >
+          <input
+            type="number"
+            min={10}
+            max={1000}
+            value={g.form.quickAccessLimit || 100}
+            onChange={(e) =>
+              g.setForm({ ...g.form, quickAccessLimit: Number(e.target.value) })
             }
           />
         </Field>

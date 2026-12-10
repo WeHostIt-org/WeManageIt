@@ -27,6 +27,7 @@ import {
 import ErrorBoundary from "./ErrorBoundary";
 import { AgentOptionBlock } from "./AgentOptionBlock";
 import { HelpTip } from "./HelpTip";
+import { PageStar } from "./QuickAccessStar";
 import { parseBlock } from "../modules/agents/agentOptions";
 import { splitRequestId } from "../lib/api";
 import { fieldErrorEvent, relayTarget } from "../lib/formErrors";
@@ -640,7 +641,10 @@ export function SectionTitle({
   return (
     <div className="section-title">
       <div>
-        <h1>{title}</h1>
+        <div className="title-with-star">
+          <h1>{title}</h1>
+          <PageStar />
+        </div>
         {keepDescription ? (
           <p>{description}</p>
         ) : (

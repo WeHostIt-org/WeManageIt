@@ -1,4 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { PageStar } from "../../components/QuickAccessStar";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { FilePlus2, FileText, RotateCcw, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -173,7 +174,10 @@ export default function Code({
     <div className="code-page">
       <div className="section-title">
         <div>
-          <h1>Code</h1>
+          <div className="title-with-star">
+            <h1>Code</h1>
+            <PageStar />
+          </div>
           <p>
             <HelpTip as="span" doc="websites">
               Changes join the same draft as content and images.{" "}

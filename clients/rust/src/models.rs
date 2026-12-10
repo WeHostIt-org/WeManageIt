@@ -36220,6 +36220,8 @@ pub struct Me {
     pub id: ::std::string::String,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+    #[serde(rename = "quickAccess", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quick_access: ::std::option::Option<MeQuickAccess>,
     #[serde(rename = "role")]
     pub role: ::std::string::String,
     #[serde(rename = "sections", skip_serializing_if = "::std::option::Option::is_none")]
@@ -36228,6 +36230,38 @@ pub struct Me {
     pub server_version: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MeQuickAccess {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<MeQuickAccessItemsItem>>,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "recent")]
+    pub recent: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MeQuickAccessItemsItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "hiddenByAdmin")]
+    pub hidden_by_admin: bool,
+    #[serde(rename = "href")]
+    pub href: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -49001,6 +49035,147 @@ pub struct QueueTagsItem {
     pub tag: ::std::string::String,
 }
 
+/// `QuickAccess` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccess {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<QuickAccessItemsItem>>,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "recent")]
+    pub recent: i64,
+}
+
+/// `QuickAccessDefaultInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessDefaultInput {
+    #[serde(rename = "href", skip_serializing_if = "::std::option::Option::is_none")]
+    pub href: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "scopeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scope_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `QuickAccessDefaults` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessDefaults {
+    #[serde(rename = "defaults", skip_serializing_if = "::std::option::Option::is_none")]
+    pub defaults: ::std::option::Option<::std::vec::Vec<QuickAccessDefaultsDefaultsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessDefaultsDefaultsItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "href")]
+    pub href: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "scopeId")]
+    pub scope_id: ::std::string::String,
+    #[serde(rename = "scopeName")]
+    pub scope_name: ::std::string::String,
+}
+
+/// `QuickAccessInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessInput {
+    #[serde(rename = "href", skip_serializing_if = "::std::option::Option::is_none")]
+    pub href: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessItemsItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "hiddenByAdmin")]
+    pub hidden_by_admin: bool,
+    #[serde(rename = "href")]
+    pub href: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
+}
+
+/// `QuickAccessMove` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessMove {
+    #[serde(rename = "position")]
+    pub position: i64,
+}
+
+/// `QuickAccessRename` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessRename {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+}
+
+/// `QuickAccessSave` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessSave {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<QuickAccessSaveItemsItem>>,
+    #[serde(rename = "recent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub recent: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessSaveItemsItem {
+    #[serde(rename = "href", skip_serializing_if = "::std::option::Option::is_none")]
+    pub href: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pageKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_key: ::std::option::Option<::std::string::String>,
+}
+
 /// `ReadCount` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -53380,6 +53555,8 @@ pub struct Settings {
     pub logs_role: ::std::option::Option<::std::string::String>,
     #[serde(rename = "maskEnvironment", skip_serializing_if = "::std::option::Option::is_none")]
     pub mask_environment: ::std::option::Option<bool>,
+    #[serde(rename = "quickAccessLimit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quick_access_limit: ::std::option::Option<i64>,
     #[serde(rename = "refreshSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub refresh_seconds: ::std::option::Option<i64>,
 }

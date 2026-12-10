@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type FormEvent,
 } from "react";
+import { PageStar } from "../../components/QuickAccessStar";
 import {
   ChevronDown,
   Copy,
@@ -815,6 +816,7 @@ export default function Actions({
         <div className="studio-title">
           <div className="studio-heading">
             <h1>{draft ? draft.name || "Untitled Script" : "Scripts"}</h1>
+            <PageStar />
             {draft && option && (
               <span className="studio-lang">
                 <span aria-hidden>{languageMark(draft.runtime)}</span>

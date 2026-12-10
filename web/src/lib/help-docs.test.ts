@@ -112,14 +112,14 @@ test("the check fails on a missing guide or heading", () => {
       {
         gone: { file: "NO-SUCH-GUIDE.md" },
         wrong: { file: "AUDIT.md", heading: "No Such Heading" },
-        hidden: { file: "FEATURE-CHECKLIST.md" },
+        hidden: { file: "VERIFICATION.md" },
       },
       { Nowhere: "ALSO-MISSING.md" },
     ),
     [
       "topic gone: docs/NO-SUCH-GUIDE.md does not exist",
       'topic wrong: docs/AUDIT.md has no heading "No Such Heading"',
-      "topic hidden: docs/FEATURE-CHECKLIST.md is not in the Wiki",
+      "topic hidden: docs/VERIFICATION.md is not in the Wiki",
       "page Nowhere: docs/ALSO-MISSING.md does not exist",
     ],
   );
