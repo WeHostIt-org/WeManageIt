@@ -34,7 +34,7 @@ var fullLeaderLoops = []string{
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
 	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "flows", "pipelines", "fail2ban",
-	"runbooks", "notify", "compliance", "inventory", "changes", "live", "costs", "observability", "stepca", "teleport",
+	"runbooks", "notify", "compliance", "inventory", "changes", "live", "costs", "observability", "stepca", "databases", "teleport",
 }
 
 func loopNames(loops []Loop) []string {

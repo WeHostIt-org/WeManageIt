@@ -132,6 +132,8 @@ type Run struct {
 	Procedures   map[string]string `json:"procedures"`
 	Steps        []StepResult      `json:"steps"`
 	CreatedAt    time.Time         `json:"createdAt"`
+	// Summary is worked out from the steps, for runs of any age.
+	Summary RunSummary `json:"summary"`
 }
 
 // RunRequest starts a plan now or in the next maintenance window. Override
@@ -184,6 +186,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	run.Procedures, run.Steps = map[string]string{}, []StepResult{}
 	_ = json.Unmarshal(procedures, &run.Procedures)
 	_ = json.Unmarshal(steps, &run.Steps)
+	run.Summary = summarizeRun(run.Steps)
 	return run, err
 }
 
@@ -555,24 +558,40 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			}
 		}
 	}
-	status := "succeeded"
-	switch {
-	case ctx.Err() != nil:
+	summary := summarizeRun(results)
+	status := runStatus(summary)
+	if ctx.Err() != nil {
 		status = "cancelled"
-	case failures > 0 && succeeded > 0:
-		status = "partial"
-	case failures > 0:
-		status = "failed"
 	}
 	save()
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n", status, succeeded, failures, manual)
-	if status != "succeeded" {
-		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", status, failures, len(order))
+	fmt.Fprintf(out, "Remediation %s: %d of %d findings verified. %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n",
+		runLabel(status), summary.Verified, summary.Targeted, succeeded, failures, manual)
+	if summary.NeedsYou > 0 {
+		fmt.Fprintf(out, "Needs you: %d steps left to do by hand, %d merge requests waiting.\n", summary.Manual, summary.Proposed)
+	}
+	// The execution fails when steps failed; a run that changed nothing is
+	// reported as No Change, not as a failed execution.
+	if failures > 0 || status == "cancelled" {
+		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", runLabel(status), failures, len(order))
 	}
 	return nil
+}
+
+// runLabel names a run status in text.
+func runLabel(status string) string {
+	switch status {
+	case "no-change":
+		return "No Change"
+	case "partial":
+		return "Partial"
+	}
+	if status == "" {
+		return status
+	}
+	return strings.ToUpper(status[:1]) + status[1:]
 }
 
 // untouched says whether containers are the same ones, running the same
@@ -1413,7 +1432,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 // verify records which of a step's findings are resolved now, and marks
 // them verified with the step's evidence.
 func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepResult, ids, envIDs []string) error {
-	rows, err := m.DB.Query(ctx, `SELECT f.id::text,f.resolved_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM vuln_artifacts a WHERE a.id=f.artifact_id)
+	// A finding resolved because its image is no longer deployed anywhere
+	// is not fixed until the images that replaced it are checked below.
+	rows, err := m.DB.Query(ctx, `SELECT f.id::text,(f.resolved_at IS NOT NULL AND EXISTS(SELECT 1 FROM vuln_links WHERE artifact_id=f.artifact_id))
+ OR NOT EXISTS(SELECT 1 FROM vuln_artifacts a WHERE a.id=f.artifact_id)
  FROM vuln_findings f WHERE f.id::text=ANY($1)`, ids)
 	if err != nil {
 		return err
@@ -1459,11 +1481,15 @@ func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepRe
 			still = append(still, id)
 			continue
 		}
-		if _, err = m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=now() WHERE id::text=$1 AND resolved_at IS NULL`, id); err != nil {
+		tag, err := m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=now() WHERE id::text=$1 AND resolved_at IS NULL`, id)
+		if err != nil {
 			return err
 		}
-		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) VALUES($1,'resolved',$2,$3)`, id, "No longer deployed: the workloads now run images without it", run.RequestedBy); err != nil {
-			return err
+		// The scan may have resolved it already, as no longer deployed.
+		if tag.RowsAffected() > 0 {
+			if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) VALUES($1,'resolved',$2,$3)`, id, "No longer deployed: the workloads now run images without it", run.RequestedBy); err != nil {
+				return err
+			}
 		}
 		res.Resolved = append(res.Resolved, id)
 	}

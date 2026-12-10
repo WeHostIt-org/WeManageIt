@@ -34,7 +34,8 @@ Open **Settings → General → Date And Time Defaults**. It has the same four s
 
 - people who left a setting on Automatic, in the web app;
 - emails, chat messages and digests that do not go to one known person, such as a Channel's messages and a route's digest;
-- vulnerability reports sent to the Alerters.
+- vulnerability reports sent to the Alerters;
+- the time of day of the Vulnerabilities **Full Scan** (UTC when the default is Automatic).
 
 Automatic in the default leaves pages to each browser. In what Core writes itself (emails, digests, reports), where there is no browser, Automatic means UTC, dates as `2026-12-08` and a 24-hour clock: `2026-12-08 14:05 UTC`. Each time Core writes names its zone. Changes are audited as `settings.datetime`.
 

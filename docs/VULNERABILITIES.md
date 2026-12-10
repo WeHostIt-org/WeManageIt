@@ -31,7 +31,8 @@ Because SBOMs are kept, a database refresh matches all of them again: new adviso
   - WeManageIt checks every Docker server every five minutes, and right after pulls, deployments, builds, moves, image updates and imports.
   - It scans a server whose images are not yet known.
   - Servers that are offline are checked later.
-- **Scheduled scans:** add the **Scan for vulnerabilities** step to a Procedure and give it a Schedule.
+- **Full scan:** with *Full Scan* Daily (the default, for new and existing installations) or Weekly under **Advisory Data → Settings**, every reachable Docker server is scanned at *Full Scan Time* in the instance time zone (**Settings → General → Date And Time Defaults**; UTC when it is Automatic), with its own packages where its agent reads them. This catches what the automatic scans cannot see: images that were removed, and packages installed by hand. Servers take turns ten minutes apart (closer together when there are many, so a round takes at most three hours, even when Core was down at the time); a server scanned in the last six hours is skipped, and one that cannot be reached is left for the next round. Only the active Core starts them, and each server's turn is recorded, so several Core replicas never scan a server twice in a round. **Last Full Scan** and **Next Full Scan** show when a round last started and starts next.
+- **Scheduled scans of one server:** add the **Scan for vulnerabilities** step to a Procedure and give it a Schedule.
 - **Imported SBOMs:** import CycloneDX or SPDX JSON SBOMs made elsewhere (for an appliance, a vendor product or a CI build). They are kept by their content hash and matched like any other.
 
 Scans run as `vulnerability.scan` executions with live output. One scan per server runs at a time.
@@ -61,7 +62,7 @@ Each finding shows:
 - **History:**
   - **detected:** first reported
   - **changed:** the fixed version, status or severity changed, or the package was upgraded to a version that is still affected
-  - **resolved:** no longer reported, for example after an update
+  - **resolved:** no longer reported, for example after an update, or *No Longer Deployed* when no server uses its image any more
   - **reopened:** reported again
   - **disputed** and **undisputed**
 
@@ -70,6 +71,18 @@ Each finding shows:
 **What a finding is.** A finding is an advisory for a package in an SBOM. The installed version is where it was last seen. Upgrading a package to a version that is still affected keeps its findings open and records the new version; it does not resolve them and detect them again. A package installed in several versions at once, such as a library bundled twice in an image, has a finding per version. Findings from before this version are matched the same way on their next scan.
 
 **Counting advisories.** Distribution packages are built from source packages, and an advisory of the source affects all its binary packages. Debian's `linux` source, for example, gives every installed `linux-image-*`, `linux-headers-*` and `linux-libc-dev` the same kernel advisories, so a server with two kernels can list thousands of findings. Each scan counts both: "18403 findings of 4210 advisories" counts each advisory once per source package. A kernel upgrade replaces whole packages, so the scan reports their findings as new and resolved. When more than 100 findings change, the scan's output names the packages behind most of the change, such as "mostly linux-image-6.12.38-amd64 3402 resolved; linux-image-6.12.41-amd64 3398 new".
+
+**Why the counts are per finding, not per CVE.** The open, P1 and overdue counts count findings: one for each advisory, package, installed version and SBOM (an image ID or a server). One CVE in a base image that five of your images share is five findings, and fixing it in one image lowers the count by one. A finding is overdue when its due date (first seen plus the policy's time for its priority) has passed and it is still open.
+
+### What closes a finding
+
+A finding stays open until one of these happens:
+
+- **A scan no longer reports it** for that image or server: the package was upgraded to a fixed version, or the advisory changed. A scan that could not read the operating system's packages resolves nothing.
+- **No Longer Deployed:** no server uses its image any more. After each complete scan of a server, and every five minutes, findings of images that no container on any server uses (or, with *Every image on the Server*, that no server has) are resolved with the reason *No Longer Deployed*. This never happens to a server's own packages or imported SBOMs. While a server is offline, or its scan failed before it could list its containers, what it ran last still counts. An image whose SBOM could not be made in a scan keeps counting where it was seen. While another scan or remediation run is in progress, the next one to finish does it. Refreshing the advisory database matches only images still in use, so it does not reopen these findings; a finding reopens only when a scan finds its image in use again.
+- **A remediation step verifies it** (see [Remediation runs](#remediation-runs)), or a merge request it proposed is merged and the new image runs.
+
+**Deployed again.** When an image comes back, its findings reopen with the same first-seen and due dates: an overdue finding is still overdue, because the vulnerable image ran in between. Findings deleted by retention (resolved longer ago than *Resolved findings* keeps) are detected again as new.
 
 ### Uncertain findings
 
@@ -328,7 +341,7 @@ WeManageIt never removes kernel packages itself. The first scan after the server
 
 ## Remediation plans
 
-**Remediation → Generate Plan** turns the open findings of a server and priorities into steps. **Plan This Fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
+**Remediation → Generate Plan** turns the open findings of a server and priorities into steps. Images no server uses any more are left out (their findings close as *No Longer Deployed*). **Plan This Fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
 
 Every plan says, before anyone approves it:
 
@@ -425,7 +438,23 @@ What does not count, and the run goes on:
 - **manual**: WeManageIt redeploys none of its containers (Compose projects that are not saved Stacks), or it ran where it could and its findings stay open because excluded or unmanaged containers still run the image. A package step is manual when what it names cannot be upgraded in place: kernel packages whose name carries the kernel version (`linux-headers-6.12.69+deb13-cloud-amd64`, `linux-kbuild-6.12.69+deb13`, `linux-image-6.8.0-45-generic`), whose fix ships as the next kernel under a new name, or newer versions the package manager offered but held back. For the kernel it says what to do: upgrade the kernel metapackage (`apt-get dist-upgrade`, or `apt-get install` with the metapackages named after the kernel's flavour, such as `linux-image-cloud-amd64 linux-headers-cloud-amd64`), restart the server, then remove the old kernel packages. WeManageIt does not run these itself. (Where the fix check found the metapackages, the plan has an **Upgrade the kernel** step instead; see **Kernels whose package name carries the version** above.) An **Upgrade the kernel** step that installed the next kernel is manual too: its findings stay fix pending until the server runs the new kernel and the old kernel packages are removed by hand, and it says whether the restart is also left to you. The step lists what is left to do by hand;
 - **skipped**: nothing to run, or its images are no longer in use where it was planned.
 
-A step that changes nothing is not a canary: the next step is. A canary fails only when it changed something and the result is unhealthy, or its findings are still reported after the rescan. A run in which nothing failed has succeeded. Its output ends with one line, such as "Remediation succeeded: 3 steps succeeded, 0 failed or were rolled back, and 2 changed nothing (no fix to install, left to do by hand, excluded or not in use)." Each step, on each server that uses the image or package set:
+A step that changes nothing is not a canary: the next step is. A canary fails only when it changed something and the result is unhealthy, or its findings are still reported after the rescan.
+
+**Run status.** A run is judged by the findings it verified, not only by whether its steps failed. Its **targeted** findings are those of the steps it runs (excluded steps, and steps with nothing to run such as *No fix available* or *Mitigated*, are left out).
+
+| Status | When |
+|---|---|
+| **Succeeded** | No step failed and every targeted finding was verified |
+| **Partial** | Some targeted findings were verified but not all, or some steps failed while others did something |
+| **No Change** | No step failed and nothing was verified: steps were left to you, merge requests wait to be merged, images or Servers were already up to date, or the images were no longer in use |
+| **Failed** | Steps failed and none did anything |
+| **Cancelled** | The run was cancelled |
+
+The run header and the runs list show "*X* Of *Y* Findings Verified" with the status. A run with No Change says why in one line, such as "Nothing changed: 3 steps were left to you, 2 images were already up to date.", with each step's reason below. **Needs You** lists the steps left to do by hand and the merge requests waiting. Every step shows how many of its findings were verified and how many are still reported, including zeros. The API returns the same counts as the run's `summary` (`targeted`, `verified`, `outcomes` by step status, `failed`, `manual`, `proposed`, `needsYou`), worked out from the steps, so runs from before this version have them too. Their status stays as it was recorded.
+
+A run's execution fails only when steps failed (or it was cancelled); a No Change or Partial run without failed steps is a successful execution. Its output ends with one line, such as "Remediation Partial: 3 of 5 findings verified. 3 steps succeeded, 0 failed or were rolled back, and 2 changed nothing (no fix to install, left to do by hand, excluded or not in use).", and a "Needs you" line when steps wait on a person. Automatic plans hold back after a Failed run, or a Partial run with failed steps, in the last 14 days.
+
+Each step, on each server that uses the image or package set:
 
 1. **Backup gate.** With *Backup no older than* set, the server needs a successful backup policy run that recent. With *Back the server up first when it has no recent backup*, its backup policies run now instead. Without a backup the step fails and nothing changes. The step records the policy and run ID it relied on.
 2. **Before.** The state, image and health of the affected containers (for a server's packages, every running container on it).
@@ -447,7 +476,7 @@ A step that changes nothing is not a canary: the next step is. A canary fails on
 4. **Health.** Within *Health wait* (default 60 seconds), no container may be worse than before the step: one that ran must run again, and one that was healthy, had no health check or was starting must not be unhealthy, or still starting at the end of the wait. A container that was already unhealthy or stopped before the step does not fail it; the log names them ("Already unhealthy or stopped before the step, so its health check does not count them: …").
 5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. A rollback gets *Step time* of its own, even when the step ran out of it or was cancelled. Stacks are redeployed with `--pull never` and without their *Pull before deploy* or *Build before deploy* steps, so a moving tag such as `:latest` is not pulled back to the new image. (Agents from before this version still pull before deploying.) A container recreated on its own keeps its original stopped as `wmi-backup-…`; once the step is healthy it is removed, and the log says "Removed wmi-backup-…, the stopped previous …" (or why it is kept). Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. Saved stacks get their previous Compose file back. App and plugin updates are not undone automatically; the step says to restore from its backup. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
 6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
-7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails, unless excluded or unmanaged containers still run the image: then it is *manual*.
+7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it where it still runs, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. A finding the rescan resolved as *No Longer Deployed* is verified only on that second condition. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails, unless excluded or unmanaged containers still run the image: then it is *manual*.
 
 Each run keeps every step's backup, before and after states, rollback condition and result, and the findings verified or remaining. A verified finding that a later scan reports again is **reopened** and goes back to investigating, as before. Runs are executions (`vulnerability.remediate`), so their output, cancellation and history work like any other. A run whose execution ended without finishing it, as when Core restarts during a run, is marked failed when it is next read (and by the background check), and the steps it had not recorded are marked stopped: "Not finished: the run's execution ended before recording this step". Check the Server before running it again.
 
@@ -461,7 +490,7 @@ The **Reports** tab, the API (`GET …/reports/{kind}?format=md|csv|json`) and t
 | Vulnerabilities | Every open finding with its priority, workflow, owner and due date |
 | SBOM inventory | Every SBOM with its coverage, last scan and open findings |
 | Backup coverage | Each server's backup policies and last successful backup (operators and administrators) |
-| Remediation | Plans and runs with their outcomes and verified findings |
+| Remediation | Plans and runs with their outcomes, the findings each run verified of those it targeted, and the steps that need a person |
 
 Every report starts with the same three parts:
 
@@ -526,14 +555,14 @@ The **Advisory Data** tab shows:
 Each scan records the database it used.
 
 - **Automatic downloads** happen when the database is due (Trivy publishes one every few hours), at most once an hour after a failure.
-- **Refresh now** downloads it at once and rescans every SBOM.
+- **Refresh now** downloads it at once and rescans every SBOM, except those of images no server uses any more.
 - **Database mirror** sets a registry repository to download from, such as an internal mirror of `ghcr.io/aquasecurity/trivy-db:2`.
 - **Offline installations:**
   1. Turn off automatic downloads.
   2. Download the database elsewhere, for example `oras pull ghcr.io/aquasecurity/trivy-db:2`, which gives `db.tar.gz`.
   3. Upload it with **Upload database** (or `POST /api/vulnerabilities/database` with the file as the body).
 
-  Uploads replace the database and rescan every SBOM. The source then records who uploaded which database.
+  Uploads replace the database and rescan every SBOM in the same way. The source then records who uploaded which database.
 
 SBOMs are always made without network access, using Trivy's offline mode. Java archives are identified from their metadata only, since the Java index is not downloaded.
 
@@ -552,6 +581,8 @@ Grype was evaluated and is not supported: it does not read the source-package na
 | Stale after | Hours before results are marked stale (1–8760, default 72) |
 | Download the advisory database when it is due | Automatic downloads (on by default; off for offline installations) |
 | Database mirror | Registry repository for downloads |
+| Full Scan | Off, Daily (default) or Weekly: scans every reachable server on a schedule (see [Scans](#scans)) |
+| Full Scan Time, Full Scan Day | When the full scan starts, in the instance time zone (default 03:00), and its day when weekly |
 
 ## API
 

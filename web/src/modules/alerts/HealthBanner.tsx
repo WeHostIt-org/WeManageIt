@@ -10,6 +10,8 @@ export type HealthAlert = {
   level: "critical" | "warning" | "info";
   title: string;
   message: string;
+  /** link shows more in the app, such as Core's own database live. */
+  link?: string;
   startedAt: string;
   acknowledged: boolean;
   acknowledgedBy: string[];
@@ -21,6 +23,7 @@ export type HealthCheck = {
   level?: string;
   detail: string;
   action?: string;
+  link?: string;
   since?: string;
 };
 export type HealthReport = {
@@ -63,6 +66,11 @@ export function HealthBanner({ onAlerts }: { onAlerts: () => void }) {
         {error && <span>{error}</span>}
       </div>
       <div className="health-banner-actions">
+        {a.link && (
+          <a className="button" href={a.link}>
+            Open Live View
+          </a>
+        )}
         <button type="button" onClick={onAlerts}>
           Open Alerts
         </button>
@@ -129,6 +137,11 @@ export function InstanceHealth() {
                 {c.title}: {c.detail}
               </Status>
               {c.action && <p className="muted small">{c.action}</p>}
+              {c.link && (
+                <p className="small">
+                  <a href={c.link}>Open Live View</a>
+                </p>
+              )}
               {c.since && (
                 <small className="muted">
                   <Ago at={c.since} prefix="Since " />

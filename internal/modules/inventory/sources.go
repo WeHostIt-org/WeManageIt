@@ -64,6 +64,7 @@ func (m *Module) CoreSources(live Live) []Source {
 		{Name: "core:proxmox", Collect: m.collectProxmox},
 		{Name: "core:backups", Collect: m.collectBackups},
 		{Name: "core:uptime", Collect: m.collectUptime},
+		{Name: "core:databases", Collect: m.collectDatabases},
 		{Name: "core:websites", Collect: m.collectWebsites},
 		{Name: "core:automation", Collect: m.collectAutomation},
 		{Name: "core:delivery", Collect: m.collectDelivery},

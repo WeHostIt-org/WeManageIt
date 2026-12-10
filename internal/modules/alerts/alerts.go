@@ -127,11 +127,16 @@ const (
 	// 15 minutes (warning, key notify_source:<source>); its next accepted
 	// request resolves it.
 	NotifySource = "notify_source"
-	Test         = "test"
+	// Database is a starter alert rule of a monitored PostgreSQL, Valkey or
+	// Redis firing (warning or critical, key database:<id>:<rule>, details
+	// database, databaseId, engine, rule, value, threshold and link), open
+	// until the condition clears or the instance is no longer monitored.
+	Database = "database"
+	Test     = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

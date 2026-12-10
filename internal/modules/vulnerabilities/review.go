@@ -858,7 +858,8 @@ func (m *Module) autoPlans(ctx context.Context, environments []string, out io.Wr
 	}
 	for _, env := range environments {
 		var failed bool
-		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vuln_runs r JOIN vuln_plans p ON p.id=r.plan_id WHERE p.filter->>'environment'=$1 AND r.status IN ('failed','partial') AND r.created_at>now()-interval '14 days')`, env).Scan(&failed)
+		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vuln_runs r JOIN vuln_plans p ON p.id=r.plan_id WHERE p.filter->>'environment'=$1 AND r.created_at>now()-interval '14 days'
+ AND (r.status='failed' OR (r.status='partial' AND EXISTS(SELECT 1 FROM jsonb_array_elements(r.steps) s WHERE s->>'status' IN ('failed','rolled-back','rollback-failed','stale')))))`, env).Scan(&failed)
 		if failed {
 			fmt.Fprintln(out, "No automatic plan: a remediation run on this server failed in the last 14 days.")
 			continue

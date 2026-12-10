@@ -45,6 +45,7 @@ var editionData = map[string][2]string{
 	"checkouts":      {"checkouts", ""},
 	"costs":          {"cost_sources", ""},
 	"dashboards":     {"dashboards", ""},
+	"databases":      {"database_instances", "source<>'core'"},
 	"files":          {"ssh_servers", ""},
 	"fileshare":      {"file_shares", ""},
 	"fleets":         {"fleet_deployments", ""},

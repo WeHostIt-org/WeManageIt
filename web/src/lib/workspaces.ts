@@ -82,6 +82,7 @@ export const pageAreas = {
   Servers: "Infrastructure",
   Hosts: "Infrastructure",
   Proxmox: "Infrastructure",
+  Databases: "Infrastructure",
   Monitoring: "Infrastructure",
   Containers: "Infrastructure",
   Images: "Infrastructure",
@@ -328,6 +329,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Servers: ["agents", "enrol", "machines"],
   Hosts: ["files", "packages", "reboot"],
   Monitoring: ["metrics", "cpu", "memory", "disk"],
+  Databases: [
+    "postgres",
+    "postgresql",
+    "valkey",
+    "redis",
+    "connections",
+    "live",
+  ],
   "Infrastructure overview": [
     "dashboard",
     "live",

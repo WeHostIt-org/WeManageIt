@@ -345,6 +345,7 @@ const SSHServerWorkspace = lazy(
   () => import("./modules/files/SSHServerWorkspace"),
 );
 const Proxmox = lazy(() => import("./modules/proxmox/Proxmox"));
+const Databases = lazy(() => import("./modules/databases/Databases"));
 const Marketplace = lazy(() => import("./modules/marketplace/Marketplace"));
 const PluginWorkspace = lazy(
   () => import("./modules/marketplace/PluginWorkspace"),
@@ -1863,6 +1864,9 @@ export default function App() {
     ["Servers", Server],
     ["Hosts", Cpu],
     ["Monitoring", Gauge],
+    // Everyone: people who are not administrators see the instances they
+    // have a read permission on.
+    ["Databases", Database],
     ["Alerts", Siren],
     ["Cost", Coins],
     ["Security", ShieldCheck],
@@ -2851,6 +2855,7 @@ export default function App() {
                     }
                   />
                 )}
+                {page === "Databases" && <Databases admin={admin} />}
                 {page === "Proxmox" && admin && (
                   <Proxmox onOpenServer={openServer} />
                 )}
