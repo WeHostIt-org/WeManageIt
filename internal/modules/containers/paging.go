@@ -186,7 +186,20 @@ func (m *Module) VolumeList(ctx context.Context, environmentID string) ([]map[st
 	if err != nil {
 		return nil, err
 	}
-	b := res.Data
+	return parseVolumes(res.Data)
+}
+
+// VolumeListLive returns an environment's volumes as the engine reports
+// them now, for decisions that need the current state (the backup gate).
+func (m *Module) VolumeListLive(ctx context.Context, environmentID string) ([]map[string]any, error) {
+	b, err := m.loadState(ctx, environmentID, StateVolumes)
+	if err != nil {
+		return nil, err
+	}
+	return parseVolumes(b)
+}
+
+func parseVolumes(b []byte) ([]map[string]any, error) {
 	var list struct{ Volumes []map[string]any }
 	if json.Unmarshal(b, &list) != nil {
 		return nil, errors.New("Invalid engine response")

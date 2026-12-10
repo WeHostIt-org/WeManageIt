@@ -1002,6 +1002,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		volumes, err := containerModule.VolumeList(ctx, id)
 		return list, volumes, err
 	}
+	// The backup gate decides whether an update may go ahead, so it reads
+	// the engine now: the state cache may still hold a list taken before
+	// the container was created (another module, such as Databases or the
+	// Firewall, may have read it moments earlier).
+	policyModule.LiveInventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
+		list, err := containerModule.ListLive(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		volumes, err := containerModule.VolumeListLive(ctx, id)
+		return list, volumes, err
+	}
 	policyModule.Register(route("backuppolicies", private))
 	// Remediation runs act through the modules that own each change.
 	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {
