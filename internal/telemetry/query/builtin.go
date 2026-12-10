@@ -11,9 +11,9 @@ import (
 
 	"wemanageit/internal/telemetry/model"
 	"wemanageit/internal/telemetry/pgstore"
-	"wemanageit/internal/telemetry/traceql"
 	"wemanageit/internal/telemetry/promql"
 	"wemanageit/internal/telemetry/sources"
+	"wemanageit/internal/telemetry/traceql"
 )
 
 // Built-in data source UIDs.
@@ -224,6 +224,14 @@ func (s logsSource) Query(ctx context.Context, req sources.Request) ([]model.Fra
 		}
 		_ = q.Decode(&t)
 		if strings.TrimSpace(t.Expr) == "" {
+			continue
+		}
+		if t.QueryType == "patterns" {
+			f, err := s.e.LogPatterns(ctx, q.RefID, req.LogScope, t.Expr, req.From, req.To)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", q.RefID, err)
+			}
+			out = append(out, f)
 			continue
 		}
 		if t.MaxLines <= 0 {
