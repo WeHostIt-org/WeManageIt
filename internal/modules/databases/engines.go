@@ -28,6 +28,7 @@ type reader interface {
 const (
 	pgStatementTimeout = "2000"
 	pgLockTimeout      = "1000"
+	pgSizeTimeout      = "2000"
 	readTimeout        = 5 * time.Second
 )
 
@@ -194,6 +195,31 @@ func (p *pgReader) read(ctx context.Context, opt readOptions) (*Sample, error) {
 	return s, nil
 }
 
+// readSize sums the database sizes in a savepoint with a timeout of its own:
+// on a server with many or large databases it can be slow, and a slow or
+// refused size must not cost the rest of the sample. On failure the last
+// size read stays and the next try waits for sizeEvery.
+func (p *pgReader) readSize(ctx context.Context, tx pgx.Tx) (size float64, all, ok bool) {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return 0, false, false
+	}
+	if _, err = sp.Exec(ctx, `SET LOCAL statement_timeout=`+pgSizeTimeout); err == nil {
+		err = sp.QueryRow(ctx, pgDatabaseSize).Scan(&size, &all)
+	}
+	if err != nil {
+		_ = sp.Rollback(ctx)
+		return 0, false, false
+	}
+	// Releasing the savepoint keeps its SET LOCAL until the transaction
+	// ends, so the usual timeout goes back on for the readings after it.
+	if err = sp.Commit(ctx); err != nil {
+		return 0, false, false
+	}
+	_, _ = tx.Exec(ctx, `SET LOCAL statement_timeout=`+pgStatementTimeout)
+	return size, all, true
+}
+
 // readOverview reads the rest of the overview, then, while someone
 // watches, the detail.
 func (p *pgReader) readOverview(ctx context.Context, tx pgx.Tx, s *Sample, readsAll bool, opt readOptions) error {
@@ -217,14 +243,16 @@ func (p *pgReader) readOverview(ctx context.Context, tx pgx.Tx, s *Sample, reads
 	// writes shortly before.
 	s.Gauges["xid_wraparound_limit"] = 1 << 31
 	if p.state.sizeAt.IsZero() || now().Sub(p.state.sizeAt) >= sizeEvery {
-		if err := tx.QueryRow(ctx, pgDatabaseSize).Scan(&p.state.size, &p.state.sizeAll); err != nil {
-			return err
-		}
 		p.state.sizeAt = now()
+		if size, all, ok := p.readSize(ctx, tx); ok {
+			p.state.size, p.state.sizeAll, p.state.sizeKnown = size, all, true
+		}
 	}
-	s.Gauges["database_size_bytes"] = p.state.size
-	if !p.state.sizeAll {
-		s.Info["database_size_partial"] = "true"
+	if p.state.sizeKnown {
+		s.Gauges["database_size_bytes"] = p.state.size
+		if !p.state.sizeAll {
+			s.Info["database_size_partial"] = "true"
+		}
 	}
 	v := make([]float64, 8)
 	if err := tx.QueryRow(ctx, pgDatabaseMore).Scan(&v[0], &v[1]); err != nil {

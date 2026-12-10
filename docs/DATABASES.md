@@ -121,7 +121,7 @@ The database's address, login, background interval and, for administrators, the 
 
 ### What it costs the database
 
-While someone watches, each sample is one read-only transaction on one connection: a few catalog views, the session list (150 rows at most) and, every 10 seconds, `pg_stat_statements`. Database sizes are read every 30 seconds. With nobody watching, background samples read only the counters, not the session list or statements.
+While someone watches, each sample is one read-only transaction on one connection: a few catalog views, the session list (150 rows at most) and, every 10 seconds, `pg_stat_statements`. Database sizes are read every 30 seconds with a two second limit of their own; when that runs out, the page keeps the last size it read (or shows **Unknown**) and the rest of the sample is unaffected. With nobody watching, background samples read only the counters, not the session list or statements.
 ## Who sees what
 
 - Administrators see every database and make every change: adding, editing logins, removing and settings. Changes are refused through a raised (delegated) request.

@@ -228,6 +228,7 @@ type pgState struct {
 	sizeAt     time.Time
 	size       float64
 	sizeAll    bool
+	sizeKnown  bool
 	stmtAt     time.Time
 	statements *Statements
 	// stmtPrev is the previous statements reading's calls and time by key.
