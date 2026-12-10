@@ -476,17 +476,9 @@ func (m *Module) runRuleQuery(ctx context.Context, q ruleQuery, sc ruleScope, no
 	sq := sources.Query{RefID: q.RefID, Raw: q.Raw, MaxDataPoints: t.MaxDataPoints, IntervalMs: t.IntervalMs}
 	dialect := query.DialectPromQL
 	if k, ok := m.kindOf(ctx, q.UID); ok {
-		switch k.QueryLanguage {
-		case "sql", "influxql":
-			dialect = query.DialectSQL
-		case "lucene":
-			dialect = query.DialectLucene
-		case "logql":
-			dialect = query.DialectLogQL
-		case "json", "cloudwatch", "zabbix", "traceql":
-			dialect = query.DialectRaw
-		}
+		dialect = dialectOf(k.QueryLanguage)
 	}
+
 	step := (sources.Request{From: from, To: to}).Step(sq)
 	vars := query.Globals(from, to, step, 15*time.Second, "", "")
 	raw, err := interpolateJSON(q.Raw, vars, dialect, from, to)

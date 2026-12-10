@@ -465,7 +465,10 @@ func TestKindFor(t *testing.T) {
 		"cloudwatch": "cloudwatch", "alexanderzobnin-zabbix-datasource": "zabbix", "yesoreyeram-infinity-datasource": "json",
 		"marcusolsson-json-datasource": "json", "jaeger": "jaeger", "tempo": "tempo", "-- Mixed --": "mixed",
 		"-- Dashboard --": "dashboard", "grafana": "wmi-annotations", "grafana-testdata-datasource": "wmi-annotations",
-		"some-plugin": "",
+		"mssql": "mssql", "grafana-mssql-datasource": "mssql", "graphite": "graphite", "grafana-clickhouse-datasource": "clickhouse",
+		"grafana-azure-monitor-datasource": "azuremonitor", "stackdriver": "cloudmonitoring", "zipkin": "zipkin",
+		"frser-sqlite-datasource": "sqlite", "marcusolsson-csv-datasource": "csv", "grafana-googlesheets-datasource": "googlesheets",
+		"vertamedia-clickhouse-datasource": "", "some-plugin": "",
 	}
 	for id, want := range cases {
 		if got := KindFor(id); got != want {

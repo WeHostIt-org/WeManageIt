@@ -369,16 +369,7 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 	}
 	dialect := query.DialectPromQL
 	if k, ok := m.kindOf(ctx, uid); ok {
-		switch k.QueryLanguage {
-		case "sql", "influxql":
-			dialect = query.DialectSQL
-		case "lucene":
-			dialect = query.DialectLucene
-		case "logql":
-			dialect = query.DialectLogQL
-		case "json", "cloudwatch", "zabbix", "traceql", "inventory", "annotations":
-			dialect = query.DialectRaw
-		}
+		dialect = dialectOf(k.QueryLanguage)
 	}
 	// $__rate_interval follows the collection interval: the instance default
 	// for WeManageIt's own metrics, 15 s (Prometheus' default) elsewhere.
@@ -677,4 +668,23 @@ func (m *Module) deleteHistory(w http.ResponseWriter, r *http.Request) {
 
 func wantsArrow(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "application/vnd.apache.arrow.stream")
+}
+
+// dialectOf is how a data source kind's query language formats multi-value
+// variables: SQL lists, Lucene and LogQL alternations, Graphite globs, and
+// raw text for JSON targets; anything else is PromQL.
+func dialectOf(lang string) query.Dialect {
+	switch lang {
+	case "sql", "influxql":
+		return query.DialectSQL
+	case "lucene":
+		return query.DialectLucene
+	case "logql":
+		return query.DialectLogQL
+	case "graphite":
+		return query.DialectGlob
+	case "json", "cloudwatch", "zabbix", "traceql", "inventory", "annotations", "cloudmonitoring", "azuremonitor", "googlesheets", "csv":
+		return query.DialectRaw
+	}
+	return query.DialectPromQL
 }

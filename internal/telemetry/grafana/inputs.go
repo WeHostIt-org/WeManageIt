@@ -22,6 +22,15 @@ const (
 	KindJSON           = "json"
 	KindJaeger         = "jaeger"
 	KindTempo          = "tempo"
+	KindMSSQL          = "mssql"
+	KindGraphite       = "graphite"
+	KindClickHouse     = "clickhouse"
+	KindAzureMonitor   = "azuremonitor"
+	KindCloudMonitor   = "cloudmonitoring"
+	KindZipkin         = "zipkin"
+	KindSQLite         = "sqlite"
+	KindCSV            = "csv"
+	KindGoogleSheets   = "googlesheets"
 	KindMixed          = "mixed"
 	KindDashboard      = "dashboard"
 	KindWMIAnnotations = "wmi-annotations"
@@ -49,6 +58,16 @@ var pluginKinds = map[string]string{
 	"marcusolsson-json-datasource":      KindJSON,
 	"jaeger":                            KindJaeger,
 	"tempo":                             KindTempo,
+	"mssql":                             KindMSSQL,
+	"grafana-mssql-datasource":          KindMSSQL,
+	"graphite":                          KindGraphite,
+	"grafana-clickhouse-datasource":     KindClickHouse,
+	"grafana-azure-monitor-datasource":  KindAzureMonitor,
+	"stackdriver":                       KindCloudMonitor,
+	"zipkin":                            KindZipkin,
+	"frser-sqlite-datasource":           KindSQLite,
+	"marcusolsson-csv-datasource":       KindCSV,
+	"grafana-googlesheets-datasource":   KindGoogleSheets,
 	MixedUID:                            KindMixed,
 	"mixed":                             KindMixed,
 	DashboardUID:                        KindDashboard,
