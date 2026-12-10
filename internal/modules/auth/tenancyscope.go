@@ -1,0 +1,58 @@
+package auth
+
+// Scope says where a right may be granted once tenants exist
+// (docs/TENANCY.md, "Rights").
+type Scope string
+
+const (
+	// PlatformOnly rights act on the whole installation (its nodes,
+	// identity, settings, workers, telemetry or database), so only the
+	// platform tenant's people may hold them.
+	PlatformOnly Scope = "platform_only"
+	// TenantSafe rights act on data a tenant owns; inside a tenant they
+	// reach that tenant's rows only (from TN3, when queries are scoped).
+	TenantSafe Scope = "tenant_safe"
+)
+
+// rightScopes flags every right in Rights. A new right must be added here
+// (TestRightScopes fails otherwise); when in doubt, PlatformOnly. It is
+// not part of the API in TN1 and changes nothing yet.
+var rightScopes = map[string]Scope{
+	"identity.admin":       PlatformOnly, // providers, mappings and every user; TN2 adds a tenant-scoped member right
+	"infrastructure.admin": PlatformOnly, // nodes are shared by default
+	"deployment.operate":   TenantSafe,
+	"security.analyze":     TenantSafe,
+	"compliance.approve":   TenantSafe,
+	"compliance.remediate": TenantSafe,
+	"backup.operate":       TenantSafe,
+	"inventory.manage":     TenantSafe,
+	"files.share":          PlatformOnly, // shares folders and disks of shared servers
+	"audit.read":           PlatformOnly, // includes service logs, which are platform-wide
+	"workers.manage":       PlatformOnly,
+	"observability.admin":  PlatformOnly, // data sources, ingest tokens and storage are platform-wide
+	"observability.write":  TenantSafe,
+	"settings.read":        PlatformOnly,
+	"servers.create":       PlatformOnly,
+	"builds.create":        TenantSafe,
+	"incidents.manage":     TenantSafe,
+	"notifications.read":   TenantSafe,
+	"notifications.manage": TenantSafe,
+	"notifications.retry":  TenantSafe,
+	"changes.manage":       TenantSafe,
+	"changes.override":     TenantSafe,
+	"costs.read":           TenantSafe,
+	"costs.manage":         PlatformOnly, // currency rates and Cost settings are platform-wide
+	"restore.destructive":  TenantSafe,
+	"backup.delete":        TenantSafe,
+	"recovery.export":      PlatformOnly, // database backups hold every tenant
+	"remediation.approve":  TenantSafe,
+	"auth.policy":          PlatformOnly,
+}
+
+// ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.
+func ScopeOf(right string) Scope {
+	if s, ok := rightScopes[right]; ok {
+		return s
+	}
+	return PlatformOnly
+}
