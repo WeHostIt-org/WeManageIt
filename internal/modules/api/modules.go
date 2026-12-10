@@ -144,6 +144,7 @@ var moduleRules = map[string]string{
 	"/api/me/contact-methods":                     "incidents",
 	"/api/me/datetime":                            "settings",
 	"/api/me/sections":                            "settings",
+	"/api/me/quick-access":                        "settings",
 	"/api/me/search":                              "search",
 	"/api/me/file-access":                         "fileshare",
 	"/api/me/notification-rules":                  "incidents",

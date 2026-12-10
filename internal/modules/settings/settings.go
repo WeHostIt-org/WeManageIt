@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/quickaccess"
 )
 
 type General struct {
@@ -22,6 +23,9 @@ type General struct {
 	// MaskEnvironment stops administrators from revealing environment
 	// values in inspections.
 	MaskEnvironment bool `json:"maskEnvironment"`
+	// QuickAccessLimit is the most Quick Access entries one person may keep
+	// (10–1000); 0 is the default, 100.
+	QuickAccessLimit int `json:"quickAccessLimit,omitempty"`
 }
 type Module struct{ DB *pgxpool.Pool }
 
@@ -71,6 +75,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/settings", m.put)
 	m.registerDateTime(mux)
 	m.registerSections(mux)
+	m.registerQuickAccess(mux)
 }
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	g, err := Load(r.Context(), m.DB)
@@ -100,6 +105,10 @@ func (m *Module) put(w http.ResponseWriter, r *http.Request) {
 	}
 	if rank[in.LogsRole] == 0 || rank[in.InspectRole] == 0 {
 		platform.Error(w, 400, "Log and inspect access must be viewer, operator or admin")
+		return
+	}
+	if in.QuickAccessLimit != 0 && (in.QuickAccessLimit < quickaccess.MinLimit || in.QuickAccessLimit > quickaccess.MaxLimit) {
+		platform.Error(w, 400, "The Quick Access limit must be from 10 to 1000 entries")
 		return
 	}
 	b, _ := json.Marshal(in)

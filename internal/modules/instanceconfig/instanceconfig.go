@@ -39,7 +39,7 @@ type section struct {
 
 // sections are the settings managed as single objects, in apply order.
 var sections = []section{
-	{"general", "/api/settings", []string{"instanceName", "refreshSeconds", "allowContainerRemoval", "logsRole", "inspectRole", "maskEnvironment"}},
+	{"general", "/api/settings", []string{"instanceName", "refreshSeconds", "allowContainerRemoval", "logsRole", "inspectRole", "maskEnvironment", "quickAccessLimit"}},
 	{"executions", "/api/jobs/settings", []string{"concurrency", "timeoutMinutes", "paused", "coreTags", "retentionDays", "problemRetentionDays"}},
 	{"serviceLogs", "/api/service-logs/settings", []string{"retentionDays"}},
 	{"monitoring", "/api/monitoring/settings", []string{"intervalSeconds", "retentionDays"}},
