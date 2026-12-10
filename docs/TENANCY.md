@@ -10,7 +10,7 @@ Everything below is enforced by Core on every request, before a module runs ([Pe
 
 - **Roles.** Every account has an instance role: viewer, operator or administrator. Super administrators are administrators who alone can make administrators and hand out identity administration and the authentication policy.
 - **Groups.** Groups hold people (manual, provider-mapped or SCIM memberships) and may carry a role, permissions and role templates. **Everyone** holds the default permissions.
-- **Rights** grant features (29 today, listed under [Rights](#rights)). Eight are separated from administration when duties are separated.
+- **Rights** grant features (30 today, listed under [Rights](#rights)). Eight are separated from administration when duties are separated.
 - **Resource permissions** give a person or group read, execute or write on one resource, every resource of a kind, or a name pattern, with specific permissions (logs, inspect, processes, terminal, attach) on servers, stacks and Swarms. In **resource mode** they are the boundary for people who are not administrators; **transparent mode** lets everyone read.
 - **Applies To** names who a setting is for: Sections policies apply to Everyone, a group or a person; Runbooks apply to Servers, Stacks, assets, tags, alert types and Alerters.
 - **Resource visibility.** Lists, the resource catalog and search are filtered to what the person may read in resource mode; workspaces (Automation) have their own members, groups and permissions ([Automation workspaces](API.md#automation-workspaces)).
@@ -23,12 +23,12 @@ None of this knows about tenants yet. In TN1 there is one tenant, so every check
 
 ## Table inventory
 
-Generated from the schema a full Core creates (528 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
+Generated from the schema a full Core creates (533 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
 
 | Class | Count | Meaning |
 | --- | --- | --- |
 | Platform-global | 85 | The installation's own state: Core's settings singletons, people and their sign-in factors, sessions, Core's TLS and agent PKI, workers, plugins and their store, service logs, migrations and the tenancy tables themselves. No `tenant_id`. |
-| Tenant-owned | 433 | Everything a customer creates or that is about what they own: servers, stacks, builds, Automation, Flows, jobs, backups, vulnerabilities, compliance results, incidents, notifications, Observe configuration, inventory, costs, the audit trail, groups and permissions. `tenant_id bigint NOT NULL DEFAULT 1`. |
+| Tenant-owned | 438 | Everything a customer creates or that is about what they own: servers, stacks, builds, Automation, Flows, jobs, backups, vulnerabilities, compliance results, incidents, notifications, Observe configuration, inventory, costs, detection rules and hits, the audit trail, groups and permissions. `tenant_id bigint NOT NULL DEFAULT 1`. |
 | Shared-readable | 10 | Reference data the platform maintains and every tenant reads: `ai_prices`, `app_templates`, `compliance_benchmarks`, `compliance_check_controls`, `compliance_checks`, `compliance_controls`, `compliance_frameworks`, `cost_rates`, `sec_geoip`, `vuln_intel`. Tenants read the platform's rows and their own, and change only their own. |
 | Not adopted yet | 4 | Classified tenant-owned, but left without `tenant_id` for a reason (below). |
 | To adopt on rebase | 4 | Tables other branches add: `quick_access`, `quick_access_seeded`, `quick_access_defaults` (tenant-owned per person; adopt with the branch) and `change_ical_tokens` (tenant-owned). They are in the registry as pending, so the branch that adds them only needs a rebase. |
@@ -67,7 +67,7 @@ Every right is flagged in [`internal/modules/auth/tenancyscope.go`](../internal/
 | `costs.manage` | Platform-only | Currency rates and Cost settings |
 | `recovery.export` | Platform-only | Database backups hold every tenant |
 | `auth.policy` | Platform-only | The authentication policy and permission mode |
-| `deployment.operate`, `security.analyze`, `compliance.approve`, `compliance.remediate`, `backup.operate`, `inventory.manage`, `intrusion.block`, `firewall.collect`, `observability.write`, `builds.create`, `incidents.manage`, `notifications.read`, `notifications.manage`, `notifications.retry`, `changes.manage`, `changes.override`, `costs.read`, `restore.destructive`, `backup.delete`, `remediation.approve` | Tenant-safe | Act on resources and records a tenant owns |
+| `deployment.operate`, `security.analyze`, `compliance.approve`, `compliance.remediate`, `backup.operate`, `inventory.manage`, `intrusion.block`, `firewall.collect`, `detections.manage`, `observability.write`, `builds.create`, `incidents.manage`, `notifications.read`, `notifications.manage`, `notifications.retry`, `changes.manage`, `changes.override`, `costs.read`, `restore.destructive`, `backup.delete`, `remediation.approve` | Tenant-safe | Act on resources and records a tenant owns |
 
 The flag is not part of the API or the UI in TN1.
 

@@ -37,6 +37,7 @@ export const helpTopics = {
   environments: { file: "CONNECTIONS.md" },
   fail2ban: { file: "FAIL2BAN.md" },
   firewall: { file: "FIREWALL.md" },
+  detections: { file: "DETECTIONS.md" },
   crowdsec: { file: "CROWDSEC.md" },
   files: { file: "FILES.md" },
   fileshare: { file: "FILE-SHARING.md" },

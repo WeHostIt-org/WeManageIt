@@ -126,6 +126,7 @@ export const alertTypes: [string, string][] = [
   ["ai_usage", "AI usage limit"],
   ["run_blocked", "Unreviewed run blocked"],
   ["notify_source", "Notification source rejecting requests"],
+  ["security_detection", "Detection rule hit"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

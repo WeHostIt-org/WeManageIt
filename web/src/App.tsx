@@ -52,6 +52,7 @@ import {
   PackageSearch,
   ShieldBan,
   BrickWall,
+  Radar,
   Menu,
   X,
   Code2,
@@ -442,6 +443,7 @@ const Software = lazy(() => import("./modules/software/Software"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
+const DetectionsPage = lazy(() => import("./modules/detections/Detections"));
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
@@ -1871,6 +1873,7 @@ export default function App() {
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
     ["Firewall", BrickWall],
+    ["Detections", Radar],
     ["CrowdSec", ShieldBan],
     ["Intrusion protection", ShieldCheck],
     ...(admin
@@ -3059,6 +3062,7 @@ export default function App() {
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
                 {page === "Firewall" && <FirewallPage user={user} />}
+                {page === "Detections" && <DetectionsPage user={user} />}
                 {page === "Fail2ban" && (
                   <Fail2banPage
                     user={user}

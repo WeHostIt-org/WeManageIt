@@ -65,7 +65,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "security_detection" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -331,6 +331,21 @@ export type DesktopSession = { cookie: string; expiresAt: string; token: string;
 export type DesktopStepUpInput = { operation?: string; redirectUri?: string; state?: string; };
 export type DesktopStepUpResult = { proof: string; token: string; };
 export type DesktopTokenInput = { code?: string; codeVerifier?: string; redirectUri?: string; };
+export type Detection = { count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; };
+export type DetectionFalsePositive = { falsePositive?: boolean; note?: string; };
+export type DetectionRule = { alert: boolean; author: string; available: boolean; createdAt: string; createdBy: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; falsePositives: number; hits24h: number; hits7d: number; id: string; lastError: string; lastHitAt: string | null; lastRunAt: string | null; lastTookMs: number; license: string; mitre: string[] | null; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; state: string; status: string; suppressions: number; tags: string[] | null; updatedAt: string; updatedBy: string; version: number; };
+export type DetectionRuleInput = { alert?: boolean; author?: string; definition: { baselineDays?: number; groupBy?: string[] | null; kind?: string; newFields?: string[] | null; source?: string; thresholds?: ({ distinct?: string; min?: number; where?: string; })[] | null; where?: string; windowMinutes?: number; }; description?: string; license?: string; name: string; origin?: string; originText?: string; references?: string[] | null; severity?: string; sigmaId?: string; status?: string; tags?: string[] | null; version?: number; };
+export type DetectionRuleStatus = { status: string; version: number; };
+export type DetectionRuleVersion = { rule: { alert: boolean; author: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
+export type DetectionSettings = { enabled?: boolean; intervalSeconds?: number; maxHitsPerRun?: number; version: number; };
+export type DetectionSigmaInput = { yaml: string; };
+export type DetectionSigmaResult = { rule: { alert: boolean; author: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; warnings: string[] | null; };
+export type DetectionSourceFields = { available: boolean; fields: ({ label: string; name: string; type: string; })[] | null; source: string; };
+export type DetectionSuppression = { active: boolean; condition: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; hits: number; id: string; reason: string; ruleId: string; };
+export type DetectionSuppressionInput = { condition: string; hours: number; reason: string; };
+export type DetectionTestInput = { definition: { baselineDays?: number; groupBy?: string[] | null; kind?: string; newFields?: string[] | null; source?: string; thresholds?: ({ distinct?: string; min?: number; where?: string; })[] | null; where?: string; windowMinutes?: number; }; hours?: number; ruleId?: string; };
+export type DetectionTestResult = { from: string; hits: ({ count: number; environmentId: string; first: string; group: Record<string, string> | null; last: string; samples: (Record<string, string> | null)[] | null; server: string; })[] | null; matched: number; note: string; scanned: number; suppressed: number; to: string; tookMs: number; totalHits: number; truncated: boolean; };
+export type DetectionsOverview = { bySeverity: ({ hits: number; severity: string; })[] | null; canAudit: boolean; canManage: boolean; engine: { enabled: boolean; intervalSeconds: number; lastRunAt: string | null; rules: number; sources: ({ available: boolean; name: string; note: string; records: number; })[] | null; tookMs: number; }; falsePositives7d: number; generatedAt: string; hits24h: number; hourly: ({ at: string; hits: number; })[] | null; open: number; recent: ({ count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; })[] | null; rules: { disabled: number; draft: number; enabled: number; failing: number; tuned: number; }; topRules: ({ hits: number; id: string; name: string; severity: string; })[] | null; };
 export type DevOpsInput = { devops?: boolean; };
 export type DirectoryAccount = { disabled: boolean; dn: string; name: string; provider: string; providerId: string; };
 export type DirectorySync = { accounts: number; };
@@ -3600,6 +3615,114 @@ export interface Operations {
    * `POST /api/firewall/geoip/update` · requires administrator.
    */
   downloadGeoIPDatabasesNow(): Promise<GeoIPDatabase[]>;
+  /**
+   * Read the Detections overview.
+   * Rules by state, hits in 24 hours by severity and per hour, open hits, false positives in 7 days, the rules with most hits, the latest hits and the engine's last run with each source's availability. Counts and hits are of Servers the reader may read; hits tied to no Server (audit trail, Cloudflare) are for administrators. Read-only.
+   * `GET /api/detections` · requires any role.
+   */
+  readDetectionsOverview(query?: Query): Promise<DetectionsOverview>;
+  /**
+   * List detection hits.
+   * Latest first, 100 by default and at most 500 (limit). rule, severity, server and status (open, closed or false_positive) narrow it; before (an id) pages. Only hits of Servers the reader may read; hits tied to no Server are for administrators.
+   * `GET /api/detections/hits` · requires any role.
+   */
+  listDetectionHits(query?: Query): Promise<Detection[]>;
+  /**
+   * Read a detection hit.
+   * With up to five sample records. Addresses older than the firewall's full-address period are truncated (/24 or /48). 404 outside the reader's scope.
+   * `GET /api/detections/hits/{id}` · requires any role.
+   */
+  readDetectionHit(id: string, query?: Query): Promise<Detection>;
+  /**
+   * Mark a hit as a false positive.
+   * Marks or unmarks it, with a note of up to 500 characters. Needs the Detection Rules right (detections.manage) or administrator. Audited.
+   * `POST /api/detections/hits/{id}/false-positive` · requires any role.
+   */
+  markHitAsFalsePositive(id: string, body: DetectionFalsePositive): Promise<Detection>;
+  /**
+   * List detection rules.
+   * Every rule with its state (draft, enabled, tuned, disabled), MITRE ATT&CK techniques from its tags, last run, last error and hit counts in the reader's scope.
+   * `GET /api/detections/rules` · requires any role.
+   */
+  listDetectionRules(query?: Query): Promise<DetectionRule[]>;
+  /**
+   * Create a detection rule.
+   * A condition in the detection language (parsed and bounded: 4 KiB, depth 32, 16 patterns; never passed to SQL) over events, flows, audit or logs, as a match, threshold or new value rule. Needs the Detection Rules right or administrator; rules over the audit trail need an administrator. Body at most 128 KiB. Audited.
+   * `POST /api/detections/rules` · requires any role.
+   */
+  createDetectionRule(body: DetectionRuleInput): Promise<DetectionRule>;
+  /**
+   * Read a detection rule.
+   * With its imported Sigma YAML, when it came from Sigma.
+   * `GET /api/detections/rules/{id}` · requires any role.
+   */
+  readDetectionRule(id: string, query?: Query): Promise<DetectionRule>;
+  /**
+   * Change a detection rule.
+   * Saves a new version; current version required (409). A changed definition closes the rule's open hits and forgets what a new value rule learnt. Needs the Detection Rules right or administrator. Audited.
+   * `PUT /api/detections/rules/{id}` · requires any role.
+   */
+  changeDetectionRule(id: string, body: DetectionRuleInput): Promise<DetectionRule>;
+  /**
+   * Enable, disable or draft a rule.
+   * status is draft, enabled or disabled; current version required (409). Leaving enabled closes the rule's open hits and resolves their alerts. Needs the Detection Rules right or administrator. Audited.
+   * `POST /api/detections/rules/{id}/status` · requires any role.
+   */
+  enableDisableOrDraftRule(id: string, body: DetectionRuleStatus): Promise<DetectionRule>;
+  /**
+   * List a rule's versions.
+   * Latest first, at most 100.
+   * `GET /api/detections/rules/{id}/versions` · requires any role.
+   */
+  listRuleSVersions(id: string, query?: Query): Promise<DetectionRuleVersion[]>;
+  /**
+   * List a rule's suppressions.
+   * Active and ended, with how many matches each kept out.
+   * `GET /api/detections/rules/{id}/suppressions` · requires any role.
+   */
+  listRuleSSuppressions(id: string, query?: Query): Promise<DetectionSuppression[]>;
+  /**
+   * Suppress some of a rule's matches.
+   * A condition in the detection language over the rule's source, a reason and 1-2,160 hours. Matching records are kept out of the rule until it expires or is ended. Needs the Detection Rules right or administrator. Audited.
+   * `POST /api/detections/rules/{id}/suppressions` · requires any role.
+   */
+  suppressSomeOfRuleSMatches(id: string, body: DetectionSuppressionInput): Promise<DetectionSuppression>;
+  /**
+   * End a suppression.
+   * Needs the Detection Rules right or administrator. Audited.
+   * `POST /api/detections/suppressions/{id}/end` · requires any role.
+   */
+  endSuppression(id: string): Promise<unknown>;
+  /**
+   * Test a rule against the last hours.
+   * Runs a definition over the last 1-168 hours (24 by default) of the reader's Servers, at most 200,000 records and 20 seconds: thresholds in consecutive windows, new values after learning from the first quarter. With ruleId, the rule's active suppressions apply. Changes nothing.
+   * `POST /api/detections/test` · requires any role.
+   */
+  testRuleAgainstLastHours(body: DetectionTestInput): Promise<DetectionTestResult>;
+  /**
+   * Convert a Sigma rule.
+   * Converts Sigma YAML (at most 64 KiB) to a draft rule with its attribution and the warnings of the conversion, or refuses with the reason (such as process creation or correlation rules). Saves nothing. Needs the Detection Rules right or administrator.
+   * `POST /api/detections/sigma` · requires any role.
+   */
+  convertSigmaRule(body: DetectionSigmaInput): Promise<DetectionSigmaResult>;
+  /**
+   * List the fields rules can use.
+   * Each source's fields with their types and whether the source is served here (logs need Observe).
+   * `GET /api/detections/fields` · requires any role.
+   */
+  listFieldsRulesCanUse(query?: Query): Promise<DetectionSourceFields[]>;
+  /**
+   * Read the detection settings.
+   * Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.
+   * `GET /api/detections/settings` · requires administrator.
+   */
+  readDetectionSettings(query?: Query): Promise<DetectionSettings>;
+  /**
+   * Save the detection settings.
+   * Current version required (409). Turning the engine off stops every rule. Audited.
+   * `PUT /api/detections/settings` · requires administrator.
+   */
+  saveDetectionSettings(body: DetectionSettings): Promise<DetectionSettings>;
   /**
    * Read a Server's firewall.
    * Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.
@@ -12025,6 +12148,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeCrowdSecConnection: ["PUT","/api/crowdsec/connections/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
+  changeDetectionRule: ["PUT","/api/detections/rules/{id}",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
@@ -12126,6 +12250,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   convertFlowToGraph: ["POST","/api/flows/{id}/convert",["id"],true],
   convertOpenFlowDefinitionToGraph: ["POST","/api/flows/convert",[],true],
   convertRepositoryDeploymentToGitStack: ["POST","/api/git/repositories/{id}/convert",["id"],true],
+  convertSigmaRule: ["POST","/api/detections/sigma",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
   createAction: ["POST","/api/actions",[],true],
@@ -12152,6 +12277,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDashboard: ["POST","/api/dashboards",[],true],
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
+  createDetectionRule: ["POST","/api/detections/rules",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createEdgeJob: ["POST","/api/fleets/edge-jobs",[],true],
@@ -12362,9 +12488,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
   editNote: ["PATCH","/api/incidents/{id}/notes/{event}",["id","event"],true],
+  enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
+  endSuppression: ["POST","/api/detections/suppressions/{id}/end",["id"],false],
   excludeStepsOfRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/exclusions",["id"],true],
   expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
@@ -12514,6 +12642,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
+  listDetectionHits: ["GET","/api/detections/hits",[],false],
+  listDetectionRules: ["GET","/api/detections/rules",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerSocketHostSContainers: ["GET","/api/uptime/docker-hosts/{id}/containers",["id"],false],
@@ -12538,6 +12668,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExternalSubscriberSContactMethods: ["GET","/api/notify/subscribers/{id}/contact-methods",["id"],false],
   listExternalSubscriberSUnsubscribedContactMethods: ["GET","/api/notify/subscribers/{id}/unsubscribes",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
+  listFieldsRulesCanUse: ["GET","/api/detections/fields",[],false],
   listFileConnections: ["GET","/api/file-connections",[],false],
   listFileShares: ["GET","/api/file-shares",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
@@ -12664,6 +12795,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listResources: ["GET","/api/resources",[],false],
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
+  listRuleSSuppressions: ["GET","/api/detections/rules/{id}/suppressions",["id"],false],
+  listRuleSVersions: ["GET","/api/detections/rules/{id}/versions",["id"],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listRunbookRuns: ["GET","/api/runbook-runs",[],false],
   listRunbookSVersions: ["GET","/api/runbooks/{id}/versions",["id"],false],
@@ -12774,6 +12907,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
   markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
+  markHitAsFalsePositive: ["POST","/api/detections/hits/{id}/false-positive",["id"],true],
   markIncidentInvestigating: ["POST","/api/incidents/{id}/investigate",["id"],true],
   markIncidentMitigated: ["POST","/api/incidents/{id}/mitigate",["id"],true],
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
@@ -12944,6 +13078,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
+  readDetectionHit: ["GET","/api/detections/hits/{id}",["id"],false],
+  readDetectionRule: ["GET","/api/detections/rules/{id}",["id"],false],
+  readDetectionSettings: ["GET","/api/detections/settings",[],false],
+  readDetectionsOverview: ["GET","/api/detections",[],false],
   readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
@@ -13376,6 +13514,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
   saveCrowdSecSettings: ["PUT","/api/crowdsec/settings",[],true],
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
+  saveDetectionSettings: ["PUT","/api/detections/settings",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
@@ -13497,6 +13636,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   summarizeFlowInsights: ["GET","/api/flows/insights",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   summarizeNotificationSubscribers: ["GET","/api/notify/subscriber-summaries",[],false],
+  suppressSomeOfRuleSMatches: ["POST","/api/detections/rules/{id}/suppressions",["id"],true],
   suspendShareUser: ["POST","/api/share-users/{id}/suspend",["id"],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
@@ -13524,6 +13664,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
+  testRuleAgainstLastHours: ["POST","/api/detections/test",[],true],
   testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],

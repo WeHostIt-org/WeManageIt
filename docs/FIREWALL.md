@@ -10,6 +10,9 @@ This version only reads. WeManageIt changes nothing in any Server's firewall, pr
 added, removed or reordered, and no address is blocked or unblocked from this page. Banning and unbanning stay on the
 [Fail2ban](FAIL2BAN.md) and [CrowdSec](CROWDSEC.md) pages, with their own checks.
 
+[Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
+long as, and with addresses truncated like, the events.
+
 ## What is read
 
 The agent reads, on the host:

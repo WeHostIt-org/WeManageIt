@@ -124,6 +124,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Compliance: "compliance",
   Fail2ban: "fail2ban",
   Firewall: "firewall",
+  Detections: "secanalytics",
   CrowdSec: "crowdsec",
   "Intrusion protection": "crowdsec",
   "Identity & access": "auth",

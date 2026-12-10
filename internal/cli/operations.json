@@ -5117,6 +5117,240 @@
     "Status": 200
   },
   {
+    "Name": "readDetectionsOverview",
+    "Method": "GET",
+    "Path": "/api/detections",
+    "Title": "Read the Detections overview",
+    "Note": "Rules by state, hits in 24 hours by severity and per hour, open hits, false positives in 7 days, the rules with most hits, the latest hits and the engine's last run with each source's availability. Counts and hits are of Servers the reader may read; hits tied to no Server (audit trail, Cloudflare) are for administrators. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionsOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDetectionHits",
+    "Method": "GET",
+    "Path": "/api/detections/hits",
+    "Title": "List detection hits",
+    "Note": "Latest first, 100 by default and at most 500 (limit). rule, severity, server and status (open, closed or false_positive) narrow it; before (an id) pages. Only hits of Servers the reader may read; hits tied to no Server are for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Detection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDetectionHit",
+    "Method": "GET",
+    "Path": "/api/detections/hits/{id}",
+    "Title": "Read a detection hit",
+    "Note": "With up to five sample records. Addresses older than the firewall's full-address period are truncated (/24 or /48). 404 outside the reader's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Detection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markHitAsFalsePositive",
+    "Method": "POST",
+    "Path": "/api/detections/hits/{id}/false-positive",
+    "Title": "Mark a hit as a false positive",
+    "Note": "Marks or unmarks it, with a note of up to 500 characters. Needs the Detection Rules right (detections.manage) or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionFalsePositive",
+    "Output": "Detection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDetectionRules",
+    "Method": "GET",
+    "Path": "/api/detections/rules",
+    "Title": "List detection rules",
+    "Note": "Every rule with its state (draft, enabled, tuned, disabled), MITRE ATT\u0026CK techniques from its tags, last run, last error and hit counts in the reader's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDetectionRule",
+    "Method": "POST",
+    "Path": "/api/detections/rules",
+    "Title": "Create a detection rule",
+    "Note": "A condition in the detection language (parsed and bounded: 4 KiB, depth 32, 16 patterns; never passed to SQL) over events, flows, audit or logs, as a match, threshold or new value rule. Needs the Detection Rules right or administrator; rules over the audit trail need an administrator. Body at most 128 KiB. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleInput",
+    "Output": "DetectionRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDetectionRule",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}",
+    "Title": "Read a detection rule",
+    "Note": "With its imported Sigma YAML, when it came from Sigma.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDetectionRule",
+    "Method": "PUT",
+    "Path": "/api/detections/rules/{id}",
+    "Title": "Change a detection rule",
+    "Note": "Saves a new version; current version required (409). A changed definition closes the rule's open hits and forgets what a new value rule learnt. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleInput",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "enableDisableOrDraftRule",
+    "Method": "POST",
+    "Path": "/api/detections/rules/{id}/status",
+    "Title": "Enable, disable or draft a rule",
+    "Note": "status is draft, enabled or disabled; current version required (409). Leaving enabled closes the rule's open hits and resolves their alerts. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleStatus",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRuleSVersions",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}/versions",
+    "Title": "List a rule's versions",
+    "Note": "Latest first, at most 100.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRuleVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRuleSSuppressions",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}/suppressions",
+    "Title": "List a rule's suppressions",
+    "Note": "Active and ended, with how many matches each kept out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionSuppression[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suppressSomeOfRuleSMatches",
+    "Method": "POST",
+    "Path": "/api/detections/rules/{id}/suppressions",
+    "Title": "Suppress some of a rule's matches",
+    "Note": "A condition in the detection language over the rule's source, a reason and 1-2,160 hours. Matching records are kept out of the rule until it expires or is ended. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionSuppressionInput",
+    "Output": "DetectionSuppression",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "endSuppression",
+    "Method": "POST",
+    "Path": "/api/detections/suppressions/{id}/end",
+    "Title": "End a suppression",
+    "Note": "Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "testRuleAgainstLastHours",
+    "Method": "POST",
+    "Path": "/api/detections/test",
+    "Title": "Test a rule against the last hours",
+    "Note": "Runs a definition over the last 1-168 hours (24 by default) of the reader's Servers, at most 200,000 records and 20 seconds: thresholds in consecutive windows, new values after learning from the first quarter. With ruleId, the rule's active suppressions apply. Changes nothing.",
+    "Access": "user",
+    "Input": "DetectionTestInput",
+    "Output": "DetectionTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertSigmaRule",
+    "Method": "POST",
+    "Path": "/api/detections/sigma",
+    "Title": "Convert a Sigma rule",
+    "Note": "Converts Sigma YAML (at most 64 KiB) to a draft rule with its attribution and the warnings of the conversion, or refuses with the reason (such as process creation or correlation rules). Saves nothing. Needs the Detection Rules right or administrator.",
+    "Access": "user",
+    "Input": "DetectionSigmaInput",
+    "Output": "DetectionSigmaResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFieldsRulesCanUse",
+    "Method": "GET",
+    "Path": "/api/detections/fields",
+    "Title": "List the fields rules can use",
+    "Note": "Each source's fields with their types and whether the source is served here (logs need Observe).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionSourceFields[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDetectionSettings",
+    "Method": "GET",
+    "Path": "/api/detections/settings",
+    "Title": "Read the detection settings",
+    "Note": "Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDetectionSettings",
+    "Method": "PUT",
+    "Path": "/api/detections/settings",
+    "Title": "Save the detection settings",
+    "Note": "Current version required (409). Turning the engine off stops every rule. Audited.",
+    "Access": "admin",
+    "Input": "DetectionSettings",
+    "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readServerSFirewall",
     "Method": "GET",
     "Path": "/api/environments/{id}/firewall",

@@ -89,6 +89,7 @@ var moduleRules = map[string]string{
 	"/api/environments/{}/web-address":            "webviews",
 	"/api/environments/{}/web-apps":               "webviews",
 	"/api/escalation-policies":                    "incidents",
+	"/api/detections":                             "secanalytics",
 	"/api/events":                                 "live",
 	"/api/fail2ban":                               "fail2ban",
 	"/api/firewall":                               "firewall",

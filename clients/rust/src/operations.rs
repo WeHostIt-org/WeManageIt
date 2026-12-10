@@ -3588,6 +3588,184 @@ impl Client {
         self.call("POST", "/api/firewall/geoip/update", &[], None).await
     }
 
+    /// Read the Detections overview.
+    ///
+    /// Rules by state, hits in 24 hours by severity and per hour, open hits, false positives in 7 days, the rules with most hits, the latest hits and the engine's last run with each source's availability. Counts and hits are of Servers the reader may read; hits tied to no Server (audit trail, Cloudflare) are for administrators. Read-only.
+    ///
+    /// `GET /api/detections` · requires any role.
+    pub async fn read_detections_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections", query, None).await
+    }
+
+    /// List detection hits.
+    ///
+    /// Latest first, 100 by default and at most 500 (limit). rule, severity, server and status (open, closed or false_positive) narrow it; before (an id) pages. Only hits of Servers the reader may read; hits tied to no Server are for administrators.
+    ///
+    /// `GET /api/detections/hits` · requires any role.
+    pub async fn list_detection_hits(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/hits", query, None).await
+    }
+
+    /// Read a detection hit.
+    ///
+    /// With up to five sample records. Addresses older than the firewall's full-address period are truncated (/24 or /48). 404 outside the reader's scope.
+    ///
+    /// `GET /api/detections/hits/{id}` · requires any role.
+    pub async fn read_detection_hit(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/detections/hits/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Mark a hit as a false positive.
+    ///
+    /// Marks or unmarks it, with a note of up to 500 characters. Needs the Detection Rules right (detections.manage) or administrator. Audited.
+    ///
+    /// `POST /api/detections/hits/{id}/false-positive` · requires any role.
+    ///
+    /// Body schema: `DetectionFalsePositive` in the OpenAPI contract.
+    pub async fn mark_hit_as_false_positive<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/detections/hits/{id}/false-positive", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List detection rules.
+    ///
+    /// Every rule with its state (draft, enabled, tuned, disabled), MITRE ATT&CK techniques from its tags, last run, last error and hit counts in the reader's scope.
+    ///
+    /// `GET /api/detections/rules` · requires any role.
+    pub async fn list_detection_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/rules", query, None).await
+    }
+
+    /// Create a detection rule.
+    ///
+    /// A condition in the detection language (parsed and bounded: 4 KiB, depth 32, 16 patterns; never passed to SQL) over events, flows, audit or logs, as a match, threshold or new value rule. Needs the Detection Rules right or administrator; rules over the audit trail need an administrator. Body at most 128 KiB. Audited.
+    ///
+    /// `POST /api/detections/rules` · requires any role.
+    ///
+    /// Body schema: `DetectionRuleInput` in the OpenAPI contract.
+    pub async fn create_detection_rule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/detections/rules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a detection rule.
+    ///
+    /// With its imported Sigma YAML, when it came from Sigma.
+    ///
+    /// `GET /api/detections/rules/{id}` · requires any role.
+    pub async fn read_detection_rule(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/detections/rules/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a detection rule.
+    ///
+    /// Saves a new version; current version required (409). A changed definition closes the rule's open hits and forgets what a new value rule learnt. Needs the Detection Rules right or administrator. Audited.
+    ///
+    /// `PUT /api/detections/rules/{id}` · requires any role.
+    ///
+    /// Body schema: `DetectionRuleInput` in the OpenAPI contract.
+    pub async fn change_detection_rule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/detections/rules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Enable, disable or draft a rule.
+    ///
+    /// status is draft, enabled or disabled; current version required (409). Leaving enabled closes the rule's open hits and resolves their alerts. Needs the Detection Rules right or administrator. Audited.
+    ///
+    /// `POST /api/detections/rules/{id}/status` · requires any role.
+    ///
+    /// Body schema: `DetectionRuleStatus` in the OpenAPI contract.
+    pub async fn enable_disable_or_draft_rule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/detections/rules/{id}/status", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a rule's versions.
+    ///
+    /// Latest first, at most 100.
+    ///
+    /// `GET /api/detections/rules/{id}/versions` · requires any role.
+    pub async fn list_rule_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/detections/rules/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// List a rule's suppressions.
+    ///
+    /// Active and ended, with how many matches each kept out.
+    ///
+    /// `GET /api/detections/rules/{id}/suppressions` · requires any role.
+    pub async fn list_rule_s_suppressions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/detections/rules/{id}/suppressions", &[("id", id)]), query, None).await
+    }
+
+    /// Suppress some of a rule's matches.
+    ///
+    /// A condition in the detection language over the rule's source, a reason and 1-2,160 hours. Matching records are kept out of the rule until it expires or is ended. Needs the Detection Rules right or administrator. Audited.
+    ///
+    /// `POST /api/detections/rules/{id}/suppressions` · requires any role.
+    ///
+    /// Body schema: `DetectionSuppressionInput` in the OpenAPI contract.
+    pub async fn suppress_some_of_rule_s_matches<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/detections/rules/{id}/suppressions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End a suppression.
+    ///
+    /// Needs the Detection Rules right or administrator. Audited.
+    ///
+    /// `POST /api/detections/suppressions/{id}/end` · requires any role.
+    pub async fn end_suppression(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/detections/suppressions/{id}/end", &[("id", id)]), &[], None).await
+    }
+
+    /// Test a rule against the last hours.
+    ///
+    /// Runs a definition over the last 1-168 hours (24 by default) of the reader's Servers, at most 200,000 records and 20 seconds: thresholds in consecutive windows, new values after learning from the first quarter. With ruleId, the rule's active suppressions apply. Changes nothing.
+    ///
+    /// `POST /api/detections/test` · requires any role.
+    ///
+    /// Body schema: `DetectionTestInput` in the OpenAPI contract.
+    pub async fn test_rule_against_last_hours<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/detections/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Convert a Sigma rule.
+    ///
+    /// Converts Sigma YAML (at most 64 KiB) to a draft rule with its attribution and the warnings of the conversion, or refuses with the reason (such as process creation or correlation rules). Saves nothing. Needs the Detection Rules right or administrator.
+    ///
+    /// `POST /api/detections/sigma` · requires any role.
+    ///
+    /// Body schema: `DetectionSigmaInput` in the OpenAPI contract.
+    pub async fn convert_sigma_rule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/detections/sigma", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the fields rules can use.
+    ///
+    /// Each source's fields with their types and whether the source is served here (logs need Observe).
+    ///
+    /// `GET /api/detections/fields` · requires any role.
+    pub async fn list_fields_rules_can_use(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/fields", query, None).await
+    }
+
+    /// Read the detection settings.
+    ///
+    /// Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.
+    ///
+    /// `GET /api/detections/settings` · requires administrator.
+    pub async fn read_detection_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/settings", query, None).await
+    }
+
+    /// Save the detection settings.
+    ///
+    /// Current version required (409). Turning the engine off stops every rule. Audited.
+    ///
+    /// `PUT /api/detections/settings` · requires administrator.
+    ///
+    /// Body schema: `DetectionSettings` in the OpenAPI contract.
+    pub async fn save_detection_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/detections/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read a Server's firewall.
     ///
     /// Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.

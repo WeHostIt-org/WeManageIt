@@ -102,6 +102,7 @@ Rights grant features rather than resources:
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Block and unblock addresses | Ban and unban addresses and ranges with [CrowdSec](CROWDSEC.md) on the Servers its holder may run things on and through CrowdSec connections; protected addresses are always refused and the approval policy still applies |
 | Firewall data collection | Choosing what [Firewall Management](FIREWALL.md) collects on the Servers its holder may change: whether the proxy access log is read and from which file, and whether traffic is sampled, how often, and whether names are noted from DNS answers. It changes nothing in any firewall or proxy |
+| Detection rules | Writing, importing, enabling and disabling [detection rules](DETECTIONS.md), adding and ending their suppressions, and marking hits as false positives. Rules over the audit trail and the detection settings still need an administrator; hits only raise alerts |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
 | Worker management | Worker groups, tokens and events, and service log settings |
 | Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |

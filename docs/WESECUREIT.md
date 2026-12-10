@@ -133,6 +133,12 @@ WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocke
 turned on, traffic, read through the agents. It changes nothing on the Servers. CrowdSec's decisions are one of its block sources; WeSecureIt
 has no Fail2ban module, so Fail2ban's bans are not.
 
+## Detections
+
+WeSecureIt includes [Detections](DETECTIONS.md): detection rules over the firewall's security events, sampled traffic
+and the audit trail, imported from Sigma or written here, whose hits raise alerts. WeSecureIt runs no Observe, so rules
+over logs (several starter rules among them) wait for their source and say so.
+
 ## CrowdSec
 
 WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:

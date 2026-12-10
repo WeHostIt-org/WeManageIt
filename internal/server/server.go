@@ -81,6 +81,7 @@ import (
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
+	"wemanageit/internal/modules/secanalytics"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -2058,6 +2059,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	// Security analytics: detection rules over the firewall's event store,
+	// traffic, the audit trail and (where Observe runs) Observe's logs.
+	// A hit raises an alert; nothing here bans or blocks (docs/DETECTIONS.md).
+	secAnalytics, err := secanalytics.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.HasRight = firewallModule, a.CanRead, a.HasRight
+	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
+	if has("observability") {
+		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
+	}
+	secAnalytics.Register(route("secanalytics", private))
+	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),
