@@ -109,3 +109,46 @@ func TestFirewallTraffic(t *testing.T) {
 		t.Fatal("accepted --hours 2")
 	}
 }
+
+// TestFirewallExposure prints a Server's ports declared against observed,
+// and the findings of the Server named on the command line.
+func TestFirewallExposure(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/firewall/exposure":
+			w.Write([]byte(`{"servers":[{"environmentId":"e1","name":"web-1","state":"ok","addresses":[{"address":"100.24.0.10","proofs":["connection"]}],"ports":[{"proto":"tcp","port":5432,"binds":["0.0.0.0"],"process":"postgres","observed":["Listening"],"declared":[],"status":"observed","scan":"open"}]},{"environmentId":"e2","name":"db-1","state":"ok","addresses":[],"ports":[]}],"open":1,"high":1}`))
+		case "/api/firewall/exposure/findings":
+			if r.URL.Query().Get("server") != "e1" || r.URL.Query().Get("status") != "open" {
+				t.Errorf("query %s", r.URL.RawQuery)
+			}
+			w.Write([]byte(`[{"server":"web-1","kind":"unexpected_port","key":"tcp/5432","severity":"high","title":"Unexpected Open Port","status":"open","ownerName":""}]`))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	}))
+	defer srv.Close()
+	var out, errOut bytes.Buffer
+	c := &CLI{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Getenv: func(k string) string {
+		return map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test"}[k]
+	}}
+	if code := c.Run(context.Background(), []string{"firewall", "exposure", "--server", "web-1"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	s := out.String()
+	for _, want := range []string{"100.24.0.10 (connection)", "5432/tcp", "Observed only", "postgres", "1 open findings"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "db-1") {
+		t.Fatal("printed another Server")
+	}
+	out.Reset()
+	if code := c.Run(context.Background(), []string{"firewall", "findings", "--server", "web-1", "--status", "open"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "Unexpected Open Port") {
+		t.Fatalf("findings:\n%s", out.String())
+	}
+}

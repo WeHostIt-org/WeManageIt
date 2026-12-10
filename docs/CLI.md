@@ -97,6 +97,8 @@ wmi firewall status                         # each Server's firewall state and w
 wmi firewall blocks 203.0.113.0/24          # blocked addresses in a range, across sources
 wmi firewall watch --server web-1 --interval 2   # new firewall events, live, until Ctrl+C
 wmi firewall traffic --server web-1 --hours 24  # traffic totals and top talkers
+wmi firewall exposure --server web-1        # verified addresses and ports, declared against observed
+wmi firewall findings --status open         # exposure findings
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).

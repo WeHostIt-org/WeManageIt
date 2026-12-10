@@ -158,6 +158,10 @@ Firewall (read-only):
                               Follow firewall events live until Ctrl+C
   firewall traffic [--server NAME] [--hours 1|24|168] [--json]
                               Traffic totals and top talkers
+  firewall exposure [--server NAME] [--json]
+                              Verified addresses and ports, declared against observed
+  firewall findings [--server NAME] [--status S] [--json]
+                              Exposure findings (active by default)
 
 Any API operation:
   ops [filter]                List operations available to API keys
