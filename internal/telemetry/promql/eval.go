@@ -838,6 +838,7 @@ func (ev *evaluator) aggregate(a *AggregateExpr) (*value, error) {
 			}
 		}
 		for _, k := range order {
+			var kept []*vec
 			for _, x := range groups[k].members {
 				if mask, ok := keep[x]; ok {
 					y := newVec(x.labels, n)
@@ -846,13 +847,29 @@ func (ev *evaluator) aggregate(a *AggregateExpr) (*value, error) {
 							y.vals[i], y.has[i] = x.vals[i], true
 						}
 					}
-					out.vecs = append(out.vecs, y)
+					kept = append(kept, y)
 				}
 			}
+			// An instant query keeps each group's order, largest first for
+			// topk and smallest first for bottomk, as Prometheus does.
+			if n == 1 {
+				sort.SliceStable(kept, func(p, q int) bool {
+					vp, vq := kept[p].vals[0], kept[q].vals[0]
+					if a.Op == "topk" {
+						return vp > vq || !math.IsNaN(vp) && math.IsNaN(vq)
+					}
+					return vp < vq || !math.IsNaN(vp) && math.IsNaN(vq)
+				})
+			}
+			out.vecs = append(out.vecs, kept...)
 		}
+		out.ordered = n == 1
 		return out, nil
 	case "count_values":
 		label := param.str
+		if !validLabelName(label) {
+			return nil, fmt.Errorf("invalid label name %q in count_values()", label)
+		}
 		res := map[string]*vec{}
 		var keys []string
 		for _, k := range order {
