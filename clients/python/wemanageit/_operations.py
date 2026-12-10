@@ -5929,6 +5929,26 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/observe/time-intervals/{id}", {"id": id}), None, None)
 
+    def plan_provisioning_bundle(self, body: Any) -> Any:
+        """Plan a provisioning bundle.
+
+        Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
+
+        ``POST /api/observe/provisioning/plan`` · requires administrator.
+        Body schema: ``ObserveProvisionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/provisioning/plan", None, body)
+
+    def apply_provisioning_bundle(self, body: Any) -> Any:
+        """Apply a provisioning bundle.
+
+        Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.
+
+        ``POST /api/observe/provisioning/apply`` · requires administrator.
+        Body schema: ``ObserveProvisionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/provisioning/apply", None, body)
+
     def list_s_l_os(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List SLOs.
 
@@ -6777,6 +6797,15 @@ class Operations:
         """
         return self.call("POST", self._path("/api/observe/reports/{id}/run", {"id": id}), None, None)
 
+    def list_grafana_migrations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Grafana migrations.
+
+        The last 50 migrations, newest first, with their source and state.
+
+        ``GET /api/observe/migrations`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/migrations", query, None)
+
     def start_migration_from_grafana(self, body: Any) -> Any:
         """Start a migration from Grafana.
 
@@ -6800,7 +6829,7 @@ class Operations:
     def apply_migration(self, id: str, body: Any) -> Any:
         """Apply a migration.
 
-        Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+        Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.
 
         ``POST /api/observe/migrations/{id}/apply`` · requires administrator.
         Body schema: ``ObserveMigrationApply`` in the OpenAPI contract.
@@ -9809,6 +9838,17 @@ class Operations:
         Body schema: ``ValkeyInput`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/addons/valkey/core", None, body)
+
+    def update_core_add_on_in_place(self, id: str, installation: str, body: Any) -> Any:
+        """Update a Core add-on in place.
+
+        Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.
+
+        ``PUT /api/addons/{id}/installations/{installation}`` · requires administrator.
+        Body schema: ``AddonUpdateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("PUT", self._path("/api/addons/{id}/installations/{installation}", {"id": id, "installation": installation}), None, body)
 
     def uninstall_core_add_on(self, id: str, installation: str) -> Any:
         """Uninstall a Core add-on.

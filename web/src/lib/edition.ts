@@ -193,6 +193,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Telemetry storage": "observability",
   Correlations: "observability",
   Snapshots: "observability",
+  "Grafana migration": "observability",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

@@ -457,6 +457,8 @@ export const settingsCategories: SettingsCategory[] = [
       ]),
       card("telemetry", "Anonymous Telemetry", ["Collector", "usage"]),
       card("dashboard-sharing", "Dashboard Sharing", [
+        "grafana.com",
+        "Grafana dashboard ID",
         "Public dashboards",
         "Public links",
         "Server-side rendering",

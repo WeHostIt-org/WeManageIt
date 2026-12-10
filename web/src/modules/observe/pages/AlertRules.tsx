@@ -525,7 +525,8 @@ function RuleDetail({
       <ErrorBox error={error} />
       {rule.provisionedFrom && (
         <p className="ox-note">
-          Provisioned from {rule.provisionedFrom}; edits here may be replaced.
+          Provisioned from {rule.provisionedFrom}; change it there. It is
+          read-only here.
         </p>
       )}
       {rule.sloId && (

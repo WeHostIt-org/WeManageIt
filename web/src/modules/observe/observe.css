@@ -1044,9 +1044,32 @@ a.button.ox-explore-link {
 .np-test {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: var(--space-8);
 }
 .np-test > :first-child {
   flex: 1 1 18rem;
+}
+@media (min-width: 40rem) {
+  .np-test > button {
+    margin-block-start: 1.85rem;
+  }
+}
+
+/* Grafana migration (pages/GrafanaMigration.tsx): counts as a two-column list. */
+.ox-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-4) var(--space-16);
+  margin: 0 0 var(--space-12);
+}
+.ox-facts dt {
+  font-weight: 600;
+}
+.ox-facts dd {
+  margin: 0;
+}
+
+.ox-result {
+  margin-block-start: var(--space-16);
 }

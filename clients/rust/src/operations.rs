@@ -6175,6 +6175,28 @@ impl Client {
         self.call("DELETE", &crate::path("/api/observe/time-intervals/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Plan a provisioning bundle.
+    ///
+    /// Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
+    ///
+    /// `POST /api/observe/provisioning/plan` · requires administrator.
+    ///
+    /// Body schema: `ObserveProvisionInput` in the OpenAPI contract.
+    pub async fn plan_provisioning_bundle<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/provisioning/plan", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply a provisioning bundle.
+    ///
+    /// Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.
+    ///
+    /// `POST /api/observe/provisioning/apply` · requires administrator.
+    ///
+    /// Body schema: `ObserveProvisionInput` in the OpenAPI contract.
+    pub async fn apply_provisioning_bundle<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/provisioning/apply", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List SLOs.
     ///
     /// Service level objectives with their targets and windows.
@@ -7061,6 +7083,15 @@ impl Client {
         self.call("POST", &crate::path("/api/observe/reports/{id}/run", &[("id", id)]), &[], None).await
     }
 
+    /// List Grafana migrations.
+    ///
+    /// The last 50 migrations, newest first, with their source and state.
+    ///
+    /// `GET /api/observe/migrations` · requires administrator.
+    pub async fn list_grafana_migrations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/migrations", query, None).await
+    }
+
     /// Start a migration from Grafana.
     ///
     /// Reads folders, dashboards, data sources (without secrets), library panels, alert rules, contact points, policies and mute timings with a Grafana service account token, through the outbound guard. Needs a recent step-up sign-in.
@@ -7084,7 +7115,7 @@ impl Client {
 
     /// Apply a migration.
     ///
-    /// Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+    /// Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.
     ///
     /// `POST /api/observe/migrations/{id}/apply` · requires administrator.
     ///
@@ -10226,6 +10257,18 @@ impl Client {
     /// Body schema: `ValkeyInput` in the OpenAPI contract.
     pub async fn set_core_s_use_of_valkey<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/addons/valkey/core", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a Core add-on in place.
+    ///
+    /// Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.
+    ///
+    /// `PUT /api/addons/{id}/installations/{installation}` · requires administrator.
+    ///
+    /// Body schema: `AddonUpdateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn update_core_add_on_in_place<B: Serialize + ?Sized>(&self, id: &str, installation: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/addons/{id}/installations/{installation}", &[("id", id), ("installation", installation)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Uninstall a Core add-on.

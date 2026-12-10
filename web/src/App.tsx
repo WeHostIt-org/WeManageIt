@@ -100,6 +100,7 @@ import {
   Telescope,
   BellOff,
   Route,
+  FileInput,
   Target,
   Database,
   Inbox,
@@ -496,6 +497,9 @@ const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
 const ObserveProfiles = lazy(() => import("./modules/observe/pages/Profiles"));
 const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
 const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
+const ObserveMigration = lazy(
+  () => import("./modules/observe/pages/GrafanaMigration"),
+);
 const ObservePolicies = lazy(
   () => import("./modules/observe/pages/NotificationPolicies"),
 );
@@ -1998,6 +2002,7 @@ export default function App() {
           ["Ingestion", Inbox],
           ["Telemetry storage", HardDrive],
           ["Correlations", Link2],
+          ["Grafana migration", FileInput],
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
@@ -3130,6 +3135,9 @@ export default function App() {
                     )}
                     {page === "Alert rules" && <ObserveRules user={user} />}
                     {page === "Silences" && <ObserveSilences user={user} />}
+                    {page === "Grafana migration" && admin && (
+                      <ObserveMigration user={user} />
+                    )}
                     {page === "Notification policies" && (
                       <ObservePolicies user={user} />
                     )}

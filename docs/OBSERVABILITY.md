@@ -21,6 +21,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
+| **Grafana Migration** | `#observe/migration` | Administrators: read a Grafana instance and bring its dashboards, contact points, notification policies and mute timings over ([Coming from Grafana](#coming-from-grafana)) |
 | **Snapshots** | `#observe/snapshots` | Dashboard snapshots you made (every snapshot, for administrators), and **Open a snapshot link** ([Snapshots](#snapshots)) |
 | **Query Library** | `#observe/queries` | Queries you saved and queries shared with you, to open in Explore, edit, share and delete ([Query Library](#query-library)) |
 
@@ -211,7 +212,7 @@ The agent already collects each Server's metrics, container metrics and logs. A 
 
 **Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
 
-To change a gateway's settings today, uninstall it and install it again; updating add-ons in place is planned. A gateway installed before profiling was added does not collect Core's profiles or Profile Targets: **Observe → Ingestion → Profiles** says so, and reinstalling it fixes that. Span metrics and tail sampling follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
+To change a gateway's settings, use **Change Settings** on its installation under **Add-ons → Alloy Gateway**: WeManageIt writes its configuration again, redeploys the same stack in place and replaces its tokens ([Add-ons](ADDONS.md#changing-settings-in-place)). A gateway installed before profiling was added does not collect Core's profiles or Profile Targets: **Observe → Ingestion → Profiles** says so, and **Change Settings** with nothing changed fixes that. Span metrics and tail sampling follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
 
 ## Profiles
 
@@ -249,6 +250,42 @@ Without a policy tree, a firing alert goes to every Alerter that matches it. **N
 
 Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, and `GET`, `POST`, `PUT` and `DELETE /api/observe/time-intervals`.
 
+### Provisioning as code
+
+A provisioning bundle declares alert rules, time intervals and the notification policy tree in one YAML or JSON file:
+
+```yaml
+apiVersion: observe.wemanageit/v1
+timeIntervals:
+  - name: Weekends
+    time_intervals:
+      - weekdays: ["saturday", "sunday"]
+policies:                       # the Default Policy and its children
+  receivers: ["<Alerter ID>"]
+  routes:
+    - matchers: [{label: team, op: "=", value: db}]
+      receivers: ["<Alerter ID>"]
+      mute_time_intervals: [Weekends]
+rules:                          # Prometheus rule files or Grafana alerting files
+  - format: prometheus          # or grafana
+    folderId: ""                # the dashboard folder the groups go in
+    content: |
+      groups:
+        - name: api
+          rules:
+            - alert: HighLoad
+              expr: load > 5
+              for: 5m
+```
+
+Every bundle has a **source**. What a bundle makes shows **Provisioned from** its source and is read-only on pages and in the API. Applying the same bundle again changes nothing, and items the bundle no longer lists are removed. A bundle cannot take over an item of the same name that was made by hand or by another source; any such conflict stops the apply before anything changes.
+
+- **Files:** set `OBSERVE_PROVISIONING_DIR` to a folder on the Core host. Core applies each `.yaml`, `.yml` and `.json` file there at start and every five minutes, with the source `file:<file name>`. Problems are written to Core's log.
+- **Git:** keep the bundle in a repository and let its pipeline, or a GitOps automation, call `POST /api/observe/provisioning/apply` with an administrator's API key and a source such as `git:infra/observe`. `POST /api/observe/provisioning/plan` takes the same body and lists the changes without making them, for a merge request check.
+- **Declarative YAML:** the same bundle is the declarative form; `wmi` calls the same two endpoints.
+
+Dashboards and folders marked as provisioned are read-only too, but bundles do not hold dashboards or data sources: import dashboards with **Manage Dashboards → Import**, and add data sources on **Data Sources**.
+
 **SLOs** take a good/total ratio or a threshold over any metric, a target and a window of 7 to 30 days; WeManageIt generates the recording rules and multi-window burn-rate alerts and reports the error budget.
 
 ## Correlations
@@ -263,8 +300,8 @@ A snapshot freezes a dashboard with the data its panels showed, for every signed
 
 ## Coming from Grafana
 
-- **Import a dashboard:** **Manage Dashboards → Import**, paste the JSON or give a grafana.com dashboard ID (when an administrator has allowed fetching from grafana.com), map its data sources, read the per-panel report, and import. Agents use node_exporter metric names, so Node Exporter dashboards work with WeManageIt's own metrics. See [Dashboards](DASHBOARDS.md#grafana-dashboards).
-- **Migrate an instance:** the API reads folders, dashboards, data sources (enter their secrets again; Grafana never returns them), library panels, alert rules and contact points with a Grafana service account token: `POST /api/observe/migrations/grafana` with the Grafana URL and token (Observability administration, with sign-in confirmation) reads a plan, `GET /api/observe/migrations/{id}` shows it, and `POST /api/observe/migrations/{id}/apply` carries it out. Contact points become Alerters; notification policies are listed for you to recreate as incident rules. There is no page for this yet.
+- **Import a dashboard:** **Manage Dashboards → Import**, paste the JSON or give a grafana.com dashboard ID (when an administrator has turned on **Allow importing dashboards from grafana.com** under **Settings → Observability → Dashboard Sharing**), map its data sources, read the per-panel report, and import. Agents use node_exporter metric names, so Node Exporter dashboards work with WeManageIt's own metrics. See [Dashboards](DASHBOARDS.md#grafana-dashboards).
+- **Migrate an instance:** administrators open **Grafana Migration** (`#observe/migration`), give the Grafana address and a service account token, and choose **Read Grafana**. Core seals the token and reads folders, dashboards, data sources, library panels, alert rules, contact points, notification policies and mute timings; nothing changes yet. **Open** a migration to see what Grafana holds and what could not be read, map each Grafana data source to one of yours (enter secrets on Data Sources; Grafana never returns them), choose what to bring over (panel colours, contact points as Alerters, notification policies and mute timings) and **Apply Migration**. Mute timings become [time intervals](#notification-policies) and the policy tree becomes this instance's tree, with contact points matched to Alerters by name; the tree is applied only when there is none yet, and grouping and group timings are left to incident rules. The result lists what was not migrated. Applying twice imports the dashboards twice. Alert rules import under **Alert Rules → Import** with the Grafana format. API: `GET /api/observe/migrations`, `POST /api/observe/migrations/grafana`, `GET /api/observe/migrations/{id}` and `POST /api/observe/migrations/{id}/apply`, with sign-in confirmation.
 - **Keep Grafana while you move:** WeManageIt answers Prometheus (`/api/prom/api/v1/…`) and Loki (`/api/loki/loki/api/v1/…`) query APIs with an API key, scoped to its owner, so an existing Grafana can read from it.
 
 ## Desktop app

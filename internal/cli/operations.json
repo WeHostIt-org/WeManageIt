@@ -8669,6 +8669,30 @@
     "Status": 200
   },
   {
+    "Name": "planProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/plan",
+    "Title": "Plan a provisioning bundle",
+    "Note": "Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/apply",
+    "Title": "Apply a provisioning bundle",
+    "Note": "Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listSLOs",
     "Method": "GET",
     "Path": "/api/observe/slos",
@@ -9829,6 +9853,18 @@
     "Status": 200
   },
   {
+    "Name": "listGrafanaMigrations",
+    "Method": "GET",
+    "Path": "/api/observe/migrations",
+    "Title": "List Grafana migrations",
+    "Note": "The last 50 migrations, newest first, with their source and state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveMigrationSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "startMigrationFromGrafana",
     "Method": "POST",
     "Path": "/api/observe/migrations/grafana",
@@ -9859,7 +9895,7 @@
     "Method": "POST",
     "Path": "/api/observe/migrations/{id}/apply",
     "Title": "Apply a migration",
-    "Note": "Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.",
+    "Note": "Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.",
     "Access": "admin",
     "Input": "ObserveMigrationApply",
     "Output": "ObserveAny",
@@ -14118,6 +14154,21 @@
     "Output": "ValkeyStatus",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "updateCoreAddOnInPlace",
+    "Method": "PUT",
+    "Path": "/api/addons/{id}/installations/{installation}",
+    "Title": "Update a Core add-on in place",
+    "Note": "Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.",
+    "Access": "admin",
+    "Input": "AddonUpdateInput",
+    "Output": "AddonUninstall",
+    "Params": [
+      "id",
+      "installation"
+    ],
+    "Status": 202
   },
   {
     "Name": "uninstallCoreAddOn",

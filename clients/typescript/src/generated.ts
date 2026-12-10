@@ -40,6 +40,7 @@ export type AddonInstallInput = { environmentId: string; name?: string; values?:
 export type AddonInstallation = { containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; };
 export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; limits: { cpus: string; memory: string; pids: number; } | null; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; maxLength: number; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; privileged: boolean; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
 export type AddonUninstall = { id: string; jobId: string; state: string; };
+export type AddonUpdateInput = { values?: Record<string, string> | null; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type AdoptDirectoriesInput = { apply?: boolean; ids?: string[]; };
@@ -844,8 +845,9 @@ export type ObserveIngestTokenCreated = { id: string; token: string; };
 export type ObserveIngestTokenInput = { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name: string; seriesLimit?: number; signals: string[] | null; workspaceId?: string; };
 export type ObserveKind = { builtin: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; description: string; id: string; name: string; pluginCredentials: boolean; queryLanguage: string; secretFields: string[] | null; settingFields: ({ help: string; label: string; name: string; options: string[] | null; type: string; })[] | null; urlRequired: boolean; };
 export type ObserveMigration = Record<string, unknown>;
-export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; rules?: boolean; };
+export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; policies?: boolean; rules?: boolean; };
 export type ObserveMigrationInput = { allowPrivate?: boolean; token: string; url: string; };
+export type ObserveMigrationSummary = { createdAt: string; createdBy: string; id: string; source: string; state: string; updatedAt: string; };
 export type ObservePolicyTest = { at?: string | null; labels?: Record<string, string> | null; };
 export type ObservePolicyTestResult = { active: boolean; held: boolean; matches: Record<string, unknown>; receivers: string[]; };
 export type ObservePolicyTree = { provisionedFrom?: string; root?: Record<string, unknown>; updatedAt?: string; updatedBy?: string; version?: number; };
@@ -856,6 +858,8 @@ export type ObserveProfileTarget = { createdBy: string; enabled: boolean; enviro
 export type ObserveProfileTargetInput = { enabled?: boolean; environmentId?: string; service: string; url: string; version?: number; };
 export type ObserveProfileType = { group: string; id: string; label: string; unit: string; };
 export type ObserveProfilesStatus = { admin: boolean; gateways: ({ id: string; name: string; profiles: boolean; server: string; })[] | null; profilers: ({ id: string; name: string; server: string; serverId: string; status: string; })[] | null; store: { id: string; installed: boolean; server: string; state: string; }; };
+export type ObserveProvisionInput = { content: string; source: string; };
+export type ObserveProvisionResult = { applied: boolean; changes: ({ action: string; error: string; kind: string; name: string; })[] | null; errors: string[] | null; source: string; };
 export type ObservePublicLink = { active: boolean; createdAt: string; createdBy: string; dashboardId: string; defaultRangeSeconds: number; expiresAt: string | null; id: string; lastViewAt: string | null; maxRangeSeconds: number; refreshSeconds: number; revokedAt: string | null; revokedBy: string; variables: Record<string, string[] | null> | null; views: number; };
 export type ObservePublicLinkCreated = { id: string; key: string; url: string; };
 export type ObservePublicLinkInput = { acknowledgePublic: boolean; dashboardId: string; defaultRangeSeconds?: number; expiresHours?: number; maxRangeSeconds?: number; refreshSeconds?: number; variables?: Record<string, string[] | null> | null; };
@@ -5186,6 +5190,18 @@ export interface Operations {
    */
   deleteTimeInterval(id: string): Promise<OK>;
   /**
+   * Plan a provisioning bundle.
+   * Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
+   * `POST /api/observe/provisioning/plan` · requires administrator.
+   */
+  planProvisioningBundle(body: ObserveProvisionInput): Promise<ObserveProvisionResult>;
+  /**
+   * Apply a provisioning bundle.
+   * Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.
+   * `POST /api/observe/provisioning/apply` · requires administrator.
+   */
+  applyProvisioningBundle(body: ObserveProvisionInput): Promise<ObserveProvisionResult>;
+  /**
    * List SLOs.
    * Service level objectives with their targets and windows.
    * `GET /api/observe/slos` · requires any role.
@@ -5726,6 +5742,12 @@ export interface Operations {
    */
   runReportNow(id: string): Promise<URL>;
   /**
+   * List Grafana migrations.
+   * The last 50 migrations, newest first, with their source and state.
+   * `GET /api/observe/migrations` · requires administrator.
+   */
+  listGrafanaMigrations(query?: Query): Promise<ObserveMigrationSummary[]>;
+  /**
    * Start a migration from Grafana.
    * Reads folders, dashboards, data sources (without secrets), library panels, alert rules, contact points, policies and mute timings with a Grafana service account token, through the outbound guard. Needs a recent step-up sign-in.
    * `POST /api/observe/migrations/grafana` · requires administrator.
@@ -5739,7 +5761,7 @@ export interface Operations {
   readMigration(id: string, query?: Query): Promise<ObserveMigration>;
   /**
    * Apply a migration.
-   * Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+   * Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.
    * `POST /api/observe/migrations/{id}/apply` · requires administrator.
    */
   applyMigration(id: string, body: ObserveMigrationApply): Promise<ObserveAny>;
@@ -7651,6 +7673,12 @@ export interface Operations {
    * `PUT /api/addons/valkey/core` · requires administrator.
    */
   setCoreSUseOfValkey(body: ValkeyInput): Promise<ValkeyStatus>;
+  /**
+   * Update a Core add-on in place.
+   * Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.
+   * `PUT /api/addons/{id}/installations/{installation}` · requires administrator.
+   */
+  updateCoreAddOnInPlace(id: string, installation: string, body: AddonUpdateInput): Promise<Job>;
   /**
    * Uninstall a Core add-on.
    * Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.
@@ -11933,6 +11961,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyMigration: ["POST","/api/observe/migrations/{id}/apply",["id"],true],
   applyPluginImport: ["POST","/api/plugins/{id}/imports/{imp}/{importId}/apply",["id","imp","importId"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
+  applyProvisioningBundle: ["POST","/api/observe/provisioning/apply",[],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
@@ -12544,6 +12573,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGitRepositories: ["GET","/api/git/repositories",[],false],
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
   listGovernancePolicies: ["GET","/api/fleets/policies",[],false],
+  listGrafanaMigrations: ["GET","/api/observe/migrations",[],false],
   listGraphNodeTypes: ["GET","/api/flows/node-types",[],false],
   listGroups: ["GET","/api/workspaces/{id}/groups",["id"],false],
   listGuestUpdatePlans: ["GET","/api/proxmox/{id}/update-plans",["id"],false],
@@ -12795,6 +12825,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
   planInstanceConfiguration: ["POST","/api/instance/config/plan",[],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
+  planProvisioningBundle: ["POST","/api/observe/provisioning/plan",[],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
@@ -13535,6 +13566,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateConnectionResource: ["PUT","/api/connection-resources/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
+  updateCoreAddOnInPlace: ["PUT","/api/addons/{id}/installations/{installation}",["id","installation"],true],
   updateCorrelation: ["PUT","/api/observe/correlations/{id}",["id"],true],
   updateDashboard: ["PUT","/api/dashboards/{id}",["id"],true],
   updateDashboardFolder: ["PUT","/api/dashboard-folders/{id}",["id"],true],

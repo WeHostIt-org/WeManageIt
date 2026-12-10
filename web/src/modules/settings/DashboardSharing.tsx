@@ -1,6 +1,7 @@
 // Settings → Observability → Dashboard Sharing: whether dashboards may have
 // public links, and whether they may be rendered as PNG or PDF through the
-// Renderer add-on. Both are off until an administrator turns them on.
+// Renderer add-on, and whether Core may fetch dashboards from grafana.com by
+// ID. All are off until an administrator turns them on.
 import { useEffect, useState, type FormEvent } from "react";
 import { Share2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -10,10 +11,11 @@ import { HelpTip } from "../../components/HelpTip";
 import { useSettingsCard } from "./shell";
 
 type Sharing = { publicDashboards: boolean; rendering: boolean };
-type ObsSettings = { sharing?: Sharing; version: number } & Record<
-  string,
-  unknown
->;
+type ObsSettings = {
+  sharing?: Sharing;
+  grafanaCom?: boolean;
+  version: number;
+} & Record<string, unknown>;
 type RenderStatus = { installed: boolean; enabled: boolean; detail?: string };
 
 const path = "/observe/settings";
@@ -25,6 +27,8 @@ export default function DashboardSharing() {
     publicDashboards: false,
     rendering: false,
   });
+  const [grafanaCom, setGrafanaCom] = useState(false);
+  const [savedGc, setSavedGc] = useState(false);
   const [renderer, setRenderer] = useState<RenderStatus | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -37,6 +41,8 @@ export default function DashboardSharing() {
       const v = s.sharing ?? { publicDashboards: false, rendering: false };
       setSaved(v);
       setForm(v);
+      setGrafanaCom(!!s.grafanaCom);
+      setSavedGc(!!s.grafanaCom);
       setRenderer(r);
     });
   useEffect(() => {
@@ -48,7 +54,8 @@ export default function DashboardSharing() {
     load,
     !!saved &&
       (saved.publicDashboards !== form.publicDashboards ||
-        saved.rendering !== form.rendering),
+        saved.rendering !== form.rendering ||
+        savedGc !== grafanaCom),
   );
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -61,10 +68,13 @@ export default function DashboardSharing() {
       const out = await api<ObsSettings>(path, "PUT", {
         ...now,
         sharing: form,
+        grafanaCom,
       });
       const v = out.sharing ?? form;
       setSaved(v);
       setForm(v);
+      setSavedGc(!!out.grafanaCom);
+      setGrafanaCom(!!out.grafanaCom);
       if (live.stale) await live.reload();
       setNotice("Saved.");
     } catch (err) {
@@ -82,7 +92,7 @@ export default function DashboardSharing() {
       <HelpTip doc="settings.dashboard-sharing" className="help-text">
         Public links show a dashboard, read-only, to anyone with the link,
         without signing in. Rendering turns a dashboard or panel into a PNG or
-        PDF file.
+        PDF file. Core can also fetch dashboards from grafana.com by ID.
       </HelpTip>
       <LiveNotice stale={live.stale} onReload={live.reload} />
       <ErrorBox error={error} />
@@ -123,6 +133,18 @@ export default function DashboardSharing() {
               ? "The Renderer add-on is installed."
               : "Rendering needs the Renderer add-on: install it from Add-ons."}{" "}
             It can read only this Core, as the person who asks for the file.
+          </p>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={grafanaCom}
+              onChange={(e) => setGrafanaCom(e.target.checked)}
+            />{" "}
+            Allow importing dashboards from grafana.com
+          </label>
+          <p className="help-text">
+            Manage Dashboards, Import then takes a grafana.com dashboard ID, and
+            Core downloads it from grafana.com. Off, people paste the JSON.
           </p>
           <div className="button-row">
             <button type="submit" disabled={busy}>

@@ -199,6 +199,7 @@ export const pageAreas = {
   "Telemetry storage": "Observe",
   Correlations: "Observe",
   Snapshots: "Observe",
+  "Grafana migration": "Observe",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -287,6 +288,7 @@ export const adminPages: Page[] = [
   "Ingestion",
   "Telemetry storage",
   "Correlations",
+  "Grafana migration",
   "Channels",
   "Deliveries",
 ];
@@ -409,6 +411,7 @@ export const observeSlugs: Record<string, Page> = {
   correlations: "Correlations",
   snapshots: "Snapshots",
   snapshot: "Snapshots",
+  migration: "Grafana migration",
 };
 
 // pageHash is the link of a page: #observe/<slug> for Observe pages, and

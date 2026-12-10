@@ -645,7 +645,8 @@
             "Ingestion",
             "Telemetry storage",
             "Correlations",
-            "Snapshots"
+            "Snapshots",
+            "Grafana migration"
           ]
         }
       ]

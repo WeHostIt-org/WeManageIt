@@ -410,6 +410,7 @@ func (m *Module) Start(ctx context.Context) error {
 	go m.scrapeLoop(ctx)
 	go m.healthLoop(ctx)
 	go m.reportLoop(ctx)
+	go m.provisionLoop(ctx)
 	return nil
 }
 
@@ -475,6 +476,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerPublic(private, public)
 	m.registerRender(private, public)
 	m.registerPolicies(private)
+	m.registerProvisioning(private)
 }
 
 var errNotFound = errors.New("not found")

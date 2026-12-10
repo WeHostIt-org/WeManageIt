@@ -37,6 +37,7 @@ func (m *Module) registerExtras(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/observe/reports/{id}", m.saveReport)
 	mux.HandleFunc("DELETE /api/observe/reports/{id}", m.deleteReport)
 	mux.HandleFunc("POST /api/observe/reports/{id}/run", m.runReportNow)
+	mux.HandleFunc("GET /api/observe/migrations", m.listMigrations)
 	mux.HandleFunc("POST /api/observe/migrations/grafana", m.planMigration)
 	mux.HandleFunc("GET /api/observe/migrations/{id}", m.getMigration)
 	mux.HandleFunc("POST /api/observe/migrations/{id}/apply", m.applyMigration)
@@ -839,6 +840,10 @@ type ApplyInput struct {
 	KeepColours bool                         `json:"keepColours"`
 	Rules       bool                         `json:"rules"`
 	Contacts    bool                         `json:"contactPoints"`
+	// Policies brings Grafana's mute timings in as time intervals and its
+	// notification policy tree in as this instance's tree (when it has
+	// none), mapping contact points to Alerters of the same name.
+	Policies bool `json:"policies"`
 }
 
 // Hooks into other modules for applying a migration; nil ones are listed
@@ -908,12 +913,14 @@ func (m *Module) applyMigration(w http.ResponseWriter, r *http.Request) {
 			n++
 		}
 		report["contactPoints"] = n
-		if len(plan.Policies) > 0 {
-			notMigrated = append(notMigrated, "notification policies: recreate them as Incidents rules (label matchers) and escalation policies; the Grafana tree is kept in the plan")
-		}
-		if len(plan.MuteTimings) > 0 && string(plan.MuteTimings) != "[]" {
-			notMigrated = append(notMigrated, "mute timings: recurring ones are not migrated; one-off windows become maintenance windows by hand")
-		}
+	}
+	// Policies come after contact points, whose Alerters they name.
+	if in.Policies {
+		n, tree := m.migratePolicies(r, plan, &notMigrated)
+		report["timeIntervals"] = n
+		report["policies"] = tree
+	} else if len(plan.Policies) > 0 && string(plan.Policies) != "null" {
+		notMigrated = append(notMigrated, "notification policies and mute timings: not chosen; the Grafana tree is kept in the plan")
 	}
 	if in.Rules && len(plan.AlertRules) > 0 {
 		report["alertRules"] = "import them from Alert rules → Import with the Grafana format; the file is attached to this plan"
