@@ -181,6 +181,10 @@ type Client struct {
 	identity  agentprotocol.Identity
 	procRoot  string // Host /proc parent; replaced in tests.
 	terminals chan struct{}
+	// traffic keeps the last traffic sample's counters and the DNS answer
+	// watcher (traffic.go).
+	trafficOnce sync.Once
+	traffic     *trafficState
 	// hostScripts bounds Host Scripts running at once, outside the
 	// operation slots (agentprotocol.HostScriptConcurrent).
 	hostScripts chan struct{}
@@ -1173,6 +1177,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		// output (internal/agent/proxylog.go).
 		var body []byte
 		if body, err = json.Marshal(c.proxyLog(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.TrafficTask:
+		// Read-only: the connection and socket tables, and DNS answers when
+		// asked (internal/agent/traffic.go).
+		var body []byte
+		if body, err = json.Marshal(c.trafficSample(ctx, task)); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
