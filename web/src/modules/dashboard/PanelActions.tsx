@@ -55,7 +55,7 @@ export default function PanelActions({
     setPending({ a, busy: true });
     try {
       const loaded = await api<Loaded>(
-        `/api/actions/${encodeURIComponent(a.action)}`,
+        `/actions/${encodeURIComponent(a.action)}`,
       );
       setPending({ a, loaded });
     } catch (e) {
@@ -69,7 +69,7 @@ export default function PanelActions({
     setPending({ ...pending, busy: true, error: "" });
     try {
       const job = await api<{ id?: string }>(
-        `/api/actions/${encodeURIComponent(loaded.id)}/run`,
+        `/actions/${encodeURIComponent(loaded.id)}/run`,
         "POST",
         {
           version: loaded.version,

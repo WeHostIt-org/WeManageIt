@@ -19,7 +19,7 @@ export type Playlist = {
 };
 type Stop = { id: string; uid: string; name: string };
 
-const base = "/api/dashboard-playlists";
+const base = "/dashboard-playlists";
 
 // startHref opens the first dashboard of a playlist in kiosk mode.
 export const startHref = (p: Playlist, stops: Stop[], kiosk = true) => {

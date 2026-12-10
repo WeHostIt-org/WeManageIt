@@ -1343,7 +1343,7 @@ export default function OptionsPane({
   >(null);
   useEffect(() => {
     // Only administrators may list Actions; others type an Action's ID.
-    api<{ id: string; name: string }[]>("/api/actions")
+    api<{ id: string; name: string }[]>("/actions")
       .then((l) =>
         setActionList(
           Array.isArray(l) ? l.map((a) => ({ id: a.id, name: a.name })) : null,
