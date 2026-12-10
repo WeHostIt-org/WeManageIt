@@ -4,9 +4,9 @@
 which one is in control, the rules in their own words and in one common form, the addresses blocked across every
 source, and firewall events such as blocked connections.
 
-This first version only reads. WeManageIt changes nothing in any Server's firewall: no rule is added, removed or
-reordered, and no address is blocked or unblocked from this page. Blocking an address with Fail2ban stays on the
-[Fail2ban](FAIL2BAN.md) page.
+This version only reads. WeManageIt changes nothing in any Server's firewall: no rule is added, removed or
+reordered, and no address is blocked or unblocked from this page. Banning and unbanning stay on the
+[Fail2ban](FAIL2BAN.md) and [CrowdSec](CROWDSEC.md) pages, with their own checks.
 
 ## What is read
 
@@ -19,7 +19,7 @@ The agent reads, on the host:
 | iptables and ip6tables | `iptables-save -c`, `ip6tables-save -c` | Chains, default policies, rules and their counters, and the backend (nf_tables or legacy) |
 | firewalld | `firewall-cmd --state`, `--list-all-zones` | Active and default zones with their target, services, ports, sources and rich rules |
 | Docker | Docker's chains in the rules above, and the containers' published ports | Ports Docker publishes past the host firewall |
-| Fail2ban, CrowdSec | Detected only | Their bans come from the Fail2ban module and, once it is installed, the CrowdSec integration |
+| Fail2ban, CrowdSec | Detected only | Their bans come from the Fail2ban module and the [CrowdSec](CROWDSEC.md) module |
 
 Every command is fixed and read-only, run without a shell. Rules the common form cannot fully express (a negated
 match, an unusual statement) are shown in their own words and marked **Not fully expressed**.
@@ -76,7 +76,11 @@ The page warns when:
 
 Firewall log lines, ruleset changes, Fail2ban's bans and expiries, and other sources' events are kept in one event
 store, each with its time, source, action, addresses, port, rule and Server. The **Recent Events** panels and
-`GET /api/firewall/events` read it.
+`GET /api/firewall/events` read it, newest first by when the event happened (an event that arrives late takes its
+place by time). `before` takes the ID of the last event shown to read the next page.
+
+CrowdSec's active decisions (left out: simulated ones and community blocklists) appear on **Blocks** and as `ban`
+events.
 
 Each source has a budget of events per minute (6,000 by default); beyond it, events are sampled and each kept event
 counts for the ones left out. Each source can be turned off in the settings.

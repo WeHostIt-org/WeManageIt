@@ -1612,8 +1612,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	lead("fail2ban", func(ctx context.Context) error { go fail2banModule.Run(ctx); return nil })
 	// Firewall Management (FW1, read-only): host firewalls read through
 	// agents, security events, merged blocks and GeoIP. The Fail2ban
-	// module's bans and history are sources where the edition runs it; the
-	// CrowdSec integration adds its own with AddBlockSource and Ingest.
+	// module's bans and history are sources where the edition runs it; so
+	// are CrowdSec's decisions, registered below with the CrowdSec module.
 	firewallModule, err := firewall.New(migrationCtx, db)
 	if err != nil {
 		return nil, err
@@ -1975,6 +1975,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("crowdsec") {
 		metricsModule.Registry.Collect(crowdsecModule.Samples)
 		inventoryModule.AddSource(crowdsecModule.InventorySource())
+		// Firewall Management reads CrowdSec's decisions as blocks and ban
+		// events through DecisionService, read-only.
+		cs := firewall.CrowdSecSource(crowdsecModule)
+		firewallModule.AddBlockSource(cs)
+		firewallModule.AddEventSource(cs)
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after

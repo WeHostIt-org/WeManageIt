@@ -130,8 +130,8 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 ## Firewall
 
 WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocked addresses and firewall events, read
-through the agents. It changes nothing on the Servers. WeSecureIt has no Fail2ban module, so Fail2ban's bans are not
-one of its block sources.
+through the agents. It changes nothing on the Servers. CrowdSec's decisions are one of its block sources; WeSecureIt
+has no Fail2ban module, so Fail2ban's bans are not.
 
 ## CrowdSec
 

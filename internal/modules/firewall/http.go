@@ -334,8 +334,11 @@ type eventFilter struct {
 	All            bool
 	Source, Action string
 	Prefix         *netip.Prefix
-	Before         int64
-	Limit          int
+	// Before is the ID of the last event of the previous page: events are
+	// newest first by event time (not by when they were stored), and the
+	// next page starts after that event.
+	Before int64
+	Limit  int
 }
 
 func (m *Module) queryEvents(ctx context.Context, f eventFilter) ([]Event, error) {
@@ -348,7 +351,8 @@ func (m *Module) queryEvents(ctx context.Context, f eventFilter) ([]Event, error
  COALESCE(s.environment_id::text,''),COALESCE(e.name,''),s.geo,COALESCE(s.asn,0),s.as_org,s.confidence,s.weight
  FROM sec_events s LEFT JOIN environments e ON e.id=s.environment_id
  WHERE (s.environment_id::text = ANY($1) OR ($2 AND s.environment_id IS NULL)) AND ($3='' OR s.source=$3) AND ($4='' OR s.action=$4)
- AND ($5::cidr IS NULL OR s.src_ip <<= $5::cidr OR s.src_ip >>= $5::cidr) AND ($6=0 OR s.id<$6) ORDER BY s.id DESC LIMIT $7`,
+ AND ($5::cidr IS NULL OR s.src_ip <<= $5::cidr OR s.src_ip >>= $5::cidr)
+ AND ($6=0 OR (s.at,s.id) < (SELECT b.at,b.id FROM sec_events b WHERE b.id=$6)) ORDER BY s.at DESC,s.id DESC LIMIT $7`,
 		f.Envs, f.All, f.Source, f.Action, prefix, f.Before, f.Limit)
 	if err != nil {
 		return nil, err

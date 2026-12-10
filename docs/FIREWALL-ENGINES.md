@@ -29,7 +29,8 @@ Live engines are read within 5 seconds while someone watches (see [Firewall](FIR
 exceptions:
 
 - **Fail2ban** bans are as fresh as the Fail2ban module's reads: every 5 minutes, or at once with its **Refresh**.
-- **CrowdSec** decisions are as fresh as the CrowdSec integration reports them.
+- **CrowdSec** decisions are as fresh as the CrowdSec module's reads: every 5 minutes by default, or at once with its
+  **Refresh**.
 - A Server that cannot be read is asked again at most once a minute.
 - Agents do not push changes yet: freshness comes from reading again, not from the agent watching the ruleset.
 
@@ -95,5 +96,8 @@ The sources are `fail2ban`, `crowdsec`, `pangolin`, `cloudflare`, `traefik`, `ho
 
 ### CrowdSec
 
-The CrowdSec integration plugs in with these two calls: `AddBlockSource` for its decisions and `Ingest` (source
-`crowdsec`) for its alerts, with `Confidence` when it has one. Firewall Management does not talk to CrowdSec itself.
+In editions with the CrowdSec module, Core registers `firewall.CrowdSecSource` as both a block source and an event
+source. It reads CrowdSec's active decisions through `crowdsec.DecisionService` (`ActiveDecisions` only) and never bans
+or unbans: those stay on the CrowdSec pages and their guarded path. Simulated decisions, community blocklists (origins
+`CAPI` and `lists`) and decisions on countries or networks are left out. Each new decision is stored once as a `ban`
+event (source `crowdsec`), keyed by where it is held and its ID. Firewall Management does not talk to CrowdSec itself.
