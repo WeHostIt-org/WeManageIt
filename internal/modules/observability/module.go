@@ -63,6 +63,9 @@ type Module struct {
 	// AgentHTTP sends an HTTP request through an agent's server (data
 	// sources reached via an agent, agent-side scrapes).
 	AgentHTTP func(ctx context.Context, environmentID string, req *http.Request) (*http.Response, error)
+	// ShareRead reads a file of a File Sharing share as an account
+	// (fileshare.ReadFor), for the CSV and SQLite data sources.
+	ShareRead func(ctx context.Context, username, slug, path, session string, max int64) ([]byte, error)
 	// Containers lists a server's containers as its engine reports them
 	// (containers module), for scrape discovery from container labels.
 	Containers func(ctx context.Context, environmentID string) ([]map[string]any, error)

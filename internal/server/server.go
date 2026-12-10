@@ -2001,6 +2001,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
+	// CSV and SQLite data sources can read a file of a share, through the
+	// grants of the account that added them.
+	if fileshareModule != nil {
+		obsModule.ShareRead = fileshareModule.ReadFor
+	}
 	// Container scrape discovery reads the Server's live container list,
 	// where the edition serves containers.
 	if has("containers") {
