@@ -89,23 +89,32 @@ func historyBatch(i target, id string, s Sample) ingest.Batch {
 // record writes a sample to history and applies the alert rules to it,
 // when this Core samples the instance in the background and the last
 // time is at least one background interval old: watching an instance
-// does not write more history or raise alerts faster.
+// does not write more history or raise alerts faster. The write runs
+// beside the sampler, one at a time, so a slow store never delays the
+// next reading; a sample due while one is still being written is skipped.
 func (s *sampler) record(sample Sample) {
 	m := s.h.m
 	s.mu.Lock()
 	bg, tgt, last := s.background, s.tgt, s.recorded
-	due := bg > 0 && tgt.engine != "" && sample.At.Sub(last) >= bg-bg/10
+	due := bg > 0 && tgt.engine != "" && !s.recording && sample.At.Sub(last) >= bg-bg/10
 	if due {
-		s.recorded = sample.At
+		s.recorded, s.recording = sample.At, true
 	}
 	s.mu.Unlock()
 	if !due {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	if m.History != nil {
-		_ = m.History(ctx, tgt.environmentID, historyBatch(tgt, s.id, sample))
-	}
-	m.alert(ctx, s.id, tgt, sample)
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			s.recording = false
+			s.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if m.History != nil {
+			_ = m.History(ctx, tgt.environmentID, historyBatch(tgt, s.id, sample))
+		}
+		m.alert(ctx, s.id, tgt, sample)
+	}()
 }

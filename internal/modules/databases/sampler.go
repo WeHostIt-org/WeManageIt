@@ -100,6 +100,8 @@ type sampler struct {
 
 	// recorded is when a sample last went to history and the alert rules.
 	recorded time.Time
+	// recording is set while a recorded sample is being written.
+	recording bool
 
 	persisted     time.Time
 	persistedErr  string
@@ -302,6 +304,13 @@ func (s *sampler) run() {
 			case <-t.C:
 			case <-s.wake:
 				t.Stop()
+				// A changed address, login or setting is read at once,
+				// not at the next tick of the old schedule.
+				s.mu.Lock()
+				if s.reload {
+					next = time.Time{}
+				}
+				s.mu.Unlock()
 				continue
 			}
 		}
