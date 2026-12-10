@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CalendarPlus, Copy, AlertTriangle } from "lucide-react";
+import { CalendarPlus, Copy } from "lucide-react";
 import { api, message, type Role } from "../../lib/api";
-import { ErrorBox, Field, Modal } from "../../components/ui";
+import { ErrorBox, Field, Modal, StateIcon } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
 import { confirmAction } from "../../components/ConfirmDialog";
@@ -164,14 +164,14 @@ export function SubscribeDialog({
       describedBy={warningId}
     >
       <div className="change-subscribe">
-        <p className="notice change-secret" id={warningId}>
-          <AlertTriangle size={16} aria-hidden="true" />
+        <div className="state-surface state-warn change-secret" id={warningId}>
+          <StateIcon state="warn" />
           <span>
-            <strong>Keep this address secret.</strong> Anyone who has it can
-            read this calendar as you, without signing in. It can appear in
-            calendar app and proxy logs; revoke it if it leaks.
+            <strong>Warning: keep this address secret.</strong> Anyone who has
+            it can read this calendar as you, without signing in. It can appear
+            in calendar app and proxy logs; revoke it if it leaks.
           </span>
-        </p>
+        </div>
         <HelpTip doc="changes">
           Add the address in your calendar app as a subscription from a URL. The
           feed shows freeze windows from 30 days back to 180 days ahead, with

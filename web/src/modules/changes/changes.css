@@ -193,13 +193,14 @@
   display: flex;
   gap: var(--space-8);
   align-items: flex-start;
-  white-space: normal;
-  border: 1px solid var(--status-warn);
+  padding: 13px 15px;
+  margin-bottom: var(--space-16);
+  border-radius: var(--radius-tag);
+  font-size: 0.875rem;
+  line-height: 1.65;
 }
-.change-secret svg {
-  flex: none;
-  margin-top: 3px;
-  color: var(--status-warn);
+.change-secret .state-icon {
+  margin-top: 0.22rem;
 }
 .change-subscribe-status {
   display: grid;
@@ -220,6 +221,7 @@
 }
 .change-subscribe-kinds legend {
   width: 100%;
+  margin-bottom: 0;
 }
 .change-subscribe-address {
   margin-top: var(--space-16);
