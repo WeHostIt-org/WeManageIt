@@ -1,0 +1,61 @@
+package fwrules
+
+import "errors"
+
+// TemplateInfo describes a rule template.
+type TemplateInfo struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	// NeedsSources is set when the template needs the management addresses
+	// from the firewall settings.
+	NeedsSources bool `json:"needsSources"`
+	// NeedsPorts is set when the template takes a port range.
+	NeedsPorts bool `json:"needsPorts"`
+}
+
+// Templates are the starting points offered for a new rule set.
+var Templates = []TemplateInfo{
+	{ID: "default-deny", Name: "Default Deny Inbound", Description: "Drop incoming traffic no rule allows; allow SSH (from the management addresses when set), ping, IPv6 neighbour discovery and containers reaching the host."},
+	{ID: "ssh-admin", Name: "SSH From Management Addresses", Description: "Allow SSH from the management addresses and drop it from everywhere else; everything else is unchanged.", NeedsSources: true},
+	{ID: "game-server", Name: "Game Server Ports", Description: "Default deny inbound, with a TCP and UDP port range open to everyone, such as a game server's allocations.", NeedsPorts: true},
+	{ID: "pangolin-netbird", Name: "Pangolin and NetBird Only", Description: "Default deny inbound; allow web traffic (80 and 443), WireGuard (UDP 51820 and 21820), SSH from the management addresses, ping and containers."},
+}
+
+// Template builds a template's rule set. sources are the management
+// addresses (may be empty unless the template needs them); ports is the
+// port range for templates that take one.
+func Template(id string, sources []string, ports PortRange) (Ruleset, error) {
+	ssh := Rule{ID: "ssh", Direction: In, Action: Accept, Proto: TCP, Ports: []PortRange{{22, 22}}, Remote: sources, Comment: "SSH"}
+	base := []Rule{
+		ssh,
+		{ID: "ping", Direction: In, Action: Accept, Proto: ICMP, Comment: "Ping"},
+		{ID: "icmpv6", Direction: In, Action: Accept, Proto: ICMPv6, Comment: "IPv6 neighbour discovery and ping"},
+		{ID: "containers", Direction: In, Action: Accept, Interface: "docker0", Comment: "Containers reaching the host"},
+		{ID: "container-networks", Direction: In, Action: Accept, Interface: "br-*", Comment: "Compose networks reaching the host"},
+	}
+	var rs Ruleset
+	switch id {
+	case "default-deny":
+		rs = Ruleset{InputPolicy: Drop, Rules: base}
+	case "ssh-admin":
+		if len(sources) == 0 {
+			return rs, errors.New("Set the management addresses in the firewall settings first")
+		}
+		rs = Ruleset{InputPolicy: Accept, Rules: []Rule{ssh, {ID: "ssh-others", Direction: In, Action: Drop, Proto: TCP, Ports: []PortRange{{22, 22}}, Comment: "SSH from anywhere else"}}}
+	case "game-server":
+		if ports.From < 1 || ports.To < ports.From || ports.To > 65535 {
+			return rs, errors.New("Give the port range, such as 27015 to 27030")
+		}
+		rs = Ruleset{InputPolicy: Drop, Rules: append(base,
+			Rule{ID: "game-tcp", Direction: In, Action: Accept, Proto: TCP, Ports: []PortRange{ports}, Comment: "Game server"},
+			Rule{ID: "game-udp", Direction: In, Action: Accept, Proto: UDP, Ports: []PortRange{ports}, Comment: "Game server"})}
+	case "pangolin-netbird":
+		rs = Ruleset{InputPolicy: Drop, Rules: append(base,
+			Rule{ID: "web", Direction: In, Action: Accept, Proto: TCP, Ports: []PortRange{{80, 80}, {443, 443}}, Comment: "Web through the proxy"},
+			Rule{ID: "wireguard", Direction: In, Action: Accept, Proto: UDP, Ports: []PortRange{{21820, 21820}, {51820, 51820}}, Comment: "WireGuard tunnels"})}
+	default:
+		return rs, errors.New("Unknown template")
+	}
+	return Normalize(rs)
+}
