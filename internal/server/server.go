@@ -1951,6 +1951,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
+	// Panel streams close when their session ends or their access goes.
+	obsModule.SessionCheck, obsModule.Sockets = a.SessionAlive, live
 	toAlert := func(e observability.Event) alerts.Event {
 		files := make([]alerts.Attachment, len(e.Attachments))
 		for i, f := range e.Attachments {

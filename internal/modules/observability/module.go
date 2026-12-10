@@ -119,6 +119,19 @@ type Module struct {
 	// migrating is each signal's history copy progress, for the Storage
 	// page while a copy runs on this Core.
 	migrating map[string]string
+	// ages is the data age on arrival per ingest path (freshness.go).
+	ages *ageTracker
+	// cache shares query results between viewers for a moment (querycache.go).
+	cache *queryCache
+	// streams counts open panel streams (stream.go).
+	streams streamCounter
+	// SessionCheck, when set, returns a check that fails once the session
+	// that made r has ended (signed out, expired or revoked), so a panel
+	// stream closes with it.
+	SessionCheck func(r *http.Request) func(ctx context.Context) error
+	// Sockets re-checks open streams with the other live sockets;
+	// platform.Live when nil.
+	Sockets *platform.Registry
 }
 
 type cachedSource struct {
@@ -140,7 +153,48 @@ type Settings struct {
 	SelfMetrics bool `json:"selfMetrics"`
 	// LocalTraces keeps Core's spans and service logs in the store.
 	LocalTraces bool `json:"localTraces"`
-	Version     int  `json:"version"`
+	// Live sets collection and refresh speeds (live.go).
+	Live    LiveSettings `json:"live"`
+	Version int          `json:"version"`
+}
+
+// LiveSettings are how fast data is collected and how fast views may
+// refresh.
+type LiveSettings struct {
+	// DefaultIntervalSeconds is how often agents collect metrics and scrape
+	// jobs scrape when they have no interval of their own (5 to 300).
+	DefaultIntervalSeconds int `json:"defaultIntervalSeconds"`
+	// MinRefreshSeconds is the shortest refresh interval dashboards and
+	// Explore may use (5 to 3600), to protect a small server.
+	MinRefreshSeconds int `json:"minRefreshSeconds"`
+	// Streaming lets refreshing panels receive new points over one stream
+	// instead of reading their whole range again.
+	Streaming bool `json:"streaming"`
+}
+
+// Default live settings: collection every 15 s, refresh as often as every
+// 5 s, streaming on.
+const (
+	defaultCollectSeconds = 15
+	minCollectSeconds     = 5
+	maxCollectSeconds     = 300
+	minRefreshFloor       = 5
+)
+
+// interval is the instance's default collection interval.
+func (s Settings) interval() int {
+	if s.Live.DefaultIntervalSeconds < minCollectSeconds || s.Live.DefaultIntervalSeconds > maxCollectSeconds {
+		return defaultCollectSeconds
+	}
+	return s.Live.DefaultIntervalSeconds
+}
+
+// minRefresh is the shortest refresh interval allowed, in seconds.
+func (s Settings) minRefresh() int {
+	if s.Live.MinRefreshSeconds < minRefreshFloor {
+		return minRefreshFloor
+	}
+	return s.Live.MinRefreshSeconds
 }
 
 // RetentionSettings are in days.
@@ -195,7 +249,9 @@ func DefaultSettings() Settings {
 		Budgets: Budgets{TimeoutSeconds: 30, MaxSeries: 10000, MaxPoints: 11000, MaxSamples: 50_000_000, MaxLines: 5000,
 			ConcurrentUser: 4, ConcurrentGlobal: 32, SeriesPerSender: 20000},
 		Backends:  Backends{Metrics: Backend{Kind: "postgres"}, Logs: Backend{Kind: "postgres"}, Traces: Backend{Kind: "postgres"}},
-		AgentLogs: "errors", SelfMetrics: true, LocalTraces: true, Version: 1,
+		AgentLogs: "errors", SelfMetrics: true, LocalTraces: true,
+		Live:    LiveSettings{DefaultIntervalSeconds: defaultCollectSeconds, MinRefreshSeconds: minRefreshFloor, Streaming: true},
+		Version: 1,
 	}
 }
 
@@ -226,7 +282,8 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	eng := query.NewEngine(st)
 	eng.Families = query.Families(db)
 	m := &Module{DB: db, Vault: vault, Store: st, Engine: eng, srcCache: map[string]cachedSource{},
-		limiter: newLimiter(), tokens: newTokenCache(), delta: ingest.NewDeltaConverter(100000)}
+		limiter: newLimiter(), tokens: newTokenCache(), delta: ingest.NewDeltaConverter(100000),
+		ages: newAgeTracker(), cache: newQueryCache()}
 	m.logs = newLogBuffer(m)
 	m.Trigram = pgstore.EnsureTrigram(ctx, conn)
 	s, err := m.loadSettings(ctx)
@@ -294,7 +351,13 @@ func (m *Module) write(ctx context.Context, from ingest.Sender, b ingest.Batch) 
 	for i := range b.Spans {
 		b.Spans[i].Labels = ingest.Stamp(b.Spans[i].Labels, from)
 	}
-	return m.backendWriter().Write(ctx, from, b)
+	if err := m.backendWriter().Write(ctx, from, b); err != nil {
+		return err
+	}
+	if m.ages != nil {
+		m.ages.observe(from.Source, b)
+	}
+	return nil
 }
 
 // Run is the loop every Core runs: flush buffered samples every 5 s.
@@ -398,11 +461,17 @@ func isAdmin(r *http.Request) bool { return user(r).Role == "admin" }
 // Stats exposes store counters for the Storage page.
 func (m *Module) Stats() map[string]int64 {
 	st := &m.Store.Stats
-	return map[string]int64{
+	out := map[string]int64{
 		"samplesWritten": st.SamplesWritten.Load(), "samplesDropped": st.SamplesDropped.Load(), "seriesCreated": st.SeriesCreated.Load(),
 		"seriesRefused": st.SeriesRefused.Load(), "linesWritten": st.LinesWritten.Load(), "spansWritten": st.SpansWritten.Load(),
 		"flushErrors": st.FlushErrors.Load(), "lastFlushMs": st.LastFlushMillis.Load(), "liveTails": int64(m.Engine.TailCount()),
+		"panelStreams": int64(m.streams.count()),
 	}
+	if m.cache != nil {
+		c := m.cache.stats()
+		out["queryCacheHits"], out["queryCacheShared"], out["queryCacheMisses"] = c.Hits, c.Shared, c.Misses
+	}
+	return out
 }
 
 var _ = model.MetricName

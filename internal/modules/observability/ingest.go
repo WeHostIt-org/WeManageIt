@@ -312,7 +312,7 @@ func pathAllowed(p string, allow []string) bool {
 // AgentConfigFor returns the collection settings for a server.
 func (m *Module) AgentConfigFor(ctx context.Context, environmentID string) AgentConfig {
 	s := m.Current()
-	cfg := AgentConfig{MetricsIntervalS: 15, Logs: s.AgentLogs, Redact: true}
+	cfg := AgentConfig{MetricsIntervalS: s.interval(), Logs: s.AgentLogs, Redact: true}
 	if !s.Enabled {
 		cfg.Logs, cfg.MetricsIntervalS = "off", 0
 		return cfg
@@ -320,6 +320,10 @@ func (m *Module) AgentConfigFor(ctx context.Context, environmentID string) Agent
 	var sourcesRaw []byte
 	err := m.DB.QueryRow(ctx, `SELECT mode, sources, allow_paths, redact, metrics_interval_s FROM obs_agent_logs WHERE environment_id::text=$1`, environmentID).
 		Scan(&cfg.Logs, &sourcesRaw, &cfg.AllowPaths, &cfg.Redact, &cfg.MetricsIntervalS)
+	if cfg.MetricsIntervalS <= 0 {
+		// 0 follows the instance default.
+		cfg.MetricsIntervalS = s.interval()
+	}
 	if err == nil {
 		_ = json.Unmarshal(sourcesRaw, &cfg.Sources)
 	} else {
@@ -335,20 +339,27 @@ func (m *Module) AgentConfigFor(ctx context.Context, environmentID string) Agent
 
 // AgentLogSettings are a server's log collection settings.
 type AgentLogSettings struct {
-	EnvironmentID    string           `json:"environmentId"`
-	Name             string           `json:"name"`
-	Mode             string           `json:"mode"`
-	Sources          []AgentLogSource `json:"sources"`
-	AllowPaths       []string         `json:"allowPaths"`
-	Redact           bool             `json:"redact"`
-	MetricsIntervalS int              `json:"metricsIntervalSeconds"`
-	Default          bool             `json:"default"`
-	Version          int              `json:"version"`
+	EnvironmentID string           `json:"environmentId"`
+	Name          string           `json:"name"`
+	Mode          string           `json:"mode"`
+	Sources       []AgentLogSource `json:"sources"`
+	AllowPaths    []string         `json:"allowPaths"`
+	Redact        bool             `json:"redact"`
+	// MetricsIntervalS is the server's own interval; 0 follows the instance
+	// default, and EffectiveIntervalS is what the agent uses.
+	MetricsIntervalS   int  `json:"metricsIntervalSeconds"`
+	EffectiveIntervalS int  `json:"effectiveIntervalSeconds"`
+	Default            bool `json:"default"`
+	// ActiveSeries counts the server's agent series seen in the last hour,
+	// for the samples-per-second estimate beside the interval.
+	ActiveSeries int64 `json:"activeSeries"`
+	Version      int   `json:"version"`
 }
 
 func (m *Module) listAgentLogs(w http.ResponseWriter, r *http.Request) {
+	series := m.activeSeriesBy(r.Context(), "agent")
 	rows, err := m.DB.Query(r.Context(), `SELECT e.id::text, e.name, coalesce(l.mode,''), coalesce(l.sources,'[]'), coalesce(l.allow_paths,'{}'),
-		coalesce(l.redact,true), coalesce(l.metrics_interval_s,15), l.environment_id IS NULL, coalesce(l.version,0)
+		coalesce(l.redact,true), coalesce(l.metrics_interval_s,0), l.environment_id IS NULL, coalesce(l.version,0)
 		FROM environments e LEFT JOIN obs_agent_logs l ON l.environment_id=e.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Servers could not be read")
@@ -356,7 +367,8 @@ func (m *Module) listAgentLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	reach := platform.Reaching(r, "read")
-	def := m.Current().AgentLogs
+	cur := m.Current()
+	def := cur.AgentLogs
 	out := []AgentLogSettings{}
 	for rows.Next() {
 		var a AgentLogSettings
@@ -367,6 +379,11 @@ func (m *Module) listAgentLogs(w http.ResponseWriter, r *http.Request) {
 		if !reach("server", a.EnvironmentID) {
 			continue
 		}
+		a.EffectiveIntervalS = a.MetricsIntervalS
+		if a.EffectiveIntervalS <= 0 {
+			a.EffectiveIntervalS = cur.interval()
+		}
+		a.ActiveSeries = series[a.EnvironmentID]
 		_ = json.Unmarshal(src, &a.Sources)
 		if a.Default {
 			a.Mode = def
@@ -397,11 +414,9 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "mode: all, errors or off")
 		return
 	}
-	if in.MetricsIntervalS == 0 {
-		in.MetricsIntervalS = 15
-	}
-	if in.MetricsIntervalS < 10 || in.MetricsIntervalS > 300 {
-		platform.Error(w, 400, "metricsIntervalSeconds: 10 to 300")
+	// 0 follows the instance default (Telemetry Storage, Live Data).
+	if in.MetricsIntervalS != 0 && (in.MetricsIntervalS < minCollectSeconds || in.MetricsIntervalS > maxCollectSeconds) {
+		platform.Error(w, 400, "metricsIntervalSeconds: 0 for the default, or 5 to 300")
 		return
 	}
 	// Paths outside /var/log need an administrator: a server's writers could

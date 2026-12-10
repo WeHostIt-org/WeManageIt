@@ -59,6 +59,13 @@ func validSettings(s *Settings) string {
 	default:
 		return "agentLogs: all, errors or off"
 	}
+	l := &s.Live
+	if l.DefaultIntervalSeconds < minCollectSeconds || l.DefaultIntervalSeconds > maxCollectSeconds {
+		return "live.defaultIntervalSeconds: 5 to 300"
+	}
+	if l.MinRefreshSeconds < minRefreshFloor || l.MinRefreshSeconds > 3600 {
+		return "live.minRefreshSeconds: 5 to 3600"
+	}
 	return ""
 }
 
@@ -72,6 +79,9 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	cur := m.Current()
 	in.Backends = cur.Backends // changed through /storage/backends only
+	if in.Live == (LiveSettings{}) {
+		in.Live = cur.Live // a client that does not know live settings keeps them
+	}
 	if msg := validSettings(&in); msg != "" {
 		platform.Error(w, 400, msg)
 		return
@@ -85,7 +95,11 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "observability.settings.update", "observability:settings", "success", map[string]any{
-		"enabled": in.Enabled, "retention": in.Retention, "agentLogs": in.AgentLogs, "grafanaCom": in.GrafanaCom})
+		"enabled": in.Enabled, "retention": in.Retention, "agentLogs": in.AgentLogs, "grafanaCom": in.GrafanaCom, "live": in.Live})
+	if in.Live.DefaultIntervalSeconds != cur.Live.DefaultIntervalSeconds && m.PushAgentConfig != nil {
+		// Servers on the default interval collect at the new one.
+		go m.pushDefaultAgents(context.WithoutCancel(r.Context()))
+	}
 	platform.JSON(w, 200, m.Current())
 }
 
@@ -156,7 +170,7 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 	gib := float64(1 << 30)
 	th := []Threshold{
 		{Signal: "metrics", Measure: "Active series", Value: float64(u.ActiveSeries), Limit: 50000},
-		{Signal: "metrics", Measure: "Samples per second", Value: samplesPerSec, Limit: 5000},
+		{Signal: "metrics", Measure: "Samples per second", Value: samplesPerSec, Limit: samplesPerSecondLimit},
 		{Signal: "metrics", Measure: "Metric storage (GiB)", Value: float64(u.Bytes["metrics"]) / gib, Limit: 20},
 		{Signal: "metrics", Measure: "Raw retention wanted (days)", Value: float64(s.Retention.RawDays), Limit: 30},
 		{Signal: "logs", Measure: "Lines per day", Value: linesPerDay, Limit: 5_000_000},
@@ -173,6 +187,11 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 			// Without engines: shorten retention, or move up to the full
 			// WeManageIt, which runs them (docs/WEOBSERVEIT.md).
 			th[i].Recommendation = fmt.Sprintf("%s is above what Postgres handles comfortably here; shorten retention, give the database more room, or move to the full WeManageIt and %s.", th[i].Measure, engine[th[i].Signal])
+		}
+		if th[i].Exceeded && th[i].Measure == "Samples per second" {
+			// The rate follows the collection interval: a 5 s interval makes
+			// three times the samples of the 15 s default.
+			th[i].Recommendation += fmt.Sprintf(" A longer collection interval also lowers it (the default is %d s).", s.interval())
 		}
 	}
 	var addons []AddonState
@@ -195,7 +214,8 @@ func (m *Module) storage(w http.ResponseWriter, r *http.Request) {
 	}
 	m.mu.Unlock()
 	platform.JSON(w, 200, map[string]any{"usage": u, "counters": m.Stats(), "trigram": m.Trigram, "thresholds": th, "addons": addons,
-		"backends": s.Backends, "retention": s.Retention, "migrationProgress": progress})
+		"backends": s.Backends, "retention": s.Retention, "migrationProgress": progress,
+		"freshness": m.ages.report(), "sampleRates": sampleRates(u.ActiveSeries), "live": s.Live, "samplesPerSecond": samplesPerSec})
 }
 
 func backendFor(b Backends, signal string) Backend {

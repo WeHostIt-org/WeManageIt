@@ -33,6 +33,11 @@ type QueryRequest struct {
 	// Dashboard names the dashboard for $__dashboard and audit.
 	Dashboard string `json:"dashboard"`
 	TimeZone  string `json:"timezone"`
+	// RefreshMs is the viewer's refresh interval (0: not refreshing); a
+	// result is reused for at most a fifth of it (querycache.go).
+	RefreshMs int64 `json:"refreshMs"`
+	// NoCache reads afresh (the Query inspector's Refresh).
+	NoCache bool `json:"noCache"`
 }
 
 // PanelQuery is one panel's queries in a batch.
@@ -79,6 +84,7 @@ type target struct {
 func (m *Module) registerQuery(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/observe/query", m.query)
 	mux.HandleFunc("GET /api/observe/tail", m.tail)
+	m.registerStream(mux)
 	mux.HandleFunc("GET /api/observe/traces/{traceId}", m.trace)
 	mux.HandleFunc("GET /api/observe/history", m.history)
 	mux.HandleFunc("POST /api/observe/history", m.addHistory)
@@ -374,10 +380,16 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 			dialect = query.DialectRaw
 		}
 	}
+	// $__rate_interval follows the collection interval: the instance default
+	// for WeManageIt's own metrics, 15 s (Prometheus' default) elsewhere.
+	scrape := 15 * time.Second
+	if uid == query.UIDMetrics {
+		scrape = time.Duration(m.Current().interval()) * time.Second
+	}
 	// Interpolate variables in every string field of each target.
 	for i := range qs {
 		step := (sources.Request{From: from, To: to}).Step(qs[i])
-		vars := query.Merge(query.Globals(from, to, step, 15*time.Second, req.Dashboard, user(r).Username), req.Vars)
+		vars := query.Merge(query.Globals(from, to, step, scrape, req.Dashboard, user(r).Username), req.Vars)
 		raw, err := interpolateJSON(qs[i].Raw, vars, dialect, from, to)
 		if err != nil {
 			out[qs[i].RefID] = RefResult{Error: err.Error(), Status: 400}
@@ -386,29 +398,49 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		qs[i].Raw = raw
 	}
 	// Each query runs on its own, so one failing query does not hide the
-	// others' results.
+	// others' results. Identical queries share a read (querycache.go).
+	refresh := time.Duration(req.RefreshMs) * time.Millisecond
+	if floor := time.Duration(m.Current().minRefresh()) * time.Second; refresh > 0 && refresh < floor {
+		refresh = floor
+	}
+	viewer := ""
+	switch uid {
+	case query.UIDInventory, query.UIDAnnotations, query.UIDProfiles:
+		viewer = user(r).ID + "/" + user(r).Role
+	}
 	for _, q := range qs {
 		if _, failed := out[q.RefID]; failed {
 			continue
 		}
 		sreq := sources.Request{Queries: []sources.Query{q}, From: from, To: to, Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, UserID: user(r).ID, Dashboard: req.Dashboard}
-		frames, err := src.Query(ctx, sreq)
-		if err != nil {
-			status := 400
-			if errors.Is(err, context.DeadlineExceeded) {
-				err, status = errors.New("the query took longer than the time limit"), 504
+		run := func() RefResult {
+			frames, err := src.Query(ctx, sreq)
+			if err != nil {
+				status := 400
+				if errors.Is(err, context.DeadlineExceeded) {
+					err, status = errors.New("the query took longer than the time limit"), 504
+				}
+				return RefResult{Error: sources.Error(err).Error(), Status: status, Frames: []model.Frame{}}
 			}
-			out[q.RefID] = RefResult{Error: sources.Error(err).Error(), Status: status, Frames: []model.Frame{}}
+			res := RefResult{Frames: []model.Frame{}, Status: 200}
+			for _, f := range frames {
+				if f.RefID == "" {
+					f.RefID = q.RefID
+				}
+				res.Frames = append(res.Frames, f)
+			}
+			return res
+		}
+		if m.cache == nil {
+			out[q.RefID] = run()
 			continue
 		}
-		res := RefResult{Frames: []model.Frame{}, Status: 200}
-		for _, f := range frames {
-			if f.RefID == "" {
-				f.RefID = q.RefID
-			}
-			res.Frames = append(res.Frames, f)
-		}
-		out[q.RefID] = res
+		window := cacheWindow(sreq.Step(q), refresh)
+		key := cacheKeyInput{UID: uid, Raw: q.Raw, Points: q.MaxDataPoints, Interval: q.IntervalMs, From: from.UnixMilli(), To: to.UnixMilli(),
+			Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, Dashboard: req.Dashboard, Viewer: viewer}.key(window)
+		// The key holds the target with its refId, so a shared result's
+		// frames already carry this query's refId.
+		out[q.RefID] = m.cache.do(key, window, req.NoCache, run)
 	}
 	for _, q := range qs {
 		if _, ok := out[q.RefID]; !ok {
@@ -505,6 +537,17 @@ func (m *Module) tail(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
+	// Like panel streams, a tail closes when its session ends or its
+	// person's access goes.
+	var session func(context.Context) error
+	if m.SessionCheck != nil {
+		session = m.SessionCheck(r)
+	}
+	sockets := m.Sockets
+	if sockets == nil {
+		sockets = platform.Live
+	}
+	defer sockets.Add(platform.LiveSocket{Kind: "observe-tail", UserID: user(r).ID, Grant: platform.LiveGrant(r), Check: session, Close: func(string) { cancel() }})()
 	ch, err := m.Engine.TailExpr(ctx, scope, parsed.Log)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -524,6 +567,11 @@ func (m *Module) tail(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 			return
 		case <-beat.C:
+			if session != nil && session(ctx) != nil {
+				fmt.Fprint(w, "event: end\ndata: {}\n\n")
+				fl.Flush()
+				return
+			}
 			fmt.Fprint(w, ": heartbeat\n\n")
 			fl.Flush()
 		case l, ok := <-ch:
