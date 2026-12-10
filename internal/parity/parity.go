@@ -152,7 +152,7 @@ func Report(m Matrix, cases []Case) string {
 
 	b.WriteString("## Query Checks\n\n")
 	b.WriteString("Each check writes the same generated series to Prometheus and to WeManageIt, runs the query over the same range on both, and compares the results series by series and point by point. ")
-	b.WriteString("The `grafana-parity` CI job runs them on a schedule or by hand (`go run ./cmd/parity compare`, see [Observability](OBSERVABILITY.md#grafana-parity)); its results are a job artifact.\n\n")
+	b.WriteString("They are run by hand with `go run ./cmd/parity compare` (see [Observability](OBSERVABILITY.md#grafana-parity)), which writes its results to a folder.\n\n")
 	b.WriteString("| Check | Query | Feature |\n|---|---|---|\n")
 	for _, c := range cases {
 		fmt.Fprintf(&b, "| %s | `%s` | %s |\n", c.Title, strings.ReplaceAll(c.Query, "|", `\|`), c.Feature)

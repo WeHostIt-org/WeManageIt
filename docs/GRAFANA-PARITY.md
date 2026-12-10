@@ -20,7 +20,7 @@ How WeManageIt Observe covers what Grafana does, feature by feature, and the que
 
 ## Query Checks
 
-Each check writes the same generated series to Prometheus and to WeManageIt, runs the query over the same range on both, and compares the results series by series and point by point. The `grafana-parity` CI job runs them on a schedule or by hand (`go run ./cmd/parity compare`, see [Observability](OBSERVABILITY.md#grafana-parity)); its results are a job artifact.
+Each check writes the same generated series to Prometheus and to WeManageIt, runs the query over the same range on both, and compares the results series by series and point by point. They are run by hand with `go run ./cmd/parity compare` (see [Observability](OBSERVABILITY.md#grafana-parity)), which writes its results to a folder.
 
 | Check | Query | Feature |
 |---|---|---|
