@@ -3612,6 +3612,81 @@ class Operations:
         """
         return self.call("PUT", "/api/detections/settings", None, body)
 
+    def read_file_integrity_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the File Integrity overview.
+
+        Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
+
+        ``GET /api/fim`` · requires any role.
+        """
+        return self.call("GET", "/api/fim", query, None)
+
+    def list_file_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List file changes.
+
+        Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.
+
+        ``GET /api/fim/changes`` · requires any role.
+        """
+        return self.call("GET", "/api/fim/changes", query, None)
+
+    def read_file_integrity_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the file integrity settings.
+
+        The kill switch (stopped) and how many Servers are scanned at once (1-8).
+
+        ``GET /api/fim/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/fim/settings", query, None)
+
+    def save_file_integrity_settings(self, body: Any) -> Any:
+        """Save the file integrity settings.
+
+        Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.
+
+        ``PUT /api/fim/settings`` · requires administrator.
+        Body schema: ``FIMSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/fim/settings", None, body)
+
+    def read_what_is_watched_on_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what is watched on a Server.
+
+        Needs read access to the Server. Off by default; the defaults watch /etc, local binaries, SSH keys, /opt, /srv and cron.
+
+        ``GET /api/environments/{id}/fim`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/fim", {"id": id}), query, None)
+
+    def choose_what_is_watched_on_server(self, id: str, body: Any) -> Any:
+        """Choose what is watched on a Server.
+
+        Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.
+
+        ``PUT /api/environments/{id}/fim`` · requires any role.
+        Body schema: ``FIMConfig`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/fim", {"id": id}), None, body)
+
+    def scan_server_s_files_now(self, id: str) -> Any:
+        """Scan a Server's files now.
+
+        Same right as choosing what is watched. Runs in the background; refused (409) while the kill switch is on, while a scan of the Server runs, when monitoring is off for it or its agent is not reachable. Read-only on the Server. Audited.
+
+        ``POST /api/environments/{id}/fim/scan`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/fim/scan", {"id": id}), None, None)
+
+    def list_server_s_file_baseline(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Server's file baseline.
+
+        By path, 200 by default and at most 500 (limit), after a path (after) and below a prefix (prefix). Needs read access to the Server. Metadata and hashes only; files that may hold secrets have no hash.
+
+        ``GET /api/environments/{id}/fim/baseline`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/fim/baseline", {"id": id}), query, None)
+
     def read_server_s_firewall(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a Server's firewall.
 

@@ -79,6 +79,8 @@ func (m *Module) fetch(ctx context.Context, source string, q read) (fetched, err
 		return m.fetchFlows(ctx, q)
 	case "logs":
 		return m.fetchLogs(ctx, q)
+	case "fim":
+		return m.fetchFIM(ctx, q)
 	}
 	return fetched{}, fmt.Errorf("Unknown source %q", source)
 }

@@ -7,7 +7,7 @@ export type Severity = "informational" | "low" | "medium" | "high" | "critical";
 export type Kind = "match" | "threshold" | "new_value";
 export type RuleStatus = "draft" | "enabled" | "disabled";
 export type RuleState = RuleStatus | "tuned";
-export type Source = "events" | "flows" | "audit" | "logs";
+export type Source = "events" | "flows" | "audit" | "logs" | "fim";
 
 export const severities: Severity[] = [
   "critical",
@@ -16,7 +16,7 @@ export const severities: Severity[] = [
   "low",
   "informational",
 ];
-export const sources: Source[] = ["events", "flows", "audit", "logs"];
+export const sources: Source[] = ["events", "flows", "audit", "logs", "fim"];
 export const kinds: Kind[] = ["match", "threshold", "new_value"];
 
 export type Threshold = { where: string; min: number; distinct?: string };
@@ -234,6 +234,7 @@ export function sourceLabel(s: Source): string {
       flows: "Traffic",
       audit: "Audit trail",
       logs: "Logs",
+      fim: "File integrity",
     } as const
   )[s];
 }

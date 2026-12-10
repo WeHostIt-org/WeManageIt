@@ -2,7 +2,8 @@
 
 **Security & Access → Detections** runs detection rules over what WeManageIt already keeps: the security events of
 [Firewall](FIREWALL.md) (host firewall, Fail2ban, CrowdSec, Pangolin, Traefik and Cloudflare), the traffic it samples,
-WeManageIt's own audit trail and, where Observe runs, the logs Observe collects. Rules are written here or imported from
+WeManageIt's own audit trail, the changes [File Integrity](FILE-INTEGRITY.md) finds and, where Observe runs, the logs
+Observe collects. Rules are written here or imported from
 Sigma, tested against the last hours, then enabled. Each new hit raises an [alert](ALERTS.md), so it reaches the alert
 rules, channels and incidents you already have.
 
@@ -18,6 +19,7 @@ approvals.
 | Traffic | One minute of traffic between a Server and a remote address, port and process | Traffic collection turned on for the Server (Firewall → Traffic) |
 | Audit trail | One audited action in WeManageIt, such as a sign-in or a rights change | Nothing; rules over it are for administrators |
 | Logs | One log line Observe keeps, such as a journal or auth log line | Observe (not in WeSecureIt). Without it, rules over logs wait and say why |
+| File integrity | One change File Integrity found: a file added, modified, re-permissioned or removed, or a new user, group, kernel module or container with host access | File Integrity turned on for the Server (Security & Access → File Integrity) |
 
 Each source's fields are listed in the rule editor (**Fields of …**). Addresses are compared as addresses: `srcIp in
 (10.0.0.0/8)` matches any address in the network, and a truncated address (see below) matches the addresses inside it.
@@ -70,7 +72,8 @@ nothing.
 
 ## The starter pack
 
-WeManageIt installs these rules as drafts. They run only once you enable them, and your changes to them are kept.
+WeManageIt installs these rules as drafts, once for each tenant: every tenant has its own copy, which only it can
+change. They run only once you enable them, and your changes to them are kept.
 
 | Rule | Source | Kind |
 | --- | --- | --- |
@@ -88,6 +91,13 @@ WeManageIt installs these rules as drafts. They run only once you enable them, a
 | Secret Revealed | Audit trail | A backup key or other secret revealed |
 | Pangolin Sign-in Failures | Security events | Twenty refused Pangolin sign-ins from one address in 10 minutes |
 | Cloudflare WAF Spike | Security events | Two hundred blocked or challenged requests for one host in 15 minutes |
+| SSH Authorized Keys Changed | File integrity | An `authorized_keys` file added, changed, re-permissioned or removed |
+| New User or Group | File integrity | A user or group added |
+| Cron or Systemd Unit Changed | File integrity | A cron table or systemd unit changed outside a package update |
+| System Binary Changed Outside a Package Update | File integrity | A program in a `bin` or `sbin` directory added or changed outside a package update |
+| Sudoers Changed | File integrity | The sudo configuration changed outside a package update |
+| New Kernel Module Loaded | File integrity | A kernel module loaded that was not at the previous scan |
+| Container With Host Access | File integrity | A container started, or changed, with privileged mode, host namespaces, dangerous capabilities or a sensitive mount |
 
 The two container rules read log lines, so they see only what a Server logs: WeManageIt does not watch process
 creation. Test them against your logs before enabling them.

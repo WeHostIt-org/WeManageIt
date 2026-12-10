@@ -5351,6 +5351,110 @@
     "Status": 200
   },
   {
+    "Name": "readFileIntegrityOverview",
+    "Method": "GET",
+    "Path": "/api/fim",
+    "Title": "Read the File Integrity overview",
+    "Note": "Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFileChanges",
+    "Method": "GET",
+    "Path": "/api/fim/changes",
+    "Title": "List file changes",
+    "Note": "Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileIntegritySettings",
+    "Method": "GET",
+    "Path": "/api/fim/settings",
+    "Title": "Read the file integrity settings",
+    "Note": "The kill switch (stopped) and how many Servers are scanned at once (1-8).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FIMSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFileIntegritySettings",
+    "Method": "PUT",
+    "Path": "/api/fim/settings",
+    "Title": "Save the file integrity settings",
+    "Note": "Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.",
+    "Access": "admin",
+    "Input": "FIMSettings",
+    "Output": "FIMSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatIsWatchedOnServer",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Read what is watched on a Server",
+    "Note": "Needs read access to the Server. Off by default; the defaults watch /etc, local binaries, SSH keys, /opt, /srv and cron.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhatIsWatchedOnServer",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Choose what is watched on a Server",
+    "Note": "Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.",
+    "Access": "user",
+    "Input": "FIMConfig",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scanServerSFilesNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fim/scan",
+    "Title": "Scan a Server's files now",
+    "Note": "Same right as choosing what is watched. Runs in the background; refused (409) while the kill switch is on, while a scan of the Server runs, when monitoring is off for it or its agent is not reachable. Read-only on the Server. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMScanStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listServerSFileBaseline",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fim/baseline",
+    "Title": "List a Server's file baseline",
+    "Note": "By path, 200 by default and at most 500 (limit), after a path (after) and below a prefix (prefix). Needs read access to the Server. Metadata and hashes only; files that may hold secrets have no hash.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMBaselineEntry[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readServerSFirewall",
     "Method": "GET",
     "Path": "/api/environments/{id}/firewall",

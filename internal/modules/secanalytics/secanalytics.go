@@ -24,8 +24,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/firewall"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy"
 )
 
 const schema = `
@@ -67,8 +70,36 @@ CREATE TABLE sec_rule_seen(
 CREATE INDEX sec_rule_seen_last ON sec_rule_seen(last_seen);
 INSERT INTO module_migrations VALUES('secanalytics',1);`
 
+// fimSchema is phase SA2: file integrity monitoring. fim_hosts holds each
+// Server's choices (off until turned on) and its last scan; fim_baselines
+// what the last scan saw (files, and the host sensors' users, groups,
+// kernel modules and containers as "user:<name>" and so on); fim_changes
+// the differences found, which the fim source of detection rules reads.
+const fimSchema = `
+CREATE TABLE fim_hosts(
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ enabled boolean NOT NULL DEFAULT false, paths jsonb NOT NULL DEFAULT '[]', exclude jsonb NOT NULL DEFAULT '[]', sensors boolean NOT NULL DEFAULT true,
+ every_minutes integer NOT NULL DEFAULT 60, max_files integer NOT NULL DEFAULT 20000, max_mb integer NOT NULL DEFAULT 512,
+ max_file_mb integer NOT NULL DEFAULT 64, cpu_percent integer NOT NULL DEFAULT 20,
+ version integer NOT NULL DEFAULT 0, updated_at timestamptz, updated_by text NOT NULL DEFAULT '',
+ state text NOT NULL DEFAULT '', message text NOT NULL DEFAULT '', checked_at timestamptz, took_ms integer NOT NULL DEFAULT 0,
+ files integer NOT NULL DEFAULT 0, hashed_bytes bigint NOT NULL DEFAULT 0, complete boolean NOT NULL DEFAULT false, stopped text NOT NULL DEFAULT '',
+ refused jsonb NOT NULL DEFAULT '[]', baseline_at timestamptz, dropped integer NOT NULL DEFAULT 0, pkg_digest text NOT NULL DEFAULT '', pkg_at timestamptz);
+CREATE TABLE fim_baselines(
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, path text NOT NULL, kind text NOT NULL,
+ size bigint NOT NULL DEFAULT 0, mode integer NOT NULL DEFAULT 0, uid integer NOT NULL DEFAULT 0, gid integer NOT NULL DEFAULT 0,
+ mtime bigint NOT NULL DEFAULT 0, ctime bigint NOT NULL DEFAULT 0, sha256 text NOT NULL DEFAULT '', target text NOT NULL DEFAULT '',
+ skipped text NOT NULL DEFAULT '', detail text NOT NULL DEFAULT '', seen_at timestamptz NOT NULL, PRIMARY KEY(environment_id, path));
+CREATE TABLE fim_changes(
+ id bigserial PRIMARY KEY, environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, path text NOT NULL, kind text NOT NULL,
+ change text NOT NULL CHECK(change IN ('added','modified','metadata','removed')), category text NOT NULL,
+ during_update boolean NOT NULL DEFAULT false, before jsonb, after jsonb, detected_at timestamptz NOT NULL);
+CREATE INDEX fim_changes_at ON fim_changes(detected_at DESC, id DESC);
+CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
+INSERT INTO module_migrations VALUES('secanalytics',2);`
+
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema}
+var migrations = []string{schema, fimSchema}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -90,6 +121,9 @@ type Module struct {
 	// Logs reads Observe's logs; nil where the edition runs no Observe, and
 	// rules over logs then wait.
 	Logs LogReader
+	// FIMScan asks a Server's agent for a file integrity scan (the agents
+	// module); nil leaves file integrity monitoring off.
+	FIMScan func(ctx context.Context, agent string, in agentprotocol.FIMScanRequest) (agentprotocol.FIMScan, error)
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -98,6 +132,8 @@ type Module struct {
 	engine   EngineState
 	settings cachedSettings
 	running  sync.Mutex
+	// scanning holds the Servers being scanned on this Core.
+	scanning sync.Map
 }
 
 type cachedSettings struct {
@@ -128,7 +164,21 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			}
 		}
 	}
-	if err = installStarter(ctx, tx); err != nil {
+	// The starter pack is per tenant: its key is unique within a tenant.
+	// Checked on every start (like jobs), so a database whose tenancy was
+	// rolled back gets the column and the index again.
+	for _, table := range []string{"sec_rules", "sec_rule_versions"} {
+		if err = tenancy.Own(ctx, tx, table); err != nil {
+			return nil, err
+		}
+	}
+	if _, err = tx.Exec(ctx, `ALTER TABLE sec_rules DROP CONSTRAINT IF EXISTS sec_rules_starter_key_key`); err != nil {
+		return nil, err
+	}
+	if _, err = tx.Exec(ctx, `CREATE UNIQUE INDEX IF NOT EXISTS sec_rules_tenant_starter ON sec_rules(tenant_id, starter_key)`); err != nil {
+		return nil, err
+	}
+	if err = installStarter(ctx, tx, tenant.Platform); err != nil {
 		return nil, err
 	}
 	// Every table here is tenant-owned (internal/tenancy/registry.go);
@@ -166,6 +216,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/detections/fields", m.fields)
 	mux.HandleFunc("GET /api/detections/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/detections/settings", m.saveSettings)
+	m.registerFIM(mux)
 }
 
 // Settings are the detection engine's settings, kept in the settings
@@ -280,6 +331,9 @@ func (m *Module) Run(ctx context.Context) {
 			}
 			cancel()
 		}
+		if m.FIMScan != nil {
+			m.scanDue(ctx)
+		}
 		if now.Sub(upkeep) >= time.Hour {
 			upkeep = now
 			c, cancel := context.WithTimeout(ctx, 10*time.Minute)
@@ -305,6 +359,13 @@ func (m *Module) Upkeep(ctx context.Context) error {
 		return err
 	}
 	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_detections WHERE updated_at < $1 AND NOT open`, now.Add(-time.Duration(eventDays)*24*time.Hour)); err != nil {
+		return err
+	}
+	// File changes are kept as long as security events.
+	if _, err := m.DB.Exec(ctx, `DELETE FROM fim_changes WHERE detected_at < $1`, now.Add(-time.Duration(eventDays)*24*time.Hour)); err != nil {
+		return err
+	}
+	if err := m.ensureStarter(ctx); err != nil {
 		return err
 	}
 	_, err := m.DB.Exec(ctx, `DELETE FROM sec_rule_seen s USING sec_rules r WHERE r.id=s.rule_id

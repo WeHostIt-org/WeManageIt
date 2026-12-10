@@ -382,6 +382,12 @@ export type ExceptionRequest = { advisory?: string; containment?: unknown; expir
 export type ExceptionStatus = { status: string; };
 export type ExcludeRequest = { container?: string; environmentId?: string; project?: string; reason?: string; steps?: number[] | null; };
 export type ExecInput = { args?: string[] | null; command?: string; shell?: boolean; user?: string; workdir?: string; };
+export type FIMBaselineEntry = { category: string; kind: string; path: string; state: { detail: string; mode: string; mtime: string | null; owner: string; sha256: string; size: number; skipped: string; target: string; } | null; };
+export type FIMChange = { after: { detail: string; mode: string; mtime: string | null; owner: string; sha256: string; size: number; skipped: string; target: string; } | null; before: { detail: string; mode: string; mtime: string | null; owner: string; sha256: string; size: number; skipped: string; target: string; } | null; category: string; change: string; detectedAt: string; duringUpdate: boolean; environmentId: string; id: number; kind: string; path: string; server: string; };
+export type FIMConfig = { cpuPercent?: number; enabled?: boolean; environmentId?: string; everyMinutes?: number; exclude?: string[] | null; maxFileMB?: number; maxFiles?: number; maxMB?: number; paths: string[] | null; sensors?: boolean; updatedAt?: string | null; updatedBy?: string; version: number; };
+export type FIMOverview = { canCollect: boolean; canSettings: boolean; changes24h: number; servers: ({ baselineAt: string | null; changes24h: number; checkedAt: string | null; complete: boolean; dropped: number; eligible: boolean; enabled: boolean; environmentId: string; everyMinutes: number; files: number; hashedBytes: number; message: string; name: string; refused: ({ path: string; reason: string; })[] | null; scanning: boolean; sensors: boolean; state: string; stopped: string; tookMs: number; })[] | null; stopped: boolean; };
+export type FIMScanStarted = { started: boolean; };
+export type FIMSettings = { concurrency: number; stopped?: boolean; version: number; };
 export type Fail2banActionInput = { address: string; jail?: string; servers?: string[] | null; };
 export type Fail2banAddress = { address: string; firstSeen: string; lastSeen: string; places: ({ bannedAt: string | null; endsAt: string | null; environmentId: string; jail: string; server: string; })[] | null; servers: number; };
 export type Fail2banEvent = { actor: string; address: string; at: string; id: number; jail: string; kind: string; server: string; source: string; };
@@ -3723,6 +3729,54 @@ export interface Operations {
    * `PUT /api/detections/settings` · requires administrator.
    */
   saveDetectionSettings(body: DetectionSettings): Promise<DetectionSettings>;
+  /**
+   * Read the File Integrity overview.
+   * Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
+   * `GET /api/fim` · requires any role.
+   */
+  readFileIntegrityOverview(query?: Query): Promise<FIMOverview>;
+  /**
+   * List file changes.
+   * Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.
+   * `GET /api/fim/changes` · requires any role.
+   */
+  listFileChanges(query?: Query): Promise<FIMChange[]>;
+  /**
+   * Read the file integrity settings.
+   * The kill switch (stopped) and how many Servers are scanned at once (1-8).
+   * `GET /api/fim/settings` · requires administrator.
+   */
+  readFileIntegritySettings(query?: Query): Promise<FIMSettings>;
+  /**
+   * Save the file integrity settings.
+   * Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.
+   * `PUT /api/fim/settings` · requires administrator.
+   */
+  saveFileIntegritySettings(body: FIMSettings): Promise<FIMSettings>;
+  /**
+   * Read what is watched on a Server.
+   * Needs read access to the Server. Off by default; the defaults watch /etc, local binaries, SSH keys, /opt, /srv and cron.
+   * `GET /api/environments/{id}/fim` · requires any role.
+   */
+  readWhatIsWatchedOnServer(id: string, query?: Query): Promise<FIMConfig>;
+  /**
+   * Choose what is watched on a Server.
+   * Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/* /.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.
+   * `PUT /api/environments/{id}/fim` · requires any role.
+   */
+  chooseWhatIsWatchedOnServer(id: string, body: FIMConfig): Promise<FIMConfig>;
+  /**
+   * Scan a Server's files now.
+   * Same right as choosing what is watched. Runs in the background; refused (409) while the kill switch is on, while a scan of the Server runs, when monitoring is off for it or its agent is not reachable. Read-only on the Server. Audited.
+   * `POST /api/environments/{id}/fim/scan` · requires any role.
+   */
+  scanServerSFilesNow(id: string): Promise<Job>;
+  /**
+   * List a Server's file baseline.
+   * By path, 200 by default and at most 500 (limit), after a path (after) and below a prefix (prefix). Needs read access to the Server. Metadata and hashes only; files that may hold secrets have no hash.
+   * `GET /api/environments/{id}/fim/baseline` · requires any role.
+   */
+  listServerSFileBaseline(id: string, query?: Query): Promise<FIMBaselineEntry[]>;
   /**
    * Read a Server's firewall.
    * Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.
@@ -12221,6 +12275,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
   chooseStorageEngine: ["POST","/api/observe/storage/backends/{signal}",["signal"],true],
   chooseWhatIsCollectedOnServer: ["PUT","/api/environments/{id}/firewall/collect",["id"],true],
+  chooseWhatIsWatchedOnServer: ["PUT","/api/environments/{id}/fim",["id"],true],
   chooseWherePluginAppears: ["PUT","/api/plugins/{id}/area",["id"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
@@ -12669,6 +12724,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listExternalSubscriberSUnsubscribedContactMethods: ["GET","/api/notify/subscribers/{id}/unsubscribes",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
   listFieldsRulesCanUse: ["GET","/api/detections/fields",[],false],
+  listFileChanges: ["GET","/api/fim/changes",[],false],
   listFileConnections: ["GET","/api/file-connections",[],false],
   listFileShares: ["GET","/api/file-shares",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
@@ -12820,6 +12876,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServerSCrowdSecHistory: ["GET","/api/environments/{id}/crowdsec/events",["id"],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
+  listServerSFileBaseline: ["GET","/api/environments/{id}/fim/baseline",["id"],false],
   listServersBackups: ["GET","/api/backup-servers",[],false],
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
@@ -13103,6 +13160,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFileConnection: ["GET","/api/file-connections/{id}",["id"],false],
+  readFileIntegrityOverview: ["GET","/api/fim",[],false],
+  readFileIntegritySettings: ["GET","/api/fim/settings",[],false],
   readFileProtocolSettings: ["GET","/api/file-protocols",[],false],
   readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
   readFileSharePageSettings: ["GET","/api/file-page",[],false],
@@ -13310,6 +13369,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
   readWebsitesSettings: ["GET","/api/websites/settings",[],false],
   readWhatIsCollectedOnServer: ["GET","/api/environments/{id}/firewall/collect",["id"],false],
+  readWhatIsWatchedOnServer: ["GET","/api/environments/{id}/fim",["id"],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
   readWhereScriptsRun: ["GET","/api/actions/placement",[],false],
   readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
@@ -13519,6 +13579,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
+  saveFileIntegritySettings: ["PUT","/api/fim/settings",[],true],
   saveFirewallSettings: ["PUT","/api/firewall/settings",[],true],
   saveFlowAsTemplate: ["POST","/api/flow-templates",[],true],
   saveFlowSettings: ["PUT","/api/flows/settings",[],true],
@@ -13561,6 +13622,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanNow: ["POST","/api/compliance/scans",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
+  scanServerSFilesNow: ["POST","/api/environments/{id}/fim/scan",["id"],false],
   scoreHistory: ["GET","/api/compliance/scores",[],false],
   searchEverything: ["GET","/api/search",[],false],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],

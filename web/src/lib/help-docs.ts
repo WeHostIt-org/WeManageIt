@@ -38,6 +38,7 @@ export const helpTopics = {
   fail2ban: { file: "FAIL2BAN.md" },
   firewall: { file: "FIREWALL.md" },
   detections: { file: "DETECTIONS.md" },
+  "file-integrity": { file: "FILE-INTEGRITY.md" },
   crowdsec: { file: "CROWDSEC.md" },
   files: { file: "FILES.md" },
   fileshare: { file: "FILE-SHARING.md" },

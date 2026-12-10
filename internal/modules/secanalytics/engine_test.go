@@ -93,7 +93,7 @@ CREATE TABLE IF NOT EXISTS agents(id text PRIMARY KEY,last_seen timestamptz NOT 
 	m.HasRight = func(_ context.Context, user, right string) bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		return right == ManageRight && f.rights[user]
+		return (right == ManageRight && f.rights[user]) || f.rights[user+"|"+right]
 	}
 	m.Raise = func(_ context.Context, e alerts.Event) error {
 		f.mu.Lock()

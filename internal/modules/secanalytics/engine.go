@@ -202,7 +202,7 @@ func (m *Module) advance(ctx context.Context, source string, list []*ruleRun, no
 	}
 	m.mu.Unlock()
 	q := read{scope: scope{Envs: m.allEnvs(ctx), All: true}, Push: push, Limit: runRead}
-	idSource := source == "events" || source == "audit"
+	idSource := source == "events" || source == "audit" || source == "fim"
 	first := !st.started
 	switch {
 	case first:

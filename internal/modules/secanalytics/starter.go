@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // starterRule is one rule of the starter pack. The pack is installed as
@@ -89,10 +90,43 @@ var Starter = []starterRule{
 		Tags:        []string{"attack.initial_access", "attack.t1190"},
 		Definition: Definition{Source: "events", Kind: "threshold", Where: `source = "cloudflare" and action in ("block", "challenge")`,
 			GroupBy: []string{"host"}, WindowMinutes: 15, Thresholds: []Threshold{th("", 200)}}}},
+	// File integrity monitoring (phase SA2): changes the agent finds on
+	// Servers where it is turned on.
+	{"fim-ssh-keys", RuleInput{Name: "SSH Authorized Keys Changed", Severity: "high",
+		Description: "A user's authorized_keys file was added, changed or removed, so who may sign in over SSH changed.",
+		Tags:        []string{"attack.persistence", "attack.t1098.004"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `category = "ssh_keys" and kind = "file"`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
+	{"fim-new-account", RuleInput{Name: "New User or Group", Severity: "medium",
+		Description: "A user or group was added on a Server.",
+		Tags:        []string{"attack.persistence", "attack.t1136.001"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `kind in ("user", "group") and change = "added"`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
+	{"fim-persistence", RuleInput{Name: "Cron or Systemd Unit Changed", Severity: "medium",
+		Description: "A cron table or systemd unit changed outside a package update.",
+		Tags:        []string{"attack.persistence", "attack.t1053.003", "attack.t1543.002"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `category in ("cron", "systemd") and kind = "file" and duringUpdate = "no"`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
+	{"fim-binary-changed", RuleInput{Name: "System Binary Changed Outside a Package Update", Severity: "high",
+		Description: "A program in a system or local binary directory was added or changed while no package was installed or updated.",
+		Tags:        []string{"attack.persistence", "attack.defense_evasion", "attack.t1554"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `category = "binary" and kind = "file" and change in ("added", "modified") and duringUpdate = "no"`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
+	{"fim-sudoers", RuleInput{Name: "Sudoers Changed", Severity: "high",
+		Description: "The sudo configuration changed outside a package update.",
+		Tags:        []string{"attack.privilege_escalation", "attack.t1548.003"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `category = "sudo" and kind = "file" and duringUpdate = "no"`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
+	{"fim-kernel-module", RuleInput{Name: "New Kernel Module Loaded", Severity: "medium",
+		Description: "A kernel module that was not loaded at the previous scan is loaded now.",
+		Tags:        []string{"attack.persistence", "attack.t1547.006"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `kind = "module" and change = "added"`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
+	{"fim-container-host-access", RuleInput{Name: "Container With Host Access", Severity: "high",
+		Description: "A running container is privileged, shares the host's process or network namespace, or mounts the Docker socket or a sensitive host path.",
+		Tags:        []string{"attack.privilege_escalation", "attack.t1611"},
+		Definition:  Definition{Source: "fim", Kind: "match", Where: `kind = "container" and change in ("added", "modified")`, GroupBy: []string{"path"}, WindowMinutes: 60}}},
 }
 
-// installStarter adds starter rules that are missing, as drafts.
-func installStarter(ctx context.Context, tx pgx.Tx) error {
+// installStarter adds the starter rules a tenant is missing, as drafts.
+// Each tenant has its own copy (unique per tenant and key).
+func installStarter(ctx context.Context, q interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, tenantID tenant.ID) error {
 	for _, s := range Starter {
 		in := s.in
 		in.Status, in.Origin, in.Alert = "draft", "starter", true
@@ -101,16 +135,46 @@ func installStarter(ctx context.Context, tx pgx.Tx) error {
 		refs, _ := json.Marshal(in.References)
 		def, _ := json.Marshal(in.Definition)
 		id := platform.ID()
-		tag, err := tx.Exec(ctx, `INSERT INTO sec_rules(id,name,description,severity,status,tags,refs,definition,alert,origin,starter_key,created_by,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,'starter',$9,'WeManageIt','WeManageIt') ON CONFLICT (starter_key) DO NOTHING`,
-			id, in.Name, in.Description, in.Severity, in.Status, tags, refs, def, s.key)
+		tag, err := q.Exec(ctx, `INSERT INTO sec_rules(id,name,description,severity,status,tags,refs,definition,alert,origin,starter_key,created_by,updated_by,tenant_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,'starter',$9,'WeManageIt','WeManageIt',$10) ON CONFLICT (tenant_id, starter_key) DO NOTHING`,
+			id, in.Name, in.Description, in.Severity, in.Status, tags, refs, def, s.key, int64(tenantID))
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 1 {
-			if _, err = tx.Exec(ctx, `INSERT INTO sec_rule_versions(rule_id,version,rule,saved_by) VALUES($1,1,$2,'WeManageIt')`, id, ruleJSON(in)); err != nil {
+			if _, err = q.Exec(ctx, `INSERT INTO sec_rule_versions(rule_id,version,rule,saved_by,tenant_id) VALUES($1,1,$2,'WeManageIt',$3)`, id, ruleJSON(in), int64(tenantID)); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// ensureStarter installs the starter rules for every tenant that lacks
+// some: the platform tenant when Core starts, others as they appear.
+func (m *Module) ensureStarter(ctx context.Context) error {
+	ids := []int64{int64(tenant.Platform)}
+	var exists bool
+	if err := m.DB.QueryRow(ctx, `SELECT to_regclass('tenants') IS NOT NULL`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		rows, err := m.DB.Query(ctx, `SELECT t.id FROM tenants t WHERE t.status <> 'archived' AND t.id <> 1
+ AND (SELECT count(*) FROM sec_rules r WHERE r.tenant_id=t.id AND r.starter_key IS NOT NULL) < $1`, len(Starter))
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			if rows.Scan(&id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		rows.Close()
+	}
+	for _, id := range ids {
+		if err := installStarter(ctx, m.DB, tenant.ID(id)); err != nil {
+			return err
 		}
 	}
 	return nil

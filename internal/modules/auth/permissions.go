@@ -174,6 +174,8 @@ var Rights = []Right{
 	{Name: "detections.manage", Label: "Detection rules", Description: "Write, import, enable and disable detection rules, add and end their suppressions, and mark hits as false positives. Rules over the audit trail and the engine's settings still need an administrator; hits only ever raise alerts.",
 		match: []string{"POST /api/detections/rules", "PUT /api/detections/rules/{id}", "POST /api/detections/rules/{id}/status", "POST /api/detections/rules/{id}/suppressions",
 			"POST /api/detections/suppressions/{id}/end", "POST /api/detections/hits/{id}/false-positive", "POST /api/detections/sigma"}},
+	{Name: "fim.collect", Label: "File integrity collection", Description: "Turn file integrity monitoring on or off on the Servers its holder may change, choose the paths, exclusions, sensors and budgets, and start a scan. Scans only read metadata and hashes; files that may hold secrets are never opened, and nothing on the Server changes.",
+		match: []string{"PUT /api/environments/{id}/fim", "POST /api/environments/{id}/fim/scan"}},
 	{Name: "files.share", Label: "File sharing management", Description: "Create, change, archive and restore file shares on servers' folders, disks and Docker volumes, grant and revoke access to them, and read their activity. Sharing a system folder or allowing anonymous upload also needs an administrator.",
 		match: []string{"* /api/file-shares*", "* /api/share-users*", "* /api/file-connections*", "* /api/transfer-jobs*", "GET /api/file-sharing/*"}},
 	{Name: "audit.read", Label: "Auditing", Description: "Read, filter, verify and export the audit trail and service logs.",

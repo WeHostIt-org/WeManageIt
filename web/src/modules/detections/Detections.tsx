@@ -1413,8 +1413,8 @@ function RulesTab({
       <ErrorBox error={error} />
       {rules.length === 0 ? (
         <Empty title="No Rules">
-          Write a rule over security events, traffic, the audit trail or logs,
-          or import one from Sigma.
+          Write a rule over security events, traffic, the audit trail, file
+          changes or logs, or import one from Sigma.
         </Empty>
       ) : (
         <Panel title="Rules" flush>
@@ -1683,7 +1683,7 @@ export default function DetectionsPage({ user }: { user: User }) {
         helpDoc="detections"
         eyebrow="SECURITY"
         title="Detections"
-        description="Detection rules over the security events, traffic, audit trail and logs WeManageIt keeps. Hits raise alerts; nothing here bans or blocks."
+        description="Detection rules over the security events, traffic, audit trail, file changes and logs WeManageIt keeps. Hits raise alerts; nothing here bans or blocks."
       />
       <ErrorBox error={error} />
       <Tabs label="Detections" tabs={tabs} active={tab} onChange={choose}>

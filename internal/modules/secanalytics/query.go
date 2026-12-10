@@ -57,7 +57,7 @@ func ip(name, label string) Field { return Field{Name: name, Type: "address", La
 // Sources are the stores a rule reads, all already kept by WeManageIt:
 // security events (sec_events), per-minute traffic (sec_flows), the audit
 // trail and Observe's logs.
-var Sources = []string{"events", "flows", "audit", "logs"}
+var Sources = []string{"events", "flows", "audit", "logs", "fim"}
 
 // catalogs are each source's fields.
 var catalogs = map[string][]Field{
@@ -86,6 +86,17 @@ var catalogs = map[string][]Field{
 	},
 	"logs": {
 		text("body", "The log line", ""), text("severity", "Severity", ""), ip("bodyIp", "First address in the line"),
+		text("environment", "Server ID", ""), text("server", "Server name", ""),
+	},
+	// fim is file integrity monitoring's changes (phase SA2).
+	"fim": {
+		text("path", "Path, or user:, group:, module: or container: and a name", ""),
+		text("change", "Change (added, modified, metadata, removed)", "change"),
+		text("category", "Category (ssh_keys, ssh, cron, systemd, sudo, account, docker, binary, boot, kernel_module, container, application, config, other)", "category"),
+		text("kind", "Kind (file, directory, link, other, user, group, module, container)", "kind"),
+		text("duringUpdate", "During a package update (yes or no)", ""), text("mode", "Permissions, such as 0644", ""),
+		text("owner", "Owner and group IDs, such as 0:0", ""), text("hashBefore", "SHA-256 before", ""), text("hashAfter", "SHA-256 after", ""),
+		text("detail", "What a sensor reports (users, groups, containers)", ""),
 		text("environment", "Server ID", ""), text("server", "Server name", ""),
 	},
 }

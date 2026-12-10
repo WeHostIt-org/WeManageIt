@@ -139,6 +139,13 @@ WeSecureIt includes [Detections](DETECTIONS.md): detection rules over the firewa
 and the audit trail, imported from Sigma or written here, whose hits raise alerts. WeSecureIt runs no Observe, so rules
 over logs (several starter rules among them) wait for their source and say so.
 
+## File Integrity
+
+WeSecureIt includes [File Integrity](FILE-INTEGRITY.md): on the Servers where you turn it on, the agent reports
+changes to system files, SSH keys, scheduled jobs, services, sudo rules, users and groups, kernel modules and
+containers with host access, as metadata and hashes, never file contents. Detection rules over these changes raise
+alerts.
+
 ## CrowdSec
 
 WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:

@@ -484,6 +484,11 @@
           "pages": ["Detections"]
         },
         {
+          "file": "FILE-INTEGRITY.md",
+          "label": "File Integrity",
+          "pages": ["File Integrity"]
+        },
+        {
           "file": "CROWDSEC.md",
           "label": "CrowdSec and Intrusion Protection",
           "pages": ["CrowdSec", "Intrusion protection"]

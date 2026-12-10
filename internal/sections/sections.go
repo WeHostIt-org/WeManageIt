@@ -480,6 +480,7 @@ var pageSections = map[string]string{
 	"Fail2ban":             "security-access/fail2ban",
 	"Firewall":             "security-access/firewall",
 	"Detections":           "security-access/detections",
+	"File Integrity":       "security-access/file-integrity",
 	"Backups":              "backup-recovery/backups",
 	"Monitors":             "status/monitors",
 	"Incidents":            "incidents/incidents",
