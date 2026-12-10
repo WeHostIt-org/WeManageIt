@@ -188,6 +188,61 @@
   font-weight: 600;
 }
 
+/* Subscribe dialog: the secret calendar address and its filters. */
+.change-secret {
+  display: flex;
+  gap: var(--space-8);
+  align-items: flex-start;
+  white-space: normal;
+  border: 1px solid var(--status-warn);
+}
+.change-secret svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--status-warn);
+}
+.change-subscribe-status {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-4) var(--space-16);
+  margin: var(--space-8) 0 0;
+}
+.change-subscribe-status dt {
+  font-weight: 600;
+}
+.change-subscribe-status dd {
+  margin: 0;
+}
+.change-subscribe-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-16);
+}
+.change-subscribe-kinds legend {
+  width: 100%;
+}
+.change-subscribe-address {
+  margin-top: var(--space-16);
+}
+.change-subscribe-address input {
+  width: 100%;
+}
+.change-subscribe .form-actions {
+  flex-wrap: wrap;
+}
+.change-subscribe-spacer {
+  flex: 1;
+}
+.change-subscriptions {
+  margin-top: var(--space-24);
+  border-top: 1px solid var(--divider);
+  padding-top: var(--space-16);
+}
+.change-subscriptions h3 {
+  font-size: 0.95rem;
+  margin: 0 0 var(--space-8);
+}
+
 @media (max-width: 760px) {
   .change-grid.week,
   .change-grid.month {
