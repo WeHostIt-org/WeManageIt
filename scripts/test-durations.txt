@@ -185,6 +185,9 @@ TestSwarmServicesAndTasks 10.57
 TestSwarmStacksAndDeployments 12.99
 TestTelemetry 6.48
 TestTemplates 11.17
+TestTenancyInventory 11.00
+TestTenancyRouteIsolation 0.10
+TestTenancyUpgrade 13.00
 TestTerminals 13.26
 TestUptime 10.50
 TestUptimeNotifications 10.59

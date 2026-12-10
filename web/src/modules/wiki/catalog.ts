@@ -14,6 +14,8 @@ import spec from "./catalog-spec.json";
 // - AUTOMATION-DESIGN-PLAN.md: a design contract that is partly proposed;
 //   shown as documentation it would describe features that do not exist.
 // - SECURITY-SCAN.md: the maintainers' SAST triage notes.
+// - TENANCY.md: the multi-tenancy design record; nothing in it is a feature
+//   people can use yet.
 // docs/flow-nodes/*.md, the reference page of each Flow node, are read too
 // and listed under Flow Nodes; their slugs keep the folder (flow-nodes-if).
 // docs/design (design references and prototypes), docs/examples (sample
