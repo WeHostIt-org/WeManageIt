@@ -51,6 +51,10 @@ type CloudflareConnection struct {
 	OKAt      *time.Time       `json:"okAt"`
 	Revision  int              `json:"revision"`
 	Zones     []CloudflareZone `json:"zones"`
+	// Writes is Allow Changes: WeManageIt may change this connection's
+	// zones (FW6). Sync pushes CrowdSec's bans to them.
+	Writes bool           `json:"writes"`
+	Sync   CloudflareSync `json:"sync"`
 }
 
 // CloudflareZone is a zone as last read.
@@ -519,16 +523,21 @@ func (m *Module) readCloudflareDue(ctx context.Context) {
 }
 
 func (m *Module) cloudflareConnections(ctx context.Context) ([]CloudflareConnection, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,state,message,checked_at,ok_at,revision FROM fw_cloudflare ORDER BY name`)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,state,message,checked_at,ok_at,revision,writes,sync FROM fw_cloudflare ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
 	out := []CloudflareConnection{}
 	for rows.Next() {
 		var c CloudflareConnection
-		if err := rows.Scan(&c.ID, &c.Name, &c.State, &c.Message, &c.CheckedAt, &c.OKAt, &c.Revision); err != nil {
+		var sync []byte
+		if err := rows.Scan(&c.ID, &c.Name, &c.State, &c.Message, &c.CheckedAt, &c.OKAt, &c.Revision, &c.Writes, &sync); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		_ = json.Unmarshal(sync, &c.Sync)
+		if c.Sync.Zones == nil {
+			c.Sync.Zones = []string{}
 		}
 		c.Zones = []CloudflareZone{}
 		out = append(out, c)
@@ -690,7 +699,7 @@ func (m *Module) addCloudflare(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		_ = m.readCloudflare(c, id)
 	}()
-	platform.JSON(w, 201, CloudflareConnection{ID: id, Name: in.Name, State: "unknown", Revision: 1, Zones: []CloudflareZone{}})
+	platform.JSON(w, 201, CloudflareConnection{ID: id, Name: in.Name, State: "unknown", Revision: 1, Zones: []CloudflareZone{}, Sync: CloudflareSync{Zones: []string{}}})
 }
 
 func (m *Module) saveCloudflare(w http.ResponseWriter, r *http.Request) {
@@ -751,6 +760,11 @@ func (m *Module) removeCloudflare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	var active int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM fw_cloudflare_rules WHERE connection_id::text=$1 AND state='active'`, id).Scan(&active); err == nil && active > 0 {
+		platform.Error(w, 409, `WeManageIt still has rules or an Under Attack period on this connection's zones; remove them on the Cloudflare tab first`)
+		return
+	}
 	var name string
 	if err = tx.QueryRow(ctx, `DELETE FROM fw_cloudflare WHERE id::text=$1 RETURNING name`, id).Scan(&name); err != nil {
 		platform.Error(w, 404, "There is no such Cloudflare connection")

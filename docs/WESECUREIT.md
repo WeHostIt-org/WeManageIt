@@ -130,8 +130,10 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 ## Firewall
 
 WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocked addresses, firewall events and, where
-turned on, traffic, read through the agents. It changes nothing on the Servers. CrowdSec's decisions are one of its block sources; WeSecureIt
-has no Fail2ban module, so Fail2ban's bans are not.
+turned on, traffic, read through the agents, threat intel feeds, and, each off until an administrator turns it on,
+WeManageIt's own rule table, active response and Cloudflare changes. CrowdSec's decisions are one of its block
+sources and active response bans through CrowdSec and Cloudflare; WeSecureIt has no Fail2ban module, so Fail2ban's
+bans are neither a source nor a way to ban.
 
 ## CrowdSec
 

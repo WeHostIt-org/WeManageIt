@@ -31,6 +31,7 @@ var rightScopes = map[string]Scope{
 	"firewall.exposure":    TenantSafe,   // expected ports and findings of the tenant's Servers
 	"firewall.scan":        TenantSafe,   // scans of the tenant's own Servers' verified addresses
 	"firewall.rules":       TenantSafe,   // WeManageIt's own firewall table on the tenant's Servers
+	"firewall.response":    TenantSafe,   // bans through CrowdSec and Fail2ban on the tenant's own Servers
 	"files.share":          PlatformOnly, // shares folders and disks of shared servers
 	"audit.read":           PlatformOnly, // includes service logs, which are platform-wide
 	"workers.manage":       PlatformOnly,

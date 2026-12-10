@@ -30,6 +30,7 @@ import (
 	"wemanageit/internal/fwrules"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
 )
 
@@ -137,7 +138,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -219,16 +220,27 @@ type Module struct {
 	// FW6, threat intel. FeedFetch downloads a feed; tests replace it.
 	FeedFetch func(ctx context.Context, url string, header http.Header) ([]byte, error)
 
-	mu       sync.Mutex
-	blocks   []BlockSource
-	events   []EventSource
-	reading  sync.Map
-	sem      chan struct{}
-	budget   map[string]*bucket
-	geo      *geoDB
-	geoMu    sync.RWMutex
-	settings cachedSettings
-	scans    sync.Map // scan ID to its cancel function
+	// FW6, active response. ActiveUser finds an active person by ID (the
+	// rule's owner); NeverBan is the shared Never Ban list; PublicURL is
+	// WeManageIt's public address.
+	ActiveUser func(ctx context.Context, id string) (platform.User, bool)
+	NeverBan   func(ctx context.Context) ([]string, int)
+	PublicURL  func(ctx context.Context) string
+
+	mu         sync.Mutex
+	blocks     []BlockSource
+	events     []EventSource
+	reading    sync.Map
+	sem        chan struct{}
+	budget     map[string]*bucket
+	geo        *geoDB
+	geoMu      sync.RWMutex
+	settings   cachedSettings
+	scans      sync.Map // scan ID to its cancel function
+	banners    map[string]Banner
+	crowdsec   *crowdsecSource
+	responseAt time.Time
+	cfSyncAt   time.Time
 }
 
 type cachedSettings struct {
@@ -334,6 +346,21 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/firewall/threat-intel/feeds/{id}", m.removeFeed)
 	mux.HandleFunc("GET /api/firewall/threat-intel/feeds/{id}/entries", m.feedEntries)
 	mux.HandleFunc("POST /api/firewall/threat-intel/feeds/{id}/sync", m.syncFeedNow)
+	// FW6, active response.
+	mux.HandleFunc("GET /api/firewall/response", m.responseView)
+	mux.HandleFunc("POST /api/firewall/response/rules", m.createRule)
+	mux.HandleFunc("POST /api/firewall/response/rules/preview", m.previewUnsaved)
+	mux.HandleFunc("PUT /api/firewall/response/rules/{id}", m.saveRule)
+	mux.HandleFunc("POST /api/firewall/response/rules/{id}/preview", m.previewRule)
+	mux.HandleFunc("POST /api/firewall/response/rules/{id}/enforce", m.enforceRule)
+	mux.HandleFunc("POST /api/firewall/response/rules/{id}/dry-run", m.setMode(false))
+	mux.HandleFunc("POST /api/firewall/response/rules/{id}/archive", m.setMode(true))
+	mux.HandleFunc("POST /api/firewall/response/{id}/undo", m.undoResponse)
+	// FW6, Cloudflare changes.
+	mux.HandleFunc("GET /api/firewall/cloudflare/changes", m.cloudflareChanges)
+	mux.HandleFunc("PUT /api/firewall/cloudflare/connections/{id}/writes", m.setCloudflareWrites)
+	mux.HandleFunc("POST /api/firewall/cloudflare/changes/preview", m.previewCloudflare)
+	mux.HandleFunc("POST /api/firewall/cloudflare/changes", m.requestCloudflare)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
@@ -415,13 +442,35 @@ type Settings struct {
 	// SSHPorts are the SSH ports to keep open, besides those sshd is seen
 	// listening on.
 	SSHPorts []int `json:"sshPorts"`
-	Version  int   `json:"version"`
+	// ActiveResponse lets enforced active response rules ban (FW6). Off by
+	// default; turning it off is the kill switch: rules stop banning and
+	// bans already made end with their duration.
+	ActiveResponse bool `json:"activeResponse"`
+	// ResponseApproval is whether enforcing a rule waits for Approvals:
+	// always (the default) or never.
+	ResponseApproval       string   `json:"responseApproval"`
+	ResponseApprovalGroups []string `json:"responseApprovalGroups"`
+	ResponseSelfApproval   bool     `json:"responseSelfApproval"`
+	// CloudflareWrites lets WeManageIt change Cloudflare zones (FW6): access
+	// rules, Under Attack mode and pushing CrowdSec's bans. Off by default;
+	// turning it off cancels changes waiting and stops the push. Rules
+	// already made end with their end date.
+	CloudflareWrites bool `json:"cloudflareWrites"`
+	// CloudflareApproval is whether a change that blocks more waits for
+	// Approvals: always (the default) or never.
+	CloudflareApproval       string   `json:"cloudflareApproval"`
+	CloudflareApprovalGroups []string `json:"cloudflareApprovalGroups"`
+	CloudflareSelfApproval   bool     `json:"cloudflareSelfApproval"`
+	// UnderAttackHours is the longest Under Attack period (1–168).
+	UnderAttackHours int `json:"underAttackHours"`
+	Version          int `json:"version"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}, CountDays: 7, CloudflareSeconds: 300,
 		ExposureSeconds: 300, CertDays: 21, ScanRate: 10, ScanConcurrency: 4, ScanApproval: "broad", ScanApprovalGroups: []string{},
-		RuleWindowSeconds: 120, RuleApproval: "broad", RuleApprovalGroups: []string{}, ManagementSources: []string{}, SSHPorts: []int{22}}
+		RuleWindowSeconds: 120, RuleApproval: "broad", RuleApprovalGroups: []string{}, ManagementSources: []string{}, SSHPorts: []int{22},
+		ResponseApproval: "always", ResponseApprovalGroups: []string{}, CloudflareApproval: "always", CloudflareApprovalGroups: []string{}, UnderAttackHours: 24}
 }
 
 func (s *Settings) normalize() {
@@ -485,6 +534,21 @@ func (s *Settings) normalize() {
 	if s.SSHPorts == nil {
 		s.SSHPorts = d.SSHPorts
 	}
+	if s.ResponseApproval == "" {
+		s.ResponseApproval = d.ResponseApproval
+	}
+	if s.ResponseApprovalGroups == nil {
+		s.ResponseApprovalGroups = []string{}
+	}
+	if s.CloudflareApproval == "" {
+		s.CloudflareApproval = d.CloudflareApproval
+	}
+	if s.CloudflareApprovalGroups == nil {
+		s.CloudflareApprovalGroups = []string{}
+	}
+	if s.UnderAttackHours == 0 {
+		s.UnderAttackHours = d.UnderAttackHours
+	}
 }
 
 func (s Settings) validate() error {
@@ -529,6 +593,14 @@ func (s Settings) validate() error {
 		return errors.New("At most 32 management networks")
 	case len(s.SSHPorts) > 8:
 		return errors.New("At most 8 SSH ports")
+	case s.ResponseApproval != "always" && s.ResponseApproval != "never":
+		return errors.New("Enforcing a rule waits for approval always or never")
+	case s.CloudflareApproval != "always" && s.CloudflareApproval != "never":
+		return errors.New("Cloudflare changes wait for approval always or never")
+	case len(s.ResponseApprovalGroups) > 20 || len(s.CloudflareApprovalGroups) > 20:
+		return errors.New("At most 20 approval groups")
+	case s.UnderAttackHours < 1 || s.UnderAttackHours > 168:
+		return errors.New("Under Attack mode lasts 1–168 hours")
 	}
 	for _, src := range s.ManagementSources {
 		if _, err := fwrules.ParsePrefix(src); err != nil {
@@ -675,6 +747,13 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		// The kill switch for rule changes: waiting changes are cancelled,
 		// changes in their window rolled back.
 		go m.stopAllChanges(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
+	}
+	if before.CloudflareWrites && !in.CloudflareWrites {
+		// The kill switch for Cloudflare changes.
+		m.stopCloudflare(context.WithoutCancel(ctx), platform.CurrentUser(r).Username, "")
+	}
+	if before.ActiveResponse != in.ActiveResponse {
+		_ = live.Publish(context.WithoutCancel(ctx), m.DB, "/firewall/response")
 	}
 	if in.GeoIP && !before.GeoIP {
 		go m.refreshGeo(context.WithoutCancel(ctx), false)

@@ -53,6 +53,9 @@ func (m *Module) Run(ctx context.Context) {
 		m.settleChanges(ctx)
 		m.syncFeedsDue(ctx)
 		m.matchThreats(ctx)
+		m.runResponses(ctx, false)
+		m.expireCloudflare(ctx)
+		m.syncCloudflare(ctx, false)
 		if m.now().Sub(minute) >= time.Minute {
 			m.resolveThreats(ctx)
 			minute = m.now()
@@ -77,6 +80,15 @@ func (m *Module) Run(ctx context.Context) {
 				}
 				if err := m.pruneTraffic(ctx, s); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Firewall: pruning flow records failed", "error", err)
+				}
+				if err := m.pruneThreats(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning threat intel matches failed", "error", err)
+				}
+				if err := m.pruneResponses(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning active responses failed", "error", err)
+				}
+				if err := m.pruneCloudflareRules(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning Cloudflare change records failed", "error", err)
 				}
 				if s.GeoIP && m.geoDue(ctx) {
 					if err := m.refreshGeo(ctx, false); err != nil && ctx.Err() == nil {

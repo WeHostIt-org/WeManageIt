@@ -1667,6 +1667,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
 	firewallModule.AgentApproved = agentModule.Approved
 	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
+	// FW6: active response bans only through CrowdSec's and Fail2ban's own
+	// guarded paths (registered below where the edition runs them) and
+	// Cloudflare changes, run as the person who enforced the rule.
+	firewallModule.ActiveUser, firewallModule.PublicURL = a.ActiveUser, actionModule.PublicURL
+	firewallModule.NeverBan = fail2banModule.NeverBan
+	approvalModule.RegisterKind(firewall.ResponseApprovalKind, approvals.Kind{Permit: firewallModule.ResponseApprovalPermit, Resolved: firewallModule.ResponseApprovalResolved})
+	approvalModule.RegisterKind(firewall.CloudflareApprovalKind, approvals.Kind{Permit: firewallModule.CloudflareApprovalPermit, Resolved: firewallModule.CloudflareApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
@@ -1674,6 +1681,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("fail2ban") {
 		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
 		firewallModule.AddEventSource(firewall.Fail2banEvents(db))
+		firewallModule.AddBanner(firewall.Fail2banBanner(fail2banModule, db))
 	}
 	firewallModule.Register(route("firewall", private))
 	lead("firewall", func(ctx context.Context) error { go firewallModule.Run(ctx); return nil })
@@ -2038,6 +2046,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		cs := firewall.CrowdSecSource(crowdsecModule)
 		firewallModule.AddBlockSource(cs)
 		firewallModule.AddEventSource(cs)
+		// Active response bans and the push to Cloudflare go through
+		// CrowdSec's guarded decision path.
+		firewallModule.AddBanner(firewall.CrowdSecBanner(crowdsecModule, db))
+		firewallModule.SetCrowdSec(crowdsecModule)
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
