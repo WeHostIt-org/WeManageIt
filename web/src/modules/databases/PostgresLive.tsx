@@ -443,20 +443,19 @@ export function PostgresActivity({
                   <th scope="col">PID</th>
                   <th scope="col">State</th>
                   <th scope="col">Application</th>
-                  <th scope="col">User</th>
-                  <th scope="col">Database</th>
-                  <th scope="col">Client</th>
+                  <th scope="col">Query</th>
                   <th scope="col">Waiting For</th>
                   <th scope="col">Query Time</th>
                   <th scope="col">Transaction Time</th>
-                  <th scope="col">Query</th>
+                  <th scope="col">User And Database</th>
+                  <th scope="col">Client</th>
                 </tr>
               </thead>
               {groups.map((g) => (
                 <tbody key={g.name || "all"}>
                   {grouped && (
                     <tr className="db-group">
-                      <th scope="colgroup" colSpan={10}>
+                      <th scope="colgroup" colSpan={9}>
                         {g.name}
                         {g.weManageIt && " (WeManageIt)"} · {g.sessions.length}
                       </th>
@@ -492,12 +491,6 @@ function SessionRow({ s }: { s: Session }) {
         {s.application || "—"}
         {s.weManageIt && <small className="muted"> WeManageIt</small>}
       </td>
-      <td>{s.user || "—"}</td>
-      <td>{s.database || "—"}</td>
-      <td>{s.clientHidden ? "Hidden" : s.client || "Local"}</td>
-      <td>{wait}</td>
-      <td>{duration(s.querySeconds)}</td>
-      <td>{duration(s.transactionSeconds)}</td>
       <td>
         {s.query ? (
           <code className="db-query" title={s.query}>
@@ -507,6 +500,18 @@ function SessionRow({ s }: { s: Session }) {
           "—"
         )}
         {s.queryMasked && <small className="muted"> Values masked</small>}
+      </td>
+      <td>{wait}</td>
+      <td>{duration(s.querySeconds)}</td>
+      <td>{duration(s.transactionSeconds)}</td>
+      <td>
+        {s.user || "—"}
+        <small className="muted"> on {s.database || "no database"}</small>
+      </td>
+      <td>
+        {s.clientHidden
+          ? "Hidden"
+          : s.client || (s.state === "" ? "Not Readable" : "Local")}
       </td>
     </tr>
   );
@@ -569,7 +574,7 @@ export function PostgresStatements({ sample: s }: { sample: Sample }) {
                 <li key={i}>
                   {step.includes("CREATE EXTENSION") ? (
                     <CopyRow
-                      label={`Step ${i + 1}`}
+                      label={step.split(":")[0].trim() || `Step ${i + 1}`}
                       text="CREATE EXTENSION IF NOT EXISTS pg_stat_statements;"
                     />
                   ) : (
