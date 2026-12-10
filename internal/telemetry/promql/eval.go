@@ -865,6 +865,54 @@ func (ev *evaluator) aggregate(a *AggregateExpr) (*value, error) {
 		}
 		out.ordered = n == 1
 		return out, nil
+	case "limitk", "limit_ratio":
+		// Series keep their labels and values; limitk keeps the first k
+		// series of each group at each step (in label order), limit_ratio a
+		// share of series chosen by a hash of their labels, so the same
+		// series are kept at every step and limit_ratio(r) with
+		// limit_ratio(r-1) together keep every series.
+		for _, k := range order {
+			g := groups[k]
+			members := append([]*vec(nil), g.members...)
+			sort.SliceStable(members, func(p, q int) bool { return members[p].labels.Key() < members[q].labels.Key() })
+			ys := make([]*vec, len(members))
+			offs := make([]float64, len(members))
+			for j, x := range members {
+				ys[j] = newVec(x.labels, n)
+				if a.Op == "limit_ratio" {
+					offs[j] = hashOffset(x.labels)
+				}
+			}
+			for i := 0; i < n; i++ {
+				taken := 0
+				for j, x := range members {
+					if !x.has[i] {
+						continue
+					}
+					var keep bool
+					if a.Op == "limit_ratio" {
+						r := math.Max(-1, math.Min(1, param.scalar[i]))
+						keep = r >= 0 && offs[j] < r || r < 0 && offs[j] >= 1+r
+					} else {
+						kf := param.scalar[i]
+						keep = !math.IsNaN(kf) && float64(taken) < math.Floor(kf)
+						taken++
+					}
+					if keep {
+						ys[j].vals[i], ys[j].has[i] = x.vals[i], true
+					}
+				}
+			}
+			for _, y := range ys {
+				for _, h := range y.has {
+					if h {
+						out.vecs = append(out.vecs, y)
+						break
+					}
+				}
+			}
+		}
+		return out, nil
 	case "count_values":
 		label := param.str
 		if !validLabelName(label) {
@@ -947,6 +995,16 @@ func (ev *evaluator) aggregate(a *AggregateExpr) (*value, error) {
 		out.vecs = append(out.vecs, y)
 	}
 	return out, nil
+}
+
+// hashOffset places a label set in [0, 1), for limit_ratio.
+func hashOffset(ls model.Labels) float64 {
+	h := ls.Hash()
+	var u uint64
+	for _, b := range h[:8] {
+		u = u<<8 | uint64(b)
+	}
+	return float64(u>>11) / float64(1<<53)
 }
 
 func kahanSum(vs []float64) float64 {

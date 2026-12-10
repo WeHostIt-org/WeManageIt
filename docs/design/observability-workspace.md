@@ -485,7 +485,7 @@ WeManageIt **supports PromQL natively**, because it is what imported dashboards,
 - Aggregations: `sum avg min max count group stddev stdvar topk bottomk quantile count_values` with `by/without`.
 - Binary operators: arithmetic, comparison (with `bool`), and `and or unless`, with `on/ignoring/group_left/group_right`.
 - Functions: `rate irate increase delta idelta deriv predict_linear resets changes`, `*_over_time` (including `quantile_over_time`, `last_over_time`, `present_over_time`), `histogram_quantile`, `abs ceil floor round clamp clamp_min clamp_max exp ln log2 log10 sqrt sgn`, `time timestamp vector scalar`, `label_replace label_join`, `absent absent_over_time`, `sort sort_desc`, `day_of_month day_of_week hour minute month year days_in_month`.
-- **Not in the subset:** native histogram functions (`histogram_count/sum/fraction` when the data is native), `holt_winters`/`double_exponential_smoothing`, experimental functions, `limitk/limit_ratio`. With VM on, these pass through.
+- **Not in the subset:** native histogram functions (`histogram_count/sum/fraction` when the data is native) and `info()`. With VM on, these pass through. Since O18, `holt_winters`/`double_exponential_smoothing`, `limitk/limit_ratio`, `sort_by_label`, `mad_over_time` and `ts_of_*_over_time` are in the subset; `docs/PROMQL-CONFORMANCE.md` is the generated conformance report.
 - Staleness markers and lookback delta (5 m) follow Prometheus semantics, so results match. A golden test against real Prometheus outputs keeps them honest (§14.1).
 
 ### 6.2 Scope injection

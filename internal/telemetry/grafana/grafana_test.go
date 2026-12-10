@@ -534,9 +534,9 @@ func TestConvertModern(t *testing.T) {
 	if rp.Outcome != OutcomeChanged || !hasNote(rp.Notes, "#FF0000 → red") || !hasNote(rp.Notes, "semi-dark-blue → blue") || !hasNote(rp.Notes, "#73BF69 → green") {
 		t.Errorf("p1 report %+v", rp)
 	}
-	// PromQL against the native subset: holt_winters is reported, the
+	// PromQL against the native subset: a native histogram function is reported, the
 	// templated query A parses.
-	if !hasNote(rp.Notes, "Query B: ") || !hasNote(rp.Notes, "holt_winters") || hasNote(rp.Notes, "Query A") {
+	if !hasNote(rp.Notes, "Query B: ") || !hasNote(rp.Notes, "histogram_count") || hasNote(rp.Notes, "Query A") {
 		t.Errorf("p1 query notes %v", rp.Notes)
 	}
 

@@ -8,7 +8,7 @@ Each case runs a query over series loaded in memory and compares the answer with
 
 | Cases | Passed | Failed | Refused | Pass rate |
 |---|---|---|---|---|
-| 203 | 182 | 0 | 21 | 89.7 % |
+| 203 | 196 | 0 | 7 | 96.6 % |
 
 ## By function and feature
 
@@ -36,7 +36,7 @@ A case counts once for every function or feature it uses.
 | `clamp_min` | 1 | 1 | 0 | 0 |
 | `cos` | 1 | 1 | 0 | 0 |
 | `cosh` | 1 | 1 | 0 | 0 |
-| `count` | 7 | 3 | 0 | 4 |
+| `count` | 7 | 7 | 0 | 0 |
 | `count_over_time` | 2 | 2 | 0 | 0 |
 | `count_values` | 3 | 3 | 0 | 0 |
 | `day_of_month` | 2 | 2 | 0 | 0 |
@@ -46,7 +46,7 @@ A case counts once for every function or feature it uses.
 | `deg` | 1 | 1 | 0 | 0 |
 | `delta` | 1 | 1 | 0 | 0 |
 | `deriv` | 1 | 1 | 0 | 0 |
-| `double_exponential_smoothing` | 3 | 0 | 0 | 3 |
+| `double_exponential_smoothing` | 3 | 3 | 0 | 0 |
 | `exp` | 1 | 1 | 0 | 0 |
 | `floor` | 1 | 1 | 0 | 0 |
 | `group` | 1 | 1 | 0 | 0 |
@@ -57,7 +57,7 @@ A case counts once for every function or feature it uses.
 | `histogram_stddev` | 1 | 0 | 0 | 1 |
 | `histogram_stdvar` | 1 | 0 | 0 | 1 |
 | `histogram_sum` | 1 | 0 | 0 | 1 |
-| `holt_winters` | 1 | 0 | 0 | 1 |
+| `holt_winters` | 1 | 1 | 0 | 0 |
 | `hour` | 2 | 2 | 0 | 0 |
 | `idelta` | 1 | 1 | 0 | 0 |
 | `increase` | 1 | 1 | 0 | 0 |
@@ -66,12 +66,12 @@ A case counts once for every function or feature it uses.
 | `label_join` | 1 | 1 | 0 | 0 |
 | `label_replace` | 3 | 3 | 0 | 0 |
 | `last_over_time` | 1 | 1 | 0 | 0 |
-| `limit_ratio` | 2 | 0 | 0 | 2 |
-| `limitk` | 2 | 0 | 0 | 2 |
+| `limit_ratio` | 2 | 2 | 0 | 0 |
+| `limitk` | 2 | 2 | 0 | 0 |
 | `ln` | 2 | 2 | 0 | 0 |
 | `log10` | 1 | 1 | 0 | 0 |
 | `log2` | 1 | 1 | 0 | 0 |
-| `mad_over_time` | 1 | 0 | 0 | 1 |
+| `mad_over_time` | 1 | 1 | 0 | 0 |
 | `max` | 1 | 1 | 0 | 0 |
 | `max_over_time` | 2 | 2 | 0 | 0 |
 | `min` | 1 | 1 | 0 | 0 |
@@ -91,13 +91,13 @@ A case counts once for every function or feature it uses.
 | `round` | 2 | 2 | 0 | 0 |
 | `scalar` | 2 | 2 | 0 | 0 |
 | `selectors and literals` | 16 | 16 | 0 | 0 |
-| `set operators` | 8 | 7 | 0 | 1 |
+| `set operators` | 8 | 8 | 0 | 0 |
 | `sgn` | 1 | 1 | 0 | 0 |
 | `sin` | 1 | 1 | 0 | 0 |
 | `sinh` | 1 | 1 | 0 | 0 |
 | `sort` | 1 | 1 | 0 | 0 |
-| `sort_by_label` | 1 | 0 | 0 | 1 |
-| `sort_by_label_desc` | 1 | 0 | 0 | 1 |
+| `sort_by_label` | 1 | 1 | 0 | 0 |
+| `sort_by_label_desc` | 1 | 1 | 0 | 0 |
 | `sort_desc` | 1 | 1 | 0 | 0 |
 | `sqrt` | 1 | 1 | 0 | 0 |
 | `stddev` | 1 | 1 | 0 | 0 |
@@ -112,9 +112,9 @@ A case counts once for every function or feature it uses.
 | `time` | 1 | 1 | 0 | 0 |
 | `timestamp` | 1 | 1 | 0 | 0 |
 | `topk` | 3 | 3 | 0 | 0 |
-| `ts_of_last_over_time` | 1 | 0 | 0 | 1 |
-| `ts_of_max_over_time` | 1 | 0 | 0 | 1 |
-| `ts_of_min_over_time` | 1 | 0 | 0 | 1 |
+| `ts_of_last_over_time` | 1 | 1 | 0 | 0 |
+| `ts_of_max_over_time` | 1 | 1 | 0 | 0 |
+| `ts_of_min_over_time` | 1 | 1 | 0 | 0 |
 | `vector` | 26 | 26 | 0 | 0 |
 | `vector matching` | 12 | 12 | 0 | 0 |
 | `year` | 1 | 1 | 0 | 0 |
@@ -123,24 +123,10 @@ A case counts once for every function or feature it uses.
 
 | Function or feature | Query | Outcome | Why |
 |---|---|---|---|
-| `double_exponential_smoothing` | `double_exponential_smoothing(http_requests{path="/foo"}[50m], 0.5, 0.5)` | Refused | double_exponential_smoothing() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `double_exponential_smoothing` | `double_exponential_smoothing(http_requests[50m], 2, 0.5)` | Refused | double_exponential_smoothing() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `double_exponential_smoothing` | `double_exponential_smoothing(smoothing[3m], 0.5, 0.5)` | Refused | double_exponential_smoothing() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `histogram_avg` | `histogram_avg(req_count)` | Refused | histogram_avg() is not supported by WeManageIt's PromQL (native histograms); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `histogram_count` | `histogram_count(req_count)` | Refused | histogram_count() is not supported by WeManageIt's PromQL (native histograms); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `histogram_fraction` | `histogram_fraction(0, 0.5, req_count)` | Refused | histogram_fraction() is not supported by WeManageIt's PromQL (native histograms); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `histogram_stddev` | `histogram_stddev(req_count)` | Refused | histogram_stddev() is not supported by WeManageIt's PromQL (native histograms); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `histogram_stdvar` | `histogram_stdvar(req_count)` | Refused | histogram_stdvar() is not supported by WeManageIt's PromQL (native histograms); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `histogram_sum` | `histogram_sum(req_count)` | Refused | histogram_sum() is not supported by WeManageIt's PromQL (native histograms); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `holt_winters` | `holt_winters(http_requests{path="/foo"}[50m], 0.5, 0.5)` | Refused | holt_winters() is not supported by WeManageIt's PromQL (deprecated smoothing); enable VictoriaMetrics or rewrite the query (at character 1) |
 | `info` | `info(req_count)` | Refused | info() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `limit_ratio` | `count(limit_ratio(1, http_requests))` | Refused | limit_ratio is not supported by WeManageIt's PromQL; enable VictoriaMetrics or rewrite the query (at character 7) |
-| `limit_ratio` | `count(limit_ratio(0.5, http_requests) or limit_ratio(-0.5, http_requests))` | Refused | limit_ratio is not supported by WeManageIt's PromQL; enable VictoriaMetrics or rewrite the query (at character 7) |
-| `limitk` | `count(limitk(2, http_requests))` | Refused | limitk is not supported by WeManageIt's PromQL; enable VictoriaMetrics or rewrite the query (at character 7) |
-| `limitk` | `count(limitk by (group) (1, http_requests))` | Refused | limitk is not supported by WeManageIt's PromQL; enable VictoriaMetrics or rewrite the query (at character 7) |
-| `mad_over_time` | `mad_over_time(http_requests{path="/foo"}[50m])` | Refused | mad_over_time() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `sort_by_label` | `sort_by_label(math, "v")` | Refused | sort_by_label() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `sort_by_label_desc` | `sort_by_label_desc(math, "v")` | Refused | sort_by_label_desc() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `ts_of_last_over_time` | `ts_of_last_over_time(http_requests{path="/bar"}[50m])` | Refused | ts_of_last_over_time() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `ts_of_max_over_time` | `ts_of_max_over_time(http_requests{path="/bar"}[50m])` | Refused | ts_of_max_over_time() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
-| `ts_of_min_over_time` | `ts_of_min_over_time(http_requests{path="/bar"}[50m])` | Refused | ts_of_min_over_time() is not supported by WeManageIt's PromQL (experimental); enable VictoriaMetrics or rewrite the query (at character 1) |
