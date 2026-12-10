@@ -3471,6 +3471,46 @@ class Operations:
         """
         return self.call("POST", self._path("/api/firewall/cloudflare/connections/{id}/refresh", {"id": id}), None, None)
 
+    def list_cloudflare_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Cloudflare changes.
+
+        Whether Cloudflare Changes are on, the access rules and Under Attack periods WeManageIt made with their state and end date, and the last 100 changes asked for with each zone's outcome.
+
+        ``GET /api/firewall/cloudflare/changes`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/cloudflare/changes", query, None)
+
+    def allow_or_stop_changes_on_cloudflare_connection(self, id: str, body: Any) -> Any:
+        """Allow or stop changes on a Cloudflare connection.
+
+        Allow Changes: turning it on needs the connection's name typed back and a recent sign-in. Turning it off refuses changes waiting on the connection and stops pushing CrowdSec's bans; rules already made end with their end date. Audited.
+
+        ``PUT /api/firewall/cloudflare/connections/{id}/writes`` · requires administrator.
+        Body schema: ``FirewallWritesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/cloudflare/connections/{id}/writes", {"id": id}), None, body)
+
+    def preview_cloudflare_change(self, body: Any) -> Any:
+        """Preview a Cloudflare change.
+
+        What a change would do: block (an address or a range Cloudflare takes, on zones, block or managed_challenge, 1 to 720 hours), unblock (rules WeManageIt made), under_attack (zones, up to the setting's hours), restore, sync_on (push CrowdSec's bans) or sync_off; whether it needs approval, the digest and what to type back. Needs Cloudflare Changes on and Allow Changes on the connection for changes that block more (409). Protected addresses are refused (400). Changes nothing.
+
+        ``POST /api/firewall/cloudflare/changes/preview`` · requires administrator.
+        Body schema: ``FirewallCloudflareActionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/cloudflare/changes/preview", None, body)
+
+    def make_cloudflare_change(self, body: Any) -> Any:
+        """Make a Cloudflare change.
+
+        Starts a previewed change: digest must match a fresh preview (409) and confirm must be what the preview names. Needs a recent sign-in, the change calendar (kind firewall.cloudflare.change) and, for changes that block more unless the policy says never, an approval by another administrator (state approval). Every access rule carries WeManageIt's note and end date and is removed only while that note is unchanged; Under Attack mode is restored only while it is still on. Each zone's outcome is audited; the token never is.
+
+        ``POST /api/firewall/cloudflare/changes`` · requires administrator.
+        Body schema: ``FirewallCloudflareActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/firewall/cloudflare/changes", None, body)
+
     def read_exposure_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the exposure map.
 
@@ -3696,6 +3736,158 @@ class Operations:
         ``POST /api/firewall/changes/{id}/rollback`` · requires any role.
         """
         return self.call("POST", self._path("/api/firewall/changes/{id}/rollback", {"id": id}), None, None)
+
+    def read_threat_intel(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read threat intel.
+
+        Feeds with their kind, action, confidence, state, entry count and last sync (URLs and the catalog only for administrators; a token is never returned, only whether one is kept), and recent matches seen on Servers the caller may read (filtered in Core; matches seen only in Cloudflare events for administrators). Changes nothing.
+
+        ``GET /api/firewall/threat-intel`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/threat-intel", query, None)
+
+    def look_up_address_in_threat_intel(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Look up an address in threat intel.
+
+        Which enabled feeds list the address (query address) now, with the listed range, its note and the feed's action and confidence. 400 for anything but one address. Changes nothing.
+
+        ``GET /api/firewall/threat-intel/lookup`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/threat-intel/lookup", query, None)
+
+    def add_threat_intel_feed(self, body: Any) -> Any:
+        """Add a threat intel feed.
+
+        Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.
+
+        ``POST /api/firewall/threat-intel/feeds`` · requires administrator.
+        Body schema: ``FirewallFeedInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/threat-intel/feeds", None, body)
+
+    def change_threat_intel_feed(self, id: str, body: Any) -> Any:
+        """Change a threat intel feed.
+
+        As adding, with the current version (409 when it changed). An empty token keeps the one kept. Audited without the token.
+
+        ``PUT /api/firewall/threat-intel/feeds/{id}`` · requires administrator.
+        Body schema: ``FirewallFeedInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/threat-intel/feeds/{id}", {"id": id}), None, body)
+
+    def remove_threat_intel_feed(self, id: str) -> Any:
+        """Remove a threat intel feed.
+
+        Forgets the feed, its entries and matches. An active response rule that named it then matches nothing through it. Audited.
+
+        ``DELETE /api/firewall/threat-intel/feeds/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/firewall/threat-intel/feeds/{id}", {"id": id}), None, None)
+
+    def list_threat_intel_feed_s_entries(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a threat intel feed's entries.
+
+        The feed (its URL only for administrators) and its live entries, at most 1,000, with more when there are others (q narrows to a range or address).
+
+        ``GET /api/firewall/threat-intel/feeds/{id}/entries`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/threat-intel/feeds/{id}/entries", {"id": id}), query, None)
+
+    def sync_threat_intel_feed_now(self, id: str) -> Any:
+        """Sync a threat intel feed now.
+
+        Downloads the feed at once and answers its state (HTTPS only, at most 16 MiB and 100,000 entries, private addresses refused). Audited.
+
+        ``POST /api/firewall/threat-intel/feeds/{id}/sync`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/firewall/threat-intel/feeds/{id}/sync", {"id": id}), None, None)
+
+    def read_active_response(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read active response.
+
+        Whether active response is on, the rules and the last 200 responses (rule narrows to one rule, q to an address or range), shown when the caller may read every Server the rule bans on (rules on Cloudflare zones or Local API connections only for administrators). Changes nothing.
+
+        ``GET /api/firewall/response`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/response", query, None)
+
+    def create_active_response_rule(self, body: Any) -> Any:
+        """Create an active response rule.
+
+        Needs the Firewall Active Response right (firewall.response) or administrator and execute access to every Server named; Cloudflare zones and Local API connections need an administrator. A new rule is in Dry Run and bans nothing. Audited.
+
+        ``POST /api/firewall/response/rules`` · requires any role.
+        Body schema: ``FirewallResponseRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/response/rules", None, body)
+
+    def preview_unsaved_active_response_rule(self, body: Any) -> Any:
+        """Preview an unsaved active response rule.
+
+        The addresses the condition holds for now (protected ones marked), where each engine would ban, and warnings, such as what a host ban does not cover for ports Docker publishes. Changes nothing.
+
+        ``POST /api/firewall/response/rules/preview`` · requires any role.
+        Body schema: ``FirewallResponseRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/response/rules/preview", None, body)
+
+    def change_active_response_rule(self, id: str, body: Any) -> Any:
+        """Change an active response rule.
+
+        As creating, with the current version (409 when it changed). Refused while the rule enforces or waits for approval (409): return it to Dry Run first. Audited with the rule before and after.
+
+        ``PUT /api/firewall/response/rules/{id}`` · requires any role.
+        Body schema: ``FirewallResponseRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/response/rules/{id}", {"id": id}), None, body)
+
+    def preview_active_response_rule(self, id: str) -> Any:
+        """Preview an active response rule.
+
+        As previewing an unsaved rule, with the digest and the name to type back to enforce it.
+
+        ``POST /api/firewall/response/rules/{id}/preview`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/preview", {"id": id}), None, None)
+
+    def enforce_active_response_rule(self, id: str, body: Any) -> Any:
+        """Enforce an active response rule.
+
+        Needs Active Response on in the settings, the preview's digest (409 when the rule changed), the rule's name typed back, a recent sign-in, the change calendar (kind firewall.response.enforce) and, unless the policy says never, an approval by someone else with the right (state approval). The caller owns the rule's bans: each goes through CrowdSec's or Fail2ban's own guarded path, or a Cloudflare access rule, as them, with their rights checked again each time. Audited.
+
+        ``POST /api/firewall/response/rules/{id}/enforce`` · requires any role.
+        Body schema: ``FirewallEnforceInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/enforce", {"id": id}), None, body)
+
+    def return_active_response_rule_to_dry_run(self, id: str) -> Any:
+        """Return an active response rule to Dry Run.
+
+        Stops a rule enforcing or waiting for approval (the approval is closed); bans already made end with their duration. Audited.
+
+        ``POST /api/firewall/response/rules/{id}/dry-run`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/dry-run", {"id": id}), None, None)
+
+    def archive_active_response_rule(self, id: str) -> Any:
+        """Archive an active response rule.
+
+        Retires a rule in Dry Run (409 otherwise); it is kept, not deleted. Audited.
+
+        ``POST /api/firewall/response/rules/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/archive", {"id": id}), None, None)
+
+    def undo_active_response_ban(self, id: str, body: Any) -> Any:
+        """Undo an active response ban.
+
+        Lifts a ban in force through each engine as the caller, after confirm repeats the address (400 otherwise). Needs the right and execute access to the rule's Servers. Audited.
+
+        ``POST /api/firewall/response/{id}/undo`` · requires any role.
+        Body schema: ``FirewallUndoInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/firewall/response/{id}/undo", {"id": id}), None, body)
 
     def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List security events.

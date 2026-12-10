@@ -5161,6 +5161,56 @@
     "Status": 200
   },
   {
+    "Name": "listCloudflareChanges",
+    "Method": "GET",
+    "Path": "/api/firewall/cloudflare/changes",
+    "Title": "List Cloudflare changes",
+    "Note": "Whether Cloudflare Changes are on, the access rules and Under Attack periods WeManageIt made with their state and end date, and the last 100 changes asked for with each zone's outcome.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallCloudflareChanges",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "allowOrStopChangesOnCloudflareConnection",
+    "Method": "PUT",
+    "Path": "/api/firewall/cloudflare/connections/{id}/writes",
+    "Title": "Allow or stop changes on a Cloudflare connection",
+    "Note": "Allow Changes: turning it on needs the connection's name typed back and a recent sign-in. Turning it off refuses changes waiting on the connection and stops pushing CrowdSec's bans; rules already made end with their end date. Audited.",
+    "Access": "admin",
+    "Input": "FirewallWritesInput",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "previewCloudflareChange",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/changes/preview",
+    "Title": "Preview a Cloudflare change",
+    "Note": "What a change would do: block (an address or a range Cloudflare takes, on zones, block or managed_challenge, 1 to 720 hours), unblock (rules WeManageIt made), under_attack (zones, up to the setting's hours), restore, sync_on (push CrowdSec's bans) or sync_off; whether it needs approval, the digest and what to type back. Needs Cloudflare Changes on and Allow Changes on the connection for changes that block more (409). Protected addresses are refused (400). Changes nothing.",
+    "Access": "admin",
+    "Input": "FirewallCloudflareActionInput",
+    "Output": "FirewallCloudflarePreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeCloudflareChange",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/changes",
+    "Title": "Make a Cloudflare change",
+    "Note": "Starts a previewed change: digest must match a fresh preview (409) and confirm must be what the preview names. Needs a recent sign-in, the change calendar (kind firewall.cloudflare.change) and, for changes that block more unless the policy says never, an approval by another administrator (state approval). Every access rule carries WeManageIt's note and end date and is removed only while that note is unchanged; Under Attack mode is restored only while it is still on. Each zone's outcome is audited; the token never is.",
+    "Access": "admin",
+    "Input": "FirewallCloudflareActionInput",
+    "Output": "FirewallCloudflareAction",
+    "Params": [],
+    "Status": 202
+  },
+  {
     "Name": "readExposureMap",
     "Method": "GET",
     "Path": "/api/firewall/exposure",
@@ -5473,6 +5523,218 @@
     "Access": "user",
     "Input": "",
     "Output": "FirewallChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readThreatIntel",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel",
+    "Title": "Read threat intel",
+    "Note": "Feeds with their kind, action, confidence, state, entry count and last sync (URLs and the catalog only for administrators; a token is never returned, only whether one is kept), and recent matches seen on Servers the caller may read (filtered in Core; matches seen only in Cloudflare events for administrators). Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallThreatIntel",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lookUpAddressInThreatIntel",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel/lookup",
+    "Title": "Look up an address in threat intel",
+    "Note": "Which enabled feeds list the address (query address) now, with the listed range, its note and the feed's action and confidence. 400 for anything but one address. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallFeedHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addThreatIntelFeed",
+    "Method": "POST",
+    "Path": "/api/firewall/threat-intel/feeds",
+    "Title": "Add a threat intel feed",
+    "Note": "Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.",
+    "Access": "admin",
+    "Input": "FirewallFeedInput",
+    "Output": "FirewallFeed",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeThreatIntelFeed",
+    "Method": "PUT",
+    "Path": "/api/firewall/threat-intel/feeds/{id}",
+    "Title": "Change a threat intel feed",
+    "Note": "As adding, with the current version (409 when it changed). An empty token keeps the one kept. Audited without the token.",
+    "Access": "admin",
+    "Input": "FirewallFeedInput",
+    "Output": "FirewallFeed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeThreatIntelFeed",
+    "Method": "DELETE",
+    "Path": "/api/firewall/threat-intel/feeds/{id}",
+    "Title": "Remove a threat intel feed",
+    "Note": "Forgets the feed, its entries and matches. An active response rule that named it then matches nothing through it. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listThreatIntelFeedSEntries",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel/feeds/{id}/entries",
+    "Title": "List a threat intel feed's entries",
+    "Note": "The feed (its URL only for administrators) and its live entries, at most 1,000, with more when there are others (q narrows to a range or address).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallFeedListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "syncThreatIntelFeedNow",
+    "Method": "POST",
+    "Path": "/api/firewall/threat-intel/feeds/{id}/sync",
+    "Title": "Sync a threat intel feed now",
+    "Note": "Downloads the feed at once and answers its state (HTTPS only, at most 16 MiB and 100,000 entries, private addresses refused). Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallFeed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readActiveResponse",
+    "Method": "GET",
+    "Path": "/api/firewall/response",
+    "Title": "Read active response",
+    "Note": "Whether active response is on, the rules and the last 200 responses (rule narrows to one rule, q to an address or range), shown when the caller may read every Server the rule bans on (rules on Cloudflare zones or Local API connections only for administrators). Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallActiveResponse",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules",
+    "Title": "Create an active response rule",
+    "Note": "Needs the Firewall Active Response right (firewall.response) or administrator and execute access to every Server named; Cloudflare zones and Local API connections need an administrator. A new rule is in Dry Run and bans nothing. Audited.",
+    "Access": "user",
+    "Input": "FirewallResponseRuleInput",
+    "Output": "FirewallResponseRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "previewUnsavedActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/preview",
+    "Title": "Preview an unsaved active response rule",
+    "Note": "The addresses the condition holds for now (protected ones marked), where each engine would ban, and warnings, such as what a host ban does not cover for ports Docker publishes. Changes nothing.",
+    "Access": "user",
+    "Input": "FirewallResponseRuleInput",
+    "Output": "FirewallResponsePreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeActiveResponseRule",
+    "Method": "PUT",
+    "Path": "/api/firewall/response/rules/{id}",
+    "Title": "Change an active response rule",
+    "Note": "As creating, with the current version (409 when it changed). Refused while the rule enforces or waits for approval (409): return it to Dry Run first. Audited with the rule before and after.",
+    "Access": "user",
+    "Input": "FirewallResponseRuleInput",
+    "Output": "FirewallResponseRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/preview",
+    "Title": "Preview an active response rule",
+    "Note": "As previewing an unsaved rule, with the digest and the name to type back to enforce it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallResponsePreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "enforceActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/enforce",
+    "Title": "Enforce an active response rule",
+    "Note": "Needs Active Response on in the settings, the preview's digest (409 when the rule changed), the rule's name typed back, a recent sign-in, the change calendar (kind firewall.response.enforce) and, unless the policy says never, an approval by someone else with the right (state approval). The caller owns the rule's bans: each goes through CrowdSec's or Fail2ban's own guarded path, or a Cloudflare access rule, as them, with their rights checked again each time. Audited.",
+    "Access": "user",
+    "Input": "FirewallEnforceInput",
+    "Output": "FirewallResponseRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "returnActiveResponseRuleToDryRun",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/dry-run",
+    "Title": "Return an active response rule to Dry Run",
+    "Note": "Stops a rule enforcing or waiting for approval (the approval is closed); bans already made end with their duration. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "archiveActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/archive",
+    "Title": "Archive an active response rule",
+    "Note": "Retires a rule in Dry Run (409 otherwise); it is kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "undoActiveResponseBan",
+    "Method": "POST",
+    "Path": "/api/firewall/response/{id}/undo",
+    "Title": "Undo an active response ban",
+    "Note": "Lifts a ban in force through each engine as the caller, after confirm repeats the address (400 otherwise). Needs the right and execute access to the rule's Servers. Audited.",
+    "Access": "user",
+    "Input": "FirewallUndoInput",
+    "Output": "FirewallResponse",
     "Params": [
       "id"
     ],

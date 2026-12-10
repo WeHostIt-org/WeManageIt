@@ -99,6 +99,10 @@ wmi firewall watch --server web-1 --interval 2   # new firewall events, live, un
 wmi firewall traffic --server web-1 --hours 24  # traffic totals and top talkers
 wmi firewall exposure --server web-1        # verified addresses and ports, declared against observed
 wmi firewall findings --status open         # exposure findings
+wmi firewall rulesets                       # rule sets, their Servers and drift
+wmi firewall changes --server web-1         # recent rule changes and their outcome
+wmi firewall feeds                          # threat intel feeds and their state
+wmi firewall responses --rule "SSH Brute Force"  # active response rules and recent responses
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).

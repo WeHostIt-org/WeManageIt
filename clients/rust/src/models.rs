@@ -8285,8 +8285,33 @@ pub struct CloudflareConnection {
     pub revision: i64,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
+    #[serde(rename = "sync")]
+    pub sync: CloudflareConnectionSync,
+    #[serde(rename = "writes")]
+    pub writes: bool,
     #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
     pub zones: ::std::option::Option<::std::vec::Vec<CloudflareConnectionZonesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudflareConnectionSync {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "pushed")]
+    pub pushed: i64,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -18780,6 +18805,156 @@ pub struct FindingResourcesItem {
     pub seen_at: ::std::string::String,
 }
 
+/// `FirewallActiveResponse` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallActiveResponse {
+    #[serde(rename = "active")]
+    pub active: i64,
+    #[serde(rename = "bans24h")]
+    pub bans24h: i64,
+    #[serde(rename = "engines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "mayManage")]
+    pub may_manage: bool,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "responses", skip_serializing_if = "::std::option::Option::is_none")]
+    pub responses: ::std::option::Option<::std::vec::Vec<FirewallActiveResponseResponsesItem>>,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<FirewallActiveResponseRulesItem>>,
+    #[serde(rename = "spared24h")]
+    pub spared24h: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallActiveResponseResponsesItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "finishedBy")]
+    pub finished_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "ruleId")]
+    pub rule_id: ::std::string::String,
+    #[serde(rename = "ruleName")]
+    pub rule_name: ::std::string::String,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<FirewallActiveResponseResponsesItemStepsItem>>,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallActiveResponseResponsesItemStepsItem {
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "request")]
+    pub request: ::std::string::String,
+    #[serde(rename = "ruleId")]
+    pub rule_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "where")]
+    pub r#where: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallActiveResponseRulesItem {
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "bans24h")]
+    pub bans24h: i64,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "dryRuns24h")]
+    pub dry_runs24h: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastRunAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "spec")]
+    pub spec: FirewallActiveResponseRulesItemSpec,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallActiveResponseRulesItemSpec {
+    #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "cloudflareMode")]
+    pub cloudflare_mode: ::std::string::String,
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "durationMinutes")]
+    pub duration_minutes: i64,
+    #[serde(rename = "engines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "jail")]
+    pub jail: ::std::string::String,
+    #[serde(rename = "maxPerHour")]
+    pub max_per_hour: i64,
+    #[serde(rename = "minConfidence")]
+    pub min_confidence: i64,
+    #[serde(rename = "minSources")]
+    pub min_sources: i64,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "threshold")]
+    pub threshold: i64,
+    #[serde(rename = "windowMinutes")]
+    pub window_minutes: i64,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
 /// `FirewallBlocks` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -19039,6 +19214,202 @@ pub struct FirewallCloudflare {
     pub top_sources: ::std::option::Option<::std::vec::Vec<FirewallCloudflareTopSourcesItem>>,
 }
 
+/// `FirewallCloudflareAction` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareAction {
+    #[serde(rename = "answeredBy")]
+    pub answered_by: ::std::string::String,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "requestedByName")]
+    pub requested_by_name: ::std::string::String,
+    #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
+    pub results: ::std::option::Option<::std::vec::Vec<FirewallCloudflareActionResultsItem>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<FirewallCloudflareActionZonesItem>>,
+}
+
+/// `FirewallCloudflareActionInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareActionInput {
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "digest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub digest: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hours: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "max", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max: ::std::option::Option<i64>,
+    #[serde(rename = "mode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mode: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareActionResultsItem {
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "zone")]
+    pub zone: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareActionZonesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "securityLevel")]
+    pub security_level: ::std::string::String,
+}
+
+/// `FirewallCloudflareChanges` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareChanges {
+    #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actions: ::std::option::Option<::std::vec::Vec<FirewallCloudflareChangesActionsItem>>,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<FirewallCloudflareChangesRulesItem>>,
+    #[serde(rename = "underAttackHours")]
+    pub under_attack_hours: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareChangesActionsItem {
+    #[serde(rename = "answeredBy")]
+    pub answered_by: ::std::string::String,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "requestedByName")]
+    pub requested_by_name: ::std::string::String,
+    #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
+    pub results: ::std::option::Option<::std::vec::Vec<FirewallCloudflareChangesActionsItemResultsItem>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<FirewallCloudflareChangesActionsItemZonesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareChangesActionsItemResultsItem {
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "zone")]
+    pub zone: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareChangesActionsItemZonesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "securityLevel")]
+    pub security_level: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareChangesRulesItem {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "previous")]
+    pub previous: ::std::string::String,
+    #[serde(rename = "removedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "removedBy")]
+    pub removed_by: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "zone")]
+    pub zone: ::std::string::String,
+    #[serde(rename = "zoneId")]
+    pub zone_id: ::std::string::String,
+}
+
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FirewallCloudflareConnectionsItem {
@@ -19056,8 +19427,33 @@ pub struct FirewallCloudflareConnectionsItem {
     pub revision: i64,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
+    #[serde(rename = "sync")]
+    pub sync: FirewallCloudflareConnectionsItemSync,
+    #[serde(rename = "writes")]
+    pub writes: bool,
     #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
     pub zones: ::std::option::Option<::std::vec::Vec<FirewallCloudflareConnectionsItemZonesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflareConnectionsItemSync {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "pushed")]
+    pub pushed: i64,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -19096,6 +19492,92 @@ pub struct FirewallCloudflareHourlyItem {
     pub challenged: i64,
     #[serde(rename = "other")]
     pub other: i64,
+}
+
+/// `FirewallCloudflarePreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflarePreview {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "connectionName")]
+    pub connection_name: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "lines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "needsApproval")]
+    pub needs_approval: bool,
+    #[serde(rename = "restricts")]
+    pub restricts: bool,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<FirewallCloudflarePreviewRulesItem>>,
+    #[serde(rename = "syncCount")]
+    pub sync_count: i64,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "warnings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<FirewallCloudflarePreviewZonesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflarePreviewRulesItem {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "previous")]
+    pub previous: ::std::string::String,
+    #[serde(rename = "removedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "removedBy")]
+    pub removed_by: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+    #[serde(rename = "zone")]
+    pub zone: ::std::string::String,
+    #[serde(rename = "zoneId")]
+    pub zone_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallCloudflarePreviewZonesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "securityLevel")]
+    pub security_level: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -19224,6 +19706,16 @@ pub struct FirewallCollect {
     pub updated_by: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+/// `FirewallEnforceInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallEnforceInput {
+    #[serde(rename = "confirmName")]
+    pub confirm_name: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
 }
 
 /// `FirewallEngine` in the OpenAPI contract.
@@ -19418,6 +19910,181 @@ pub struct FirewallExposureServersItemRoutesItem {
     pub level: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+/// `FirewallFeed` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeed {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "confidence")]
+    pub confidence: i64,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "entries")]
+    pub entries: i64,
+    #[serde(rename = "expiryHours")]
+    pub expiry_hours: i64,
+    #[serde(rename = "hasToken")]
+    pub has_token: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "matched24h")]
+    pub matched24h: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "syncMinutes")]
+    pub sync_minutes: i64,
+    #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub synced_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `FirewallFeedHit` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeedHit {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "confidence")]
+    pub confidence: i64,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "feed")]
+    pub feed: ::std::string::String,
+    #[serde(rename = "feedId")]
+    pub feed_id: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+}
+
+/// `FirewallFeedInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeedInput {
+    #[serde(rename = "action", skip_serializing_if = "::std::option::Option::is_none")]
+    pub action: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "clearToken", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clear_token: ::std::option::Option<bool>,
+    #[serde(rename = "confidence", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confidence: ::std::option::Option<i64>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<FirewallFeedInputEntriesItem>>,
+    #[serde(rename = "expiryHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expiry_hours: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "syncMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sync_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "token", skip_serializing_if = "::std::option::Option::is_none")]
+    pub token: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "url", skip_serializing_if = "::std::option::Option::is_none")]
+    pub url: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeedInputEntriesItem {
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "network", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+}
+
+/// `FirewallFeedListing` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeedListing {
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<FirewallFeedListingEntriesItem>>,
+    #[serde(rename = "feed")]
+    pub feed: FirewallFeedListingFeed,
+    #[serde(rename = "more")]
+    pub more: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeedListingEntriesItem {
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallFeedListingFeed {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "confidence")]
+    pub confidence: i64,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "entries")]
+    pub entries: i64,
+    #[serde(rename = "expiryHours")]
+    pub expiry_hours: i64,
+    #[serde(rename = "hasToken")]
+    pub has_token: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "matched24h")]
+    pub matched24h: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "syncMinutes")]
+    pub sync_minutes: i64,
+    #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub synced_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `FirewallManaged` in the OpenAPI contract.
@@ -20233,6 +20900,237 @@ pub struct FirewallProxyTotals {
     pub s5xx: i64,
 }
 
+/// `FirewallResponse` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponse {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "finishedBy")]
+    pub finished_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "ruleId")]
+    pub rule_id: ::std::string::String,
+    #[serde(rename = "ruleName")]
+    pub rule_name: ::std::string::String,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<FirewallResponseStepsItem>>,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+/// `FirewallResponsePreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponsePreview {
+    #[serde(rename = "candidates", skip_serializing_if = "::std::option::Option::is_none")]
+    pub candidates: ::std::option::Option<::std::vec::Vec<FirewallResponsePreviewCandidatesItem>>,
+    #[serde(rename = "confirmName")]
+    pub confirm_name: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "needsApproval")]
+    pub needs_approval: bool,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "places", skip_serializing_if = "::std::option::Option::is_none")]
+    pub places: ::std::option::Option<::std::vec::Vec<FirewallResponsePreviewPlacesItem>>,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "warnings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponsePreviewCandidatesItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "events")]
+    pub events: i64,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "protected")]
+    pub protected: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "responded")]
+    pub responded: bool,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponsePreviewPlacesItem {
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "places", skip_serializing_if = "::std::option::Option::is_none")]
+    pub places: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+}
+
+/// `FirewallResponseRule` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponseRule {
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "bans24h")]
+    pub bans24h: i64,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "dryRuns24h")]
+    pub dry_runs24h: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastRunAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "spec")]
+    pub spec: FirewallResponseRuleSpec,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `FirewallResponseRuleInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponseRuleInput {
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "spec")]
+    pub spec: FirewallResponseRuleInputSpec,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponseRuleInputSpec {
+    #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "cloudflareMode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloudflare_mode: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "durationMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub duration_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "engines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "jail", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jail: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxPerHour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_per_hour: ::std::option::Option<i64>,
+    #[serde(rename = "minConfidence", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_confidence: ::std::option::Option<i64>,
+    #[serde(rename = "minSources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub min_sources: ::std::option::Option<i64>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "threshold", skip_serializing_if = "::std::option::Option::is_none")]
+    pub threshold: ::std::option::Option<i64>,
+    #[serde(rename = "windowMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub window_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponseRuleSpec {
+    #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "cloudflareMode")]
+    pub cloudflare_mode: ::std::string::String,
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "durationMinutes")]
+    pub duration_minutes: i64,
+    #[serde(rename = "engines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "jail")]
+    pub jail: ::std::string::String,
+    #[serde(rename = "maxPerHour")]
+    pub max_per_hour: i64,
+    #[serde(rename = "minConfidence")]
+    pub min_confidence: i64,
+    #[serde(rename = "minSources")]
+    pub min_sources: i64,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "threshold")]
+    pub threshold: i64,
+    #[serde(rename = "windowMinutes")]
+    pub window_minutes: i64,
+    #[serde(rename = "zones", skip_serializing_if = "::std::option::Option::is_none")]
+    pub zones: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallResponseStepsItem {
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "request")]
+    pub request: ::std::string::String,
+    #[serde(rename = "ruleId")]
+    pub rule_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "where")]
+    pub r#where: ::std::string::String,
+}
+
 /// `FirewallRuleSet` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -20675,12 +21573,22 @@ pub struct FirewallServerRuleListItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FirewallSettings {
+    #[serde(rename = "activeResponse", skip_serializing_if = "::std::option::Option::is_none")]
+    pub active_response: ::std::option::Option<bool>,
     #[serde(rename = "backgroundSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub background_seconds: ::std::option::Option<i64>,
     #[serde(rename = "certDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub cert_days: ::std::option::Option<i64>,
+    #[serde(rename = "cloudflareApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloudflare_approval: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cloudflareApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloudflare_approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "cloudflareSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub cloudflare_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "cloudflareSelfApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloudflare_self_approval: ::std::option::Option<bool>,
+    #[serde(rename = "cloudflareWrites", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloudflare_writes: ::std::option::Option<bool>,
     #[serde(rename = "countDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub count_days: ::std::option::Option<i64>,
     #[serde(rename = "eventDays", skip_serializing_if = "::std::option::Option::is_none")]
@@ -20703,6 +21611,12 @@ pub struct FirewallSettings {
     pub management_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "readLogs", skip_serializing_if = "::std::option::Option::is_none")]
     pub read_logs: ::std::option::Option<bool>,
+    #[serde(rename = "responseApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub response_approval: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "responseApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub response_approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "responseSelfApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub response_self_approval: ::std::option::Option<bool>,
     #[serde(rename = "ruleApproval", skip_serializing_if = "::std::option::Option::is_none")]
     pub rule_approval: ::std::option::Option<::std::string::String>,
     #[serde(rename = "ruleApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
@@ -20729,6 +21643,8 @@ pub struct FirewallSettings {
     pub sources: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "sshPorts", skip_serializing_if = "::std::option::Option::is_none")]
     pub ssh_ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "underAttackHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub under_attack_hours: ::std::option::Option<i64>,
     #[serde(rename = "version")]
     pub version: i64,
 }
@@ -20737,12 +21653,22 @@ pub struct FirewallSettings {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct FirewallSettingsView {
+    #[serde(rename = "activeResponse")]
+    pub active_response: bool,
     #[serde(rename = "backgroundSeconds")]
     pub background_seconds: i64,
     #[serde(rename = "certDays")]
     pub cert_days: i64,
+    #[serde(rename = "cloudflareApproval")]
+    pub cloudflare_approval: ::std::string::String,
+    #[serde(rename = "cloudflareApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cloudflare_approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "cloudflareSeconds")]
     pub cloudflare_seconds: i64,
+    #[serde(rename = "cloudflareSelfApproval")]
+    pub cloudflare_self_approval: bool,
+    #[serde(rename = "cloudflareWrites")]
+    pub cloudflare_writes: bool,
     #[serde(rename = "countDays")]
     pub count_days: i64,
     #[serde(rename = "eventDays")]
@@ -20767,6 +21693,12 @@ pub struct FirewallSettingsView {
     pub management_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "readLogs")]
     pub read_logs: bool,
+    #[serde(rename = "responseApproval")]
+    pub response_approval: ::std::string::String,
+    #[serde(rename = "responseApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub response_approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "responseSelfApproval")]
+    pub response_self_approval: bool,
     #[serde(rename = "ruleApproval")]
     pub rule_approval: ::std::string::String,
     #[serde(rename = "ruleApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
@@ -20793,6 +21725,8 @@ pub struct FirewallSettingsView {
     pub sources: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, bool>>,
     #[serde(rename = "sshPorts", skip_serializing_if = "::std::option::Option::is_none")]
     pub ssh_ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "underAttackHours")]
+    pub under_attack_hours: i64,
     #[serde(rename = "version")]
     pub version: i64,
 }
@@ -20812,6 +21746,129 @@ pub struct FirewallSettingsViewGeoipDatabasesItem {
     pub release: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+/// `FirewallThreatIntel` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallThreatIntel {
+    #[serde(rename = "catalog", skip_serializing_if = "::std::option::Option::is_none")]
+    pub catalog: ::std::option::Option<::std::vec::Vec<FirewallThreatIntelCatalogItem>>,
+    #[serde(rename = "enabled")]
+    pub enabled: i64,
+    #[serde(rename = "entries")]
+    pub entries: i64,
+    #[serde(rename = "feeds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub feeds: ::std::option::Option<::std::vec::Vec<FirewallThreatIntelFeedsItem>>,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "matched24h")]
+    pub matched24h: i64,
+    #[serde(rename = "matches", skip_serializing_if = "::std::option::Option::is_none")]
+    pub matches: ::std::option::Option<::std::vec::Vec<FirewallThreatIntelMatchesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallThreatIntelCatalogItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "confidence")]
+    pub confidence: i64,
+    #[serde(rename = "expiryHours")]
+    pub expiry_hours: i64,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "needsToken")]
+    pub needs_token: bool,
+    #[serde(rename = "syncMinutes")]
+    pub sync_minutes: i64,
+    #[serde(rename = "terms")]
+    pub terms: ::std::string::String,
+    #[serde(rename = "urls", skip_serializing_if = "::std::option::Option::is_none")]
+    pub urls: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallThreatIntelFeedsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "confidence")]
+    pub confidence: i64,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "entries")]
+    pub entries: i64,
+    #[serde(rename = "expiryHours")]
+    pub expiry_hours: i64,
+    #[serde(rename = "hasToken")]
+    pub has_token: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "matched24h")]
+    pub matched24h: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "skipped")]
+    pub skipped: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "syncMinutes")]
+    pub sync_minutes: i64,
+    #[serde(rename = "syncedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub synced_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallThreatIntelMatchesItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "asOrg")]
+    pub as_org: ::std::string::String,
+    #[serde(rename = "asn")]
+    pub asn: i64,
+    #[serde(rename = "confidence")]
+    pub confidence: i64,
+    #[serde(rename = "feed")]
+    pub feed: ::std::string::String,
+    #[serde(rename = "feedId")]
+    pub feed_id: ::std::string::String,
+    #[serde(rename = "firstSeen")]
+    pub first_seen: ::std::string::String,
+    #[serde(rename = "geo")]
+    pub geo: ::std::string::String,
+    #[serde(rename = "hits")]
+    pub hits: i64,
+    #[serde(rename = "lastSeen")]
+    pub last_seen: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
 }
 
 /// `FirewallTraffic` in the OpenAPI contract.
@@ -21185,6 +22242,24 @@ pub struct FirewallTrafficTotals {
     pub packets_in: i64,
     #[serde(rename = "packetsOut")]
     pub packets_out: i64,
+}
+
+/// `FirewallUndoInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallUndoInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+}
+
+/// `FirewallWritesInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallWritesInput {
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "writes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub writes: ::std::option::Option<bool>,
 }
 
 /// `FixCandidate` in the OpenAPI contract.
