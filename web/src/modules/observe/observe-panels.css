@@ -194,6 +194,29 @@
 .obs-panel-message.tone-warn {
   color: var(--status-warn);
 }
+/* A refreshing panel's age, and the warning when it is not current. */
+.obs-freshness {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--space-6);
+  align-items: center;
+  min-height: 1.25rem;
+  margin: 0 0 var(--space-4);
+  padding: 0 var(--space-16);
+  overflow: hidden;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.obs-freshness.is-stale svg,
+.obs-freshness-stale {
+  color: var(--status-warn);
+  font-weight: 600;
+}
+.obs-freshness-why {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .obs-notices {
   list-style: none;
   margin: 0 0 var(--space-4);

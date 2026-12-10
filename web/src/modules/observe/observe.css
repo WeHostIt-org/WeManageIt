@@ -20,6 +20,24 @@
 .ox-pad {
   padding: var(--panel-pad);
 }
+/* Live Data (Telemetry Storage) and Explore's live updates. */
+.ox-subhead {
+  margin: var(--space-16) 0 var(--space-4);
+  font-size: var(--text-body, 1rem);
+  font-weight: 600;
+}
+.ox-subhead:first-child {
+  margin-top: 0;
+}
+.ox-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  align-items: center;
+}
+.ox-live .help-text {
+  margin: 0;
+}
 .ox-note {
   border: 1px solid var(--divider);
   border-radius: var(--radius-inset);

@@ -52,10 +52,35 @@ type AgentLogs = {
   sources: LogSource[] | null;
   allowPaths: string[] | null;
   redact: boolean;
+  // 0 uses the instance's default collection interval.
   metricsIntervalSeconds: number;
+  effectiveIntervalSeconds?: number;
+  activeSeries?: number;
   default: boolean;
   version: number;
 };
+
+// IntervalHint says what an interval means: the default it falls back to,
+// and the samples per second it writes for the series it collects.
+function IntervalHint({
+  seconds,
+  effective,
+  series,
+}: {
+  seconds: number;
+  effective?: number;
+  series?: number;
+}) {
+  const every = seconds > 0 ? seconds : (effective ?? 15);
+  return (
+    <span className="help-text">
+      {seconds > 0 ? "" : `0 uses the default (every ${every} s). `}
+      {series
+        ? `About ${Math.round(series / every).toLocaleString()} samples per second for ${series.toLocaleString()} series.`
+        : "Shorter intervals give fresher data and write more samples."}
+    </span>
+  );
+}
 type Token = {
   id: string;
   name: string;
@@ -80,7 +105,10 @@ type ScrapeJob = {
   agentServer: string;
   targets: string[] | null;
   discovery: { containers: boolean; httpSd: string };
+  // 0 uses the instance's default collection interval.
   intervalSeconds: number;
+  effectiveIntervalSeconds?: number;
+  activeSeries?: number;
   timeoutSeconds: number;
   metricsPath: string;
   scheme: string;
@@ -216,7 +244,12 @@ function Agents() {
                     {(a.sources ?? []).map((s) => s.kind).join(", ") ||
                       "Containers and journald"}
                   </td>
-                  <td className="num">{a.metricsIntervalSeconds} s</td>
+                  <td className="num">
+                    {a.effectiveIntervalSeconds ?? a.metricsIntervalSeconds} s
+                    {!a.metricsIntervalSeconds && (
+                      <span className="ox-detail">Default</span>
+                    )}
+                  </td>
                   <td>
                     {a.redact ? (
                       <Status tone="good">On</Status>
@@ -306,16 +339,24 @@ function AgentForm({
               <option value="off">Off</option>
             </select>
           </Field>
-          <Field label="Metrics interval (seconds)">
+          <Field label="Metrics Interval (Seconds)">
             <input
               type="number"
-              min={5}
-              max={3600}
+              min={0}
+              max={300}
               value={a.metricsIntervalSeconds}
+              aria-describedby="agent-interval-hint"
               onChange={(e) =>
                 setA({ ...a, metricsIntervalSeconds: Number(e.target.value) })
               }
             />
+            <span id="agent-interval-hint">
+              <IntervalHint
+                seconds={a.metricsIntervalSeconds}
+                effective={agent.effectiveIntervalSeconds}
+                series={agent.activeSeries}
+              />
+            </span>
           </Field>
         </div>
         <label className="check">
@@ -875,7 +916,8 @@ function ScrapeJobs({ environments }: { environments: Environment[] }) {
                   <th scope="row">
                     {j.name}
                     <span className="ox-detail">
-                      every {j.intervalSeconds} s · {j.scheme}://…
+                      every {j.effectiveIntervalSeconds ?? j.intervalSeconds} s
+                      {!j.intervalSeconds ? " (default)" : ""} · {j.scheme}://…
                       {j.metricsPath}
                     </span>
                   </th>
@@ -1032,7 +1074,7 @@ function ScrapeForm({
       agentServer: "",
       targets: [],
       discovery: { containers: false, httpSd: "" },
-      intervalSeconds: 60,
+      intervalSeconds: 0,
       timeoutSeconds: 10,
       metricsPath: "/metrics",
       scheme: "http",
@@ -1164,15 +1206,24 @@ function ScrapeForm({
               onChange={(e) => setJ({ ...j, metricsPath: e.target.value })}
             />
           </Field>
-          <Field label="Interval (seconds)">
+          <Field label="Interval (Seconds)">
             <input
               type="number"
-              min={5}
+              min={0}
+              max={3600}
               value={j.intervalSeconds}
+              aria-describedby="scrape-interval-hint"
               onChange={(e) =>
                 setJ({ ...j, intervalSeconds: Number(e.target.value) })
               }
             />
+            <span id="scrape-interval-hint">
+              <IntervalHint
+                seconds={j.intervalSeconds ?? 0}
+                effective={job?.effectiveIntervalSeconds}
+                series={job?.activeSeries}
+              />
+            </span>
           </Field>
           <Field label="Timeout (seconds)">
             <input

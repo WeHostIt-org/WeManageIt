@@ -29,6 +29,47 @@
 .dg-toolbar select {
   min-height: 2.25rem;
 }
+.dg-live-toggle {
+  display: inline-flex;
+  gap: var(--space-4);
+  align-items: center;
+}
+/* Live state in words; the dot is decoration and holds still when motion
+   is reduced. */
+.dg-live-state {
+  display: inline-flex;
+  gap: var(--space-4);
+  align-items: center;
+  font-size: var(--text-detail);
+  color: var(--secondary);
+}
+.dg-live-state::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--status-good);
+}
+.dg-live-state.is-paused::before {
+  background: var(--secondary);
+}
+.dg-live-state.is-live::before {
+  animation: dg-live-pulse 2s ease-in-out infinite;
+}
+@keyframes dg-live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-live-state.is-live::before {
+    animation: none;
+  }
+}
+:root[data-reduce-motion="true"] .dg-live-state.is-live::before,
+:root[data-motion="minimal"] .dg-live-state.is-live::before {
+  animation: none;
+}
 .dg-pop {
   position: relative;
 }

@@ -114,6 +114,9 @@ export type QueryBody = {
     queries: Target[];
     maxDataPoints?: number;
   }[];
+  // refreshMs is the view's refresh interval: Core reuses a result for at
+  // most a fifth of it.
+  refreshMs?: number;
 };
 
 // runQuery posts to the query API asking for Apache Arrow, and decodes

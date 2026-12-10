@@ -49,6 +49,9 @@ export type QueryBody = {
   adhoc?: { key: string; operator: string; value: string }[];
   dashboard?: string;
   timezone?: string;
+  // refreshMs is the view's refresh interval: Core reuses a result for at
+  // most a fifth of it.
+  refreshMs?: number;
 };
 
 let sourcesCache: Promise<Datasource[]> | null = null;

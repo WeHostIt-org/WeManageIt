@@ -461,8 +461,17 @@ export const settingsCategories: SettingsCategory[] = [
       away(
         "Telemetry Storage",
         "Telemetry storage",
-        "Retention, engines and thresholds for metrics, logs and traces.",
-        ["retention", "engines"],
+        "Retention, engines, thresholds and live updates for metrics, logs and traces.",
+        [
+          "retention",
+          "engines",
+          "live updates",
+          "live data",
+          "refresh",
+          "collection interval",
+          "freshness",
+          "streaming",
+        ],
       ),
       away(
         "Service Logs",

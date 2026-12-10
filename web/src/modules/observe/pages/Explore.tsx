@@ -58,6 +58,15 @@ import { isProfilesSource, newTarget, QueryList } from "./QueryEditors";
 import { isFlameFrame } from "../profiles/flame";
 import { objectsIn, RelatedDialog, RelatedStrip, useDeploys } from "../Related";
 import { formatDateTime } from "../../../lib/datetime";
+import { poll } from "../../../lib/poll";
+import { RefreshPicker } from "../../dashboard/Toolbar";
+import {
+  clampRefresh,
+  refreshMsOf,
+  useLiveSettings,
+} from "../../dashboard/live";
+import { LiveAnnouncer } from "../../dashboard/LiveStatus";
+import "../editor/observe-editor.css";
 import { HelpTip } from "../../../components/HelpTip";
 
 type Pane = { ds: string; queries: Target[] };
@@ -107,6 +116,21 @@ export default function Explore({ user }: { user: User }) {
   });
   const [runAll, setRunAll] = useState(0);
   const [history, setHistory] = useState<number | null>(null);
+  // Live updates: run the queries again every interval (at or above the
+  // instance's minimum) while the range ends now, the page is visible and
+  // they are not paused.
+  const liveSettings = useLiveSettings();
+  const [refresh, setRefresh] = useState("");
+  const [paused, setPaused] = useState(false);
+  const relative = range.to.trim().startsWith("now");
+  const refreshMs =
+    paused || !relative
+      ? 0
+      : refreshMsOf(clampRefresh(refresh, liveSettings.minRefreshSeconds));
+  useEffect(() => {
+    if (!refreshMs) return;
+    return poll(() => setRunAll((n) => n + 1), refreshMs);
+  }, [refreshMs]);
   // Fill in a data source and a first query once the list is known.
   useEffect(() => {
     const list = sources.data;
@@ -185,6 +209,32 @@ export default function Explore({ user }: { user: User }) {
               }}
               onRefresh={() => setRunAll((n) => n + 1)}
             />
+            <div className="ox-live">
+              <RefreshPicker
+                value={refresh}
+                onChange={(v) => {
+                  setRefresh(v);
+                  setPaused(false);
+                }}
+                onRefresh={() => setRunAll((n) => n + 1)}
+                busy={false}
+                hideRefresh
+                minSeconds={liveSettings.minRefreshSeconds}
+                paused={paused}
+                onPause={setPaused}
+              />
+              {refresh && !relative && (
+                <p className="help-text">
+                  Live updates need a time range that ends now.
+                </p>
+              )}
+              <LiveAnnouncer
+                refresh={relative ? refresh : ""}
+                paused={paused}
+                streaming={false}
+                stale={false}
+              />
+            </div>
             <button
               type="button"
               aria-pressed={panes.length > 1}
@@ -232,6 +282,7 @@ export default function Explore({ user }: { user: User }) {
               pane={p}
               range={range}
               runAll={runAll}
+              refreshMs={refreshMs}
               user={user}
               onChange={(n) =>
                 setPanes((ps) => ps.map((x, j) => (j === i ? n : x)))
@@ -312,6 +363,7 @@ function ExplorePane({
   pane,
   range,
   runAll,
+  refreshMs,
   user,
   onChange,
   onRange,
@@ -324,6 +376,7 @@ function ExplorePane({
   pane: Pane;
   range: Range;
   runAll: number;
+  refreshMs: number;
   user: User;
   onChange: (p: Pane) => void;
   onRange: (r: Range) => void;
@@ -367,6 +420,7 @@ function ExplorePane({
         ...q,
         datasource: { uid: ds.uid, type: ds.kind },
       })),
+      refreshMs: refreshMs || undefined,
     };
     sent.current = { body };
     const started = performance.now();

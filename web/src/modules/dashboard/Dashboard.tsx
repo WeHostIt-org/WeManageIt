@@ -115,6 +115,8 @@ import {
 } from "./panels";
 import "../observe/editor/observe-editor.css";
 import { poll } from "../../lib/poll";
+import { clampRefresh, refreshMsOf, useLiveSettings } from "./live";
+import { LiveAnnouncer } from "./LiveStatus";
 import { currentEdition } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -329,7 +331,14 @@ function DashboardView({
     [settings, setSettings] = useState(false),
     [sharing, setSharing] = useState<{ panelId?: string } | null>(null),
     [annoOn, setAnnoOn] = useState<Record<string, boolean>>({}),
-    [sources, setSources] = useState<Datasource[]>([]);
+    [sources, setSources] = useState<Datasource[]>([]),
+    [paused, setPaused] = useState(false),
+    [manual, setManual] = useState(0);
+  const liveSettings = useLiveSettings();
+  const effectiveRefresh = clampRefresh(
+    refresh,
+    liveSettings.minRefreshSeconds,
+  );
   const [wrap, width] = useWidth();
   const bp: Breakpoint = breakpointFor(width);
 
@@ -425,16 +434,6 @@ function DashboardView({
     set("viewPanel", viewPanel);
     setHashParams(p);
   }, [board, range, timezone, refresh, viewPanel]);
-
-  // Auto refresh, never more often than every 5 seconds, while visible.
-  useEffect(() => {
-    const ms = durationMs(refresh);
-    if (!Number.isFinite(ms) || ms <= 0) return;
-    return poll(
-      () => setTick((t) => t + 1),
-      Math.max(MIN_REFRESH_SECONDS * 1000, ms),
-    );
-  }, [refresh]);
 
   const timeOpts = {
     timezone,
@@ -547,12 +546,31 @@ function DashboardView({
     timezone,
     defaultDatasource: "",
   };
+  // Live updates: at the refresh interval (never below the instance's
+  // minimum), by one panel stream when the range ends now, else by
+  // polling; paused on request and while the page is hidden.
+  const refreshMs = paused ? 0 : refreshMsOf(effectiveRefresh);
   const obs = useObsData(
     panelQueries,
     queryInput,
     tick,
     variables.ready && !editPanel && !settings,
+    {
+      stream: liveSettings.streaming,
+      refreshMs,
+      range,
+      nonce: manual,
+    },
   );
+  // The tick still moves "now" for annotations and list panels; while the
+  // stream runs it is slower, as the stream keeps the panels current.
+  useEffect(() => {
+    if (!refreshMs) return;
+    return poll(
+      () => setTick((t) => t + 1),
+      obs.streaming ? Math.max(60000, refreshMs) : refreshMs,
+    );
+  }, [refreshMs, obs.streaming]);
   // Deploys are marked on every dashboard with Observe panels, scoped by
   // its Server, Stack or container variable.
   const charts = !!shown?.widgets.some((w) => w.type.startsWith("obs."));
@@ -1042,6 +1060,10 @@ function DashboardView({
             undefined
           }
           status={d?.status}
+          updatedAt={
+            effectiveRefresh && runsQueries(w.type) ? d?.at : undefined
+          }
+          stale={runsQueries(w.type) ? d?.stale : undefined}
           keepColours={shown?.keepColours}
           links={(c.links ?? []).map((l) => ({
             ...l,
@@ -1455,12 +1477,26 @@ function DashboardView({
                 choices={shown.time?.refreshIntervals?.filter(
                   (c) => durationMs(c) >= MIN_REFRESH_SECONDS * 1000,
                 )}
-                onChange={setRefresh}
+                minSeconds={liveSettings.minRefreshSeconds}
+                onChange={(v) => {
+                  setRefresh(v);
+                  setPaused(false);
+                }}
                 busy={obs.loading}
+                paused={paused}
+                onPause={setPaused}
+                streaming={obs.streaming}
                 onRefresh={() => {
                   setTick((t) => t + 1);
+                  setManual((n) => n + 1);
                   reload();
                 }}
+              />
+              <LiveAnnouncer
+                refresh={effectiveRefresh}
+                paused={paused}
+                streaming={obs.streaming}
+                stale={Object.values(obs.data).some((d) => !!d.stale)}
               />
             </div>
           </div>
