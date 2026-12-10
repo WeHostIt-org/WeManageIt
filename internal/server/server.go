@@ -1907,7 +1907,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// executions in an edition that cannot show or change them.
 		queue.Gate = nil
 	}
+	changeModule.Base = actionModule.PublicURL
 	changeModule.Register(route("changes", private))
+	changeModule.RegisterFeed(route("changes", public))
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after

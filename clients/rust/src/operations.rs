@@ -10555,6 +10555,51 @@ impl Client {
         self.call("PUT", &crate::path("/api/changes/actions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read your calendar subscription.
+    ///
+    /// Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.
+    ///
+    /// `GET /api/changes/ical-token` · requires any role.
+    pub async fn read_your_calendar_subscription(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/ical-token", query, None).await
+    }
+
+    /// Make your calendar subscription.
+    ///
+    /// Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.
+    ///
+    /// `POST /api/changes/ical-token` · requires any role.
+    pub async fn make_your_calendar_subscription(&self) -> Result<Value> {
+        self.call("POST", "/api/changes/ical-token", &[], None).await
+    }
+
+    /// Revoke your calendar subscription.
+    ///
+    /// The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).
+    ///
+    /// `POST /api/changes/ical-token/revoke` · requires any role.
+    pub async fn revoke_your_calendar_subscription(&self) -> Result<Value> {
+        self.call("POST", "/api/changes/ical-token/revoke", &[], None).await
+    }
+
+    /// List calendar subscriptions.
+    ///
+    /// Every live iCal feed token: owner, hint, when it was made and last used.
+    ///
+    /// `GET /api/changes/ical-tokens` · requires administrator.
+    pub async fn list_calendar_subscriptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/ical-tokens", query, None).await
+    }
+
+    /// Revoke a calendar subscription.
+    ///
+    /// Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).
+    ///
+    /// `POST /api/changes/ical-tokens/{id}/revoke` · requires administrator.
+    pub async fn revoke_calendar_subscription(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/changes/ical-tokens/{id}/revoke", &[("id", id)]), &[], None).await
+    }
+
     /// List Flows.
     ///
     /// workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.

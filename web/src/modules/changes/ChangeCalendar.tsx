@@ -51,6 +51,7 @@ import {
 import "./changes.css";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { SubscribeButton } from "./Subscribe";
 
 type Named = { id: string; name: string; environmentId?: string };
 
@@ -97,6 +98,13 @@ export default function ChangeCalendar({ role }: { role: Role }) {
         eyebrow="Automation"
         title="Change Calendar"
         description="Past and planned changes, and the freeze windows that hold them back."
+        action={
+          <SubscribeButton
+            role={role}
+            servers={names.servers}
+            stacks={names.stacks}
+          />
+        }
       />
       <Tabs label="Change calendar" tabs={tabs} active={tab} onChange={setTab}>
         {tab === "calendar" && <CalendarView names={names.names} />}
