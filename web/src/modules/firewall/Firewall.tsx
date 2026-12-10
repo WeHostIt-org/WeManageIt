@@ -1,5 +1,6 @@
-// Firewall Management (docs/FIREWALL.md), phases FW1 to FW4: read-only, but
-// for the external scan (Exposure), which only connects. Overview
+// Firewall Management (docs/FIREWALL.md), phases FW1 to FW5: read-only, but
+// for the external scan (Exposure), which only connects, and rule sets
+// (Managed.tsx), which write WeManageIt's own nftables table. Overview
 // of every Server's firewall, blocked addresses merged across sources, a
 // Server's engines and rules, traffic, proxies (Pangolin and Traefik),
 // exposure, Cloudflare and the settings. Live views are read again every 1 to 5
@@ -42,6 +43,7 @@ import {
 import { CloudflareTab, ProxyTab } from "./Proxy";
 import { TrafficTab } from "./Traffic";
 import { ExposureTab } from "./Exposure";
+import { ManagedPanel, RuleChangesSettings, RuleSetsTab } from "./Managed";
 import { LiveBar, useLiveRead, useNow } from "./live";
 
 type TabId =
@@ -51,6 +53,7 @@ type TabId =
   | "traffic"
   | "proxy"
   | "exposure"
+  | "rulesets"
   | "cloudflare"
   | "settings";
 
@@ -61,6 +64,7 @@ function tabFromHash(): TabId {
     t === "traffic" ||
     t === "proxy" ||
     t === "exposure" ||
+    t === "rulesets" ||
     t === "cloudflare" ||
     t === "settings"
     ? t
@@ -555,6 +559,7 @@ function RulesTab({
               {c}
             </div>
           ))}
+          <ManagedPanel environmentId={chosen} />
           <Panel title="Engines" flush>
             {view.engineDetails.length === 0 ? (
               <p className="panel-note">No engine read.</p>
@@ -1038,6 +1043,7 @@ function SettingsTab() {
           )}
         </fieldset>
       </Panel>
+      <RuleChangesSettings s={s} set={set} />
       <Panel title="GeoIP">
         <div className="form-grid">
           <label className="check">
@@ -1140,6 +1146,7 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "traffic", label: "Traffic" },
     { id: "proxy", label: "Pangolin and Proxy" },
     { id: "exposure", label: "Exposure" },
+    { id: "rulesets", label: "Rule Sets" },
     ...(admin
       ? [
           { id: "cloudflare", label: "Cloudflare" },
@@ -1162,7 +1169,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure and Cloudflare events across your Servers. Nothing changes in any firewall."
+        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure and Cloudflare events across your Servers, and rule sets for WeManageIt's own firewall table."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1227,6 +1234,15 @@ export default function FirewallPage({ user }: { user: User }) {
         )}
         {tab === "proxy" && <ProxyTab />}
         {tab === "exposure" && <ExposureTab user={user} />}
+        {tab === "rulesets" && (
+          <RuleSetsTab
+            onOpenServer={(id) => {
+              setServer(id);
+              setTab("rules");
+              setHash("rules", id);
+            }}
+          />
+        )}
         {tab === "cloudflare" && admin && <CloudflareTab />}
         {tab === "settings" && admin && <SettingsTab />}
       </Tabs>

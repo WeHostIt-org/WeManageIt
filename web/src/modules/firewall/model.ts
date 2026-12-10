@@ -381,6 +381,13 @@ export type FirewallSettings = {
   scanApproval: "broad" | "always" | "never";
   scanApprovalGroups: string[];
   scanSelfApproval: boolean;
+  ruleChanges: boolean;
+  ruleWindowSeconds: number;
+  ruleApproval: "broad" | "always" | "never";
+  ruleApprovalGroups: string[];
+  ruleSelfApproval: boolean;
+  managementSources: string[];
+  sshPorts: number[];
   version: number;
 };
 
