@@ -871,11 +871,18 @@ func canonicalVars(v query.Vars) string {
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	var b strings.Builder
+	// JSON quoting keeps one choice from reading as another: the value
+	// "a,b" and the two values "a" and "b" make different keys.
+	pairs := make([][2]any, 0, len(names))
 	for _, k := range names {
-		b.WriteString(k + "=" + strings.Join(v[k].Values, ",") + ";")
+		vals := v[k].Values
+		if vals == nil {
+			vals = []string{}
+		}
+		pairs = append(pairs, [2]any{k, vals})
 	}
-	return b.String()
+	b, _ := json.Marshal(pairs)
+	return string(b)
 }
 
 // fixedScopeKey marks a request that runs with a fixed scope and person
@@ -944,7 +951,42 @@ func (m *Module) runPublic(ctx context.Context, l publicLink, dash json.RawMessa
 		}
 	}
 	fs := fixedScope{metrics: intersectScope(l.scope.Metrics, nowMetrics), logs: intersectScope(l.scope.Logs, nowLogs), user: u}
-	return m.runPanelsAs(ctx, fs, dash, time.Duration(rng)*time.Second, time.Now(), vars, "", 0)
+	out, err := m.runPanelsAs(ctx, fs, dash, time.Duration(rng)*time.Second, time.Now(), vars, "", 0)
+	if err != nil {
+		return out, err
+	}
+	scrubPublicData(&out)
+	return out, nil
+}
+
+// publicDataError is the only error text a public page shows for a query.
+const publicDataError = "This panel's data could not be read"
+
+// scrubPublicData leaves a public answer with data only: no executed query
+// (which holds the query text and the scope's matchers), no notices, no
+// error text (which can name data sources, addresses or labels) and no
+// data links in the fields' configuration.
+func scrubPublicData(d *PublicData) {
+	for _, refs := range d.Panels {
+		for ref, res := range refs {
+			if res.Error != "" {
+				res.Error = publicDataError
+			}
+			for i := range res.Frames {
+				f := &res.Frames[i]
+				f.Meta.ExecutedQuery = ""
+				f.Meta.Notices = nil
+				for j := range f.Fields {
+					if c := f.Fields[j].Config; c != nil {
+						for _, k := range []string{"links", "internal"} {
+							delete(c, k)
+						}
+					}
+				}
+			}
+			refs[ref] = res
+		}
+	}
 }
 
 // runPanelsAs runs every drawn observability panel of a dashboard (or one
