@@ -134,7 +134,36 @@ Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A 
 - **Target relabelling** runs Prometheus `relabel_configs` on each target before it is scraped, by Core or by an agent. Rules see `__address__`, `__scheme__`, `__metrics_path__`, `__param_<name>` and the discovery labels: `__meta_docker_container_id`, `__meta_docker_container_name`, `__meta_docker_container_label_<label>` (unsafe characters as `_`), `__meta_docker_network_name`, `__meta_docker_network_ip`, `__meta_docker_port_private` and `__meta_docker_port_public`. Labels starting with `__` are dropped afterwards; `instance` defaults to the address. A target left without an address is skipped. **Metric relabelling** then runs on the scraped series.
 - Agents scrape at most 100 targets per job. Agents older than this release scrape only plain `host:port` targets; a target whose scheme, path or parameters were changed by discovery or relabelling needs an updated agent.
 
-**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
+**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source and, since Core started, the requests, accepted, rejected and dropped counts for each push protocol.
+
+### Push sources
+
+Senders that do not speak OTLP or remote write push to these addresses with an ingest token. They work with any token straight away, using each protocol's defaults. **Observe → Ingestion → Push Sources** lists the addresses, and **New Source** binds one protocol to one token with its own mapping, relabelling and limits, a **Preview** of what a sample would store, and a copy-ready client snippet.
+
+| Protocol | Address | Clients |
+|---|---|---|
+| Loki push | `POST /loki/api/v1/push` (JSON, gzip; or protobuf, snappy) | Promtail, Grafana Alloy `loki.write`, Fluent Bit, Vector, the Docker logging driver |
+| InfluxDB line protocol | `POST /ingest/influx/api/v2/write`, `POST /ingest/influx/write` (InfluxDB 1), with `precision` | Telegraf, scripts |
+| Elasticsearch bulk | `POST /ingest/elastic/_bulk`, `/ingest/elastic/{index}/_bulk` | Fluent Bit `es`, scripts |
+| HTTP endpoint | `POST /ingest/v1/http/{path}` (JSON, NDJSON, CSV or form) | webhooks, scripts |
+| StatsD and DogStatsD | the Alloy Gateway, UDP and TCP 8125 | application libraries |
+| Graphite plaintext | the Alloy Gateway, TCP 2003 | carbon relays, scripts |
+
+How each protocol is stored:
+
+- **Loki**: each stream's labels become log labels; structured metadata becomes attributes (`trace_id` and `span_id` link to traces). The level comes from a `level` label, or is found in the line (`level=error`, `"level":"warn"`, `ERROR`); otherwise it is `unknown`. Valid streams are kept; if some entries are bad, the answer is 400 with the first reasons, as Loki does.
+- **InfluxDB**: each numeric field becomes a metric named `measurement_field`, tags become labels. Fields are gauges unless they match the source's **Counters** patterns. String fields, and boolean fields unless **Store Booleans as 1 and 0** is on, are left out and counted. The organisation, bucket and database parameters are ignored; the token decides where data goes. `/ingest/influx/ping` and `/health` answer so clients start.
+- **Elasticsearch bulk**: `index` and `create` actions are stored as log lines (`message`, `log.level`, `@timestamp`), the index as the `index` label, `host.name` and `service.name` as labels. Other actions are refused per item; the answer has the usual `items` list.
+- **HTTP endpoint**: a source's mapping reads the body. Records come from a path such as `$.items[*]`, the time from a path (RFC 3339 or Unix seconds to nanoseconds), labels from paths, and either metrics (a name and a value path) or a log line (a path, or text with `{{path}}` placeholders). Templates cover JSON metrics, NDJSON logs, CSV metrics and build webhooks. The sender can send the token as a bearer token, as `X-Gitlab-Token`, or sign the body with the source's signing secret (`X-Hub-Signature-256`, sealed and never shown again). **Send or Upload** maps a pasted body or a CSV file and stores it once.
+- **StatsD and Graphite** arrive at the [Alloy Gateway](#collectors), which turns them into metrics every flush interval and sends them to Core with the listener's own token. Counters, gauges, timers and histograms are kept (timers as the percentiles you choose); StatsD sets are not stored. Templates such as `servers.*.cpu.* cpu server=$1 core=$2` give dotted names labels; without a template, dots become `_`. Tags (`|#name:value`) become labels. The pickle protocol is not accepted.
+
+Every response says how many entries were accepted and rejected, with the line and reason for the first 50 rejections. The table shows the same counts per source since Core started, the last rejections and when the token last sent data.
+
+**Security.** All push addresses need an ingest token: `Authorization: Bearer`, `Token` (InfluxDB 2), or basic authentication with the token as the password or user name. The token fixes the server, workspace and series limit; the labels `wmi_environment`, `wmi_tenant`, `wmi_source` and `wmi_agent` are set by Core whatever the payload says (`wmi_source` is the protocol, or `http:<path>`). `X-Scope-OrgID` is ignored. A source can lower the largest body (16 MiB at most) and set bytes per second; a token's own limits still apply. StatsD and Graphite have no authentication of their own, so a listener's data must belong to a server, a listener starts **Off** (Core refuses its data until it is turned on), and its ports should be reachable only from your network. Removing a source revokes its listener tokens.
+
+### Write from automation
+
+`POST /api/observe/write` writes metrics and log lines from a script, an Action (**Write telemetry**) or the **Write to Observe** Flow node. It takes `environmentId` and up to 1,000 `metrics` (`name`, `value`, `labels`, `time`, `type` gauge or counter) and 1,000 `logs` (`body`, `level`, `labels`, `time`). It needs the right to change that server (or administrator rights without one), and the data is labelled `wmi_source="automation"` with that server.
 
 ## Collectors
 
@@ -146,6 +175,7 @@ The agent already collects each Server's metrics, container metrics and logs. A 
 - **Each sender keeps its own token.** The gateway forwards every sender's `Authorization` header to Core, which checks the token again and labels the data with that token's server and workspace. A sender without a valid token is refused by Core.
 - **Its own token** is issued at install and is used only for the gateway's own data: syslog lines and its own metrics, labelled `collector="<name>"`. It shows on the Tokens tab as managed by WeManageIt, and it is revoked when you uninstall the gateway.
 - **OTLP over gRPC at Core's address.** Core accepts OTLP/gRPC calls on its own address (HTTPS, or HTTP/2 without TLS when `TLS=off`). It checks the token, then passes the call to a running gateway on the gateway's private address. With the default listen address, 127.0.0.1, that works when the gateway runs on Core's server; choose the server's private address otherwise. Without a running gateway, gRPC calls are refused as unavailable.
+- **StatsD and Graphite listeners.** Define a listener under **Push Sources** (templates, flush interval, timer percentiles), then name it in the gateway's **StatsD Listener** or **Graphite Listener** setting when you install it. StatsD listens on UDP and TCP (8125 by default); Graphite runs in a small companion container on TCP (2003 by default). Each listener gets its own token, copied from the source token's server and workspace, revoked when you uninstall the gateway. Changing a listener's templates takes effect at the next install.
 - **Limits.** The gateway's container is limited to 512 MB and 1 CPU by default (settings at install); the memory limiter refuses data at 75 % of that, and senders retry. It runs with a read-only file system, no Linux capabilities, and no Docker socket.
 
 **Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
