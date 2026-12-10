@@ -1156,6 +1156,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.FirewallStateTask:
+		// Read-only: fixed commands and files (internal/agent/firewall.go).
+		var body []byte
+		if body, err = json.Marshal(c.firewallState(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "facts", "compliance-tool":
 		var result any
 		if task.Kind == "facts" {

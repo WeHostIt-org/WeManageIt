@@ -190,6 +190,31 @@ func (m *Module) Fail2banStatus(ctx context.Context, id string) (agentprotocol.F
 	return res, nil
 }
 
+// FirewallState reads a server's host firewall through its agent,
+// read-only. An agent that predates it says so.
+func (m *Module) FirewallState(ctx context.Context, id string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error) {
+	var res agentprotocol.FirewallState
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.FirewallStateTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, ErrAgentPredates
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// ErrAgentPredates is an agent too old for the task Core sent.
+var ErrAgentPredates = errors.New("This Server's agent predates firewall reads; upgrade it")
+
 // Fail2banAction bans or unbans one address in one Fail2ban jail on a
 // server through its agent.
 func (m *Module) Fail2banAction(ctx context.Context, id string, in agentprotocol.Fail2banAction) (agentprotocol.Fail2banActionResult, error) {
