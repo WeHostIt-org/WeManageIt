@@ -368,7 +368,7 @@ export function PostgresActivity({
       {!d.readsAllSessions && (
         <p className="notice" role="note">
           The login cannot read other users&apos; sessions: their state, waits
-          and query text are missing. Missing Permissions below has the grant.
+          and query text are missing. Missing Permissions above has the grant.
         </p>
       )}
       {tree.length > 0 && (
