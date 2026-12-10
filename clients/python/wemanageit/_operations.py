@@ -3575,6 +3575,128 @@ class Operations:
         """
         return self.call("POST", self._path("/api/firewall/exposure/scans/{id}/stop", {"id": id}), None, None)
 
+    def list_firewall_rule_sets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall rule sets.
+
+        Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.
+
+        ``GET /api/firewall/rulesets`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/rulesets", query, None)
+
+    def create_firewall_rule_set(self, body: Any) -> Any:
+        """Create a firewall rule set.
+
+        Needs the Firewall Rule Changes right (firewall.rules) or administrator, and execute access to every Server in servers (agent-managed, host management on). Every token is validated: rule IDs, directions, actions, protocols, ports, addresses and networks, interfaces and comments; at most 500 rules. A Server has one rule set; binding moves it. Changes nothing on any Server. Audited.
+
+        ``POST /api/firewall/rulesets`` · requires any role.
+        Body schema: ``FirewallRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/rulesets", None, body)
+
+    def change_firewall_rule_set(self, id: str, body: Any) -> Any:
+        """Change a firewall rule set.
+
+        As creating, with the current version (409 when it changed); execute access is needed to every Server bound before or after. Changes nothing on any Server until a change is applied. Audited with the rules before and after.
+
+        ``PUT /api/firewall/rulesets/{id}`` · requires any role.
+        Body schema: ``FirewallRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/rulesets/{id}", {"id": id}), None, body)
+
+    def archive_firewall_rule_set(self, id: str) -> Any:
+        """Archive a firewall rule set.
+
+        Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+
+        ``POST /api/firewall/rulesets/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/rulesets/{id}/archive", {"id": id}), None, None)
+
+    def list_firewall_rule_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall rule templates.
+
+        Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Only, built with the management networks from the settings; from and to set the game server port range. problem says why one cannot be built yet.
+
+        ``GET /api/firewall/rule-templates`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/rule-templates", query, None)
+
+    def read_server_s_managed_firewall_rules(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's managed firewall rules.
+
+        The rule set bound to the Server, what WeManageIt's table on it holds (from the agent's last read), drift (in_sync, not_applied, drifted, missing, unmanaged, none, unknown, changing), whether the agent may change it and why not, the change under way and the last 20 changes. Viewer rights apply.
+
+        ``GET /api/environments/{id}/firewall/managed`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall/managed", {"id": id}), query, None)
+
+    def preview_firewall_change(self, id: str, body: Any) -> Any:
+        """Preview a firewall change.
+
+        Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, and no other change under way (409).
+
+        ``POST /api/environments/{id}/firewall/changes/preview`` · requires any role.
+        Body schema: ``FirewallChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/changes/preview", {"id": id}), None, body)
+
+    def apply_firewall_change(self, id: str, body: Any) -> Any:
+        """Apply a firewall change.
+
+        Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.
+
+        ``POST /api/environments/{id}/firewall/changes`` · requires any role.
+        Body schema: ``FirewallChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/changes", {"id": id}), None, body)
+
+    def adopt_server_s_managed_firewall_rules(self, id: str) -> Any:
+        """Adopt a Server's managed firewall rules.
+
+        Makes what WeManageIt's table on the Server holds the declared rule set: the bound rule set when only this Server uses it, otherwise a new rule set bound to it. Changes nothing on the Server. Needs the Firewall Rule Changes right and execute access. Audited.
+
+        ``POST /api/environments/{id}/firewall/adopt`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/adopt", {"id": id}), None, None)
+
+    def list_firewall_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall changes.
+
+        The last 100 changes on Servers the caller may read, newest first; server narrows them (403 for a Server the caller may not read).
+
+        ``GET /api/firewall/changes`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/changes", query, None)
+
+    def read_firewall_change(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a firewall change.
+
+        A change with its diff, checks, state, window and who asked and answered. 404 when the caller may not read its Server.
+
+        ``GET /api/firewall/changes/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/changes/{id}", {"id": id}), query, None)
+
+    def keep_firewall_change(self, id: str) -> Any:
+        """Keep a firewall change.
+
+        Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached: it then restores the previous rules when the window ends. Audited.
+
+        ``POST /api/firewall/changes/{id}/keep`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/changes/{id}/keep", {"id": id}), None, None)
+
+    def roll_back_firewall_change(self, id: str) -> Any:
+        """Roll back a firewall change.
+
+        Cancels a change waiting for approval or to run, or asks the agent to restore the previous rules of a change in its window. 409 when it already finished. Audited.
+
+        ``POST /api/firewall/changes/{id}/rollback`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/changes/{id}/rollback", {"id": id}), None, None)
+
     def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List security events.
 

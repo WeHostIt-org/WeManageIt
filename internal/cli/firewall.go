@@ -43,10 +43,10 @@ type fwOverview struct {
 }
 
 // firewall reads Firewall Management: status, blocks, watch, traffic,
-// exposure and findings. It changes
-// nothing on any Server.
+// exposure, findings, rule sets and rule changes. It changes nothing on
+// any Server: changes are previewed and confirmed on the Firewall page.
 func (c *CLI) firewall(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json]")
+	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json] | rulesets [--json] | changes [--server NAME] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -117,6 +117,10 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 		return c.firewallExposure(ctx, *server, *asJSON)
 	case "findings":
 		return c.firewallFindings(ctx, *server, *status, *asJSON)
+	case "rulesets":
+		return c.firewallRuleSets(ctx, *asJSON)
+	case "changes":
+		return c.firewallChanges(ctx, *server, *asJSON)
 	}
 	return usage
 }
@@ -429,4 +433,92 @@ func (c *CLI) firewallFindings(ctx context.Context, server, status string, asJSO
 	}
 	c.table("SERVER\tSEVERITY\tFINDING\tWHAT\tSTATUS\tOWNER\tUNTIL", rows)
 	return nil
+}
+
+// firewallRuleSets prints rule sets with their Servers and drift.
+func (c *CLI) firewallRuleSets(ctx context.Context, asJSON bool) error {
+	var list []struct {
+		Name    string `json:"name"`
+		Version int    `json:"version"`
+		Rules   []struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		} `json:"rules"`
+		Servers []struct {
+			Name  string `json:"name"`
+			Drift string `json:"drift"`
+		} `json:"servers"`
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/rulesets", nil, &list); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, s := range list {
+		servers := []string{}
+		for _, sv := range s.Servers {
+			servers = append(servers, sv.Name+" ("+strings.ReplaceAll(dash(sv.Drift), "_", " ")+")")
+		}
+		rows = append(rows, []string{s.Name, strconv.Itoa(s.Version), strconv.Itoa(len(s.Rules)), dash(strings.Join(servers, ", "))})
+	}
+	c.table("RULE SET\tVERSION\tRULES\tSERVERS", rows)
+	return nil
+}
+
+// firewallChanges prints recent rule changes, newest first.
+func (c *CLI) firewallChanges(ctx context.Context, server string, asJSON bool) error {
+	q := url.Values{}
+	if server != "" {
+		id, err := c.resolveFirewallServer(ctx, server)
+		if err != nil {
+			return err
+		}
+		q.Set("server", id)
+	}
+	var list []struct {
+		Server      string    `json:"server"`
+		Kind        string    `json:"kind"`
+		RuleSetName string    `json:"ruleSetName"`
+		State       string    `json:"state"`
+		Message     string    `json:"message"`
+		RequestedBy string    `json:"requestedByName"`
+		CreatedAt   time.Time `json:"createdAt"`
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/changes?"+q.Encode(), nil, &list); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, ch := range list {
+		what := ch.RuleSetName
+		if ch.Kind == "remove" {
+			what = "remove table"
+		}
+		state := strings.ReplaceAll(ch.State, "_", " ")
+		if ch.Message != "" {
+			state += ": " + ch.Message
+		}
+		rows = append(rows, []string{ch.CreatedAt.Local().Format("2006-01-02 15:04"), ch.Server, dash(what), state, ch.RequestedBy})
+	}
+	c.table("WHEN\tSERVER\tCHANGE\tSTATE\tBY", rows)
+	return nil
+}
+
+// resolveFirewallServer finds a Server by name or ID among those whose
+// firewall Core reads.
+func (c *CLI) resolveFirewallServer(ctx context.Context, server string) (string, error) {
+	var o fwOverview
+	if err := c.api(ctx, "GET", "/api/firewall", nil, &o); err != nil {
+		return "", err
+	}
+	for _, s := range o.Servers {
+		if s.Name == server || s.EnvironmentID == server {
+			return s.EnvironmentID, nil
+		}
+	}
+	return "", fmt.Errorf("no Server %q has its firewall read", server)
 }
