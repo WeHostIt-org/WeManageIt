@@ -3455,13 +3455,19 @@ input[type="file"]::file-selector-button {
     background: none;
     text-align: left;
     overflow-wrap: anywhere;
+    /* The cell grows to hold its label when the label wraps to more lines
+       than the value (Security Level over a one-word value at 390px), so
+       labels never run into the next cell's. */
+    display: flow-root;
   }
+  /* The label floats in the cell's left padding: 35% of the card's width,
+     written as a share of the cell's narrower content box. Its margin box is
+     narrower than nothing, so the value's lines keep their full width. */
   table[data-cards] > tbody > tr > :is(td, th)::before {
     content: attr(data-label) / "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 35%;
+    float: left;
+    width: calc(53.846% + var(--space-12) * 0.53846);
+    margin-left: calc(-53.846% - var(--space-12) * 1.53846);
     color: var(--muted);
     font-size: var(--text-detail);
     font-weight: 600;
