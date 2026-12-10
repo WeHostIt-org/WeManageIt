@@ -29,7 +29,7 @@
     "Core connects to the browser's DevTools at http://${BIND_ADDRESS}:${PORT}",
     "The browser must reach Core's public address to load the page it draws"
   ],
-  "note": "The DevTools port has no password: keep the listen address at 127.0.0.1 when Core runs on this server, or use a private address only Core reaches.",
+  "note": "The DevTools port has no password: keep the listen address at 127.0.0.1 when Core runs on this server, or use a private address only Core reaches. Core does not use a Renderer that listens on every address or a public one.",
   "parameters": [
     {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish the DevTools port on. Keep 127.0.0.1 when Core runs on this server; otherwise a private address only Core reaches.", "default": "127.0.0.1", "required": true},
     {"name": "PORT", "label": "DevTools port", "type": "number", "default": "9222", "required": true}

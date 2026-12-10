@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Engine is an installed add-on that stores telemetry, with the address
@@ -104,9 +105,55 @@ func (m *Module) Renderers(ctx context.Context) ([]Renderer, error) {
 		var urls []string
 		urls, r.Detail = address(params, endpoint, i, i.Detail, "PORT")
 		r.URL = urls[0]
+		// The DevTools port has no password: whoever reaches it drives the
+		// browser, and with it a drawing's credential. Core does not use a
+		// renderer that listens on every address or on a public one.
+		if !privateListen(ctx, params["BIND_ADDRESS"]) {
+			r.URL, r.Status = "", RendererExposed
+			r.Detail = strings.TrimSpace(r.Detail + " " + RendererExposedDetail)
+		}
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// RendererExposed is the status of a Renderer whose DevTools port listens
+// on every address or a public one; Core does not drive it.
+const (
+	RendererExposed       = "exposed"
+	RendererExposedDetail = "Not used: its DevTools port has no password and listens on every address or a public one. Set the listen address to 127.0.0.1 or a private address only Core reaches."
+)
+
+// privateListen says whether a listen address reaches only this host or a
+// private network: loopback, private (RFC 1918, ULA) or link-local
+// addresses, or a name that resolves only to them. Every address (empty,
+// 0.0.0.0, ::) and public addresses are not.
+func privateListen(ctx context.Context, host string) bool {
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	if host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	private := func(ip net.IP) bool {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return private(ip)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil || len(addrs) == 0 {
+		return false
+	}
+	for _, a := range addrs {
+		if !private(a.IP) {
+			return false
+		}
+	}
+	return true
 }
 
 // Collector is an installed telemetry collector (the Alloy Gateway): the

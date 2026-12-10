@@ -143,6 +143,21 @@ func (m *Module) renderer(ctx context.Context) (string, bool) {
 	return "", false
 }
 
+// rendererExposed says whether a Renderer is installed but not used because
+// its DevTools port listens on every address or a public one (the add-ons
+// module marks it "exposed").
+func (m *Module) rendererExposed(ctx context.Context) bool {
+	if m.Renderers == nil {
+		return false
+	}
+	for _, r := range m.Renderers(ctx) {
+		if r.Status == "exposed" {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *Module) renderStatus(w http.ResponseWriter, r *http.Request) {
 	_, installed := m.renderer(r.Context())
 	platform.JSON(w, 200, map[string]bool{"installed": installed, "enabled": m.Current().sharing().Rendering})
@@ -204,6 +219,10 @@ func (m *Module) render(w http.ResponseWriter, r *http.Request) {
 	}
 	browser, ok := m.renderer(r.Context())
 	if !ok {
+		if m.rendererExposed(r.Context()) {
+			platform.Error(w, 503, "The Renderer is not used: its DevTools port has no password and listens on every address or a public one. Reinstall it with the listen address 127.0.0.1 or a private address only Core reaches")
+			return
+		}
 		platform.Error(w, 503, "Rendering needs the Renderer add-on, installed and running")
 		return
 	}

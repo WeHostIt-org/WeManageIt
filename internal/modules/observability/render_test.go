@@ -59,6 +59,21 @@ func TestRenderRequestRules(t *testing.T) {
 	}
 }
 
+// A Renderer whose DevTools port is open to every address is not driven,
+// and the answer says why.
+func TestRenderRefusesExposedRenderer(t *testing.T) {
+	m, private, _, _ := publicSetup(t)
+	setRendering(t, m, true)
+	m.CoreURL = func(context.Context) string { return "https://core.test" }
+	m.Renderers = func(context.Context) []RendererState {
+		return []RendererState{{URL: "", Status: "exposed"}}
+	}
+	w := call(t, private, "POST", "/api/observe/render", map[string]any{"dashboardId": pubDash}, adminUser, nil)
+	if w.Code != 503 || !strings.Contains(w.Body.String(), "listens on every address") {
+		t.Fatalf("exposed renderer: %d %s", w.Code, w.Body)
+	}
+}
+
 func TestRenderConcurrencyLimit(t *testing.T) {
 	m, private, _, _ := publicSetup(t)
 	setRendering(t, m, true)
