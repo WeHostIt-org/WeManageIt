@@ -213,7 +213,8 @@ types:
   its agent report an address that is not its own.
 
 An address two Servers claim is refused. Private, loopback, link-local, shared (carrier-grade NAT), documentation,
-benchmarking, multicast, reserved, NAT64 and 6to4 addresses, and cloud metadata and platform services (such as
+benchmarking, multicast, reserved, NAT64, 6to4, Teredo, IPv4-compatible (`::a.b.c.d`) and IPv4-translated addresses,
+IPv6 protocol assignments (`2001::/23`) and segment routing, and cloud metadata and platform services (such as
 169.254.169.254 and 168.63.129.16) are refused by one explicit list that Core and the agent both apply.
 
 **Names cannot redirect it.** Nothing in the scan resolves a name. Names from Cloudflare records and Traefik routers

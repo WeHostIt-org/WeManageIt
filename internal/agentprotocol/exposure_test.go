@@ -38,6 +38,22 @@ func TestScanRefusal(t *testing.T) {
 		"64:ff9b::a00:1":  "NAT64",
 		"2002:a00:1::":    "6to4",
 		"198.18.0.1":      "Benchmarking",
+		// IPv4 carried in IPv6 forms other than the mapped one, and IPv6
+		// special-purpose ranges, are refused: ::127.0.0.1 and ::10.0.0.1 can
+		// reach IPv4 hosts through an automatic tunnel.
+		"::127.0.0.1":        "IPv4-compatible address",
+		"::7f00:1":           "IPv4-compatible address",
+		"::10.0.0.1":         "IPv4-compatible address",
+		"::8.8.8.8":          "IPv4-compatible address",
+		"::ffff:0:127.0.0.1": "IPv4-translated address",
+		"::ffff:0:a9fe:a9fe": "IPv4-translated address",
+		"64:ff9b::7f00:1":    "NAT64",
+		"2001:0:4136:e378::": "Teredo",
+		"2001:2::1":          "Protocol assignments",
+		"2001:10::1":         "Protocol assignments",
+		"2001:20::1":         "Protocol assignments",
+		"3fff::1":            "Documentation",
+		"5f00::1":            "Segment routing",
 	} {
 		if got := ScanRefusal(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("%s: got %q want %q", addr, got, want)

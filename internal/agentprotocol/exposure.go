@@ -219,12 +219,23 @@ var scanRules = func() []scanRule {
 		{"240.0.0.0/4", "Reserved"},
 		{"::/128", "Unspecified"},
 		{"::1/128", "Loopback"},
+		// The rest of ::/96 is the deprecated IPv4-compatible form
+		// (::a.b.c.d), which some hosts still route to the IPv4 address
+		// through an automatic tunnel; ::ffff:0:a.b.c.d is IPv4-translated
+		// (SIIT). Both would carry an IPv4 target past the IPv4 rules.
+		{"::/96", "IPv4-compatible address"},
+		{"::ffff:0:0:0/96", "IPv4-translated address"},
 		{"64:ff9b::/96", "NAT64"},
 		{"64:ff9b:1::/48", "NAT64"},
 		{"100::/64", "Discard"},
 		{"2001::/32", "Teredo"},
+		// IETF protocol assignments: benchmarking, ORCHID, AMT, AS112 and
+		// the like, never an operator's Server.
+		{"2001::/23", "Protocol assignments"},
 		{"2001:db8::/32", "Documentation"},
 		{"2002::/16", "6to4"},
+		{"3fff::/20", "Documentation"},
+		{"5f00::/16", "Segment routing"},
 		{"fc00::/7", "Unique local (private) network"},
 		{"fe80::/10", "Link-local"},
 		{"ff00::/8", "Multicast"},
