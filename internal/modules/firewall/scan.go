@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -831,7 +833,7 @@ func (m *Module) runScan(ctx context.Context, id string) error {
 			return finish("failed", firstNonEmpty(res.Message, "The vantage point could not scan"), source)
 		}
 		source = firstNonEmpty(res.Source, source)
-		if err := m.keepResults(context.WithoutCancel(ctx), id, env, res); err != nil {
+		if err := m.keepResults(context.WithoutCancel(ctx), id, env, req, res); err != nil {
 			return finish("failed", "Could not keep the results", source)
 		}
 		if len(res.Refused) > 0 {
@@ -844,8 +846,23 @@ func (m *Module) runScan(ctx context.Context, id string) error {
 	return finish("done", "", source)
 }
 
-// keepResults stores what a scan found on one Server.
-func (m *Module) keepResults(ctx context.Context, id, env string, res agentprotocol.ExposureScanResult) error {
+// keepResults stores what a scan found on one Server: only the addresses
+// and ports Core asked about (a vantage agent's answer is not trusted to
+// name others), with what the scanned services said made printable and
+// bounded.
+func (m *Module) keepResults(ctx context.Context, id, env string, req agentprotocol.ExposureScanRequest, res agentprotocol.ExposureScanResult) error {
+	asked := map[netip.AddrPort]bool{}
+	for _, t := range req.Targets {
+		a, err := netip.ParseAddr(t.Address)
+		if err != nil {
+			continue
+		}
+		for _, p := range t.Ports {
+			if p >= 1 && p <= 65535 {
+				asked[netip.AddrPortFrom(a.Unmap(), uint16(p))] = true
+			}
+		}
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -857,15 +874,23 @@ func (m *Module) keepResults(ctx context.Context, id, env string, res agentproto
 		if err != nil || p.Port < 1 || p.Port > 65535 || (p.State != agentprotocol.PortOpen && p.State != agentprotocol.PortClosed && p.State != agentprotocol.PortFiltered) {
 			continue
 		}
+		key := netip.AddrPortFrom(a.Unmap(), uint16(p.Port))
+		if !asked[key] {
+			continue
+		}
+		delete(asked, key)
 		var tlsRaw []byte
-		if p.TLS != nil {
-			tlsRaw, _ = json.Marshal(p.TLS)
+		if t := cleanTLS(p.TLS); t != nil {
+			tlsRaw, _ = json.Marshal(t)
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO fw_scan_results(scan_id,environment_id,address,port,state,banner,tls,checked_at) VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8)
  ON CONFLICT(scan_id,address,port) DO UPDATE SET state=EXCLUDED.state,banner=EXCLUDED.banner,tls=EXCLUDED.tls,checked_at=EXCLUDED.checked_at`,
-			id, env, a.Unmap().String(), p.Port, p.State, clip(p.Banner, agentprotocol.MaxBannerBytes), tlsRaw, now); err != nil {
+			id, env, key.Addr().String(), p.Port, p.State, printable(p.Banner, agentprotocol.MaxBannerBytes), tlsRaw, now); err != nil {
 			return err
 		}
+	}
+	if res.Skipped < 0 || res.Skipped > agentprotocol.MaxScanTargets*agentprotocol.MaxScanPorts {
+		res.Skipped = 0
 	}
 	if _, err = tx.Exec(ctx, `UPDATE fw_scans SET skipped=skipped+$2,beat_at=$3 WHERE id::text=$1`, id, res.Skipped, now); err != nil {
 		return err
@@ -874,6 +899,46 @@ func (m *Module) keepResults(ctx context.Context, id, env string, res agentproto
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// printable keeps text a scanned service or a server chose (banners,
+// certificate fields, process names) safe to show anywhere, a terminal
+// included: valid UTF-8 without control or bidirectional formatting
+// characters, at most n bytes.
+func printable(s string, n int) string {
+	var b strings.Builder
+	for _, r := range strings.ToValidUTF8(s, "\uFFFD") {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			r = ' '
+		case unicode.IsControl(r), r >= 0x200B && r <= 0x200F, r >= 0x202A && r <= 0x202E, r >= 0x2066 && r <= 0x2069, r == 0xFEFF:
+			continue
+		}
+		if b.Len()+utf8.RuneLen(r) > n {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// cleanTLS bounds and cleans a certificate as the vantage agent described
+// it; its fields are the scanned service's choice.
+func cleanTLS(t *agentprotocol.ScanTLS) *agentprotocol.ScanTLS {
+	if t == nil {
+		return nil
+	}
+	out := &agentprotocol.ScanTLS{Name: printable(t.Name, 253), Version: printable(t.Version, 20), Subject: printable(t.Subject, 200), Issuer: printable(t.Issuer, 200),
+		NotBefore: t.NotBefore.UTC(), NotAfter: t.NotAfter.UTC(), SelfSigned: t.SelfSigned, Trusted: t.Trusted, Problem: printable(t.Problem, 200), Error: printable(t.Error, 200)}
+	for _, n := range t.DNSNames {
+		if len(out.DNSNames) >= 20 {
+			break
+		}
+		if n = printable(n, 253); n != "" {
+			out.DNSNames = append(out.DNSNames, n)
+		}
+	}
+	return out
 }
 
 // stopScan stops a waiting or running scan.

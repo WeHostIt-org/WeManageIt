@@ -211,7 +211,7 @@ func (m *Module) readExposure(ctx context.Context, t target) error {
 	addrs := []agentprotocol.InterfaceAddress{}
 	for _, a := range res.Addresses {
 		if p, err := netip.ParseAddr(a.Address); err == nil && len(addrs) < agentprotocol.MaxInterfaceAddresses {
-			addrs = append(addrs, agentprotocol.InterfaceAddress{Interface: clip(a.Interface, 40), Address: p.Unmap().WithZone("").String()})
+			addrs = append(addrs, agentprotocol.InterfaceAddress{Interface: printable(a.Interface, 40), Address: p.Unmap().WithZone("").String()})
 		}
 	}
 	routers := []Router{}
@@ -249,7 +249,7 @@ func cleanSockets(in []agentprotocol.ListeningSocket) []agentprotocol.ListeningS
 		if err != nil || (s.Proto != "tcp" && s.Proto != "udp") || s.Port < 1 || s.Port > 65535 || len(out) >= agentprotocol.MaxListenSockets {
 			continue
 		}
-		out = append(out, agentprotocol.ListeningSocket{Proto: s.Proto, Address: a.Unmap().String(), Port: s.Port, Process: clip(s.Process, 100), Container: clip(s.Container, 200)})
+		out = append(out, agentprotocol.ListeningSocket{Proto: s.Proto, Address: a.Unmap().String(), Port: s.Port, Process: printable(s.Process, 100), Container: printable(s.Container, 200)})
 	}
 	return out
 }
