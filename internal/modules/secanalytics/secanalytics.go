@@ -27,6 +27,7 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/firewall"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
@@ -99,7 +100,7 @@ CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',2);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, fimSchema, casesSchema}
+var migrations = []string{schema, fimSchema, casesSchema, assessSchema}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -130,6 +131,17 @@ type Module struct {
 	// ReadIncident reads an Incident as the person making r may see it
 	// (the incidents module); nil where the edition runs no Incidents.
 	ReadIncident func(r *http.Request, ref string) (IncidentRef, bool)
+	// Assess runs configuration assessment packs and reads their results
+	// (the compliance module); nil leaves configuration assessment off.
+	Assess Assessor
+	// VulnCounts reads Servers' open vulnerability findings as a person may
+	// see them (the vulnerabilities module); nil leaves them out of the
+	// Assessments page's risk ranking.
+	VulnCounts func(ctx context.Context, u platform.User, envs []string) (map[string]VulnCounts, error)
+	// ExpireWaivers ends compliance waivers past their expiry, where the
+	// Compliance module's own loop does not run (an edition without its
+	// pages); nil elsewhere.
+	ExpireWaivers func(ctx context.Context)
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -140,6 +152,8 @@ type Module struct {
 	running  sync.Mutex
 	// scanning holds the Servers being scanned on this Core.
 	scanning sync.Map
+	// assessing holds the Servers being assessed on this Core.
+	assessing sync.Map
 }
 
 type cachedSettings struct {
@@ -224,6 +238,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/detections/settings", m.saveSettings)
 	m.registerFIM(mux)
 	m.registerCases(mux)
+	m.registerAssess(mux)
 }
 
 // Settings are the detection engine's settings, kept in the settings
@@ -342,6 +357,9 @@ func (m *Module) Run(ctx context.Context) {
 		if m.FIMScan != nil {
 			m.scanDue(ctx)
 		}
+		if m.Assess != nil {
+			m.assessDue(ctx)
+		}
 		if now.Sub(deadlines) >= time.Minute {
 			deadlines = now
 			if err := m.caseDeadlines(ctx); err != nil && ctx.Err() == nil {
@@ -384,6 +402,13 @@ func (m *Module) Upkeep(ctx context.Context) error {
 	}
 	if err := m.caseUpkeep(ctx); err != nil {
 		return err
+	}
+	// A year of daily assessment scores is kept for the trend.
+	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_assess_history WHERE day < $1::date`, now.AddDate(-1, 0, 0).Format("2006-01-02")); err != nil {
+		return err
+	}
+	if m.ExpireWaivers != nil {
+		m.ExpireWaivers(ctx)
 	}
 	_, err := m.DB.Exec(ctx, `DELETE FROM sec_rule_seen s USING sec_rules r WHERE r.id=s.rule_id
  AND s.last_seen < $1::timestamptz - make_interval(days => GREATEST(1, LEAST(90, COALESCE((r.definition->>'baselineDays')::int, 30))))`, now)

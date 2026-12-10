@@ -95,6 +95,11 @@ export type AppTypesInput = { files?: Record<string, string> | null; tables?: st
 export type Approval = { canRespond: boolean; createdAt: string; description: string; disallowSelf: boolean; expiresAt: string; form: unknown; groups: string[] | null; id: string; key: string; kind: string; message: string; requireAuth: boolean; resolvedAt: string | null; responder: string; response: Record<string, unknown> | null; roles: string[] | null; runId: string; sourceId: string; sourceName: string; startedBy: string; state: string; title: string; urls: { cancel: string; page: string; resume: string; } | null; why: string; workspaceId: string; };
 export type ApproveInput = { payload?: Record<string, unknown> | null; };
 export type ArtifactDetail = { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scans: ({ adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
+export type AssessConfig = { enabled?: boolean; environmentId?: string; everyHours?: number; packs?: string[] | null; updatedAt?: string | null; updatedBy?: string; version: number; };
+export type AssessOverview = { available: boolean; canException: boolean; canRun: boolean; canSettings: boolean; packs: ({ checks: number; id: string; name: string; })[] | null; servers: ({ checkedAt: string | null; eligible: boolean; enabled: boolean; environmentId: string; errors: number; everyHours: number; failed: number; failedCritical: number; failedHigh: number; message: string; name: string; notApplicable: number; packs: string[] | null; passed: number; running: boolean; score: number | null; state: string; tookMs: number; waived: number; })[] | null; stopped: boolean; };
+export type AssessResults = { history: ({ day: string; failed: number; passed: number; score: number | null; waived: number; })[] | null; packs: ({ checks: ({ checkId: string; evidence: unknown; findingId: string; findingState: string; fix: string; rationale: string; severity: string; status: string; title: string; waiverExpires: string | null; waiverId: string; waiverStatus: string; })[] | null; error: string; name: string; pack: string; scannedAt: string | null; status: string; })[] | null; };
+export type AssessSettings = { concurrency: number; stopped?: boolean; version: number; };
+export type AssessmentExceptionInput = { checks: string[] | null; environmentId: string; expiresAt: string; kind: string; ownerId?: string; reason: string; };
 export type AssetRunbook = { alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; };
 export type AssetRunbookList = { runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; };
 export type AssignmentInput = { expiresAt?: string | null; principal?: string; };
@@ -1196,6 +1201,7 @@ export type SecurityEvent = { action: string; asOrg: string; asn: number; at: st
 export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
 export type SecurityPolicy = { historyDays?: number; idleMinutes?: number; maxElevationMinutes?: number; mfaRoles?: string[] | null; passwordless?: boolean; phishingResistantRoles?: string[] | null; sessionHours?: number; stepUpOperations?: string[] | null; twoPersonAdmin?: boolean; };
 export type SecuritySummary = { activeElevations: number; activeWithoutMfa: number; administrators: number; adminsFromMappings: string[] | null; adminsWithoutMfa: string[] | null; dormantAdmins: string[] | null; emergencyAccounts: ({ active: boolean; hasFactor: boolean; username: string; verifiedAt: string | null; })[] | null; findings: string[] | null; localAdmins: number; mfaRequiredMissing: string[] | null; pendingElevations: number; staleProviders: string[] | null; suspiciousSignIns: number; unusedApiKeys: string[] | null; };
+export type ServerRisk = { config: { errors: number; failed: number; failedCritical: number; failedHigh: number; notApplicable: number; passed: number; score: number | null; waived: number; } | null; environmentId: string; exposure: { checkedAt: string | null; high: number; open: number; }; level: string; name: string; rank: number; reasons: string[] | null; vulns: { fixAvailable: number; kev: number; open: number; overdue: number; p1: number; p2: number; scannedAt: string | null; } | null; };
 export type ServiceAccount = { createdAt: string; expiresAt: string | null; id: string; keys: number; lastUsed: string | null; name: string; owner: string; ownerId: string; purpose: string; role: string; roleSource: string; status: string; };
 export type ServiceAccountInput = { expiresAt?: string | null; name?: string; ownerId: string; purpose: string; role: string; status?: string; };
 export type ServiceKey = { createdAt: string; createdBy: string; expiresAt: string; id: string; lastUsed: string | null; name: string; role: string; rotatedFrom: string | null; source: string; };
@@ -4008,6 +4014,60 @@ export interface Operations {
    * `GET /api/environments/{id}/fim/baseline` · requires any role.
    */
   listServerSFileBaseline(id: string, query?: Query): Promise<FIMBaselineEntry[]>;
+  /**
+   * Read the Assessments overview.
+   * Each Server the reader may read, with whether configuration assessment is on, its packs, how often it runs, its last run (state, score, passed, failed, waived, checks in error, failing critical and high checks) and whether one runs now; the packs on offer; the kill switch; and what the reader may do. Servers is [] when there are none.
+   * `GET /api/assessments` · requires any role.
+   */
+  readAssessmentsOverview(query?: Query): Promise<AssessOverview>;
+  /**
+   * Rank Servers by risk.
+   * The Servers the reader may read, most at risk first: configuration assessment results, open vulnerability findings (only for Servers the reader may see in Vulnerabilities) and open exposure findings, with a rank from 0 to 100, a level (act-now, soon, watch, unknown) and the reasons. [] when there are none.
+   * `GET /api/assessments/risk` · requires any role.
+   */
+  rankServersByRisk(query?: Query): Promise<ServerRisk[]>;
+  /**
+   * Read the assessment settings.
+   * The kill switch (stopped) and how many Servers are assessed at once (1-8).
+   * `GET /api/assessments/settings` · requires administrator.
+   */
+  readAssessmentSettings(query?: Query): Promise<AssessSettings>;
+  /**
+   * Save the assessment settings.
+   * Current version required (409). stopped stops every assessment, scheduled or started by hand, until it is cleared. Audited (assessment.settings).
+   * `PUT /api/assessments/settings` · requires administrator.
+   */
+  saveAssessmentSettings(body: AssessSettings): Promise<AssessSettings>;
+  /**
+   * Ask for an exception to assessment checks.
+   * A Compliance waiver of up to 50 pack checks on one Server the reader may read: reason, kind (accept, compensating or false-positive), owner and expiry, under the Compliance waiver rules (high and critical ones wait for an approval). Needs an operator, the Security Analysis right (security.analyze) or an administrator. Audited (assessment.exception and compliance.waiver.request).
+   * `POST /api/assessments/exceptions` · requires any role.
+   */
+  askForExceptionToAssessmentChecks(body: AssessmentExceptionInput): Promise<ComplianceWaiver>;
+  /**
+   * Read a Server's assessment choices.
+   * Needs read access to the Server. Off by default; no packs chosen means every pack, every 24 hours.
+   * `GET /api/environments/{id}/assessment` · requires any role.
+   */
+  readServerSAssessmentChoices(id: string, query?: Query): Promise<AssessConfig>;
+  /**
+   * Choose a Server's assessment.
+   * Needs write access to the Server and the Configuration Assessment right (assessments.run) or administrator, and host management through the agent to turn it on (409). Packs come from the overview; everyHours is 1-168. Current version required (409). Audited (assessment.configure) with before and after.
+   * `PUT /api/environments/{id}/assessment` · requires any role.
+   */
+  chooseServerSAssessment(id: string, body: AssessConfig): Promise<AssessConfig>;
+  /**
+   * Assess a Server now.
+   * Same right as choosing the assessment. Runs in the background through the agent's read-only facts; refused (409) while the kill switch is on, while an assessment of the Server runs, or when assessment is off for the Server. Audited (assessment.run).
+   * `POST /api/environments/{id}/assessment/run` · requires any role.
+   */
+  assessServerNow(id: string): Promise<Job>;
+  /**
+   * Read a Server's assessment results.
+   * Needs read access to the Server. Each chosen pack's last attempt and the checks of its last finished scan (status, severity, evidence with secret values masked, advice on fixing it, its Compliance finding and any waiver), and up to 90 days of daily scores. Advice only: nothing on the Server is changed.
+   * `GET /api/environments/{id}/assessment/results` · requires any role.
+   */
+  readServerSAssessmentResults(id: string, query?: Query): Promise<AssessResults>;
   /**
    * List security Cases.
    * Newest first, open ones before closed, 100 by default and at most 500 (limit); before (a number) pages. status (open, all, new, investigating, contained, closed), severity, assignee (me, none or a person's ID) and q (title, summary or CASE-number) narrow it. Only Cases the reader may see: administrators all; others those assigned or shared to them, and those tied to Servers that they may read every one of. Cases tied to no Server are for administrators unless assigned or shared.
@@ -12521,9 +12581,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForCrowdSecChange: ["POST","/api/environments/{id}/crowdsec/changes",["id"],true],
+  askForExceptionToAssessmentChecks: ["POST","/api/assessments/exceptions",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
   askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
+  assessServerNow: ["POST","/api/environments/{id}/assessment/run",["id"],false],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   assignUnattachedCostToServer: ["POST","/api/costs/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
@@ -12646,6 +12708,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
   checkWhereProxmoxGuestCanMove: ["GET","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],false],
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
+  chooseServerSAssessment: ["PUT","/api/environments/{id}/assessment",["id"],true],
   chooseStorageEngine: ["POST","/api/observe/storage/backends/{signal}",["signal"],true],
   chooseWhatIsCollectedOnServer: ["PUT","/api/environments/{id}/firewall/collect",["id"],true],
   chooseWhatIsWatchedOnServer: ["PUT","/api/environments/{id}/fim",["id"],true],
@@ -13462,6 +13525,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queueProcedure: ["POST","/api/procedures/{id}/run",["id"],true],
   queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
+  rankServersByRisk: ["GET","/api/assessments/risk",[],false],
   readAccessReview: ["GET","/api/authentication/reviews/{id}",["id"],false],
   readAction: ["GET","/api/actions/{id}",["id"],false],
   readActionRunSResult: ["GET","/api/actions/{id}/runs/{job}/result",["id","job"],false],
@@ -13476,6 +13540,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
+  readAssessmentSettings: ["GET","/api/assessments/settings",[],false],
+  readAssessmentsOverview: ["GET","/api/assessments",[],false],
   readAssetHealth: ["GET","/api/inventory/health",[],false],
   readAssetSChangeHistory: ["GET","/api/inventory/assets/{id}/history",["id"],false],
   readAssetSIncidentSettings: ["GET","/api/incident-assets/{asset}",["asset"],false],
@@ -13699,6 +13765,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSAssessmentChoices: ["GET","/api/environments/{id}/assessment",["id"],false],
+  readServerSAssessmentResults: ["GET","/api/environments/{id}/assessment/results",["id"],false],
   readServerSBackups: ["GET","/api/backup-servers/{id}",["id"],false],
   readServerSConnectorOptions: ["GET","/api/file-connectors/servers/{environment}",["environment"],false],
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
@@ -13978,6 +14046,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
+  saveAssessmentSettings: ["PUT","/api/assessments/settings",[],true],
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],

@@ -2126,6 +2126,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// use, under an owner of their own, and link to Incidents as the person
 	// may see them.
 	secAnalytics.Files = caseFiles{flowModule}
+	// Configuration assessment (docs/ASSESSMENTS.md) runs Compliance's
+	// assessment packs through the agent's read-only facts and ranks
+	// Servers with Vulnerabilities' counts (as the reader may see them) and
+	// the firewall's exposure findings. Where the Compliance pages are not
+	// served (WeSecureIt), its waivers still expire on time from here.
+	secAnalytics.Assess = complianceModule
+	secAnalytics.VulnCounts = func(ctx context.Context, u platform.User, envs []string) (map[string]secanalytics.VulnCounts, error) {
+		in, err := vulnModule.ServerCounts(ctx, u, envs)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]secanalytics.VulnCounts, len(in))
+		for id, c := range in {
+			out[id] = secanalytics.VulnCounts(c)
+		}
+		return out, nil
+	}
+	if !has("compliance") {
+		secAnalytics.ExpireWaivers = complianceModule.ExpireWaivers
+	}
 	if has("incidents") {
 		secAnalytics.ReadIncident = func(r *http.Request, ref string) (secanalytics.IncidentRef, bool) {
 			i, _, ok := incidentModule.ReadIncident(r, ref)

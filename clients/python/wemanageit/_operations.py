@@ -3988,6 +3988,91 @@ class Operations:
         """
         return self.call("GET", self._path("/api/environments/{id}/fim/baseline", {"id": id}), query, None)
 
+    def read_assessments_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Assessments overview.
+
+        Each Server the reader may read, with whether configuration assessment is on, its packs, how often it runs, its last run (state, score, passed, failed, waived, checks in error, failing critical and high checks) and whether one runs now; the packs on offer; the kill switch; and what the reader may do. Servers is [] when there are none.
+
+        ``GET /api/assessments`` · requires any role.
+        """
+        return self.call("GET", "/api/assessments", query, None)
+
+    def rank_servers_by_risk(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Rank Servers by risk.
+
+        The Servers the reader may read, most at risk first: configuration assessment results, open vulnerability findings (only for Servers the reader may see in Vulnerabilities) and open exposure findings, with a rank from 0 to 100, a level (act-now, soon, watch, unknown) and the reasons. [] when there are none.
+
+        ``GET /api/assessments/risk`` · requires any role.
+        """
+        return self.call("GET", "/api/assessments/risk", query, None)
+
+    def read_assessment_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the assessment settings.
+
+        The kill switch (stopped) and how many Servers are assessed at once (1-8).
+
+        ``GET /api/assessments/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/assessments/settings", query, None)
+
+    def save_assessment_settings(self, body: Any) -> Any:
+        """Save the assessment settings.
+
+        Current version required (409). stopped stops every assessment, scheduled or started by hand, until it is cleared. Audited (assessment.settings).
+
+        ``PUT /api/assessments/settings`` · requires administrator.
+        Body schema: ``AssessSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/assessments/settings", None, body)
+
+    def ask_for_exception_to_assessment_checks(self, body: Any) -> Any:
+        """Ask for an exception to assessment checks.
+
+        A Compliance waiver of up to 50 pack checks on one Server the reader may read: reason, kind (accept, compensating or false-positive), owner and expiry, under the Compliance waiver rules (high and critical ones wait for an approval). Needs an operator, the Security Analysis right (security.analyze) or an administrator. Audited (assessment.exception and compliance.waiver.request).
+
+        ``POST /api/assessments/exceptions`` · requires any role.
+        Body schema: ``AssessmentExceptionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/assessments/exceptions", None, body)
+
+    def read_server_s_assessment_choices(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's assessment choices.
+
+        Needs read access to the Server. Off by default; no packs chosen means every pack, every 24 hours.
+
+        ``GET /api/environments/{id}/assessment`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/assessment", {"id": id}), query, None)
+
+    def choose_server_s_assessment(self, id: str, body: Any) -> Any:
+        """Choose a Server's assessment.
+
+        Needs write access to the Server and the Configuration Assessment right (assessments.run) or administrator, and host management through the agent to turn it on (409). Packs come from the overview; everyHours is 1-168. Current version required (409). Audited (assessment.configure) with before and after.
+
+        ``PUT /api/environments/{id}/assessment`` · requires any role.
+        Body schema: ``AssessConfig`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/assessment", {"id": id}), None, body)
+
+    def assess_server_now(self, id: str) -> Any:
+        """Assess a Server now.
+
+        Same right as choosing the assessment. Runs in the background through the agent's read-only facts; refused (409) while the kill switch is on, while an assessment of the Server runs, or when assessment is off for the Server. Audited (assessment.run).
+
+        ``POST /api/environments/{id}/assessment/run`` · requires any role.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/assessment/run", {"id": id}), None, None)
+
+    def read_server_s_assessment_results(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's assessment results.
+
+        Needs read access to the Server. Each chosen pack's last attempt and the checks of its last finished scan (status, severity, evidence with secret values masked, advice on fixing it, its Compliance finding and any waiver), and up to 90 days of daily scores. Advice only: nothing on the Server is changed.
+
+        ``GET /api/environments/{id}/assessment/results`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/assessment/results", {"id": id}), query, None)
+
     def list_security_cases(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List security Cases.
 

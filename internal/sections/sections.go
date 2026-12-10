@@ -487,6 +487,7 @@ var pageSections = map[string]string{
 	"Detections":           "security-access/detections",
 	"File Integrity":       "security-access/file-integrity",
 	"Cases":                "security-access/cases",
+	"Assessments":          "security-access/assessments",
 	"Backups":              "backup-recovery/backups",
 	"Monitors":             "status/monitors",
 	"Incidents":            "incidents/incidents",

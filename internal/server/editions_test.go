@@ -135,7 +135,7 @@ func TestEditions(t *testing.T) {
 		"/api/observe/settings": "observability", "/api/vulnerabilities": "vulnerabilities",
 		"/api/vulnerabilities/software": "software", "/api/registries": "registries", "/api/approvals": "approvals",
 		"/api/backup-policies": "backuppolicies", "/api/flows": "flows", "/api/search": "search",
-		"/api/firewall": "firewall", "/api/detections/rules": "secanalytics",
+		"/api/firewall": "firewall", "/api/detections/rules": "secanalytics", "/api/assessments": "secanalytics",
 	}
 	for i, id := range edition.IDs() {
 		e := edition.MustGet(id)

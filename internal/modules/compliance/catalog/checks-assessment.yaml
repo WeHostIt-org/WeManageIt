@@ -1,0 +1,483 @@
+# Configuration assessment packs (Security analytics phase SA4,
+# docs/ASSESSMENTS.md): benchmarks of server checks, run per Server when
+# configuration assessment is turned on for it. They reuse the hardening
+# checks of checks-linux.yaml and checks-docker.yaml and add the ones below,
+# over the same read-only agent facts (and the "audit" family, the audit
+# rules' watches and syscalls, never anything else of the files). Titles,
+# rationale and advice are WeManageIt's own. Remediation is advice only.
+checks:
+  - id: linux.ssh.ciphers
+    asset: server
+    severity: medium
+    title: SSH offers no weak ciphers
+    rationale: CBC-mode, RC4, 3DES, Blowfish and CAST ciphers have known weaknesses; modern clients all support CTR, GCM and ChaCha20.
+    facts: [sshd]
+    applies: has(facts.sshd.ciphers)
+    expr: '!facts.sshd.ciphers.matches("cbc|arcfour|3des|blowfish|cast128")'
+    evidence: '{"ciphers": facts.sshd.ciphers}'
+    fix:
+      text: 'Set "Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr" in /etc/ssh/sshd_config.d/ and reload sshd.'
+    controls: ["cis-linux 5.1", "iso27001-2022 A.8.24 partial"]
+  - id: linux.ssh.macs
+    asset: server
+    severity: medium
+    title: SSH offers no weak message authentication codes
+    rationale: MD5, SHA-1, RIPEMD and 64-bit UMAC codes are too weak to protect a session.
+    facts: [sshd]
+    applies: has(facts.sshd.macs)
+    expr: '!facts.sshd.macs.matches("(^|,)(hmac-md5|hmac-sha1|umac-64|hmac-ripemd160)")'
+    evidence: '{"macs": facts.sshd.macs}'
+    fix:
+      text: 'Set "MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com" and reload sshd.'
+    controls: ["cis-linux 5.1", "iso27001-2022 A.8.24 partial"]
+  - id: linux.ssh.kex
+    asset: server
+    severity: medium
+    title: SSH offers no weak key exchanges
+    rationale: Diffie-Hellman with SHA-1 or the 1024-bit group 1 can be attacked by well-funded adversaries.
+    facts: [sshd]
+    applies: has(facts.sshd.kexalgorithms)
+    expr: '!facts.sshd.kexalgorithms.matches("diffie-hellman-group1-sha1|diffie-hellman-group14-sha1|diffie-hellman-group-exchange-sha1")'
+    evidence: '{"kexalgorithms": facts.sshd.kexalgorithms}'
+    fix:
+      text: 'Set "KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512" and reload sshd.'
+    controls: ["cis-linux 5.1", "iso27001-2022 A.8.24 partial"]
+  - id: linux.ssh.login-grace
+    asset: server
+    severity: low
+    title: SSH gives at most a minute to sign in
+    rationale: Long grace times let unauthenticated connections pile up and tie up the server.
+    facts: [sshd]
+    applies: has(facts.sshd.logingracetime)
+    expr: int(facts.sshd.logingracetime) > 0 && int(facts.sshd.logingracetime) <= 60
+    evidence: '{"logingracetime": facts.sshd.logingracetime}'
+    fix:
+      text: 'Set "LoginGraceTime 60" and reload sshd.'
+    controls: ["cis-linux 5.1"]
+  - id: linux.ssh.client-alive
+    asset: server
+    severity: low
+    title: SSH ends idle sessions
+    rationale: Sessions left open on an unattended terminal can be taken over.
+    facts: [sshd]
+    applies: has(facts.sshd.clientaliveinterval)
+    expr: int(facts.sshd.clientaliveinterval) > 0 && int(facts.sshd.clientaliveinterval) <= 900
+    evidence: '{"clientaliveinterval": facts.sshd.clientaliveinterval, "clientalivecountmax": has(facts.sshd.clientalivecountmax) ? facts.sshd.clientalivecountmax : ""}'
+    fix:
+      text: 'Set "ClientAliveInterval 300" and "ClientAliveCountMax 3", then reload sshd.'
+    controls: ["cis-linux 5.1"]
+  - id: linux.ssh.user-environment
+    asset: server
+    severity: medium
+    title: SSH ignores environment options from users
+    rationale: Users who set their own environment through SSH can bypass restrictions, for example with LD_PRELOAD.
+    facts: [sshd]
+    applies: has(facts.sshd.permituserenvironment)
+    expr: facts.sshd.permituserenvironment == "no"
+    evidence: '{"permituserenvironment": facts.sshd.permituserenvironment}'
+    fix:
+      text: 'Set "PermitUserEnvironment no" and reload sshd.'
+    controls: ["cis-linux 5.1"]
+  - id: linux.ssh.hostbased
+    asset: server
+    severity: medium
+    title: SSH does not trust other hosts
+    rationale: Host-based sign-in trusts whoever controls another machine.
+    facts: [sshd]
+    applies: has(facts.sshd.hostbasedauthentication)
+    expr: facts.sshd.hostbasedauthentication == "no"
+    evidence: '{"hostbasedauthentication": facts.sshd.hostbasedauthentication}'
+    fix:
+      text: 'Set "HostbasedAuthentication no" and reload sshd.'
+    controls: ["cis-linux 5.1", "cis-controls-v8 4.1 partial"]
+  - id: linux.ssh.ignore-rhosts
+    asset: server
+    severity: medium
+    title: SSH ignores .rhosts files
+    facts: [sshd]
+    applies: has(facts.sshd.ignorerhosts)
+    expr: facts.sshd.ignorerhosts == "yes"
+    evidence: '{"ignorerhosts": facts.sshd.ignorerhosts}'
+    fix:
+      text: 'Set "IgnoreRhosts yes" and reload sshd.'
+    controls: ["cis-linux 5.1"]
+  - id: linux.ssh.log-level
+    asset: server
+    severity: low
+    title: SSH logs sign-ins
+    rationale: INFO or VERBOSE records who signed in and with which key; QUIET or ERROR do not.
+    facts: [sshd]
+    applies: has(facts.sshd.loglevel)
+    expr: facts.sshd.loglevel.matches("(?i)^(info|verbose)$")
+    evidence: '{"loglevel": facts.sshd.loglevel}'
+    fix:
+      text: 'Set "LogLevel VERBOSE" (or INFO) and reload sshd.'
+    controls: ["cis-linux 5.1", "cis-controls-v8 8.2 partial"]
+  - id: linux.ssh.max-sessions
+    asset: server
+    severity: low
+    title: SSH limits sessions per connection
+    facts: [sshd]
+    applies: has(facts.sshd.maxsessions)
+    expr: int(facts.sshd.maxsessions) <= 10
+    evidence: '{"maxsessions": facts.sshd.maxsessions}'
+    fix:
+      text: 'Set "MaxSessions 10" or lower and reload sshd.'
+    controls: ["cis-linux 5.1"]
+  - id: linux.ssh.host-key-permissions
+    asset: server
+    severity: high
+    title: SSH host private keys are readable by root only
+    rationale: Anyone who reads a host key can impersonate the server.
+    facts: [files]
+    applies: '["/etc/ssh/ssh_host_rsa_key", "/etc/ssh/ssh_host_ecdsa_key", "/etc/ssh/ssh_host_ed25519_key"].exists(p, p in facts.files && facts.files[p].exists)'
+    expr: '["/etc/ssh/ssh_host_rsa_key", "/etc/ssh/ssh_host_ecdsa_key", "/etc/ssh/ssh_host_ed25519_key"].all(p, !(p in facts.files) || !facts.files[p].exists || (facts.files[p].uid == 0 && facts.files[p].mode.substring(2, 4) == "00"))'
+    evidence: '["/etc/ssh/ssh_host_rsa_key", "/etc/ssh/ssh_host_ecdsa_key", "/etc/ssh/ssh_host_ed25519_key"].filter(p, p in facts.files && facts.files[p].exists).map(p, p + " " + facts.files[p].mode)'
+    fix:
+      text: 'chown root:root /etc/ssh/ssh_host_*_key && chmod 600 /etc/ssh/ssh_host_*_key'
+    controls: ["cis-linux 5.1", "cis-linux 6.1", "iso27001-2022 A.8.9 partial"]
+  - id: linux.sysctl.kptr-restrict
+    asset: server
+    severity: low
+    title: Kernel addresses are hidden from users
+    rationale: Kernel pointers in /proc help attackers defeat address randomisation.
+    facts: [sysctl]
+    applies: '"kernel.kptr_restrict" in facts.sysctl'
+    expr: facts.sysctl["kernel.kptr_restrict"] in ["1", "2"]
+    evidence: '{"kernel.kptr_restrict": facts.sysctl["kernel.kptr_restrict"]}'
+    fix:
+      text: 'Set kernel.kptr_restrict = 1 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 1.5"]
+  - id: linux.sysctl.dmesg-restrict
+    asset: server
+    severity: low
+    title: The kernel log is for administrators only
+    facts: [sysctl]
+    applies: '"kernel.dmesg_restrict" in facts.sysctl'
+    expr: facts.sysctl["kernel.dmesg_restrict"] == "1"
+    evidence: '{"kernel.dmesg_restrict": facts.sysctl["kernel.dmesg_restrict"]}'
+    fix:
+      text: 'Set kernel.dmesg_restrict = 1 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 1.5"]
+  - id: linux.sysctl.protected-links
+    asset: server
+    severity: medium
+    title: Links in shared directories are protected
+    rationale: Without it, links in /tmp and similar directories can trick privileged programs into writing elsewhere.
+    facts: [sysctl]
+    applies: '"fs.protected_hardlinks" in facts.sysctl && "fs.protected_symlinks" in facts.sysctl'
+    expr: facts.sysctl["fs.protected_hardlinks"] == "1" && facts.sysctl["fs.protected_symlinks"] == "1"
+    evidence: '{"fs.protected_hardlinks": facts.sysctl["fs.protected_hardlinks"], "fs.protected_symlinks": facts.sysctl["fs.protected_symlinks"]}'
+    fix:
+      text: 'Set fs.protected_hardlinks = 1 and fs.protected_symlinks = 1 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 1.5"]
+  - id: linux.sysctl.source-route
+    asset: server
+    severity: medium
+    title: Source-routed packets are refused
+    facts: [sysctl]
+    applies: '"net.ipv4.conf.all.accept_source_route" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.conf.all.accept_source_route"] == "0"
+    evidence: '{"net.ipv4.conf.all.accept_source_route": facts.sysctl["net.ipv4.conf.all.accept_source_route"]}'
+    fix:
+      text: 'Set net.ipv4.conf.all.accept_source_route = 0 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 3.3"]
+  - id: linux.sysctl.rp-filter
+    asset: server
+    severity: low
+    title: Reverse path filtering is on
+    rationale: It drops packets whose source address could not have come in on that interface, a common sign of spoofing.
+    facts: [sysctl]
+    applies: '"net.ipv4.conf.all.rp_filter" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.conf.all.rp_filter"] in ["1", "2"]
+    evidence: '{"net.ipv4.conf.all.rp_filter": facts.sysctl["net.ipv4.conf.all.rp_filter"]}'
+    fix:
+      text: 'Set net.ipv4.conf.all.rp_filter = 1 (strict) or 2 (loose, for hosts with several routes) in /etc/sysctl.d/.'
+    controls: ["cis-linux 3.3"]
+  - id: linux.sysctl.log-martians
+    asset: server
+    severity: low
+    title: Packets with impossible addresses are logged
+    facts: [sysctl]
+    applies: '"net.ipv4.conf.all.log_martians" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.conf.all.log_martians"] == "1"
+    evidence: '{"net.ipv4.conf.all.log_martians": facts.sysctl["net.ipv4.conf.all.log_martians"]}'
+    fix:
+      text: 'Set net.ipv4.conf.all.log_martians = 1 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 3.3"]
+  - id: linux.sysctl.broadcast-icmp
+    asset: server
+    severity: low
+    title: Broadcast pings are ignored
+    facts: [sysctl]
+    applies: '"net.ipv4.icmp_echo_ignore_broadcasts" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.icmp_echo_ignore_broadcasts"] == "1"
+    evidence: '{"net.ipv4.icmp_echo_ignore_broadcasts": facts.sysctl["net.ipv4.icmp_echo_ignore_broadcasts"]}'
+    fix:
+      text: 'Set net.ipv4.icmp_echo_ignore_broadcasts = 1 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 3.3"]
+  - id: linux.sysctl.send-redirects
+    asset: server
+    severity: low
+    title: The server sends no ICMP redirects
+    rationale: Only routers send redirects; a server that does can be used to reroute other hosts' traffic.
+    facts: [sysctl]
+    applies: '"net.ipv4.conf.all.send_redirects" in facts.sysctl'
+    expr: facts.sysctl["net.ipv4.conf.all.send_redirects"] == "0"
+    evidence: '{"net.ipv4.conf.all.send_redirects": facts.sysctl["net.ipv4.conf.all.send_redirects"]}'
+    fix:
+      text: 'Set net.ipv4.conf.all.send_redirects = 0 in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 3.3"]
+  - id: linux.sysctl.unprivileged-bpf
+    asset: server
+    severity: medium
+    title: Unprivileged users cannot load BPF programs
+    rationale: Unprivileged BPF has been the way in for several kernel privilege escalations.
+    facts: [sysctl]
+    applies: '"kernel.unprivileged_bpf_disabled" in facts.sysctl'
+    expr: facts.sysctl["kernel.unprivileged_bpf_disabled"] in ["1", "2"]
+    evidence: '{"kernel.unprivileged_bpf_disabled": facts.sysctl["kernel.unprivileged_bpf_disabled"]}'
+    fix:
+      text: 'Set kernel.unprivileged_bpf_disabled = 1 (or 2) in /etc/sysctl.d/ and run sysctl --system.'
+    controls: ["cis-linux 1.5"]
+  - id: linux.sudo.sudoers-permissions
+    asset: server
+    severity: high
+    title: /etc/sudoers is owned by root and not writable by others
+    rationale: Whoever can write the sudoers file can make themselves root.
+    facts: [files]
+    applies: '"/etc/sudoers" in facts.files && facts.files["/etc/sudoers"].exists'
+    expr: facts.files["/etc/sudoers"].uid == 0 && !(facts.files["/etc/sudoers"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/sudoers"]
+    fix:
+      text: 'chown root:root /etc/sudoers && chmod 440 /etc/sudoers'
+    controls: ["cis-linux 5.2", "cis-linux 6.1", "iso27001-2022 A.8.2 partial"]
+  - id: linux.sudo.dropin-permissions
+    asset: server
+    severity: high
+    title: /etc/sudoers.d is owned by root and not writable by others
+    rationale: A file dropped into /etc/sudoers.d grants root as surely as one in /etc/sudoers.
+    facts: [files]
+    applies: '"/etc/sudoers.d" in facts.files && facts.files["/etc/sudoers.d"].exists'
+    expr: facts.files["/etc/sudoers.d"].uid == 0 && !(facts.files["/etc/sudoers.d"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/sudoers.d"]
+    fix:
+      text: 'chown root:root /etc/sudoers.d && chmod 750 /etc/sudoers.d'
+    controls: ["cis-linux 5.2", "cis-linux 6.1"]
+  - id: linux.sudo.everyone
+    asset: server
+    severity: high
+    title: No sudo rule applies to every user
+    rationale: A rule for ALL users makes every account, including service accounts, an administrator.
+    facts: [sudoers]
+    expr: '!facts.sudoers.exists(r, r.who == "ALL")'
+    evidence: '{"rules": facts.sudoers.filter(r, r.who == "ALL").map(r, r.who + " -> " + r.commands)}'
+    fix:
+      text: 'Replace the rule with one for a group, such as %sudo or %wheel.'
+    controls: ["cis-linux 5.2", "cis-controls-v8 5.4 partial", "iso27001-2022 A.8.2 partial"]
+  - id: linux.files.group
+    asset: server
+    severity: medium
+    title: /etc/group is owned by root and not writable by others
+    facts: [files]
+    applies: '"/etc/group" in facts.files && facts.files["/etc/group"].exists'
+    expr: facts.files["/etc/group"].uid == 0 && !(facts.files["/etc/group"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/group"]
+    fix:
+      text: 'chown root:root /etc/group && chmod 644 /etc/group'
+    controls: ["cis-linux 6.1"]
+  - id: linux.files.gshadow
+    asset: server
+    severity: high
+    title: /etc/gshadow is not readable by other users
+    facts: [files]
+    applies: '"/etc/gshadow" in facts.files && facts.files["/etc/gshadow"].exists'
+    expr: facts.files["/etc/gshadow"].mode.endsWith("0") && facts.files["/etc/gshadow"].uid == 0
+    evidence: facts.files["/etc/gshadow"]
+    fix:
+      text: 'chown root:shadow /etc/gshadow && chmod 640 /etc/gshadow (0000 on the RHEL family).'
+    controls: ["cis-linux 6.1"]
+  - id: linux.files.crontab
+    asset: server
+    severity: low
+    title: /etc/crontab is owned by root and not writable by others
+    rationale: Whoever can change the system crontab runs commands as root.
+    facts: [files]
+    applies: '"/etc/crontab" in facts.files && facts.files["/etc/crontab"].exists'
+    expr: facts.files["/etc/crontab"].uid == 0 && !(facts.files["/etc/crontab"].mode.substring(2, 4).matches("[2367]"))
+    evidence: facts.files["/etc/crontab"]
+    fix:
+      text: 'chown root:root /etc/crontab && chmod 600 /etc/crontab'
+    controls: ["cis-linux 6.1"]
+  - id: linux.files.cron-dirs
+    asset: server
+    severity: medium
+    title: Cron directories are owned by root and not writable by others
+    facts: [files]
+    applies: '["/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly"].exists(p, p in facts.files && facts.files[p].exists)'
+    expr: '["/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly"].all(p, !(p in facts.files) || !facts.files[p].exists || (facts.files[p].uid == 0 && !(facts.files[p].mode.substring(2, 4).matches("[2367]"))))'
+    evidence: '["/etc/cron.d", "/etc/cron.daily", "/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly"].filter(p, p in facts.files && facts.files[p].exists).map(p, p + " " + facts.files[p].mode)'
+    fix:
+      text: 'chown root:root /etc/cron.* && chmod 700 /etc/cron.d /etc/cron.daily /etc/cron.hourly /etc/cron.weekly /etc/cron.monthly'
+    controls: ["cis-linux 6.1"]
+  - id: linux.files.bootloader
+    asset: server
+    severity: medium
+    title: The boot loader configuration is not readable by other users
+    rationale: It can hold the boot loader's password hash and reveals the kernel's parameters.
+    facts: [files]
+    applies: '["/boot/grub/grub.cfg", "/boot/grub2/grub.cfg"].exists(p, p in facts.files && facts.files[p].exists)'
+    expr: '["/boot/grub/grub.cfg", "/boot/grub2/grub.cfg"].all(p, !(p in facts.files) || !facts.files[p].exists || (facts.files[p].uid == 0 && facts.files[p].mode.endsWith("0")))'
+    evidence: '["/boot/grub/grub.cfg", "/boot/grub2/grub.cfg"].filter(p, p in facts.files && facts.files[p].exists).map(p, p + " " + facts.files[p].mode)'
+    fix:
+      text: 'chown root:root /boot/grub/grub.cfg && chmod 600 /boot/grub/grub.cfg (grub2 on the RHEL family).'
+    controls: ["cis-linux 1.5", "cis-linux 6.1"]
+  - id: linux.time.ntp-enabled
+    asset: server
+    severity: medium
+    title: Network time synchronisation is turned on
+    rationale: A clock that drifts breaks certificates, tokens and the order of events across servers.
+    facts: [time]
+    applies: has(facts.time.ntp)
+    expr: facts.time.ntp
+    evidence: facts.time
+    fix:
+      text: 'timedatectl set-ntp true, with systemd-timesyncd or chrony installed.'
+    controls: ["cis-linux 2.1", "cis-controls-v8 8.4"]
+  - id: linux.time.service
+    asset: server
+    severity: low
+    title: A time synchronisation service runs
+    facts: [units]
+    expr: '["chrony.service", "chronyd.service", "systemd-timesyncd.service", "ntp.service", "ntpd.service", "ntpsec.service", "openntpd.service"].exists(u, u in facts.units.active)'
+    evidence: '{"running": ["chrony.service", "chronyd.service", "systemd-timesyncd.service", "ntp.service", "ntpd.service", "ntpsec.service", "openntpd.service"].filter(u, u in facts.units.active)}'
+    fix:
+      text: 'Install chrony or systemd-timesyncd and enable it (systemctl enable --now chrony).'
+    controls: ["cis-linux 2.1", "cis-controls-v8 8.4"]
+  - id: linux.audit.identity
+    asset: server
+    severity: medium
+    title: Changes to accounts and groups are audited
+    rationale: The audit log then shows who changed /etc/passwd, /etc/group, /etc/shadow and /etc/gshadow, even when the change was made by hand.
+    facts: [audit]
+    applies: has(facts.audit.present) && facts.audit.present
+    expr: '["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"].all(p, facts.audit.watches.exists(w, w.path == p && (w.perms == "" || w.perms.contains("w"))))'
+    evidence: '{"missing": ["/etc/passwd", "/etc/group", "/etc/shadow", "/etc/gshadow"].filter(p, !facts.audit.watches.exists(w, w.path == p && (w.perms == "" || w.perms.contains("w"))))}'
+    fix:
+      text: 'Add "-w /etc/passwd -p wa -k identity" and the same for /etc/group, /etc/shadow and /etc/gshadow to /etc/audit/rules.d/identity.rules, then run augenrules --load.'
+    controls: ["cis-controls-v8 8.2 partial", "iso27001-2022 A.8.15 partial"]
+  - id: linux.audit.sudoers
+    asset: server
+    severity: medium
+    title: Changes to sudo rules are audited
+    facts: [audit]
+    applies: has(facts.audit.present) && facts.audit.present
+    expr: '["/etc/sudoers", "/etc/sudoers.d"].all(p, facts.audit.watches.exists(w, w.path == p && (w.perms == "" || w.perms.contains("w"))))'
+    evidence: '{"missing": ["/etc/sudoers", "/etc/sudoers.d"].filter(p, !facts.audit.watches.exists(w, w.path == p && (w.perms == "" || w.perms.contains("w"))))}'
+    fix:
+      text: 'Add "-w /etc/sudoers -p wa -k scope" and "-w /etc/sudoers.d -p wa -k scope" to /etc/audit/rules.d/, then run augenrules --load.'
+    controls: ["cis-controls-v8 8.2 partial", "iso27001-2022 A.8.15 partial"]
+  - id: linux.audit.time
+    asset: server
+    severity: low
+    title: Changes to the clock are audited
+    facts: [audit]
+    applies: has(facts.audit.present) && facts.audit.present
+    expr: '["adjtimex", "settimeofday", "clock_settime"].exists(s, s in facts.audit.syscalls) || facts.audit.watches.exists(w, w.path == "/etc/localtime")'
+    evidence: '{"syscalls": ["adjtimex", "settimeofday", "clock_settime"].filter(s, s in facts.audit.syscalls)}'
+    fix:
+      text: 'Add "-a always,exit -F arch=b64 -S adjtimex,settimeofday,clock_settime -k time-change" and "-w /etc/localtime -p wa -k time-change" to /etc/audit/rules.d/, then run augenrules --load.'
+    controls: ["cis-controls-v8 8.2 partial", "iso27001-2022 A.8.17 partial"]
+  - id: linux.audit.modules
+    asset: server
+    severity: medium
+    title: Loading and removing kernel modules is audited
+    rationale: A kernel module runs with full control of the server; loading one is a common way to hide.
+    facts: [audit]
+    applies: has(facts.audit.present) && facts.audit.present
+    expr: '["init_module", "finit_module"].exists(s, s in facts.audit.syscalls) && "delete_module" in facts.audit.syscalls'
+    evidence: '{"syscalls": ["init_module", "finit_module", "delete_module"].filter(s, s in facts.audit.syscalls)}'
+    fix:
+      text: 'Add "-a always,exit -F arch=b64 -S init_module,finit_module,delete_module -k modules" to /etc/audit/rules.d/, then run augenrules --load.'
+    controls: ["cis-controls-v8 8.2 partial", "iso27001-2022 A.8.15 partial"]
+  - id: linux.audit.logins
+    asset: server
+    severity: low
+    title: Sign-in records are audited
+    facts: [audit]
+    applies: has(facts.audit.present) && facts.audit.present
+    expr: '["/var/log/lastlog", "/var/log/wtmp", "/var/log/btmp", "/var/run/faillock", "/var/log/faillog"].exists(p, facts.audit.watches.exists(w, w.path == p))'
+    fix:
+      text: 'Add "-w /var/log/lastlog -p wa -k logins" and "-w /var/run/faillock -p wa -k logins" to /etc/audit/rules.d/, then run augenrules --load.'
+    controls: ["cis-controls-v8 8.2 partial", "iso27001-2022 A.8.15 partial"]
+  - id: linux.audit.immutable
+    asset: server
+    severity: low
+    title: Audit rules cannot be changed until the next restart
+    rationale: With "-e 2" someone who gains root cannot quietly turn auditing off.
+    level: L2
+    facts: [audit]
+    applies: has(facts.audit.present) && facts.audit.present
+    expr: facts.audit.immutable
+    fix:
+      text: 'Add "-e 2" as the last line of /etc/audit/rules.d/99-finalize.rules, then restart the server.'
+    controls: ["cis-controls-v8 8.2 partial"]
+  - id: linux.audit.disk-full
+    asset: server
+    severity: medium
+    title: The audit daemon acts when its disk fills up
+    rationale: With "ignore" auditing silently stops when the disk is full.
+    facts: [audit]
+    applies: has(facts.audit.conf) && "space_left_action" in facts.audit.conf && "disk_full_action" in facts.audit.conf
+    expr: facts.audit.conf["space_left_action"] != "ignore" && facts.audit.conf["disk_full_action"] != "ignore"
+    evidence: '{"space_left_action": facts.audit.conf["space_left_action"], "disk_full_action": facts.audit.conf["disk_full_action"]}'
+    fix:
+      text: 'Set space_left_action = email (or syslog) and disk_full_action = halt or single in /etc/audit/auditd.conf, then restart auditd.'
+    controls: ["cis-controls-v8 8.2 partial", "iso27001-2022 A.8.15 partial"]
+  - id: linux.audit.keep-logs
+    asset: server
+    severity: low
+    title: Audit logs are kept rather than overwritten
+    facts: [audit]
+    applies: has(facts.audit.conf) && "max_log_file_action" in facts.audit.conf
+    expr: facts.audit.conf["max_log_file_action"] == "keep_logs"
+    evidence: '{"max_log_file_action": facts.audit.conf["max_log_file_action"]}'
+    fix:
+      text: 'Set max_log_file_action = keep_logs in /etc/audit/auditd.conf (and ship or prune the logs), then restart auditd.'
+    controls: ["cis-controls-v8 8.2 partial"]
+
+benchmarks:
+  - id: sca-ssh
+    name: "Assessment: SSH server"
+    asset: server
+    checks: [linux.ssh.password-auth, linux.ssh.root-login, linux.ssh.empty-passwords, linux.ssh.max-auth-tries, linux.ssh.x11-forwarding,
+      linux.ssh.config-permissions, linux.ssh.ciphers, linux.ssh.macs, linux.ssh.kex, linux.ssh.login-grace, linux.ssh.client-alive,
+      linux.ssh.user-environment, linux.ssh.hostbased, linux.ssh.ignore-rhosts, linux.ssh.log-level, linux.ssh.max-sessions, linux.ssh.host-key-permissions]
+  - id: sca-kernel
+    name: "Assessment: kernel parameters"
+    asset: server
+    checks: [linux.sysctl.ip-forward, linux.sysctl.redirects, linux.sysctl.syncookies, linux.sysctl.aslr, linux.sysctl.ptrace, linux.sysctl.core-dumps,
+      linux.sysctl.kptr-restrict, linux.sysctl.dmesg-restrict, linux.sysctl.protected-links, linux.sysctl.source-route, linux.sysctl.rp-filter,
+      linux.sysctl.log-martians, linux.sysctl.broadcast-icmp, linux.sysctl.send-redirects, linux.sysctl.unprivileged-bpf]
+  - id: sca-docker
+    name: "Assessment: Docker daemon"
+    asset: server
+    checks: [docker.daemon.live-restore, docker.daemon.icc, docker.daemon.no-new-privileges, docker.daemon.userns, docker.daemon.tcp-tls,
+      docker.daemon.logging, docker.files.socket, docker.files.daemon-json]
+  - id: sca-sudo
+    name: "Assessment: sudo"
+    asset: server
+    checks: [linux.sudo.nopasswd, linux.sudo.everyone, linux.sudo.sudoers-permissions, linux.sudo.dropin-permissions]
+  - id: sca-files
+    name: "Assessment: file permissions"
+    asset: server
+    checks: [linux.files.passwd, linux.files.shadow, linux.files.group, linux.files.gshadow, linux.files.crontab, linux.files.cron-dirs, linux.files.bootloader]
+  - id: sca-time
+    name: "Assessment: time synchronisation"
+    asset: server
+    checks: [linux.time.sync, linux.time.ntp-enabled, linux.time.service]
+  - id: sca-audit
+    name: "Assessment: system auditing"
+    asset: server
+    checks: [linux.audit.auditd, linux.audit.identity, linux.audit.sudoers, linux.audit.time, linux.audit.modules, linux.audit.logins,
+      linux.audit.immutable, linux.audit.disk-full, linux.audit.keep-logs]

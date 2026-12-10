@@ -5877,6 +5877,122 @@
     "Status": 200
   },
   {
+    "Name": "readAssessmentsOverview",
+    "Method": "GET",
+    "Path": "/api/assessments",
+    "Title": "Read the Assessments overview",
+    "Note": "Each Server the reader may read, with whether configuration assessment is on, its packs, how often it runs, its last run (state, score, passed, failed, waived, checks in error, failing critical and high checks) and whether one runs now; the packs on offer; the kill switch; and what the reader may do. Servers is [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rankServersByRisk",
+    "Method": "GET",
+    "Path": "/api/assessments/risk",
+    "Title": "Rank Servers by risk",
+    "Note": "The Servers the reader may read, most at risk first: configuration assessment results, open vulnerability findings (only for Servers the reader may see in Vulnerabilities) and open exposure findings, with a rank from 0 to 100, a level (act-now, soon, watch, unknown) and the reasons. [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ServerRisk[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAssessmentSettings",
+    "Method": "GET",
+    "Path": "/api/assessments/settings",
+    "Title": "Read the assessment settings",
+    "Note": "The kill switch (stopped) and how many Servers are assessed at once (1-8).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AssessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAssessmentSettings",
+    "Method": "PUT",
+    "Path": "/api/assessments/settings",
+    "Title": "Save the assessment settings",
+    "Note": "Current version required (409). stopped stops every assessment, scheduled or started by hand, until it is cleared. Audited (assessment.settings).",
+    "Access": "admin",
+    "Input": "AssessSettings",
+    "Output": "AssessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askForExceptionToAssessmentChecks",
+    "Method": "POST",
+    "Path": "/api/assessments/exceptions",
+    "Title": "Ask for an exception to assessment checks",
+    "Note": "A Compliance waiver of up to 50 pack checks on one Server the reader may read: reason, kind (accept, compensating or false-positive), owner and expiry, under the Compliance waiver rules (high and critical ones wait for an approval). Needs an operator, the Security Analysis right (security.analyze) or an administrator. Audited (assessment.exception and compliance.waiver.request).",
+    "Access": "user",
+    "Input": "AssessmentExceptionInput",
+    "Output": "ComplianceWaiver",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readServerSAssessmentChoices",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/assessment",
+    "Title": "Read a Server's assessment choices",
+    "Note": "Needs read access to the Server. Off by default; no packs chosen means every pack, every 24 hours.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseServerSAssessment",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/assessment",
+    "Title": "Choose a Server's assessment",
+    "Note": "Needs write access to the Server and the Configuration Assessment right (assessments.run) or administrator, and host management through the agent to turn it on (409). Packs come from the overview; everyHours is 1-168. Current version required (409). Audited (assessment.configure) with before and after.",
+    "Access": "user",
+    "Input": "AssessConfig",
+    "Output": "AssessConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "assessServerNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/assessment/run",
+    "Title": "Assess a Server now",
+    "Note": "Same right as choosing the assessment. Runs in the background through the agent's read-only facts; refused (409) while the kill switch is on, while an assessment of the Server runs, or when assessment is off for the Server. Audited (assessment.run).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMScanStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readServerSAssessmentResults",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/assessment/results",
+    "Title": "Read a Server's assessment results",
+    "Note": "Needs read access to the Server. Each chosen pack's last attempt and the checks of its last finished scan (status, severity, evidence with secret values masked, advice on fixing it, its Compliance finding and any waiver), and up to 90 days of daily scores. Advice only: nothing on the Server is changed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessResults",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSecurityCases",
     "Method": "GET",
     "Path": "/api/cases",

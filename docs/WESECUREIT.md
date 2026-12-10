@@ -151,6 +151,13 @@ alerts.
 WeSecureIt includes [Cases](CASES.md): security investigations with a timeline of hits, alerts, stored records, notes,
 tasks and files, response targets and exports. WeSecureIt has no Incidents, so Cases there do not link to one.
 
+## Assessments
+
+WeSecureIt includes [Assessments](ASSESSMENTS.md): on the Servers where you turn it on, the agent's read-only facts
+are checked against hardening packs (SSH, kernel settings, Docker, sudo, file permissions, time and audit rules), with
+scores, a daily trend, exceptions and a ranking of Servers by risk that joins vulnerabilities and exposure findings.
+WeSecureIt has no Compliance pages, so exceptions are asked for on Assessments and approved on **Approvals**.
+
 ## CrowdSec
 
 WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:
