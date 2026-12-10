@@ -8,7 +8,7 @@ import { LoadingPlaceholder } from "../../components/Skeleton";
 import { confirmAction } from "../../components/ConfirmDialog";
 import GraphView from "../../components/graph/GraphView";
 import { api, message, type User } from "../../lib/api";
-import { formatTime } from "../../lib/datetime";
+import { formatDate, formatDateTime } from "../../lib/datetime";
 import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago, MetricStrip, Panel, Status } from "../../components/workspace";
@@ -497,7 +497,7 @@ function ScanDialog({
                 {plan.targets.map((t) => (
                   <tr key={t.address}>
                     <td>{t.server}</td>
-                    <td>
+                    <td className="nowrap">
                       <code>{t.address}</code>
                     </td>
                     <td>{t.proofs.map(proofText).join("; ")}</td>
@@ -601,13 +601,13 @@ function ScanResults({ id, onClose }: { id: string; onClose: () => void }) {
                     <th>PORT</th>
                     <th>STATE</th>
                     <th>BANNER</th>
-                    <th>CERTIFICATE</th>
+                    <th>TLS</th>
                   </tr>
                 </thead>
                 <tbody>
                   {run.results.map((r) => (
                     <tr key={r.address + ":" + r.port}>
-                      <td>
+                      <td className="nowrap">
                         <code>{r.address}</code>
                       </td>
                       <td>{r.port}</td>
@@ -624,7 +624,7 @@ function ScanResults({ id, onClose }: { id: string; onClose: () => void }) {
                       <td>
                         {r.tls
                           ? r.tls.error ||
-                            `${r.tls.subject || r.tls.name}, until ${formatTime(r.tls.notAfter)}${r.tls.trusted ? "" : ` (${r.tls.problem || "not trusted"})`}`
+                            `${r.tls.subject || r.tls.name}, until ${formatDate(r.tls.notAfter)}${r.tls.trusted ? "" : ` (${r.tls.problem || "not trusted"})`}`
                           : "-"}
                       </td>
                     </tr>
@@ -836,7 +836,7 @@ export function ExposureTab({ user }: { user: User }) {
                           {f.until && (
                             <small className="help-text">
                               {" "}
-                              until {formatTime(f.until)}
+                              until {formatDateTime(f.until)}
                             </small>
                           )}
                         </td>
@@ -1056,7 +1056,7 @@ export function ExposureTab({ user }: { user: User }) {
                     {addresses.map(({ s, a }) => (
                       <tr key={s.environmentId + a.address}>
                         <td>{s.name}</td>
-                        <td>
+                        <td className="nowrap">
                           <code>{a.address}</code>
                           {a.conflict && (
                             <Status tone="warn">
