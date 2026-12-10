@@ -25,6 +25,7 @@ import {
   type Metric,
 } from "../../components/workspace";
 import CopyRow from "./CopyRow";
+import { DatabaseHistory } from "./History";
 import {
   PostgresActivity,
   PostgresOverview,
@@ -38,6 +39,7 @@ import {
 } from "./ValkeyLive";
 import {
   address,
+  alertRuleList,
   connectionUse,
   count,
   engineLabel,
@@ -53,6 +55,7 @@ import {
   routeFromHash,
   statusText,
   uptime,
+  type AlertRules,
   type Engine,
   type Freshness,
   type Instance,
@@ -516,11 +519,14 @@ function InstancePage({
                 : undefined,
             },
             { id: "statements", label: "Statements" },
+            { id: "history", label: "History" },
             { id: "connection", label: "Connection" },
           ]}
         >
           {tab === "connection" ? (
             connectionPanels
+          ) : tab === "history" ? (
+            <DatabaseHistory id={i.id} engine={i.engine} />
           ) : !good ? (
             <p className="muted">Waiting for the first sample.</p>
           ) : (
@@ -571,11 +577,14 @@ function InstancePage({
                 ? String(good.valkey.slowLog.length)
                 : undefined,
             },
+            { id: "history", label: "History" },
             { id: "connection", label: "Connection" },
           ]}
         >
           {tab === "connection" ? (
             connectionPanels
+          ) : tab === "history" ? (
+            <DatabaseHistory id={i.id} engine={i.engine} />
           ) : !good ? (
             <p className="muted">Waiting for the first sample.</p>
           ) : (
@@ -949,6 +958,7 @@ function LoginForm({
 function SettingsForm({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<Settings | null>(null),
     [f, setF] = useState({ background: "", longQuery: "", idleTx: "" }),
+    [rules, setRules] = useState<AlertRules | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
     void api<Settings>("/databases/settings")
@@ -959,6 +969,7 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
           longQuery: String(x.longQuerySeconds),
           idleTx: String(x.idleTransactionSeconds),
         });
+        setRules(x.alertRules ?? null);
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -970,6 +981,7 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
         backgroundSeconds: Number(f.background),
         longQuerySeconds: Number(f.longQuery),
         idleTransactionSeconds: Number(f.idleTx),
+        alertRules: rules ?? undefined,
         revision: s.revision,
       });
       onClose();
@@ -1019,6 +1031,7 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
             onChange={(e) => setF({ ...f, idleTx: e.target.value })}
           />
         </Field>
+        {rules && <AlertRuleFields rules={rules} onChange={setRules} />}
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -1030,5 +1043,74 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** AlertRuleFields are the starter alert rules: a switch and threshold for
+ * each, grouped by engine. Alerts go to Alerts and its Alerters. */
+function AlertRuleFields({
+  rules,
+  onChange,
+}: {
+  rules: AlertRules;
+  onChange: (r: AlertRules) => void;
+}) {
+  return (
+    <>
+      {(["PostgreSQL", "Valkey and Redis"] as const).map((engine) => (
+        <fieldset key={engine} className="db-alert-rules">
+          <legend>Alert Rules: {engine}</legend>
+          <p className="help-text">
+            Each rule applies to every monitored {engine} database and raises a
+            Database alert rule alert in Alerts, checked at the background
+            interval.
+          </p>
+          {alertRuleList
+            .filter((r) => r.engine === engine)
+            .map((r) => {
+              const id = `db-rule-${r.on}`;
+              return (
+                <div key={r.on} className="db-alert-rule">
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={rules[r.on] as boolean}
+                      onChange={(e) =>
+                        onChange({ ...rules, [r.on]: e.target.checked })
+                      }
+                      aria-describedby={`-hint`}
+                    />
+                    {r.label}
+                  </label>
+                  {r.value && (
+                    <label className="db-alert-threshold" htmlFor={id}>
+                      <span className="sr-only">{r.label} threshold</span>
+                      <input
+                        id={id}
+                        type="number"
+                        required
+                        min={r.min}
+                        max={r.max}
+                        value={rules[r.value] as number}
+                        disabled={!rules[r.on]}
+                        onChange={(e) =>
+                          onChange({
+                            ...rules,
+                            [r.value as string]: Number(e.target.value),
+                          })
+                        }
+                      />
+                      <span>{r.unit}</span>
+                    </label>
+                  )}
+                  <p id={`-hint`} className="help-text">
+                    {r.hint}
+                  </p>
+                </div>
+              );
+            })}
+        </fieldset>
+      ))}
+    </>
   );
 }

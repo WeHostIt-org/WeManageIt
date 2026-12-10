@@ -3545,6 +3545,49 @@ input[type="file"]::file-selector-button {
 .db-stale .rpanel-body {
   opacity: 0.86;
 }
+/* History tab: the time range, then charts two to a row on wide screens. */
+.db-history-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-block-end: var(--space-16);
+}
+.db-history-bar .help-text {
+  flex: 1 1 32ch;
+  margin: 0;
+}
+.db-history {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: var(--space-16);
+}
+/* Databases Settings: a rule's switch and threshold on one line. */
+.db-alert-rules {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+  padding: var(--space-12) var(--space-16);
+  margin-block: var(--space-16);
+}
+.db-alert-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
+  margin-block: var(--space-8);
+}
+.db-alert-rule .help-text {
+  flex-basis: 100%;
+  margin: 0;
+}
+.db-alert-threshold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.db-alert-threshold input {
+  width: 10ch;
+}
 /* Query text: two lines in the table, the whole text on hover and for
    assistive technology. */
 .db-query {

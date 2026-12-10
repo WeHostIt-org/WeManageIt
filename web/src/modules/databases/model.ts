@@ -221,10 +221,132 @@ export type LiveOpen = {
   history: Sample[];
 };
 
+/** AlertRules are the starter alert rules, each off until turned on. */
+export type AlertRules = {
+  connections: boolean;
+  connectionsPercent: number;
+  idleTransaction: boolean;
+  idleTransactionMinutes: number;
+  blocked: boolean;
+  blockedMinutes: number;
+  replication: boolean;
+  replicationMegabytes: number;
+  xidAge: boolean;
+  xidAgePercent: number;
+  memory: boolean;
+  memoryPercent: number;
+  rejectedWrites: boolean;
+  blockedClients: boolean;
+  blockedClientsCount: number;
+  valkeyReplication: boolean;
+  valkeyReplicationMegabytes: number;
+};
+
+/** alertRuleList is how Databases Settings shows the rules: the switch,
+ * its threshold (if any) and the threshold's unit and range. */
+export const alertRuleList: {
+  engine: "PostgreSQL" | "Valkey and Redis";
+  on: keyof AlertRules;
+  label: string;
+  value?: keyof AlertRules;
+  unit?: string;
+  min?: number;
+  max?: number;
+  hint: string;
+}[] = [
+  {
+    engine: "PostgreSQL",
+    on: "connections",
+    label: "Connections Near The Limit",
+    value: "connectionsPercent",
+    unit: "%",
+    min: 1,
+    max: 100,
+    hint: "Warning from this share of max_connections, critical from 95%.",
+  },
+  {
+    engine: "PostgreSQL",
+    on: "idleTransaction",
+    label: "Idle In Transaction",
+    value: "idleTransactionMinutes",
+    unit: "minutes",
+    min: 1,
+    max: 1440,
+    hint: "A session idle in an open transaction this long.",
+  },
+  {
+    engine: "PostgreSQL",
+    on: "blocked",
+    label: "Blocked By A Lock",
+    value: "blockedMinutes",
+    unit: "minutes",
+    min: 1,
+    max: 1440,
+    hint: "A session waiting for a lock this long.",
+  },
+  {
+    engine: "PostgreSQL",
+    on: "replication",
+    label: "Standby Behind",
+    value: "replicationMegabytes",
+    unit: "MB",
+    min: 1,
+    max: 1048576,
+    hint: "A standby's replay this far behind its primary.",
+  },
+  {
+    engine: "PostgreSQL",
+    on: "xidAge",
+    label: "Transaction ID Age",
+    value: "xidAgePercent",
+    unit: "%",
+    min: 1,
+    max: 95,
+    hint: "Warning from this share of the wraparound limit, critical from 75%.",
+  },
+  {
+    engine: "Valkey and Redis",
+    on: "memory",
+    label: "Memory Filling Up",
+    value: "memoryPercent",
+    unit: "%",
+    min: 1,
+    max: 100,
+    hint: "Warning from this share of maxmemory, critical 10 points higher.",
+  },
+  {
+    engine: "Valkey and Redis",
+    on: "rejectedWrites",
+    label: "Writes Refused",
+    hint: "Critical as soon as writes are refused for memory, or keys are evicted on a noeviction server.",
+  },
+  {
+    engine: "Valkey and Redis",
+    on: "blockedClients",
+    label: "Blocked Clients",
+    value: "blockedClientsCount",
+    unit: "clients",
+    min: 1,
+    max: 100000,
+    hint: "This many clients waiting in blocking commands.",
+  },
+  {
+    engine: "Valkey and Redis",
+    on: "valkeyReplication",
+    label: "Replica Behind",
+    value: "valkeyReplicationMegabytes",
+    unit: "MB",
+    min: 1,
+    max: 1048576,
+    hint: "A replica's offset this far behind its primary.",
+  },
+];
+
 export type Settings = {
   backgroundSeconds: number;
   longQuerySeconds: number;
   idleTransactionSeconds: number;
+  alertRules?: AlertRules;
   revision: number;
   updatedBy: string;
   updatedAt: string | null;

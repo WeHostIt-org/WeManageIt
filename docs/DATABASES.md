@@ -79,7 +79,7 @@ A link to a database opens it directly: `#Databases?db=<id>`, with `&tab=<tab>` 
 
 ## PostgreSQL live view
 
-A monitored PostgreSQL has four tabs under the summary. Each tab is part of the Databases page: hiding **Infrastructure → Databases** in [Sections](SECTIONS.md) hides them all.
+A monitored PostgreSQL has five tabs under the summary, **History** among them ([History](#history)). Each tab is part of the Databases page: hiding **Infrastructure → Databases** in [Sections](SECTIONS.md) hides them all.
 
 ### Overview
 
@@ -127,7 +127,7 @@ While someone watches, each sample is one read-only transaction on one connectio
 
 ## Valkey live view
 
-A monitored Valkey or Redis has five tabs under the summary. Like PostgreSQL's, they are part of the Databases page in [Sections](SECTIONS.md).
+A monitored Valkey or Redis has six tabs under the summary, **History** among them ([History](#history)). Like PostgreSQL's, they are part of the Databases page in [Sections](SECTIONS.md).
 
 ### Overview
 
@@ -163,6 +163,42 @@ Every sample runs `INFO all`. While someone watches it also runs `CLIENT LIST` (
 
 When the login may not run one of these commands, that part says so, the rest is shown, and **Missing Permissions** gives the ACL line.
 
+## History
+
+Where Observe runs (the full WeManageIt and WeObserveIt), the numbers of every monitored database are recorded in Observe's metrics store once per background interval, by the Core that samples it in the background. Watching a database live does not record more often. Each database's **History** tab charts them over a time range you choose (the last 24 hours at first), and **Open In Explore** opens a chart's query in [Explore](OBSERVABILITY.md).
+
+| Metric | What it is |
+|---|---|
+| `wmi_postgres_up`, `wmi_valkey_up` | 1 when the sample succeeded, 0 when it failed (the other metrics have a gap then) |
+| `wmi_postgres_<name>`, `wmi_valkey_<name>` | A value as the server reports it, for example `wmi_postgres_connections`, `wmi_postgres_oldest_idle_in_transaction_seconds`, `wmi_postgres_replication_lag_bytes`, `wmi_postgres_xid_age_ratio`, `wmi_valkey_used_memory` or `wmi_valkey_memory_used_ratio` |
+| `wmi_postgres_<name>_per_second`, `wmi_valkey_<name>_per_second` | A rate Core worked out from a counter, such as `wmi_postgres_transactions_per_second` or `wmi_valkey_evicted_keys_per_second`. A restart leaves a gap, never a spike. Ratios over the interval keep their name (`wmi_postgres_cache_hit_ratio`, `wmi_valkey_hit_ratio`) |
+
+Each series is labelled `database_id`, `database_name`, `engine` and, for a discovered database, `container`, with `wmi_source="databases"` and the database's server as `wmi_environment`. Only numbers are recorded: never query text, command arguments, key or channel names, or addresses.
+
+A PostgreSQL database writes about 40 series and a Valkey or Redis about 45, each one value per background interval (15 seconds by default, so 5,760 values a day). History is kept as long as Observe keeps metrics, and charts over long ranges read Observe's downsampled data ([Telemetry Storage](OBSERVABILITY.md)). A longer background interval in Databases Settings records less.
+
+## Starter dashboards
+
+**New Dashboard** in [Dashboards](DASHBOARDS.md) offers **PostgreSQL** and **Valkey**. Each charts every monitored database of its engine from its history, with a **Database** variable to pick some: connections, transactions, rows written, cache hits, idle transactions, lock waits, replication lag, transaction ID age and size for PostgreSQL; memory, operations, network, hit ratio, evictions, refused writes, clients and replication lag for Valkey and Redis.
+
+## Alerts
+
+**Databases Settings** (administrators) has starter alert rules. Each is off until you turn it on, and applies to every monitored database of its engine. They are checked at the background interval, by the Core that samples the database in the background. An alert has the type **Database alert rule** (`database`), so [Alerters](ALERTS.md) deliver it like any other; it names the database and links to its live view, and resolves on its own when the condition clears or the database is no longer monitored.
+
+| Rule | Default threshold | Level |
+|---|---|---|
+| **Connections Near The Limit** (PostgreSQL) | 80% of `max_connections` | warning; critical from 95% |
+| **Idle In Transaction** (PostgreSQL) | a session idle in an open transaction for 5 minutes | warning |
+| **Blocked By A Lock** (PostgreSQL) | a session waiting for a lock for 2 minutes | warning |
+| **Standby Behind** (PostgreSQL) | a standby's replay 100 MB behind | warning |
+| **Transaction ID Age** (PostgreSQL) | 50% of the wraparound limit | warning; critical from 75% |
+| **Memory Filling Up** (Valkey and Redis) | 80% of `maxmemory` | warning; critical 10 points higher. With `noeviction` the message says a full server refuses writes |
+| **Writes Refused** (Valkey and Redis) | any write refused for memory, or any key evicted on a `noeviction` server | critical |
+| **Blocked Clients** (Valkey and Redis) | 1 client waiting in a blocking command | warning |
+| **Replica Behind** (Valkey and Redis) | a replica 10 MB behind | warning |
+
+Changing the rules is audited as `databases.settings`.
+
 ## Who sees what
 
 - Administrators see every database and make every change: adding, editing logins, removing and settings. Changes are refused through a raised (delegated) request.
@@ -180,4 +216,4 @@ Each database is a **Database** asset in the [inventory](INVENTORY.md), running 
 
 ## API and CLI
 
-The routes are under `/api/databases` ([API](openapi.json)): list, add, read, change and remove, `/settings`, `/{id}/sample` for the newest sample, and `/{id}/live`, a server-sent event stream (`open`, then `sample` events). A PostgreSQL sample read while someone watches has `postgres` (`sessions`, `standbys` or `receiver`, `io` and `statements`) and `traffic`; a Valkey or Redis sample has `valkey` (`commands`, `clients`, `slowLog`, `latency`, `pubsub` and `replicas`). Both routes take `mask=1`. The `wmi` command line has the same operations, generated from the API ([CLI](CLI.md#any-api-operation)). For example, `wmi call readDatabaseSLatestSample <id>` prints the newest sample with the current sessions as JSON, and `wmi call readDatabaseSLatestSample <id> -q mask=1` prints it masked.
+The routes are under `/api/databases` ([API](openapi.json)): list, add, read, change and remove, `/settings` (with `alertRules`), `/{id}/sample` for the newest sample, and `/{id}/live`, a server-sent event stream (`open`, then `sample` events). A PostgreSQL sample read while someone watches has `postgres` (`sessions`, `standbys` or `receiver`, `io` and `statements`) and `traffic`; a Valkey or Redis sample has `valkey` (`commands`, `clients`, `slowLog`, `latency`, `pubsub` and `replicas`). Both routes take `mask=1`. The `wmi` command line has the same operations, generated from the API ([CLI](CLI.md#any-api-operation)). For example, `wmi call readDatabaseSLatestSample <id>` prints the newest sample with the current sessions as JSON, and `wmi call readDatabaseSLatestSample <id> -q mask=1` prints it masked.
