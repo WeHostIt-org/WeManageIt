@@ -157,7 +157,13 @@ import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
 import QuickAccessMenu from "./components/QuickAccessMenu";
 import { useStarPage } from "./components/QuickAccessStar";
-import { loadQuickAccess, setQuickAccess } from "./lib/quickaccess";
+import {
+  loadQuickAccess,
+  setQuickAccess,
+  type QuickAccessEntry,
+} from "./lib/quickaccess";
+import FavouritesBlock from "./components/FavouritesBlock";
+import { useLive } from "./lib/live";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
 import Overview from "./modules/resources/Overview";
@@ -661,6 +667,13 @@ export default function App() {
     if (user.quickAccess) setQuickAccess(user.quickAccess);
     else void loadQuickAccess().catch(() => {});
   }, [user?.id]);
+  // A change to Quick Access in another tab, window or the desktop app
+  // reaches this one through the live change stream (lib/live.ts), which
+  // carries the path written, never data; while the stream is down it
+  // polls. Only signed-in people subscribe.
+  useLive(["api:/me/quick-access"], () => loadQuickAccess(), {
+    enabled: !!user && user.kind !== "share",
+  });
   // The open page's title gets the Quick Access star; a resource page, the
   // Wiki and Page Not Found have none.
   useStarPage(user && !detail && !wiki && !missing ? page : null);
@@ -2115,6 +2128,16 @@ export default function App() {
         >
           <X />
         </button>
+        <FavouritesBlock
+          area={navArea}
+          collapsed={collapsed}
+          iconOf={(p) => servedNav.find(([x]) => x === p)?.[1]}
+          isCurrent={(e: QuickAccessEntry) =>
+            e.kind === "view"
+              ? location.hash === e.href
+              : !detail && !wiki && pageSection(page) === e.pageKey
+          }
+        />
         <div className="nav-label">{areaTitle(navArea)}</div>
         {area === "Automation" && automation.length > 0 && (
           <label className="workspace-select">

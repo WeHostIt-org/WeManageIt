@@ -1,8 +1,11 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
+  areaFavourites,
   entryAvailable,
   entryHref,
+  entryKind,
   entryShown,
+  paletteFavourites,
   entryTitle,
   groupEntries,
   pageOfKey,
@@ -166,6 +169,58 @@ test("groups follow the workspace order, then the person's order", () => {
     ["e", "r"],
   );
   assert.deepEqual(groupEntries(l, none, all, "zzz"), []);
+});
+
+test("the sidebar block, the menu and the palette share one Sections rule", () => {
+  const l = list(
+    entry("s", "infrastructure/servers", 0),
+    entry("c", "infrastructure/containers", 1),
+    entry("x", "infrastructure/retired-page", 2),
+    entry("e", "observe/explore", 0),
+    entry("v", "observe/explore", 1, {
+      kind: "view",
+      href: "#observe/explore?queries=%5B%5D",
+      label: "Core Latency",
+    }),
+  );
+  const ids = (xs: { entry: QuickAccessEntry }[]) => xs.map((x) => x.entry.id);
+  // Only that workspace's favourites, in the person's order; a retired
+  // key stays, marked unavailable.
+  const infra = areaFavourites(l, none, all, "Infrastructure");
+  assert.deepEqual(ids(infra), ["s", "c", "x"]);
+  assert.deepEqual(
+    infra.map((x) => x.available),
+    [true, true, false],
+  );
+  assert.deepEqual(areaFavourites(l, none, all, "Automation"), []);
+  // The person hid Observe themselves: the block and the palette keep it.
+  const own: SectionView = { ...none, hidden: ["observe"] };
+  assert.deepEqual(ids(areaFavourites(l, own, all, "Observe")), ["e", "v"]);
+  assert.deepEqual(
+    paletteFavourites(l, own, all).map((e) => e.id),
+    ["s", "c", "e", "v"],
+  );
+  // Their administrator set it Always Hidden: gone from all three.
+  const locked: SectionView = {
+    ...none,
+    locks: { observe: { mode: "hidden", source: "instance" } },
+  };
+  assert.deepEqual(areaFavourites(l, locked, all, "Observe"), []);
+  assert.deepEqual(
+    paletteFavourites(l, locked, all).map((e) => e.id),
+    ["s", "c"],
+  );
+  assert.deepEqual(
+    groupEntries(l, locked, all).map((g) => g.title),
+    ["Infrastructure"],
+  );
+  // The palette lists only entries that open, matching what was typed.
+  assert.deepEqual(
+    paletteFavourites(l, none, all, "latency").map((e) => e.id),
+    ["v"],
+  );
+  assert.equal(entryKind(l.items[4]), "Pinned View");
+  assert.equal(entryKind(l.items[0]), "Favourite");
 });
 
 test("reordering moves within a workspace only", () => {

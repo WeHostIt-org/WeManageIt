@@ -300,3 +300,86 @@ a.qa-open:hover .qa-title {
     animation: none;
   }
 }
+
+/* The Favourites block at the top of a workspace's sidebar. Its entries
+   are the sidebar's own buttons, so they look and behave like the page
+   list under them; colours come from the sidebar. */
+.sidebar .qa-side-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.sidebar .qa-side-entry {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.sidebar .qa-side-entry > .qa-side-open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sidebar .qa-side-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.sidebar .qa-side-open .nav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sidebar .qa-side-sub {
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+/* Unavailable: dimmed icon with a cross on it, and the word itself, so
+   the state never rests on colour. The text keeps its contrast. */
+.sidebar .qa-side-entry.unavailable .qa-side-open {
+  cursor: not-allowed;
+}
+.sidebar .qa-side-entry.unavailable .qa-side-icon > svg:first-child {
+  opacity: 0.55;
+}
+.sidebar .qa-side-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+  stroke: var(--panel);
+  stroke-width: 3;
+}
+.sidebar .qa-side-entry.unavailable .qa-side-sub::before {
+  content: "⊘ ";
+}
+.sidebar .qa-side-remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
+@media (hover: hover) {
+  .sidebar .qa-side-remove:hover {
+    border-color: currentColor;
+  }
+}
+/* The Favourites block ends with a rule before the page list. */
+.sidebar .qa-side-nav {
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* The palette marks Quick Access entries with a star (a pin for a view). */
+.palette .palette-fav {
+  color: var(--cyan);
+}
