@@ -79,6 +79,10 @@ func (m *Module) mayCollect(ctx context.Context, u platform.User) bool {
 }
 
 func (m *Module) getCollect(w http.ResponseWriter, r *http.Request) {
+	if env := r.PathValue("id"); !uuidLike(env) || !m.visibleTo(r.Context(), platform.CurrentUser(r))(env) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
 	c, err := m.readCollect(r.Context(), m.DB, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not read what is collected on this Server")
@@ -98,6 +102,14 @@ func (m *Module) saveCollect(w http.ResponseWriter, r *http.Request) {
 	var in Collect
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		platform.Error(w, 400, "Invalid collection settings")
+		return
+	}
+	if !uuidLike(env) || !m.visibleTo(ctx, u)(env) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	if !m.canWrite(ctx, u, env) {
+		platform.Error(w, 403, "Choosing what is collected on a Server needs write access to it")
 		return
 	}
 	in.EnvironmentID = env

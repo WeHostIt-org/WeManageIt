@@ -1660,6 +1660,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out, err
 	}
 	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
+	firewallModule.CanWrite = a.CanWrite
 	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
 	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})

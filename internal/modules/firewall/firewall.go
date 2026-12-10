@@ -196,6 +196,10 @@ type Module struct {
 	Ingress func(ctx context.Context) (map[string]IngressRoute, error)
 	// CanExecute checks a person's execute access to a Server.
 	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	// CanWrite checks a person's write access to a Server. A right opens its
+	// routes without the Server's own resource check, so routes that change
+	// what happens on a Server ask this (or CanExecute) themselves.
+	CanWrite func(ctx context.Context, userID, env string) bool
 	// StepUp asks for a recent sign-in, answering the request when there
 	// was none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool

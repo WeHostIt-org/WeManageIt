@@ -129,6 +129,17 @@ func (m *Module) mayScan(ctx context.Context, u platform.User) bool {
 	return u.Role == "admin" || (m.HasRight != nil && m.HasRight(ctx, u.ID, ScanRight))
 }
 
+// canWrite: write access to a Server; without a checker, execute access.
+func (m *Module) canWrite(ctx context.Context, u platform.User, env string) bool {
+	if u.Role == "admin" {
+		return true
+	}
+	if m.CanWrite != nil {
+		return m.CanWrite(ctx, u.ID, env)
+	}
+	return m.canExecute(ctx, u, env)
+}
+
 func (m *Module) canExecute(ctx context.Context, u platform.User, env string) bool {
 	return u.Role == "admin" || m.CanExecute == nil || m.CanExecute(ctx, u.ID, "server", env)
 }

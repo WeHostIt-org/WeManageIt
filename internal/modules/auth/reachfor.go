@@ -78,3 +78,27 @@ func (m *Module) CanExecute(ctx context.Context, userID, kind, id string) bool {
 	}
 	return m.permits(ctx, e, policy, target2(kind, id, "execute"))
 }
+
+// CanWrite reports whether a person may change one Server (environment),
+// for routes a right opens: the gateway lets a right's holder through
+// without the Server's own resource check, so the route asks this too.
+// Outside resource mode operators and administrators write; anyone else
+// writes where a permission grants it.
+func (m *Module) CanWrite(ctx context.Context, userID, envID string) bool {
+	var role string
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
+		return false
+	}
+	if role == "admin" {
+		return true
+	}
+	policy := m.accessSettings(ctx)
+	if policy.Mode != "resources" && role == "operator" {
+		return true
+	}
+	e, err := m.effectiveFor(ctx, userID)
+	if err != nil {
+		return false
+	}
+	return m.permits(ctx, e, policy, target2("server", envID, "write"))
+}
