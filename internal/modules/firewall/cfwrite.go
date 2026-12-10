@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -831,6 +832,13 @@ func (m *Module) runCloudflare(ctx context.Context, id string) error {
 	why := firstNonEmpty(params.Note, "asked by "+actor)
 	switch kind {
 	case "block":
+		// The protected addresses are checked again: the Never Ban list or the
+		// management networks may have changed while the change waited.
+		if p, err := intrusion.ParsePrefix(value); err != nil || intrusion.Overlaps(m.protectedRanges(ctx, s), p) {
+			results = append(results, ActionResult{OK: false, Message: "This address is protected now"})
+			audit("", "denied", "This address is protected now")
+			return finish("This address is protected now")
+		}
 		for _, z := range zones {
 			_, err := m.addAccessRule(ctx, c, z.ID, z.Name, mode, value, "manual", id, actor, why, until)
 			results = append(results, result(z.Name, err))
@@ -978,6 +986,14 @@ type syncWant struct {
 	Until time.Time
 }
 
+// syncNarrow says whether a CrowdSec ban is narrow enough to push without a
+// person looking at it: an address, an IPv4 /24 or an IPv6 /48 or /64.
+// Wider ranges (IPv4 /16, IPv6 /32), which any machine registered with the
+// Local API could send, are left for Block Address.
+func syncNarrow(p netip.Prefix) bool {
+	return (p.Addr().Is4() && p.Bits() >= 24) || (p.Addr().Is6() && p.Bits() >= 48)
+}
+
 // syncDesired are CrowdSec's active bans Cloudflare takes, newest first,
 // leaving out protected addresses; skipped counts what is left out.
 func (m *Module) syncDesired(ctx context.Context, s Settings, limit int) ([]syncWant, int) {
@@ -1006,7 +1022,7 @@ func (m *Module) syncDesired(ctx context.Context, s Settings, limit int) ([]sync
 			continue
 		}
 		p, _ := intrusion.ParsePrefix(norm)
-		if intrusion.Overlaps(protected, p) {
+		if intrusion.Overlaps(protected, p) || !syncNarrow(p) {
 			skipped++
 			continue
 		}
@@ -1085,6 +1101,21 @@ func (m *Module) syncCloudflare(ctx context.Context, force bool) {
 					}
 					rr.Close()
 				}
+				// A ban Cloudflare refused (a rule of the zone's own for the same
+				// address, say) is not asked for again for an hour, so it neither
+				// repeats every pass nor holds up the bans after it.
+				refused := map[string]bool{}
+				if rr, err := m.DB.Query(ctx, `SELECT DISTINCT value FROM fw_cloudflare_rules WHERE connection_id::text=$1 AND zone_id=$2 AND source='crowdsec_sync' AND state='failed' AND created_at>$3
+ AND message NOT LIKE '%rate limit%' AND message NOT LIKE '%could not be reached%'`,
+					cn.id, zone, m.now().Add(-time.Hour)); err == nil {
+					for rr.Next() {
+						var v string
+						if rr.Scan(&v) == nil {
+							refused[v] = true
+						}
+					}
+					rr.Close()
+				}
 				removed := 0
 				for v, id := range have {
 					if _, ok := want[v]; ok {
@@ -1102,7 +1133,7 @@ func (m *Module) syncCloudflare(ctx context.Context, force bool) {
 				}
 				added := 0
 				for _, d := range desired {
-					if _, ok := have[d.Value]; ok || added >= cfSyncBatch {
+					if _, ok := have[d.Value]; ok || refused[d.Value] || added >= cfSyncBatch {
 						continue
 					}
 					if _, err := m.addAccessRule(ctx, c, zone, zoneName, cn.sync.Mode, d.Value, "crowdsec_sync", "", "WeManageIt", "CrowdSec ban", d.Until); err != nil {

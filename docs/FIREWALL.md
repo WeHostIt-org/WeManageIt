@@ -100,16 +100,17 @@ name, after a recent sign-in), administrators can, on the **Cloudflare** tab:
 - **Under Attack**: turn on Under Attack mode on chosen zones for up to 24 hours (a setting, at most 168). Every visitor
   sees a check first, so API clients and monitors that cannot pass it fail meanwhile.
 - **Push CrowdSec Bans**: keep CrowdSec's active bans as access rules on chosen zones, at most 1,000, each removed when
-  CrowdSec's decision ends. Simulated decisions, community blocklists, protected addresses and ranges Cloudflare does
-  not take are left out. CrowdSec also offers its own Cloudflare bouncer, which uses Cloudflare Workers; use one or the
+  CrowdSec's decision ends. Simulated decisions, community blocklists, protected addresses and ranges wider than an
+  IPv4 /24 or an IPv6 /48 are left out (use **Block Address** for a wider range). A ban Cloudflare refuses, such as an
+  address the zone already has its own rule for, is asked for again only after an hour. CrowdSec also offers its own Cloudflare bouncer, which uses Cloudflare Workers; use one or the
   other on a zone.
 - **Remove**: remove access rules WeManageIt made, restore a zone WeManageIt put in Under Attack mode, or stop pushing.
 
 Every change shows a preview first and is confirmed by typing the address, the zone or the connection it names. It
 needs a recent sign-in, the change calendar and, for changes that block more, an approval (always by default; a
 setting). Addresses on the Never Ban list, your own, WeManageIt's, Core's, your Servers', those administrators and
-operators signed in from, the management networks and Cloudflare's own edge ranges are never blocked. Each zone's
-outcome is audited.
+operators signed in from, the management networks and Cloudflare's own edge ranges are never blocked; a block that
+waited for approval is checked again before it runs. Each zone's outcome is audited.
 
 Every access rule WeManageIt makes carries a note starting `WeManageIt` with its own ID and end date. At the end date,
 WeManageIt removes the rule, but only while the note is unchanged: a rule edited or removed in Cloudflare is left

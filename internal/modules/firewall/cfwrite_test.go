@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -18,6 +19,16 @@ import (
 
 const testZone = "0123456789abcdef0123456789abcdef"
 
+// TestSyncNarrow: the push to Cloudflare takes addresses and narrow ranges
+// only.
+func TestSyncNarrow(t *testing.T) {
+	for s, want := range map[string]bool{"198.51.100.7/32": true, "198.51.100.0/24": true, "198.51.0.0/16": false, "2001:db8::/48": true, "2001:db8::/32": false, "2001:db8::1/128": true} {
+		if got := syncNarrow(netip.MustParsePrefix(s)); got != want {
+			t.Errorf("%s: %v", s, got)
+		}
+	}
+}
+
 // cfZoneFake is a fake Cloudflare zone: its access rules and security
 // level. No real Cloudflare account is used.
 type cfZoneFake struct {
@@ -26,6 +37,9 @@ type cfZoneFake struct {
 	level string
 	calls []string
 	next  int
+	// refuse is a value Cloudflare refuses to add (a rule of the zone's own
+	// for the same address).
+	refuse string
 }
 
 func (z *cfZoneFake) server(t *testing.T) *httptest.Server {
@@ -60,6 +74,11 @@ func (z *cfZoneFake) server(t *testing.T) *httptest.Server {
 		case r.URL.Path == base+"/firewall/access_rules/rules" && r.Method == "POST":
 			var in map[string]any
 			json.NewDecoder(r.Body).Decode(&in)
+			if c, _ := in["configuration"].(map[string]any); z.refuse != "" && c["value"] == z.refuse {
+				w.WriteHeader(400)
+				io.WriteString(w, `{"success":false,"errors":[{"message":"firewallaccessrules.api.duplicate_of_existing"}]}`)
+				return
+			}
 			z.next++
 			id := "cfrule" + strconv.Itoa(z.next)
 			in["id"] = id
@@ -305,6 +324,33 @@ func TestCloudflareChanges(t *testing.T) {
 			t.Fatalf("waiting change not cancelled: %+v", x)
 		}
 	}
+
+	// A ban Cloudflare refuses is not asked for again every pass, and does
+	// not hold up the next one; wide ranges and Cloudflare's own edge are
+	// never pushed.
+	z.mu.Lock()
+	z.refuse = "203.0.113.70"
+	z.mu.Unlock()
+	dec.list = []crowdsec.Decision{{Type: "ban", Scope: "ip", Value: "203.0.113.70"}, {Type: "ban", Scope: "ip", Value: "203.0.113.71"},
+		{Type: "ban", Scope: "range", Value: "198.51.0.0/16"}, {Type: "ban", Scope: "ip", Value: "104.16.0.9"}}
+	before := z.count("POST /zones/" + testZone + "/firewall/access_rules/rules")
+	for i := 0; i < 3; i++ {
+		m.syncCloudflare(f.ctx, true)
+	}
+	if posts := z.count("POST /zones/"+testZone+"/firewall/access_rules/rules") - before; posts != 2 {
+		t.Fatalf("%d adds in three passes, want 2 (the refused one once, the next one once)", posts)
+	}
+	values := map[string]bool{}
+	for _, r := range z.rules {
+		if c, _ := r["configuration"].(map[string]any); c != nil {
+			values[c["value"].(string)] = true
+		}
+	}
+	if !values["203.0.113.71"] || values["198.51.0.0/16"] || values["104.16.0.9"] {
+		t.Fatalf("pushed %v", values)
+	}
+	dec.list = nil
+	m.syncCloudflare(f.ctx, true)
 
 	// The token is never returned or audited.
 	_, body = f.as(admin, "GET", "/api/firewall/cloudflare/changes", nil)
