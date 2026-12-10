@@ -32,6 +32,14 @@ export type Definition = {
   baselineDays: number;
 };
 
+export type CaseMode = "none" | "open" | "append";
+
+export const caseModes: [CaseMode, string][] = [
+  ["none", "No Case"],
+  ["open", "Open a Case per Hit"],
+  ["append", "Add to the Open Case"],
+];
+
 export type RuleInput = {
   name: string;
   description: string;
@@ -41,6 +49,9 @@ export type RuleInput = {
   references: string[];
   definition: Definition;
   alert: boolean;
+  /** case opens a security Case per hit, or adds hits to the rule's open
+   * Case for the Server (docs/CASES.md). */
+  case?: CaseMode;
   origin?: "native" | "sigma" | "starter";
   sigmaId?: string;
   author?: string;
@@ -311,6 +322,7 @@ export function emptyRule(): RuleInput {
     references: [],
     definition: emptyDefinition(),
     alert: true,
+    case: "none",
   };
 }
 

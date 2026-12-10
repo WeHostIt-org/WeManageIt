@@ -71,6 +71,7 @@ test("WeSecureIt opens on Vulnerabilities and keeps the pages fixes need", () =>
     "Firewall",
     "Detections",
     "File Integrity",
+    "Cases",
   ])
     assert.ok(pageServed(secureIt, p), p);
   for (const p of [

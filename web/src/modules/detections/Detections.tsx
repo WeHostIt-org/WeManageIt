@@ -27,6 +27,7 @@ import { confirmAction } from "../../components/ConfirmDialog";
 import { HelpTip } from "../../components/HelpTip";
 import { useLiveRead } from "../firewall/live";
 import {
+  caseModes,
   cleanDefinition,
   emptyDefinition,
   emptyRule,
@@ -46,6 +47,7 @@ import {
   stateText,
   suggestSuppression,
   suppressionHours,
+  type CaseMode,
   type Detection,
   type Overview,
   type Rule,
@@ -555,6 +557,14 @@ function HitDialog({
       )}
       <h3>Samples</h3>
       <SampleTable samples={d.samples ?? []} />
+      <div className="form-actions">
+        <a className="button" href={`#Cases?from=detection&id=${d.id}`}>
+          Open Case
+        </a>
+        <a className="button" href={`#Cases?from=detection&id=${d.id}&add=1`}>
+          Add to Case
+        </a>
+      </div>
       {canManage && (
         <>
           <h3>Tuning</h3>
@@ -1166,6 +1176,18 @@ function RuleEditor({
           />{" "}
           Raise an Alert for Each New Hit
         </label>
+        <Field label="Case" hint="Turn hits into security Cases.">
+          <select
+            value={r.case ?? "none"}
+            onChange={(e) => setR({ ...r, case: e.target.value as CaseMode })}
+          >
+            {caseModes.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </Field>
         {!rule && (
           <label className="check">
             <input

@@ -54,6 +54,7 @@ import {
   BrickWall,
   Radar,
   FileCheck2,
+  FolderSearch,
   Menu,
   X,
   Code2,
@@ -446,6 +447,7 @@ const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
 const DetectionsPage = lazy(() => import("./modules/detections/Detections"));
 const FileIntegrityPage = lazy(() => import("./modules/fim/FileIntegrity"));
+const CasesPage = lazy(() => import("./modules/cases/Cases"));
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
@@ -1877,6 +1879,7 @@ export default function App() {
     ["Firewall", BrickWall],
     ["Detections", Radar],
     ["File Integrity", FileCheck2],
+    ["Cases", FolderSearch],
     ["CrowdSec", ShieldBan],
     ["Intrusion protection", ShieldCheck],
     ...(admin
@@ -3067,6 +3070,7 @@ export default function App() {
                 {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Detections" && <DetectionsPage user={user} />}
                 {page === "File Integrity" && <FileIntegrityPage user={user} />}
+                {page === "Cases" && <CasesPage user={user} />}
                 {page === "Fail2ban" && (
                   <Fail2banPage
                     user={user}

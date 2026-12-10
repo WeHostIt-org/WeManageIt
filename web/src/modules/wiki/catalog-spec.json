@@ -489,6 +489,11 @@
           "pages": ["File Integrity"]
         },
         {
+          "file": "CASES.md",
+          "label": "Cases",
+          "pages": ["Cases"]
+        },
+        {
           "file": "CROWDSEC.md",
           "label": "CrowdSec and Intrusion Protection",
           "pages": ["CrowdSec", "Intrusion protection"]
