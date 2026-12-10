@@ -1144,12 +1144,17 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
 		err = c.packages(out)
-	case agentprotocol.Fail2banStatusTask, agentprotocol.Fail2banActionTask:
+	case agentprotocol.Fail2banStatusTask, agentprotocol.Fail2banActionTask, agentprotocol.CrowdSecStatusTask, agentprotocol.CrowdSecActionTask:
 		var result any
-		if task.Kind == agentprotocol.Fail2banStatusTask {
+		switch task.Kind {
+		case agentprotocol.Fail2banStatusTask:
 			result = c.fail2banStatus(ctx)
-		} else {
+		case agentprotocol.Fail2banActionTask:
 			result = c.fail2banAction(ctx, task)
+		case agentprotocol.CrowdSecStatusTask:
+			result = c.crowdsecStatus(ctx)
+		default:
+			result = c.crowdsecAction(ctx, task)
 		}
 		var body []byte
 		if body, err = json.Marshal(result); err == nil {

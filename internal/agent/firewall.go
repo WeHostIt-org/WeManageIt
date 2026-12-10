@@ -93,16 +93,6 @@ func (c *Client) hostFile(rel string, max int64) (string, bool) {
 	return string(b), err == nil
 }
 
-// hostBinary reports whether the host has an executable called name.
-func hostBinary(root, name string) bool {
-	for _, dir := range []string{"usr/sbin", "usr/bin", "sbin", "bin", "usr/local/sbin", "usr/local/bin"} {
-		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), name)); err == nil && !st.IsDir() {
-			return true
-		}
-	}
-	return false
-}
-
 // sameNetns reports whether the agent shares the host's network namespace,
 // comparing its own with that of the host's first process. ok is false
 // when neither could be read.

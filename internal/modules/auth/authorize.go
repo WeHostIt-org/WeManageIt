@@ -369,16 +369,16 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 		case rest == "containers/{container}/exec", rest == "kubernetes/namespaces/{ns}/pods/{pod}/exec", rest == "kubernetes/exec/{ticket}":
 			// Consoles in containers and pods are terminals.
 			target.Level, target.Specific = "execute", "terminal"
-		case rest == "fail2ban/refresh", rest == "firewall/refresh":
-			// Reading Fail2ban or the firewall again changes nothing on the
-			// server.
+		case rest == "fail2ban/refresh", rest == "crowdsec/refresh", rest == "firewall/refresh":
+			// Reading Fail2ban, CrowdSec or the firewall again changes nothing
+			// on the server.
 			target.Level = "read"
 		case strings.HasPrefix(rest, "kubernetes") && rest != "kubernetes/protection":
 			// The Kubernetes module applies cluster roles and namespaces
 			// itself; here reaching the cluster is enough.
 			target.Level = "read"
 		default:
-			target.Level = level("containers/{container}/{action}", "images/pull", "images/updates", "host/updates/check", "fail2ban/ban", "fail2ban/unban")
+			target.Level = level("containers/{container}/{action}", "images/pull", "images/updates", "host/updates/check", "fail2ban/ban", "fail2ban/unban", "crowdsec/ban", "crowdsec/unban")
 		}
 		return target, true
 	case t[1] == "stacks" && t[2] == "{id}":

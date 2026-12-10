@@ -479,6 +479,11 @@
           "label": "Firewall Engines"
         },
         {
+          "file": "CROWDSEC.md",
+          "label": "CrowdSec and Intrusion Protection",
+          "pages": ["CrowdSec", "Intrusion protection"]
+        },
+        {
           "file": "VULNERABILITIES.md",
           "label": "Vulnerabilities",
           "pages": ["Vulnerabilities", "Software"]

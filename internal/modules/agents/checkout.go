@@ -237,6 +237,42 @@ func (m *Module) Fail2banAction(ctx context.Context, id string, in agentprotocol
 	return res, nil
 }
 
+// CrowdSecStatus reads a server's CrowdSec through its agent, read-only.
+func (m *Module) CrowdSecStatus(ctx context.Context, id string) (agentprotocol.CrowdSecStatus, error) {
+	var res agentprotocol.CrowdSecStatus
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.CrowdSecStatusTask})
+	if err != nil {
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// CrowdSecAction makes one CrowdSec change on a server through its agent.
+// A new bouncer's key comes back in the result, for Core to show once.
+func (m *Module) CrowdSecAction(ctx context.Context, id string, in agentprotocol.CrowdSecAction) (agentprotocol.CrowdSecActionResult, error) {
+	var res agentprotocol.CrowdSecActionResult
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.CrowdSecActionTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, errors.New("This server's agent predates CrowdSec; upgrade it")
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
 // OSUpdate upgrades packages on a server through its agent (-host-root and
 // -os-updates).
 func (m *Module) OSUpdate(ctx context.Context, id, family string, packages []string, out io.Writer) error {

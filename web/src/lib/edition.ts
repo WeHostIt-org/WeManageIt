@@ -124,6 +124,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Compliance: "compliance",
   Fail2ban: "fail2ban",
   Firewall: "firewall",
+  CrowdSec: "crowdsec",
+  "Intrusion protection": "crowdsec",
   "Identity & access": "auth",
   Marketplace: "plugins",
   Plugin: "plugins",
@@ -231,6 +233,7 @@ const serverTabModules: Record<string, string> = {
   host: "hosts",
   observe: "observability",
   fail2ban: "fail2ban",
+  crowdsec: "crowdsec",
   cost: "costs",
 };
 

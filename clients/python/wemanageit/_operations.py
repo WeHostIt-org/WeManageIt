@@ -3426,6 +3426,228 @@ class Operations:
         """
         return self.call("PUT", "/api/fail2ban/settings", None, body)
 
+    def read_server_s_crowd_sec(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's CrowdSec.
+
+        Active decisions (at most 5,000; more is set beyond), alerts of the last 24 hours, bouncers and machines with whether they went stale, hub items, allowlists, decision counts and the latest requests, as last read through the agent with read-only cscli commands. state is unknown before the first read, then ok, not_installed, not_running, unavailable or error; lapi reports whether the Local API runs there.
+
+        ``GET /api/environments/{id}/crowdsec`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec", {"id": id}), query, None)
+
+    def list_server_s_crowd_sec_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Server's CrowdSec history.
+
+        Newest first: decisions CrowdSec added (kind decision) and that ended, and bans and unbans made from WeManageIt (with who). Community blocklists are left out. limit (default 200, at most 1,000), before (an event id) pages; q filters to an address or text in the scenario. Addresses older than 30 days are kept as their network (truncated).
+
+        ``GET /api/environments/{id}/crowdsec/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec/events", {"id": id}), query, None)
+
+    def read_server_s_crowd_sec_now(self, id: str) -> Any:
+        """Read a Server's CrowdSec now.
+
+        Runs read-only cscli commands through the agent and keeps the result. Needs the agent's -host-root, or CrowdSec in a container.
+
+        ``POST /api/environments/{id}/crowdsec/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/refresh", {"id": id}), None, None)
+
+    def ban_address_with_crowd_sec(self, id: str, body: Any) -> Any:
+        """Ban an address with CrowdSec.
+
+        Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+
+        ``POST /api/environments/{id}/crowdsec/ban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/ban", {"id": id}), None, body)
+
+    def unban_address_with_crowd_sec(self, id: str, body: Any) -> Any:
+        """Unban an address with CrowdSec.
+
+        Deletes the decisions on value on this Server, or the one decision decisionId. Same right, confirmation, approvals and audit as Ban.
+
+        ``POST /api/environments/{id}/crowdsec/unban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/unban", {"id": id}), None, body)
+
+    def ask_for_crowd_sec_change(self, id: str, body: Any) -> Any:
+        """Ask for a CrowdSec change.
+
+        Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+
+        ``POST /api/environments/{id}/crowdsec/changes`` · requires administrator.
+        Body schema: ``CrowdSecChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/changes", {"id": id}), None, body)
+
+    def add_crowd_sec_bouncer(self, id: str, body: Any) -> Any:
+        """Add a CrowdSec bouncer.
+
+        Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+
+        ``POST /api/environments/{id}/crowdsec/bouncers`` · requires administrator.
+        Body schema: ``CrowdSecBouncerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/bouncers", {"id": id}), None, body)
+
+    def read_fleet_s_crowd_sec(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the fleet's CrowdSec.
+
+        Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.
+
+        ``GET /api/crowdsec`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec", query, None)
+
+    def list_active_crowd_sec_decisions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List active CrowdSec decisions.
+
+        Newest first, at most limit (default 1,000, at most 5,000). q is an address (decisions on it or a range holding it), a range (decisions inside it) or text in the scenario; source (env:<id> or lapi:<id>), type, origin and scope match exactly.
+
+        ``GET /api/crowdsec/decisions`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/decisions", query, None)
+
+    def list_crowd_sec_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec alerts.
+
+        Newest first, over hours (default 24). source narrows to a Server or connection; q to an address, scenario, country or network; before (Unix seconds) and limit page.
+
+        ``GET /api/crowdsec/alerts`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/alerts", query, None)
+
+    def list_crowd_sec_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec requests.
+
+        Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.
+
+        ``GET /api/crowdsec/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/requests", query, None)
+
+    def ban_address_in_several_places(self, body: Any) -> Any:
+        """Ban an address in several places.
+
+        Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+
+        ``POST /api/crowdsec/ban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/crowdsec/ban", None, body)
+
+    def unban_address_in_several_places(self, body: Any) -> Any:
+        """Unban an address in several places.
+
+        Deletes the decisions on value on servers and connections, or everywhere a decision on it is held without either.
+
+        ``POST /api/crowdsec/unban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/crowdsec/unban", None, body)
+
+    def list_crowd_sec_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec connections.
+
+        Local APIs read for the fleet's decisions, with their state; never their credentials.
+
+        ``GET /api/crowdsec/connections`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/connections", query, None)
+
+    def add_crowd_sec_connection(self, body: Any) -> Any:
+        """Add a CrowdSec connection.
+
+        A Local API address with a bouncer API key (decisions, read-only) or a machine login (decisions, alerts, Ban and Unban), reached directly through the outbound guard or through relayServer's agent. The credential is sealed and never returned, logged or audited.
+
+        ``POST /api/crowdsec/connections`` · requires administrator.
+        Body schema: ``CrowdSecConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/crowdsec/connections", None, body)
+
+    def change_crowd_sec_connection(self, id: str, body: Any) -> Any:
+        """Change a CrowdSec connection.
+
+        Current revision required. An empty secret keeps the one saved, unless the address or login changes. Audited.
+
+        ``PUT /api/crowdsec/connections/{id}`` · requires administrator.
+        Body schema: ``CrowdSecConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/crowdsec/connections/{id}", {"id": id}), None, body)
+
+    def remove_crowd_sec_connection(self, id: str) -> Any:
+        """Remove a CrowdSec connection.
+
+        Removes the connection and what was read through it. Audited.
+
+        ``DELETE /api/crowdsec/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/crowdsec/connections/{id}", {"id": id}), None, None)
+
+    def test_crowd_sec_connection(self, id: str) -> Any:
+        """Test a CrowdSec connection.
+
+        Reads the Local API once without keeping anything. Audited.
+
+        ``POST /api/crowdsec/connections/{id}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/crowdsec/connections/{id}/test", {"id": id}), None, None)
+
+    def read_crowd_sec_connection_now(self, id: str) -> Any:
+        """Read a CrowdSec connection now.
+
+        Reads the Local API and keeps the result.
+
+        ``POST /api/crowdsec/connections/{id}/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/crowdsec/connections/{id}/refresh", {"id": id}), None, None)
+
+    def read_crowd_sec_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the CrowdSec settings.
+
+        How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+
+        ``GET /api/crowdsec/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/settings", query, None)
+
+    def save_crowd_sec_settings(self, body: Any) -> Any:
+        """Save the CrowdSec settings.
+
+        Current version required. Audited.
+
+        ``PUT /api/crowdsec/settings`` · requires administrator.
+        Body schema: ``CrowdSecSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/crowdsec/settings", None, body)
+
+    def read_intrusion_protection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Intrusion Protection.
+
+        Addresses and ranges Fail2ban and CrowdSec block across the Servers the caller may read (community blocklists left out), blocked by both first, at most 1,000; the Never Ban list both share, with its version; and recent history of both.
+
+        ``GET /api/intrusion`` · requires any role.
+        """
+        return self.call("GET", "/api/intrusion", query, None)
+
+    def save_never_ban_list(self, body: Any) -> Any:
+        """Save the Never Ban list.
+
+        Addresses and ranges Fail2ban and CrowdSec never ban. Current version required. Audited.
+
+        ``PUT /api/intrusion/never-ban`` · requires administrator.
+        Body schema: ``NeverBanInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/intrusion/never-ban", None, body)
+
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.
 

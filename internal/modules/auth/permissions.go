@@ -167,6 +167,8 @@ var Rights = []Right{
 		match: []string{"POST /api/inventory/assets", "DELETE /api/inventory/assets/{id}", "PUT /api/inventory/assets/{id}/attributes", "POST /api/inventory/assets/{id}/notes", "POST /api/inventory/assets/{id}/split",
 			"PUT /api/inventory/bulk", "POST /api/inventory/edges", "DELETE /api/inventory/edges/{id}", "POST /api/inventory/edges/{id}/decision", "GET /api/inventory/matches",
 			"POST /api/inventory/matches/{id}/decision", "POST /api/inventory/import", "POST /api/inventory/projects", "PUT /api/inventory/projects/{id}", "DELETE /api/inventory/projects/{id}"}},
+	{Name: "intrusion.block", Label: "Block and unblock addresses", Description: "Ban and unban addresses and ranges with CrowdSec, on the Servers its holder may run things on and through CrowdSec connections. Protected addresses are always refused, and the CrowdSec approval policy still applies.",
+		match: []string{"POST /api/environments/{id}/crowdsec/ban", "POST /api/environments/{id}/crowdsec/unban", "POST /api/crowdsec/ban", "POST /api/crowdsec/unban"}},
 	{Name: "files.share", Label: "File sharing management", Description: "Create, change, archive and restore file shares on servers' folders, disks and Docker volumes, grant and revoke access to them, and read their activity. Sharing a system folder or allowing anonymous upload also needs an administrator.",
 		match: []string{"* /api/file-shares*", "* /api/share-users*", "* /api/file-connections*", "* /api/transfer-jobs*", "GET /api/file-sharing/*"}},
 	{Name: "audit.read", Label: "Auditing", Description: "Read, filter, verify and export the audit trail and service logs.",

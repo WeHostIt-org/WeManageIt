@@ -53,7 +53,7 @@ type Edition struct {
 var Modules = []string{
 	"aci", "actions", "addons", "agents", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors",
-	"compliance", "connresources", "containers", "costs", "dashboards", "datatables", "delivery", "encryption",
+	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "datatables", "delivery", "encryption",
 	"environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health", "hosts",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
@@ -88,8 +88,9 @@ var standalone = map[string]struct {
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
 	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
-	// remediation behind approvals, and Firewall Management (read-only).
-	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "approvals", "agents", "firewall"}},
+	// remediation behind approvals, CrowdSec (read on agent Servers and
+	// through Local APIs) and Firewall Management (read-only).
+	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "approvals", "agents", "crowdsec", "firewall"}},
 	// Backup policies, repositories and restores of Servers' data, run by
 	// their agents through Procedures and Schedules.
 	Backup: {"WeRecoverIt", "werecoverit", []string{"backuppolicies", "agents", "environments"}},

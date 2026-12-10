@@ -927,6 +927,8 @@ var CoreKinds = []KindInfo{
 	{Kind: "checkout", Label: "Checkout", Category: "delivery", Icon: "git", Hidden: true},
 	{Kind: "uptime-monitor", Label: "Uptime monitor", Category: "monitoring", Icon: "pulse"},
 	{Kind: "status-page", Label: "Status page", Category: "monitoring", Icon: "page"},
+	{Kind: "crowdsec-bouncer", Label: "CrowdSec bouncer", Category: "monitoring", Icon: "lock"},
+	{Kind: "crowdsec-machine", Label: "CrowdSec machine", Category: "monitoring", Icon: "pulse"},
 	{Kind: "service", Label: "Service", Category: "service", Icon: "service", Manual: true},
 	{Kind: "hardware", Label: "Hardware", Category: "hardware", Icon: "chip", Manual: true, Hardware: true},
 	{Kind: "external", Label: "External service", Category: "external", Icon: "cloud", Manual: true},

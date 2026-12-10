@@ -133,6 +133,11 @@ WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocke
 through the agents. It changes nothing on the Servers. WeSecureIt has no Fail2ban module, so Fail2ban's bans are not
 one of its block sources.
 
+## CrowdSec
+
+WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:
+see [CrowdSec](CROWDSEC.md). Intrusion Protection shows CrowdSec only, since WeSecureIt has no Fail2ban.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:

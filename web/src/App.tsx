@@ -442,6 +442,8 @@ const Software = lazy(() => import("./modules/software/Software"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
+const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
+const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
 const Import = lazy(() => import("./modules/imports/Import"));
 const Alerts = lazy(() => import("./modules/alerts/Alerts"));
@@ -1869,6 +1871,8 @@ export default function App() {
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
     ["Firewall", BrickWall],
+    ["CrowdSec", ShieldBan],
+    ["Intrusion protection", ShieldCheck],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -3066,6 +3070,21 @@ export default function App() {
                       })
                     }
                   />
+                )}
+                {page === "CrowdSec" && (
+                  <CrowdSecPage
+                    user={user}
+                    onOpenServer={(id) =>
+                      openDetail({
+                        kind: "server",
+                        environment: id,
+                        tab: "crowdsec",
+                      })
+                    }
+                  />
+                )}
+                {page === "Intrusion protection" && (
+                  <IntrusionPage user={user} />
                 )}
                 {page === "Vulnerabilities" && (
                   <Vulnerabilities
