@@ -1,8 +1,8 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 // Share (design §10.3, decision 7): a link with the time range and the
 // variables, a snapshot for signed-in people, exports as WeManageIt or
-// Grafana JSON, and scheduled reports (a link plus CSV, decision 10).
-// Nothing here is public: every link needs a signed-in session.
+// Grafana JSON, scheduled reports (a link plus CSV, decision 10), and,
+// when an administrator allows them, public links (SharePublic.tsx).
 import { useEffect, useState } from "react";
 import { Copy, Download, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -14,6 +14,7 @@ import type { Dashboard } from "./model";
 import { download } from "./obsapi";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { PublicLinkTab } from "./SharePublic";
 
 type Report = {
   id?: string;
@@ -61,6 +62,7 @@ export default function Share({
         tabs={[
           { id: "link", label: "Link" },
           { id: "snapshot", label: "Snapshot" },
+          { id: "public", label: "Public Link" },
           { id: "export", label: "Export" },
           { id: "reports", label: "Scheduled Reports" },
         ]}
@@ -69,6 +71,7 @@ export default function Share({
         {tab === "snapshot" && (
           <SnapshotTab board={board} frames={frames} panels={panels} />
         )}
+        {tab === "public" && <PublicLinkTab board={board} />}
         {tab === "export" && <ExportTab board={board} />}
         {tab === "reports" && <ReportsTab board={board} panels={panels} />}
       </Tabs>
@@ -140,8 +143,8 @@ function LinkTab({ link, panelId }: { link: string; panelId?: string }) {
         value={u.toString()}
       />
       <HelpTip doc="dashboard" className="dg-note">
-        The link opens only for signed-in people who may see the dashboard.
-        {currentEdition().product} has no public dashboards.
+        The link opens only for signed-in people who may see the dashboard. A
+        link that works without signing in is on the Public Link tab.
       </HelpTip>
     </div>
   );

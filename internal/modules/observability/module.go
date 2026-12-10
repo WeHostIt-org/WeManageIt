@@ -85,6 +85,9 @@ type Module struct {
 	Dashboard DashboardReader
 	// ReachOf is a stored user's reach (auth), for work done on their behalf.
 	ReachOf ReachOfFunc
+	// ReachAt is a stored user's reach at a level such as read:logs (auth),
+	// for public links that read logs as their sharer.
+	ReachAt ReachAtFunc
 	// ImportDashboard and CreateAlerter apply Grafana migrations.
 	ImportDashboard ImportDashboardFunc
 	CreateAlerter   CreateAlerterFunc
@@ -139,6 +142,8 @@ type Module struct {
 	// Sockets re-checks open streams with the other live sockets;
 	// platform.Live when nil.
 	Sockets *platform.Registry
+	// public limits and caches public dashboard requests (publicdash.go).
+	public publicGate
 }
 
 type cachedSource struct {
@@ -161,8 +166,11 @@ type Settings struct {
 	// LocalTraces keeps Core's spans and service logs in the store.
 	LocalTraces bool `json:"localTraces"`
 	// Live sets collection and refresh speeds (live.go).
-	Live    LiveSettings `json:"live"`
-	Version int          `json:"version"`
+	Live LiveSettings `json:"live"`
+	// Sharing holds public dashboards and rendering, both off until an
+	// administrator turns them on; left out of a save, it keeps its value.
+	Sharing *SharingSettings `json:"sharing,omitempty"`
+	Version int              `json:"version"`
 }
 
 // LiveSettings are how fast data is collected and how fast views may
@@ -458,6 +466,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerRules(private)
 	m.registerExtras(private)
 	m.registerCompat(private)
+	m.registerPublic(private, public)
 }
 
 var errNotFound = errors.New("not found")

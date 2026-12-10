@@ -456,6 +456,14 @@ export const settingsCategories: SettingsCategory[] = [
         "prometheus",
       ]),
       card("telemetry", "Anonymous Telemetry", ["Collector", "usage"]),
+      card("dashboard-sharing", "Dashboard Sharing", [
+        "Public dashboards",
+        "Public links",
+        "Server-side rendering",
+        "PNG",
+        "PDF",
+        "Renderer",
+      ]),
     ],
     elsewhere: [
       away(
@@ -612,6 +620,7 @@ const cardModules: Record<string, string> = {
   "agent-certificates": "stepca",
   "flow-binary": "flows",
   "flow-hosts": "flows",
+  "dashboard-sharing": "observability",
   search: "search",
   "search-results": "search",
 };

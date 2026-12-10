@@ -2127,6 +2127,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
 		return a.Reach(req, "read"), u, nil
 	}
+	obsModule.ReachAt = func(ctx context.Context, userID, level string) (platform.Reach, platform.User, error) {
+		var u platform.User
+		if err := db.QueryRow(ctx, `SELECT id::text, username, role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, u, err
+		}
+		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
+		return a.Reach(req, level), u, nil
+	}
 	obsModule.Register(route("observability", private), route("observability", public))
 	lead("observability", obsModule.Start)
 	public.Handle("/api/", a.Protect(recorded))
@@ -2198,6 +2206,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	})
 	// Custom panels' sandbox frame: a fixed document, no session or data.
 	public.HandleFunc("GET /panel-frame/v1", dashboards.PanelFrame)
+	// A public dashboard: its own page without the app shell, under a
+	// strict policy, served only for a live link (publicdash.go).
+	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
 	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {

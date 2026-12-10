@@ -6616,6 +6616,34 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/observe/snapshots/{id}", {"id": id}), None, None)
 
+    def list_public_dashboard_links(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List public dashboard links.
+
+        Whether public dashboards are on (enabled) and links: with dashboard=<id>, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.
+
+        ``GET /api/observe/public-dashboards`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/public-dashboards", query, None)
+
+    def make_public_dashboard_link(self, body: Any) -> Any:
+        """Make a public dashboard link.
+
+        403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=&var-<name>=.
+
+        ``POST /api/observe/public-dashboards`` · requires any role.
+        Body schema: ``ObservePublicLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/public-dashboards", None, body)
+
+    def revoke_public_dashboard_link(self, id: str) -> Any:
+        """Revoke a public dashboard link.
+
+        Its creator, the dashboard's administrators or an administrator; it stops at once.
+
+        ``POST /api/observe/public-dashboards/{id}/revoke`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/observe/public-dashboards/{id}/revoke", {"id": id}), None, None)
+
     def list_scheduled_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List scheduled reports.
 

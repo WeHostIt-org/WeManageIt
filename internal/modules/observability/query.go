@@ -184,6 +184,9 @@ func (m *Module) resolve(r *http.Request, uid string, logs bool) (sources.Source
 		uid = query.UIDMetrics
 	}
 	needLogs := logs || uid == query.UIDLogs
+	if fs, ok := fixedOf(r); ok {
+		return m.resolveFixed(r.Context(), fs, uid, needLogs)
+	}
 	scope, err := query.ScopeFor(r, m.DB, needLogs)
 	if err != nil {
 		return nil, scope, err
@@ -442,7 +445,9 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		return fail(sources.Error(err), 400)
 	}
 	logScope := scope
-	if uid == query.UIDLogs {
+	if fs, ok := fixedOf(r); ok {
+		logScope = fs.logs
+	} else if uid == query.UIDLogs {
 		// resolve already used the logs permission for wmi-logs.
 		logScope = scope
 	} else if ls, err := query.ScopeFor(r, m.DB, true); err == nil {

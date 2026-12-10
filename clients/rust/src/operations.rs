@@ -6892,6 +6892,35 @@ impl Client {
         self.call("DELETE", &crate::path("/api/observe/snapshots/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// List public dashboard links.
+    ///
+    /// Whether public dashboards are on (enabled) and links: with dashboard=<id>, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.
+    ///
+    /// `GET /api/observe/public-dashboards` · requires any role.
+    pub async fn list_public_dashboard_links(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/public-dashboards", query, None).await
+    }
+
+    /// Make a public dashboard link.
+    ///
+    /// 403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=&var-<name>=.
+    ///
+    /// `POST /api/observe/public-dashboards` · requires any role.
+    ///
+    /// Body schema: `ObservePublicLinkInput` in the OpenAPI contract.
+    pub async fn make_public_dashboard_link<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/public-dashboards", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke a public dashboard link.
+    ///
+    /// Its creator, the dashboard's administrators or an administrator; it stops at once.
+    ///
+    /// `POST /api/observe/public-dashboards/{id}/revoke` · requires any role.
+    pub async fn revoke_public_dashboard_link(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/observe/public-dashboards/{id}/revoke", &[("id", id)]), &[], None).await
+    }
+
     /// List scheduled reports.
     ///
     /// Your reports (all for administrators); dashboard= narrows them.

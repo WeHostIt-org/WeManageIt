@@ -82,6 +82,9 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	if in.Live == (LiveSettings{}) {
 		in.Live = cur.Live // a client that does not know live settings keeps them
 	}
+	if in.Sharing == nil {
+		in.Sharing = cur.Sharing // likewise sharing (publicdash.go)
+	}
 	if msg := validSettings(&in); msg != "" {
 		platform.Error(w, 400, msg)
 		return
@@ -95,7 +98,11 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "observability.settings.update", "observability:settings", "success", map[string]any{
-		"enabled": in.Enabled, "retention": in.Retention, "agentLogs": in.AgentLogs, "grafanaCom": in.GrafanaCom, "live": in.Live})
+		"enabled": in.Enabled, "retention": in.Retention, "agentLogs": in.AgentLogs, "grafanaCom": in.GrafanaCom, "live": in.Live, "sharing": in.sharing()})
+	if in.sharing() != cur.sharing() {
+		m.audit(r, "observability.sharing.update", "observability:sharing", "success", map[string]any{
+			"publicDashboards": in.sharing().PublicDashboards, "rendering": in.sharing().Rendering})
+	}
 	if in.Live.DefaultIntervalSeconds != cur.Live.DefaultIntervalSeconds && m.PushAgentConfig != nil {
 		// Servers on the default interval collect at the new one.
 		go m.pushDefaultAgents(context.WithoutCancel(r.Context()))

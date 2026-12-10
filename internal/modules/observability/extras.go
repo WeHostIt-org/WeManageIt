@@ -526,6 +526,9 @@ func (m *Module) scopeOfUser(ctx context.Context, userID string) (promql.Scope, 
 // ReachOf returns a stored user's reach and identity (auth module).
 type ReachOfFunc func(ctx context.Context, userID string) (platform.Reach, platform.User, error)
 
+// ReachAtFunc returns a stored user's reach at a level (auth module).
+type ReachAtFunc func(ctx context.Context, userID, level string) (platform.Reach, platform.User, error)
+
 // queryAs runs targets as a user with a fixed scope (reports).
 func (m *Module) queryAs(ctx context.Context, scope promql.Scope, userID string, targets []json.RawMessage, from, to time.Time) []model.Frame {
 	var out []model.Frame

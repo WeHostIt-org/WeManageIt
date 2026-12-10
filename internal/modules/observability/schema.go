@@ -95,6 +95,14 @@ CREATE INDEX obs_saved_queries_owner ON obs_saved_queries(owner_id);
 CREATE TABLE obs_saved_query_shares(query_id uuid NOT NULL REFERENCES obs_saved_queries(id) ON DELETE CASCADE, principal text NOT NULL,
  can_edit boolean NOT NULL DEFAULT false, PRIMARY KEY(query_id, principal));
 CREATE INDEX obs_saved_query_shares_principal ON obs_saved_query_shares(principal);`,
+	// O20: public dashboard links. The key is kept only as a digest; scope
+	// is the sharer's reach when the link was made.
+	`CREATE TABLE obs_public_dashboards(id uuid PRIMARY KEY, key_digest bytea NOT NULL UNIQUE, dashboard_id uuid NOT NULL,
+ created_by text NOT NULL, created_by_name text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
+ revoked_at timestamptz, revoked_by text NOT NULL DEFAULT '', scope jsonb NOT NULL, variables jsonb NOT NULL DEFAULT '{}',
+ max_range_s integer NOT NULL, default_range_s integer NOT NULL, refresh_s integer NOT NULL DEFAULT 0,
+ views bigint NOT NULL DEFAULT 0, last_view_at timestamptz);
+CREATE INDEX obs_public_dashboards_dashboard ON obs_public_dashboards(dashboard_id);`,
 }
 
 // migrate applies the module's migrations.

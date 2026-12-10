@@ -93,9 +93,35 @@ Add `kiosk` to a dashboard's link (`#dashboard/<name>?kiosk`) to hide the menu, 
 **Share** on a dashboard or panel has tabs:
 
 - **Link**: a link to the dashboard (or panel), optionally locked to the current time range. Links are for signed-in people only.
+- **Public Link**: a read-only link that works without signing in, when an administrator allows it. See [Public dashboards](#public-dashboards).
 - **Snapshot**: stores the data the panels show now, not the queries, for anyone signed in who has the link, until it expires (at most 30 days). Your snapshots are listed there and under [Observe → Snapshots](OBSERVABILITY.md#snapshots).
 - **Export**: the dashboard as JSON.
 - **Scheduled Reports**: every hour, day or week, send a link to a fresh snapshot, with a CSV of chosen panels (attached to emails, linked elsewhere), through chosen Alerters. Reports run with their creator's access.
+
+## Public dashboards
+
+A public link shows one dashboard, read-only, to anyone who has the link, without signing in. It is off until an administrator turns on **Settings → Observability → Dashboard Sharing → Allow public dashboards**. Turning it off stops every public link at once; turning it on again brings back the links that were not revoked and have not expired.
+
+To make one, open the dashboard's **Share → Public Link**. Only the dashboard's owner, its folder's administrators and administrators can. Choose:
+
+- **Longest Time Range**: the longest range a visitor may pick (up to 30 days), and the range the page **Opens With**.
+- **Updates**: off, or every 30 seconds or longer. The page reads data no more often than that, whatever the visitor does, and has a **Pause Updates** button.
+- **Expires After**: never, or a day to a year.
+- **Values Visitors May Choose**: for each variable with fixed values, the values a visitor may pick. Other variables keep their saved value and are not shown. Visitors cannot type values.
+
+Confirm that anyone with the link sees the data, then **Create Public Link**. The link is shown once: its key is kept only as a digest, so copy it then. The tab lists the dashboard's links with their state and view count, and **Revoke** stops one at once.
+
+What a public page shows, and what it never does:
+
+- It runs only the dashboard's own saved queries on the server. A visitor cannot send a query, choose a data source, or ask for a range or value the link does not offer; such requests are refused.
+- Data is read as the person who made the link, with the access they had then, narrowed to the access they have now. If they lose the dashboard or their account is turned off, the link stops.
+- The page ignores any sign-in: an administrator who opens a public link sees the same as everyone else.
+- Panels with custom code, Action buttons, data links and panels that list other pages (dashboard lists, alert lists, news) are not shown. Inventory, event and profile data sources are not read.
+- A revoked, expired or unknown link answers "Not found", without saying which.
+- Requests are limited per link and per address, and the same answer is reused for the link's update interval (at least 30 seconds).
+- The page is its own document, without the app, under a strict Content Security Policy: it loads only its own files, cannot be framed, and is not indexed.
+
+Making and revoking links are audited (`observability.public_dashboard.create`, `.revoke`). Views are counted on the link, not audited one by one.
 
 ## Grafana dashboards
 
@@ -129,5 +155,10 @@ Core makes those reads **as you**, through the same API, permission checks and f
 | `/api/dashboard-library-panels…` | Library panels, and `GET …/{uid}/connections` (the dashboards that use one). |
 | `POST /api/dashboard-import/grafana` | Import a Grafana dashboard. |
 | `/api/observe/snapshots…`, `/api/observe/reports…` | Snapshots and scheduled reports. |
+| `GET /api/observe/public-dashboards?dashboard=<id>` | Whether public dashboards are on, and a dashboard's public links (all of them for its administrators, else your own). |
+| `POST /api/observe/public-dashboards` | Make a public link: `dashboardId`, `expiresHours`, `maxRangeSeconds`, `defaultRangeSeconds`, `refreshSeconds`, `variables` (allowed values by name) and `acknowledgePublic: true`. Returns the key once. |
+| `POST /api/observe/public-dashboards/{id}/revoke` | Revoke a link. |
+| `GET /public/dashboards/{key}` | The public page (no session). |
+| `GET /public/api/dashboards/{key}`, `GET …/{key}/data?range=<seconds>&var-<name>=<value>` | The public page's dashboard and data (no session; nothing else is accepted). |
 
 A layout is `{ "lg": [{ "i": "<widget id>", "x": 0, "y": 0, "w": 6, "h": 8 }], "md": [...] }`. `x` and `w` are in columns; `y` and `h` are in rows. `lg` must place every widget. `xl`, `md`, `sm` and `xs` appear only for widths someone arranged themselves.

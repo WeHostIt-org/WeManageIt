@@ -41047,6 +41047,82 @@ pub struct ObserveProfilesStatusStore {
     pub state: ::std::string::String,
 }
 
+/// `ObservePublicLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePublicLink {
+    #[serde(rename = "active")]
+    pub active: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "dashboardId")]
+    pub dashboard_id: ::std::string::String,
+    #[serde(rename = "defaultRangeSeconds")]
+    pub default_range_seconds: i64,
+    #[serde(rename = "expiresAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastViewAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_view_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxRangeSeconds")]
+    pub max_range_seconds: i64,
+    #[serde(rename = "refreshSeconds")]
+    pub refresh_seconds: i64,
+    #[serde(rename = "revokedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revoked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revokedBy")]
+    pub revoked_by: ::std::string::String,
+    #[serde(rename = "variables", skip_serializing_if = "::std::option::Option::is_none")]
+    pub variables: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+    #[serde(rename = "views")]
+    pub views: i64,
+}
+
+/// `ObservePublicLinkCreated` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePublicLinkCreated {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "url")]
+    pub url: ::std::string::String,
+}
+
+/// `ObservePublicLinkInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePublicLinkInput {
+    #[serde(rename = "acknowledgePublic")]
+    pub acknowledge_public: bool,
+    #[serde(rename = "dashboardId")]
+    pub dashboard_id: ::std::string::String,
+    #[serde(rename = "defaultRangeSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub default_range_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "expiresHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub expires_hours: ::std::option::Option<i64>,
+    #[serde(rename = "maxRangeSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_range_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "refreshSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub refresh_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "variables", skip_serializing_if = "::std::option::Option::is_none")]
+    pub variables: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+}
+
+/// `ObservePublicLinks` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePublicLinks {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "links")]
+    pub links: ::std::vec::Vec<ObservePublicLink>,
+}
+
 /// `ObserveQueryRequest` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -41968,6 +42044,8 @@ pub struct ObserveSettings {
     pub retention: ::std::option::Option<ObserveSettingsRetention>,
     #[serde(rename = "selfMetrics", skip_serializing_if = "::std::option::Option::is_none")]
     pub self_metrics: ::std::option::Option<bool>,
+    #[serde(rename = "sharing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sharing: ::std::option::Option<ObserveSettingsSharing>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
 }
@@ -42085,6 +42163,15 @@ pub struct ObserveSettingsRetention {
     pub raw_days: ::std::option::Option<i64>,
     #[serde(rename = "traceDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub trace_days: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSettingsSharing {
+    #[serde(rename = "publicDashboards", skip_serializing_if = "::std::option::Option::is_none")]
+    pub public_dashboards: ::std::option::Option<bool>,
+    #[serde(rename = "rendering", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rendering: ::std::option::Option<bool>,
 }
 
 /// `ObserveSilence` in the OpenAPI contract.

@@ -9613,6 +9613,44 @@
     "Status": 200
   },
   {
+    "Name": "listPublicDashboardLinks",
+    "Method": "GET",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "List public dashboard links",
+    "Note": "Whether public dashboards are on (enabled) and links: with dashboard=\u003cid\u003e, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePublicLinks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "Make a public dashboard link",
+    "Note": "403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=\u0026var-\u003cname\u003e=.",
+    "Access": "user",
+    "Input": "ObservePublicLinkInput",
+    "Output": "ObservePublicLinkCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards/{id}/revoke",
+    "Title": "Revoke a public dashboard link",
+    "Note": "Its creator, the dashboard's administrators or an administrator; it stops at once.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listScheduledReports",
     "Method": "GET",
     "Path": "/api/observe/reports",
