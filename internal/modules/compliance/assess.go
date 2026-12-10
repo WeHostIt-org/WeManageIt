@@ -267,6 +267,11 @@ func (m *Module) RequestAssessmentWaiver(r *http.Request, in AssessmentWaiverInp
 			severity = ch.Severity
 		}
 	}
+	// validateWaiver checked the expiry before the checks raised the
+	// severity: a critical waiver keeps the shorter limit.
+	if severity == "critical" && w.ExpiresAt.After(m.now().Add(time.Duration(s.Waivers.MaxCriticalDays)*24*time.Hour+time.Hour)) {
+		return Waiver{}, fmt.Errorf("A critical waiver expires within %d days", s.Waivers.MaxCriticalDays)
+	}
 	wv, err := m.createWaiver(ctx, w, severity, u, "", "")
 	if err != nil {
 		return Waiver{}, err

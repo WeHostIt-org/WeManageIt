@@ -142,6 +142,36 @@ func TestAssessServer(t *testing.T) {
 			t.Fatalf("after the waiver %+v", c)
 		}
 	}
+	// High and critical checks wait for an approval, and a critical one
+	// keeps the critical expiry limit (90 days, not 365).
+	bySeverity := map[string]string{}
+	for _, id := range AssessmentPacks {
+		b, _ := lookupBenchmark(id)
+		for _, c := range b.Checks {
+			if ch, ok := lookupCheck(c); ok && bySeverity[ch.Severity] == "" {
+				bySeverity[ch.Severity] = c
+			}
+		}
+	}
+	for _, sev := range []string{"high", "critical"} {
+		c := bySeverity[sev]
+		if c == "" {
+			continue
+		}
+		wv, err := m.RequestAssessmentWaiver(r, AssessmentWaiverInput{EnvironmentID: env, Checks: []string{c}, Reason: "Needs review", Kind: "accept",
+			ExpiresAt: time.Now().Add(30 * 24 * time.Hour)})
+		if err != nil || wv.Status != "pending" || wv.Severity != sev {
+			t.Fatalf("%s waiver %+v %v", sev, wv, err)
+		}
+	}
+	if c := bySeverity["critical"]; c != "" {
+		if _, err := m.RequestAssessmentWaiver(r, AssessmentWaiverInput{EnvironmentID: env, Checks: []string{c}, Reason: "A year", Kind: "accept",
+			ExpiresAt: time.Now().Add(200 * 24 * time.Hour)}); err == nil {
+			t.Fatal("a critical waiver past the critical limit")
+		}
+	} else {
+		t.Log("no critical check in the packs")
+	}
 }
 
 func mustPackOf(packs []PackResult, id string) (PackResult, bool) {
