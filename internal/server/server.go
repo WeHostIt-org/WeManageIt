@@ -2100,6 +2100,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		},
 	}
 	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
+	addonModule.Superseded = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorSuperseded, "alloy-profiler": obsModule.CollectorSuperseded}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
 		if !has("addons") {

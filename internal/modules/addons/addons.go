@@ -37,6 +37,11 @@ type Module struct {
 	// add-on ID; Removed is told when an installation is removed.
 	Provide map[string]func(ctx context.Context, in Provision) (Provided, error)
 	Removed map[string]func(ctx context.Context, deployment string)
+	// Superseded is told when an in-place update replaced an installation's
+	// provided settings: what the old ones held should stop soon, not at
+	// once, since the running installation holds them until the redeploy.
+	// Without one, Removed is told.
+	Superseded map[string]func(ctx context.Context, deployment string)
 	// Vault seals what the OpenBao lifecycle keeps: its unseal keys, TLS
 	// key, snapshot token and Core's AppRole secret ID (openbao.go).
 	Vault *platform.Vault
@@ -485,8 +490,12 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(a.Provided) > 0 {
-		// What the old provided settings held goes; the new ones take over.
-		if removed := m.Removed[a.ID]; removed != nil {
+		// What the old provided settings held goes, after a grace that lets
+		// the running installation keep working until the redeploy replaces
+		// it; the new ones take over.
+		if superseded := m.Superseded[a.ID]; superseded != nil {
+			superseded(context.WithoutCancel(r.Context()), d.ID)
+		} else if removed := m.Removed[a.ID]; removed != nil {
 			removed(context.WithoutCancel(r.Context()), d.ID)
 		}
 		installed(context.WithoutCancel(r.Context()), d.ID)

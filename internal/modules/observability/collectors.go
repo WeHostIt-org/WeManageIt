@@ -221,6 +221,24 @@ func (m *Module) gatewayListeners(ctx context.Context, gateway string, values ma
 	return g, nil
 }
 
+// SupersededGrace is how long a collector's old tokens keep working after
+// an in-place update made new ones: long enough for the redeploy to put the
+// new ones in place, never longer.
+const SupersededGrace = 15 * time.Minute
+
+// CollectorSuperseded is CollectorRemoved for an in-place update: the
+// tokens the running collector holds expire after SupersededGrace instead
+// of at once, so it keeps sending until the redeploy replaces it, and they
+// stop then even if the redeploy fails. Call it before the new tokens are
+// bound to the deployment.
+func (m *Module) CollectorSuperseded(ctx context.Context, deployment string) {
+	grace := time.Now().Add(SupersededGrace)
+	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET expires_at=LEAST(coalesce(expires_at,$2),$2) WHERE managed_by=$1 AND revoked_at IS NULL`, "addon:"+deployment, grace)
+	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET expires_at=LEAST(coalesce(expires_at,$2),$2) WHERE managed_by LIKE 'listener:%@' || $1 AND revoked_at IS NULL`, deployment, grace)
+	m.tokens.forget()
+	m.gateways.reset()
+}
+
 // CollectorRemoved revokes the token of a removed collector.
 func (m *Module) CollectorRemoved(ctx context.Context, deployment string) {
 	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET revoked_at=now() WHERE managed_by=$1 AND revoked_at IS NULL`, "addon:"+deployment)
@@ -296,7 +314,8 @@ func (m *Module) listCollectors(w http.ResponseWriter, r *http.Request) {
 		prefix string
 		seen   *time.Time
 	}{}
-	rows, err := m.DB.Query(ctx, `SELECT managed_by, prefix, last_used_at FROM obs_ingest_tokens WHERE managed_by LIKE 'addon:_%' AND revoked_at IS NULL`)
+	rows, err := m.DB.Query(ctx, `SELECT managed_by, prefix, last_used_at FROM obs_ingest_tokens WHERE managed_by LIKE 'addon:_%' AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at`) // the newest token wins during an update's grace
 	if err == nil {
 		for rows.Next() {
 			var by, prefix string
