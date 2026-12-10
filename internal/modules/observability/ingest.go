@@ -48,7 +48,30 @@ func (m *Module) registerIngest(private, public *http.ServeMux) {
 }
 
 // authIngest checks the bearer token for a signal and returns the sender.
+// A gateway listener's token is refused: it is for remote write only.
 func (m *Module) authIngest(w http.ResponseWriter, r *http.Request, signal string) (*IngestToken, bool) {
+	t, ok := m.authIngestAny(w, r, signal)
+	if ok && refuseListenerToken(w, t) {
+		return nil, false
+	}
+	return t, ok
+}
+
+// listenerToken says whether a token was issued to a gateway's StatsD or
+// Graphite listener.
+func listenerToken(t *IngestToken) bool { return strings.HasPrefix(t.ManagedBy, "listener:") }
+
+// refuseListenerToken writes a 403 for a listener's token outside remote
+// write, where its listener definition (on or off) would not apply.
+func refuseListenerToken(w http.ResponseWriter, t *IngestToken) bool {
+	if !listenerToken(t) {
+		return false
+	}
+	http.Error(w, "this token is a gateway listener's; it sends only remote write", http.StatusForbidden)
+	return true
+}
+
+func (m *Module) authIngestAny(w http.ResponseWriter, r *http.Request, signal string) (*IngestToken, bool) {
 	if !m.Current().Enabled {
 		http.Error(w, "observability is turned off", http.StatusServiceUnavailable)
 		return nil, false
@@ -140,7 +163,7 @@ func (m *Module) otlp(signal string) http.HandlerFunc {
 }
 
 func (m *Module) remoteWrite(w http.ResponseWriter, r *http.Request) {
-	t, ok := m.authIngest(w, r, "metrics")
+	t, ok := m.authIngestAny(w, r, "metrics")
 	if !ok {
 		return
 	}
@@ -158,6 +181,11 @@ func (m *Module) remoteWrite(w http.ResponseWriter, r *http.Request) {
 	if src := m.listenerSource(r.Context(), t); src != nil {
 		if !src.Enabled {
 			http.Error(w, "this listener is turned off", http.StatusForbidden)
+			return
+		}
+		// The gateway's copy lives only as long as the definition's token.
+		if !src.TokenActive {
+			http.Error(w, "this listener's token was revoked or has expired", http.StatusForbidden)
 			return
 		}
 		var rep ingest.PushReport

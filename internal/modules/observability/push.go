@@ -118,6 +118,9 @@ func (m *Module) acceptPush(w http.ResponseWriter, r *http.Request, protocol, si
 		http.Error(w, "this token may not send "+signal, http.StatusForbidden)
 		return p, false
 	}
+	if refuseListenerToken(w, t) {
+		return p, false
+	}
 	p.token = t
 	p.source = m.sourceFor(r.Context(), t.ID, protocol, "")
 	if p.source != nil && !p.source.Enabled {

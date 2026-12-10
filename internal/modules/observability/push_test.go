@@ -292,6 +292,8 @@ func TestGatewayListeners(t *testing.T) {
 	}
 	var lst struct{ Source IngestSource }
 	_ = json.Unmarshal(w.Body.Bytes(), &lst)
+	// The definition's token has a rate and an expiry the copy must keep.
+	_, _ = db.Exec(ctx, `UPDATE obs_ingest_tokens SET bytes_per_s=1000000, expires_at=now()+interval '1 day' WHERE id=$1`, tokID)
 	if _, _, _, err := m.ProvisionGateway(ctx, "gw", map[string]string{"GRAPHITE_LISTENER": "nope"}); err == nil {
 		t.Fatal("unknown listener accepted")
 	}
@@ -327,6 +329,32 @@ func TestGatewayListeners(t *testing.T) {
 	_ = m.Store.DB.QueryRow(ctx, `SELECT labels->>'wmi_source' FROM obs_series WHERE metric='cpu'`).Scan(&src)
 	if src != "graphite" {
 		t.Fatalf("wmi_source %q", src)
+	}
+	var rate int
+	var expires *time.Time
+	_ = db.QueryRow(ctx, `SELECT bytes_per_s, expires_at FROM obs_ingest_tokens WHERE name='Alloy Gateway gw graphite'`).Scan(&rate, &expires)
+	if rate != 1000000 || expires == nil {
+		t.Fatalf("listener token rate %d, expiry %v: broader than the definition's token", rate, expires)
+	}
+	// The listener's token sends remote write only, where the definition
+	// applies: not line protocol or OTLP around a listener that is off.
+	gwTok := map[string]string{"Authorization": "Bearer " + values["WMI_GRAPHITE_TOKEN"]}
+	if w := pushTo(public, "/ingest/influx/api/v2/write", "text/plain", "around value=1\n", gwTok); w.Code != 403 {
+		t.Fatalf("listener token on line protocol: %d", w.Code)
+	}
+	if w := pushTo(public, "/otlp/v1/metrics", "application/json", `{"resourceMetrics":[]}`, gwTok); w.Code != 403 {
+		t.Fatalf("listener token on OTLP: %d", w.Code)
+	}
+	// Revoking the definition's token stops the gateway's copy.
+	_, _ = db.Exec(ctx, `UPDATE obs_ingest_tokens SET revoked_at=now() WHERE id=$1`, tokID)
+	m.sources.forget()
+	if c := rw(); c != 403 {
+		t.Fatalf("listener after its definition's token was revoked: %d", c)
+	}
+	_, _ = db.Exec(ctx, `UPDATE obs_ingest_tokens SET revoked_at=NULL WHERE id=$1`, tokID)
+	m.sources.forget()
+	if c := rw(); c != 200 {
+		t.Fatalf("listener write: %d", c)
 	}
 	_, _ = db.Exec(ctx, `UPDATE obs_ingest_sources SET enabled=false`)
 	m.sources.forget()

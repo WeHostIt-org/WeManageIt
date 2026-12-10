@@ -268,9 +268,9 @@ func (m *Module) tokenByID(ctx context.Context, id string) (*IngestToken, error)
 	var t IngestToken
 	var labels []byte
 	var env, ws *string
-	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, managed_by
+	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, managed_by, expires_at
 		FROM obs_ingest_tokens WHERE id::text=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`, id).
-		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ManagedBy)
+		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ManagedBy, &t.ExpiresAt)
 	if err != nil {
 		return nil, err
 	}
