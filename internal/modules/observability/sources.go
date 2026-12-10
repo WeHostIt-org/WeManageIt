@@ -220,13 +220,21 @@ func (m *Module) sourceFor(ctx context.Context, tokenID, protocol, slug string) 
 	if err != nil {
 		s = nil
 	}
+	c.put(key, s)
+	return s
+}
+
+// maxCachedSources bounds the source cache: lookups of endpoints that do
+// not exist are cached too, and anyone can ask for those.
+const maxCachedSources = 1024
+
+func (c *sourceCache) put(key string, s *IngestSource) {
 	c.mu.Lock()
-	if c.by == nil {
+	defer c.mu.Unlock()
+	if c.by == nil || len(c.by) >= maxCachedSources {
 		c.by, c.at = map[string]*IngestSource{}, map[string]time.Time{}
 	}
 	c.by[key], c.at[key] = s, time.Now()
-	c.mu.Unlock()
-	return s
 }
 
 // listenerSource is the listener definition a gateway's listener token
@@ -250,12 +258,7 @@ func (m *Module) listenerSource(ctx context.Context, t *IngestToken) *IngestSour
 		// The definition is gone: refuse rather than store unscoped.
 		s = &IngestSource{ID: id, Protocol: "statsd"}
 	}
-	c.mu.Lock()
-	if c.by == nil {
-		c.by, c.at = map[string]*IngestSource{}, map[string]time.Time{}
-	}
-	c.by[key], c.at[key] = s, time.Now()
-	c.mu.Unlock()
+	c.put(key, s)
 	return s
 }
 
@@ -265,9 +268,9 @@ func (m *Module) tokenByID(ctx context.Context, id string) (*IngestToken, error)
 	var t IngestToken
 	var labels []byte
 	var env, ws *string
-	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, managed_by
+	err := m.DB.QueryRow(ctx, `SELECT id::text, name, prefix, signals, environment_id::text, workspace_id::text, fixed_labels, series_limit, bytes_per_s, managed_by, expires_at
 		FROM obs_ingest_tokens WHERE id::text=$1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > now())`, id).
-		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ManagedBy)
+		Scan(&t.ID, &t.Name, &t.Prefix, &t.Signals, &env, &ws, &labels, &t.SeriesLimit, &t.BytesPerS, &t.ManagedBy, &t.ExpiresAt)
 	if err != nil {
 		return nil, err
 	}

@@ -33,9 +33,28 @@ func DecodeBulk(body []byte, defaultIndex string, now time.Time) (Batch, PushRep
 	var rep PushReport
 	var b Batch
 	var results []BulkResult
-	lines := bytes.Split(body, []byte("\n"))
-	for i := 0; i < len(lines); i++ {
-		raw := bytes.TrimSpace(lines[i])
+	// Lines are read one at a time rather than split up front, so a body
+	// of empty lines costs nothing. i is the line number less one.
+	rest, i := body, -1
+	next := func() ([]byte, bool) {
+		if len(rest) == 0 {
+			return nil, false
+		}
+		i++
+		line := rest
+		if j := bytes.IndexByte(rest, '\n'); j >= 0 {
+			line, rest = rest[:j], rest[j+1:]
+		} else {
+			rest = nil
+		}
+		return line, true
+	}
+	for {
+		line, ok := next()
+		if !ok {
+			break
+		}
+		raw := bytes.TrimSpace(line)
 		if len(raw) == 0 {
 			continue
 		}
@@ -56,9 +75,9 @@ func DecodeBulk(body []byte, defaultIndex string, now time.Time) (Batch, PushRep
 			continue
 		}
 		// Every other action has a document on the next line.
-		i++
-		if i >= len(lines) {
-			rep.Reject(i, "an action needs a document", "")
+		docLine, ok := next()
+		if !ok {
+			rep.Reject(i+1, "an action needs a document", "")
 			results = append(results, BulkResult{Action: verb, Status: 400, Reason: "missing document"})
 			break
 		}
@@ -67,11 +86,11 @@ func DecodeBulk(body []byte, defaultIndex string, now time.Time) (Batch, PushRep
 			results = append(results, BulkResult{Action: verb, Status: 400, Reason: verb + " is not supported"})
 			continue
 		}
-		dec := json.NewDecoder(bytes.NewReader(lines[i]))
+		dec := json.NewDecoder(bytes.NewReader(docLine))
 		dec.UseNumber()
 		var doc map[string]any
 		if err := dec.Decode(&doc); err != nil {
-			rep.Reject(i+1, "the document is not a JSON object", string(lines[i]))
+			rep.Reject(i+1, "the document is not a JSON object", string(docLine))
 			results = append(results, BulkResult{Action: verb, Status: 400, Reason: "invalid document"})
 			continue
 		}
@@ -91,7 +110,7 @@ func DecodeBulk(body []byte, defaultIndex string, now time.Time) (Batch, PushRep
 		}
 		if l.Body == "" {
 			// No message field: keep the whole document as the line.
-			l.Body = strings.TrimSpace(string(lines[i]))
+			l.Body = strings.TrimSpace(string(docLine))
 		}
 		if ts := flat["@timestamp"]; ts != "" {
 			if t, ok := parseTime(ts, "auto"); ok {

@@ -1,9 +1,27 @@
 package ingest
 
 import (
+	"bytes"
 	"strings"
 	"unicode/utf8"
 )
+
+// eachLine calls fn with each line of body (without its "\n") and its
+// number from 1, until fn returns false. Unlike splitting the body, it
+// keeps no list of lines, so a body of empty lines costs nothing.
+func eachLine(body []byte, fn func(n int, line []byte) bool) {
+	for n := 1; len(body) > 0; n++ {
+		line := body
+		if i := bytes.IndexByte(body, '\n'); i >= 0 {
+			line, body = body[:i], body[i+1:]
+		} else {
+			body = nil
+		}
+		if !fn(n, line) {
+			return
+		}
+	}
+}
 
 // PushReport says what a push protocol accepted and rejected, in one shape for
 // every protocol: the Ingestion page, the "Send Test Data" button, the

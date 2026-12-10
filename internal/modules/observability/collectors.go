@@ -186,9 +186,12 @@ func (m *Module) gatewayListeners(ctx context.Context, gateway string, values ma
 		tok, d := newToken()
 		id := uuid.NewString()
 		labels, _ := json.Marshal(scope.FixedLabels)
-		if _, err := m.DB.Exec(ctx, `INSERT INTO obs_ingest_tokens(id,name,digest,prefix,signals,environment_id,workspace_id,fixed_labels,series_limit,created_by,managed_by)
-			VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7,'')::uuid,$8,$9,'WeManageIt',$10)`,
-			id, "Alloy Gateway "+gateway+" "+protocol, d, tok[:len(tokenPrefix)+4], []string{"metrics"}, scope.EnvironmentID, scope.WorkspaceID, labels, scope.SeriesLimit, "listener:"+src.ID+"@"); err != nil {
+		// The copy keeps the definition token's rate and expiry too, so it is
+		// never broader than that token.
+		if _, err := m.DB.Exec(ctx, `INSERT INTO obs_ingest_tokens(id,name,digest,prefix,signals,environment_id,workspace_id,fixed_labels,series_limit,bytes_per_s,expires_at,created_by,managed_by)
+			VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7,'')::uuid,$8,$9,$10,$11,'WeManageIt',$12)`,
+			id, "Alloy Gateway "+gateway+" "+protocol, d, tok[:len(tokenPrefix)+4], []string{"metrics"}, scope.EnvironmentID, scope.WorkspaceID, labels, scope.SeriesLimit,
+			scope.BytesPerS, scope.ExpiresAt, "listener:"+src.ID+"@"); err != nil {
 			g.failed(ctx)
 			return nil, errors.New("The listener's ingest token could not be created")
 		}

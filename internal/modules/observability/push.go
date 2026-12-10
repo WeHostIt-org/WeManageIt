@@ -118,6 +118,9 @@ func (m *Module) acceptPush(w http.ResponseWriter, r *http.Request, protocol, si
 		http.Error(w, "this token may not send "+signal, http.StatusForbidden)
 		return p, false
 	}
+	if refuseListenerToken(w, t) {
+		return p, false
+	}
 	p.token = t
 	p.source = m.sourceFor(r.Context(), t.ID, protocol, "")
 	if p.source != nil && !p.source.Enabled {
@@ -131,6 +134,15 @@ func (m *Module) acceptPush(w http.ResponseWriter, r *http.Request, protocol, si
 
 // readPushBody reads a body within the token's and source's limits.
 func (m *Module) readPushBody(w http.ResponseWriter, r *http.Request, t *IngestToken, src *IngestSource, snappy bool) ([]byte, bool) {
+	body, ok := readRawPush(w, r, src)
+	if !ok {
+		return nil, false
+	}
+	return m.admitPushBody(w, r, t, src, body, snappy)
+}
+
+// readRawPush reads a body as sent, within the source's size limit.
+func readRawPush(w http.ResponseWriter, r *http.Request, src *IngestSource) ([]byte, bool) {
 	limit := int64(maxIngestBody)
 	if src != nil && src.MaxBody > 0 && int64(src.MaxBody) < limit {
 		limit = int64(src.MaxBody)
@@ -140,6 +152,12 @@ func (m *Module) readPushBody(w http.ResponseWriter, r *http.Request, t *IngestT
 		http.Error(w, "request body too large (at most "+strconv.FormatInt(limit, 10)+" bytes)", http.StatusRequestEntityTooLarge)
 		return nil, false
 	}
+	return body, true
+}
+
+// admitPushBody spends an authenticated body from the token's and
+// source's rates and unpacks it.
+func (m *Module) admitPushBody(w http.ResponseWriter, r *http.Request, t *IngestToken, src *IngestSource, body []byte, snappy bool) ([]byte, bool) {
 	if !m.tokens.allow(t, len(body)) || (src != nil && !m.tokens.allow(&IngestToken{ID: "src:" + src.ID, BytesPerS: src.BytesPerS}, len(body))) {
 		w.Header().Set("Retry-After", "5")
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
@@ -332,7 +350,13 @@ func (m *Module) httpPush(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "observability is turned off", http.StatusServiceUnavailable)
 		return
 	}
-	src := m.sourceFor(r.Context(), "", "http", r.PathValue("slug"))
+	// Only a well-formed slug is looked up (and cached).
+	slug := r.PathValue("slug")
+	if !slugRE.MatchString(slug) {
+		http.Error(w, "no such ingest endpoint", http.StatusNotFound)
+		return
+	}
+	src := m.sourceFor(r.Context(), "", "http", slug)
 	if src == nil || src.Config.Mapping == nil {
 		http.Error(w, "no such ingest endpoint", http.StatusNotFound)
 		return
@@ -368,19 +392,26 @@ func (m *Module) httpPush(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this token may not send "+signal, http.StatusForbidden)
 		return
 	}
-	body, ok := m.readPushBody(w, r, t, src, false)
+	raw, ok := readRawPush(w, r, src)
 	if !ok {
 		return
 	}
+	// A signature covers the body as sent, and is checked before the body
+	// spends the token's rate or is unpacked: an unsigned request may not
+	// use up the endpoint's budget.
 	if sig != "" && credential(r, "X-Gitlab-Token") == "" {
 		secret, _, err := m.Vault.OpenFor(signingPurpose, src.ID, src.signingSeal)
 		mac := hmac.New(sha256.New, []byte(secret))
-		mac.Write(body)
+		mac.Write(raw)
 		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
 		if err != nil || !hmac.Equal([]byte(want), []byte(sig)) {
 			http.Error(w, "the signature does not match", http.StatusUnauthorized)
 			return
 		}
+	}
+	body, ok := m.admitPushBody(w, r, t, src, raw, false)
+	if !ok {
+		return
 	}
 	p := pushRequest{token: t, source: src}
 	b, rep, err := src.Config.Mapping.Apply(body, r.Header.Get("Content-Type"), time.Now())
