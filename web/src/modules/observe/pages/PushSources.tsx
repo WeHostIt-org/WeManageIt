@@ -360,7 +360,10 @@ export function PushSourcesTab({
                       {s.stats.recent.length > 0 && (
                         <details className="ox-detail">
                           <summary>
-                            {s.stats.recent.length} recent rejections
+                            {s.stats.recent.length} recent{" "}
+                            {s.stats.recent.length === 1
+                              ? "rejection"
+                              : "rejections"}
                           </summary>
                           <Rejections
                             report={{

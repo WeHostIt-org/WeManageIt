@@ -590,6 +590,11 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
+/* A check box in a row (a metric's Counter) keeps beside its label. */
+.ox-pair .check,
+.ox-pair .check input {
+  flex: none;
+}
 .ox-source {
   display: flex;
   flex-wrap: wrap;
