@@ -306,6 +306,7 @@ var eventSections = map[string]string{
 	"alert.observability_datasource": "observe/data-sources",
 	"alert.observability_report":     "observe/snapshots",
 	"alert.fail2ban":                 "security-access/fail2ban",
+	"alert.database":                 "infrastructure/databases",
 	"alert.change_freeze":            "automation/change-calendar",
 	"alert.cost_budget":              "overview/cost",
 	"alert.ai_usage":                 "automation/ai-usage",

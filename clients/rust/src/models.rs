@@ -14377,6 +14377,8 @@ pub struct DatabaseSaved {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct DatabaseSettings {
+    #[serde(rename = "alertRules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alert_rules: ::std::option::Option<DatabaseSettingsAlertRules>,
     #[serde(rename = "backgroundSeconds")]
     pub background_seconds: i64,
     #[serde(rename = "idleTransactionSeconds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -14389,6 +14391,45 @@ pub struct DatabaseSettings {
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
     pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSettingsAlertRules {
+    #[serde(rename = "blocked", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked: ::std::option::Option<bool>,
+    #[serde(rename = "blockedClients", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked_clients: ::std::option::Option<bool>,
+    #[serde(rename = "blockedClientsCount", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked_clients_count: ::std::option::Option<i64>,
+    #[serde(rename = "blockedMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blocked_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<bool>,
+    #[serde(rename = "connectionsPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections_percent: ::std::option::Option<i64>,
+    #[serde(rename = "idleTransaction", skip_serializing_if = "::std::option::Option::is_none")]
+    pub idle_transaction: ::std::option::Option<bool>,
+    #[serde(rename = "idleTransactionMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub idle_transaction_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "memory", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory: ::std::option::Option<bool>,
+    #[serde(rename = "memoryPercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_percent: ::std::option::Option<i64>,
+    #[serde(rename = "rejectedWrites", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rejected_writes: ::std::option::Option<bool>,
+    #[serde(rename = "replication", skip_serializing_if = "::std::option::Option::is_none")]
+    pub replication: ::std::option::Option<bool>,
+    #[serde(rename = "replicationMegabytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub replication_megabytes: ::std::option::Option<i64>,
+    #[serde(rename = "valkeyReplication", skip_serializing_if = "::std::option::Option::is_none")]
+    pub valkey_replication: ::std::option::Option<bool>,
+    #[serde(rename = "valkeyReplicationMegabytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub valkey_replication_megabytes: ::std::option::Option<i64>,
+    #[serde(rename = "xidAge", skip_serializing_if = "::std::option::Option::is_none")]
+    pub xid_age: ::std::option::Option<bool>,
+    #[serde(rename = "xidAgePercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub xid_age_percent: ::std::option::Option<i64>,
 }
 
 /// `DateTimePrefs` in the OpenAPI contract.

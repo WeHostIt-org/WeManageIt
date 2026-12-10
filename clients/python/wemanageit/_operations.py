@@ -2985,7 +2985,7 @@ class Operations:
     def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Databases settings.
 
-        backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long.
+        backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
 
         ``GET /api/databases/settings`` · requires administrator.
         """
@@ -2994,7 +2994,7 @@ class Operations:
     def change_databases_settings(self, body: Any) -> Any:
         """Change Databases settings.
 
-        Current revision required; a threshold of 0 keeps its value. Administrators only. Audited as databases.settings.
+        Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.
 
         ``PUT /api/databases/settings`` · requires administrator.
         Body schema: ``DatabaseSettings`` in the OpenAPI contract.

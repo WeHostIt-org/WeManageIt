@@ -259,6 +259,24 @@ func TestDatabasesValkeyLive(t *testing.T) {
 			t.Errorf("the %s does not say the arguments are masked", where)
 		}
 	}
+
+	// The starter alert rules are off until turned on, kept with the
+	// settings, checked, and left alone by a change that leaves them out.
+	var settings databases.Settings
+	f.decode(f.call(f.admin, "GET", "/api/databases/settings", nil, 200), &settings)
+	if r := settings.AlertRules; r == nil || r.Memory || r.Connections || r.MemoryPercent != 80 {
+		t.Fatalf("default rules %+v", r)
+	}
+	rules := *settings.AlertRules
+	rules.Memory, rules.MemoryPercent = true, 0
+	f.call(f.admin, "PUT", "/api/databases/settings", map[string]any{"backgroundSeconds": 15, "alertRules": rules, "revision": settings.Revision}, 400)
+	rules.MemoryPercent = 70
+	f.call(viewer, "PUT", "/api/databases/settings", map[string]any{"backgroundSeconds": 15, "alertRules": rules, "revision": settings.Revision}, 403)
+	f.decode(f.call(f.admin, "PUT", "/api/databases/settings", map[string]any{"backgroundSeconds": 15, "alertRules": rules, "revision": settings.Revision}, 200), &settings)
+	f.decode(f.call(f.admin, "PUT", "/api/databases/settings", map[string]any{"backgroundSeconds": 20, "revision": settings.Revision}, 200), &settings)
+	if r := settings.AlertRules; r == nil || !r.Memory || r.MemoryPercent != 70 || settings.BackgroundSeconds != 20 {
+		t.Fatalf("saved rules %+v", settings)
+	}
 }
 
 // stream reads a server-sent event stream until it has n events named

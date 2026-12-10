@@ -47,7 +47,7 @@ type hub struct {
 // target is what a sampler needs to know of its instance besides the
 // reader: its engine and, for traffic, its server and container.
 type target struct {
-	engine, environmentID, container string
+	engine, environmentID, container, name string
 }
 
 func newHub(m *Module) *hub {
@@ -64,7 +64,7 @@ func (h *hub) openReader(ctx context.Context, id string) (reader, target, error)
 		return nil, target{}, errors.New("This database was removed")
 	}
 	r, err := h.m.open(ctx, i)
-	return r, target{engine: i.Engine, environmentID: i.EnvironmentID, container: i.Container}, err
+	return r, target{engine: i.Engine, environmentID: i.EnvironmentID, container: i.Container, name: i.Name}, err
 }
 
 // watcher is one viewer of an instance.
@@ -97,6 +97,9 @@ type sampler struct {
 	tgt       target
 	traffic   *Traffic
 	trafficAt time.Time
+
+	// recorded is when a sample last went to history and the alert rules.
+	recorded time.Time
 
 	persisted     time.Time
 	persistedErr  string
@@ -319,6 +322,7 @@ func (s *sampler) run() {
 		}
 		sample.Skipped = skipped
 		s.publish(sample)
+		s.record(sample)
 	}
 }
 
@@ -691,6 +695,7 @@ func (m *Module) syncBackground(ctx context.Context) {
 		}
 	}
 	m.hub.setBackground(want)
+	m.resolveGone(ctx, want)
 }
 
 // sensitive reports whether the request may see query text and client

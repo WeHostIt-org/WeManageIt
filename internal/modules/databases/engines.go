@@ -143,8 +143,19 @@ const pgActivity = `SELECT current_setting('server_version'),COALESCE(extract(ep
  COALESCE((SELECT rolsuper FROM pg_roles WHERE rolname=current_user),false) OR pg_has_role(current_user,'pg_read_all_stats','USAGE'),
  count(*) FILTER (WHERE backend_type='client backend'),count(*) FILTER (WHERE backend_type='client backend' AND state='active'),
  count(*) FILTER (WHERE backend_type='client backend' AND state='idle'),count(*) FILTER (WHERE backend_type='client backend' AND state LIKE 'idle in transaction%'),
- count(*) FILTER (WHERE backend_type='client backend' AND state IS NULL)
+ count(*) FILTER (WHERE backend_type='client backend' AND state IS NULL),
+ COALESCE(max(extract(epoch FROM clock_timestamp()-state_change)) FILTER (WHERE backend_type='client backend' AND state LIKE 'idle in transaction%'),0)::float8,
+ COALESCE(max(extract(epoch FROM clock_timestamp()-state_change)) FILTER (WHERE wait_event_type='Lock'),0)::float8
  FROM pg_stat_activity`
+
+// pgReplication is a primary's standbys and the furthest one's replay
+// lag in bytes; pgReplayDelay a standby's time since the last replayed
+// transaction. Both are cheap enough for every sample, for history and
+// alerts.
+const (
+	pgReplication = `SELECT count(*),COALESCE(max(pg_wal_lsn_diff(pg_current_wal_lsn(),replay_lsn)),0)::float8 FROM pg_stat_replication`
+	pgReplayDelay = `SELECT COALESCE(extract(epoch FROM clock_timestamp()-pg_last_xact_replay_timestamp()),0)::float8`
+)
 
 const pgDatabaseStats = `SELECT COALESCE(sum(xact_commit),0)::float8,COALESCE(sum(xact_rollback),0)::float8,COALESCE(sum(blks_read),0)::float8,COALESCE(sum(blks_hit),0)::float8,
  COALESCE(sum(tup_returned),0)::float8,COALESCE(sum(tup_fetched),0)::float8,COALESCE(sum(tup_inserted),0)::float8,COALESCE(sum(tup_updated),0)::float8,
@@ -164,12 +175,31 @@ func (p *pgReader) read(ctx context.Context, opt readOptions) (*Sample, error) {
 	var maxConn int
 	var user string
 	var total, active, idle, idleTx, hidden int64
-	if err = tx.QueryRow(ctx, pgActivity).Scan(&s.Version, &s.UptimeSeconds, &recovery, &maxConn, &user, &readsAll, &total, &active, &idle, &idleTx, &hidden); err != nil {
+	var oldestIdleTx, oldestLockWait float64
+	if err = tx.QueryRow(ctx, pgActivity).Scan(&s.Version, &s.UptimeSeconds, &recovery, &maxConn, &user, &readsAll, &total, &active, &idle, &idleTx, &hidden,
+		&oldestIdleTx, &oldestLockWait); err != nil {
 		return nil, err
 	}
+	s.Gauges["oldest_idle_in_transaction_seconds"] = oldestIdleTx
+	s.Gauges["oldest_lock_wait_seconds"] = oldestLockWait
 	s.Role = "primary"
 	if recovery {
 		s.Role = "standby"
+		var delay float64
+		if err = tx.QueryRow(ctx, pgReplayDelay).Scan(&delay); err != nil {
+			return nil, err
+		}
+		s.Gauges["replay_delay_seconds"] = delay
+	} else {
+		var standbys int64
+		var lag float64
+		if err = tx.QueryRow(ctx, pgReplication).Scan(&standbys, &lag); err != nil {
+			return nil, err
+		}
+		s.Gauges["standbys"], s.Gauges["replication_lag_bytes"] = float64(standbys), lag
+	}
+	if maxConn > 0 {
+		s.Gauges["connections_used_ratio"] = float64(total) / float64(maxConn)
 	}
 	s.Gauges["connections"] = float64(total)
 	s.Gauges["max_connections"] = float64(maxConn)
@@ -241,6 +271,9 @@ func (p *pgReader) readOverview(ctx context.Context, tx pgx.Tx, s *Sample, reads
 	// Transaction IDs wrap around after 2^31; Postgres stops accepting
 	// writes shortly before.
 	s.Gauges["xid_wraparound_limit"] = 1 << 31
+	if xidAge != nil {
+		s.Gauges["xid_age_ratio"] = *xidAge / (1 << 31)
+	}
 	if p.state.sizeAt.IsZero() || now().Sub(p.state.sizeAt) >= sizeEvery {
 		p.state.sizeAt = now()
 		if size, all, ok := p.readSize(ctx, tx); ok {

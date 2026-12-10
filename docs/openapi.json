@@ -5025,6 +5025,7 @@
               "ai_usage",
               "run_blocked",
               "notify_source",
+              "database",
               "flow"
             ],
             "type": "string"
@@ -29690,6 +29691,70 @@
       "DatabaseSettings": {
         "additionalProperties": false,
         "properties": {
+          "alertRules": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "blocked": {
+                    "type": "boolean"
+                  },
+                  "blockedClients": {
+                    "type": "boolean"
+                  },
+                  "blockedClientsCount": {
+                    "type": "integer"
+                  },
+                  "blockedMinutes": {
+                    "type": "integer"
+                  },
+                  "connections": {
+                    "type": "boolean"
+                  },
+                  "connectionsPercent": {
+                    "type": "integer"
+                  },
+                  "idleTransaction": {
+                    "type": "boolean"
+                  },
+                  "idleTransactionMinutes": {
+                    "type": "integer"
+                  },
+                  "memory": {
+                    "type": "boolean"
+                  },
+                  "memoryPercent": {
+                    "type": "integer"
+                  },
+                  "rejectedWrites": {
+                    "type": "boolean"
+                  },
+                  "replication": {
+                    "type": "boolean"
+                  },
+                  "replicationMegabytes": {
+                    "type": "integer"
+                  },
+                  "valkeyReplication": {
+                    "type": "boolean"
+                  },
+                  "valkeyReplicationMegabytes": {
+                    "type": "integer"
+                  },
+                  "xidAge": {
+                    "type": "boolean"
+                  },
+                  "xidAgePercent": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "backgroundSeconds": {
             "type": "integer"
           },
@@ -190113,7 +190178,7 @@
     },
     "/api/databases/settings": {
       "get": {
-        "description": "backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long.",
+        "description": "backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.",
         "operationId": "get_api_databases_settings",
         "parameters": [],
         "responses": {
@@ -190233,7 +190298,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current revision required; a threshold of 0 keeps its value. Administrators only. Audited as databases.settings.",
+        "description": "Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.",
         "operationId": "put_api_databases_settings",
         "parameters": [
           {

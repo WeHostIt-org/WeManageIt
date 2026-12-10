@@ -104,6 +104,7 @@ import (
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
+	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
 	"wemanageit/internal/vulnscan"
@@ -2180,6 +2181,17 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	if has("containers") {
 		databaseModule.Containers = containerModule.List
+	}
+	// History goes to Observe's metrics store through its write API, and
+	// the starter alert rules raise database alerts like any other.
+	databaseModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "databases", env, b)
+	}
+	databaseModule.Raise, databaseModule.Resolve, databaseModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	// A starved pool or a stuck dispatcher links to Core's own database,
+	// where the edition has the Databases page.
+	if has("databases") {
+		healthModule.DatabaseLink = "#Databases?db=" + databases.CorePostgresID + "&tab=activity"
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })

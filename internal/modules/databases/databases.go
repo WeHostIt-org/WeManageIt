@@ -12,6 +12,7 @@ package databases
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -24,8 +25,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/valkey"
+	"wemanageit/internal/telemetry/ingest"
 )
 
 // Tables (tenant-owned): database_instances and database_settings.
@@ -44,6 +47,7 @@ CREATE TABLE IF NOT EXISTS database_settings(singleton boolean PRIMARY KEY DEFAU
  updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
 ALTER TABLE database_settings ADD COLUMN IF NOT EXISTS long_query_seconds integer NOT NULL DEFAULT 60 CHECK(long_query_seconds BETWEEN 1 AND 86400);
 ALTER TABLE database_settings ADD COLUMN IF NOT EXISTS idle_transaction_seconds integer NOT NULL DEFAULT 60 CHECK(idle_transaction_seconds BETWEEN 1 AND 86400);
+ALTER TABLE database_settings ADD COLUMN IF NOT EXISTS alert_rules jsonb NOT NULL DEFAULT '{}';
 INSERT INTO database_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;`
 
 // Core's own instances have fixed IDs.
@@ -84,10 +88,20 @@ type Module struct {
 	// Observe's container metrics; ok is false when there are none. Nil
 	// leaves traffic not available.
 	Traffic func(ctx context.Context, environmentID, container string) (in, out float64, ok bool, err error)
+	// History writes samples to Observe's metrics store (wmi_postgres_*
+	// and wmi_valkey_*); nil keeps no history.
+	History func(ctx context.Context, environmentID string, b ingest.Batch) error
+	// Raise and Resolve open and close database alerts; OpenAlerts lists
+	// the keys of open alerts with a prefix. Nil raises none.
+	Raise      func(ctx context.Context, e alerts.Event) error
+	Resolve    func(ctx context.Context, key, message string) error
+	OpenAlerts func(ctx context.Context, prefix string) ([]string, error)
 	// MaxFast caps the instances sampled fast at once on this Core.
 	MaxFast int
 	hub     *hub
 	limits  atomic.Pointer[Thresholds]
+	rules   atomic.Pointer[AlertRules]
+	alerts  alerter
 }
 
 // Default thresholds, in seconds.
@@ -117,7 +131,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
  ON CONFLICT(id) DO UPDATE SET host=EXCLUDED.host,port=EXCLUDED.port`, CorePostgresID, host, port); err != nil {
 		return nil, err
 	}
-	m := &Module{DB: db, Vault: vault, MaxFast: 20}
+	m := &Module{DB: db, Vault: vault, MaxFast: 20, alerts: alerter{raised: map[string]bool{}}}
 	m.hub = newHub(m)
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -596,18 +610,27 @@ type Settings struct {
 	// LongQuerySeconds marks active queries running at least this long,
 	// IdleTransactionSeconds sessions idle in a transaction at least this
 	// long (1 to 86400; 60 by default). 0 in a change keeps the value.
-	LongQuerySeconds       int        `json:"longQuerySeconds"`
-	IdleTransactionSeconds int        `json:"idleTransactionSeconds"`
-	Revision               int        `json:"revision"`
-	UpdatedBy              string     `json:"updatedBy"`
-	UpdatedAt              *time.Time `json:"updatedAt"`
+	LongQuerySeconds       int `json:"longQuerySeconds"`
+	IdleTransactionSeconds int `json:"idleTransactionSeconds"`
+	// AlertRules are the starter alert rules (docs/DATABASES.md#alerts);
+	// left out of a change, they stay as they are.
+	AlertRules *AlertRules `json:"alertRules,omitempty"`
+	Revision   int         `json:"revision"`
+	UpdatedBy  string      `json:"updatedBy"`
+	UpdatedAt  *time.Time  `json:"updatedAt"`
 }
 
 func (m *Module) settings(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }) (Settings, error) {
 	var s Settings
-	err := q.QueryRow(ctx, `SELECT background_seconds,long_query_seconds,idle_transaction_seconds,revision,updated_by,updated_at FROM database_settings`).Scan(&s.BackgroundSeconds, &s.LongQuerySeconds, &s.IdleTransactionSeconds, &s.Revision, &s.UpdatedBy, &s.UpdatedAt)
+	var raw []byte
+	err := q.QueryRow(ctx, `SELECT background_seconds,long_query_seconds,idle_transaction_seconds,alert_rules,revision,updated_by,updated_at FROM database_settings`).Scan(&s.BackgroundSeconds, &s.LongQuerySeconds, &s.IdleTransactionSeconds, &raw, &s.Revision, &s.UpdatedBy, &s.UpdatedAt)
+	rules := DefaultAlertRules()
+	if err == nil {
+		_ = json.Unmarshal(raw, &rules)
+	}
+	s.AlertRules = &rules
 	return s, err
 }
 
@@ -639,6 +662,14 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use thresholds from 1 second to 1 day")
 		return
 	}
+	var rules []byte
+	if in.AlertRules != nil {
+		if msg := in.AlertRules.check(); msg != "" {
+			platform.Error(w, 400, msg)
+			return
+		}
+		rules, _ = json.Marshal(in.AlertRules)
+	}
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -652,8 +683,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tag, err := tx.Exec(ctx, `UPDATE database_settings SET background_seconds=$2,long_query_seconds=COALESCE(NULLIF($4,0),long_query_seconds),
- idle_transaction_seconds=COALESCE(NULLIF($5,0),idle_transaction_seconds),revision=revision+1,updated_by=$3,updated_at=now() WHERE revision=$1`,
-		in.Revision, in.BackgroundSeconds, platform.CurrentUser(r).Username, in.LongQuerySeconds, in.IdleTransactionSeconds)
+ idle_transaction_seconds=COALESCE(NULLIF($5,0),idle_transaction_seconds),alert_rules=COALESCE($6::jsonb,alert_rules),revision=revision+1,updated_by=$3,updated_at=now() WHERE revision=$1`,
+		in.Revision, in.BackgroundSeconds, platform.CurrentUser(r).Username, in.LongQuerySeconds, in.IdleTransactionSeconds, rules)
 	if err == nil && tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload them")
 		return
@@ -665,6 +696,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.limits.Store(&Thresholds{LongQuery: time.Duration(after.LongQuerySeconds) * time.Second, IdleInTxLimit: time.Duration(after.IdleTransactionSeconds) * time.Second})
+	m.rules.Store(after.AlertRules)
 	m.hub.changed("")
 	platform.JSON(w, 200, after)
 }
@@ -698,8 +730,9 @@ func quoteIdent(s string) string {
 // sealPurpose binds sealed login passwords to their instance row.
 const sealPurpose = "databases.login"
 
-func settingsAudit(s Settings) map[string]int {
-	return map[string]int{"backgroundSeconds": s.BackgroundSeconds, "longQuerySeconds": s.LongQuerySeconds, "idleTransactionSeconds": s.IdleTransactionSeconds}
+func settingsAudit(s Settings) map[string]any {
+	return map[string]any{"backgroundSeconds": s.BackgroundSeconds, "longQuerySeconds": s.LongQuerySeconds, "idleTransactionSeconds": s.IdleTransactionSeconds,
+		"alertRules": s.AlertRules}
 }
 
 // loadThresholds reads the thresholds from the settings; another Core's
@@ -710,4 +743,5 @@ func (m *Module) loadThresholds(ctx context.Context) {
 		return
 	}
 	m.limits.Store(&Thresholds{LongQuery: time.Duration(s.LongQuerySeconds) * time.Second, IdleInTxLimit: time.Duration(s.IdleTransactionSeconds) * time.Second})
+	m.rules.Store(s.AlertRules)
 }
