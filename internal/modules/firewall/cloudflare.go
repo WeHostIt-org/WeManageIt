@@ -442,6 +442,14 @@ func (m *Module) readCloudflare(ctx context.Context, id string) error {
 			id, z.ID, z.Name, z.Status, z.Paused, z.Plan, z.SecurityLevel, next, written, clip(z.Message, 500), now); err != nil {
 			return err
 		}
+		// Its A and AAAA records, for Firewall Exposure (FW4).
+		if records, dnsMsg, err := m.cfRecords(ctx, c.Token, z.ID); err == nil {
+			if err := m.keepRecords(ctx, id, z.ID, records, dnsMsg, now); err != nil {
+				return err
+			}
+		} else {
+			problems++
+		}
 	}
 	ids := make([]string, 0, len(zones))
 	for _, z := range zones {

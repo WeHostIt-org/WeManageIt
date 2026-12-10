@@ -1621,6 +1621,33 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
 	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
 	firewallModule.Traffic = agentModule.Traffic
+	// FW4, Exposure: listening ports and interface addresses through the
+	// agents, the address each agent connects from (ownership proof),
+	// containers' Traefik labels, Pangolin routes from plugins, and the
+	// external scan behind the Exposure Scans right, a recent sign-in,
+	// Approvals and the change calendar (wired below with it).
+	firewallModule.Listen, firewallModule.Scan = agentModule.ExposureListen, agentModule.ExposureScan
+	firewallModule.Peers = func(ctx context.Context, window time.Duration) (map[string]firewall.PeerAddress, error) {
+		list, err := agentModule.PeerAddresses(ctx, window)
+		out := map[string]firewall.PeerAddress{}
+		for id, p := range list {
+			out[id] = firewall.PeerAddress{Address: p.Address, Seen: p.Seen}
+		}
+		return out, err
+	}
+	firewallModule.Containers = containerModule.List
+	firewallModule.Ingress = func(ctx context.Context) (map[string]firewall.IngressRoute, error) {
+		workloads, _, err := pluginModule.Exposure(ctx)
+		out := map[string]firewall.IngressRoute{}
+		for k, in := range workloads {
+			out[k] = firewall.IngressRoute{Level: in.Level, Detail: in.Detail, Source: in.Source}
+		}
+		return out, err
+	}
+	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
+	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
+	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Resolved: firewallModule.ApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
@@ -1976,6 +2003,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out
 	}
 	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{Resolved: crowdsecModule.ApprovalResolved})
+	// Firewall Exposure's external scans ask the change calendar too.
+	if has("changes") {
+		firewallModule.ChangeGate = crowdsecModule.ChangeGate
+	}
 	crowdsecModule.Register(route("crowdsec", private))
 	lead("crowdsec", func(ctx context.Context) error { go crowdsecModule.Run(ctx); return nil })
 	if has("crowdsec") {

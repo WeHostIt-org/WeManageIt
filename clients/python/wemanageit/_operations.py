@@ -3396,6 +3396,110 @@ class Operations:
         """
         return self.call("POST", self._path("/api/firewall/cloudflare/connections/{id}/refresh", {"id": id}), None, None)
 
+    def read_exposure_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the exposure map.
+
+        Each Server the caller may read: its public addresses Core verified as its own and how (connection or interface), its ports declared against observed (listening, published by Docker, open from outside; expected, proxy entry) with a status in words, Traefik routers, Pangolin routes and expected ports; Cloudflare A and AAAA records pointing at those addresses (records pointing at no Server only for administrators), open and high finding counts, and whether external scans are on. Changes nothing.
+
+        ``GET /api/firewall/exposure`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/exposure", query, None)
+
+    def list_exposure_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List exposure findings.
+
+        Findings on Servers the caller may read, most severe first: unexpected_port, outside_proxy, cert_expiring or dns_origin, with status (open, acknowledged, suppressed, resolved), owner, until and note. status (active, open, acknowledged, suppressed, resolved), kind and server narrow them. Viewer rights are applied in the query. 403 for a Server the caller may not read.
+
+        ``GET /api/firewall/exposure/findings`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/exposure/findings", query, None)
+
+    def acknowledge_suppress_assign_or_reopen_finding(self, id: str, body: Any) -> Any:
+        """Acknowledge, suppress, assign or reopen a finding.
+
+        Needs the Exposure Review right (firewall.exposure) or administrator, and execute access to the Server. status is open, acknowledged or suppressed; suppressing needs until, at most 365 days ahead; acknowledging may set until; the finding opens again when until passes. ownerId is an active person or empty. Current version required (409). A resolved finding cannot be changed; it opens again if seen again. Audited.
+
+        ``PUT /api/firewall/exposure/findings/{id}`` · requires any role.
+        Body schema: ``ExposureFindingInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/exposure/findings/{id}", {"id": id}), None, body)
+
+    def read_server_s_expected_ports(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's expected ports.
+
+        The ports people declared this Server is expected to expose (tcp or udp, with a note).
+
+        ``GET /api/environments/{id}/firewall/expected`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall/expected", {"id": id}), query, None)
+
+    def declare_server_s_expected_ports(self, id: str, body: Any) -> Any:
+        """Declare a Server's expected ports.
+
+        Needs the Exposure Review right (firewall.exposure) or administrator, and write access to the Server. At most 500 ports; notes up to 200 characters. Current version required (409). Findings are evaluated again at once. Audited. Changes nothing in any firewall.
+
+        ``PUT /api/environments/{id}/firewall/expected`` · requires any role.
+        Body schema: ``ExpectedPorts`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/firewall/expected", {"id": id}), None, body)
+
+    def read_server_s_listening_ports_now(self, id: str) -> Any:
+        """Read a Server's listening ports now.
+
+        Reads the Server's listening sockets and interface addresses through its agent when the last read is older than 5 seconds. 409 while live reads are off or host management is off. Read-only.
+
+        ``POST /api/environments/{id}/firewall/exposure/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/exposure/refresh", {"id": id}), None, None)
+
+    def list_external_scans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List external scans.
+
+        The last 100 scans whose vantage point and every target the caller may read (applied in the query), newest first.
+
+        ``GET /api/firewall/exposure/scans`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/exposure/scans", query, None)
+
+    def read_external_scan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an external scan.
+
+        A scan with every address and port it tried: open, closed or filtered, the first line a service sent, and the certificate read on TLS ports. 404 when the caller may not read all its Servers.
+
+        ``GET /api/firewall/exposure/scans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/exposure/scans/{id}", {"id": id}), query, None)
+
+    def preview_external_scan(self, body: Any) -> Any:
+        """Preview an external scan.
+
+        What a scan would do, without starting it: the verified public addresses of each Server with their proof, ports and TLS names, what is refused and why, the port count, whether it is broad and needs approval, notes about the vantage point, and a digest. profile is common, observed or custom (ports, at most 1,024). Needs scans on, the External Exposure Scans right (firewall.scan) or administrator, and execute access to every Server and the vantage point. A typed address or name is never a target.
+
+        ``POST /api/firewall/exposure/scans/preview`` · requires any role.
+        Body schema: ``ExposureScanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/exposure/scans/preview", None, body)
+
+    def start_external_scan(self, body: Any) -> Any:
+        """Start an external scan.
+
+        Starts a previewed scan: digest must match the preview (409 when anything changed) and confirm must list every target address and only those. Needs a recent sign-in, the change calendar's consent (kind firewall.exposure.scan) and, when the policy asks, an approval (state approval). One scan runs at a time (409). The vantage point's agent scans one Server at a time with ownership checked again before each, at most 20 connections a second and 8 at once. Every step is audited.
+
+        ``POST /api/firewall/exposure/scans`` · requires any role.
+        Body schema: ``ExposureScanInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/firewall/exposure/scans", None, body)
+
+    def stop_external_scan(self, id: str) -> Any:
+        """Stop an external scan.
+
+        Stops a waiting or running scan (closing its approval); the agent stops within about 5 seconds. Needs the External Exposure Scans right, administrator, or to have started it. 409 when it already finished. Audited.
+
+        ``POST /api/firewall/exposure/scans/{id}/stop`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/exposure/scans/{id}/stop", {"id": id}), None, None)
+
     def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List security events.
 
@@ -3426,7 +3530,7 @@ class Operations:
     def save_firewall_settings(self, body: Any) -> Any:
         """Save the firewall settings.
 
-        Current version required (409 when it changed). fullIpDays is at most 30. Audited.
+        Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.
 
         ``PUT /api/firewall/settings`` · requires administrator.
         Body schema: ``FirewallSettings`` in the OpenAPI contract.

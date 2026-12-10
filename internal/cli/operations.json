@@ -5057,6 +5057,150 @@
     "Status": 200
   },
   {
+    "Name": "readExposureMap",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure",
+    "Title": "Read the exposure map",
+    "Note": "Each Server the caller may read: its public addresses Core verified as its own and how (connection or interface), its ports declared against observed (listening, published by Docker, open from outside; expected, proxy entry) with a status in words, Traefik routers, Pangolin routes and expected ports; Cloudflare A and AAAA records pointing at those addresses (records pointing at no Server only for administrators), open and high finding counts, and whether external scans are on. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallExposure",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listExposureFindings",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure/findings",
+    "Title": "List exposure findings",
+    "Note": "Findings on Servers the caller may read, most severe first: unexpected_port, outside_proxy, cert_expiring or dns_origin, with status (open, acknowledged, suppressed, resolved), owner, until and note. status (active, open, acknowledged, suppressed, resolved), kind and server narrow them. Viewer rights are applied in the query. 403 for a Server the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "acknowledgeSuppressAssignOrReopenFinding",
+    "Method": "PUT",
+    "Path": "/api/firewall/exposure/findings/{id}",
+    "Title": "Acknowledge, suppress, assign or reopen a finding",
+    "Note": "Needs the Exposure Review right (firewall.exposure) or administrator, and execute access to the Server. status is open, acknowledged or suppressed; suppressing needs until, at most 365 days ahead; acknowledging may set until; the finding opens again when until passes. ownerId is an active person or empty. Current version required (409). A resolved finding cannot be changed; it opens again if seen again. Audited.",
+    "Access": "user",
+    "Input": "ExposureFindingInput",
+    "Output": "ExposureFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSExpectedPorts",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall/expected",
+    "Title": "Read a Server's expected ports",
+    "Note": "The ports people declared this Server is expected to expose (tcp or udp, with a note).",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExpectedPorts",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "declareServerSExpectedPorts",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/firewall/expected",
+    "Title": "Declare a Server's expected ports",
+    "Note": "Needs the Exposure Review right (firewall.exposure) or administrator, and write access to the Server. At most 500 ports; notes up to 200 characters. Current version required (409). Findings are evaluated again at once. Audited. Changes nothing in any firewall.",
+    "Access": "user",
+    "Input": "ExpectedPorts",
+    "Output": "ExpectedPorts",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSListeningPortsNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/exposure/refresh",
+    "Title": "Read a Server's listening ports now",
+    "Note": "Reads the Server's listening sockets and interface addresses through its agent when the last read is older than 5 seconds. 409 while live reads are off or host management is off. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listExternalScans",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure/scans",
+    "Title": "List external scans",
+    "Note": "The last 100 scans whose vantage point and every target the caller may read (applied in the query), newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureScan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readExternalScan",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure/scans/{id}",
+    "Title": "Read an external scan",
+    "Note": "A scan with every address and port it tried: open, closed or filtered, the first line a service sent, and the certificate read on TLS ports. 404 when the caller may not read all its Servers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureScan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewExternalScan",
+    "Method": "POST",
+    "Path": "/api/firewall/exposure/scans/preview",
+    "Title": "Preview an external scan",
+    "Note": "What a scan would do, without starting it: the verified public addresses of each Server with their proof, ports and TLS names, what is refused and why, the port count, whether it is broad and needs approval, notes about the vantage point, and a digest. profile is common, observed or custom (ports, at most 1,024). Needs scans on, the External Exposure Scans right (firewall.scan) or administrator, and execute access to every Server and the vantage point. A typed address or name is never a target.",
+    "Access": "user",
+    "Input": "ExposureScanInput",
+    "Output": "ExposureScanPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startExternalScan",
+    "Method": "POST",
+    "Path": "/api/firewall/exposure/scans",
+    "Title": "Start an external scan",
+    "Note": "Starts a previewed scan: digest must match the preview (409 when anything changed) and confirm must list every target address and only those. Needs a recent sign-in, the change calendar's consent (kind firewall.exposure.scan) and, when the policy asks, an approval (state approval). One scan runs at a time (409). The vantage point's agent scans one Server at a time with ownership checked again before each, at most 20 connections a second and 8 at once. Every step is audited.",
+    "Access": "user",
+    "Input": "ExposureScanInput",
+    "Output": "ExposureScan",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "stopExternalScan",
+    "Method": "POST",
+    "Path": "/api/firewall/exposure/scans/{id}/stop",
+    "Title": "Stop an external scan",
+    "Note": "Stops a waiting or running scan (closing its approval); the agent stops within about 5 seconds. Needs the External Exposure Scans right, administrator, or to have started it. 409 when it already finished. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureScan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSecurityEvents",
     "Method": "GET",
     "Path": "/api/firewall/events",
@@ -5097,7 +5241,7 @@
     "Method": "PUT",
     "Path": "/api/firewall/settings",
     "Title": "Save the firewall settings",
-    "Note": "Current version required (409 when it changed). fullIpDays is at most 30. Audited.",
+    "Note": "Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.",
     "Access": "admin",
     "Input": "FirewallSettings",
     "Output": "FirewallSettings",

@@ -60,6 +60,7 @@ var alertLabels = map[string]string{
 	alerts.CrowdSecMachineStale:    "CrowdSec Machine Heartbeat Stopped",
 	alerts.CrowdSecHubUpdates:      "CrowdSec Hub Updates Available",
 	alerts.CrowdSecDown:            "CrowdSec Stopped Answering",
+	alerts.FirewallExposure:        "Firewall Exposure Finding",
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
 	alerts.CostBudget:              "Cost Budget or Cost Source",
 	alerts.AIUsage:                 "AI Usage Limit",

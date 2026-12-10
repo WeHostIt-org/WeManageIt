@@ -28,6 +28,8 @@ var rightScopes = map[string]Scope{
 	"inventory.manage":     TenantSafe,
 	"intrusion.block":      TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
 	"firewall.collect":     TenantSafe,   // collection choices on the tenant's Servers
+	"firewall.exposure":    TenantSafe,   // expected ports and findings of the tenant's Servers
+	"firewall.scan":        TenantSafe,   // scans of the tenant's own Servers' verified addresses
 	"files.share":          PlatformOnly, // shares folders and disks of shared servers
 	"audit.read":           PlatformOnly, // includes service logs, which are platform-wide
 	"workers.manage":       PlatformOnly,

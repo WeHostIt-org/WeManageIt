@@ -47,6 +47,9 @@ func (m *Module) Run(ctx context.Context) {
 		m.readProxyDue(ctx)
 		m.readCloudflareDue(ctx)
 		m.pullSources(ctx)
+		m.readExposureDue(ctx)
+		m.reopenExpired(ctx)
+		m.failStaleScans(ctx)
 		if m.now().Sub(daily) > time.Hour {
 			if s, err := m.Settings(ctx); err == nil {
 				if n, err := m.truncateOld(ctx, s); err != nil && ctx.Err() == nil {

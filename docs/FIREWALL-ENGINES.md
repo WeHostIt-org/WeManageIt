@@ -77,6 +77,31 @@ later ones send what changed.
 
 Fixtures are in `internal/agent/testdata/firewall/`, and both parsers have fuzz tests. `BenchmarkTrafficSample` samples
 a table of 20,000 connections.
+
+### Exposure
+
+Two tasks serve [Exposure](FIREWALL.md#exposure) (`internal/agentprotocol/exposure.go`). Agents from before them answer
+that they do not know the request, and the page says to upgrade.
+
+- `exposure-listen` is read-only. The agent reads the socket tables (`/proc/net/tcp`, `tcp6`, `udp`, `udp6`) with the
+  same parser as traffic, keeps listening sockets (TCP `LISTEN`, unconnected UDP), names their process and container
+  from `/proc/<pid>/fd`, `comm` and `cgroup`, and lists the addresses of interfaces that are up (loopback left out). No
+  command runs. It answers at most 2,000 sockets and 256 addresses, and needs `-host-root` in the host's network
+  namespace. Fixtures `proc-net-tcp.txt`, `proc-net-tcp6.txt` and `proc-net-udp.txt` cover it.
+- `exposure-scan` runs only on an agent started with `-exposure-scanner`; otherwise it answers `unavailable`. It takes
+  targets (an IP address, ports and TLS server names) and dials IP literals only: a name as a target, a scoped address
+  and every address `ScanRefusal` refuses (private, loopback, link-local, shared, documentation, benchmarking,
+  multicast, reserved, NAT64, 6to4 and cloud metadata and platform services) are refused before any connection. Its
+  own caps hold whatever Core asks: 16 targets, 1,024 ports a target, 20 connections a second, 8 at once, 3 seconds a
+  connection, 180 seconds a task, 256 bytes of banner. A connection refused is `closed`, anything else that does not
+  connect is `filtered`. On TLS ports it completes a handshake with the first name as SNI and checks the certificate
+  against the system roots for that name; elsewhere, with banners on, it reads up to 256 bytes and keeps printable
+  text. It reports the local address it scanned from. Cancelling the task (Stop, or the kill switch) stops it.
+
+`ScanRefusal` is shared by Core and the agent, so both refuse the same addresses. `TestScanRefusesTargets` checks with a
+fake dialer that only public IP literals are ever dialled; `FuzzScanRefusal`, `FuzzCleanBanner` and `FuzzValidTLSName`
+are fuzz tests.
+
 ## Adding an engine adapter
 
 1. Add the engine's ID to `internal/agentprotocol/firewall.go`.
