@@ -499,6 +499,11 @@
           "pages": ["Cases"]
         },
         {
+          "file": "ASSESSMENTS.md",
+          "label": "Assessments",
+          "pages": ["Assessments"]
+        },
+        {
           "file": "CROWDSEC.md",
           "label": "CrowdSec and Intrusion Protection",
           "pages": ["CrowdSec", "Intrusion protection"]

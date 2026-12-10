@@ -41,6 +41,7 @@ export const helpTopics = {
   detections: { file: "DETECTIONS.md" },
   "file-integrity": { file: "FILE-INTEGRITY.md" },
   cases: { file: "CASES.md" },
+  assessments: { file: "ASSESSMENTS.md" },
   crowdsec: { file: "CROWDSEC.md" },
   files: { file: "FILES.md" },
   fileshare: { file: "FILE-SHARING.md" },
