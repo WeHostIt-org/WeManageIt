@@ -333,7 +333,9 @@ type eventFilter struct {
 	Envs           []string
 	All            bool
 	Source, Action string
-	Prefix         *netip.Prefix
+	// Sources, when Source is empty, keeps events of any of them.
+	Sources []string
+	Prefix  *netip.Prefix
 	// Before is the ID of the last event of the previous page: events are
 	// newest first by event time (not by when they were stored), and the
 	// next page starts after that event.
@@ -347,13 +349,20 @@ func (m *Module) queryEvents(ctx context.Context, f eventFilter) ([]Event, error
 		p := f.Prefix.String()
 		prefix = &p
 	}
+	sources := f.Sources
+	if f.Source != "" {
+		sources = []string{f.Source}
+	}
+	if sources == nil {
+		sources = []string{}
+	}
 	rows, err := m.DB.Query(ctx, `SELECT s.id,s.at,s.source,s.action,COALESCE(host(s.src_ip),''),COALESCE(host(s.dst_ip),''),s.ip_truncated,COALESCE(s.port,0),s.proto,s.rule,
- COALESCE(s.environment_id::text,''),COALESCE(e.name,''),s.geo,COALESCE(s.asn,0),s.as_org,s.confidence,s.weight
+ COALESCE(s.environment_id::text,''),COALESCE(e.name,''),s.geo,COALESCE(s.asn,0),s.as_org,s.confidence,s.weight,s.host,s.method,s.path,COALESCE(s.status,0),s.user_agent
  FROM sec_events s LEFT JOIN environments e ON e.id=s.environment_id
- WHERE (s.environment_id::text = ANY($1) OR ($2 AND s.environment_id IS NULL)) AND ($3='' OR s.source=$3) AND ($4='' OR s.action=$4)
+ WHERE (s.environment_id::text = ANY($1) OR ($2 AND s.environment_id IS NULL)) AND (cardinality($3::text[])=0 OR s.source=ANY($3)) AND ($4='' OR s.action=$4)
  AND ($5::cidr IS NULL OR s.src_ip <<= $5::cidr OR s.src_ip >>= $5::cidr)
  AND ($6=0 OR (s.at,s.id) < (SELECT b.at,b.id FROM sec_events b WHERE b.id=$6)) ORDER BY s.at DESC,s.id DESC LIMIT $7`,
-		f.Envs, f.All, f.Source, f.Action, prefix, f.Before, f.Limit)
+		f.Envs, f.All, sources, f.Action, prefix, f.Before, f.Limit)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +371,7 @@ func (m *Module) queryEvents(ctx context.Context, f eventFilter) ([]Event, error
 	for rows.Next() {
 		var e Event
 		var conf *int16
-		if err := rows.Scan(&e.ID, &e.At, &e.Source, &e.Action, &e.SrcIP, &e.DstIP, &e.Truncated, &e.Port, &e.Proto, &e.Rule, &e.EnvironmentID, &e.Server, &e.Geo, &e.ASN, &e.ASOrg, &conf, &e.Weight); err != nil {
+		if err := rows.Scan(&e.ID, &e.At, &e.Source, &e.Action, &e.SrcIP, &e.DstIP, &e.Truncated, &e.Port, &e.Proto, &e.Rule, &e.EnvironmentID, &e.Server, &e.Geo, &e.ASN, &e.ASOrg, &conf, &e.Weight, &e.Host, &e.Method, &e.Path, &e.Status, &e.UserAgent); err != nil {
 			return nil, err
 		}
 		if conf != nil {
@@ -579,6 +588,9 @@ var Engines = []Engine{
 	{"pf", "pf", 2, false, []string{}, ""},
 	{"windows", "Windows Defender Firewall", 2, false, []string{}, ""},
 	{"cloud", "Cloud firewalls", 2, false, []string{}, ""},
+	{"traefik", "Traefik access logs", 2, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadLogs}, "live"},
+	{"pangolin", "Pangolin (its Traefik)", 2, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadLogs}, "live"},
+	{"cloudflare", "Cloudflare", 2, true, []string{agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "every 5 minutes by default (Cloudflare's API limits)"},
 	{"syslog", "Syslog, CEF and JSON log input", 3, false, []string{}, ""},
 }
 

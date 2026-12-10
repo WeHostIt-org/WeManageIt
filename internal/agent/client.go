@@ -1168,6 +1168,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.ProxyLogTask:
+		// Read-only: a checked access log file or a Traefik container's
+		// output (internal/agent/proxylog.go).
+		var body []byte
+		if body, err = json.Marshal(c.proxyLog(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case "facts", "compliance-tool":
 		var result any
 		if task.Kind == "facts" {

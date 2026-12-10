@@ -4915,11 +4915,129 @@
     "Status": 200
   },
   {
+    "Name": "readPangolinAndProxyView",
+    "Method": "GET",
+    "Path": "/api/firewall/proxy",
+    "Title": "Read the Pangolin and proxy view",
+    "Note": "Each Server's proxy access log state and collection choices, request counts by outcome over hours (1, 24 or 168), a per-minute or per-hour series, routers with their rates, the most frequent paths, user agents and refused clients, 5xx and refused sign-in spikes, and the latest refused requests. server narrows to one Server. live=1 reads stale proxies again (max seconds, 1-5). Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallProxy",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatIsCollectedOnServer",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall/collect",
+    "Title": "Read what is collected on a Server",
+    "Note": "Whether its proxy access log is read (on by default) and from which file, and whether traffic is collected (off by default) and how often.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallCollect",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhatIsCollectedOnServer",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/firewall/collect",
+    "Title": "Choose what is collected on a Server",
+    "Note": "Needs write access to the Server and the Firewall Data Collection right (firewall.collect) or administrator. proxyPath is empty or a file below /var/log, /opt or /srv ending in .log or .json; trafficSeconds is 5-60. Current version required (409 when it changed). Audited. Changes nothing in any firewall.",
+    "Access": "user",
+    "Input": "FirewallCollect",
+    "Output": "FirewallCollect",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCloudflareView",
+    "Method": "GET",
+    "Path": "/api/firewall/cloudflare",
+    "Title": "Read the Cloudflare view",
+    "Note": "Connections with their zones (status, plan, security level), Cloudflare security events by action and per hour over 24 hours, top rules, countries, hosts, paths and sources, and the latest events. Read-only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallCloudflare",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudflareConnections",
+    "Method": "GET",
+    "Path": "/api/firewall/cloudflare/connections",
+    "Title": "List Cloudflare connections",
+    "Note": "Connections and their zones. Tokens are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudflareConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCloudflareConnection",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/connections",
+    "Title": "Add a Cloudflare connection",
+    "Note": "name and token (Zone Read and Analytics Read). The token is sealed and never shown again or audited. Reads it at once in the background.",
+    "Access": "admin",
+    "Input": "CloudflareInput",
+    "Output": "CloudflareConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCloudflareConnection",
+    "Method": "PUT",
+    "Path": "/api/firewall/cloudflare/connections/{id}",
+    "Title": "Change a Cloudflare connection",
+    "Note": "Rename it, or give a new token (empty keeps the saved one). Current revision required (409). Audited without the token.",
+    "Access": "admin",
+    "Input": "CloudflareInput",
+    "Output": "CloudflareSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCloudflareConnection",
+    "Method": "DELETE",
+    "Path": "/api/firewall/cloudflare/connections/{id}",
+    "Title": "Remove a Cloudflare connection",
+    "Note": "Forgets the connection, its token and zones; events already read stay until retention removes them. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readCloudflareConnectionNow",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/connections/{id}/refresh",
+    "Title": "Read a Cloudflare connection now",
+    "Note": "Reads its zones, their security level and new security events. Changes nothing in Cloudflare.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudflareConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSecurityEvents",
     "Method": "GET",
     "Path": "/api/firewall/events",
     "Title": "List security events",
-    "Note": "Newest first from the security event store: firewall log lines, ruleset changes and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (an event id) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.",
+    "Note": "Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.",
     "Access": "user",
     "Input": "",
     "Output": "SecurityEvent[]",

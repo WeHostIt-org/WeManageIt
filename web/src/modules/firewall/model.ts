@@ -44,7 +44,170 @@ export type SecurityEvent = {
   asn?: number;
   asOrg: string;
   weight: number;
+  host?: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  userAgent?: string;
 };
+
+/** Collect is what Firewall Management collects on a Server. */
+export type Collect = {
+  environmentId: string;
+  proxyLog: boolean;
+  proxyPath: string;
+  traffic: boolean;
+  trafficSeconds: number;
+  version: number;
+  updatedAt?: string;
+  updatedBy?: string;
+};
+
+export type ProxyCount = {
+  requests: number;
+  s2xx: number;
+  s3xx: number;
+  s4xx: number;
+  s5xx: number;
+  denied: number;
+  authFailed: number;
+  rateLimited: number;
+  bytes: number;
+  avgMs: number;
+};
+
+export type ProxyHost = {
+  environmentId: string;
+  name: string;
+  state: string;
+  message: string;
+  source: string;
+  format: string;
+  pangolin: boolean;
+  checkedAt: string | null;
+  okAt: string | null;
+  staleReason: string;
+  collect: Collect;
+  mayCollect: boolean;
+  totals: ProxyCount;
+};
+
+export type KeyCount = { key: string; count: number; geo?: string };
+
+export type ProxyView = {
+  servers: ProxyHost[];
+  hours: number;
+  totals: ProxyCount;
+  series: (ProxyCount & { at: string })[];
+  step: "minute" | "hour";
+  routers: (ProxyCount & {
+    router: string;
+    server: string;
+    perMinute: number;
+  })[];
+  topPaths: KeyCount[];
+  topAgents: KeyCount[];
+  topClients: KeyCount[];
+  spikes: string[];
+  recent: SecurityEvent[];
+  live: LiveInfo;
+  generatedAt: string;
+};
+
+export type CloudflareZone = {
+  id: string;
+  name: string;
+  status: string;
+  paused: boolean;
+  plan: string;
+  securityLevel: string;
+  events: number;
+  message: string;
+  checkedAt: string | null;
+  cursor: string | null;
+};
+
+export type CloudflareConnection = {
+  id: string;
+  name: string;
+  state: string;
+  message: string;
+  checkedAt: string | null;
+  okAt: string | null;
+  revision: number;
+  zones: CloudflareZone[];
+};
+
+export type CloudflareView = {
+  connections: CloudflareConnection[];
+  actions: Record<string, number>;
+  hourly: { at: string; blocked: number; challenged: number; other: number }[];
+  topRules: KeyCount[];
+  topCountries: KeyCount[];
+  topHosts: KeyCount[];
+  topPaths: KeyCount[];
+  topSources: KeyCount[];
+  recent: SecurityEvent[];
+  seconds: number;
+  generatedAt: string;
+};
+
+/** proxyStateText words a proxy log's state, never by colour alone. */
+export function proxyStateText(h: ProxyHost): { tone: Tone; text: string } {
+  if (!h.collect.proxyLog) return { tone: "neutral", text: "Turned off" };
+  switch (h.state) {
+    case "ok":
+      return {
+        tone: "good",
+        text: h.pangolin ? "Reading Pangolin's Traefik" : "Reading Traefik",
+      };
+    case "not_found":
+      return { tone: "neutral", text: "No proxy found" };
+    case "unavailable":
+      return { tone: "warn", text: "Cannot be read" };
+    case "error":
+      return { tone: "bad", text: "Read failed" };
+    case "unknown":
+      return { tone: "unknown", text: "Not read yet" };
+  }
+  return { tone: "neutral", text: h.state };
+}
+
+/** share is n of total as a whole percentage, or "-" without a total. */
+export function share(n: number, total: number): string {
+  if (!total) return "-";
+  const p = (n / total) * 100;
+  return (p > 0 && p < 1 ? "<1" : String(Math.round(p))) + "%";
+}
+
+/** validProxyPath mirrors Core's check of an access log path. */
+export function validProxyPath(p: string): boolean {
+  const s = p.trim();
+  if (!s) return true;
+  if (s.length > 200 || !/^[A-Za-z0-9._/-]+$/.test(s)) return false;
+  if (!/^\/(var\/log|opt|srv)\//.test(s) || !/\.(log|json)$/.test(s))
+    return false;
+  return (
+    !s.split("/").some((part) => part === "." || part === "..") &&
+    !s.includes("//")
+  );
+}
+
+/** cloudflareStateText words a connection's state. */
+export function cloudflareStateText(state: string): {
+  tone: Tone;
+  text: string;
+} {
+  switch (state) {
+    case "ok":
+      return { tone: "good", text: "Read" };
+    case "warning":
+      return { tone: "warn", text: "Partly read" };
+    case "error":
+      return { tone: "bad", text: "Read failed" };
+  }
+  return { tone: "unknown", text: "Not read yet" };
+}
 
 export type Talker = {
   address?: string;
@@ -173,6 +336,8 @@ export type FirewallSettings = {
   sources: Record<string, boolean>;
   geoip: boolean;
   geoipMirror: string;
+  countDays: number;
+  cloudflareSeconds: number;
   version: number;
 };
 
@@ -356,6 +521,10 @@ export function eventAction(action: string): string {
       unban: "Unbanned",
       expire: "Expired",
       ruleset_changed: "Rules changed",
+      denied: "Denied",
+      auth_failed: "Sign-in refused",
+      rate_limited: "Rate limited",
+      challenge: "Challenged",
     }[action] ?? action
   );
 }

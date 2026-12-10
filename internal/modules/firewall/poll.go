@@ -31,6 +31,8 @@ func (m *Module) Run(ctx context.Context) {
 	var daily time.Time
 	for {
 		m.readDue(ctx)
+		m.readProxyDue(ctx)
+		m.readCloudflareDue(ctx)
 		m.pullSources(ctx)
 		if m.now().Sub(daily) > time.Hour {
 			if s, err := m.Settings(ctx); err == nil {
@@ -41,6 +43,9 @@ func (m *Module) Run(ctx context.Context) {
 				}
 				if err := m.prune(ctx, s); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Firewall: pruning events failed", "error", err)
+				}
+				if err := m.pruneCounts(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning proxy counts failed", "error", err)
 				}
 				if s.GeoIP && m.geoDue(ctx) {
 					if err := m.refreshGeo(ctx, false); err != nil && ctx.Err() == nil {

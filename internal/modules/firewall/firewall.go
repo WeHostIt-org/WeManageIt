@@ -56,6 +56,47 @@ CREATE TABLE sec_geoip(
  sha256 text NOT NULL, ranges integer NOT NULL, fetched_at timestamptz NOT NULL, data bytea NOT NULL);
 INSERT INTO module_migrations VALUES('firewall',1);`
 
+// schemaProxy is FW2: HTTP fields on security events, each Server's
+// collection choices, proxy access log counts, and Cloudflare connections
+// and zones.
+const schemaProxy = `
+ALTER TABLE sec_events ADD COLUMN host text NOT NULL DEFAULT '', ADD COLUMN method text NOT NULL DEFAULT '', ADD COLUMN path text NOT NULL DEFAULT '',
+ ADD COLUMN status smallint, ADD COLUMN user_agent text NOT NULL DEFAULT '';
+CREATE TABLE fw_collect(
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ proxy_log boolean NOT NULL DEFAULT true, proxy_path text NOT NULL DEFAULT '',
+ traffic boolean NOT NULL DEFAULT false, traffic_seconds integer NOT NULL DEFAULT 15,
+ version integer NOT NULL DEFAULT 1, updated_at timestamptz NOT NULL DEFAULT now(), updated_by text NOT NULL DEFAULT '');
+CREATE TABLE fw_proxy_hosts(
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ state text NOT NULL, message text NOT NULL DEFAULT '', source text NOT NULL DEFAULT '', format text NOT NULL DEFAULT '',
+ pangolin boolean NOT NULL DEFAULT false, cursor text NOT NULL DEFAULT '', lines bigint NOT NULL DEFAULT 0, unparsed bigint NOT NULL DEFAULT 0,
+ dropped bigint NOT NULL DEFAULT 0, checked_at timestamptz NOT NULL, ok_at timestamptz);
+CREATE TABLE fw_proxy_minutes(
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, minute timestamptz NOT NULL, router text NOT NULL,
+ requests integer NOT NULL DEFAULT 0, s2xx integer NOT NULL DEFAULT 0, s3xx integer NOT NULL DEFAULT 0, s4xx integer NOT NULL DEFAULT 0, s5xx integer NOT NULL DEFAULT 0,
+ denied integer NOT NULL DEFAULT 0, auth_failed integer NOT NULL DEFAULT 0, rate_limited integer NOT NULL DEFAULT 0,
+ bytes bigint NOT NULL DEFAULT 0, duration_ms bigint NOT NULL DEFAULT 0, PRIMARY KEY(environment_id, minute, router));
+CREATE INDEX fw_proxy_minutes_minute ON fw_proxy_minutes(minute);
+CREATE TABLE fw_proxy_top(
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, minute timestamptz NOT NULL,
+ kind text NOT NULL CHECK(kind IN ('path','agent','client')), key text NOT NULL, n integer NOT NULL,
+ PRIMARY KEY(environment_id, minute, kind, key));
+CREATE INDEX fw_proxy_top_minute ON fw_proxy_top(minute);
+CREATE TABLE fw_cloudflare(
+ id uuid PRIMARY KEY, name text NOT NULL, token text NOT NULL, revision integer NOT NULL DEFAULT 1,
+ state text NOT NULL DEFAULT 'unknown', message text NOT NULL DEFAULT '', checked_at timestamptz, ok_at timestamptz,
+ created_at timestamptz NOT NULL DEFAULT now(), created_by text NOT NULL DEFAULT '');
+CREATE TABLE fw_cloudflare_zones(
+ connection_id uuid NOT NULL REFERENCES fw_cloudflare(id) ON DELETE CASCADE, zone_id text NOT NULL, name text NOT NULL,
+ status text NOT NULL DEFAULT '', paused boolean NOT NULL DEFAULT false, plan text NOT NULL DEFAULT '', security_level text NOT NULL DEFAULT '',
+ cursor timestamptz, events bigint NOT NULL DEFAULT 0, message text NOT NULL DEFAULT '', checked_at timestamptz,
+ PRIMARY KEY(connection_id, zone_id));
+INSERT INTO module_migrations VALUES('firewall',2);`
+
+// migrations are the module's schema versions, in order.
+var migrations = []string{schema, schemaProxy}
+
 // Sources are the event sources of the security event schema.
 var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids"}
 
@@ -79,6 +120,16 @@ type Module struct {
 	State func(ctx context.Context, agent string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error)
 	// CanRead checks a person's read access to a Server.
 	CanRead func(ctx context.Context, userID, kind, id string) bool
+	// HasRight checks a feature right (CollectRight).
+	HasRight func(ctx context.Context, userID, right string) bool
+	// ProxyLog reads a Server's proxy access log through its agent.
+	ProxyLog func(ctx context.Context, agent string, in agentprotocol.ProxyLogRequest) (agentprotocol.ProxyLog, error)
+	// Vault seals Cloudflare API tokens.
+	Vault *platform.Vault
+	// CloudflareAPI is Cloudflare's API base; tests replace it, with
+	// Client.
+	CloudflareAPI string
+	Client        *http.Client
 	// Fetch downloads the GeoIP databases; tests replace it.
 	Fetch func(ctx context.Context, u string) ([]byte, error)
 	// Now is replaced in tests.
@@ -111,17 +162,19 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.firewall.schema'))`); err != nil {
 		return nil, err
 	}
-	var exists bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='firewall' AND version=1)`).Scan(&exists); err != nil {
-		return nil, err
-	}
-	if !exists {
-		if _, err = tx.Exec(ctx, schema); err != nil {
+	for v, ddl := range migrations {
+		var exists bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='firewall' AND version=$1)`, v+1).Scan(&exists); err != nil {
 			return nil, err
 		}
+		if !exists {
+			if _, err = tx.Exec(ctx, ddl); err != nil {
+				return nil, err
+			}
+		}
 	}
-	// fw_hosts and sec_events are tenant-owned and sec_geoip shared
-	// reference data (internal/tenancy/registry.go); tenancy.Adopt gives
+	// sec_geoip is shared reference data and every other table here is
+	// tenant-owned (internal/tenancy/registry.go); tenancy.Adopt gives
 	// them tenant_id when Core starts.
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -149,6 +202,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/firewall/geoip/update", m.updateGeo)
 	mux.HandleFunc("GET /api/environments/{id}/firewall", m.host)
 	mux.HandleFunc("POST /api/environments/{id}/firewall/refresh", m.refresh)
+	// FW2: proxies and Cloudflare, read-only.
+	mux.HandleFunc("GET /api/firewall/proxy", m.proxyView)
+	mux.HandleFunc("GET /api/environments/{id}/firewall/collect", m.getCollect)
+	mux.HandleFunc("PUT /api/environments/{id}/firewall/collect", m.saveCollect)
+	mux.HandleFunc("GET /api/firewall/cloudflare", m.cloudflareView)
+	mux.HandleFunc("GET /api/firewall/cloudflare/connections", m.listCloudflare)
+	mux.HandleFunc("POST /api/firewall/cloudflare/connections", m.addCloudflare)
+	mux.HandleFunc("PUT /api/firewall/cloudflare/connections/{id}", m.saveCloudflare)
+	mux.HandleFunc("DELETE /api/firewall/cloudflare/connections/{id}", m.removeCloudflare)
+	mux.HandleFunc("POST /api/firewall/cloudflare/connections/{id}/refresh", m.refreshCloudflare)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
@@ -178,11 +241,17 @@ type Settings struct {
 	// GeoIPMirror is an HTTPS base URL to download them from instead of
 	// download.db-ip.com, holding the same file names.
 	GeoIPMirror string `json:"geoipMirror"`
-	Version     int    `json:"version"`
+	// CountDays is how long per-minute proxy counts and traffic records
+	// are kept (1–30); hourly traffic records are kept EventDays.
+	CountDays int `json:"countDays"`
+	// CloudflareSeconds is how often Cloudflare is read (60–3600); its API
+	// limits how often it may be asked.
+	CloudflareSeconds int `json:"cloudflareSeconds"`
+	Version           int `json:"version"`
 }
 
 func defaultSettings() Settings {
-	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}}
+	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}, CountDays: 7, CloudflareSeconds: 300}
 }
 
 func (s *Settings) normalize() {
@@ -202,6 +271,12 @@ func (s *Settings) normalize() {
 	if s.Sources == nil {
 		s.Sources = map[string]bool{}
 	}
+	if s.CountDays == 0 {
+		s.CountDays = d.CountDays
+	}
+	if s.CloudflareSeconds == 0 {
+		s.CloudflareSeconds = d.CloudflareSeconds
+	}
 	s.GeoIPMirror = strings.TrimSpace(s.GeoIPMirror)
 }
 
@@ -215,6 +290,10 @@ func (s Settings) validate() error {
 		return errors.New("Full addresses are kept 1–30 days")
 	case s.EventsPerMinute < 100 || s.EventsPerMinute > 100000:
 		return errors.New("Each source may write 100–100,000 events a minute")
+	case s.CountDays < 1 || s.CountDays > 30:
+		return errors.New("Per-minute counts are kept 1–30 days")
+	case s.CloudflareSeconds < 60 || s.CloudflareSeconds > 3600:
+		return errors.New("Cloudflare is read every 60–3600 seconds")
 	case len(s.Sources) > len(Sources):
 		return errors.New("Unknown event source")
 	}

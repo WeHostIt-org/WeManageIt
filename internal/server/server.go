@@ -1619,6 +1619,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
+	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
+	if has("firewall") {
+		metricsModule.Registry.Collect(firewallModule.Samples)
+	}
 	if has("fail2ban") {
 		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
 		firewallModule.AddEventSource(firewall.Fail2banEvents(db))

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,6 +37,14 @@ type Event struct {
 	// sampled (1 when it was not).
 	Weight int    `json:"weight"`
 	Ref    string `json:"-"`
+	// HTTP requests (proxies and Cloudflare): the host asked for, the
+	// method, the path without its query string, the response status and
+	// the user agent.
+	Host      string `json:"host,omitempty"`
+	Method    string `json:"method,omitempty"`
+	Path      string `json:"path,omitempty"`
+	Status    int    `json:"status,omitempty"`
+	UserAgent string `json:"userAgent,omitempty"`
 }
 
 // EventSource hands over another integration's events, from a cursor it
@@ -168,15 +177,25 @@ func (m *Module) write(ctx context.Context, tx pgx.Tx, s Settings, source string
 		if e.ASN > 0 {
 			asn = e.ASN
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO sec_events(at,source,action,src_ip,dst_ip,ip_truncated,port,proto,rule,environment_id,geo,asn,as_org,confidence,weight,ref)
- VALUES($1,$2,$3,$4::inet,$5::inet,$6,NULLIF($7,0),$8,$9,$10::uuid,$11,$12,$13,$14,$15,$16) ON CONFLICT (source,ref) WHERE ref<>'' DO NOTHING`,
-			e.At.UTC(), source, clip(e.Action, 40), src, dst, truncated, e.Port, clip(e.Proto, 16), clip(e.Rule, 200), env, clip(e.Geo, 2), asn, clip(e.ASOrg, 200), e.Confidence, w, clip(e.Ref, 200))
+		tag, err := tx.Exec(ctx, `INSERT INTO sec_events(at,source,action,src_ip,dst_ip,ip_truncated,port,proto,rule,environment_id,geo,asn,as_org,confidence,weight,ref,host,method,path,status,user_agent)
+ VALUES($1,$2,$3,$4::inet,$5::inet,$6,NULLIF($7,0),$8,$9,$10::uuid,$11,$12,$13,$14,$15,$16,$17,$18,$19,NULLIF($20,0),$21) ON CONFLICT (source,ref) WHERE ref<>'' DO NOTHING`,
+			e.At.UTC(), source, clip(e.Action, 40), src, dst, truncated, e.Port, clip(e.Proto, 16), clip(e.Rule, 200), env, clip(e.Geo, 2), asn, clip(e.ASOrg, 200), e.Confidence, w, clip(e.Ref, 200),
+			clip(e.Host, 200), clip(e.Method, 16), clip(stripQuery(e.Path), 200), e.Status, clip(e.UserAgent, 200))
 		if err != nil {
 			return written, err
 		}
 		written += int(tag.RowsAffected())
 	}
 	return written, nil
+}
+
+// stripQuery drops a path's query string and fragment, which can carry
+// tokens or personal data.
+func stripQuery(p string) string {
+	if i := strings.IndexAny(p, "?#"); i >= 0 {
+		return p[:i]
+	}
+	return p
 }
 
 func clip(s string, n int) string {

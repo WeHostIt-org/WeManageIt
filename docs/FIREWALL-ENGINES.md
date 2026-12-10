@@ -9,6 +9,7 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | --- | --- | --- |
 | 1 | nftables, UFW, iptables, ip6tables, firewalld, Docker's chains, Fail2ban, CrowdSec | Read |
 | 1 | CSF/LFD, APF/BFD, sshguard | Not yet |
+| 2 | Traefik and Pangolin access logs, Cloudflare | Read (requests and security events, not rules) |
 | 2 | OPNsense, pfSense, MikroTik RouterOS, OpenWrt, pf, Windows Defender Firewall, cloud firewalls | Not yet |
 | 3 | Syslog, CEF and JSON log input | Not yet |
 
@@ -31,6 +32,10 @@ exceptions:
 - **Fail2ban** bans are as fresh as the Fail2ban module's reads: every 5 minutes, or at once with its **Refresh**.
 - **CrowdSec** decisions are as fresh as the CrowdSec module's reads: every 5 minutes by default, or at once with its
   **Refresh**.
+- **Traefik and Pangolin** access logs are read with the background interval, and again while someone watches the
+  **Pangolin and Proxy** tab when the last read is older than 5 seconds. A Server without a proxy is looked at again
+  every 10 minutes.
+- **Cloudflare** is read every 5 minutes by default (60 to 3,600 seconds), within its API's limits.
 - A Server that cannot be read is asked again at most once a minute.
 - Agents do not push changes yet: freshness comes from reading again, not from the agent watching the ruleset.
 
@@ -40,6 +45,17 @@ Core sends the agent a `firewall-state` task (`internal/agentprotocol/firewall.g
 agent answers with every engine, normalised rules (at most 5,000), conflicts, the controlling engine, a digest of the
 ruleset (a changed digest is stored as a `ruleset_changed` event), new log lines and the new cursor. An agent older
 than this answers "Unknown agent operation", which Core shows as an agent to upgrade.
+
+### Proxy access logs
+
+Core sends a `proxy-log` task (`internal/agentprotocol/proxy.go`) with the cursor it kept and the chosen file, if any.
+The agent answers with the source it read (a file or a container), the format (`json` or `clf`), whether Pangolin runs
+there, the next cursor, per-minute counts per router, the top keys per minute, and refused requests. The parser
+(`internal/agent/proxylog_parse.go`) follows Traefik's access log documentation: JSON field names such as
+`ClientHost`, `RequestMethod`, `RequestPath`, `DownstreamStatus`, `RouterName` and `Duration` (nanoseconds), and the
+common log format with Traefik's trailing request count, router, backend URL and duration. Its fixtures are in
+`internal/agent/testdata/firewall/` and it has fuzz tests. An older agent answers that it does not know the task, and
+the page says to upgrade it. The task is not one an unapproved Server may answer.
 
 ## Adding an engine adapter
 

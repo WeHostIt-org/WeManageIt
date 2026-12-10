@@ -3,8 +3,13 @@ import {
   engineStateText,
   filterRules,
   freshness,
+  cloudflareStateText,
+  proxyStateText,
   ruleMatch,
+  share,
   stateText,
+  validProxyPath,
+  type ProxyHost,
   storedInterval,
   storeInterval,
   type FirewallRule,
@@ -89,4 +94,45 @@ test("filterRules searches words and native text, per engine", () => {
   assert.equal(filterRules(rules, "", "nftables").length, 2);
   assert.equal(filterRules(rules, "blocklist", "ufw").length, 0);
   assert.equal(filterRules(rules, "established").length, 1);
+});
+
+test("an access log path is a log file under /var/log, /opt or /srv", () => {
+  assert.equal(validProxyPath(""), true);
+  assert.equal(validProxyPath("/var/log/traefik/access.log"), true);
+  assert.equal(validProxyPath("/opt/pangolin/config/logs/access.json"), true);
+  for (const bad of [
+    "/etc/shadow",
+    "/var/log/../etc/passwd.log",
+    "/var/log/a b.log",
+    "/var/log/a;rm.log",
+    "var/log/x.log",
+    "/var/log//x.log",
+    "/srv/x.txt",
+  ])
+    assert.equal(validProxyPath(bad), false, bad);
+});
+
+test("proxy and Cloudflare states are words", () => {
+  const h = {
+    state: "ok",
+    pangolin: true,
+    collect: { proxyLog: true },
+  } as unknown as ProxyHost;
+  assert.equal(proxyStateText(h).text, "Reading Pangolin's Traefik");
+  assert.equal(
+    proxyStateText({ ...h, collect: { ...h.collect, proxyLog: false } }).text,
+    "Turned off",
+  );
+  assert.equal(
+    proxyStateText({ ...h, state: "not_found" }).text,
+    "No proxy found",
+  );
+  assert.equal(cloudflareStateText("warning").tone, "warn");
+  assert.equal(cloudflareStateText("").text, "Not read yet");
+});
+
+test("share is a whole percentage", () => {
+  assert.equal(share(1, 0), "-");
+  assert.equal(share(1, 400), "<1%");
+  assert.equal(share(25, 100), "25%");
 });

@@ -355,6 +355,12 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "blocks",
     "ports",
     "geoip",
+    "pangolin",
+    "traefik",
+    "proxy",
+    "access log",
+    "cloudflare",
+    "waf",
   ],
   CrowdSec: [
     "decisions",

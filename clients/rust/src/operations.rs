@@ -3436,9 +3436,96 @@ impl Client {
         self.call("GET", "/api/firewall/blocks", query, None).await
     }
 
+    /// Read the Pangolin and proxy view.
+    ///
+    /// Each Server's proxy access log state and collection choices, request counts by outcome over hours (1, 24 or 168), a per-minute or per-hour series, routers with their rates, the most frequent paths, user agents and refused clients, 5xx and refused sign-in spikes, and the latest refused requests. server narrows to one Server. live=1 reads stale proxies again (max seconds, 1-5). Read-only.
+    ///
+    /// `GET /api/firewall/proxy` · requires any role.
+    pub async fn read_pangolin_and_proxy_view(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/proxy", query, None).await
+    }
+
+    /// Read what is collected on a Server.
+    ///
+    /// Whether its proxy access log is read (on by default) and from which file, and whether traffic is collected (off by default) and how often.
+    ///
+    /// `GET /api/environments/{id}/firewall/collect` · requires any role.
+    pub async fn read_what_is_collected_on_server(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/firewall/collect", &[("id", id)]), query, None).await
+    }
+
+    /// Choose what is collected on a Server.
+    ///
+    /// Needs write access to the Server and the Firewall Data Collection right (firewall.collect) or administrator. proxyPath is empty or a file below /var/log, /opt or /srv ending in .log or .json; trafficSeconds is 5-60. Current version required (409 when it changed). Audited. Changes nothing in any firewall.
+    ///
+    /// `PUT /api/environments/{id}/firewall/collect` · requires any role.
+    ///
+    /// Body schema: `FirewallCollect` in the OpenAPI contract.
+    pub async fn choose_what_is_collected_on_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/firewall/collect", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Cloudflare view.
+    ///
+    /// Connections with their zones (status, plan, security level), Cloudflare security events by action and per hour over 24 hours, top rules, countries, hosts, paths and sources, and the latest events. Read-only.
+    ///
+    /// `GET /api/firewall/cloudflare` · requires administrator.
+    pub async fn read_cloudflare_view(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/cloudflare", query, None).await
+    }
+
+    /// List Cloudflare connections.
+    ///
+    /// Connections and their zones. Tokens are never returned.
+    ///
+    /// `GET /api/firewall/cloudflare/connections` · requires administrator.
+    pub async fn list_cloudflare_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/cloudflare/connections", query, None).await
+    }
+
+    /// Add a Cloudflare connection.
+    ///
+    /// name and token (Zone Read and Analytics Read). The token is sealed and never shown again or audited. Reads it at once in the background.
+    ///
+    /// `POST /api/firewall/cloudflare/connections` · requires administrator.
+    ///
+    /// Body schema: `CloudflareInput` in the OpenAPI contract.
+    pub async fn add_cloudflare_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/cloudflare/connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a Cloudflare connection.
+    ///
+    /// Rename it, or give a new token (empty keeps the saved one). Current revision required (409). Audited without the token.
+    ///
+    /// `PUT /api/firewall/cloudflare/connections/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudflareInput` in the OpenAPI contract.
+    pub async fn change_cloudflare_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/cloudflare/connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Cloudflare connection.
+    ///
+    /// Forgets the connection, its token and zones; events already read stay until retention removes them. Audited.
+    ///
+    /// `DELETE /api/firewall/cloudflare/connections/{id}` · requires administrator.
+    pub async fn remove_cloudflare_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/firewall/cloudflare/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a Cloudflare connection now.
+    ///
+    /// Reads its zones, their security level and new security events. Changes nothing in Cloudflare.
+    ///
+    /// `POST /api/firewall/cloudflare/connections/{id}/refresh` · requires administrator.
+    pub async fn read_cloudflare_connection_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/cloudflare/connections/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
     /// List security events.
     ///
-    /// Newest first from the security event store: firewall log lines, ruleset changes and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (an event id) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.
+    /// Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.
     ///
     /// `GET /api/firewall/events` · requires any role.
     pub async fn list_security_events(&self, query: &[(&str, &str)]) -> Result<Value> {

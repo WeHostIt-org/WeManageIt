@@ -1,6 +1,6 @@
-// Firewall Management (docs/FIREWALL.md), phase FW1: read-only. Overview
+// Firewall Management (docs/FIREWALL.md), phases FW1 and FW2: read-only. Overview
 // of every Server's firewall, blocked addresses merged across sources, a
-// Server's engines and rules, and the settings. Live views are read again
+// Server's engines and rules, proxies (Pangolin and Traefik), Cloudflare and the settings. Live views are read again
 // every 1 to 5 seconds while the tab is visible and not paused.
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -40,12 +40,20 @@ import {
   type SecurityEvent,
   type SettingsView,
 } from "./model";
+import { CloudflareTab, ProxyTab } from "./Proxy";
 
-type TabId = "overview" | "blocks" | "rules" | "settings";
+type TabId =
+  "overview" | "blocks" | "rules" | "proxy" | "cloudflare" | "settings";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
-  return t === "blocks" || t === "rules" || t === "settings" ? t : "overview";
+  return t === "blocks" ||
+    t === "rules" ||
+    t === "proxy" ||
+    t === "cloudflare" ||
+    t === "settings"
+    ? t
+    : "overview";
 }
 
 function serverFromHash(): string {
@@ -959,6 +967,30 @@ function SettingsTab() {
               onChange={(e) => set({ eventsPerMinute: num(e.target.value) })}
             />
           </Field>
+          <Field
+            label="Keep Proxy Counts (Days)"
+            hint="1 to 30. Per-minute request counts and top paths, agents and clients."
+          >
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={s.countDays}
+              onChange={(e) => set({ countDays: num(e.target.value) })}
+            />
+          </Field>
+          <Field
+            label="Read Cloudflare Every (Seconds)"
+            hint="60 to 3,600. Cloudflare limits how often its API may be asked."
+          >
+            <input
+              type="number"
+              min={60}
+              max={3600}
+              value={s.cloudflareSeconds}
+              onChange={(e) => set({ cloudflareSeconds: num(e.target.value) })}
+            />
+          </Field>
         </div>
         <fieldset>
           <legend>Event Sources</legend>
@@ -1039,7 +1071,7 @@ export default function FirewallPage({ user }: { user: User }) {
   const admin = user.role === "admin";
   const [tab, setTab] = useState<TabId>(() => {
     const t = tabFromHash();
-    return t === "settings" && !admin ? "overview" : t;
+    return (t === "settings" || t === "cloudflare") && !admin ? "overview" : t;
   });
   const [server, setServer] = useState(serverFromHash);
   const [overview, setOverview] = useState<Overview | null>(null),
@@ -1075,7 +1107,13 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "overview", label: "Overview" },
     { id: "blocks", label: "Blocks" },
     { id: "rules", label: "Rules" },
-    ...(admin ? [{ id: "settings", label: "Settings" }] : []),
+    { id: "proxy", label: "Pangolin and Proxy" },
+    ...(admin
+      ? [
+          { id: "cloudflare", label: "Cloudflare" },
+          { id: "settings", label: "Settings" },
+        ]
+      : []),
   ];
   // The bar speaks for the Servers that can be read; the others say why
   // in their own row.
@@ -1092,7 +1130,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses and firewall events across your Servers, read through their agents. Read-only."
+        description="Host firewalls, blocked addresses, proxy refusals and Cloudflare events across your Servers. Read-only."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1142,6 +1180,8 @@ export default function FirewallPage({ user }: { user: User }) {
             onPause={() => setPaused((p) => !p)}
           />
         )}
+        {tab === "proxy" && <ProxyTab />}
+        {tab === "cloudflare" && admin && <CloudflareTab />}
         {tab === "settings" && admin && <SettingsTab />}
       </Tabs>
     </>
