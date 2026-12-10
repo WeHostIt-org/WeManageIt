@@ -104,6 +104,20 @@ const (
 	// address banned (critical) or Fail2ban no longer answering, each open
 	// until it clears (details jail, bans, baseline).
 	Fail2ban = "fail2ban"
+	// The CrowdSec types, each open until it clears: a spike of new
+	// decisions on a Server or Local API (warning, critical at four times
+	// the threshold); a protected address banned (critical); a CrowdSec
+	// connection's Local API not answering (warning); bouncers that stopped
+	// pulling decisions, so are not enforcing (warning); machines whose
+	// heartbeat stopped (warning); hub updates available (info); CrowdSec
+	// no longer answering on a Server where it answered (warning).
+	CrowdSecDecisionSpike   = "crowdsec_decision_spike"
+	CrowdSecProtectedBanned = "crowdsec_protected_banned"
+	CrowdSecLAPIUnreachable = "crowdsec_lapi_unreachable"
+	CrowdSecBouncerStale    = "crowdsec_bouncer_stale"
+	CrowdSecMachineStale    = "crowdsec_machine_stale"
+	CrowdSecHubUpdates      = "crowdsec_hub_updates"
+	CrowdSecDown            = "crowdsec_down"
 	// ChangeFreeze is a change freeze window that started (info, open while
 	// it is on) or an emergency override of one (warning, open until it
 	// ends or is revoked).
@@ -131,7 +145,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

@@ -40,6 +40,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/costs"
 	"wemanageit/internal/modules/credentials"
+	"wemanageit/internal/modules/crowdsec"
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
@@ -1909,6 +1910,56 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	changeModule.Register(route("changes", private))
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
+	// CrowdSec: decisions, alerts, bouncers, machines and hub read through
+	// agents and Local APIs, Ban and Unban behind the Block and Unblock
+	// Addresses right and Approvals, reviewed changes, alerts, metrics,
+	// inventory, and the Intrusion Protection overview with Fail2ban. It
+	// shares Fail2ban's Never Ban list; hub updates ask the change calendar.
+	crowdsecModule, err := crowdsec.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	crowdsecModule.Status, crowdsecModule.Act, crowdsecModule.Relay = agentModule.CrowdSecStatus, agentModule.CrowdSecAction, agentModule.Relay
+	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
+	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
+	crowdsecModule.PublicURL = actionModule.PublicURL
+	crowdsecModule.NeverBan, crowdsecModule.SaveNeverBan = fail2banModule.NeverBan, fail2banModule.SaveNeverBan
+	crowdsecModule.Fail2ban, crowdsecModule.HostManagement = has("fail2ban"), has("hosts")
+	if has("changes") {
+		crowdsecModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: "manual"})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
+	crowdsecModule.Plugins = func(ctx context.Context) []string {
+		list, err := pluginModule.Plugins(ctx)
+		if err != nil {
+			return nil
+		}
+		var out []string
+		for _, p := range list {
+			if name := p.Manifest.Name; strings.Contains(strings.ToLower(p.ID+" "+name), "crowdsec") {
+				if name == "" {
+					name = p.ID
+				}
+				out = append(out, name)
+			}
+		}
+		return out
+	}
+	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{Resolved: crowdsecModule.ApprovalResolved})
+	crowdsecModule.Register(route("crowdsec", private))
+	lead("crowdsec", func(ctx context.Context) error { go crowdsecModule.Run(ctx); return nil })
+	if has("crowdsec") {
+		metricsModule.Registry.Collect(crowdsecModule.Samples)
+		inventoryModule.AddSource(crowdsecModule.InventorySource())
+	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
 	// them; the active Core serves the streams, as standbys forward them.
