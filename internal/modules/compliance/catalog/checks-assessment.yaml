@@ -448,36 +448,36 @@ checks:
 
 benchmarks:
   - id: sca-ssh
-    name: "Assessment: SSH server"
+    name: "Assessment: SSH Server"
     asset: server
     checks: [linux.ssh.password-auth, linux.ssh.root-login, linux.ssh.empty-passwords, linux.ssh.max-auth-tries, linux.ssh.x11-forwarding,
       linux.ssh.config-permissions, linux.ssh.ciphers, linux.ssh.macs, linux.ssh.kex, linux.ssh.login-grace, linux.ssh.client-alive,
       linux.ssh.user-environment, linux.ssh.hostbased, linux.ssh.ignore-rhosts, linux.ssh.log-level, linux.ssh.max-sessions, linux.ssh.host-key-permissions]
   - id: sca-kernel
-    name: "Assessment: kernel parameters"
+    name: "Assessment: Kernel Parameters"
     asset: server
     checks: [linux.sysctl.ip-forward, linux.sysctl.redirects, linux.sysctl.syncookies, linux.sysctl.aslr, linux.sysctl.ptrace, linux.sysctl.core-dumps,
       linux.sysctl.kptr-restrict, linux.sysctl.dmesg-restrict, linux.sysctl.protected-links, linux.sysctl.source-route, linux.sysctl.rp-filter,
       linux.sysctl.log-martians, linux.sysctl.broadcast-icmp, linux.sysctl.send-redirects, linux.sysctl.unprivileged-bpf]
   - id: sca-docker
-    name: "Assessment: Docker daemon"
+    name: "Assessment: Docker Daemon"
     asset: server
     checks: [docker.daemon.live-restore, docker.daemon.icc, docker.daemon.no-new-privileges, docker.daemon.userns, docker.daemon.tcp-tls,
       docker.daemon.logging, docker.files.socket, docker.files.daemon-json]
   - id: sca-sudo
-    name: "Assessment: sudo"
+    name: "Assessment: Sudo"
     asset: server
     checks: [linux.sudo.nopasswd, linux.sudo.everyone, linux.sudo.sudoers-permissions, linux.sudo.dropin-permissions]
   - id: sca-files
-    name: "Assessment: file permissions"
+    name: "Assessment: File Permissions"
     asset: server
     checks: [linux.files.passwd, linux.files.shadow, linux.files.group, linux.files.gshadow, linux.files.crontab, linux.files.cron-dirs, linux.files.bootloader]
   - id: sca-time
-    name: "Assessment: time synchronisation"
+    name: "Assessment: Time Synchronization"
     asset: server
     checks: [linux.time.sync, linux.time.ntp-enabled, linux.time.service]
   - id: sca-audit
-    name: "Assessment: system auditing"
+    name: "Assessment: System Auditing"
     asset: server
     checks: [linux.audit.auditd, linux.audit.identity, linux.audit.sudoers, linux.audit.time, linux.audit.modules, linux.audit.logins,
       linux.audit.immutable, linux.audit.disk-full, linux.audit.keep-logs]
