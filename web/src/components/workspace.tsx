@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { poll } from "../lib/poll";
 import { formatDateTime, formatRelative } from "../lib/datetime";
+import { PageStar } from "./QuickAccessStar";
 
 export type Crumb = { label: string; onClick?: () => void };
 
@@ -68,6 +69,7 @@ export function ResourceHeader({
           <div className="resource-title">
             <h1>{title}</h1>
             {kind && <span className="kind-tag">{kind}</span>}
+            <PageStar />
           </div>
           {meta && <p className="resource-meta">{meta}</p>}
         </div>

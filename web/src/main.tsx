@@ -7,6 +7,7 @@ import "./graphite.css";
 import "./embed.css";
 import "./reading.css";
 import "./accessibility.css";
+import "./quickaccess.css";
 import "./workspaces.css";
 import "./automation-workspaces.css";
 import "./websites.css";

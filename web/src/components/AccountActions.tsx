@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import {
   BookOpen,
   Plus,
@@ -27,7 +27,10 @@ export default function AccountActions({
   onLogout,
   fileShare = false,
   wikiOpen,
+  quickAccess,
 }: {
+  // quickAccess is the Quick Access button and menu (QuickAccessMenu).
+  quickAccess?: ReactNode;
   user: User;
   refreshSeconds: number;
   onAdd?: () => void;
@@ -67,6 +70,7 @@ export default function AccountActions({
   };
   return (
     <div className="header-actions">
+      {quickAccess}
       <HelpButton />
       <AccessibilityButton onMore={onReading} />
       <a

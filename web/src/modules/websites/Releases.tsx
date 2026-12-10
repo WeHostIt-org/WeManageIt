@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { PageStar } from "../../components/QuickAccessStar";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -71,7 +72,10 @@ export default function Releases({ site }: { site: Site }) {
     <>
       <div className="section-title">
         <div>
-          <h1>Releases</h1>
+          <div className="title-with-star">
+            <h1>Releases</h1>
+            <PageStar />
+          </div>
           <HelpTip doc="websites" keep={!!live} section="Releases">
             {live
               ? `${site.container} runs ${live.image.split("/").pop()}, released ${formatDateTime(live.updatedAt)}.`

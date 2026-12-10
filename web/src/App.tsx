@@ -155,6 +155,9 @@ import {
 import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import QuickAccessMenu from "./components/QuickAccessMenu";
+import { useStarPage } from "./components/QuickAccessStar";
+import { loadQuickAccess, setQuickAccess } from "./lib/quickaccess";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
 import Overview from "./modules/resources/Overview";
@@ -654,7 +657,13 @@ export default function App() {
       void api<SectionView>("/me/sections")
         .then(setSectionView)
         .catch(() => {});
+    // Quick Access comes with /me too (lib/quickaccess.ts).
+    if (user.quickAccess) setQuickAccess(user.quickAccess);
+    else void loadQuickAccess().catch(() => {});
   }, [user?.id]);
+  // The open page's title gets the Quick Access star; a resource page, the
+  // Wiki and Page Not Found have none.
+  useStarPage(user && !detail && !wiki && !missing ? page : null);
   // A sign-in's ?auth= outcome is spent once someone is signed in; link
   // outcomes are shown, then removed, by Account & security.
   useEffect(() => {
@@ -2302,6 +2311,7 @@ export default function App() {
             <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
           )}
           <AccountActions
+            quickAccess={<QuickAccessMenu userId={user.id} />}
             user={user}
             refreshSeconds={settings.refreshSeconds}
             onAdd={

@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, GitCommitHorizontal, XCircle } from "lucide-react";
@@ -320,7 +321,10 @@ export default function Changes({
   const header = (
     <div className="section-title">
       <div>
-        <h1>Changes</h1>
+        <div className="title-with-star">
+          <h1>Changes</h1>
+          <PageStar />
+        </div>
         <HelpTip doc="websites">
           Review the draft field by field. Publishing makes one commit to{" "}
           <code>{content?.branch ?? site.branch ?? "the site's branch"}</code>.
