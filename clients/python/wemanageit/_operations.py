@@ -3276,6 +3276,88 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/fail2ban/unban", {"id": id}), None, body)
 
+    def read_fleet_s_firewalls(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the fleet's firewalls.
+
+        Servers whose firewall is read (agent Servers with host management on, only those the caller may read): state, controlling engine, engines, rule counts, conflicts and when each was read, with blocked and allowed events per hour over 24 hours, top blocked sources and ports, recent events and the merged blocked-address count. live=1 reads again, in the background, every shown Server whose data is older than max seconds (1-5, default 5) unless live reads are off in the settings. Read-only: nothing changes on any Server.
+
+        ``GET /api/firewall`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall", query, None)
+
+    def list_blocked_addresses_across_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List blocked addresses across sources.
+
+        Addresses and ranges blocked by the host firewall's own drop and reject rules and sets, Fail2ban bans and any other registered source (such as CrowdSec decisions), merged per address with every Server and source blocking it, most widely blocked first, at most 2,000. q narrows to an address or range; source to one source. Each source's state says whether it answered.
+
+        ``GET /api/firewall/blocks`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/blocks", query, None)
+
+    def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List security events.
+
+        Newest first from the security event store: firewall log lines, ruleset changes and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (an event id) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.
+
+        ``GET /api/firewall/events`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/events", query, None)
+
+    def list_firewall_engines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall engines.
+
+        Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.
+
+        ``GET /api/firewall/engines`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/engines", query, None)
+
+    def read_firewall_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the firewall settings.
+
+        Live reads, the background interval, log reading, event and full-address retention, each source's write budget and switch, GeoIP and its mirror, and the stored GeoIP databases.
+
+        ``GET /api/firewall/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/settings", query, None)
+
+    def save_firewall_settings(self, body: Any) -> Any:
+        """Save the firewall settings.
+
+        Current version required (409 when it changed). fullIpDays is at most 30. Audited.
+
+        ``PUT /api/firewall/settings`` · requires administrator.
+        Body schema: ``FirewallSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/firewall/settings", None, body)
+
+    def download_geo_i_p_databases_now(self) -> Any:
+        """Download the GeoIP databases now.
+
+        Downloads DB-IP's free country and ASN databases (CC BY 4.0) from download.db-ip.com or the mirror over HTTPS and keeps them. Needs GeoIP on. Audited.
+
+        ``POST /api/firewall/geoip/update`` · requires administrator.
+        """
+        return self.call("POST", "/api/firewall/geoip/update", None, None)
+
+    def read_server_s_firewall(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's firewall.
+
+        Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.
+
+        ``GET /api/environments/{id}/firewall`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall", {"id": id}), query, None)
+
+    def read_server_s_firewall_now(self, id: str) -> Any:
+        """Read a Server's firewall now.
+
+        Runs read-only commands (nft -j list ruleset, iptables-save, firewall-cmd --list-all-zones) and reads UFW's files through the agent, and keeps the result. Changes nothing on the Server. Needs host management on and an agent that shares the host's network namespace.
+
+        ``POST /api/environments/{id}/firewall/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/refresh", {"id": id}), None, None)
+
     def read_fleet_s_fail_2ban(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the fleet's Fail2ban.
 

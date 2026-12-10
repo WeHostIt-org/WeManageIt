@@ -1,0 +1,352 @@
+// Package firewall is Firewall Management in the Security workspace, phase
+// FW1: it reads each agent-managed Server's host firewall through its
+// agent (nftables, UFW, iptables, firewalld, Docker's chains, and detects
+// Fail2ban and CrowdSec), keeps the normalised engines, policies and rules,
+// writes firewall log lines and other sources' events into the security
+// event store (sec_events), merges blocked addresses across sources, and
+// enriches addresses with an optional GeoIP and ASN database.
+//
+// Everything here only reads: nothing in this package changes a host's
+// firewall. Live views are kept within 5 seconds by reading a Server again
+// when a person is looking at it and its last read is older than the
+// interval they chose (1 to 5 seconds); other Servers are read in the
+// background every minute.
+package firewall
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform"
+)
+
+const schema = `
+CREATE TABLE fw_hosts(
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ state text NOT NULL, message text NOT NULL DEFAULT '', controlling text NOT NULL DEFAULT '',
+ engines jsonb NOT NULL DEFAULT '[]', rules jsonb NOT NULL DEFAULT '[]', conflicts jsonb NOT NULL DEFAULT '[]', published jsonb NOT NULL DEFAULT '[]',
+ truncated boolean NOT NULL DEFAULT false, digest text NOT NULL DEFAULT '',
+ log_cursor text NOT NULL DEFAULT '', log_source text NOT NULL DEFAULT '', dropped_events bigint NOT NULL DEFAULT 0,
+ took_ms integer NOT NULL DEFAULT 0, checked_at timestamptz NOT NULL, ok_at timestamptz, changed_at timestamptz);
+CREATE TABLE sec_events(
+ id bigserial PRIMARY KEY, at timestamptz NOT NULL,
+ source text NOT NULL CHECK(source IN ('fail2ban','crowdsec','pangolin','cloudflare','traefik','host_fw','ids')),
+ action text NOT NULL, src_ip inet, dst_ip inet, ip_truncated boolean NOT NULL DEFAULT false,
+ port integer, proto text NOT NULL DEFAULT '', rule text NOT NULL DEFAULT '',
+ environment_id uuid REFERENCES environments(id) ON DELETE CASCADE,
+ geo text NOT NULL DEFAULT '', asn bigint, as_org text NOT NULL DEFAULT '', confidence smallint,
+ weight integer NOT NULL DEFAULT 1, ref text NOT NULL DEFAULT '');
+CREATE INDEX sec_events_at ON sec_events(at);
+CREATE INDEX sec_events_env_at ON sec_events(environment_id, at DESC);
+CREATE INDEX sec_events_src ON sec_events(src_ip);
+CREATE INDEX sec_events_untruncated ON sec_events(at) WHERE NOT ip_truncated;
+CREATE UNIQUE INDEX sec_events_ref ON sec_events(source, ref) WHERE ref <> '';
+CREATE TABLE sec_geoip(
+ kind text PRIMARY KEY CHECK(kind IN ('country','asn')), release text NOT NULL, source text NOT NULL, licence text NOT NULL,
+ sha256 text NOT NULL, ranges integer NOT NULL, fetched_at timestamptz NOT NULL, data bytea NOT NULL);
+INSERT INTO module_migrations VALUES('firewall',1);`
+
+// Sources are the event sources of the security event schema.
+var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids"}
+
+// Intervals and limits.
+const (
+	// LiveMax is the oldest a live view's data may be: 5 seconds.
+	LiveMax = 5 * time.Second
+	// readTimeout bounds one read of a Server.
+	readTimeout = 20 * time.Second
+	// parallel is how many Servers one Core reads at once.
+	parallel = 16
+	// FullIPDays is how long addresses from logs and hits are kept whole;
+	// after that they are truncated (owner decision).
+	FullIPDays = 30
+)
+
+// Module is Firewall Management.
+type Module struct {
+	DB *pgxpool.Pool
+	// State reads a Server's firewall through its agent.
+	State func(ctx context.Context, agent string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error)
+	// CanRead checks a person's read access to a Server.
+	CanRead func(ctx context.Context, userID, kind, id string) bool
+	// Fetch downloads the GeoIP databases; tests replace it.
+	Fetch func(ctx context.Context, u string) ([]byte, error)
+	// Now is replaced in tests.
+	Now func() time.Time
+
+	mu       sync.Mutex
+	blocks   []BlockSource
+	events   []EventSource
+	reading  sync.Map
+	sem      chan struct{}
+	budget   map[string]*bucket
+	geo      *geoDB
+	geoMu    sync.RWMutex
+	settings cachedSettings
+}
+
+type cachedSettings struct {
+	mu sync.Mutex
+	at time.Time
+	s  Settings
+}
+
+// New creates the module's tables on first start.
+func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.firewall.schema'))`); err != nil {
+		return nil, err
+	}
+	var exists bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='firewall' AND version=1)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, schema); err != nil {
+			return nil, err
+		}
+	}
+	// fw_hosts and sec_events are tenant-owned and sec_geoip shared
+	// reference data (internal/tenancy/registry.go); tenancy.Adopt gives
+	// them tenant_id when Core starts.
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	m := &Module{DB: db, sem: make(chan struct{}, parallel), budget: map[string]*bucket{}}
+	m.loadGeo(ctx)
+	return m, nil
+}
+
+func (m *Module) now() time.Time {
+	if m.Now != nil {
+		return m.Now()
+	}
+	return time.Now()
+}
+
+// Register adds the module's routes.
+func (m *Module) Register(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/firewall", m.overview)
+	mux.HandleFunc("GET /api/firewall/blocks", m.listBlocks)
+	mux.HandleFunc("GET /api/firewall/events", m.listEvents)
+	mux.HandleFunc("GET /api/firewall/engines", m.engines)
+	mux.HandleFunc("GET /api/firewall/settings", m.getSettings)
+	mux.HandleFunc("PUT /api/firewall/settings", m.saveSettings)
+	mux.HandleFunc("POST /api/firewall/geoip/update", m.updateGeo)
+	mux.HandleFunc("GET /api/environments/{id}/firewall", m.host)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/refresh", m.refresh)
+}
+
+// Settings are Firewall Management's settings, kept in the settings table
+// under "firewall".
+type Settings struct {
+	// Live turns on reading a Server again while someone watches it; off,
+	// Servers are read only in the background (the kill switch).
+	Live bool `json:"live"`
+	// BackgroundSeconds is how often every Server is read (30–3600).
+	BackgroundSeconds int `json:"backgroundSeconds"`
+	// ReadLogs reads firewall log lines into security events.
+	ReadLogs bool `json:"readLogs"`
+	// EventDays is how long security events are kept (7–365).
+	EventDays int `json:"eventDays"`
+	// FullIPDays is how long addresses in events are kept whole, at most
+	// 30; after that they are truncated to /24 (IPv4) or /48 (IPv6).
+	FullIPDays int `json:"fullIpDays"`
+	// EventsPerMinute is each source's write budget; beyond it events are
+	// sampled, each kept event counting for those left out (weight).
+	EventsPerMinute int `json:"eventsPerMinute"`
+	// Sources turns each event source on or off (the per-source kill
+	// switch); a source not named is on.
+	Sources map[string]bool `json:"sources"`
+	// GeoIP downloads DB-IP's free country and ASN databases monthly and
+	// enriches addresses with them.
+	GeoIP bool `json:"geoip"`
+	// GeoIPMirror is an HTTPS base URL to download them from instead of
+	// download.db-ip.com, holding the same file names.
+	GeoIPMirror string `json:"geoipMirror"`
+	Version     int    `json:"version"`
+}
+
+func defaultSettings() Settings {
+	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}}
+}
+
+func (s *Settings) normalize() {
+	d := defaultSettings()
+	if s.BackgroundSeconds == 0 {
+		s.BackgroundSeconds = d.BackgroundSeconds
+	}
+	if s.EventDays == 0 {
+		s.EventDays = d.EventDays
+	}
+	if s.FullIPDays == 0 {
+		s.FullIPDays = d.FullIPDays
+	}
+	if s.EventsPerMinute == 0 {
+		s.EventsPerMinute = d.EventsPerMinute
+	}
+	if s.Sources == nil {
+		s.Sources = map[string]bool{}
+	}
+	s.GeoIPMirror = strings.TrimSpace(s.GeoIPMirror)
+}
+
+func (s Settings) validate() error {
+	switch {
+	case s.BackgroundSeconds < 30 || s.BackgroundSeconds > 3600:
+		return errors.New("Servers are read in the background every 30–3600 seconds")
+	case s.EventDays < 7 || s.EventDays > 365:
+		return errors.New("Security events are kept 7–365 days")
+	case s.FullIPDays < 1 || s.FullIPDays > FullIPDays:
+		return errors.New("Full addresses are kept 1–30 days")
+	case s.EventsPerMinute < 100 || s.EventsPerMinute > 100000:
+		return errors.New("Each source may write 100–100,000 events a minute")
+	case len(s.Sources) > len(Sources):
+		return errors.New("Unknown event source")
+	}
+	for k := range s.Sources {
+		if !known(k) {
+			return errors.New("Unknown event source " + k)
+		}
+	}
+	if s.GeoIPMirror != "" {
+		u, err := url.Parse(s.GeoIPMirror)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(s.GeoIPMirror) > 300 {
+			return errors.New("The GeoIP mirror is an HTTPS address")
+		}
+	}
+	return nil
+}
+
+func known(source string) bool {
+	for _, s := range Sources {
+		if s == source {
+			return true
+		}
+	}
+	return false
+}
+
+// SourceOn reports whether a source writes events.
+func (s Settings) SourceOn(source string) bool {
+	on, set := s.Sources[source]
+	return !set || on
+}
+
+// Settings reads the settings, with defaults for what was never saved; it
+// keeps them for 2 seconds.
+func (m *Module) Settings(ctx context.Context) (Settings, error) {
+	m.settings.mu.Lock()
+	defer m.settings.mu.Unlock()
+	if !m.settings.at.IsZero() && m.now().Sub(m.settings.at) < 2*time.Second {
+		return m.settings.s, nil
+	}
+	s, err := m.readSettings(ctx, m.DB)
+	if err == nil {
+		m.settings.s, m.settings.at = s, m.now()
+	}
+	return s, err
+}
+
+func (m *Module) readSettings(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (Settings, error) {
+	s := defaultSettings()
+	var raw []byte
+	err := q.QueryRow(ctx, `SELECT value FROM settings WHERE key='firewall'`).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s, nil
+	}
+	if err != nil {
+		return s, err
+	}
+	if err = json.Unmarshal(raw, &s); err != nil {
+		return defaultSettings(), nil
+	}
+	s.normalize()
+	return s, nil
+}
+
+func (m *Module) forgetSettings() {
+	m.settings.mu.Lock()
+	m.settings.at = time.Time{}
+	m.settings.mu.Unlock()
+}
+
+func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	m.forgetSettings()
+	s, err := m.Settings(r.Context())
+	if err != nil {
+		platform.Error(w, 500, "Could not read the firewall settings")
+		return
+	}
+	platform.JSON(w, 200, SettingsView{Settings: s, GeoIPDatabases: m.geoStatus(r.Context())})
+}
+
+func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in Settings
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		platform.Error(w, 400, "Invalid settings")
+		return
+	}
+	in.normalize()
+	if err := in.validate(); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	ctx := r.Context()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the firewall settings")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.firewall.settings'))`); err != nil {
+		platform.Error(w, 500, "Could not save the firewall settings")
+		return
+	}
+	before, err := m.readSettings(ctx, tx)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the firewall settings")
+		return
+	}
+	if before.Version != in.Version {
+		platform.Error(w, 409, "The firewall settings changed since you opened them; reload and try again")
+		return
+	}
+	in.Version++
+	raw, _ := json.Marshal(in)
+	if _, err = tx.Exec(ctx, `INSERT INTO settings(key,value) VALUES('firewall',$1) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value`, raw); err != nil {
+		platform.Error(w, 500, "Could not save the firewall settings")
+		return
+	}
+	if err = platform.AuditTx(ctx, tx, r, "firewall.settings", "firewall", "success", before, in); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not save the firewall settings")
+		return
+	}
+	m.forgetSettings()
+	if in.GeoIP && !before.GeoIP {
+		go m.refreshGeo(context.WithoutCancel(ctx), false)
+	}
+	platform.JSON(w, 200, in)
+}

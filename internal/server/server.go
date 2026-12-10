@@ -48,6 +48,7 @@ import (
 	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/files"
 	"wemanageit/internal/modules/fileshare"
+	"wemanageit/internal/modules/firewall"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -1608,6 +1609,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind(fail2ban.ApprovalKind, approvals.Kind{Resolved: fail2banModule.ApprovalResolved})
 	fail2banModule.Register(route("fail2ban", private))
 	lead("fail2ban", func(ctx context.Context) error { go fail2banModule.Run(ctx); return nil })
+	// Firewall Management (FW1, read-only): host firewalls read through
+	// agents, security events, merged blocks and GeoIP. The Fail2ban
+	// module's bans and history are sources where the edition runs it; the
+	// CrowdSec integration adds its own with AddBlockSource and Ingest.
+	firewallModule, err := firewall.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
+	if has("fail2ban") {
+		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
+		firewallModule.AddEventSource(firewall.Fail2banEvents(db))
+	}
+	firewallModule.Register(route("firewall", private))
+	lead("firewall", func(ctx context.Context) error { go firewallModule.Run(ctx); return nil })
 	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
 		prepare := actionModule.PrepareScheduled
 		if kind == "flow" {
