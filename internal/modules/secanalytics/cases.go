@@ -95,7 +95,7 @@ const (
 	// maxRuleCasesPerDay is how many Cases one rule opens in a day.
 	maxRuleCasesPerDay = 100
 	maxCasesListed     = 500
-	maxNoteChars   = 20000
+	maxNoteChars       = 20000
 )
 
 // CaseSettings are the Cases settings, kept under "seccases".
