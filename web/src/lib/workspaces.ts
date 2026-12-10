@@ -295,7 +295,13 @@ export const adminPages: Page[] = [
 export const pageKeywords: Partial<Record<Page, string[]>> = {
   Dashboard: ["home", "widgets"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
-  "Query Library": ["saved queries", "promql", "logql", "traceql", "shared queries"],
+  "Query Library": [
+    "saved queries",
+    "promql",
+    "logql",
+    "traceql",
+    "shared queries",
+  ],
   Overview: ["home", "summary", "health"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
