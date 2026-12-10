@@ -541,7 +541,14 @@ export function ManagedPanel({ environmentId }: { environmentId: string }) {
             </p>
           ) : (
             <RuleList
-              rules={view.observedRules}
+              rules={
+                obs.ruleset
+                  ? obs.ruleset.rules.map((r) => ({
+                      id: r.id,
+                      text: ruleWords(r),
+                    }))
+                  : view.observedRules
+              }
               policy={obs.ruleset?.inputPolicy}
               label="Rules on the Server"
             />
