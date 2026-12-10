@@ -3,6 +3,10 @@
   margin: 16px 0 8px;
   overflow-wrap: anywhere;
 }
+/* A Case's reference never breaks at its hyphen. */
+.case-ref {
+  white-space: nowrap;
+}
 .case-timeline {
   list-style: none;
   margin: 0;

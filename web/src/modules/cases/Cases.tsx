@@ -123,7 +123,7 @@ function CasesTable({
               <td>
                 <button
                   type="button"
-                  className="link-button row-link"
+                  className="link-button row-link case-ref"
                   onClick={() => onOpen(c)}
                 >
                   {caseRef(c.number)}
@@ -1596,7 +1596,7 @@ function TimelineEntry({
           )}
         </small>
         {it.body && <p className="case-pre">{it.body}</p>}
-        {facts.length > 0 && it.kind !== "link" && (
+        {facts.length > 0 && it.kind !== "link" && it.kind !== "upload" && (
           <dl className="facts">
             {facts.map(([k, v]) => (
               <div key={k}>
