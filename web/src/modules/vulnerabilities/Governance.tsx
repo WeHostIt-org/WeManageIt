@@ -21,8 +21,8 @@ import {
   PolicyMore,
   RunsPanel,
   StepPlaces,
-  runTone,
 } from "./Remediation";
+import { runLabels, runTone } from "./runSummary";
 import {
   PatchingPolicy,
   PlanReview,
@@ -582,16 +582,6 @@ const actionLabels: Record<string, string> = {
   "waiting-upstream": "Waiting on upstream",
   mitigated: "Mitigated",
   "no-fix": "No fix available",
-};
-
-const runLabels: Record<string, string> = {
-  succeeded: "Succeeded",
-  partial: "Partly succeeded",
-  failed: "Failed",
-  cancelled: "Cancelled",
-  scheduled: "Scheduled",
-  queued: "Queued",
-  running: "Running",
 };
 
 // lastActivity is when anything last happened to a plan: made, reviewed

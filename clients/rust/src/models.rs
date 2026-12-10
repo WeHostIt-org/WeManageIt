@@ -50749,6 +50749,8 @@ pub struct RemediationRun {
     pub status: ::std::string::String,
     #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
     pub steps: ::std::option::Option<::std::vec::Vec<RemediationRunStepsItem>>,
+    #[serde(rename = "summary")]
+    pub summary: RemediationRunSummary,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -50900,6 +50902,25 @@ pub struct RemediationRunStepsItemRollback {
     pub condition: ::std::string::String,
     #[serde(rename = "result")]
     pub result: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemediationRunSummary {
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "manual")]
+    pub manual: i64,
+    #[serde(rename = "needsYou")]
+    pub needs_you: i64,
+    #[serde(rename = "outcomes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub outcomes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "proposed")]
+    pub proposed: i64,
+    #[serde(rename = "targeted")]
+    pub targeted: i64,
+    #[serde(rename = "verified")]
+    pub verified: i64,
 }
 
 /// `RemoteInstance` in the OpenAPI contract.
@@ -62044,6 +62065,8 @@ pub struct VulnerabilityOverview {
     pub disputed: i64,
     #[serde(rename = "exploited")]
     pub exploited: i64,
+    #[serde(rename = "fullScan")]
+    pub full_scan: VulnerabilityOverviewFullScan,
     #[serde(rename = "intel")]
     pub intel: VulnerabilityOverviewIntel,
     #[serde(rename = "mitigated")]
@@ -62235,6 +62258,17 @@ pub struct VulnerabilityOverviewDatabaseDb {
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct VulnerabilityOverviewFullScan {
+    #[serde(rename = "last", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "next", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "timeZone")]
+    pub time_zone: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -62476,6 +62510,12 @@ pub struct VulnerabilityOverviewSettings {
     pub auto_scan: bool,
     #[serde(rename = "dbRepository")]
     pub db_repository: ::std::string::String,
+    #[serde(rename = "fullScan")]
+    pub full_scan: ::std::string::String,
+    #[serde(rename = "fullScanDay")]
+    pub full_scan_day: i64,
+    #[serde(rename = "fullScanTime")]
+    pub full_scan_time: ::std::string::String,
     #[serde(rename = "maxAgeHours")]
     pub max_age_hours: i64,
     #[serde(rename = "scope")]
@@ -62793,6 +62833,12 @@ pub struct VulnerabilitySettings {
     pub auto_scan: ::std::option::Option<bool>,
     #[serde(rename = "dbRepository", skip_serializing_if = "::std::option::Option::is_none")]
     pub db_repository: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "fullScan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_scan: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "fullScanDay", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_scan_day: ::std::option::Option<i64>,
+    #[serde(rename = "fullScanTime", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_scan_time: ::std::option::Option<::std::string::String>,
     #[serde(rename = "maxAgeHours")]
     pub max_age_hours: i64,
     #[serde(rename = "scope")]

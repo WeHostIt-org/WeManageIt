@@ -138,6 +138,15 @@ func (m *Module) Check(ctx context.Context) error {
 	if err = m.prune(ctx, g); err != nil {
 		return err
 	}
+	// Findings of images no server uses any more, including those left
+	// open before scans resolved them.
+	if err = m.reconcileUndeployed(ctx); err != nil {
+		return err
+	}
+	// The scheduled full scan, a setting of its own.
+	if err = m.scheduledScans(ctx, s, u); err != nil {
+		return err
+	}
 	if !s.AutoScan {
 		return nil
 	}
