@@ -819,6 +819,62 @@ function SQLEditor({
   );
 }
 
+// ---- Graphite ----
+
+// GraphiteEditor edits one Graphite target. While the target is a plain
+// metric path, the next level of the tree is offered as suggestions.
+function GraphiteEditor({
+  ds,
+  target,
+  onChange,
+  onRun,
+}: {
+  ds: Datasource;
+  target: Target;
+  onChange: (t: Target) => void;
+  onRun: () => void;
+}) {
+  const id = useId();
+  const text = String(target.target ?? "");
+  const plain = /^[\w.*{},-]*$/.test(text);
+  const prefix = plain ? text.slice(0, text.lastIndexOf(".") + 1) : "";
+  const nodes = useMeta(ds.uid, "find", { match: prefix + "*" }, plain);
+  return (
+    <div className="ox-editor">
+      <div className="ox-options">
+        <label className="ox-wide" htmlFor={id}>
+          Target
+          <input
+            id={id}
+            className="ox-mono"
+            list={`${id}-nodes`}
+            value={text}
+            placeholder="sumSeries(servers.*.cpu.user)"
+            spellCheck={false}
+            onChange={(e) => onChange({ ...target, target: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onRun();
+              }
+            }}
+          />
+          <datalist id={`${id}-nodes`}>
+            {nodes.slice(0, 200).map((n) => (
+              <option key={n} value={prefix + n} />
+            ))}
+          </datalist>
+        </label>
+      </div>
+      <p className="help-text">
+        A metric path with wildcards ({"servers.*.cpu"}), a tag query
+        (seriesByTag('name=cpu')) or functions such as
+        aliasByNode(servers.*.cpu, 1). Press Enter to run.
+      </p>
+    </div>
+  );
+}
+
 function JSONEditor({
   target,
   onChange,
@@ -1015,6 +1071,8 @@ export function QueryEditor(props: {
     case "sql":
     case "influxql":
       return <SQLEditor {...props} />;
+    case "graphite":
+      return <GraphiteEditor {...props} />;
     default:
       return <JSONEditor {...props} />;
   }
@@ -1111,6 +1169,42 @@ export function newTarget(ds: Datasource, taken: Target[] = []): Target {
   if (ds.queryLanguage === "sql") {
     t.rawSql = "";
     t.format = "table";
+  }
+  // The JSON editor starts from each source's fields, so they can be
+  // filled in rather than looked up.
+  switch (ds.queryLanguage) {
+    case "graphite":
+      t.target = "";
+      break;
+    case "azuremonitor":
+      t.queryType = "Azure Monitor";
+      t.azureMonitor = {
+        resources: [
+          { resourceGroup: "", metricNamespace: "", resourceName: "" },
+        ],
+        metricName: "",
+        aggregation: "Average",
+        timeGrain: "auto",
+      };
+      break;
+    case "cloudmonitoring":
+      t.queryType = "timeSeriesList";
+      t.timeSeriesList = {
+        projectName: "",
+        filters: ["metric.type", "=", ""],
+        perSeriesAligner: "ALIGN_MEAN",
+        alignmentPeriod: "cloud-monitoring-auto",
+      };
+      break;
+    case "googlesheets":
+      t.spreadsheet = "";
+      t.range = "";
+      t.cacheDurationSeconds = 300;
+      break;
+    case "csv":
+      t.format = "table";
+      t.useTimeFilter = false;
+      break;
   }
   return t;
 }
