@@ -79,7 +79,7 @@ Each finding shows:
 A finding stays open until one of these happens:
 
 - **A scan no longer reports it** for that image or server: the package was upgraded to a fixed version, or the advisory changed. A scan that could not read the operating system's packages resolves nothing.
-- **No Longer Deployed:** no server uses its image any more. After each complete scan of a server, and every five minutes, findings of images that no container on any server uses (or, with *Every image on the Server*, that no server has) are resolved with the reason *No Longer Deployed*. This never happens to a server's own packages or imported SBOMs. While a server is offline, or its scan failed before it could list its containers, what it ran last still counts. An image whose SBOM could not be made in a scan keeps counting where it was seen. While another scan or remediation run is in progress, the next one to finish does it.
+- **No Longer Deployed:** no server uses its image any more. After each complete scan of a server, and every five minutes, findings of images that no container on any server uses (or, with *Every image on the Server*, that no server has) are resolved with the reason *No Longer Deployed*. This never happens to a server's own packages or imported SBOMs. While a server is offline, or its scan failed before it could list its containers, what it ran last still counts. An image whose SBOM could not be made in a scan keeps counting where it was seen. While another scan or remediation run is in progress, the next one to finish does it. Refreshing the advisory database matches only images still in use, so it does not reopen these findings; a finding reopens only when a scan finds its image in use again.
 - **A remediation step verifies it** (see [Remediation runs](#remediation-runs)), or a merge request it proposed is merged and the new image runs.
 
 **Deployed again.** When an image comes back, its findings reopen with the same first-seen and due dates: an overdue finding is still overdue, because the vulnerable image ran in between. Findings deleted by retention (resolved longer ago than *Resolved findings* keeps) are detected again as new.
@@ -555,14 +555,14 @@ The **Advisory Data** tab shows:
 Each scan records the database it used.
 
 - **Automatic downloads** happen when the database is due (Trivy publishes one every few hours), at most once an hour after a failure.
-- **Refresh now** downloads it at once and rescans every SBOM.
+- **Refresh now** downloads it at once and rescans every SBOM, except those of images no server uses any more.
 - **Database mirror** sets a registry repository to download from, such as an internal mirror of `ghcr.io/aquasecurity/trivy-db:2`.
 - **Offline installations:**
   1. Turn off automatic downloads.
   2. Download the database elsewhere, for example `oras pull ghcr.io/aquasecurity/trivy-db:2`, which gives `db.tar.gz`.
   3. Upload it with **Upload database** (or `POST /api/vulnerabilities/database` with the file as the body).
 
-  Uploads replace the database and rescan every SBOM. The source then records who uploaded which database.
+  Uploads replace the database and rescan every SBOM in the same way. The source then records who uploaded which database.
 
 SBOMs are always made without network access, using Trivy's offline mode. Java archives are identified from their metadata only, since the Java index is not downloaded.
 

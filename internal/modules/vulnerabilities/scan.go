@@ -518,7 +518,13 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 	}
 	var os string
 	var coverage string
-	if err = tx.QueryRow(ctx, `SELECT os,coverage FROM vuln_artifacts WHERE id=$1`, artifact).Scan(&os, &coverage); err != nil {
+	// A match of an image no server uses any more (its findings resolved as
+	// No Longer Deployed), such as a database refresh's rescan that listed
+	// it while a scan unlinked it, must not reopen its findings: only a
+	// scan that links the image to a server again does.
+	var undeployed bool
+	if err = tx.QueryRow(ctx, `SELECT os,coverage,kind='image' AND NOT candidate AND NOT EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id)
+ FROM vuln_artifacts a WHERE id=$1`, artifact).Scan(&os, &coverage, &undeployed); err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, `SELECT id,advisory,package,installed,fixed,status,severity,resolved_at IS NOT NULL,scanners,evidence FROM vuln_findings WHERE artifact_id=$1 ORDER BY resolved_at IS NOT NULL,last_seen DESC,id`, artifact)
@@ -602,9 +608,9 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 			scanners = append(scanners, report.Scanner)
 		}
 		if _, err = tx.Exec(ctx, `UPDATE vuln_findings SET aliases=$2,ecosystem=$3,purl=$4,fixed=$5,status=$6,severity=$7,score=$8,title=$9,url=$10,source=$11,source_url=$12,published=$13,
- scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=NULL,installed=$18,src_package=$19,
- workflow=CASE WHEN workflow='verified' THEN 'investigating' ELSE workflow END WHERE id=$1`,
-			e.id, f.Aliases, f.Ecosystem, f.PURL, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published, scanners, evidence, uncertain, now, f.Installed, f.SourcePackage); err != nil {
+ scanners=$14,evidence=$15,uncertain=$16,last_seen=$17,resolved_at=CASE WHEN $20 THEN resolved_at END,installed=$18,src_package=$19,
+ workflow=CASE WHEN workflow='verified' AND NOT $20 THEN 'investigating' ELSE workflow END WHERE id=$1`,
+			e.id, f.Aliases, f.Ecosystem, f.PURL, f.Fixed, f.Status, f.Severity, f.Score, f.Title, f.URL, f.Source, f.SourceURL, f.Published, scanners, evidence, uncertain, now, f.Installed, f.SourcePackage, undeployed); err != nil {
 			return err
 		}
 		changes := []string{}
@@ -621,7 +627,7 @@ func (m *Module) record(ctx context.Context, artifact string, report vulnscan.Re
 			changes = append(changes, fmt.Sprintf("severity %s → %s", e.severity, f.Severity))
 		}
 		switch {
-		case e.resolved:
+		case e.resolved && !undeployed:
 			err = event(e.id, "reopened", "Reported again by "+by)
 		case len(changes) > 0:
 			err = event(e.id, "changed", "Changed by "+by+": "+strings.Join(changes, ", "))
@@ -896,7 +902,11 @@ func (m *Module) executeRescan(ctx context.Context, raw json.RawMessage, out io.
 
 func (m *Module) rescan(ctx context.Context, ids []string, out io.Writer) error {
 	if len(ids) == 0 {
-		rows, err := m.DB.Query(ctx, `SELECT id::text FROM vuln_artifacts WHERE NOT candidate ORDER BY name`)
+		// Images no server uses any more are left out: their findings stay
+		// resolved as No Longer Deployed (record keeps them so if one is
+		// matched anyway, as when a scan unlinks it meanwhile).
+		rows, err := m.DB.Query(ctx, `SELECT id::text FROM vuln_artifacts a WHERE NOT candidate
+ AND (kind<>'image' OR EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id)) ORDER BY name`)
 		if err != nil {
 			return err
 		}

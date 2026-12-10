@@ -127,9 +127,8 @@ func TestUndeployedFindings(t *testing.T) {
 		json.Unmarshal(b, &v)
 		return v.ID
 	}
-	scan := func(env string) (string, string) {
+	wait := func(job string) (string, string) {
 		t.Helper()
-		job := id(call("POST", "/api/vulnerabilities/scan", map[string]any{"environmentId": env}, 202))
 		for deadline := time.Now().Add(90 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 			var j struct{ State, Output string }
 			json.Unmarshal(call("GET", "/api/jobs/"+job, nil, 200), &j)
@@ -137,8 +136,12 @@ func TestUndeployedFindings(t *testing.T) {
 				return j.State, j.Output
 			}
 		}
-		t.Fatal("scan did not finish")
+		t.Fatal("execution did not finish")
 		return "", ""
+	}
+	scan := func(env string) (string, string) {
+		t.Helper()
+		return wait(id(call("POST", "/api/vulnerabilities/scan", map[string]any{"environmentId": env}, 202)))
 	}
 	call("POST", "/api/auth/setup", map[string]string{"username": "undeployed-admin", "password": "undeployed-long-password", "setupToken": "setup"}, 200)
 	server := func(name string, engine *httptest.Server) string {
@@ -294,6 +297,52 @@ func TestUndeployedFindings(t *testing.T) {
 	db.QueryRow(ctx, `SELECT count(*) FROM vuln_events WHERE finding_id=$1 AND kind='resolved'`, openssl.ID).Scan(&events)
 	if events != 2 {
 		t.Fatalf("%d resolved events: reconciliation is not idempotent", events)
+	}
+
+	// Matching SBOMs again (the database refresh the watcher queued, or one
+	// that matches the old image's SBOM by name) does not reopen findings of
+	// an image no server uses: before, a refresh reopened them and the next
+	// round resolved them again, one more resolved event each time.
+	var owner platform.User
+	if err = db.QueryRow(ctx, `SELECT id,username,role FROM users WHERE username='undeployed-admin'`).Scan(&owner.ID, &owner.Username, &owner.Role); err != nil {
+		t.Fatal(err)
+	}
+	var oldArtifact string
+	if err = db.QueryRow(ctx, `SELECT artifact_id::text FROM vuln_findings WHERE id=$1`, openssl.ID).Scan(&oldArtifact); err != nil {
+		t.Fatal(err)
+	}
+	for _, job := range []struct {
+		kind, resource string
+		payload        any
+	}{
+		{"vulnerability.refresh", "vulnerability-database", struct{}{}},
+		{"vulnerability.rescan", "vulnerability-sbom:" + oldArtifact, struct{ Artifacts []string }{[]string{oldArtifact}}},
+	} {
+		var queued string
+		for deadline := time.Now().Add(time.Minute); ; time.Sleep(100 * time.Millisecond) {
+			j, err := app.Jobs.Enqueue(ctx, owner, job.kind, job.resource, job.kind, job.payload)
+			if err == nil {
+				queued = j.ID
+				break
+			}
+			// The watcher's own refresh may still be running.
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %v", job.kind, err)
+			}
+		}
+		if state, output := wait(queued); state != "succeeded" {
+			t.Fatalf("%s %s\n%s", job.kind, state, output)
+		}
+		if err = app.Vulns.Check(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if f := find(openssl.Advisory); f.ResolvedAt == nil {
+			t.Fatalf("%s reopened a finding of an image no server uses %+v", job.kind, f)
+		}
+		db.QueryRow(ctx, `SELECT count(*) FROM vuln_events WHERE finding_id=$1 AND kind IN ('resolved','reopened')`, openssl.ID).Scan(&events)
+		if events != 2 {
+			t.Fatalf("%d resolved or reopened events after %s", events, job.kind)
+		}
 	}
 
 	// Deployed again: the finding reopens, first seen and overdue as before.
