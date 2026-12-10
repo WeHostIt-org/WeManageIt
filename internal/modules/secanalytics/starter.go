@@ -173,7 +173,9 @@ func (m *Module) ensureStarter(ctx context.Context) error {
 		rows.Close()
 	}
 	for _, id := range ids {
-		if err := installStarter(ctx, m.DB, tenant.ID(id)); err != nil {
+		// Each tenant's rules are written as that tenant, so row security
+		// admits them once it is enforced.
+		if err := installStarter(tenant.With(ctx, tenant.ID(id)), m.DB, tenant.ID(id)); err != nil {
 			return err
 		}
 	}

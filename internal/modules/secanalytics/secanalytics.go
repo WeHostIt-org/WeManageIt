@@ -341,8 +341,12 @@ func (m *Module) lookup(addr string) (string, int64, string) {
 	return m.Firewall.Lookup(addr)
 }
 
-// Run is the leader's loop: rules every interval, upkeep every hour.
+// Run is the leader's loop: rules every interval, upkeep every hour. It
+// acts for the platform tenant, named rather than ambient: the rules, hits,
+// Cases and retention it handles are the platform tenant's (TN1), and a
+// later phase that runs other tenants' rules sets each one explicitly.
 func (m *Module) Run(ctx context.Context) {
+	ctx = tenant.With(ctx, tenant.Platform)
 	next := time.Time{}
 	upkeep := time.Time{}
 	deadlines := time.Time{}
