@@ -23,7 +23,7 @@ None of this knows about tenants yet. In TN1 there is one tenant, so every check
 
 ## Table inventory
 
-Generated from the schema a full Core creates (555 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
+Generated from the schema a full Core creates (562 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
 
 | Class | Count | Meaning |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Generated from the schema a full Core creates (555 tables in its schema, Postgre
 | Tenant-owned | 450 | Everything a customer creates or that is about what they own: servers, stacks, builds, Automation, Flows, jobs, backups, vulnerabilities, compliance results, incidents, notifications, Observe configuration, inventory, costs, the audit trail, groups and permissions. `tenant_id bigint NOT NULL DEFAULT 1`. |
 | Shared-readable | 10 | Reference data the platform maintains and every tenant reads: `ai_prices`, `app_templates`, `compliance_benchmarks`, `compliance_check_controls`, `compliance_checks`, `compliance_controls`, `compliance_frameworks`, `cost_rates`, `sec_geoip`, `vuln_intel`. Tenants read the platform's rows and their own, and change only their own. |
 | Not adopted yet | 4 | Classified tenant-owned, but left without `tenant_id` for a reason (below). |
-| To adopt on rebase | 6 | Tables other branches add: `quick_access`, `quick_access_seeded`, `quick_access_defaults` (tenant-owned per person; adopt with the branch), `change_ical_tokens` (tenant-owned) and the Databases module's `database_instances` and `database_settings` (tenant-owned). They are in the registry as pending, so the branch that adds them only needs a rebase. |
+| To adopt on rebase | 13 | Tables other branches add: `quick_access`, `quick_access_seeded`, `quick_access_defaults` (tenant-owned per person; adopt with the branch), `change_ical_tokens`, the Observe tables `obs_ingest_sources`, `obs_saved_queries`, `obs_saved_query_shares`, `dashboard_playlists`, `obs_public_dashboards`, `obs_time_intervals` and `obs_notification_policies`, and `database_instances` and `database_settings` (all tenant-owned). They are in the registry as pending, so the branch that adds them only needs a rebase. |
 
 Not adopted, and why:
 

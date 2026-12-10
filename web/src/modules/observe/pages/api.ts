@@ -94,9 +94,15 @@ export const loadSources = () => api<Datasource[]>("/observe/datasources");
 export function metadata(
   uid: string,
   what: string,
-  opts: { label?: string; match?: string; q?: string } = {},
+  opts: {
+    label?: string;
+    match?: string;
+    q?: string;
+    params?: Record<string, string>;
+  } = {},
 ) {
   const p = new URLSearchParams({ what });
+  for (const [k, v] of Object.entries(opts.params ?? {})) p.set("p." + k, v);
   if (opts.label) p.set("label", opts.label);
   if (opts.match) p.set("match", opts.match);
   if (opts.q) p.set("q", opts.q);
@@ -114,6 +120,9 @@ export type QueryBody = {
     queries: Target[];
     maxDataPoints?: number;
   }[];
+  // refreshMs is the view's refresh interval: Core reuses a result for at
+  // most a fifth of it.
+  refreshMs?: number;
 };
 
 // runQuery posts to the query API asking for Apache Arrow, and decodes

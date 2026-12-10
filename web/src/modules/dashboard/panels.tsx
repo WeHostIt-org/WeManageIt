@@ -27,6 +27,7 @@ import {
   type VarsPayload,
 } from "./obsapi";
 import { autoInterval, durationMs } from "./time";
+import { mergeAppend, openPanelStream, streamableRange } from "./live";
 import {
   interpolate,
   interpolateTarget,
@@ -52,6 +53,8 @@ export type PanelConfig = {
   maxDataPoints?: number | null;
   timeFrom?: string | null;
   timeShift?: string | null;
+  cacheTimeout?: string | null;
+  compareTo?: string | null;
   repeat?: string;
   repeatDirection?: "h" | "v";
   maxPerRow?: number;
@@ -349,6 +352,18 @@ export type PanelData = {
   status: number;
   from: number;
   to: number;
+  // at is when the data was read; stale says why the last refresh failed
+  // while the panel still shows older data.
+  at?: number;
+  stale?: string;
+};
+
+// LiveInput asks useObsData to stream instead of polling: the relative
+// range (now-6h to now) and the refresh interval.
+export type LiveInput = {
+  stream: boolean;
+  refreshMs: number;
+  range: { from: string; to: string };
 };
 
 export type QueryInput = {
@@ -359,6 +374,10 @@ export type QueryInput = {
   timezone?: string;
   defaultDatasource: string;
 };
+
+// isExpr tells a server-side expression from a data source query.
+const isExpr = (uid: string | undefined) =>
+  uid === "__expr__" || uid === "-100";
 
 // panelQuery builds one panel's entry in the batch.
 export function panelQuery(
@@ -372,12 +391,16 @@ export function panelQuery(
   const c = configOf(w);
   const panelDs = dsUID(c.datasource);
   const mixed = panelDs === "-- Mixed --";
-  const targets = (c.targets ?? [])
-    .filter((t) => !t.hide)
+  // Hidden queries are sent when an expression may read them; the server
+  // runs them only for that and does not return them.
+  const all = c.targets ?? [];
+  const hasExpr = all.some((t) => isExpr(dsUID(t.datasource)));
+  const targets = all
+    .filter((t) => hasExpr || !t.hide)
     .map((t) => {
       const own = dsUID(t.datasource);
       const uid =
-        own && (mixed || !panelDs || own === panelDs)
+        own && (mixed || !panelDs || own === panelDs || isExpr(own))
           ? own
           : panelDs && !mixed
             ? panelDs
@@ -405,21 +428,44 @@ export function panelQuery(
   const q: PanelQuery = { id, queries: targets, maxDataPoints, intervalMs };
   if (c.timeFrom) q.timeFrom = interpolate(String(c.timeFrom), scope);
   if (c.timeShift) q.timeShift = interpolate(String(c.timeShift), scope);
+  if (c.cacheTimeout)
+    q.cacheTimeout = interpolate(String(c.cacheTimeout), scope);
+  if (c.compareTo) q.compareTo = interpolate(String(c.compareTo), scope);
+  if (!targets.some((t) => !t.hide)) return null;
   return q;
 }
 
+// markStale keeps each panel's data and says why it is no longer current.
+function markStale(
+  d: Record<string, PanelData>,
+  why: string,
+): Record<string, PanelData> {
+  const out: Record<string, PanelData> = {};
+  for (const k of Object.keys(d)) out[k] = { ...d[k], stale: why };
+  return out;
+}
+
 // useObsData runs every panel's queries in one batched request per
-// dashboard view, again on each refresh tick.
+// dashboard view, again on each refresh tick. With live set (a refreshing
+// view over a range that ends now) it opens one panel stream instead, and
+// polls only when the stream cannot be opened.
 export function useObsData(
   panels: PanelQuery[],
   input: QueryInput,
   tick: number,
   enabled: boolean,
+  live?: LiveInput & { nonce?: number },
 ) {
   const [data, setData] = useState<Record<string, PanelData>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [at, setAt] = useState(0);
+  const [streaming, setStreaming] = useState(false);
+  const streamingRef = useRef(false);
+  // gaveUp is set when Core refused the stream or it failed repeatedly:
+  // the refresh tick polls instead.
+  const gaveUp = useRef(false);
+  const [pollNow, setPollNow] = useState(0);
   const key = JSON.stringify([
     panels,
     input.vars,
@@ -429,11 +475,163 @@ export function useObsData(
   ]);
   const rangeKey = `${input.range.from}-${input.range.to}`;
   const abort = useRef<AbortController | null>(null);
+  const latest = useRef({ panels, input });
+  latest.current = { panels, input };
+  const wantStream =
+    !!live?.stream &&
+    live.refreshMs > 0 &&
+    enabled &&
+    panels.length > 0 &&
+    panels.length <= 200 &&
+    streamableRange(live.range);
+  const streamKey = wantStream
+    ? JSON.stringify([key, live!.range, live!.refreshMs, live!.nonce ?? 0])
+    : "";
+
+  // The panel stream: replace events set a panel's data, append events
+  // merge the newest points. It closes while the page is hidden, reopens
+  // when its lifetime runs out, and gives way to polling after failures.
+  useEffect(() => {
+    if (!streamKey) return;
+    let stopped = false;
+    let ctl: AbortController | null = null;
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    gaveUp.current = false;
+    const giveUp = () => {
+      gaveUp.current = true;
+      setPollNow((n) => n + 1);
+    };
+    const setOn = (on: boolean) => {
+      streamingRef.current = on;
+      setStreaming(on);
+    };
+    const open = () => {
+      if (stopped || document.visibilityState === "hidden") return;
+      abort.current?.abort();
+      ctl = new AbortController();
+      const mine = ctl;
+      const { panels: ps, input: inp } = latest.current;
+      setLoading(true);
+      const ids = new Set(ps.map((p) => p.id));
+      openPanelStream(
+        {
+          from: live!.range.from,
+          to: live!.range.to,
+          panels: ps,
+          vars: inp.vars,
+          adhoc: inp.adhoc,
+          dashboard: inp.dashboard,
+          timezone: inp.timezone,
+          refreshMs: live!.refreshMs,
+        },
+        {
+          onOpen: () => {
+            failures = 0;
+            setOn(true);
+          },
+          onReplace: (e) => {
+            if (mine.signal.aborted || !ids.has(e.panel)) return;
+            const f = framesOfResults(e.results);
+            const now = Date.now();
+            setData((d) => ({
+              ...d,
+              [e.panel]: { ...f, from: e.from, to: e.to, at: now },
+            }));
+            setLoading(false);
+            setError("");
+            setAt(now);
+          },
+          onAppend: (e) => {
+            if (mine.signal.aborted || !ids.has(e.panel)) return;
+            const now = Date.now();
+            setData((d) => {
+              const cur = d[e.panel];
+              if (!cur) return d;
+              if ((e.result.status ?? 200) !== 200)
+                return {
+                  ...d,
+                  [e.panel]: {
+                    ...cur,
+                    stale: e.result.error || "The last update failed",
+                  },
+                };
+              const frames = mergeAppend(
+                cur.frames,
+                e.refId,
+                e.result.frames ?? [],
+                e.from,
+                e.rangeFrom,
+              );
+              const errOther = cur.error.startsWith(`${e.refId}: `)
+                ? ""
+                : cur.error;
+              return {
+                ...d,
+                [e.panel]: {
+                  ...cur,
+                  frames,
+                  error: errOther,
+                  from: e.rangeFrom,
+                  to: e.rangeTo,
+                  at: now,
+                  stale: undefined,
+                },
+              };
+            });
+            setAt(now);
+          },
+        },
+        mine.signal,
+      )
+        .then((end) => {
+          if (stopped || mine.signal.aborted) return;
+          setOn(false);
+          if (end.lifetime) open();
+          else again(end.reason || "The live connection dropped");
+        })
+        .catch(() => {
+          if (stopped || mine.signal.aborted) return;
+          setOn(false);
+          setLoading(false);
+          // Core refused the stream (turned off, too many open) or the
+          // connection failed at once: poll instead.
+          failures = 99;
+          giveUp();
+        });
+    };
+    const again = (why: string) => {
+      setData((d) => markStale(d, why));
+      if (++failures > 3) return giveUp(); // polling takes over
+      retry = setTimeout(open, Math.min(30000, 2000 * 2 ** failures));
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "hidden") {
+        ctl?.abort();
+        setOn(false);
+      } else if (!streamingRef.current && failures <= 3) open();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    open();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      ctl?.abort();
+      document.removeEventListener("visibilitychange", onVisible);
+      streamingRef.current = false;
+      setStreaming(false);
+    };
+    // streamKey stands for the inputs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streamKey]);
+
   useEffect(() => {
     if (!enabled || !panels.length) {
       setLoading(false);
       return;
     }
+    // The stream keeps the panels current, unless it gave up.
+    if (streamingRef.current || (wantStream && !gaveUp.current)) return;
     const timer = setTimeout(() => {
       abort.current?.abort();
       const ctl = new AbortController();
@@ -451,6 +649,7 @@ export function useObsData(
         adhoc: input.adhoc,
         dashboard: input.dashboard,
         timezone: input.timezone,
+        refreshMs: live?.refreshMs || undefined,
       });
       Promise.all(batches.map((b) => postQuery(bodyOf(b), ctl.signal)))
         .then((rs) => {
@@ -460,6 +659,7 @@ export function useObsData(
             {},
             ...rs.map((r) => r.panels ?? {}),
           ) as NonNullable<(typeof rs)[number]["panels"]>;
+          const now = Date.now();
           for (const p of panels) {
             const res = all[p.id];
             const f = framesOfResults(res?.results);
@@ -467,15 +667,18 @@ export function useObsData(
               ...f,
               from: res?.from ?? input.range.from,
               to: res?.to ?? input.range.to,
+              at: now,
             };
           }
           setData(out);
           setError("");
-          setAt(Date.now());
+          setAt(now);
         })
         .catch((e) => {
           if (ctl.signal.aborted) return;
           setError(message(e));
+          // Panels keep what they show, marked as not current.
+          setData((d) => markStale(d, message(e)));
         })
         .finally(() => {
           if (!ctl.signal.aborted) setLoading(false);
@@ -484,9 +687,9 @@ export function useObsData(
     return () => clearTimeout(timer);
     // key and rangeKey stand for the inputs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, rangeKey, tick, enabled]);
+  }, [key, rangeKey, tick, enabled, pollNow, wantStream]);
   useEffect(() => () => abort.current?.abort(), []);
-  return { data, loading, error, at };
+  return { data, loading, error, at, streaming };
 }
 
 // ---- Annotations ----
@@ -593,8 +796,18 @@ export function useAnnotations(
               from: String(input.range.from),
               to: String(input.range.to),
             });
-            if (!q.tags?.length) p.set("dashboard", input.dashboard);
-            else p.set("tags", q.tags.join(","));
+            // Grafana's tag queries: every tag must match unless matchAny.
+            const tq = (q.target ?? {}) as {
+              tags?: string[];
+              matchAny?: boolean;
+              limit?: number;
+            };
+            const tags = q.tags?.length ? q.tags : (tq.tags ?? []);
+            if (!tags.length) p.set("dashboard", input.dashboard);
+            else p.set("tags", tags.join(","));
+            if (q.matchAny ?? tq.matchAny) p.set("matchAny", "true");
+            const limit = Number(q.limit ?? tq.limit);
+            if (limit > 0) p.set("limit", String(Math.min(2000, limit)));
             const list = await api<unknown>("/observe/annotations?" + p);
             const items = (
               Array.isArray(list)
@@ -835,3 +1048,25 @@ export const panelScope = (
   inst: Instance | undefined,
   extra: Parameters<typeof scopeOf>[1],
 ) => scopeOf(vars, { ...extra, repeat: inst?.repeat });
+
+// annotationsForPanel keeps the annotations a panel shows: a query's
+// filter (Grafana's {exclude, ids}) names the panels it marks, or the
+// panels it skips.
+export function annotationsForPanel(
+  list: Annotation[],
+  queries: AnnotationQuery[],
+  panelId: string,
+): Annotation[] {
+  const filters = new Map<string, { exclude?: boolean; ids?: unknown[] }>();
+  for (const q of queries) {
+    const f = q.filter as { exclude?: boolean; ids?: unknown[] } | undefined;
+    if (f?.ids?.length) filters.set(q.name, f);
+  }
+  if (!filters.size) return list;
+  return list.filter((a) => {
+    const f = a.source ? filters.get(a.source) : undefined;
+    if (!f) return true;
+    const named = (f.ids ?? []).some((id) => String(id) === panelId);
+    return f.exclude ? !named : named;
+  });
+}

@@ -1,23 +1,70 @@
 // Monarch tokenizers and completion for the query languages Explore edits:
 // promql, logql and traceql. Loaded with Monaco (inside CodeField's chunk).
 import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
+import { api } from "../../../lib/api";
+
+// Function help and query checks come from the server, so they always
+// match the engines that run the queries.
+export type FunctionHelp = {
+  name: string;
+  signature: string;
+  doc: string;
+  kind: string;
+};
+const help: Record<string, Map<string, FunctionHelp>> = {};
+const helpLoads: Record<string, Promise<void>> = {};
+
+export function loadHelp(language: string): Promise<void> {
+  helpLoads[language] ??= api<FunctionHelp[] | null>(
+    `/observe/editor/functions?language=${encodeURIComponent(language)}`,
+  )
+    .then((list) => {
+      help[language] = new Map((list ?? []).map((f) => [f.name, f]));
+    })
+    .catch(() => {
+      delete helpLoads[language];
+    });
+  return helpLoads[language];
+}
+
+export type QueryCheck = {
+  valid: boolean;
+  problem?: { message: string; start: number; end: number };
+  formatted?: string;
+};
+
+export const checkQuery = (language: string, query: string, format: boolean) =>
+  api<QueryCheck>("/observe/editor/check", "POST", { language, query, format });
 
 export const promqlFunctions = [
   "abs",
   "absent",
   "absent_over_time",
+  "acos",
+  "acosh",
+  "asin",
+  "asinh",
+  "atan",
+  "atanh",
   "avg_over_time",
   "ceil",
   "changes",
   "clamp",
   "clamp_max",
   "clamp_min",
+  "cos",
+  "cosh",
   "count_over_time",
   "day_of_month",
   "day_of_week",
+  "day_of_year",
+  "days_in_month",
+  "deg",
   "delta",
   "deriv",
+  "double_exponential_smoothing",
   "exp",
+  "first_over_time",
   "floor",
   "histogram_quantile",
   "holt_winters",
@@ -31,26 +78,38 @@ export const promqlFunctions = [
   "ln",
   "log10",
   "log2",
+  "mad_over_time",
   "max_over_time",
   "min_over_time",
   "minute",
   "month",
+  "pi",
   "predict_linear",
   "present_over_time",
   "quantile_over_time",
+  "rad",
   "rate",
   "resets",
   "round",
   "scalar",
   "sgn",
+  "sin",
+  "sinh",
   "sort",
+  "sort_by_label",
+  "sort_by_label_desc",
   "sort_desc",
   "sqrt",
   "stddev_over_time",
   "stdvar_over_time",
   "sum_over_time",
+  "tan",
+  "tanh",
   "time",
   "timestamp",
+  "ts_of_last_over_time",
+  "ts_of_max_over_time",
+  "ts_of_min_over_time",
   "vector",
   "year",
 ];
@@ -67,6 +126,8 @@ export const promqlAggregations = [
   "quantile",
   "count_values",
   "group",
+  "limitk",
+  "limit_ratio",
 ];
 const promqlKeywords = [
   "by",
@@ -102,11 +163,16 @@ export const logqlFunctions = [
   "label_format",
   "unwrap",
   "decolorize",
+  "unpack",
+  "drop",
+  "keep",
+  "ip",
 ];
 const traceqlIntrinsics = [
   "duration",
   "name",
   "status",
+  "statusMessage",
   "kind",
   "rootName",
   "rootServiceName",
@@ -194,7 +260,7 @@ export function registerLanguages() {
       root: [
         [/#.*$/, "comment"],
         [/\{/, { token: "delimiter.curly", next: "@matchers" }],
-        [/\|=|!=|\|~|!~|\||=~/, "operator"],
+        [/\|>|!>|\|=|!=|\|~|!~|\||=~/, "operator"],
         [/\[[0-9smhdwy]+\]/, "number.duration"],
         [/\d+(\.\d+)?[smhdwy]?/, "number"],
         [
@@ -233,11 +299,17 @@ export function registerLanguages() {
       "producer",
       "consumer",
       "internal",
+      "count",
+      "avg",
+      "min",
+      "max",
+      "sum",
+      "by",
     ],
     tokenizer: {
       root: [
         [/[{}]/, "delimiter.curly"],
-        [/&&|\|\||=~|!~|!=|>=|<=|=|>|</, "operator"],
+        [/&&|\|\||>>|<<|=~|!~|!=|>=|<=|=|>|<|~|\|/, "operator"],
         [/\d+(\.\d+)?(ns|us|µs|ms|s|m|h)?/, "number"],
         [/"([^"\\]|\\.)*"/, "string"],
         [/(resource|span|event|link)\.[\w.]+/, "type"],
@@ -313,6 +385,8 @@ export function registerLanguages() {
             ...[...fns, ...promqlAggregations].map((f) => ({
               label: f,
               kind: K.Function,
+              detail: help[lang]?.get(f)?.signature,
+              documentation: help[lang]?.get(f)?.doc,
               insertText: f + "($0)",
               insertTextRules:
                 monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
@@ -325,6 +399,25 @@ export function registerLanguages() {
               range,
             })),
           ],
+        };
+      },
+    });
+  // Hovering a function or keyword shows its signature and help.
+  for (const lang of ["promql", "logql", "traceql"] as const)
+    L.registerHoverProvider(lang, {
+      provideHover(model, position) {
+        const w = model.getWordAtPosition(position);
+        if (!w) return null;
+        const f = help[lang]?.get(w.word);
+        if (!f) return null;
+        return {
+          range: new monaco.Range(
+            position.lineNumber,
+            w.startColumn,
+            position.lineNumber,
+            w.endColumn,
+          ),
+          contents: [{ value: "`" + f.signature + "`" }, { value: f.doc }],
         };
       },
     });

@@ -165,6 +165,9 @@ type Input struct {
 type RunInput struct {
 	Version   int            `json:"version"`
 	Arguments map[string]any `json:"arguments"`
+	// Source names where the run was started from, such as a dashboard
+	// panel's button (dashboard:<id>/panel:<id>); it is audited.
+	Source string `json:"source,omitempty"`
 }
 
 // RuntimeInfo is what the editor needs: the Deno declarations and version,

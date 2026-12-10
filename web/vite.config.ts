@@ -115,6 +115,7 @@ export default defineConfig({
       "/api": { target: "http://127.0.0.1:8080", ws: true },
       "/healthz": "http://127.0.0.1:8080",
       "/files-api": "http://127.0.0.1:8080",
+      "/public/api": "http://127.0.0.1:8080",
     },
   },
   build: {
@@ -124,6 +125,9 @@ export default defineConfig({
       input: {
         main: path.resolve(__dirname, "index.html"),
         files: path.resolve(__dirname, "files.html"),
+        // A public dashboard (/public/dashboards/<key>) and a render job's
+        // page draw a dashboard without the app shell.
+        "public-dashboard": path.resolve(__dirname, "public-dashboard.html"),
       },
     },
   },

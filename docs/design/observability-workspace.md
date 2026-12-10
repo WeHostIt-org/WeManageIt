@@ -72,144 +72,10 @@ Five rules shape the design:
 These interfaces were sent to the sibling sessions as proposals (shared notes: `obs-search-query-layer.md`). The design records them as agreed unless a sibling objects in review.
 
 ## 2. Feature parity matrix
+## 2. Feature parity matrix
 
-**Verdicts.** **Match** means built to Grafana's level for the common cases. **Partial** means the useful core is built and named gaps are left. **Defer** means sensible but not in this plan's phases. **Skip** means not built, for the reason given. "Phase" refers to §13.
+The matrix moved to [docs/GRAFANA-PARITY.md](../GRAFANA-PARITY.md), generated from `internal/parity/features.yaml` by `go run ./cmd/parity -write docs/GRAFANA-PARITY.md`; a unit test keeps the two in step. Its areas keep the order and names of the former §2.1 to §2.8 (dashboards and panels; variables; transformations; annotations, Explore and correlations; data sources; alerting; organization, sharing and lifecycle; the wider Grafana stack), so references to those sections below point there. The same report lists the query checks that compare WeManageIt with Prometheus.
 
-### 2.1 Dashboards and panels
-
-| Grafana feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| Dashboards (grid, rows, time picker, refresh, time zone, links, versions) | **Match** | The existing dashboard model gains a 24-column mode (Grafana's grid, so imports keep their layout), time zone, refresh choices, `now-…` relative ranges, hide time picker, dashboard links and version history (`dashboard_versions`) | O3 |
-| Rows (collapsible, repeating) | **Match** | Section heading widget becomes a row that collapses and contains panels, with "repeat for" | O3 |
-| Time series | **Match** | uPlot: lines, bars, points, stacking, fill, gradient by value only, not decoration (Graphite), log/linear/symlog axes, multiple axes, thresholds as lines or bands, legend as list or table with calcs, tooltip single/all, series overrides | O3 |
-| Stat | **Match** | Value, sparkline, colour mode (value, background is offered as "tone" with icon and words), text mode, reduce calcs, multiple values | O3 |
-| Gauge | **Match** | Drawn as a 270° arc **with** the value and the threshold name as text (decision 12), so state never depends on colour. The "Meter" style (horizontal bar) is offered as an alternative | O3 |
-| Bar gauge | **Match** | Basic, LCD-style becomes segmented, gradient; horizontal and vertical; min/max/thresholds | O3 |
-| Bar chart | **Match** | Categorical x, grouped or stacked, horizontal; value labels | O8 |
-| Table | **Match** | Cell types (auto, colour text, colour background tone, gauge, sparkline, JSON, image, data links, actions), column filters, sort, pagination, footer reducers, column width, overrides by field | O3 |
-| Heatmap | **Match** | From Prometheus histograms (`le` buckets) or calculated buckets; colour scheme from a sequential ramp that passes contrast; exemplars as points; the Show data table holds figures | O8 |
-| Histogram | **Match** | Calculated buckets from series values, combine, bucket size/offset | O8 |
-| Logs | **Match** | Log lines with level icon and word, time, labels, wrap, prettify JSON, dedupe, order, "show context", links to trace by `trace_id` | O4 |
-| Traces | **Match** | Waterfall, span details (attributes, events, links, resource), critical path highlight, search within a trace, span filters | O7 |
-| Node graph | **Match** | Reuses the service-map renderer; nodes with arc stats as text, edges with rate and error figures; data frames `nodes`/`edges` as in Grafana | O7 |
-| Geomap | **Partial** | Markers, heatmap and route layers on a bundled offline world/country outline (Natural Earth 110 m, public domain). Tile basemaps only when an admin sets a tile URL (browser fetch, allowed by CSP per instance). No GeoJSON upload in the first cut | O14 |
-| State timeline | **Match** | State bands per series, with value mappings to state names and icons | O8 |
-| Status history | **Match** | Grid of periodic states with text in cells | O8 |
-| Text | **Match** | Markdown (sanitized, already exists as a widget) and HTML **sanitized** to the status page allowlist; variables interpolated (escaped) | O3 |
-| Alert list | **Match** | Rule states from `obs_alert_rule_state`, grouped by folder/label, and Incidents' open groups when Incidents ships | O9 |
-| Pie chart | **Match** | Pie and donut, with labels **and** a legend table (Graphite: values never only by colour); "Other" bucket beyond N slices | O8 |
-| Canvas | **Defer** | A free-form drawing surface with bound elements. Large editor, low use in imports, and hard to make accessible. Imports keep a placeholder with a link to the original JSON | — |
-| Other built-ins: Dashboard list, Annotations list, News (RSS), Welcome, Flame graph, XY chart, Trend, Candlestick, Datagrid | Dashboard list and Annotations list **Match** (O8). News **Match** (existing Feed widget). Flame graph **Defer** (no profiling store). XY chart, Trend **Partial** via time series with a numeric x field (O8). Candlestick **Defer**. Datagrid **Skip** (it edits data in the browser) | | |
-| Panel plugins from the Grafana catalog | **Skip** | They are JavaScript bundles that would run inside the authenticated app. Plugin API views and blocks remain the way to extend | — |
-
-### 2.2 Variables and templating
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| Query variables | **Match** | Against any data source: `label_values(metric, label)`, `label_names()`, `metrics(regex)`, `query_result(expr)` for Prometheus-style sources; SQL query; LogQL label values; inventory lists (servers, monitors…). Regex filter and capture, sort, refresh on load or on time change, multi-value, include All (custom all value) | O3 |
-| Custom, constant, textbox, interval (with auto), data source variables | **Match** | Interval auto uses steps and min interval like Grafana | O3 |
-| Ad hoc filters | **Match** | Key/operator/value pills added to every query of the chosen data source. For PromQL they become injected label matchers; for LogQL, stream selectors; for SQL, a `$__adhocFilters` macro (not added silently) | O11 |
-| Chained variables | **Match** | Dependency graph, cycle detection | O3 |
-| Global variables (`$__interval`, `$__rate_interval`, `$__range`, `$__from/to` with formats, `$__dashboard`, `$__user.login`, `$__org`, `$timeFilter`) | **Match** | Same names, so imported queries run unchanged | O3 |
-| Format options (`${var:csv}`, `regex`, `pipe`, `json`, `sqlstring`, `queryparam`, `raw`, `glob`, `lucene`, `percentencode`, `singlequote`, `doublequote`, `text`, `date`) | **Match** | Same syntax; SQL interpolation always quotes and escapes (`sqlstring`) unless `raw` is chosen explicitly and the data source allows it (§7.4) | O3 |
-| Repeating panels and rows | **Match** | Horizontal or vertical repeat per value; cap of 48 repeats (as the dashboard design says) | O3 |
-| Variables as URL parameters (`var-x=`) | **Match** | Same parameter names, so links from Grafana alerts keep working | O3 |
-
-### 2.3 Transformations, overrides, thresholds, units
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| Transformations | **Match** for the common set | Add field from calculation (binary, reduce row, unary, cumulative, window), Concatenate, Config from query results, Convert field type, Extract fields (JSON, key=value, regex), Filter by name, Filter data by values, Filter by query, Format time, Group by, Grouping to matrix, Histogram, Join by field (outer, inner, OUTER tabular), Labels to fields, Limit, Merge, Organize fields (rename, reorder, hide), Partition by values, Reduce (series to rows, reduce fields), Rename by regex, Rows to fields, Series to rows, Sort by, Spatial (defer), Time series to table, Regression analysis (defer), Format string. Implemented in TypeScript in a web worker. The same package is compiled for Go-side use only where alert rules need it (§6.6 uses expressions, not transformations) | O8 |
-| Field config: units | **Match** | Grafana's unit IDs (`bytes`, `decbytes`, `percentunit`, `s`, `ms`, `reqps`, `short`, currency, data rate, temperature…) with the same scaling, so imports keep their formatting | O3 |
-| Min, max, decimals, display name (with `${__field.labels.x}`), no value, colour scheme | **Match** | Colour schemes are limited to the Graphite palettes: classic palette (categorical, contrast-checked), single colour, sequential ramps, threshold-based | O3 |
-| Thresholds (absolute and percentage), threshold style on graphs | **Match** | Each threshold step has a **name** ("Warning", "Critical") shown in tooltips and table cells, so colour never carries meaning alone | O3 |
-| Value mappings (value, range, regex, special) | **Match** | Mapping to text, icon and colour | O3 |
-| Data links and actions | **Match** for links | Links interpolate `${__value.raw}`, `${__field.labels.x}`, `${__url_time_range}`. Links to other dashboards keep variables. "Actions" (Grafana 11 HTTP calls) are **Skip**: buttons that call arbitrary URLs from a panel bypass WeManageIt's action model. Quick actions (dashboard design §9.4) cover it | O3 |
-| Overrides (by name, regex, type, query, field returned by a query) with any property | **Match** | | O3 |
-
-### 2.4 Annotations, Explore, correlations
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| Native annotations (point and region, tags, text) | **Match** | `obs_annotations`, created from a panel (Ctrl-click) or the API; dashboard-scoped or organization-wide by tag | O8 |
-| Query annotations | **Match** | From any data source (PromQL `ALERTS`, LogQL, SQL, Elasticsearch), and built-in WeManageIt sources: deploys, job runs, alert/incident open-resolve, maintenance windows, image updates, backup runs, config changes from audit (filtered by `audit.read`) | O8 |
-| Explore: metrics | **Match** | Query editor (builder and code), split view, time sync, query history (per user, 14 days; starred kept), add to dashboard, inspector | O2/O3 |
-| Explore: logs | **Match** | Log volume histogram, level filter, label browser, live tail (SSE), context, "show logs from this trace", field stats ("Detected fields"), download as text/JSON within limits | O4 |
-| Explore: traces | **Match** | Search by service, name, duration, status, attributes (TraceQL **subset**, §6.4); trace view; trace to logs and metrics | O7 |
-| Explore Metrics / Logs Drilldown ("queryless" apps) | **Partial** | A metrics browser: pick a metric, see breakdowns by label as small multiples. A logs browser: services → label breakdowns → patterns. Pattern detection is **Defer** | O8 |
-| Correlations (data links between sources, rule-based) | **Match** | `obs_correlations`: source data source + field → target query template with variables; trace↔logs (`trace_id`), logs→metrics, exemplars→traces | O7 |
-| Exemplars | **Match** | Stored with samples when sent by OTLP or remote_write; shown on time series and heatmap; link to trace | O7 |
-| Query inspector | **Match** | Data (frames, download CSV), Stats (rows, series, bytes scanned, time), Query (what was sent after interpolation; secrets never shown), JSON (panel, data) | O3 |
-
-### 2.5 Data sources
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| WeManageIt metrics, logs, traces | **Match** | Native, §4–§6 | O1–O7 |
-| WeManageIt inventory | **Match** | §7.2 | O3 |
-| Prometheus | **Match** | HTTP API, PromQL passthrough, metadata, exemplars, `$__rate_interval` | O5 |
-| VictoriaMetrics (external) | **Match** | As Prometheus plus MetricsQL passthrough | O5 |
-| Loki | **Match** | LogQL passthrough, label APIs, live tail via polling (no websocket to external hosts) | O5 |
-| InfluxDB | **Partial** | InfluxQL (1.x/2.x compat) and SQL (3.x) as text queries. Flux **Skip**: it is deprecated in InfluxDB 3 | O11 |
-| PostgreSQL, MySQL/MariaDB | **Match** | Text SQL with macros, read-only enforcement (§7.4) | O11 |
-| Elasticsearch / OpenSearch | **Partial** | Read-only: Lucene query string with metric aggregations (count, avg, sum, min, max, percentiles, cardinality) and date histogram or terms group-by; raw documents and logs mode. No PPL/SQL modes in the first cut | O11 |
-| CloudWatch | **Partial** | Metrics (`GetMetricData` with metric search and math expressions) and Logs Insights queries; SigV4 hand-written; static keys or assume-role. Cross-account observability **Defer** | O11 |
-| Zabbix | **Match** for metrics | JSON-RPC: host group → host → application/tag → item, history and trends, problems as annotations and table. Can reuse the Zabbix plugin's connection (§7.5) | O11 |
-| JSON/HTTP (Infinity-like) | **Match** | GET/POST JSON, CSV, XML with JSONPath/columns, backend-side fetch only | O5 |
-| Tempo, Jaeger, Zipkin (external traces) | **Partial** | Jaeger and Tempo (TraceQL passthrough) trace lookup and search. Zipkin **Defer** | O7 |
-| Mixed data source per panel, `-- Dashboard --` (reuse another panel's results) | **Match** | | O3 |
-| Expressions (server-side math, reduce, resample, threshold) | **Match** | Same as Grafana SSE; used by panels and alert rules (§6.6) | O9 |
-| Other Grafana data sources (Graphite, OpenTSDB, Azure Monitor, Google Cloud Monitoring, MS SQL, Splunk, Datadog…) | **Defer** | Added on demand behind the same interface. MS SQL is the likeliest next | — |
-| Data source plugins from the Grafana catalog | **Skip** | Same reason as panel plugins | — |
-
-### 2.6 Alerting
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| Alert rules (multi-query, expressions, condition, pending period, keep firing for, labels, annotations, no data / error handling, runbook URL, panel link) | **Match** | §6.6 | O9 |
-| Rule groups and evaluation interval, folders | **Match** | Folders are the dashboard folders | O9 |
-| Data source–managed rules (Prometheus/Loki ruler) | **Partial** | Read-only listing of an external Prometheus/Loki's rules and alerts. Editing them **Skip** (their own config is the source of truth) | O9 |
-| Recording rules | **Match** | Write back into the WeManageIt metric store | O9 |
-| Contact points | **Match (existing)** | Alerters (the `alerts` module) are the contact points. Observability alerts reach them like every other alert | — |
-| Notification policies (routing tree, grouping, timings) | **Hand-off** | Incident rules with `labelMatchers` plus escalation policies in the Incidents design; Alerters' own type and level filters for plain delivery | Incidents |
-| Silences | **Match** | `obs_silences` in Observability, evaluated before an alert is raised (§3.4) | O9 |
-| Mute timings / active timings | **Partial** | The shared maintenance windows, referenced by rules or folders. Recurring time intervals that are not maintenance windows, such as "weekdays 9–17", are **Defer** | O9 |
-| Alert state history | **Match** | `obs_alert_state_history`, kept 30 days; the "state history" view per rule | O9 |
-| Import of Prometheus rule files | **Match** | YAML `groups:` → rules (and recording rules) | O9 |
-| Import of Grafana alert rules | **Match** | Unified alerting provisioning JSON/YAML. Observability's importer also maps contact points, notification policies and mute timings itself (§12.3) | O10 |
-
-### 2.7 Organization, sharing and lifecycle
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| Library panels | **Match** | `dashboard_library_panels`; widget config `{"library": "<uid>"}`; "used in N dashboards"; editing updates every user | O10 |
-| Folders (nested) and folder permissions | **Match** | `dashboard_folders` with view/edit/admin per user and group, inherited. Needs dashboard phase j (team and organization dashboards) | O10 |
-| Dashboard permissions | **Match** | Dashboard phase j shares, plus folder inheritance | O10 |
-| Playlists | **Match** | Dashboard design §5.4 (phase i); adds "by tag" playlists | (dashboards i) |
-| Snapshots | **Match** | Frozen data and JSON, explicit warning that the data is visible to whoever has the link, expiry (1 h – 30 d), deletable, audited (§11.5). External snapshot servers **Skip** | O13 |
-| Public dashboards ("shared dashboards") | **Skip** | Decision 7: sharing is signed-in only. Dashboards are shared with people and groups; Status pages cover public health (§11.6) | — |
-| Reporting / PDF | **Partial** | No server-side PNG or PDF rendering: it needs headless Chromium, too heavy for small VPSs (Grafana Image Renderer needs ~1 GB). Instead: a print stylesheet so the browser's "Save as PDF" gives a clean report, and scheduled reports that email a **snapshot link** plus CSV attachments of chosen panels. Server-side PNG/PDF **Defer**, as an optional renderer container if people ask | O13 |
-| Dashboard JSON import (Grafana model, schema v16+) | **Match** | §12 | O10 |
-| Grafana.com dashboards by ID | **Match** | Fetched by Core through the guard when external fetches are on and `grafana.com` is allowlisted (dashboard design decision 6) | O10 |
-| Provisioning as code | **Match** | Files in a Git repository (existing Git/GitOps modules) or the declarative instance YAML (`wmi instance apply`): data sources (secrets by reference to secret backends), folders, dashboards (ours or Grafana JSON), alert and recording rules (Prometheus or Grafana format). Provisioned items are read-only in the UI with "Provisioned from …" | O13 |
-| Dashboard versions and diff, restore | **Match** | `dashboard_versions`, 50 kept per dashboard; JSON diff view | O3 |
-| Grafana HTTP API compatibility | **Partial** | Only Prometheus/Loki-compatible **query** APIs (§9.3), so an existing Grafana can use WeManageIt as a data source during migration. The Grafana management API is **Skip** | O2/O4 |
-| Teams, orgs, LDAP/OAuth | n/a | WeManageIt's own IAM groups and SSO | — |
-
-### 2.8 The wider Grafana stack
-
-| Feature | Verdict | How / why | Phase |
-|---|---|---|---|
-| SLOs (Grafana SLO app) | **Match** | `obs_slos`: ratio (good/total) or threshold SLIs over any metric query, target, window (7/28/30 d). Generates recording rules and multi-window, multi-burn-rate alert rules (fast 1 h/5 m at 14.4×, slow 6 h/30 m at 6×). SLO dashboard template. Uptime monitors become ready-made SLIs | O9 |
-| Synthetic monitoring | **Match (existing)** | The Status workspace already runs HTTP, TCP, DNS, ping, keyword and certificate checks from Core and agent vantage points with consensus. New: its results as `wmi_uptime_*` series and probe-duration histograms, so they chart and alert like any metric. Scripted browser checks **Defer** | O2 |
-| Mimir (metrics backend) | **Replaced** | Postgres store, then optional VictoriaMetrics single-node (§4). Horizontal clustering **Skip**: not the deployment target | O1/O12 |
-| Loki | **Replaced** | Postgres log store, then optional VictoriaLogs | O4/O12 |
-| Tempo | **Replaced** | Postgres span store, then optional VictoriaTraces | O7/O12 |
-| Pyroscope (profiling) | **Planned** | Alloy collects profiles and a Pyroscope Core add-on stores them; flame graph panel and trace ↔ profile links ([observe-collectors.md](observe-collectors.md), MR C6) | C6 |
-| k6 (load testing) | **Partial** | Not embedded: k6 is AGPL and a large binary. An Automation **template** runs `grafana/k6` as a container job and streams results to WeManageIt through k6's Prometheus remote-write output (§5.4). A "k6 results" dashboard template. Cloud k6 **Skip** | O13 |
-| Grafana OnCall / IRM | **Hand-off** | Incidents and on-call design | Incidents |
-| Grafana Alloy / Agent | **Managed** | The WeManageIt agent (§5.1) keeps collecting the basics. Alloy is a Core-managed collector for what the agent does not do: the Alloy Gateway Core add-on (OTLP gRPC and HTTP, syslog, gRPC at Core's address), then edge collectors on each server. Plan: [observe-collectors.md](observe-collectors.md) | C1 |
-| Faro (frontend RUM) | **Defer** | | — |
 
 ## 3. Architecture
 
@@ -478,7 +344,7 @@ WeManageIt **supports PromQL natively**, because it is what imported dashboards,
 - Aggregations: `sum avg min max count group stddev stdvar topk bottomk quantile count_values` with `by/without`.
 - Binary operators: arithmetic, comparison (with `bool`), and `and or unless`, with `on/ignoring/group_left/group_right`.
 - Functions: `rate irate increase delta idelta deriv predict_linear resets changes`, `*_over_time` (including `quantile_over_time`, `last_over_time`, `present_over_time`), `histogram_quantile`, `abs ceil floor round clamp clamp_min clamp_max exp ln log2 log10 sqrt sgn`, `time timestamp vector scalar`, `label_replace label_join`, `absent absent_over_time`, `sort sort_desc`, `day_of_month day_of_week hour minute month year days_in_month`.
-- **Not in the subset:** native histogram functions (`histogram_count/sum/fraction` when the data is native), `holt_winters`/`double_exponential_smoothing`, experimental functions, `limitk/limit_ratio`. With VM on, these pass through.
+- **Not in the subset:** native histogram functions (`histogram_count/sum/fraction` when the data is native) and `info()`. With VM on, these pass through. Since O18, `holt_winters`/`double_exponential_smoothing`, `limitk/limit_ratio`, `sort_by_label`, `mad_over_time` and `ts_of_*_over_time` are in the subset; `docs/PROMQL-CONFORMANCE.md` is the generated conformance report.
 - Staleness markers and lookback delta (5 m) follow Prometheus semantics, so results match. A golden test against real Prometheus outputs keeps them honest (§14.1).
 
 ### 6.2 Scope injection
@@ -991,9 +857,15 @@ A snapshot holds **data**, not queries. Creating one shows exactly what will be 
 - The creator or an admin can delete it.
 - Reading a snapshot always needs a signed-in session (decision 7). There is no public snapshot setting.
 
-### 11.6 No public dashboards
+### 11.6 Public dashboards
 
-Dashboards are shared only with signed-in people and groups, through the dashboard shares and folder permissions (decision 7). Anonymous, token-URL dashboards are not built. Status pages remain the way to publish health publicly.
+Decision 7 kept sharing signed-in only until O20, which adds public links under these conditions:
+
+- Off until an administrator allows them (Settings, Dashboard Sharing); turning the setting off stops every link at once.
+- Only someone with admin access to the dashboard makes a link, and acknowledges that its data becomes public. The key is shown once and stored as a digest; links can expire and be revoked, and create and revoke are audited. Views are counted, not audited one by one.
+- A visitor's cookies and headers are ignored. The link serves only the dashboard's saved queries, with only the variables and ranges the sharer allowed, and refreshes no faster than every 30 seconds, from a cache.
+- Data is read with the sharer's scope frozen when the link was made, intersected with their scope now. A sharer who is disabled or loses access to the dashboard stops the link. Inventory, annotation and profile sources, Action buttons and custom panels are never served.
+- Requests are rate limited per link and per address; the page has its own strict CSP and no app shell. Revoked, expired and unknown links answer 404 alike.
 
 ### 11.7 Secrets and audit
 

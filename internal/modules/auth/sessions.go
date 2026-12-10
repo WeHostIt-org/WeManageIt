@@ -2,12 +2,42 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"wemanageit/internal/platform"
 )
+
+// SessionAlive returns a check for a long-lived stream opened by r (Observe
+// panel streams): it fails once the browser session behind r has ended
+// (signed out, expired, revoked or replaced by a sign-out elsewhere), and
+// marks the session active, as the requests the stream replaces did.
+// Requests without a browser session (API keys) are checked only by the
+// live socket registry.
+func (m *Module) SessionAlive(r *http.Request) func(ctx context.Context) error {
+	id, _ := r.Context().Value(sessionKey{}).(string)
+	return func(ctx context.Context) error {
+		if id == "" {
+			return nil
+		}
+		var alive bool
+		err := m.DB.QueryRow(ctx, `WITH s AS (SELECT s.id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.id::text=$1 AND s.expires_at>now() AND u.status='active'),
+ seen AS (UPDATE sessions SET last_seen=now() WHERE id IN (SELECT id FROM s) AND last_seen<now()-interval '1 minute')
+ SELECT EXISTS(SELECT 1 FROM s)`, id).Scan(&alive)
+		if err != nil {
+			// A database hiccup does not end a stream; the next check decides.
+			return nil
+		}
+		if !alive {
+			return errSessionEnded
+		}
+		return nil
+	}
+}
+
+var errSessionEnded = errors.New("Your session ended; sign in again")
 
 // authSession authenticates a browser request. It applies the session
 // lifetimes, gives the session a new token after the person's access
