@@ -245,7 +245,7 @@ func (m *Module) compareBaseline(ctx context.Context, server AssetInfo, facts ma
 	if b.ApprovedAt != nil {
 		var reviewed bool
 		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM host_package_runs WHERE environment_id::text=$1 AND status='succeeded' AND finished_at>$2)
- OR EXISTS(SELECT 1 FROM vuln_runs WHERE status IN ('succeeded','partial') AND finished_at>$2 AND steps::text LIKE '%'||$1||'%')`, server.Environment, *b.ApprovedAt).Scan(&reviewed)
+ OR EXISTS(SELECT 1 FROM vuln_runs WHERE status IN ('succeeded','partial','no-change') AND finished_at>$2 AND steps::text LIKE '%'||$1||'%')`, server.Environment, *b.ApprovedAt).Scan(&reviewed)
 		if reviewed && len(b.Selector.Assets) > 0 {
 			kept := []DriftItem{}
 			changedPackages := false

@@ -309,7 +309,7 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 		}
 	case "remediation":
 		r.Title = "Remediation"
-		r.Columns = []string{"Plan", "Plan status", "Run", "Run status", "Requested by", "Started", "Finished", "Steps succeeded", "Steps failed", "Findings verified"}
+		r.Columns = []string{"Plan", "Plan status", "Run", "Run status", "Requested by", "Started", "Finished", "Steps succeeded", "Steps failed", "Findings verified", "Findings targeted", "Steps needing you"}
 		rows, err := m.DB.Query(ctx, `SELECT p.name,p.status,COALESCE(r.id::text,''),COALESCE(r.status,''),COALESCE(r.requested_by,''),r.started_at,r.finished_at,COALESCE(r.steps,'[]')
  FROM vuln_plans p LEFT JOIN vuln_runs r ON r.plan_id=p.id WHERE $1 OR p.filter->>'environment'=ANY($2) ORDER BY p.created_at DESC,r.created_at DESC LIMIT 500`, sc.all, sc.envs)
 		if err != nil {
@@ -325,20 +325,12 @@ func (m *Module) buildReport(ctx context.Context, kind string, sc scope) (Report
 			}
 			var steps []StepResult
 			_ = json.Unmarshal(raw, &steps)
-			ok, failed, verified := 0, 0, 0
-			for _, s := range steps {
-				switch s.Status {
-				case "succeeded":
-					ok++
-					verified += len(s.Resolved)
-				case "failed", "rolled-back", "rollback-failed":
-					failed++
-				}
-			}
+			s := summarizeRun(steps)
 			if len(run) > 8 {
 				run = run[:8]
 			}
-			r.Rows = append(r.Rows, []string{plan, status, run, runStatus, by, when(started), when(finished), fmt.Sprint(ok), fmt.Sprint(failed), fmt.Sprint(verified)})
+			r.Rows = append(r.Rows, []string{plan, status, run, runStatus, by, when(started), when(finished), fmt.Sprint(s.Outcomes["succeeded"]), fmt.Sprint(s.Failed),
+				fmt.Sprint(s.Verified), fmt.Sprint(s.Targeted), fmt.Sprint(s.NeedsYou)})
 		}
 		rows.Close()
 	default:

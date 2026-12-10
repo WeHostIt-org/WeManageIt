@@ -49526,6 +49526,8 @@ pub struct RemediationRun {
     pub status: ::std::string::String,
     #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
     pub steps: ::std::option::Option<::std::vec::Vec<RemediationRunStepsItem>>,
+    #[serde(rename = "summary")]
+    pub summary: RemediationRunSummary,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -49677,6 +49679,25 @@ pub struct RemediationRunStepsItemRollback {
     pub condition: ::std::string::String,
     #[serde(rename = "result")]
     pub result: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemediationRunSummary {
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "manual")]
+    pub manual: i64,
+    #[serde(rename = "needsYou")]
+    pub needs_you: i64,
+    #[serde(rename = "outcomes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub outcomes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "proposed")]
+    pub proposed: i64,
+    #[serde(rename = "targeted")]
+    pub targeted: i64,
+    #[serde(rename = "verified")]
+    pub verified: i64,
 }
 
 /// `RemoteInstance` in the OpenAPI contract.

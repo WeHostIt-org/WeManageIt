@@ -100192,6 +100192,43 @@
                 "type": "null"
               }
             ]
+          },
+          "summary": {
+            "additionalProperties": false,
+            "properties": {
+              "failed": {
+                "type": "integer"
+              },
+              "manual": {
+                "type": "integer"
+              },
+              "needsYou": {
+                "type": "integer"
+              },
+              "outcomes": {
+                "anyOf": [
+                  {
+                    "additionalProperties": {
+                      "type": "integer"
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "proposed": {
+                "type": "integer"
+              },
+              "targeted": {
+                "type": "integer"
+              },
+              "verified": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"

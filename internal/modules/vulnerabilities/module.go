@@ -526,6 +526,17 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=14)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// Runs that verified nothing and failed nothing are no-change.
+		if _, err = tx.Exec(ctx, `ALTER TABLE vuln_runs DROP CONSTRAINT vuln_runs_status_check;
+ALTER TABLE vuln_runs ADD CONSTRAINT vuln_runs_status_check CHECK(status IN ('scheduled','queued','running','succeeded','partial','no-change','failed','cancelled'));
+INSERT INTO module_migrations VALUES('vulnerabilities',14);`); err != nil {
+			return nil, err
+		}
+	}
 	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
 }
 

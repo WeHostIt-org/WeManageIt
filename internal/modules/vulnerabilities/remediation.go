@@ -132,6 +132,8 @@ type Run struct {
 	Procedures   map[string]string `json:"procedures"`
 	Steps        []StepResult      `json:"steps"`
 	CreatedAt    time.Time         `json:"createdAt"`
+	// Summary is worked out from the steps, for runs of any age.
+	Summary RunSummary `json:"summary"`
 }
 
 // RunRequest starts a plan now or in the next maintenance window. Override
@@ -184,6 +186,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	run.Procedures, run.Steps = map[string]string{}, []StepResult{}
 	_ = json.Unmarshal(procedures, &run.Procedures)
 	_ = json.Unmarshal(steps, &run.Steps)
+	run.Summary = summarizeRun(run.Steps)
 	return run, err
 }
 
@@ -555,24 +558,40 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			}
 		}
 	}
-	status := "succeeded"
-	switch {
-	case ctx.Err() != nil:
+	summary := summarizeRun(results)
+	status := runStatus(summary)
+	if ctx.Err() != nil {
 		status = "cancelled"
-	case failures > 0 && succeeded > 0:
-		status = "partial"
-	case failures > 0:
-		status = "failed"
 	}
 	save()
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Remediation %s: %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n", status, succeeded, failures, manual)
-	if status != "succeeded" {
-		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", status, failures, len(order))
+	fmt.Fprintf(out, "Remediation %s: %d of %d findings verified. %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n",
+		runLabel(status), summary.Verified, summary.Targeted, succeeded, failures, manual)
+	if summary.NeedsYou > 0 {
+		fmt.Fprintf(out, "Needs you: %d steps left to do by hand, %d merge requests waiting.\n", summary.Manual, summary.Proposed)
+	}
+	// The execution fails when steps failed; a run that changed nothing is
+	// reported as No Change, not as a failed execution.
+	if failures > 0 || status == "cancelled" {
+		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", runLabel(status), failures, len(order))
 	}
 	return nil
+}
+
+// runLabel names a run status in text.
+func runLabel(status string) string {
+	switch status {
+	case "no-change":
+		return "No Change"
+	case "partial":
+		return "Partial"
+	}
+	if status == "" {
+		return status
+	}
+	return strings.ToUpper(status[:1]) + status[1:]
 }
 
 // untouched says whether containers are the same ones, running the same

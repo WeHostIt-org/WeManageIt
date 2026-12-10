@@ -437,7 +437,23 @@ What does not count, and the run goes on:
 - **manual**: WeManageIt redeploys none of its containers (Compose projects that are not saved Stacks), or it ran where it could and its findings stay open because excluded or unmanaged containers still run the image. A package step is manual when what it names cannot be upgraded in place: kernel packages whose name carries the kernel version (`linux-headers-6.12.69+deb13-cloud-amd64`, `linux-kbuild-6.12.69+deb13`, `linux-image-6.8.0-45-generic`), whose fix ships as the next kernel under a new name, or newer versions the package manager offered but held back. For the kernel it says what to do: upgrade the kernel metapackage (`apt-get dist-upgrade`, or `apt-get install` with the metapackages named after the kernel's flavour, such as `linux-image-cloud-amd64 linux-headers-cloud-amd64`), restart the server, then remove the old kernel packages. WeManageIt does not run these itself. (Where the fix check found the metapackages, the plan has an **Upgrade the kernel** step instead; see **Kernels whose package name carries the version** above.) An **Upgrade the kernel** step that installed the next kernel is manual too: its findings stay fix pending until the server runs the new kernel and the old kernel packages are removed by hand, and it says whether the restart is also left to you. The step lists what is left to do by hand;
 - **skipped**: nothing to run, or its images are no longer in use where it was planned.
 
-A step that changes nothing is not a canary: the next step is. A canary fails only when it changed something and the result is unhealthy, or its findings are still reported after the rescan. A run in which nothing failed has succeeded. Its output ends with one line, such as "Remediation succeeded: 3 steps succeeded, 0 failed or were rolled back, and 2 changed nothing (no fix to install, left to do by hand, excluded or not in use)." Each step, on each server that uses the image or package set:
+A step that changes nothing is not a canary: the next step is. A canary fails only when it changed something and the result is unhealthy, or its findings are still reported after the rescan.
+
+**Run status.** A run is judged by the findings it verified, not only by whether its steps failed. Its **targeted** findings are those of the steps it runs (excluded steps, and steps with nothing to run such as *No fix available* or *Mitigated*, are left out).
+
+| Status | When |
+|---|---|
+| **Succeeded** | No step failed and every targeted finding was verified |
+| **Partial** | Some targeted findings were verified but not all, or some steps failed while others did something |
+| **No Change** | No step failed and nothing was verified: steps were left to you, merge requests wait to be merged, images or Servers were already up to date, or the images were no longer in use |
+| **Failed** | Steps failed and none did anything |
+| **Cancelled** | The run was cancelled |
+
+The run header and the runs list show "*X* Of *Y* Findings Verified" with the status. A run with No Change says why in one line, such as "Nothing changed: 3 steps were left to you, 2 images were already up to date.", with each step's reason below. **Needs You** lists the steps left to do by hand and the merge requests waiting. Every step shows how many of its findings were verified and how many are still reported, including zeros. The API returns the same counts as the run's `summary` (`targeted`, `verified`, `outcomes` by step status, `failed`, `manual`, `proposed`, `needsYou`), worked out from the steps, so runs from before this version have them too. Their status stays as it was recorded.
+
+A run's execution fails only when steps failed (or it was cancelled); a No Change or Partial run without failed steps is a successful execution. Its output ends with one line, such as "Remediation Partial: 3 of 5 findings verified. 3 steps succeeded, 0 failed or were rolled back, and 2 changed nothing (no fix to install, left to do by hand, excluded or not in use).", and a "Needs you" line when steps wait on a person. Automatic plans hold back after a Failed run, or a Partial run with failed steps, in the last 14 days.
+
+Each step, on each server that uses the image or package set:
 
 1. **Backup gate.** With *Backup no older than* set, the server needs a successful backup policy run that recent. With *Back the server up first when it has no recent backup*, its backup policies run now instead. Without a backup the step fails and nothing changes. The step records the policy and run ID it relied on.
 2. **Before.** The state, image and health of the affected containers (for a server's packages, every running container on it).
@@ -473,7 +489,7 @@ The **Reports** tab, the API (`GET …/reports/{kind}?format=md|csv|json`) and t
 | Vulnerabilities | Every open finding with its priority, workflow, owner and due date |
 | SBOM inventory | Every SBOM with its coverage, last scan and open findings |
 | Backup coverage | Each server's backup policies and last successful backup (operators and administrators) |
-| Remediation | Plans and runs with their outcomes and verified findings |
+| Remediation | Plans and runs with their outcomes, the findings each run verified of those it targeted, and the steps that need a person |
 
 Every report starts with the same three parts:
 
