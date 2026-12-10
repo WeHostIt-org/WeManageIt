@@ -204,3 +204,45 @@ test("every registry default is listed in the options catalog", () => {
       );
   }
 });
+
+test("new panels stay inside the 50k-point budget", () => {
+  const n = 50_000;
+  const seq = (f: (i: number) => number) =>
+    Array.from({ length: n }, (_, i) => f(i));
+  const big: Frame = {
+    fields: [
+      { name: "time", type: "time", values: seq((i) => 1000 * i) },
+      {
+        name: "open",
+        type: "number",
+        values: seq((i) => 100 + Math.sin(i / 50)),
+      },
+      {
+        name: "high",
+        type: "number",
+        values: seq((i) => 102 + Math.sin(i / 50)),
+      },
+      {
+        name: "low",
+        type: "number",
+        values: seq((i) => 98 + Math.sin(i / 50)),
+      },
+      {
+        name: "close",
+        type: "number",
+        values: seq((i) => 100 + Math.cos(i / 50)),
+      },
+    ],
+  };
+  const t0 = performance.now();
+  candles([big], {});
+  const t1 = performance.now();
+  xySeries([big], { mapping: "auto" }, false);
+  const t2 = performance.now();
+  trendModel([big], {});
+  const t3 = performance.now();
+  console.log(
+    `budget: candlestick ${(t1 - t0).toFixed(1)} ms, xy ${(t2 - t1).toFixed(1)} ms, trend ${(t3 - t2).toFixed(1)} ms for ${n} rows`,
+  );
+  assert.ok(t1 - t0 < 250 && t2 - t1 < 250 && t3 - t2 < 250);
+});
