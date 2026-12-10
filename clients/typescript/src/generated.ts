@@ -821,7 +821,14 @@ export type ObserveHealth = { at: string | null; error: string; failures: number
 export type ObserveHistory = { at: string; comment: string; datasource: string; id: number; queries: unknown; starred: boolean; };
 export type ObserveHistoryInput = { datasource?: string; queries?: Record<string, unknown>; };
 export type ObserveHistoryUpdate = { comment?: string; starred?: boolean; };
+export type ObserveIngestPreview = { lines: ({ input: string; labels: Record<string, string> | null; line: number; metric: string; stored: string[] | null; template: string; type: string; value: number; })[] | null; note: string; report: { accepted: number; dropped: Record<string, number> | null; rejected: number; rejections: ({ line: number; reason: string; text: string; })[] | null; }; rows: ({ body: string; labels: Record<string, string> | null; level: string; metric: string; time: string; value: number | null; })[] | null; written: boolean; };
+export type ObserveIngestPreviewInput = { body: string; config?: { boolAsNumber?: boolean; counters?: string[] | null; flushSeconds?: number; index?: string; mapping?: { body?: string; format?: string; labels?: Record<string, string> | null; level?: string; metrics?: ({ counter?: boolean; name?: string; namePath?: string; value?: string; })[] | null; records?: string; signal?: string; time?: string; timeFormat?: string; } | null; quantiles?: number[] | null; templates?: ({ labels?: Record<string, string> | null; match?: string; name?: string; })[] | null; }; contentType?: string; precision?: string; protocol: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; };
+export type ObserveIngestReport = { accepted: number; dropped: Record<string, number> | null; rejected: number; rejections: ({ line: number; reason: string; text: string; })[] | null; };
+export type ObserveIngestSourceCreated = { source: { bytesPerSecond: number; config: { boolAsNumber: boolean; counters: string[] | null; flushSeconds: number; index: string; mapping: { body: string; format: string; labels: Record<string, string> | null; level: string; metrics: ({ counter: boolean; name: string; namePath: string; value: string; })[] | null; records: string; signal: string; time: string; timeFormat: string; } | null; quantiles: number[] | null; templates: ({ labels: Record<string, string> | null; match: string; name: string; })[] | null; }; createdAt: string; createdBy: string; enabled: boolean; environmentId: string; gateways: string[] | null; id: string; lastUsedAt: string | null; maxBodyBytes: number; name: string; protocol: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; signal: string; signingSecret: boolean; slug: string; stats: { accepted: number; dropped: number; lastAt: string | null; recent: ({ line: number; reason: string; text: string; })[] | null; rejected: number; requests: number; }; tokenActive: boolean; tokenId: string; tokenName: string; tokenPrefix: string; updatedAt: string; version: number; workspaceId: string; }; token: string; };
+export type ObserveIngestSourceInput = { bytesPerSecond?: number; clearSigningSecret?: boolean; config?: { boolAsNumber?: boolean; counters?: string[] | null; flushSeconds?: number; index?: string; mapping?: { body?: string; format?: string; labels?: Record<string, string> | null; level?: string; metrics?: ({ counter?: boolean; name?: string; namePath?: string; value?: string; })[] | null; records?: string; signal?: string; time?: string; timeFormat?: string; } | null; quantiles?: number[] | null; templates?: ({ labels?: Record<string, string> | null; match?: string; name?: string; })[] | null; }; enabled?: boolean | null; maxBodyBytes?: number; name: string; newToken?: { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name?: string; seriesLimit?: number; signals?: string[] | null; workspaceId?: string; } | null; protocol?: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; signingSecret?: string; slug?: string; tokenId?: string; version?: number; };
+export type ObserveIngestSources = { core: string; sources: ({ bytesPerSecond: number; config: { boolAsNumber: boolean; counters: string[] | null; flushSeconds: number; index: string; mapping: { body: string; format: string; labels: Record<string, string> | null; level: string; metrics: ({ counter: boolean; name: string; namePath: string; value: string; })[] | null; records: string; signal: string; time: string; timeFormat: string; } | null; quantiles: number[] | null; templates: ({ labels: Record<string, string> | null; match: string; name: string; })[] | null; }; createdAt: string; createdBy: string; enabled: boolean; environmentId: string; gateways: string[] | null; id: string; lastUsedAt: string | null; maxBodyBytes: number; name: string; protocol: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; signal: string; signingSecret: boolean; slug: string; stats: { accepted: number; dropped: number; lastAt: string | null; recent: ({ line: number; reason: string; text: string; })[] | null; rejected: number; requests: number; }; tokenActive: boolean; tokenId: string; tokenName: string; tokenPrefix: string; updatedAt: string; version: number; workspaceId: string; } | null)[] | null; templates: ({ header: string; id: string; mapping: { body: string; format: string; labels: Record<string, string> | null; level: string; metrics: ({ counter: boolean; name: string; namePath: string; value: string; })[] | null; records: string; signal: string; time: string; timeFormat: string; }; name: string; sample: string; })[] | null; unbound: Record<string, { accepted: number; dropped: number; lastAt: string | null; recent: ({ line: number; reason: string; text: string; })[] | null; rejected: number; requests: number; }> | null; };
 export type ObserveIngestStats = Record<string, unknown>;
+export type ObserveIngestTestInput = { body?: string; contentType?: string; };
 export type ObserveIngestToken = { bytesPerSecond: number; createdAt: string; createdBy: string; environmentId: string; expiresAt: string | null; fixedLabels: Record<string, string> | null; id: string; lastUsedAt: string | null; managedBy: string; name: string; prefix: string; revokedAt: string | null; seriesLimit: number; signals: string[] | null; workspaceId: string; };
 export type ObserveIngestTokenCreated = { id: string; token: string; };
 export type ObserveIngestTokenInput = { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name: string; seriesLimit?: number; signals: string[] | null; workspaceId?: string; };
@@ -857,6 +864,7 @@ export type ObserveSnapshotInput = { acknowledgeDataSharing: boolean; dashboard?
 export type ObserveStorage = Record<string, unknown>;
 export type ObserveTarget = { at: string; durationSeconds: number; error: string; samples: number; target: string; up: boolean; };
 export type ObserveThresholdRule = { annotations?: Record<string, string> | null; datasourceUid?: string; folderId?: string; for?: number; group?: string; intervalSeconds?: number; labels?: Record<string, string> | null; op?: string; query?: unknown; reducer?: string; threshold?: number; title?: string; };
+export type ObserveWriteInput = { environmentId?: string; logs?: ({ body?: string; labels?: Record<string, string> | null; level?: string; time?: string; })[] | null; metrics?: ({ labels?: Record<string, string> | null; name?: string; time?: string; type?: string; value?: number; })[] | null; };
 export type Occurrence = { checkJobId: string; detail: string; due: string; handlerJobId: string; id: number; jobId: string; jobState: string; jobs: string[] | null; outcome: string; recordedAt: string; runState: string; };
 export type OffboardImpact = { apiKeys: number; applied: boolean; blocked: string; challenges: number; elevations: number; identities: number; invitations: number; jobs: number; owned: ({ count: number; label: string; table: string; })[] | null; role: string; sessions: number; status: string; terminals: number; userId: string; username: string; workspaces: number; };
 export type OffboardInput = { jobs?: string; providerId?: string; reason?: string; transferTo?: string; userIds: string[] | null; };
@@ -5304,10 +5312,52 @@ export interface Operations {
   revokeIngestToken(id: string): Promise<OK>;
   /**
    * Read ingestion statistics.
-   * Samples, lines and spans written and dropped, and active series by sender.
+   * Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.
    * `GET /api/observe/ingest/stats` · requires administrator.
    */
   readIngestionStatistics(query?: Query): Promise<ObserveIngestStats>;
+  /**
+   * List ingest sources.
+   * Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.
+   * `GET /api/observe/ingest-sources` · requires administrator.
+   */
+  listIngestSources(query?: Query): Promise<ObserveIngestSources>;
+  /**
+   * Add an ingest source.
+   * protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/<slug>) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.
+   * `POST /api/observe/ingest-sources` · requires administrator.
+   */
+  addIngestSource(body: ObserveIngestSourceInput): Promise<ObserveIngestSourceCreated>;
+  /**
+   * Update an ingest source.
+   * Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.
+   * `PUT /api/observe/ingest-sources/{id}` · requires administrator.
+   */
+  updateIngestSource(id: string, body: ObserveIngestSourceInput): Promise<OK>;
+  /**
+   * Remove an ingest source.
+   * The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.
+   * `DELETE /api/observe/ingest-sources/{id}` · requires administrator.
+   */
+  removeIngestSource(id: string): Promise<OK>;
+  /**
+   * Preview an ingest source.
+   * Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.
+   * `POST /api/observe/ingest-sources/preview` · requires administrator.
+   */
+  previewIngestSource(body: ObserveIngestPreviewInput): Promise<ObserveIngestPreview>;
+  /**
+   * Send test data to an ingest source.
+   * Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.
+   * `POST /api/observe/ingest-sources/{id}/test` · requires administrator.
+   */
+  sendTestDataToIngestSource(id: string, body: ObserveIngestTestInput): Promise<ObserveIngestPreview>;
+  /**
+   * Write telemetry.
+   * For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.
+   * `POST /api/observe/write` · requires any role.
+   */
+  writeTelemetry(body: ObserveWriteInput): Promise<ObserveIngestReport>;
   /**
    * List collectors.
    * Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.
@@ -11635,6 +11685,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
   addFileConnection: ["POST","/api/file-connections",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
+  addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
   addLANConnector: ["POST","/api/file-connectors",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
@@ -12283,6 +12334,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIncidentSPages: ["GET","/api/incidents/{id}/pages",["id"],false],
   listIncidents: ["GET","/api/uptime/incidents",[],false],
   listIncidents2: ["GET","/api/incidents",[],false],
+  listIngestSources: ["GET","/api/observe/ingest-sources",[],false],
   listIngestTokens: ["GET","/api/observe/ingest-tokens",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
@@ -12517,6 +12569,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",["id","ns"],true],
+  previewIngestSource: ["POST","/api/observe/ingest-sources/preview",[],true],
   previewKubernetesRoleBindings: ["GET","/api/environments/{id}/kubernetes/access/bindings",["id"],false],
   previewMetrics: ["GET","/api/metrics/preview",[],false],
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
@@ -12907,6 +12960,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
   removeHelmRepository: ["DELETE","/api/kubernetes/helm/repositories/{repo}",["repo"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  removeIngestSource: ["DELETE","/api/observe/ingest-sources/{id}",["id"],false],
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
@@ -13111,6 +13165,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendShareUserSetUpLink: ["POST","/api/share-users/{id}/invite",["id"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
+  sendTestDataToIngestSource: ["POST","/api/observe/ingest-sources/{id}/test",["id"],true],
   sendTestEntry: ["POST","/api/audit/destinations/{id}/test",["id"],false],
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
@@ -13262,6 +13317,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateInboundIntegration: ["PUT","/api/incident-integrations/{id}",["id"],true],
   updateIncident: ["PUT","/api/uptime/incidents/{id}",["id"],true],
   updateIncidentRule: ["PUT","/api/incident-rules/{id}",["id"],true],
+  updateIngestSource: ["PUT","/api/observe/ingest-sources/{id}",["id"],true],
   updateInventorySettings: ["PUT","/api/inventory/settings",[],true],
   updateLibraryPanel: ["PUT","/api/dashboard-library-panels/{uid}",["uid"],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
@@ -13326,5 +13382,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],
   writeCommandThatChangesServerSAgentOptions: ["POST","/api/agents/{id}/options-command",["id"],true],
+  writeTelemetry: ["POST","/api/observe/write",[],true],
   yourOnCall: ["GET","/api/me/oncall",[],false],
 };

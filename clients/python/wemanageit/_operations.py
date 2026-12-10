@@ -6166,11 +6166,79 @@ class Operations:
     def read_ingestion_statistics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read ingestion statistics.
 
-        Samples, lines and spans written and dropped, and active series by sender.
+        Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.
 
         ``GET /api/observe/ingest/stats`` · requires administrator.
         """
         return self.call("GET", "/api/observe/ingest/stats", query, None)
+
+    def list_ingest_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ingest sources.
+
+        Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.
+
+        ``GET /api/observe/ingest-sources`` · requires administrator.
+        """
+        return self.call("GET", "/api/observe/ingest-sources", query, None)
+
+    def add_ingest_source(self, body: Any) -> Any:
+        """Add an ingest source.
+
+        protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/<slug>) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.
+
+        ``POST /api/observe/ingest-sources`` · requires administrator.
+        Body schema: ``ObserveIngestSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/ingest-sources", None, body)
+
+    def update_ingest_source(self, id: str, body: Any) -> Any:
+        """Update an ingest source.
+
+        Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.
+
+        ``PUT /api/observe/ingest-sources/{id}`` · requires administrator.
+        Body schema: ``ObserveIngestSourceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/ingest-sources/{id}", {"id": id}), None, body)
+
+    def remove_ingest_source(self, id: str) -> Any:
+        """Remove an ingest source.
+
+        The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.
+
+        ``DELETE /api/observe/ingest-sources/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/ingest-sources/{id}", {"id": id}), None, None)
+
+    def preview_ingest_source(self, body: Any) -> Any:
+        """Preview an ingest source.
+
+        Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.
+
+        ``POST /api/observe/ingest-sources/preview`` · requires administrator.
+        Body schema: ``ObserveIngestPreviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/ingest-sources/preview", None, body)
+
+    def send_test_data_to_ingest_source(self, id: str, body: Any) -> Any:
+        """Send test data to an ingest source.
+
+        Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.
+
+        ``POST /api/observe/ingest-sources/{id}/test`` · requires administrator.
+        Body schema: ``ObserveIngestTestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/observe/ingest-sources/{id}/test", {"id": id}), None, body)
+
+    def write_telemetry(self, body: Any) -> Any:
+        """Write telemetry.
+
+        For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.
+
+        ``POST /api/observe/write`` · requires any role.
+        Body schema: ``ObserveWriteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/write", None, body)
 
     def list_collectors(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List collectors.

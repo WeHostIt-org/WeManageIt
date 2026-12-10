@@ -8997,10 +8997,100 @@
     "Method": "GET",
     "Path": "/api/observe/ingest/stats",
     "Title": "Read ingestion statistics",
-    "Note": "Samples, lines and spans written and dropped, and active series by sender.",
+    "Note": "Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveIngestStats",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIngestSources",
+    "Method": "GET",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "List ingest sources",
+    "Note": "Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveIngestSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "Add an ingest source",
+    "Note": "protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/\u003cslug\u003e) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "ObserveIngestSourceCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateIngestSource",
+    "Method": "PUT",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Update an ingest source",
+    "Note": "Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeIngestSource",
+    "Method": "DELETE",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Remove an ingest source",
+    "Note": "The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/preview",
+    "Title": "Preview an ingest source",
+    "Note": "Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.",
+    "Access": "admin",
+    "Input": "ObserveIngestPreviewInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestDataToIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/{id}/test",
+    "Title": "Send test data to an ingest source",
+    "Note": "Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestTestInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "writeTelemetry",
+    "Method": "POST",
+    "Path": "/api/observe/write",
+    "Title": "Write telemetry",
+    "Note": "For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.",
+    "Access": "user",
+    "Input": "ObserveWriteInput",
+    "Output": "ObserveIngestReport",
     "Params": [],
     "Status": 200
   },
