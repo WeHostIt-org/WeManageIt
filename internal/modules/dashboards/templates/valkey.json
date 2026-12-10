@@ -1,0 +1,178 @@
+{
+  "name": "Valkey",
+  "description": "Memory, operations, network, evictions, rejected writes and clients of the Valkey and Redis servers on the Databases page, from the wmi_valkey_* metrics",
+  "time": { "from": "now-24h", "to": "now" },
+  "variables": [
+    {
+      "type": "query",
+      "name": "database",
+      "label": "Database",
+      "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+      "query": "label_values(wmi_valkey_up, database_name)",
+      "definition": "label_values(wmi_valkey_up, database_name)",
+      "multi": true,
+      "includeAll": true,
+      "allValue": ".*",
+      "current": { "text": ["All"], "value": ["$__all"] },
+      "refresh": 2,
+      "sort": 1
+    }
+  ],
+  "widgets": [
+    {
+      "id": "memory-used",
+      "type": "obs.stat",
+      "title": "Memory In Use",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "Used memory against maxmemory, the highest of the servers shown. A full noeviction server refuses writes.",
+        "targets": [{ "refId": "A", "expr": "max(wmi_valkey_memory_used_ratio{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "percentunit",
+            "color": { "mode": "thresholds" },
+            "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.8 }, { "color": "red", "value": 0.9 }] }
+          },
+          "overrides": []
+        },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" }
+      }
+    },
+    {
+      "id": "ops",
+      "type": "obs.stat",
+      "title": "Operations Per Second",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [{ "refId": "A", "expr": "sum(wmi_valkey_instantaneous_ops_per_sec{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": { "defaults": { "unit": "short", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] } }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "area", "textMode": "value" }
+      }
+    },
+    {
+      "id": "hit-ratio",
+      "type": "obs.stat",
+      "title": "Hit Ratio",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [{ "refId": "A", "expr": "min(wmi_valkey_hit_ratio{database_name=~\"$database\"})", "instant": true }],
+        "fieldConfig": { "defaults": { "unit": "percentunit", "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] } }, "overrides": [] },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+      }
+    },
+    {
+      "id": "rejected",
+      "type": "obs.stat",
+      "title": "Rejected Writes, Peak Per Minute",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "The most writes per minute refused because memory was full, in the time range.",
+        "targets": [{ "refId": "A", "expr": "max(max_over_time(wmi_valkey_oom_rejections_per_second{database_name=~\"$database\"}[$__range])) * 60", "instant": true }],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "decimals": 1,
+            "color": { "mode": "thresholds" },
+            "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] }
+          },
+          "overrides": []
+        },
+        "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value" }
+      }
+    },
+    {
+      "id": "memory",
+      "type": "obs.timeseries",
+      "title": "Memory",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [
+          { "refId": "A", "expr": "max by (database_name) (wmi_valkey_used_memory{database_name=~\"$database\"})", "legendFormat": "{{database_name}} used" },
+          { "refId": "B", "expr": "max by (database_name) (wmi_valkey_maxmemory{database_name=~\"$database\"} > 0)", "legendFormat": "{{database_name}} maxmemory" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "operations",
+      "type": "obs.timeseries",
+      "title": "Operations",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [{ "refId": "A", "expr": "sum by (database_name) (wmi_valkey_total_commands_processed_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}}" }],
+        "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "network",
+      "type": "obs.timeseries",
+      "title": "Network In And Out",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [
+          { "refId": "A", "expr": "sum by (database_name) (wmi_valkey_total_net_input_bytes_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} in" },
+          { "refId": "B", "expr": "sum by (database_name) (wmi_valkey_total_net_output_bytes_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} out" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "evictions",
+      "type": "obs.timeseries",
+      "title": "Evictions And Rejected Writes",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [
+          { "refId": "A", "expr": "sum by (database_name) (wmi_valkey_evicted_keys_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} evicted keys" },
+          { "refId": "B", "expr": "sum by (database_name) (wmi_valkey_oom_rejections_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} rejected writes" },
+          { "refId": "C", "expr": "sum by (database_name) (wmi_valkey_rejected_connections_per_second{database_name=~\"$database\"})", "legendFormat": "{{database_name}} rejected connections" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "clients",
+      "type": "obs.timeseries",
+      "title": "Clients",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "targets": [
+          { "refId": "A", "expr": "sum by (database_name) (wmi_valkey_connected_clients{database_name=~\"$database\"})", "legendFormat": "{{database_name}} connected" },
+          { "refId": "B", "expr": "sum by (database_name) (wmi_valkey_blocked_clients{database_name=~\"$database\"})", "legendFormat": "{{database_name}} blocked" }
+        ],
+        "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    },
+    {
+      "id": "replication",
+      "type": "obs.timeseries",
+      "title": "Replication Lag",
+      "config": {
+        "datasource": { "uid": "wmi-metrics", "type": "prometheus" },
+        "description": "On a primary, how far the furthest replica's offset is behind, in bytes.",
+        "targets": [{ "refId": "A", "expr": "max by (database_name) (wmi_valkey_replication_lag_bytes{database_name=~\"$database\"})", "legendFormat": "{{database_name}}" }],
+        "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+        "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+      }
+    }
+  ],
+  "layouts": {
+    "lg": [
+      { "i": "memory-used", "x": 0, "y": 0, "w": 3, "h": 4 },
+      { "i": "ops", "x": 3, "y": 0, "w": 3, "h": 4 },
+      { "i": "hit-ratio", "x": 6, "y": 0, "w": 3, "h": 4 },
+      { "i": "rejected", "x": 9, "y": 0, "w": 3, "h": 4 },
+      { "i": "memory", "x": 0, "y": 4, "w": 6, "h": 8 },
+      { "i": "operations", "x": 6, "y": 4, "w": 6, "h": 8 },
+      { "i": "network", "x": 0, "y": 12, "w": 6, "h": 8 },
+      { "i": "evictions", "x": 6, "y": 12, "w": 6, "h": 8 },
+      { "i": "clients", "x": 0, "y": 20, "w": 6, "h": 8 },
+      { "i": "replication", "x": 6, "y": 20, "w": 6, "h": 8 }
+    ]
+  }
+}
