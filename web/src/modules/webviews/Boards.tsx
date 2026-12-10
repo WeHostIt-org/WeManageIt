@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useEffect,
@@ -520,7 +521,10 @@ export default function Boards({
             <span />
           </div>
           <div className="wv-welcome-copy">
-            <h1 id="wv-welcome">Your Web Apps, Beside Your Servers</h1>
+            <div className="title-with-star">
+              <h1 id="wv-welcome">Your Web Apps, Beside Your Servers</h1>
+              <PageStar />
+            </div>
             <HelpTip doc="webviews">
               Pin the dashboards and admin pages you check every day to a board.
               Each board is yours.
@@ -545,6 +549,7 @@ export default function Boards({
               <div className="resource-identity">
                 <div className="resource-title">
                   <h1>{board.name}</h1>
+                  <PageStar />
                   <span className="kind-tag">Board</span>
                 </div>
                 <p className="resource-meta">

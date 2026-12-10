@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Info, RefreshCw } from "lucide-react";
@@ -84,7 +85,10 @@ export default function Report({
     <>
       <div className="section-title">
         <div>
-          <h1>Onboarding Report</h1>
+          <div className="title-with-star">
+            <h1>Onboarding Report</h1>
+            <PageStar />
+          </div>
           <p>
             How {site.name} is built and released, and what needs attention
             {report &&

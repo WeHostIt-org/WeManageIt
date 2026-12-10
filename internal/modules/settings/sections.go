@@ -59,6 +59,26 @@ func (m *Module) saveMySections(w http.ResponseWriter, r *http.Request) {
 	m.mySections(w, r)
 }
 
+// scopeExists checks an Applies To target, as Sections and default
+// favourites name it: the instance, or a group or person that exists. It
+// answers 400 or 404 itself when not.
+func (m *Module) scopeExists(w http.ResponseWriter, r *http.Request, scope, id string) bool {
+	switch scope {
+	case "instance":
+		return true
+	case "group", "user":
+		table := map[string]string{"group": "iam_groups", "user": "users"}[scope]
+		var exists bool
+		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id::text=$1)`, id).Scan(&exists)
+		if !exists {
+			platform.Error(w, 404, map[string]string{"group": "Group not found", "user": "Person not found"}[scope])
+		}
+		return exists
+	}
+	platform.Error(w, 400, "scope must be instance, group or user")
+	return false
+}
+
 func (m *Module) sectionPolicies(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -100,19 +120,10 @@ func (m *Module) saveSectionPolicies(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	switch in.Scope {
-	case "instance":
+	if in.Scope == "instance" {
 		in.ScopeID = ""
-	case "group", "user":
-		table := map[string]string{"group": "iam_groups", "user": "users"}[in.Scope]
-		var exists bool
-		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM `+table+` WHERE id::text=$1)`, in.ScopeID).Scan(&exists)
-		if !exists {
-			platform.Error(w, 404, map[string]string{"group": "Group not found", "user": "Person not found"}[in.Scope])
-			return
-		}
-	default:
-		platform.Error(w, 400, "scope must be instance, group or user")
+	}
+	if !m.scopeExists(w, r, in.Scope, in.ScopeID) {
 		return
 	}
 	if len(in.Modes) == 0 || len(in.Modes) > 500 {
