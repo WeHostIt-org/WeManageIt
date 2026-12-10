@@ -42,7 +42,17 @@ func TestFIMPaths(t *testing.T) {
 	for p, secret := range map[string]bool{"/etc/shadow": true, "/etc/gshadow-": true, "/etc/ssh/ssh_host_ed25519_key": true, "/etc/ssh/ssh_host_ed25519_key.pub": false,
 		"/root/.ssh/id_rsa": true, "/root/.ssh/id_rsa.pub": false, "/root/.ssh/authorized_keys": false, "/etc/ssl/private/site.key": true,
 		"/srv/app/.env": true, "/opt/app/secrets/db": true, "/etc/passwd": false, "/etc/hosts": false, "/etc/wireguard/wg0.conf": true,
-		"/opt/app/config/db_password.txt": true, "/etc/environment": false} {
+		"/opt/app/config/db_password.txt": true, "/etc/environment": false,
+		// Private keys a user named anything, in an .ssh directory; only the
+		// known public files there are hashed.
+		"/home/bob/.ssh/github": true, "/home/bob/.ssh/deploy_key": true, "/root/.ssh/backup.ppk": true, "/root/.ssh/work_ed25519": true,
+		"/root/.ssh/environment": true, "/home/bob/.ssh/known_hosts": false, "/home/bob/.ssh/authorized_keys2": false, "/home/bob/.ssh/config": false,
+		"/home/bob/.ssh/github.pub": false,
+		// Short passwords next to guessable text.
+		"/etc/postfix/sasl_passwd": true, "/srv/www/.htpasswd": true, "/etc/mysql/debian.cnf": true, "/etc/krb5.keytab": true,
+		"/etc/NetworkManager/system-connections/home.nmconnection": true, "/etc/wpa_supplicant/wpa_supplicant.conf": true,
+		"/srv/www/wp-config.php": true, "/etc/rancher/k3s/k3s.yaml": true, "/etc/ceph/ceph.client.admin.keyring": true,
+		"/etc/sudoers": false, "/etc/ssh/sshd_config": false, "/usr/bin/passwd": false} {
 		if agentprotocol.FIMSecret(p) != secret {
 			t.Errorf("FIMSecret(%q) = %v", p, !secret)
 		}
@@ -51,6 +61,17 @@ func TestFIMPaths(t *testing.T) {
 		agentprotocol.FIMExcluded("/etc/hosts", []string{"*.swp", "/opt"}) {
 		t.Fatal("exclusions")
 	}
+}
+
+// fimRecorder records the files a scan opens for reading.
+type fimRecorder struct {
+	fimFS
+	opened []string
+}
+
+func (r *fimRecorder) Open(p string) (*os.File, error) {
+	r.opened = append(r.opened, p)
+	return r.fimFS.Open(p)
 }
 
 // fakeLinks resolves against a fixed set of symlinks; every other path
@@ -126,12 +147,10 @@ func TestFIMScanHashesMetadataNeverSecrets(t *testing.T) {
 	fimWrite(t, root, "etc/app/x.swp", "swap")
 	fimWrite(t, root, "etc/skip/a", "a")
 	s := newFIMScanner(root, agentprotocol.FIMScanRequest{Paths: []string{"/etc", "/root/.ssh"}, Exclude: []string{"*.swp", "/etc/skip"}})
-	var opened []string
-	s.open = func(p string) (*os.File, error) {
-		opened = append(opened, filepath.ToSlash(p))
-		return fimOpen(p)
-	}
+	rec := &fimRecorder{fimFS: s.fs}
+	s.fs = rec
 	res := s.scan(context.Background())
+	opened := rec.opened
 	if !res.Complete || res.Stopped != "" || len(res.Refused) != 1 || res.Refused[0].Path != "/root/.ssh" {
 		t.Fatalf("scan = complete %v stopped %q refused %+v", res.Complete, res.Stopped, res.Refused)
 	}

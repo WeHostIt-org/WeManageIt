@@ -40,7 +40,17 @@ only looked at for its size and time; it is not read.
   `/etc/gshadow`, `.env` files, password, token and credential files, everything in `/etc/ssl/private`,
   `/etc/letsencrypt`, `/etc/wireguard` and `/etc/openvpn`, and anything below a directory named `secrets`, `private` or
   `.gnupg` are compared by metadata only: their size, permissions, owner and times. Their hash shows **Not read: may hold
-  secrets**. Public keys (`.pub`) and `authorized_keys` are hashed.
+  secrets**. Files that hold a short password next to text anyone could guess (such as `sasl_passwd`, `.htpasswd`,
+  `debian.cnf`, `wp-config.php`, Wi-Fi and NetworkManager connections, keytabs and keyrings) are treated the same way,
+  because their hash alone could be guessed.
+- **In an `.ssh` directory** only public files are hashed: `*.pub`, `authorized_keys`, `authorized_keys2`,
+  `known_hosts`, `config` and `rc`. Every other file there may be a private key under any name and is compared by
+  metadata only.
+- **Directories a user can write** (such as `/home/alice/.ssh`): a file there that another user owns and that has more
+  than one hard link is not hashed, so a user cannot link a file they cannot read into their own directory and learn
+  its hash. Another file system mounted there is listed, not entered.
+- **Kernel file systems** (`/proc`, `/sys` and the like) reached through a bind mount are never read, and FIFOs,
+  sockets and devices are never opened.
 - **Users and groups** are read from `/etc/passwd` and `/etc/group` for names, IDs, home directories, shells and
   members. Password fields are never used.
 
@@ -49,7 +59,9 @@ only looked at for its size and time; it is not read.
 Paths must be at or below one of these roots: `/etc`, `/usr`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/boot`, `/opt`,
 `/srv`, `/root/.ssh`, `/home/*/.ssh` and `/var/spool/cron`. A `*` stands for one directory name, as in
 `/home/*/.ssh`. The agent checks every path again after resolving symbolic links: a path, or a link inside it, that
-leads out of these roots is refused and listed on the Servers tab. While scanning, links are recorded, never followed.
+leads out of these roots is refused and listed on the Servers tab. While scanning, links are recorded, never followed:
+every directory on the way to a file is opened without following a link, so a directory swapped for a link during a
+scan is not read.
 
 The defaults watch `/etc`, `/usr/local/bin`, `/usr/local/sbin`, `/root/.ssh`, `/home/*/.ssh`, `/opt`, `/srv` and
 `/var/spool/cron`, and leave out `*.swp` and `/etc/ld.so.cache`. **Leave Out** takes patterns over a whole path

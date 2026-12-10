@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -44,6 +43,7 @@ func (c *Client) auditFacts() (map[string]any, error) {
 
 type auditReader struct {
 	root    string
+	fs      fimFS
 	now     func() time.Time
 	end     time.Time
 	total   int64
@@ -54,20 +54,16 @@ type auditReader struct {
 	trunc   bool
 }
 
-func (a *auditReader) disk(host string) string {
-	return filepath.Join(a.root, filepath.FromSlash(strings.TrimPrefix(host, "/")))
-}
-
 func (a *auditReader) readlink(host string) (string, bool, error) {
-	fi, err := os.Lstat(a.disk(host))
+	fi, err := a.fs.Lstat(host)
 	if err != nil {
 		return "", false, err
 	}
 	if fi.Mode()&fs.ModeSymlink == 0 {
 		return "", false, nil
 	}
-	t, err := os.Readlink(a.disk(host))
-	return filepath.ToSlash(t), true, err
+	t, err := a.fs.Readlink(host)
+	return t, true, err
 }
 
 // open reads one allowed file, or says why not. A missing file is no
@@ -92,7 +88,7 @@ func (a *auditReader) read(host string, limit int64) (string, bool) {
 		a.refused = append(a.refused, map[string]any{"path": host, "reason": "may hold a secret"})
 		return "", false
 	}
-	fi, err := os.Lstat(a.disk(real))
+	fi, err := a.fs.Lstat(real)
 	if err != nil || !fi.Mode().IsRegular() {
 		return "", false
 	}
@@ -103,11 +99,16 @@ func (a *auditReader) read(host string, limit int64) (string, bool) {
 	if room := auditMaxTotal - a.total; limit > room {
 		limit = room
 	}
-	f, err := os.Open(a.disk(real))
+	// Opened without following a symlink on any component and without
+	// blocking, and only if it is still the file just listed.
+	f, err := a.fs.Open(real)
 	if err != nil {
 		return "", false
 	}
 	defer f.Close()
+	if st, err := f.Stat(); err != nil || !os.SameFile(st, fi) {
+		return "", false
+	}
 	b, _ := io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(b)) > limit {
 		b, a.trunc = b[:limit], true
@@ -118,11 +119,13 @@ func (a *auditReader) read(host string, limit int64) (string, bool) {
 
 // readAuditFacts reads the audit configuration below root.
 func readAuditFacts(root string, now func() time.Time) map[string]any {
-	a := &auditReader{root: root, now: now, end: now().Add(auditBudget), watches: map[string]string{}, calls: map[string]bool{}, refused: []any{}}
+	a := &auditReader{root: root, fs: newFIMFS(root), now: now, end: now().Add(auditBudget), watches: map[string]string{}, calls: map[string]bool{}, refused: []any{}}
 	immutable := false
 	rules := []string{"/etc/audit/audit.rules"}
 	if real, err := fimResolve("/etc/audit/rules.d", a.readlink); err == nil && strings.HasPrefix(real+"/", "/etc/audit/") {
-		if ents, err := os.ReadDir(a.disk(real)); err == nil {
+		if d, err := a.fs.OpenDir(real); err == nil {
+			ents, _ := d.ReadDir(4096)
+			d.Close()
 			names := []string{}
 			for _, e := range ents {
 				if strings.HasSuffix(e.Name(), ".rules") {

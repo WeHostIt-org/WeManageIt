@@ -58,16 +58,27 @@ func (c *Client) fimScan(ctx context.Context, task agentprotocol.Task) agentprot
 	return res
 }
 
+// fimFS reads host paths below the host root. On Linux no path component
+// is followed through a symlink (fim_linux.go).
+type fimFS interface {
+	Lstat(host string) (os.FileInfo, error)
+	Readlink(host string) (string, error)
+	OpenDir(host string) (*os.File, error)
+	// Open opens a regular file for reading, never blocking on a FIFO.
+	Open(host string) (*os.File, error)
+}
+
 // fimScanner walks the host's files below root (the host's / on disk).
 type fimScanner struct {
 	root  string
 	req   agentprotocol.FIMScanRequest
-	open  func(string) (*os.File, error)
+	fs    fimFS
 	now   func() time.Time
 	sleep func(time.Duration)
 	start time.Time
 	busy  time.Duration
 	seen  map[string]bool
+	dirs  map[[2]uint64]bool
 	res   agentprotocol.FIMScan
 	// pending counts directory entries queued, for the files cap.
 	pending int
@@ -75,27 +86,75 @@ type fimScanner struct {
 
 func newFIMScanner(root string, req agentprotocol.FIMScanRequest) *fimScanner {
 	req.Clamp()
-	return &fimScanner{root: root, req: req, open: fimOpen, now: time.Now, sleep: time.Sleep, start: time.Now(), seen: map[string]bool{},
+	return &fimScanner{root: root, req: req, fs: newFIMFS(root), now: time.Now, sleep: time.Sleep, start: time.Now(), seen: map[string]bool{},
+		dirs: map[[2]uint64]bool{},
 		res: agentprotocol.FIMScan{State: agentprotocol.FirewallOK, Entries: []agentprotocol.FIMEntry{}, Sensors: []agentprotocol.FIMSensor{},
 			Refused: []agentprotocol.FIMRefused{}, Complete: true}}
 }
 
-// disk is a host path's place on disk.
-func (s *fimScanner) disk(host string) string {
-	return filepath.Join(s.root, filepath.FromSlash(strings.TrimPrefix(host, "/")))
-}
-
 // readlink reports whether a host path is a symlink and its target.
 func (s *fimScanner) readlink(host string) (string, bool, error) {
-	fi, err := os.Lstat(s.disk(host))
+	fi, err := s.fs.Lstat(host)
 	if err != nil {
 		return "", false, err
 	}
 	if fi.Mode()&fs.ModeSymlink == 0 {
 		return "", false, nil
 	}
-	t, err := os.Readlink(s.disk(host))
-	return filepath.ToSlash(t), true, err
+	t, err := s.fs.Readlink(host)
+	return t, true, err
+}
+
+// fimDir is what a scan knows of a directory whose entries it reads.
+// Trusted directories can only be written by root: root-owned, not group-
+// or world-writable, below a trusted one. In any other directory, a file
+// another user owns and that has more hard links may be a link a user made
+// to a file they cannot read, so it is not hashed; and nothing on another
+// file system (a FUSE mount a user made, which can block) is read.
+type fimDir struct {
+	uid     int
+	dev     uint64
+	trusted bool
+}
+
+func fimDirOf(fi os.FileInfo, parentTrusted bool) fimDir {
+	uid, _, _ := fimOwner(fi)
+	dev, _, _ := fimInode(fi)
+	return fimDir{uid: uid, dev: dev, trusted: parentTrusted && uid == 0 && fi.Mode().Perm()&0o022 == 0}
+}
+
+// foreign reports whether an entry of a directory must not be read: on
+// another file system or a hard link of another user's file, in a
+// directory a user other than root can write.
+func (d fimDir) foreign(fi os.FileInfo) bool {
+	if d.trusted {
+		return false
+	}
+	uid, _, _ := fimOwner(fi)
+	dev, _, nlink := fimInode(fi)
+	return dev != d.dev || (uid != d.uid && nlink > 1 && !fi.IsDir())
+}
+
+// rootDir is the directory holding a watched path, trusted when every
+// directory from / to it is.
+func (s *fimScanner) rootDir(p string) (fimDir, bool) {
+	d := fimDir{trusted: true}
+	cur := "/"
+	segs := strings.Split(strings.Trim(path.Dir(p), "/"), "/")
+	for i := -1; i < len(segs); i++ {
+		if i >= 0 {
+			if segs[i] == "" {
+				continue
+			}
+			cur = path.Join(cur, segs[i])
+		}
+		fi, err := s.fs.Lstat(cur)
+		if err != nil || !fi.IsDir() {
+			return fimDir{}, false
+		}
+		d = fimDirOf(fi, d.trusted)
+	}
+	return d, true
 }
 
 // fimResolve resolves a host path's symlinks as the host would see them:
@@ -147,15 +206,23 @@ func (s *fimScanner) expand(p string) []string {
 				next = append(next, path.Join(base, seg))
 				continue
 			}
-			ents, err := os.ReadDir(s.disk(base))
+			real, err := fimResolve(base, s.readlink)
 			if err != nil {
 				continue
 			}
-			for i, e := range ents {
-				if i == 1000 {
-					break
-				}
-				next = append(next, path.Join(base, e.Name()))
+			d, err := s.fs.OpenDir(real)
+			if err != nil {
+				continue
+			}
+			ents, _ := d.ReadDir(1000)
+			d.Close()
+			names := make([]string, 0, len(ents))
+			for _, e := range ents {
+				names = append(names, e.Name())
+			}
+			slices.Sort(names)
+			for _, n := range names {
+				next = append(next, path.Join(base, n))
 			}
 		}
 		out = next
@@ -197,56 +264,85 @@ func (s *fimScanner) scan(ctx context.Context) agentprotocol.FIMScan {
 // walk reads a tree without following symlinks; it returns false when a
 // cap stopped it.
 func (s *fimScanner) walk(ctx context.Context, root string) bool {
-	stack := []string{root}
+	top, ok := s.rootDir(root)
+	if !ok {
+		return true
+	}
+	type item struct {
+		path string
+		dir  fimDir
+	}
+	stack := []item{{root, top}}
 	s.pending++
 	for len(stack) > 0 {
 		if ctx.Err() != nil {
 			s.res.Stopped = "time"
 			return false
 		}
-		p := stack[len(stack)-1]
+		it := stack[len(stack)-1]
+		p := it.path
 		stack = stack[:len(stack)-1]
 		s.pending--
 		if s.seen[p] {
 			continue
 		}
 		s.seen[p] = true
+		t := s.now()
 		if p != root && agentprotocol.FIMExcluded(p, s.req.Exclude) {
+			s.throttle(s.now().Sub(t))
 			continue
 		}
 		if len(s.res.Entries) >= s.req.MaxFiles {
 			s.res.Stopped = "files"
 			return false
 		}
-		fi, err := os.Lstat(s.disk(p))
+		fi, err := s.fs.Lstat(p)
 		if err != nil {
 			continue
 		}
+		foreign := it.dir.foreign(fi)
 		uid, gid, ctime := fimOwner(fi)
 		e := agentprotocol.FIMEntry{Path: p, Mode: uint32(fi.Mode().Perm()) | modeBits(fi.Mode()), UID: uid, GID: gid, MTime: fi.ModTime().Unix(), CTime: ctime}
 		switch {
 		case fi.Mode()&fs.ModeSymlink != 0:
 			e.Kind = agentprotocol.FIMLink
-			if t, err := os.Readlink(s.disk(p)); err == nil && len(t) <= 4096 {
-				e.Target = filepath.ToSlash(t)
+			if t, err := s.fs.Readlink(p); err == nil && len(t) <= 4096 {
+				e.Target = t
 			}
 		case fi.IsDir():
 			e.Kind = agentprotocol.FIMDir
-			names, ok := s.names(s.disk(p))
+			dev, ino, _ := fimInode(fi)
+			if foreign || (ino != 0 && s.dirs[[2]uint64{dev, ino}]) {
+				// Another file system in a user's directory, or a directory
+				// already read (a bind mount): listed, not entered.
+				break
+			}
+			s.dirs[[2]uint64{dev, ino}] = true
+			names, ok := s.names(p, fi)
 			if !ok {
 				s.res.Stopped = "files"
 				return false
 			}
+			d := fimDirOf(fi, it.dir.trusted)
 			for i := len(names) - 1; i >= 0; i-- {
-				stack = append(stack, path.Join(p, names[i]))
+				stack = append(stack, item{path.Join(p, names[i]), d})
 			}
 			s.pending += len(names)
 		case fi.Mode().IsRegular():
 			e.Kind, e.Size = agentprotocol.FIMFile, fi.Size()
+			s.throttle(s.now().Sub(t))
+			if foreign {
+				e.Skipped = agentprotocol.FIMSkipSecret
+				break
+			}
 			e.SHA256, e.Skipped = s.hash(ctx, p, fi)
 		default:
 			// Devices, sockets and FIFOs: never opened.
 			e.Kind = agentprotocol.FIMOther
+		}
+		if e.Kind != agentprotocol.FIMFile {
+			// Listing and matching exclusions count towards the CPU share too.
+			s.throttle(s.now().Sub(t))
 		}
 		s.res.Entries = append(s.res.Entries, e)
 	}
@@ -270,12 +366,16 @@ func modeBits(m fs.FileMode) uint32 {
 
 // names lists a directory, sorted, in chunks so a huge directory cannot
 // exhaust memory; ok is false when the files cap would be passed.
-func (s *fimScanner) names(dir string) ([]string, bool) {
-	f, err := os.Open(dir)
+func (s *fimScanner) names(dir string, listed os.FileInfo) ([]string, bool) {
+	f, err := s.fs.OpenDir(dir)
 	if err != nil {
 		return nil, true
 	}
 	defer f.Close()
+	if st, err := f.Stat(); err != nil || !os.SameFile(st, listed) {
+		// Swapped since it was listed: not read.
+		return nil, true
+	}
 	var out []string
 	for {
 		ents, err := f.ReadDir(1000)
@@ -305,7 +405,7 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 	case s.res.HashedBytes+listed.Size() > int64(s.req.MaxMB)<<20:
 		return "", agentprotocol.FIMSkipBudget
 	}
-	f, err := s.open(s.disk(p))
+	f, err := s.fs.Open(p)
 	if err != nil {
 		return "", agentprotocol.FIMSkipUnreadable
 	}
@@ -316,7 +416,11 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 	}
 	h := sha256.New()
 	buf := make([]byte, 256<<10)
-	r := io.LimitReader(f, int64(s.req.MaxFileMB)<<20)
+	// A file that grows while it is read stops at the per-file and per-scan
+	// caps, and has no hash.
+	limit := min(int64(s.req.MaxFileMB)<<20, int64(s.req.MaxMB)<<20-s.res.HashedBytes)
+	r := io.LimitReader(f, limit)
+	var read int64
 	for {
 		if ctx.Err() != nil {
 			return "", agentprotocol.FIMSkipBudget
@@ -324,6 +428,7 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 		t := s.now()
 		n, err := r.Read(buf)
 		h.Write(buf[:n])
+		read += int64(n)
 		s.res.HashedBytes += int64(n)
 		s.throttle(s.now().Sub(t))
 		if err == io.EOF {
@@ -331,6 +436,11 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 		}
 		if err != nil {
 			return "", agentprotocol.FIMSkipUnreadable
+		}
+	}
+	if read == limit {
+		if n, _ := f.Read(buf[:1]); n > 0 {
+			return "", agentprotocol.FIMSkipLarge
 		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), ""

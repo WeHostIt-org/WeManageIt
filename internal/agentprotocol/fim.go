@@ -3,6 +3,7 @@ package agentprotocol
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -56,7 +57,17 @@ var FIMAllowedRoots = []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64"
 // secrets, anywhere.
 var fimSecretNames = []string{"shadow", "shadow-", "gshadow", "gshadow-", "opasswd", "id_*", "*.key", "*.pem", "*.p12", "*.pfx", "*.jks",
 	"*.keystore", "*.kdbx", ".env", ".env.*", "*.env", "*secret*", "*password*", "*passwd*.bak", "*token*", "*credential*",
-	".netrc", ".pgpass", "*.ovpn", "key.json", "ssh_host_*_key", "privkey*", "*.gpg", "*.asc"}
+	".netrc", ".pgpass", "*.ovpn", "key.json", "ssh_host_*_key", "privkey*", "*.gpg", "*.asc",
+	// Private keys under other names, and files that hold a short password
+	// next to text anyone could guess, whose hash alone could be brute-forced.
+	"*_key", "*-key", "*.ppk", "*_rsa", "*_dsa", "*_ecdsa", "*_ed25519", "*.keytab", "*.keyring", "*.psk", "*htpasswd*", "*_passwd*",
+	"*smbpasswd*", "passwd.client", "*pgpass*", "*.nmconnection", "wpa_supplicant*.conf", "hostapd*.conf", "debian.cnf", ".my.cnf",
+	"ddclient.conf", "*fetchmailrc", "*msmtprc", ".git-credentials", "*.kubeconfig", "kubeconfig", "k3s.yaml", "wp-config.php",
+	"*.tfstate", "*.tfstate.backup", "auth.json", ".npmrc", ".pypirc", ".dockercfg"}
+
+// fimSSHFiles are the only files of an .ssh directory a scan may hash:
+// keys a user may have named anything, so all else is metadata only.
+var fimSSHFiles = []string{"authorized_keys", "authorized_keys2", "known_hosts", "known_hosts.old", "config", "rc"}
 
 // fimSecretDirs are directories whose files may all hold secrets.
 var fimSecretDirs = []string{"/etc/ssl/private", "/etc/wireguard", "/etc/letsencrypt", "/etc/pki/tls/private", "/etc/ipsec.d/private",
@@ -88,6 +99,10 @@ func FIMSecret(p string) bool {
 		switch strings.ToLower(s) {
 		case "secrets", "private", ".gnupg":
 			return true
+		case ".ssh":
+			if !slices.Contains(fimSSHFiles, base) {
+				return true
+			}
 		}
 	}
 	return false
