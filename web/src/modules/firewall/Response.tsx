@@ -750,7 +750,7 @@ export function ResponseTab({ admin }: { admin: boolean }) {
       )}
       <Panel title="Responses" meta="Latest 200" flush>
         {view.responses.length === 0 ? (
-          <p className="panel-text">No responses yet.</p>
+          <p className="panel-note">No responses yet.</p>
         ) : (
           <div className="table-scroll">
             <table aria-label="Active responses">

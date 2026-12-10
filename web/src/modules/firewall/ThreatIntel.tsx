@@ -441,7 +441,7 @@ export function ThreatIntelTab({ admin }: { admin: boolean }) {
       )}
       <Panel title="Recent Matches" flush>
         {view.matches.length === 0 ? (
-          <p className="panel-text">No matches yet.</p>
+          <p className="panel-note">No matches yet.</p>
         ) : (
           <div className="table-scroll">
             <table aria-label="Threat intel matches">

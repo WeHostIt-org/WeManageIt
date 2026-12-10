@@ -481,7 +481,7 @@ export function CloudflareChangesPanel({
       </Panel>
       <Panel title="Rules WeManageIt Made" flush>
         {data.rules.length === 0 ? (
-          <p className="panel-text">None yet.</p>
+          <p className="panel-note">None yet.</p>
         ) : (
           <div className="table-scroll">
             <table aria-label="Cloudflare rules WeManageIt made">
@@ -570,7 +570,7 @@ export function CloudflareChangesPanel({
       </Panel>
       <Panel title="Recent Cloudflare Changes" flush>
         {data.actions.length === 0 ? (
-          <p className="panel-text">None yet.</p>
+          <p className="panel-note">None yet.</p>
         ) : (
           <div className="table-scroll">
             <table aria-label="Recent Cloudflare changes">

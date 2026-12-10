@@ -1319,9 +1319,9 @@ func (m *Module) runRule(ctx context.Context, r ResponseRule, protected []netip.
 		}
 	}
 	if msg == "" && made > 0 {
-		msg = fmt.Sprintf("Acted on %d addresses", made)
+		msg = "Acted on " + addressCount(made)
 		if !enforce {
-			msg = fmt.Sprintf("Would have banned %d addresses", made)
+			msg = "Would have banned " + addressCount(made)
 		}
 	}
 	if msg != "" || r.LastRunAt == nil || now.Sub(*r.LastRunAt) > 5*time.Minute {
@@ -1535,4 +1535,12 @@ func coreAddresses() []netip.Prefix {
 		}
 	}
 	return out
+}
+
+// addressCount reads as 1 address or n addresses.
+func addressCount(n int) string {
+	if n == 1 {
+		return "1 address"
+	}
+	return fmt.Sprintf("%d addresses", n)
 }
