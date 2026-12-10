@@ -344,7 +344,7 @@ export function SQLBuilder({
         $__timeFilter.
       </p>
       <pre className="ox-preview">
-        <code>{String(target.rawSql ?? "") || "Choose a table."}</code>
+        <code>{buildSQL(b, dialect) || "Choose a table."}</code>
       </pre>
     </div>
   );
@@ -592,7 +592,7 @@ export function LogBuilder({
       </div>
       <p className="ox-preview">
         <span className="muted">Query: </span>
-        <code>{String(target.expr ?? "") || "—"}</code>
+        <code>{buildLogPipeline(b)}</code>
       </p>
     </div>
   );
@@ -734,7 +734,7 @@ export function TraceBuilder({
       </fieldset>
       <p className="ox-preview">
         <span className="muted">Query: </span>
-        <code>{String(target.query ?? "") || "{ }"}</code>
+        <code>{buildTraceQL(b)}</code>
       </p>
     </div>
   );

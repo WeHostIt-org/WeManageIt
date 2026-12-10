@@ -862,8 +862,8 @@ function SQLEditor({
             <option value="time_series">Time series</option>
           </select>
         </label>
-        {tables.length > 0 && (
-          <p className="muted ox-small">
+        {tables.length > 0 && !(visual && mode === "builder") && (
+          <p className="muted ox-small ox-detail">
             Tables: {tables.slice(0, 30).join(", ")}
           </p>
         )}

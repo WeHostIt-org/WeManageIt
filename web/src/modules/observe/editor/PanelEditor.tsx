@@ -618,6 +618,14 @@ export default function PanelEditor(props: PanelEditorProps) {
                           <option value="1d">A day earlier</option>
                           <option value="1w">A week earlier</option>
                           <option value="30d">30 days earlier</option>
+                          {c.compareTo &&
+                            !["1h", "1d", "1w", "30d"].includes(
+                              c.compareTo,
+                            ) && (
+                              <option value={c.compareTo}>
+                                {c.compareTo} earlier
+                              </option>
+                            )}
                         </select>
                       </label>
                       <label>

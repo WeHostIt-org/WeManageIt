@@ -64,7 +64,7 @@ export default function QueryLibrary({ user }: { user: User }) {
         role="search"
         aria-label="Filter saved queries"
       >
-        <label>
+        <label className="ox-wide">
           Search
           <input
             type="search"
