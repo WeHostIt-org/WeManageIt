@@ -28,15 +28,15 @@ const panelFrame = `<!doctype html>
 </head><body><div id="root"></div><style id="user-css"></style>
 <script>
 (function(){
-  var root=document.getElementById("root"),css=document.getElementById("user-css"),last="",renderers=[];
-  function send(m){parent.postMessage(m,"*")}
+  var root=document.getElementById("root"),css=document.getElementById("user-css"),last="",renderers=[],port=null,P=parent;
+  function send(m){if(port)port.postMessage(m)}
   function fail(e){send({type:"error",message:String(e&&e.message||e).slice(0,500)})}
   var api={root:root,frames:[],options:{},width:0,height:0,theme:"light",timeZone:"",
     onRender:function(f){if(typeof f==="function")renderers.push(f)},
     setSummary:function(t){send({type:"summary",text:String(t).slice(0,2000)})},
     requestHeight:function(h){send({type:"size",height:Number(h)||0})}};
-  window.addEventListener("message",function(ev){
-    if(ev.source!==parent)return;var m=ev.data;if(!m||m.type!=="render")return;
+  function render(m){
+    if(!m||m.type!=="render")return;
     api.frames=m.frames||[];api.options=m.options||{};api.width=m.width|0;api.height=m.height|0;api.theme=m.theme||"light";api.timeZone=m.timeZone||"";
     document.documentElement.dataset.theme=api.theme;
     var tc=String(m.textColor||"");if(/^(#[0-9a-fA-F]{3,8}|rgba?\([0-9., %]+\))$/.test(tc))document.body.style.color=tc;
@@ -46,8 +46,15 @@ const panelFrame = `<!doctype html>
         if(m.script){new Function("panel",String(m.script))(api)}}
       for(var i=0;i<renderers.length;i++)renderers[i](api);
     }catch(e){fail(e)}
-  });
-  send({type:"ready"});
+  }
+  // The host answers "ready" with a private port, taken once and only from
+  // the parent; data arrives and replies go only through it.
+  function connect(ev){
+    if(ev.source!==P||port)return;var m=ev.data;if(!m||m.type!=="connect"||!ev.ports||!ev.ports[0])return;
+    port=ev.ports[0];window.removeEventListener("message",connect);port.onmessage=function(e){render(e.data)};
+  }
+  window.addEventListener("message",connect);
+  P.postMessage({type:"ready"},"*");
 })();
 </script></body></html>`
 

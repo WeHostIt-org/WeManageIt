@@ -6,7 +6,7 @@ import { candles } from "./Candlestick";
 import { xySeries } from "./XYChart";
 import { trendModel } from "./Trend";
 import CanvasPanel, { elementText, flatten } from "./Canvas";
-import { frameMessage } from "./Custom";
+import { frameLeft, frameMessage } from "./Custom";
 import { percentChange } from "./Stat";
 import { gradientFill, panelZone } from "./TimeSeries";
 import { extent, nearestIndex, thin } from "./svgPlot";
@@ -245,4 +245,10 @@ test("new panels stay inside the 50k-point budget", () => {
     `budget: candlestick ${(t1 - t0).toFixed(1)} ms, xy ${(t2 - t1).toFixed(1)} ms, trend ${(t3 - t2).toFixed(1)} ms for ${n} rows`,
   );
   assert.ok(t1 - t0 < 250 && t2 - t1 < 250 && t3 - t2 < 250);
+});
+
+test("a custom panel's frame that loads another page gets no more data", () => {
+  assert.equal(frameLeft(0), false);
+  assert.equal(frameLeft(1), false);
+  assert.equal(frameLeft(2), true);
 });

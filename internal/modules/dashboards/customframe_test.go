@@ -22,8 +22,17 @@ func TestPanelFramePolicy(t *testing.T) {
 	if rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" || rec.Header().Get("Cache-Control") != "no-store" {
 		t.Errorf("headers %v", rec.Header())
 	}
-	if !strings.Contains(rec.Body.String(), `ev.source!==parent`) {
-		t.Error("the frame must take messages from its parent only")
+	body := rec.Body.String()
+	if !strings.Contains(body, `ev.source!==P||port`) {
+		t.Error("the frame must take its port from its parent only, once")
+	}
+	// Data and replies go through the private port only: a document the
+	// script navigates the frame to never gets them.
+	if !strings.Contains(body, `function send(m){if(port)port.postMessage(m)}`) || strings.Count(body, `postMessage(`) != 2 {
+		t.Error("the frame must send only through its port, after one ready message to its parent")
+	}
+	if strings.Contains(body, `addEventListener("message",function`) {
+		t.Error("render messages must not come from the window, only the port")
 	}
 }
 
