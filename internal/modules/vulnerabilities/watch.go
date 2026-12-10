@@ -143,6 +143,10 @@ func (m *Module) Check(ctx context.Context) error {
 	if err = m.reconcileUndeployed(ctx); err != nil {
 		return err
 	}
+	// The scheduled full scan, a setting of its own.
+	if err = m.scheduledScans(ctx, s, u); err != nil {
+		return err
+	}
 	if !s.AutoScan {
 		return nil
 	}

@@ -34,7 +34,8 @@ func (m *Module) Settings(ctx context.Context) (Settings, error) { return m.sett
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT auto_scan,scope,max_age_hours,auto_refresh,db_repository,version FROM vuln_settings`).Scan(&s.AutoScan, &s.Scope, &s.MaxAgeHours, &s.AutoRefresh, &s.DBRepository, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT auto_scan,scope,max_age_hours,auto_refresh,db_repository,full_scan,full_scan_time,full_scan_day,version FROM vuln_settings`).
+		Scan(&s.AutoScan, &s.Scope, &s.MaxAgeHours, &s.AutoRefresh, &s.DBRepository, &s.FullScan, &s.FullScanTime, &s.FullScanDay, &s.Version)
 	return s, err
 }
 

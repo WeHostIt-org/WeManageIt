@@ -52,10 +52,15 @@ export type Settings = {
   maxAgeHours: number;
   autoRefresh: boolean;
   dbRepository: string;
+  // The scheduled full scan; older Cores send none.
+  fullScan?: "off" | "daily" | "weekly";
+  fullScanTime?: string;
+  fullScanDay?: number;
   version: number;
 };
 export type Overview = {
   settings: Settings;
+  fullScan?: { last: string | null; next: string | null; timeZone: string };
   database: {
     scanner: string;
     adapter: string;

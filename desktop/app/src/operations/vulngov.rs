@@ -754,6 +754,14 @@ fn advisory_tab(o: &Value, admin: bool) -> Vec<crate::KBand> {
         oc.lines = super::model(vec![line(3, s(db, "source").into_owned(), 0)]);
     }
     rows.push(row(vec![t("Source").bold(), oc]));
+    // The scheduled full scan of every Server.
+    let fs = &o["fullScan"];
+    if fs.is_object() {
+        let last = if s(fs, "last").is_empty() { "Never".to_string() } else { date(&s(fs, "last")) };
+        let next = if s(fs, "next").is_empty() { "Off".to_string() } else { date(&s(fs, "next")) };
+        rows.push(row(vec![t("Last Full Scan").bold(), t(last)]));
+        rows.push(row(vec![t("Next Full Scan").bold(), t(next)]));
+    }
     panel.rows = super::model(rows);
     // Facts, without the table's heading row.
     panel.columns = slint::ModelRc::default();
@@ -811,6 +819,14 @@ fn setting_fields() -> Vec<super::draft::Field> {
         field("/maxAgeHours", "Stale after (hours)", Kind::Number).hint("Results from an older advisory database are marked stale."),
         field("/autoRefresh", "Download the advisory database when it is due (off for offline installations)", Kind::Check),
         field("/dbRepository", "Database mirror", Kind::Text).hint("Optional registry repository, such as registry.example.org/mirror/trivy-db:2."),
+        field(
+            "/fullScan",
+            "Full Scan",
+            Kind::Select(vec![("off".into(), "Off".into()), ("daily".into(), "Daily".into()), ("weekly".into(), "Weekly".into())]),
+        )
+        .hint("Scans every reachable Server and its own packages. Servers take turns, and one scanned in the last six hours is skipped."),
+        field("/fullScanTime", "Full Scan Time", Kind::Text).hint("HH:MM in the instance time zone, such as 03:00."),
+        field("/fullScanDay", "Full Scan Day (weekly)", Kind::Number).hint("0 is Sunday, 6 is Saturday."),
     ]
 }
 

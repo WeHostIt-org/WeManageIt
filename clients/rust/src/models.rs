@@ -60840,6 +60840,8 @@ pub struct VulnerabilityOverview {
     pub disputed: i64,
     #[serde(rename = "exploited")]
     pub exploited: i64,
+    #[serde(rename = "fullScan")]
+    pub full_scan: VulnerabilityOverviewFullScan,
     #[serde(rename = "intel")]
     pub intel: VulnerabilityOverviewIntel,
     #[serde(rename = "mitigated")]
@@ -61031,6 +61033,17 @@ pub struct VulnerabilityOverviewDatabaseDb {
     pub updated_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct VulnerabilityOverviewFullScan {
+    #[serde(rename = "last", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "next", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "timeZone")]
+    pub time_zone: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -61272,6 +61285,12 @@ pub struct VulnerabilityOverviewSettings {
     pub auto_scan: bool,
     #[serde(rename = "dbRepository")]
     pub db_repository: ::std::string::String,
+    #[serde(rename = "fullScan")]
+    pub full_scan: ::std::string::String,
+    #[serde(rename = "fullScanDay")]
+    pub full_scan_day: i64,
+    #[serde(rename = "fullScanTime")]
+    pub full_scan_time: ::std::string::String,
     #[serde(rename = "maxAgeHours")]
     pub max_age_hours: i64,
     #[serde(rename = "scope")]
@@ -61589,6 +61608,12 @@ pub struct VulnerabilitySettings {
     pub auto_scan: ::std::option::Option<bool>,
     #[serde(rename = "dbRepository", skip_serializing_if = "::std::option::Option::is_none")]
     pub db_repository: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "fullScan", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_scan: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "fullScanDay", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_scan_day: ::std::option::Option<i64>,
+    #[serde(rename = "fullScanTime", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_scan_time: ::std::option::Option<::std::string::String>,
     #[serde(rename = "maxAgeHours")]
     pub max_age_hours: i64,
     #[serde(rename = "scope")]

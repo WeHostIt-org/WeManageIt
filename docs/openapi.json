@@ -122659,6 +122659,37 @@
           "exploited": {
             "type": "integer"
           },
+          "fullScan": {
+            "additionalProperties": false,
+            "properties": {
+              "last": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "next": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "timeZone": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "intel": {
             "additionalProperties": false,
             "properties": {
@@ -123133,6 +123164,15 @@
                 "type": "boolean"
               },
               "dbRepository": {
+                "type": "string"
+              },
+              "fullScan": {
+                "type": "string"
+              },
+              "fullScanDay": {
+                "type": "integer"
+              },
+              "fullScanTime": {
                 "type": "string"
               },
               "maxAgeHours": {
@@ -123774,6 +123814,15 @@
             "type": "boolean"
           },
           "dbRepository": {
+            "type": "string"
+          },
+          "fullScan": {
+            "type": "string"
+          },
+          "fullScanDay": {
+            "type": "integer"
+          },
+          "fullScanTime": {
             "type": "string"
           },
           "maxAgeHours": {

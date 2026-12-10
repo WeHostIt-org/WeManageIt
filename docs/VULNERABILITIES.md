@@ -31,7 +31,8 @@ Because SBOMs are kept, a database refresh matches all of them again: new adviso
   - WeManageIt checks every Docker server every five minutes, and right after pulls, deployments, builds, moves, image updates and imports.
   - It scans a server whose images are not yet known.
   - Servers that are offline are checked later.
-- **Scheduled scans:** add the **Scan for vulnerabilities** step to a Procedure and give it a Schedule.
+- **Full scan:** with *Full Scan* Daily (the default, for new and existing installations) or Weekly under **Advisory Data → Settings**, every reachable Docker server is scanned at *Full Scan Time* in the instance time zone (**Settings → General → Date And Time Defaults**; UTC when it is Automatic), with its own packages where its agent reads them. This catches what the automatic scans cannot see: images that were removed, and packages installed by hand. Servers take turns ten minutes apart (closer together when there are many, so a round takes at most three hours, even when Core was down at the time); a server scanned in the last six hours is skipped, and one that cannot be reached is left for the next round. Only the active Core starts them, and each server's turn is recorded, so several Core replicas never scan a server twice in a round. **Last Full Scan** and **Next Full Scan** show when a round last started and starts next.
+- **Scheduled scans of one server:** add the **Scan for vulnerabilities** step to a Procedure and give it a Schedule.
 - **Imported SBOMs:** import CycloneDX or SPDX JSON SBOMs made elsewhere (for an appliance, a vendor product or a CI build). They are kept by their content hash and matched like any other.
 
 Scans run as `vulnerability.scan` executions with live output. One scan per server runs at a time.
@@ -580,6 +581,8 @@ Grype was evaluated and is not supported: it does not read the source-package na
 | Stale after | Hours before results are marked stale (1–8760, default 72) |
 | Download the advisory database when it is due | Automatic downloads (on by default; off for offline installations) |
 | Database mirror | Registry repository for downloads |
+| Full Scan | Off, Daily (default) or Weekly: scans every reachable server on a schedule (see [Scans](#scans)) |
+| Full Scan Time, Full Scan Day | When the full scan starts, in the instance time zone (default 03:00), and its day when weekly |
 
 ## API
 
