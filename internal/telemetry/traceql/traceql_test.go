@@ -171,7 +171,7 @@ func TestMatchBudget(t *testing.T) {
 	}
 	per := time.Since(start) / 10
 	t.Logf("20000-span trace: %v per match", per)
-	if per > 500*time.Millisecond {
+	if per > 500*time.Millisecond && !raceEnabled {
 		t.Errorf("match took %v, budget 500ms", per)
 	}
 }

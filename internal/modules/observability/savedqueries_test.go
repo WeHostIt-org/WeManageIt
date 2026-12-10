@@ -156,7 +156,7 @@ func TestSavedQueryListBudget(t *testing.T) {
 		best = min(best, d)
 	}
 	t.Logf("listing 334 of 1000 saved queries: best %v", best)
-	if best > 300*time.Millisecond {
+	if best > 300*time.Millisecond && !raceEnabled {
 		t.Errorf("listing took %v, budget 300ms", best)
 	}
 }

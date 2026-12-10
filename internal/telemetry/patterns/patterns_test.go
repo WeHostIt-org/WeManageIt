@@ -69,7 +69,7 @@ func TestPatternBudget(t *testing.T) {
 	_ = m.Patterns()
 	took := time.Since(start)
 	t.Logf("5000 lines grouped in %v into %d patterns", took, len(m.Patterns()))
-	if took > 500*time.Millisecond {
+	if took > 500*time.Millisecond && !raceEnabled {
 		t.Errorf("took %v, budget 500ms", took)
 	}
 }

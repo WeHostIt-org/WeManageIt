@@ -29,6 +29,7 @@ func TestAnnotationFilterDefaults(t *testing.T) {
 		t.Fatal("tags must all match unless matchAny, as in Grafana")
 	}
 }
+
 // TestAnnotationTagsAndScope checks Grafana's tag rules (all tags unless
 // matchAny), panel filtering, regions overlapping the range, and that the
 // viewer's environments are applied in the query, before the limit.
