@@ -288,6 +288,12 @@ A plugin can reach a service only one of your servers can reach, such as an API 
 
 With relays on, the agent makes the HTTP and HTTPS requests Core sends from installed plugins, using the server's network and its trusted certificates. Core sends only requests to the hosts a plugin declares and an administrator routed through this server. Each request body is at most 2 MiB, each response at most 8 MiB, and redirects are not followed.
 
+## External exposure scans
+
+With `-exposure-scanner` (or `WMI_EXPOSURE_SCANNER=true`), the server may be the **scan vantage point** for [Firewall › Exposure](FIREWALL.md#external-scan): it makes TCP connections to your other Servers' public addresses to see which ports answer from outside. WeManageIt cannot turn this on. Add it to the agent's one `ExecStart` (`--update-options` keeps flags it does not list) or to the container's command, on a server outside the networks of the Servers it scans, such as a small VPS at another provider.
+
+Whatever Core asks, the agent dials IP addresses only (never a name), refuses private, loopback, link-local, shared, documentation, multicast and cloud metadata addresses, sends nothing but a TLS handshake on TLS ports, and keeps to at most 16 addresses and 1,024 ports an address per task, 20 connections a second, 8 at once, 3 seconds per connection and 180 seconds per task. Stopping a scan in Core stops the agent within about 5 seconds.
+
 ## Uptime checks
 
 With `-uptime`, and once an administrator approves the server under **Status → Vantage Points**, the agent becomes a **vantage point** for [Status](STATUS.md#vantage-points): it checks monitors from its own network, so an outage is confirmed before anyone is told, and it can check what only it can reach (system services, PM2 processes, Tailscale peers, services on its private network). Tick **Run uptime checks** in the install command (`--uptime`), run the installer with `--update-options --uptime` and the server's other options, or add it to the container's command. The published agents leave out the database, MongoDB, Kafka, MQTT, JSON query and GameDig checkers to stay small; Core runs those checks (see [How agents check](STATUS.md#how-agents-check)).

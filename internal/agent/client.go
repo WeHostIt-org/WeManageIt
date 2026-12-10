@@ -129,6 +129,11 @@ type Config struct {
 	// one of HostScriptUsers (root when empty); Core cannot widen either.
 	HostScripts     bool
 	HostScriptUsers []string
+	// ExposureScanner lets this server run the external exposure scans
+	// Core sends: TCP connections to public addresses Core verified as its
+	// Servers' own, within the agent's own caps (exposure.go). Core cannot
+	// turn it on.
+	ExposureScanner bool
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -161,6 +166,7 @@ func (c Config) Options() []string {
 	add(c.ComplianceTools, "compliance-tools")
 	add(c.PluginRelay, "plugin-relay")
 	add(c.Uptime, "uptime")
+	add(c.ExposureScanner, "exposure-scanner")
 	add(c.SystemRoots, "system-roots")
 	add(c.RequireSignedTasks, "require-signed-tasks")
 	return out
@@ -1185,6 +1191,21 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		// asked (internal/agent/traffic.go).
 		var body []byte
 		if body, err = json.Marshal(c.trafficSample(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.ExposureListenTask, agentprotocol.ExposureScanTask:
+		// Listening sockets and interface addresses (read-only), or an
+		// external scan from this server, which needs -exposure-scanner
+		// and keeps the agent's own caps (internal/agent/exposure.go).
+		var result any
+		if task.Kind == agentprotocol.ExposureListenTask {
+			result = c.exposureListen(ctx, task)
+		} else {
+			result = c.exposureScan(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
