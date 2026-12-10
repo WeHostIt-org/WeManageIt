@@ -97,6 +97,8 @@ wmi firewall status                         # each Server's firewall state and w
 wmi firewall blocks 203.0.113.0/24          # blocked addresses in a range, across sources
 wmi firewall watch --server web-1 --interval 2   # new firewall events, live, until Ctrl+C
 wmi firewall traffic --server web-1 --hours 24  # traffic totals and top talkers
+wmi firewall exposure --server web-1        # verified addresses and ports, declared against observed
+wmi firewall findings --status open         # exposure findings
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
@@ -111,6 +113,7 @@ wmi firewall traffic --server web-1 --hours 24  # traffic totals and top talkers
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
+- `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 
 ## Terminals
 

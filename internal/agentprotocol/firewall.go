@@ -33,9 +33,9 @@ const (
 	FirewallError        = "error"
 )
 
-// Adapter capabilities, which the web shows per engine. Only read
-// capabilities exist in this version of the protocol; changing a host's
-// firewall is not part of it.
+// Adapter capabilities, which the web shows per engine. Changing rules
+// (CapApply, firewall_manage.go) is nftables' only, in WeManageIt's own
+// table.
 const (
 	CapDetect    = "detect"
 	CapReadState = "read_state"
@@ -85,6 +85,9 @@ type FirewallState struct {
 	CheckedAt time.Time `json:"checkedAt"`
 	// TookMillis is how long the read took on the agent.
 	TookMillis int64 `json:"tookMillis"`
+	// Managed is WeManageIt's own table (FW5); agents before FW5 leave it
+	// out, and Core then refuses changes with a message to upgrade.
+	Managed *ManagedState `json:"managed,omitempty"`
 }
 
 // MaxFirewallRules is the most rules one answer carries.

@@ -3089,6 +3089,84 @@ impl Client {
         self.call("POST", &crate::path("/api/plugins/{id}/imports/{imp}/{importId}/apply", &[("id", id), ("imp", imp), ("importId", import_id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List databases.
+    ///
+    /// PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.
+    ///
+    /// `GET /api/databases` · requires administrator.
+    pub async fn list_databases(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/databases", query, None).await
+    }
+
+    /// Add a database by address.
+    ///
+    /// engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.
+    ///
+    /// `POST /api/databases` · requires administrator.
+    ///
+    /// Body schema: `DatabaseInput` in the OpenAPI contract.
+    pub async fn add_database_by_address<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/databases", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Databases settings.
+    ///
+    /// backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
+    ///
+    /// `GET /api/databases/settings` · requires administrator.
+    pub async fn read_databases_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/databases/settings", query, None).await
+    }
+
+    /// Change Databases settings.
+    ///
+    /// Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.
+    ///
+    /// `PUT /api/databases/settings` · requires administrator.
+    ///
+    /// Body schema: `DatabaseSettings` in the OpenAPI contract.
+    pub async fn change_databases_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/databases/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a database.
+    ///
+    /// Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.
+    ///
+    /// `GET /api/databases/{id}` · requires administrator.
+    pub async fn read_database(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/databases/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a database.
+    ///
+    /// Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.
+    ///
+    /// `PUT /api/databases/{id}` · requires administrator.
+    ///
+    /// Body schema: `DatabaseInput` in the OpenAPI contract.
+    pub async fn change_database<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/databases/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a database.
+    ///
+    /// Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.
+    ///
+    /// `DELETE /api/databases/{id}` · requires administrator.
+    pub async fn remove_database(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/databases/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a database's latest sample.
+    ///
+    /// The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. A Valkey or Redis sample also has valkey: commands (INFO commandstats with the change per second), clients (CLIENT LIST, up to 200), slowLog (the 32 newest entries), latency (LATENCY LATEST), pubsub and replicas. Query text, Valkey command arguments, channel names and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked), arguments as ? (argsMasked), no channel names (namesHidden) and no client addresses (clientHidden, addrHidden). Serving them raw is audited as databases.query_text, without the text. Needs read on the database.
+    ///
+    /// `GET /api/databases/{id}/sample` · requires administrator.
+    pub async fn read_database_s_latest_sample(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/databases/{id}/sample", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -3541,6 +3619,240 @@ impl Client {
         self.call("POST", &crate::path("/api/firewall/cloudflare/connections/{id}/refresh", &[("id", id)]), &[], None).await
     }
 
+    /// Read the exposure map.
+    ///
+    /// Each Server the caller may read: its public addresses Core verified as its own and how (connection or interface), its ports declared against observed (listening, published by Docker, open from outside; expected, proxy entry) with a status in words, Traefik routers, Pangolin routes and expected ports; Cloudflare A and AAAA records pointing at those addresses (records pointing at no Server only for administrators), open and high finding counts, and whether external scans are on. Changes nothing.
+    ///
+    /// `GET /api/firewall/exposure` · requires any role.
+    pub async fn read_exposure_map(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/exposure", query, None).await
+    }
+
+    /// List exposure findings.
+    ///
+    /// Findings on Servers the caller may read, most severe first: unexpected_port, outside_proxy, cert_expiring or dns_origin, with status (open, acknowledged, suppressed, resolved), owner, until and note. status (active, open, acknowledged, suppressed, resolved), kind and server narrow them. Viewer rights are applied in the query. 403 for a Server the caller may not read.
+    ///
+    /// `GET /api/firewall/exposure/findings` · requires any role.
+    pub async fn list_exposure_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/exposure/findings", query, None).await
+    }
+
+    /// Acknowledge, suppress, assign or reopen a finding.
+    ///
+    /// Needs the Exposure Review right (firewall.exposure) or administrator, and execute access to the Server. status is open, acknowledged or suppressed; suppressing needs until, at most 365 days ahead; acknowledging may set until; the finding opens again when until passes. ownerId is an active person or empty. Current version required (409). A resolved finding cannot be changed; it opens again if seen again. Audited.
+    ///
+    /// `PUT /api/firewall/exposure/findings/{id}` · requires any role.
+    ///
+    /// Body schema: `ExposureFindingInput` in the OpenAPI contract.
+    pub async fn acknowledge_suppress_assign_or_reopen_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/exposure/findings/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Server's expected ports.
+    ///
+    /// The ports people declared this Server is expected to expose (tcp or udp, with a note).
+    ///
+    /// `GET /api/environments/{id}/firewall/expected` · requires any role.
+    pub async fn read_server_s_expected_ports(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/firewall/expected", &[("id", id)]), query, None).await
+    }
+
+    /// Declare a Server's expected ports.
+    ///
+    /// Needs the Exposure Review right (firewall.exposure) or administrator, and write access to the Server. At most 500 ports; notes up to 200 characters. Current version required (409). Findings are evaluated again at once. Audited. Changes nothing in any firewall.
+    ///
+    /// `PUT /api/environments/{id}/firewall/expected` · requires any role.
+    ///
+    /// Body schema: `ExpectedPorts` in the OpenAPI contract.
+    pub async fn declare_server_s_expected_ports<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/environments/{id}/firewall/expected", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Server's listening ports now.
+    ///
+    /// Reads the Server's listening sockets and interface addresses through its agent when the last read is older than 5 seconds. 409 while live reads are off or host management is off. Read-only.
+    ///
+    /// `POST /api/environments/{id}/firewall/exposure/refresh` · requires any role.
+    pub async fn read_server_s_listening_ports_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/exposure/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// List external scans.
+    ///
+    /// The last 100 scans whose vantage point and every target the caller may read (applied in the query), newest first.
+    ///
+    /// `GET /api/firewall/exposure/scans` · requires any role.
+    pub async fn list_external_scans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/exposure/scans", query, None).await
+    }
+
+    /// Read an external scan.
+    ///
+    /// A scan with every address and port it tried: open, closed or filtered, the first line a service sent, and the certificate read on TLS ports. 404 when the caller may not read all its Servers.
+    ///
+    /// `GET /api/firewall/exposure/scans/{id}` · requires any role.
+    pub async fn read_external_scan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/firewall/exposure/scans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Preview an external scan.
+    ///
+    /// What a scan would do, without starting it: the verified public addresses of each Server with their proof, ports and TLS names, what is refused and why, the port count, whether it is broad and needs approval, notes about the vantage point, and a digest. profile is common, observed or custom (ports, at most 1,024). Needs scans on, the External Exposure Scans right (firewall.scan) or administrator, and execute access to every Server and the vantage point. A typed address or name is never a target.
+    ///
+    /// `POST /api/firewall/exposure/scans/preview` · requires any role.
+    ///
+    /// Body schema: `ExposureScanInput` in the OpenAPI contract.
+    pub async fn preview_external_scan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/exposure/scans/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start an external scan.
+    ///
+    /// Starts a previewed scan: digest must match the preview (409 when anything changed) and confirm must list every target address and only those. Needs a recent sign-in, the change calendar's consent (kind firewall.exposure.scan) and, when the policy asks, an approval (state approval). One scan runs at a time (409). The vantage point's agent scans one Server at a time with ownership checked again before each, at most 20 connections a second and 8 at once. Every step is audited.
+    ///
+    /// `POST /api/firewall/exposure/scans` · requires any role.
+    ///
+    /// Body schema: `ExposureScanInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn start_external_scan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/exposure/scans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop an external scan.
+    ///
+    /// Stops a waiting or running scan (closing its approval); the agent stops within about 5 seconds. Needs the External Exposure Scans right, administrator, or to have started it. 409 when it already finished. Audited.
+    ///
+    /// `POST /api/firewall/exposure/scans/{id}/stop` · requires any role.
+    pub async fn stop_external_scan(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/exposure/scans/{id}/stop", &[("id", id)]), &[], None).await
+    }
+
+    /// List firewall rule sets.
+    ///
+    /// Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.
+    ///
+    /// `GET /api/firewall/rulesets` · requires any role.
+    pub async fn list_firewall_rule_sets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/rulesets", query, None).await
+    }
+
+    /// Create a firewall rule set.
+    ///
+    /// Needs the Firewall Rule Changes right (firewall.rules) or administrator, and execute access to every Server in servers (agent-managed, host management on). Every token is validated: rule IDs, directions, actions, protocols, ports, addresses and networks, interfaces and comments; at most 500 rules. A Server has one rule set; binding moves it. Changes nothing on any Server. Audited.
+    ///
+    /// `POST /api/firewall/rulesets` · requires any role.
+    ///
+    /// Body schema: `FirewallRuleSetInput` in the OpenAPI contract.
+    pub async fn create_firewall_rule_set<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/rulesets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a firewall rule set.
+    ///
+    /// As creating, with the current version (409 when it changed); execute access is needed to every Server bound before or after. Changes nothing on any Server until a change is applied. Audited with the rules before and after.
+    ///
+    /// `PUT /api/firewall/rulesets/{id}` · requires any role.
+    ///
+    /// Body schema: `FirewallRuleSetInput` in the OpenAPI contract.
+    pub async fn change_firewall_rule_set<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/rulesets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a firewall rule set.
+    ///
+    /// Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+    ///
+    /// `POST /api/firewall/rulesets/{id}/archive` · requires any role.
+    pub async fn archive_firewall_rule_set(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/rulesets/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List firewall rule templates.
+    ///
+    /// Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Ports, built with the management networks from the settings (ports Docker publishes are forwarded to containers and not filtered by any of them); from and to set the game server port range. problem says why one cannot be built yet.
+    ///
+    /// `GET /api/firewall/rule-templates` · requires any role.
+    pub async fn list_firewall_rule_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/rule-templates", query, None).await
+    }
+
+    /// Read a Server's managed firewall rules.
+    ///
+    /// The rule set bound to the Server, what WeManageIt's table on it holds (from the agent's last read), drift (in_sync, not_applied, drifted, missing, unmanaged, none, unknown, changing), whether the agent may change it and why not, the change under way and the last 20 changes. Viewer rights apply.
+    ///
+    /// `GET /api/environments/{id}/firewall/managed` · requires any role.
+    pub async fn read_server_s_managed_firewall_rules(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/firewall/managed", &[("id", id)]), query, None).await
+    }
+
+    /// Preview a firewall change.
+    ///
+    /// Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).
+    ///
+    /// `POST /api/environments/{id}/firewall/changes/preview` · requires any role.
+    ///
+    /// Body schema: `FirewallChangeInput` in the OpenAPI contract.
+    pub async fn preview_firewall_change<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/changes/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply a firewall change.
+    ///
+    /// Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change and opens a new connection to Core, which proves the agent reaches Core and nothing about SSH or other paths into the Server; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.
+    ///
+    /// `POST /api/environments/{id}/firewall/changes` · requires any role.
+    ///
+    /// Body schema: `FirewallChangeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_firewall_change<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/changes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Adopt a Server's managed firewall rules.
+    ///
+    /// Makes what WeManageIt's table on the Server holds the declared rule set: the bound rule set when only this Server uses it, otherwise a new rule set bound to it. Changes nothing on the Server. Needs the Firewall Rule Changes right and execute access. Audited.
+    ///
+    /// `POST /api/environments/{id}/firewall/adopt` · requires any role.
+    pub async fn adopt_server_s_managed_firewall_rules(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/adopt", &[("id", id)]), &[], None).await
+    }
+
+    /// List firewall changes.
+    ///
+    /// The last 100 changes on Servers the caller may read, newest first; server narrows them (403 for a Server the caller may not read).
+    ///
+    /// `GET /api/firewall/changes` · requires any role.
+    pub async fn list_firewall_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/changes", query, None).await
+    }
+
+    /// Read a firewall change.
+    ///
+    /// A change with its diff, checks, state, window and who asked and answered. 404 when the caller may not read its Server.
+    ///
+    /// `GET /api/firewall/changes/{id}` · requires any role.
+    pub async fn read_firewall_change(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/firewall/changes/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Keep a firewall change.
+    ///
+    /// Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached or cannot open a new connection to Core: it then restores the previous rules when the window ends. 409 when rule changes were turned off: the change is rolled back instead. Audited.
+    ///
+    /// `POST /api/firewall/changes/{id}/keep` · requires any role.
+    pub async fn keep_firewall_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/changes/{id}/keep", &[("id", id)]), &[], None).await
+    }
+
+    /// Roll back a firewall change.
+    ///
+    /// Cancels a change waiting for approval or to run, or asks the agent to restore the previous rules of a change in its window. 409 when it already finished. Audited.
+    ///
+    /// `POST /api/firewall/changes/{id}/rollback` · requires any role.
+    pub async fn roll_back_firewall_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/changes/{id}/rollback", &[("id", id)]), &[], None).await
+    }
+
     /// List security events.
     ///
     /// Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.
@@ -3570,7 +3882,7 @@ impl Client {
 
     /// Save the firewall settings.
     ///
-    /// Current version required (409 when it changed). fullIpDays is at most 30. Audited.
+    /// Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.
     ///
     /// `PUT /api/firewall/settings` · requires administrator.
     ///
@@ -11403,6 +11715,51 @@ impl Client {
     /// Body schema: `ChangeAction` in the OpenAPI contract.
     pub async fn say_whether_action_makes_changes<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/changes/actions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your calendar subscription.
+    ///
+    /// Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.
+    ///
+    /// `GET /api/changes/ical-token` · requires any role.
+    pub async fn read_your_calendar_subscription(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/ical-token", query, None).await
+    }
+
+    /// Make your calendar subscription.
+    ///
+    /// Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.
+    ///
+    /// `POST /api/changes/ical-token` · requires any role.
+    pub async fn make_your_calendar_subscription(&self) -> Result<Value> {
+        self.call("POST", "/api/changes/ical-token", &[], None).await
+    }
+
+    /// Revoke your calendar subscription.
+    ///
+    /// The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).
+    ///
+    /// `POST /api/changes/ical-token/revoke` · requires any role.
+    pub async fn revoke_your_calendar_subscription(&self) -> Result<Value> {
+        self.call("POST", "/api/changes/ical-token/revoke", &[], None).await
+    }
+
+    /// List calendar subscriptions.
+    ///
+    /// Every live iCal feed token: owner, hint, when it was made and last used.
+    ///
+    /// `GET /api/changes/ical-tokens` · requires administrator.
+    pub async fn list_calendar_subscriptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/ical-tokens", query, None).await
+    }
+
+    /// Revoke a calendar subscription.
+    ///
+    /// Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).
+    ///
+    /// `POST /api/changes/ical-tokens/{id}/revoke` · requires administrator.
+    pub async fn revoke_calendar_subscription(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/changes/ical-tokens/{id}/revoke", &[("id", id)]), &[], None).await
     }
 
     /// List Flows.

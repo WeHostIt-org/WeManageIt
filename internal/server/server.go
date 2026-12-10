@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,7 @@ import (
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/crowdsec"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
@@ -105,6 +107,7 @@ import (
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
+	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/tenancy"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
@@ -1000,6 +1003,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		volumes, err := containerModule.VolumeList(ctx, id)
 		return list, volumes, err
 	}
+	// The backup gate decides whether an update may go ahead, so it reads
+	// the engine now: the state cache may still hold a list taken before
+	// the container was created (another module, such as Databases or the
+	// Firewall, may have read it moments earlier).
+	policyModule.LiveInventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
+		list, err := containerModule.ListLive(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		volumes, err := containerModule.VolumeListLive(ctx, id)
+		return list, volumes, err
+	}
 	policyModule.Register(route("backuppolicies", private))
 	// Remediation runs act through the modules that own each change.
 	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {
@@ -1622,6 +1637,37 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
 	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
 	firewallModule.Traffic = agentModule.Traffic
+	// FW4, Exposure: listening ports and interface addresses through the
+	// agents, the address each agent connects from (ownership proof),
+	// containers' Traefik labels, Pangolin routes from plugins, and the
+	// external scan behind the Exposure Scans right, a recent sign-in,
+	// Approvals and the change calendar (wired below with it).
+	firewallModule.Listen, firewallModule.Scan = agentModule.ExposureListen, agentModule.ExposureScan
+	firewallModule.Peers = func(ctx context.Context, window time.Duration) (map[string]firewall.PeerAddress, error) {
+		list, err := agentModule.PeerAddresses(ctx, window)
+		out := map[string]firewall.PeerAddress{}
+		for id, p := range list {
+			out[id] = firewall.PeerAddress{Address: p.Address, Seen: p.Seen}
+		}
+		return out, err
+	}
+	firewallModule.Containers = containerModule.List
+	firewallModule.Ingress = func(ctx context.Context) (map[string]firewall.IngressRoute, error) {
+		workloads, _, err := pluginModule.Exposure(ctx)
+		out := map[string]firewall.IngressRoute{}
+		for k, in := range workloads {
+			out[k] = firewall.IngressRoute{Level: in.Level, Detail: in.Detail, Source: in.Source}
+		}
+		return out, err
+	}
+	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
+	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
+	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})
+	// FW5: changes to WeManageIt's own firewall table, through the agent.
+	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
+	firewallModule.AgentApproved = agentModule.Approved
+	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
@@ -1931,7 +1977,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// executions in an edition that cannot show or change them.
 		queue.Gate = nil
 	}
+	changeModule.Base = actionModule.PublicURL
 	changeModule.Register(route("changes", private))
+	changeModule.RegisterFeed(route("changes", public))
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// CrowdSec: decisions, alerts, bouncers, machines and hub read through
 	// agents and Local APIs, Ban and Unban behind the Block and Unblock
@@ -1977,6 +2025,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out
 	}
 	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{Resolved: crowdsecModule.ApprovalResolved})
+	// Firewall Exposure's external scans ask the change calendar too.
+	if has("changes") {
+		firewallModule.ChangeGate = crowdsecModule.ChangeGate
+	}
 	crowdsecModule.Register(route("crowdsec", private))
 	lead("crowdsec", func(ctx context.Context) error { go crowdsecModule.Run(ctx); return nil })
 	if has("crowdsec") {
@@ -2260,6 +2312,50 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	terminalModule.SSH, terminalModule.StepUp = stepcaModule, a.Recent
 	lead("stepca", func(ctx context.Context) error { go stepcaModule.Run(ctx); return nil })
+	// Databases: live views of PostgreSQL and Valkey (docs/DATABASES.md).
+	// Discovery reads containers only in editions that manage them.
+	databaseModule, err := databases.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	if err = databaseModule.UseCoreValkey(migrationCtx, opts.Valkey); err != nil {
+		return nil, err
+	}
+	databaseModule.Tunnel, databaseModule.HasRight = agentModule.Tunnel, a.HasRight
+	// Postgres has no network counters: the database container's traffic
+	// comes from the container metrics agents send to Observe.
+	databaseModule.Traffic = func(ctx context.Context, env, container string) (float64, float64, bool, error) {
+		sel := `{wmi_environment=` + strconv.Quote(env) + `,name=` + strconv.Quote(container) + `}`
+		read := func(metric string) (float64, bool, error) {
+			list, err := obsModule.Vector(ctx, `sum(rate(`+metric+sel+`[2m]))`, time.Now())
+			if err != nil || len(list) == 0 {
+				return 0, false, err
+			}
+			return list[0].Value, true, nil
+		}
+		in, ok, err := read("container_network_receive_bytes_total")
+		if err != nil || !ok {
+			return 0, 0, false, err
+		}
+		out, ok, err := read("container_network_transmit_bytes_total")
+		return in, out, ok, err
+	}
+	if has("containers") {
+		databaseModule.Containers = containerModule.List
+	}
+	// History goes to Observe's metrics store through its write API, and
+	// the starter alert rules raise database alerts like any other.
+	databaseModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "databases", env, b)
+	}
+	databaseModule.Raise, databaseModule.Resolve, databaseModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	// A starved pool or a stuck dispatcher links to Core's own database,
+	// where the edition has the Databases page.
+	if has("databases") {
+		healthModule.DatabaseLink = "#Databases?db=" + databases.CorePostgresID + "&tab=activity"
+	}
+	databaseModule.Register(route("databases", private))
+	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.

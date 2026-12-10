@@ -251,6 +251,11 @@
           "pages": ["Proxmox"]
         },
         {
+          "file": "DATABASES.md",
+          "label": "Databases",
+          "pages": ["Databases"]
+        },
+        {
           "file": "AZURE-CONTAINERS.md",
           "label": "Azure containers",
           "pages": ["Azure containers"]

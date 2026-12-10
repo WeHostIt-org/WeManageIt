@@ -20,6 +20,9 @@
 | CrowdSec decision spike, protected address banned, Local API unreachable, bouncer not pulling, machine heartbeat stopped, hub updates available, CrowdSec stopped answering | warning; critical for a protected address banned or a spike four times the threshold; info for hub updates | A Server's or Local API's [CrowdSec](CROWDSEC.md#alerts) read | It clears |
 | Detection rule hit | info for Informational and Low rules, warning for Medium, critical for High and Critical | An enabled [detection rule](DETECTIONS.md#alerts) records a new hit | No new match for the rule's window, or the rule is disabled or changed |
 | Security Case overdue | follows the Case's severity, as for detection rule hits | A [security Case](CASES.md#response-and-resolution-targets) passes its response or resolution target | The Case responds, closes or gets a later target |
+| Firewall exposure finding | critical for a high finding, warning for a medium one | A [Firewall Exposure](FIREWALL.md#findings) finding opens: an unexpected open or listening port, a service exposed outside the proxy, a certificate expiring or expired, or a DNS record revealing the origin | The finding is resolved, acknowledged or suppressed |
+| Firewall rules drifted | warning | WeManageIt's [firewall table](FIREWALL.md#drift-and-adopting) on a Server differs from what was last applied, or is gone | The table matches what was applied again: the rule set is applied again or what is there is adopted |
+| Database alert rule | warning or critical, by rule | A [Databases starter alert rule](DATABASES.md#alerts) turned on in Databases Settings: connections, idle transactions, lock waits, replication or transaction ID age on PostgreSQL; memory, refused writes, blocked clients or replication on Valkey and Redis | It clears, or the database is no longer monitored |
 | OpenBao sealed or unreachable | critical | The [OpenBao add-on](ADDONS.md#sealed-and-unsealed) stays sealed or unreachable for 5 minutes | It is unsealed and answers again |
 | Change freeze started or overridden | info when a [freeze window](CHANGE-CALENDAR.md#freeze-windows) starts; warning for an [emergency override](CHANGE-CALENDAR.md#emergency-overrides) | The freeze starts, or someone opens an override | The freeze ends; the override ends or is revoked |
 | Swarm degraded or down | warning when a [Docker Swarm](SWARM.md#health) is degraded (a manager server, node or manager node unreachable, a service below its desired tasks, a paused update); critical when it is down (no manager answers, no leader, quorum lost) | The Swarm check, every minute and whenever its page is opened | The Swarm is healthy again |
@@ -68,6 +71,8 @@ Core checks itself and its workers every 30 seconds. A failing check raises a **
 | Executions tagged *tag* | critical | Executions have waited five minutes for a tag that no worker group has and Core does not run. |
 | Executions interrupted | warning, one-time | A restart of Core or the loss of a worker interrupted executions since the last check. They are not retried. |
 | step-ca | warning; critical for agent certificates | With the [step-ca add-on](ADDONS.md#alerts): step-ca has not answered for 5 minutes (warning), a Server's agent certificate expires within 3 days (critical), or SSH host certificates expire within 3 days (warning). |
+
+The **Database connections** and **Execution dispatcher** checks link to the live view of Core's own PostgreSQL (**Open Live View**) where the edition has the [Databases](DATABASES.md) page, to see which sessions hold the connections.
 
 To be told only about these, give an Alerter the type **Core or worker failure** and the minimum level **critical**.
 

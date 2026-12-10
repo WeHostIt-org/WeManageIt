@@ -230,6 +230,7 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
  COALESCE(x.mitigation || ', residual risk ' || x.residual_risk || ', until ' || to_char(x.expires_at,'YYYY-MM-DD') || ': ' || x.justification,'')
  FROM vuln_findings f JOIN vuln_artifacts a ON a.id=f.artifact_id LEFT JOIN vuln_exceptions x ON x.id=f.exception_id
  WHERE f.resolved_at IS NULL AND (f.exception_id IS NULL OR x.kind='mitigate') AND NOT f.disputed
+ AND (a.kind<>'image' OR EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id))
  AND ($1='' OR EXISTS(SELECT 1 FROM vuln_links l WHERE l.artifact_id=a.id AND l.environment_id::text=$1)) AND ($2='' OR a.id::text=$2)
  AND (cardinality($3::text[])=0 OR f.bucket=ANY($3)) AND (cardinality($4::text[])=0 OR f.severity=ANY($4))
  AND (cardinality($5::text[])=0 OR f.id::text=ANY($5))

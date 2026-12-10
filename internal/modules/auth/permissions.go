@@ -108,6 +108,8 @@ var ResourceKinds = []ResourceKind{
 	{"swarm", "Docker Swarms", []string{"logs", "inspect"}, "swarms"},
 	{"uptime-monitor", "Uptime monitors", []string{}, "uptime_monitors"},
 	{"status-page", "Status pages", []string{}, "uptime_pages"},
+	// Databases on the Databases page: read opens an instance's live view.
+	{"database", "Databases", []string{}, "database_instances"},
 }
 
 func kindOf(name string) (ResourceKind, bool) {
@@ -179,6 +181,13 @@ var Rights = []Right{
 	{Name: "cases.work", Label: "Security cases", Description: "Open security Cases and work on the Cases its holder can see: change them, add evidence from the Servers it may read, notes, tasks and files, assign, share, merge and link Incidents. It never shows a Case tied to a Server its holder may not read unless the Case is assigned or shared to them, and any ban from a Case still needs the CrowdSec or Fail2ban rights.",
 		match: []string{"POST /api/cases", "PATCH /api/cases/{id}", "POST /api/cases/{id}/items", "POST /api/cases/{id}/items/{item}/done", "POST /api/cases/{id}/uploads",
 			"PUT /api/cases/{id}/sharing", "POST /api/cases/{id}/merge", "PUT /api/cases/{id}/incident", "POST /api/cases/{id}/responses"}},
+	{Name: "firewall.exposure", Label: "Exposure review", Description: "Declare the ports each Server is expected to expose, and acknowledge, suppress, assign or reopen exposure findings, on the Servers its holder may run things on. It changes nothing in any firewall.",
+		match: []string{"PUT /api/environments/{id}/firewall/expected", "PUT /api/firewall/exposure/findings/{id}"}},
+	{Name: "firewall.scan", Label: "External exposure scans", Description: "Preview, start and stop external scans of the public addresses Core verified as the Servers' own, from the vantage point Server, on Servers its holder may run things on. Scans stay off until an administrator turns them on, need a recent sign-in, and follow the approval policy and the change calendar.",
+		match: []string{"POST /api/firewall/exposure/scans/preview", "POST /api/firewall/exposure/scans", "POST /api/firewall/exposure/scans/{id}/stop"}},
+	{Name: "firewall.rules", Label: "Firewall rule changes", Description: "Create and change rule sets, bind them to Servers, preview and apply them, keep or roll back a change, and adopt what a Server has, on Servers its holder may run things on. Only WeManageIt's own nftables table is written; changes stay off until an administrator turns them on, need a recent sign-in, follow the approval policy and the change calendar, and are rolled back by the agent unless confirmed in time.",
+		match: []string{"POST /api/firewall/rulesets", "PUT /api/firewall/rulesets/{id}", "POST /api/firewall/rulesets/{id}/archive", "POST /api/environments/{id}/firewall/changes/preview",
+			"POST /api/environments/{id}/firewall/changes", "POST /api/environments/{id}/firewall/adopt", "POST /api/firewall/changes/{id}/keep", "POST /api/firewall/changes/{id}/rollback"}},
 	{Name: "files.share", Label: "File sharing management", Description: "Create, change, archive and restore file shares on servers' folders, disks and Docker volumes, grant and revoke access to them, and read their activity. Sharing a system folder or allowing anonymous upload also needs an administrator.",
 		match: []string{"* /api/file-shares*", "* /api/share-users*", "* /api/file-connections*", "* /api/transfer-jobs*", "GET /api/file-sharing/*"}},
 	{Name: "audit.read", Label: "Auditing", Description: "Read, filter, verify and export the audit trail and service logs.",
@@ -221,6 +230,7 @@ var Rights = []Right{
 	{Name: "remediation.approve", Label: "Remediation approval", Separated: true, Description: "Review and run vulnerability remediation plans, cancel scheduled runs, and archive, restore or delete plans.",
 		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "PUT /api/vulnerabilities/plans/{id}/amendment", "* /api/vulnerabilities/plans/{id}/exclusions*", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}",
 			"POST /api/vulnerabilities/plans/archive", "POST /api/vulnerabilities/plans/restore", "DELETE /api/vulnerabilities/plans/{id}"}},
+	{Name: "databases.sensitive", Label: "Database sensitive data", Description: "See query text and client addresses unmasked on the Databases pages of the instances the person can read. Administrators always see them."},
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
 }

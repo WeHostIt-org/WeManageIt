@@ -1,0 +1,164 @@
+// What a remediation run achieved, in words: the verified findings, why
+// nothing changed, and what waits on a person. Core works out the counts
+// (Run.summary); this lays them out.
+
+export type RunSummary = {
+  targeted: number;
+  verified: number;
+  outcomes: Record<string, number>;
+  failed: number;
+  manual: number;
+  proposed: number;
+  needsYou: number;
+};
+
+export type SummaryStep = {
+  action: string;
+  status: string;
+  findings: { id: string }[] | null;
+  resolved: string[];
+  remaining: string[];
+};
+
+// Run statuses, named for people. A badge always shows its words, so the
+// tone is never the only sign.
+export const runLabels: Record<string, string> = {
+  succeeded: "Succeeded",
+  partial: "Partial",
+  "no-change": "No Change",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  scheduled: "Scheduled",
+  queued: "Queued",
+  running: "Running",
+};
+
+export const runTone: Record<string, string> = {
+  succeeded: "good",
+  partial: "warn",
+  "no-change": "warn",
+  failed: "bad",
+  cancelled: "neutral",
+  scheduled: "neutral",
+  queued: "neutral",
+  running: "warn",
+};
+
+const hostActions = ["upgrade-packages", "install-packages", "kernel-upgrade"];
+
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`;
+
+// verifiedLine is the run's headline count.
+export function verifiedLine(s: RunSummary) {
+  return `${s.verified} Of ${s.targeted} Findings Verified`;
+}
+
+// noChangeReasons says why a run verified nothing, from its steps: those
+// left to a person, merge requests waiting, images or Servers already up
+// to date, steps with nothing to run and excluded steps. Empty when the
+// run verified something or has not finished.
+export function noChangeReasons(status: string, steps: SummaryStep[]) {
+  if (status !== "no-change") return "";
+  const count = (f: (s: SummaryStep) => boolean) => steps.filter(f).length;
+  const manual = count((s) => s.status === "manual"),
+    proposed = count((s) => s.status === "proposed"),
+    images = count(
+      (s) => s.status === "unchanged" && !hostActions.includes(s.action),
+    ),
+    servers = count(
+      (s) => s.status === "unchanged" && hostActions.includes(s.action),
+    ),
+    skipped = count((s) => s.status === "skipped"),
+    excluded = count((s) => s.status === "excluded");
+  const parts: string[] = [];
+  if (manual)
+    parts.push(`${plural(manual, "step was", "steps were")} left to you`);
+  if (proposed)
+    parts.push(
+      `${plural(proposed, "merge request is", "merge requests are")} waiting to be merged`,
+    );
+  if (images)
+    parts.push(
+      `${plural(images, "image was", "images were")} already up to date`,
+    );
+  if (servers)
+    parts.push(
+      `${plural(servers, "Server already had", "Servers already had")} the newest packages`,
+    );
+  if (skipped)
+    parts.push(`${plural(skipped, "step had", "steps had")} nothing to run`);
+  if (excluded)
+    parts.push(
+      `${plural(excluded, "step was", "steps were")} excluded from the plan`,
+    );
+  if (!parts.length) return "Nothing changed.";
+  return `Nothing changed: ${parts.join(", ")}.`;
+}
+
+// needsYouLine names what waits on a person, or is empty.
+export function needsYouLine(s: RunSummary) {
+  const parts: string[] = [];
+  if (s.manual)
+    parts.push(plural(s.manual, "step to do by hand", "steps to do by hand"));
+  if (s.proposed)
+    parts.push(
+      plural(s.proposed, "merge request to merge", "merge requests to merge"),
+    );
+  return parts.join(", ");
+}
+
+// stepCounts is a step's verified and still reported findings. A step that
+// never got to verify (left to a person, unchanged, not run) still has all
+// its findings reported.
+export function stepCounts(s: SummaryStep) {
+  const verified = s.resolved.length;
+  const still =
+    s.resolved.length + s.remaining.length > 0
+      ? s.remaining.length
+      : Math.max((s.findings ?? []).length - verified, 0);
+  return { verified, still };
+}
+
+// summaryOf reads a run's summary, working it out from the steps for a
+// Core that does not send one.
+export function summaryOf(run: {
+  summary?: RunSummary;
+  steps: SummaryStep[];
+}): RunSummary {
+  if (run.summary) return run.summary;
+  const executable = [
+    ...hostActions,
+    "update-image",
+    "use-fixed-image",
+    "rebuild",
+    "rebuild-image",
+  ];
+  const targeted = new Set<string>(),
+    verified = new Set<string>(),
+    outcomes: Record<string, number> = {};
+  let failed = 0,
+    manual = 0,
+    proposed = 0;
+  for (const s of run.steps) {
+    outcomes[s.status] = (outcomes[s.status] ?? 0) + 1;
+    if (
+      ["failed", "rolled-back", "rollback-failed", "stale"].includes(s.status)
+    )
+      failed++;
+    if (s.status === "manual") manual++;
+    if (s.status === "proposed") proposed++;
+    s.resolved.forEach((id) => verified.add(id));
+    if (s.status === "excluded" || !executable.includes(s.action)) continue;
+    (s.findings ?? []).forEach((f) => targeted.add(f.id));
+  }
+  return {
+    targeted: targeted.size,
+    verified: [...verified].filter((id) => targeted.has(id)).length,
+    outcomes,
+    failed,
+    manual,
+    proposed,
+    needsYou: manual + proposed,
+  };
+}

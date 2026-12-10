@@ -17,16 +17,16 @@ import {
   type Window,
 } from "./shared";
 import { HelpTip } from "../../components/HelpTip";
+import {
+  needsYouLine,
+  noChangeReasons,
+  runLabels,
+  runTone,
+  stepCounts,
+  summaryOf,
+  verifiedLine,
+} from "./runSummary";
 
-export const runTone: Record<string, string> = {
-  succeeded: "good",
-  partial: "warn",
-  failed: "bad",
-  cancelled: "neutral",
-  scheduled: "neutral",
-  queued: "neutral",
-  running: "warn",
-};
 const stepTone: Record<string, string> = {
   succeeded: "good",
   skipped: "neutral",
@@ -280,73 +280,89 @@ export function RunsPanel({
         </p>
       )}
       {runs?.length === 0 && <p className="muted">Not run yet.</p>}
-      {runs?.map((r) => (
-        <details key={r.id} className="run" open={r === runs[0]}>
-          <summary>
-            <Badge tone={runTone[r.status] ?? "neutral"}>{r.status}</Badge>{" "}
-            {r.requestedBy},{" "}
-            {date(r.startedAt ?? r.scheduledFor ?? r.createdAt)}
-            {r.override && (
+      {runs?.map((r) => {
+        const summary = summaryOf(r),
+          why = noChangeReasons(r.status, r.steps),
+          needs = needsYouLine(summary);
+        return (
+          <details key={r.id} className="run" open={r === runs[0]}>
+            <summary>
+              <Badge tone={runTone[r.status] ?? "neutral"}>
+                {runLabels[r.status] ?? r.status}
+              </Badge>{" "}
+              {r.steps.length > 0 && <strong>{verifiedLine(summary)}</strong>}{" "}
               <small className="muted">
-                {" "}
-                · outside the windows: {r.override}
+                {r.requestedBy},{" "}
+                {date(r.startedAt ?? r.scheduledFor ?? r.createdAt)}
               </small>
+              {r.override && (
+                <small className="muted">
+                  {" "}
+                  · outside the windows: {r.override}
+                </small>
+              )}
+            </summary>
+            {why && <p>{why}</p>}
+            {needs && (
+              <p>
+                <Badge tone="warn">Needs You</Badge> {needs}
+              </p>
             )}
-          </summary>
-          <ol className="plain-list" aria-label="Run steps">
-            {r.steps.map((s) => (
-              <li key={s.index}>
-                <Badge tone={stepTone[s.status] ?? "neutral"}>{s.status}</Badge>{" "}
-                <strong>{s.target}</strong>{" "}
-                {s.environment && (
-                  <small className="muted">on {s.environment}</small>
-                )}
-                <small>{s.detail}</small>
-                {s.status === "succeeded" &&
-                  s.manual &&
-                  s.manual.length > 0 && (
-                    <ul
-                      className="plain-list step-manual"
-                      aria-label="To do by hand"
-                    >
-                      {s.manual.map((m) => (
-                        <li key={m}>
-                          <small className="muted">By hand: {m}</small>
-                        </li>
-                      ))}
-                    </ul>
+            <ol className="plain-list" aria-label="Run steps">
+              {r.steps.map((s) => (
+                <li key={s.index}>
+                  <Badge tone={stepTone[s.status] ?? "neutral"}>
+                    {s.status}
+                  </Badge>{" "}
+                  <strong>{s.target}</strong>{" "}
+                  {s.environment && (
+                    <small className="muted">on {s.environment}</small>
                   )}
-                {s.backup && (
-                  <small className="muted">
-                    Backup: {s.backup.policy} run {s.backup.runId.slice(0, 8)}{" "}
-                    of {date(s.backup.finishedAt)}
-                    {s.backup.ran && " (run first)"}
-                  </small>
-                )}
-                {s.before.map((b, i) => (
-                  <small key={b.name} className="mono muted">
-                    {b.name}: {short(b.imageId)} →{" "}
-                    {s.after[i] ? short(s.after[i].imageId) : "—"}
-                    {s.after[i]?.health && ` (${s.after[i].health})`}
-                  </small>
-                ))}
-                {s.rollback.condition && (
-                  <small className="muted">
-                    Rollback: {s.rollback.condition}
-                    {s.rollback.attempted && ` — ${s.rollback.result}`}
-                  </small>
-                )}
-                {(s.resolved.length > 0 || s.remaining.length > 0) && (
+                  <small>{s.detail}</small>
+                  {s.status === "succeeded" &&
+                    s.manual &&
+                    s.manual.length > 0 && (
+                      <ul
+                        className="plain-list step-manual"
+                        aria-label="To do by hand"
+                      >
+                        {s.manual.map((m) => (
+                          <li key={m}>
+                            <small className="muted">By hand: {m}</small>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  {s.backup && (
+                    <small className="muted">
+                      Backup: {s.backup.policy} run {s.backup.runId.slice(0, 8)}{" "}
+                      of {date(s.backup.finishedAt)}
+                      {s.backup.ran && " (run first)"}
+                    </small>
+                  )}
+                  {s.before.map((b, i) => (
+                    <small key={b.name} className="mono muted">
+                      {b.name}: {short(b.imageId)} →{" "}
+                      {s.after[i] ? short(s.after[i].imageId) : "—"}
+                      {s.after[i]?.health && ` (${s.after[i].health})`}
+                    </small>
+                  ))}
+                  {s.rollback.condition && (
+                    <small className="muted">
+                      Rollback: {s.rollback.condition}
+                      {s.rollback.attempted && ` — ${s.rollback.result}`}
+                    </small>
+                  )}
                   <small>
-                    {s.resolved.length} verified, {s.remaining.length} still
-                    reported
+                    {stepCounts(s).verified} verified, {stepCounts(s).still}{" "}
+                    still reported
                   </small>
-                )}
-              </li>
-            ))}
-          </ol>
-        </details>
-      ))}
+                </li>
+              ))}
+            </ol>
+          </details>
+        );
+      })}
     </section>
   );
 }

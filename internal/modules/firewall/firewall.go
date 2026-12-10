@@ -27,6 +27,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/fwrules"
+	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
 )
 
@@ -134,7 +137,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -177,6 +180,42 @@ type Module struct {
 	// Now is replaced in tests.
 	Now func() time.Time
 
+	// FW4, Exposure. Listen reads a Server's listening sockets and
+	// interface addresses through its agent; Scan runs an external scan
+	// from the vantage Server's agent.
+	Listen func(ctx context.Context, agent string, in agentprotocol.ExposureListenRequest) (agentprotocol.ExposureListen, error)
+	Scan   func(ctx context.Context, agent string, in agentprotocol.ExposureScanRequest) (agentprotocol.ExposureScanResult, error)
+	// Peers are the addresses agents last connected to Core from directly,
+	// by agent ID, seen within the window.
+	Peers func(ctx context.Context, window time.Duration) (map[string]PeerAddress, error)
+	// Containers lists a Server's containers (for Traefik labels).
+	Containers func(ctx context.Context, env string) ([]map[string]any, error)
+	// Ingress is plugins' (Pangolin's) routes to workloads, keyed
+	// "<environment ID>/<container>".
+	Ingress func(ctx context.Context) (map[string]IngressRoute, error)
+	// CanExecute checks a person's execute access to a Server.
+	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	// StepUp asks for a recent sign-in, answering the request when there
+	// was none.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// OpenApproval and CloseApproval hold a scan for Approvals.
+	OpenApproval  func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	CloseApproval func(ctx context.Context, kind, run string)
+	// ChangeGate asks the Change Calendar whether a change to Servers may
+	// go ahead now.
+	ChangeGate func(ctx context.Context, u platform.User, kind, label string, servers []string) error
+	// Raise and Resolve open and close alerts.
+	Raise   func(ctx context.Context, e alerts.Event) error
+	Resolve func(ctx context.Context, key, message string) error
+
+	// FW5, rule changes. Apply, Confirm and Rollback reach a Server's agent
+	// (which restores the previous rules by itself unless confirmed);
+	// AgentApproved says whether an administrator approved the agent.
+	Apply         func(ctx context.Context, agent string, in agentprotocol.FirewallApplyRequest) (agentprotocol.FirewallApplyResult, error)
+	Confirm       func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
+	Rollback      func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
+	AgentApproved func(ctx context.Context, agent string) bool
+
 	mu       sync.Mutex
 	blocks   []BlockSource
 	events   []EventSource
@@ -186,6 +225,7 @@ type Module struct {
 	geo      *geoDB
 	geoMu    sync.RWMutex
 	settings cachedSettings
+	scans    sync.Map // scan ID to its cancel function
 }
 
 type cachedSettings struct {
@@ -257,6 +297,32 @@ func (m *Module) Register(mux *http.ServeMux) {
 	// FW3: traffic, read-only.
 	mux.HandleFunc("GET /api/firewall/traffic", m.trafficView)
 	mux.HandleFunc("GET /api/firewall/traffic/flows", m.trafficFlows)
+	// FW4: exposure map, findings and the external scan.
+	mux.HandleFunc("GET /api/firewall/exposure", m.exposureView)
+	mux.HandleFunc("GET /api/firewall/exposure/findings", m.listFindings)
+	mux.HandleFunc("PUT /api/firewall/exposure/findings/{id}", m.saveFinding)
+	mux.HandleFunc("GET /api/environments/{id}/firewall/expected", m.getExpected)
+	mux.HandleFunc("PUT /api/environments/{id}/firewall/expected", m.saveExpected)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/exposure/refresh", m.refreshExposure)
+	mux.HandleFunc("GET /api/firewall/exposure/scans", m.listScans)
+	mux.HandleFunc("POST /api/firewall/exposure/scans/preview", m.previewScan)
+	mux.HandleFunc("POST /api/firewall/exposure/scans", m.startScan)
+	mux.HandleFunc("GET /api/firewall/exposure/scans/{id}", m.getScan)
+	mux.HandleFunc("POST /api/firewall/exposure/scans/{id}/stop", m.stopScan)
+	// FW5: rule sets and changes to WeManageIt's own nftables table.
+	mux.HandleFunc("GET /api/firewall/rulesets", m.listRuleSets)
+	mux.HandleFunc("POST /api/firewall/rulesets", m.createRuleSet)
+	mux.HandleFunc("PUT /api/firewall/rulesets/{id}", m.saveRuleSet)
+	mux.HandleFunc("POST /api/firewall/rulesets/{id}/archive", m.archiveRuleSet)
+	mux.HandleFunc("GET /api/firewall/rule-templates", m.templates)
+	mux.HandleFunc("GET /api/environments/{id}/firewall/managed", m.managedView)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/changes/preview", m.previewChange)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/changes", m.requestChange)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/adopt", m.adoptObserved)
+	mux.HandleFunc("GET /api/firewall/changes", m.listChanges)
+	mux.HandleFunc("GET /api/firewall/changes/{id}", m.getChange)
+	mux.HandleFunc("POST /api/firewall/changes/{id}/keep", m.keepChange)
+	mux.HandleFunc("POST /api/firewall/changes/{id}/rollback", m.rollbackChange)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
@@ -292,11 +358,59 @@ type Settings struct {
 	// CloudflareSeconds is how often Cloudflare is read (60–3600); its API
 	// limits how often it may be asked.
 	CloudflareSeconds int `json:"cloudflareSeconds"`
-	Version           int `json:"version"`
+	// ExposureSeconds is how often each Server's listening ports are read
+	// (60–3600).
+	ExposureSeconds int `json:"exposureSeconds"`
+	// CertDays is how close to expiry a certificate makes a finding (1–90).
+	CertDays int `json:"certDays"`
+	// ExposureScans turns external scans on. Off by default; turning it off
+	// is the kill switch: running scans stop and no new one starts.
+	ExposureScans bool `json:"exposureScans"`
+	// ScanVantage is the Server whose agent scans (it must run with
+	// -exposure-scanner).
+	ScanVantage string `json:"scanVantage"`
+	// ScanRate is connections a second (1–20); ScanConcurrency is
+	// connections at once (1–8).
+	ScanRate        int `json:"scanRate"`
+	ScanConcurrency int `json:"scanConcurrency"`
+	// ScanApproval is when a scan waits for Approvals: broad (more than one
+	// Server, more than 100 ports, or an address proven one way only),
+	// always, or never (scans of addresses proven one way only, by the
+	// interface or by the agent's connection, still wait).
+	ScanApproval string `json:"scanApproval"`
+	// ScanApprovalGroups may approve; empty means administrators and
+	// operators.
+	ScanApprovalGroups []string `json:"scanApprovalGroups"`
+	// ScanSelfApproval lets whoever started a scan approve it. Off by
+	// default.
+	ScanSelfApproval bool `json:"scanSelfApproval"`
+	// RuleChanges turns changes to Servers' firewalls on (FW5). Off by
+	// default; turning it off is the kill switch: changes waiting are
+	// cancelled and changes in their window rolled back.
+	RuleChanges bool `json:"ruleChanges"`
+	// RuleWindowSeconds is how long an agent waits for confirmation before
+	// it restores the previous rules (30–600).
+	RuleWindowSeconds int `json:"ruleWindowSeconds"`
+	// RuleApproval is when a change waits for Approvals: broad (a new
+	// default for incoming traffic, a drop from every address, a removal,
+	// or more than 20 changed lines), always, or never.
+	RuleApproval       string   `json:"ruleApproval"`
+	RuleApprovalGroups []string `json:"ruleApprovalGroups"`
+	RuleSelfApproval   bool     `json:"ruleSelfApproval"`
+	// ManagementSources are the networks administrators reach Servers from
+	// (CIDRs): SSH from them must stay open. Empty means SSH from
+	// everywhere must stay open.
+	ManagementSources []string `json:"managementSources"`
+	// SSHPorts are the SSH ports to keep open, besides those sshd is seen
+	// listening on.
+	SSHPorts []int `json:"sshPorts"`
+	Version  int   `json:"version"`
 }
 
 func defaultSettings() Settings {
-	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}, CountDays: 7, CloudflareSeconds: 300}
+	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}, CountDays: 7, CloudflareSeconds: 300,
+		ExposureSeconds: 300, CertDays: 21, ScanRate: 10, ScanConcurrency: 4, ScanApproval: "broad", ScanApprovalGroups: []string{},
+		RuleWindowSeconds: 120, RuleApproval: "broad", RuleApprovalGroups: []string{}, ManagementSources: []string{}, SSHPorts: []int{22}}
 }
 
 func (s *Settings) normalize() {
@@ -323,6 +437,43 @@ func (s *Settings) normalize() {
 		s.CloudflareSeconds = d.CloudflareSeconds
 	}
 	s.GeoIPMirror = strings.TrimSpace(s.GeoIPMirror)
+	if s.ExposureSeconds == 0 {
+		s.ExposureSeconds = d.ExposureSeconds
+	}
+	if s.CertDays == 0 {
+		s.CertDays = d.CertDays
+	}
+	if s.ScanRate == 0 {
+		s.ScanRate = d.ScanRate
+	}
+	if s.ScanConcurrency == 0 {
+		s.ScanConcurrency = d.ScanConcurrency
+	}
+	if s.ScanApproval == "" {
+		s.ScanApproval = d.ScanApproval
+	}
+	if s.ScanApprovalGroups == nil {
+		s.ScanApprovalGroups = []string{}
+	}
+	s.ScanVantage = strings.TrimSpace(s.ScanVantage)
+	if s.RuleWindowSeconds == 0 {
+		s.RuleWindowSeconds = d.RuleWindowSeconds
+	}
+	if s.RuleApproval == "" {
+		s.RuleApproval = d.RuleApproval
+	}
+	if s.RuleApprovalGroups == nil {
+		s.RuleApprovalGroups = []string{}
+	}
+	if s.ManagementSources == nil {
+		s.ManagementSources = []string{}
+	}
+	for i := range s.ManagementSources {
+		s.ManagementSources[i] = strings.TrimSpace(s.ManagementSources[i])
+	}
+	if s.SSHPorts == nil {
+		s.SSHPorts = d.SSHPorts
+	}
 }
 
 func (s Settings) validate() error {
@@ -341,6 +492,42 @@ func (s Settings) validate() error {
 		return errors.New("Cloudflare is read every 60–3600 seconds")
 	case len(s.Sources) > len(Sources):
 		return errors.New("Unknown event source")
+	case s.ExposureSeconds < 60 || s.ExposureSeconds > 3600:
+		return errors.New("Listening ports are read every 60–3600 seconds")
+	case s.CertDays < 1 || s.CertDays > 90:
+		return errors.New("Certificates are flagged 1–90 days before they expire")
+	case s.ScanRate < 1 || s.ScanRate > agentprotocol.MaxScanRate:
+		return errors.New("A scan makes 1–20 connections a second")
+	case s.ScanConcurrency < 1 || s.ScanConcurrency > agentprotocol.MaxScanConcurrency:
+		return errors.New("A scan makes 1–8 connections at once")
+	case s.ScanApproval != "broad" && s.ScanApproval != "always" && s.ScanApproval != "never":
+		return errors.New("Scans wait for approval when broad, always or never")
+	case len(s.ScanApprovalGroups) > 20:
+		return errors.New("At most 20 approval groups")
+	case s.ScanVantage != "" && !uuidLike(s.ScanVantage):
+		return errors.New("The vantage point is a Server")
+	case s.ExposureScans && s.ScanVantage == "":
+		return errors.New("Choose the vantage point Server before turning scans on")
+	case s.RuleWindowSeconds < agentprotocol.MinConfirmSeconds || s.RuleWindowSeconds > agentprotocol.MaxConfirmSeconds:
+		return errors.New("The confirmation window is 30–600 seconds")
+	case s.RuleApproval != "broad" && s.RuleApproval != "always" && s.RuleApproval != "never":
+		return errors.New("Rule changes wait for approval when broad, always or never")
+	case len(s.RuleApprovalGroups) > 20:
+		return errors.New("At most 20 approval groups")
+	case len(s.ManagementSources) > 32:
+		return errors.New("At most 32 management networks")
+	case len(s.SSHPorts) > 8:
+		return errors.New("At most 8 SSH ports")
+	}
+	for _, src := range s.ManagementSources {
+		if _, err := fwrules.ParsePrefix(src); err != nil {
+			return errors.New("Management network " + printable(src, 60) + " is not an address or network")
+		}
+	}
+	for _, p := range s.SSHPorts {
+		if p < 1 || p > 65535 {
+			return errors.New("SSH ports are 1–65535")
+		}
 	}
 	for k := range s.Sources {
 		if !known(k) {
@@ -469,6 +656,15 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.forgetSettings()
+	if before.ExposureScans && !in.ExposureScans {
+		// The kill switch: running and waiting scans stop.
+		m.stopAllScans(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
+	}
+	if before.RuleChanges && !in.RuleChanges {
+		// The kill switch for rule changes: waiting changes are cancelled,
+		// changes in their window rolled back.
+		go m.stopAllChanges(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
+	}
 	if in.GeoIP && !before.GeoIP {
 		go m.refreshGeo(context.WithoutCancel(ctx), false)
 	}

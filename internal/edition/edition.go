@@ -53,8 +53,9 @@ type Edition struct {
 var Modules = []string{
 	"aci", "actions", "addons", "agents", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
 	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors",
-	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "datatables", "delivery", "encryption",
-	"environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health", "hosts",
+	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery",
+	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
+	"hosts",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
 	"proxmox", "registries", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
@@ -86,7 +87,8 @@ var standalone = map[string]struct {
 	// Metrics, logs and traces in PostgreSQL, dashboards, and agents'
 	// telemetry; storage engines, collectors and profiles come with Core
 	// add-ons, which only the full edition runs (docs/WEOBSERVEIT.md).
-	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "agents", "environments"}},
+	// Databases' live view of PostgreSQL and Valkey belongs here too.
+	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
 	// remediation behind approvals, CrowdSec (read on agent Servers and
 	// through Local APIs), Firewall Management (read-only) and Security

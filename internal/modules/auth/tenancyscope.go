@@ -31,6 +31,9 @@ var rightScopes = map[string]Scope{
 	"detections.manage":    TenantSafe,   // the tenant's own detection rules, suppressions and hits
 	"fim.collect":          TenantSafe,   // file integrity choices on the tenant's Servers
 	"cases.work":           TenantSafe,   // the tenant's own security Cases and their evidence
+	"firewall.exposure":    TenantSafe,   // expected ports and findings of the tenant's Servers
+	"firewall.scan":        TenantSafe,   // scans of the tenant's own Servers' verified addresses
+	"firewall.rules":       TenantSafe,   // WeManageIt's own firewall table on the tenant's Servers
 	"files.share":          PlatformOnly, // shares folders and disks of shared servers
 	"audit.read":           PlatformOnly, // includes service logs, which are platform-wide
 	"workers.manage":       PlatformOnly,
@@ -52,6 +55,7 @@ var rightScopes = map[string]Scope{
 	"recovery.export":      PlatformOnly, // database backups hold every tenant
 	"remediation.approve":  TenantSafe,
 	"auth.policy":          PlatformOnly,
+	"databases.sensitive":  TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
 }
 
 // ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.

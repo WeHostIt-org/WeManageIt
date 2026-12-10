@@ -445,6 +445,10 @@ func (m *Module) classify(r *http.Request, op Operation) (resourceTarget, bool) 
 			lvl = "execute"
 		}
 		return resourceTarget{Kind: "repository", ID: p[3], Level: lvl}, true
+	case t[1] == "databases" && t[2] == "{id}":
+		// Reading needs read; every change needs a real administrator,
+		// which the module checks itself.
+		return resourceTarget{Kind: "database", ID: p[2], Level: level()}, true
 	case t[1] == "terminals" && t[2] == "{id}" && m.Terminal != nil:
 		env, owner, ok := m.Terminal(p[2])
 		if !ok {
@@ -656,6 +660,7 @@ var listRoutes = map[string]listRoute{
 	"GET /api/swarms":           {"swarm", "id"},
 	"GET /api/uptime/monitors":  {"uptime-monitor", "id"},
 	"GET /api/uptime/pages":     {"status-page", "id"},
+	"GET /api/databases":        {"database", "id"},
 	"GET /api/git/repositories": {"repository", "id"},
 	"GET /api/terminals":        {"server", "environmentId"},
 	"GET /api/actions":          {"action", "id"},

@@ -4,11 +4,14 @@
 which one is in control, the rules in their own words and in one common form, the addresses blocked across every
 source, and firewall events such as blocked connections. It also reads the access logs of Traefik and Pangolin in front
 of your services, Cloudflare's security events for your zones, and, where you turn it on, which addresses, ports,
-processes and containers each Server talks to.
+processes and containers each Server talks to. **Exposure** compares what each Server is declared to expose with what it
+actually exposes, raises findings with an owner and an expiry, and can test it from outside with an external scan.
 
-This version only reads. WeManageIt changes nothing in any Server's firewall, proxy or Cloudflare zone: no rule is
-added, removed or reordered, and no address is blocked or unblocked from this page. Banning and unbanning stay on the
-[Fail2ban](FAIL2BAN.md) and [CrowdSec](CROWDSEC.md) pages, with their own checks.
+Reading changes nothing. The one thing this page can change is WeManageIt's own nftables table on a Server, through
+[Rule Sets and Changes](#rule-sets-and-changes), which are off until an administrator turns them on. No other rule is
+ever added, removed or reordered: not UFW's, firewalld's, Docker's or yours, and nothing in a proxy or Cloudflare
+zone. The [external scan](#external-scan) is off until an administrator turns it on and only connects to ports. Banning
+and unbanning stay on the [Fail2ban](FAIL2BAN.md) and [CrowdSec](CROWDSEC.md) pages, with their own checks.
 
 [Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
 long as, and with addresses truncated like, the events.
@@ -138,6 +141,229 @@ the process or container that opened it; at most 50 per sample.
 
 Traffic metrics use the prefix `wmi_netflow_` (`wmi_flow_` belongs to Automation Flows); see [Metrics](METRICS.md).
 
+## Exposure
+
+The **Exposure** tab answers one question per Server: what can the internet reach, and is that what you meant?
+
+### What is observed
+
+- **Listening ports.** Every 5 minutes (a setting), and every 5 seconds while someone presses **Read Now**, the agent
+  reads the host's socket tables (`/proc/net/tcp`, `tcp6`, `udp`, `udp6`) with the process and container that own each
+  listening socket, and the addresses of the network interfaces that are up. No command runs; at most 2,000 sockets
+  and 256 addresses are sent. It needs the same as the firewall read: host management, `-host-root` and the host's
+  network namespace.
+- **Published ports**, from the firewall read: what Docker publishes and on which address.
+- **Traefik routers**, from the labels of the Server's containers: each router's `Host(...)` names and whether it
+  serves TLS.
+- **Pangolin routes**, from the plugins that report which workloads they expose, and at which level.
+- **Cloudflare DNS records**: the A and AAAA records of each zone, read with the Cloudflare connection. The token needs
+  **DNS Read** for this; without it the zone says so and the rest of Cloudflare still works.
+- **Open from outside**, from the latest [external scan](#external-scan) of the last 30 days.
+
+### What is declared
+
+- **Expected Ports**: the ports you say a Server is meant to expose, with a note. Change them with **Expected Ports**
+  on the Server (the **Exposure Review** right and write access to the Server, or administrator; audited).
+- The proxy's own entry: ports 80 and 443 on a Server where Traefik or Pangolin runs.
+
+### The map and its table
+
+The map draws the internet, DNS names (proxied through Cloudflare or DNS only), each Server's verified addresses, its
+ports and the process or container behind each port, and proxy routes to containers. Every port says in words whether
+it is **Declared and Observed**, **Observed Only** or **Declared Only** (on the map, shortened to **Expected**,
+**Unexpected** or **Not Seen**, and a declared port that is not seen is outlined); colour only repeats it. The map works with
+the keyboard (arrow keys move between nodes), and **Table** shows the same in rows: Server, port, bound to, process,
+observed, declared, status and the latest result from outside.
+
+### Findings
+
+| Finding | When | Severity |
+| --- | --- | --- |
+| Unexpected Open Port | The external scan found a port open that is not expected | High |
+| Unexpected Listening Port | A Server with a public address listens on every address, or a public one, on a port that is not expected (and the latest scan did not find it closed) | Medium |
+| Service Exposed Outside the Proxy | Docker publishes a container's port on a reachable address on a Server where a proxy fronts services, so the port bypasses the proxy | Medium; high when the container also has a proxy route |
+| Certificate Expiring | A certificate the scan read expires within 21 days (a setting) | Medium; high once expired |
+| DNS Reveals the Origin | A DNS-only A or AAAA record points at a Server's verified address while proxied records hide the same Server | High |
+
+A finding stays open while it is observed and is resolved when it no longer is; it opens again if it comes back. Each
+finding has an **owner**, a **status** (open, acknowledged, suppressed or resolved) and a note. **Acknowledge** (with an
+optional end date) and **Suppress** (with an end date, at most a year ahead) hold it; when the end date passes, or the
+finding becomes more severe (a port that only listened is found open from outside), it opens again. Changing a finding needs the **Exposure Review** right and execute access to the Server (or administrator), the
+version you opened, and is audited. An open finding raises a **Firewall exposure finding** alert (critical for high,
+warning for medium); it is resolved when the finding is resolved, acknowledged or suppressed. See [Alerts](ALERTS.md).
+
+### External scan
+
+The external scan connects, from outside, to the ports of your own Servers' public addresses and reports which answer.
+It is **off by default**.
+
+**Where it runs from.** One Server, the **vantage point**, chosen in the settings, makes the connections through its
+agent. That agent must be started with `-exposure-scanner` (see [Agent setup](AGENT-SETUP.md#external-exposure-scans)),
+which WeManageIt cannot turn on. Core never scans by itself: it usually sits inside the same network as the Servers it
+manages, so what it reaches says little about the internet. "External" means as seen from the vantage point, so put
+it somewhere the internet's view is honest: a small server at another provider, outside your Servers' networks and
+firewalls' allow lists. The scan shows the address it scanned from, and the preview warns when the vantage point shares
+a /24 (IPv4) or /48 (IPv6), or a network (with GeoIP), with a target: results may then show internal reachability. The
+vantage point never scans itself.
+
+**What it may target.** Only public addresses Core verified as a Server's own, never an address or a name someone
+types:
+
+- **Connection**: the Server's agent connected to Core from that address directly (HTTPS ending at Core, no proxy in
+  between) in the last 10 minutes. A TCP handshake from the address reached Core, so it routes to the Server. Behind a
+  reverse proxy the connecting address is the proxy's, so it is not kept.
+- **Interface**: the authenticated agent reports the address on one of the Server's network interfaces that is up.
+
+Only an address proven both ways is the Server's own beyond doubt. A scan with an address proven one way only always
+waits for approval, whatever the policy: whoever controls a Server could make its agent report an interface address
+that is not its own, and an address seen only as where the agent connects from may be a NAT gateway or load balancer
+that other hosts share (behind a cloud provider's one-to-one NAT the public address is seen only this way).
+
+An address two Servers claim is refused. Private, loopback, link-local, shared (carrier-grade NAT), documentation,
+benchmarking, multicast, reserved, NAT64, 6to4, Teredo, IPv4-compatible (`::a.b.c.d`) and IPv4-translated addresses,
+IPv6 protocol assignments (`2001::/23`) and segment routing, and cloud metadata and platform services (such as
+169.254.169.254 and 168.63.129.16) are refused by one explicit list that Core and the agent both apply.
+
+**Names cannot redirect it.** Nothing in the scan resolves a name. Names from Cloudflare records and Traefik routers
+are sent only as the TLS server name, to read the right certificate; the agent connects to IP addresses only and
+refuses a name as a target. When each Server's turn comes, Core checks its addresses again (a fresh read of its
+interfaces; the agent's direct connection in the last 10 minutes) and skips any address for which a proof the preview
+showed no longer holds, or whose interfaces cannot be read again then. The scan runs at the rate and concurrency the
+preview showed. Only what the vantage point reports for the addresses and ports asked about is kept.
+
+**Starting one.** **Scan From Outside** on the Exposure tab:
+
+1. Choose Servers and ports: **Common** (48 well-known ports), **Observed** (what the Server listens on, publishes or
+   expects, with 80 and 443 behind a proxy) or **Custom** (at most 1,024).
+2. **Preview** lists every address with its proof, ports and TLS names, what is refused and why, the port count, how
+   long it takes at the rate, and whether it needs approval.
+3. **Start Scan** asks you to confirm every address by name, then for a recent sign-in. The change calendar is asked
+   (kind `firewall.exposure.scan`), and a broad scan (more than one Server or more than 100 ports), a scan with an
+   address proven one way only, or any scan when the policy says **Always**, waits for [Approvals](APPROVALS.md); by
+   default whoever started it cannot approve it.
+
+One scan runs at a time. The vantage point's agent scans one Server at a time, with at most 20 connections a second
+(10 by default), 8 at once (4 by default), 3 seconds per connection and 180 seconds per Server, at most 16 addresses
+and 1,024 ports an address; these limits hold on the agent whatever Core asks. It makes a TCP connection and, with
+**Read Banners**, reads the first line a service sends; on TLS ports it completes a handshake to read the certificate.
+It sends nothing else.
+
+**Stopping.** **Stop** on a scan stops it within about 5 seconds. Turning **External Scans** off in the settings is the
+kill switch: every waiting and running scan stops, and no new one starts. The request, denials, approval or rejection,
+start, each Server's turn, addresses skipped and why, stop and finish are all in the audit trail.
+
+The **External Exposure Scans** right lets someone who is not an administrator preview, start and stop scans of Servers
+they may run things on, from a vantage point they may run things on.
+
+## Rule Sets and Changes
+
+A **rule set** is the rules you want on a Server, declared in WeManageIt. Applying it writes WeManageIt's own nftables
+table, `inet wmi_managed`, and nothing else. The table has an input and an output chain (priority 10), each starting
+with loopback and established connections allowed; the output chain always allows by default. Because every table
+must allow a packet for it to pass, this table can only narrow what the Server's other firewalls allow, never open
+what they drop. On a Server that UFW or firewalld controls, the table works beside them: their configuration is left
+alone. Docker's chains are never touched, and ports Docker publishes are forwarded traffic, which the table does not
+filter: Docker rewrites their destination before the input hook and hands them to the forward hook, so neither a
+default drop nor a drop rule here reaches them, and a published port stays open whatever a rule set says. To close
+one, bind it to `127.0.0.1` in the Compose file or filter it in Docker's `DOCKER-USER` chain. The preview warns about
+this on every Server running Docker.
+
+### Rule sets
+
+**Rule Sets** (a tab) lists rule sets with each rule in words, the Servers each is bound to and whether each Server is
+**In Sync**, **Not Applied**, **Drifted**, **Missing** or **Changing**. A Server has one rule set; binding it to another
+moves it. A rule allows, drops or rejects incoming or outgoing traffic, by protocol (TCP, UDP, ICMP, ICMPv6 or any),
+ports and port ranges, remote addresses and networks, and interface; each has an ID and an optional comment. Every
+value is checked: nothing typed reaches the Server as text, and at most 500 rules, 64 addresses and 32 port ranges a
+rule are allowed. Saving a rule set changes nothing on any Server.
+
+Templates to start from:
+
+- **Default Deny Inbound**: incoming traffic to the host no rule allows is dropped; SSH on port 22 (from the
+  management networks when set), ping, IPv6 neighbour discovery and containers reaching the host are allowed.
+- **SSH From Management Addresses**: SSH on port 22 from the management networks only; everything else unchanged.
+- **Game Server Ports**: default deny inbound with a TCP and UDP port range open, such as a game server's allocations.
+- **Pangolin and NetBird Ports**: default deny inbound; web (80 and 443), WireGuard (UDP 51820 and 21820), SSH on port 22
+  from the management networks, ping and containers.
+
+None of them filters ports Docker publishes (see above). They allow SSH on port 22 only: on a Server whose sshd listens
+on another port, add that port, or the change is refused because it would block SSH.
+
+A rule set bound to no Server can be archived. It is kept, not deleted.
+
+### Applying a change
+
+On a Server's **Rules** tab, **Managed Rules** shows the bound rule set, what WeManageIt's table on the Server holds,
+and the change under way. **Preview Change** reads the Server again and shows, without changing anything:
+
+- the exact difference between the table now and after, line by line;
+- each **management path** checked against the resulting rules: SSH on the ports in the settings and those sshd listens
+  on, from the management networks and from your own address (from everywhere when neither is known); loopback;
+  established connections; IPv6 neighbour discovery;
+- warnings, such as a Server running Docker whose containers the rules would cut off;
+- whether the change is broad and waits for approval.
+
+A change that would block a management path is refused, by Core and again by the agent. To apply, type the Server's
+name and the rule set's name (or `remove` to remove WeManageIt's table). Applying also needs a recent sign-in, the
+[change calendar](CHANGE-CALENDAR.md)'s consent (kind `firewall.rules.apply`) and, for a broad change (a new default for
+incoming traffic, a drop or reject from every address, a removal, or more than 20 changed lines), an approval from
+someone who may also run things on the Server. One change runs at a time on a Server, and applying what is already
+there is recorded as **Unchanged**.
+
+### Automatic rollback
+
+The agent, not Core, protects the Server:
+
+1. It checks the rule set again, renders the script itself and refuses it if it differs from the one previewed, and
+   checks its own management paths against the result: its connection to Core, DNS, loopback, established connections,
+   IPv6 neighbour discovery and SSH.
+2. It saves the table it replaces to disk (readable only by the agent), runs `nft -c` as a dry run, loads the new table
+   in one transaction and reads it back.
+3. Unless Core confirms the change within the window (120 seconds by default, 30 to 600), it restores the saved table
+   by itself.
+
+With **Confirm** set to **Automatic**, Core confirms once the agent answers a request sent after the change, and the
+agent keeps the change only after it also opens a new connection to Core (the request itself may travel over a
+connection opened before the change, which the table always lets through). That proves the agent still reaches Core,
+and nothing more: not that SSH works from where you are, nor that anyone else can reach the Server. Those are checked
+only against the rules, before the change. With **By Hand**, you press **Keep Rules** within the window, so you can
+first open a new SSH session to the Server and check it works. **Roll Back Now** restores the previous table at once.
+
+When the change cuts the agent off, when Core never answers, or when the agent restarts during the window (even
+without `-firewall-manage`), the previous table comes back when the window ends. The window is timed on the agent's
+monotonic clock, so setting the clock back does not stretch it. A saved table is checked again before it is restored;
+if it fails, or nft refuses it, the agent removes WeManageIt's table instead, which can only allow more. Turning
+**Rule Changes** off also stops confirmations: a change still in its window is rolled back, never kept.
+
+nftables tables live in memory: when the Server restarts, WeManageIt's table is gone (the Server shows **Missing**)
+until a rule set is applied again. If the Server restarts during the window, the agent restores the previous table when
+it starts.
+
+What the checks cannot see, and only the window protects against: SSH reached through a source address WeManageIt
+does not know (a VPN, a jump host, NAT other than your browser's address), sshd started by systemd socket activation on
+a port other than 22, IPv6 neighbour discovery from addresses other than link-local ones, a name for Core that
+resolves to other addresses later, and anything outside this table (other tables, Docker, the cloud provider's
+firewall).
+
+The request, approval, apply, confirmation and rollback are each audited with the difference.
+
+### Drift and adopting
+
+When the table on a Server differs from what was last applied (someone edited it, or another tool replaced it), the
+Server shows **Drifted** and a **Firewall Rules Drifted** alert opens; **Missing** when the table is gone, such as after
+a restart that flushed the ruleset. **Adopt Observed** makes what is on the Server the rule set (the bound one when only
+this Server uses it, otherwise a new rule set named after the Server); **Reapply Declared** previews applying the rule
+set again. A table changed in a way WeManageIt cannot read is replaced whole, and a rollback then removes it.
+
+### What the agent needs
+
+The agent changes the host firewall only when started with `-firewall-manage` (or `WMI_FIREWALL_MANAGE=true`), which
+Core cannot turn on, with `-host-root`, in the host's network namespace, with `nft` installed. Older agents and Servers
+waiting for approval are refused with a message saying so. See [Agent Setup](AGENT-SETUP.md).
+
+The **Firewall Rule Changes** right lets someone who is not an administrator manage rule sets and apply changes on
+Servers they may run things on.
+
 ## How fresh it is
 
 Live views stay within 5 seconds of the Server:
@@ -169,6 +395,9 @@ When a read fails, the last rules stay on the page, marked with the failure and 
   7 days), answered and refused; routers with their rates, 5xx share and response time; top paths, user agents and
   refused clients; warnings when server errors or refused sign-ins jump well above their usual level (at least 20 in
   15 minutes and five times the previous day's rate); the latest refused requests.
+- **Exposure**: see [Exposure](#exposure) above: findings, the map and its table, expected ports and external scans.
+- **Rule Sets**: see [Rule Sets and Changes](#rule-sets-and-changes) above: rule sets, the Servers they are bound to and
+  recent changes.
 - **Cloudflare** (administrators): connections and their zones with status, plan and security level; blocked,
   challenged and rate-limited requests and their hourly trend over 24 hours; top rules, countries, hosts, paths and
   sources; the latest events.
@@ -233,6 +462,22 @@ download at another HTTPS address holding the same files; private and internal a
 | Read Cloudflare Every | 300 s | 60–3,600 s |
 | Event Sources | All on | Host firewall, Fail2ban, CrowdSec, Pangolin, Cloudflare, Traefik, intrusion detection, traffic. Turning off traffic stops all sampling. Turning off Traefik and Pangolin stops proxy reads; turning off Cloudflare keeps zone health but stops reading its events. |
 | GeoIP | Off | |
+| Read Listening Ports Every | 300 s | 60–3,600 s |
+| Certificate Warning | 21 days | 1–90 days before expiry |
+| External Scans | Off | The kill switch; turning it off stops every scan. Turning it on needs a vantage point |
+| Vantage Point | None | A Server whose agent runs with `-exposure-scanner` |
+| Scan Rate | 10 a second | 1–20 |
+| Connections at Once | 4 | 1–8 |
+| Scans Need Approval | When broad | When broad, always or never (a scan of an address proven one way only, by its interface or by the agent's connection, always waits) |
+| Approval Groups | Administrators and operators | Up to 20 groups |
+| Starter May Approve | Off | |
+| Rule Changes | Off | The kill switch: turning it off cancels changes waiting and rolls back changes in their window |
+| Confirmation Window | 120 s | 30–600 s |
+| Rule Changes Need Approval | When broad | When broad, always or never |
+| Rule Change Approval Groups | Administrators and operators | Up to 20 groups |
+| Requester May Approve Rule Changes | Off | |
+| Management Networks | None | Up to 32 addresses or networks SSH must stay open from; none means from everywhere |
+| SSH Ports | 22 | Up to 8, besides the ports sshd is seen listening on |
 
 Saving needs the version you opened (another administrator's change in between is refused) and is audited, as is
 **Update GeoIP Now**.
@@ -243,6 +488,11 @@ Overview, Blocks, Traffic, Pangolin and Proxy, and events show only Servers you 
 it. Cloudflare events belong to no Server, so only administrators see them, on the Cloudflare tab and in the event
 list. Cloudflare connections and Settings are for administrators.
 
+Exposure shows Servers you may read, their findings and their scans (a scan only when you may read every Server it
+covers and its vantage point). DNS records pointing at no Server of yours are for administrators only.
+
+Rule sets list only the bound Servers you may read; changes are listed only for Servers you may read.
+
 ## Command line
 
 ```sh
@@ -250,7 +500,13 @@ wmi firewall status            # every Server's firewall state
 wmi firewall blocks [address]  # blocked addresses, optionally in a range
 wmi firewall watch [--server NAME] [--interval 2]  # live, until Ctrl+C
 wmi firewall traffic [--server NAME] [--hours 24]  # traffic totals and top talkers
+wmi firewall exposure [--server NAME]  # verified addresses and ports, declared against observed
+wmi firewall findings [--server NAME] [--status open]  # exposure findings
+wmi firewall rulesets          # rule sets, their Servers and drift
+wmi firewall changes [--server NAME]  # recent rule changes and their outcome
 ```
+
+The command line only reads rule sets and changes; applying a change needs the preview and confirmation on the page.
 
 `watch` follows every event source, refused proxy requests and Cloudflare events included.
 

@@ -139,6 +139,13 @@ type Settings struct {
 	// offline installations and upload copies instead.
 	AutoRefresh  bool   `json:"autoRefresh"`
 	DBRepository string `json:"dbRepository"`
+	// FullScan scans every reachable server, its own packages included,
+	// on a schedule: off, daily or weekly, at FullScanTime (HH:MM in the
+	// instance time zone), weekly on FullScanDay (0 is Sunday). Servers
+	// take turns, and one scanned in the last six hours is skipped.
+	FullScan     string `json:"fullScan"`
+	FullScanTime string `json:"fullScanTime"`
+	FullScanDay  int    `json:"fullScanDay"`
 	Version      int    `json:"version"`
 }
 
@@ -223,6 +230,7 @@ type ArtifactDetail struct {
 // apart from what was found.
 type Overview struct {
 	Settings          Settings       `json:"settings"`
+	FullScan          FullScanStatus `json:"fullScan"`
 	Policy            Governance     `json:"policy"`
 	Database          Database       `json:"database"`
 	Intel             Intel          `json:"intel"`
@@ -523,6 +531,25 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, robustSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',13);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=14)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		// Runs that verified nothing and failed nothing are no-change.
+		if _, err = tx.Exec(ctx, `ALTER TABLE vuln_runs DROP CONSTRAINT vuln_runs_status_check;
+ALTER TABLE vuln_runs ADD CONSTRAINT vuln_runs_status_check CHECK(status IN ('scheduled','queued','running','succeeded','partial','no-change','failed','cancelled'));
+INSERT INTO module_migrations VALUES('vulnerabilities',14);`); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=15)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, fullScanSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',15);`); err != nil {
 			return nil, err
 		}
 	}

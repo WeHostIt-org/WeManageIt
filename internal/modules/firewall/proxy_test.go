@@ -150,6 +150,10 @@ func fakeCloudflare(t *testing.T, events func() []map[string]any) (*httptest.Ser
 		switch {
 		case r.URL.Path == "/zones":
 			io.WriteString(w, `{"success":true,"errors":[],"result":[{"id":"0123456789abcdef0123456789abcdef","name":"example.com","status":"active","paused":false,"plan":{"name":"Free Website"}}]}`)
+		case strings.HasSuffix(r.URL.Path, "/dns_records") && r.URL.Query().Get("type") == "A":
+			io.WriteString(w, `{"success":true,"errors":[],"result":[{"id":"rec1","name":"www.example.com","type":"A","content":"100.24.0.10","proxied":true},{"id":"rec2","name":"origin.example.com","type":"A","content":"100.24.0.10","proxied":false},{"id":"rec3","name":"bad","type":"A","content":"nope","proxied":false}]}`)
+		case strings.HasSuffix(r.URL.Path, "/dns_records"):
+			io.WriteString(w, `{"success":true,"errors":[],"result":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/settings/security_level"):
 			io.WriteString(w, `{"success":true,"errors":[],"result":{"id":"security_level","value":"medium"}}`)
 		case r.URL.Path == "/graphql":
@@ -219,6 +223,12 @@ func TestCloudflare(t *testing.T) {
 	}
 	if len(v.TopCountries) != 3 || v.Recent[0].Host != "example.com" {
 		t.Fatalf("view %s", body)
+	}
+	// FW4: the zone's A and AAAA records are kept for the exposure map.
+	var records int
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM fw_cloudflare_dns`).Scan(&records)
+	if records != 2 {
+		t.Fatalf("records %d", records)
 	}
 	for _, e := range v.Recent {
 		if e.Source != "cloudflare" || e.ASN == 0 {

@@ -1,5 +1,14 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  confirmMatches,
+  exposureGraph,
+  holdUntil,
+  parsePorts,
+  portStatusText,
+  type ExposureView,
+  type ScanPlan,
+} from "./model";
+import {
   collectChanges,
   directionLabel,
   maxScrub,
@@ -200,4 +209,173 @@ test("the scrubber moves back whole windows within 31 days", () => {
   assert.equal(scrubEnd(now, 24, 2), "2026-12-08T12:00:00.000Z");
   for (const h of [1, 24, 168])
     assert.ok(maxScrub(h) * h <= 31 * 24, `hours ${h}`);
+});
+
+const exposure: ExposureView = {
+  servers: [
+    {
+      environmentId: "e1",
+      name: "web-1",
+      state: "ok",
+      message: "",
+      checkedAt: null,
+      proxy: true,
+      addresses: [{ address: "100.24.0.10", proofs: ["connection"], seen: "" }],
+      ports: [
+        {
+          proto: "tcp",
+          port: 22,
+          binds: ["0.0.0.0"],
+          process: "sshd",
+          container: "",
+          published: false,
+          observed: ["Listening"],
+          declared: [],
+          status: "observed",
+          scan: "",
+          scanAt: null,
+          exposed: true,
+        },
+        {
+          proto: "tcp",
+          port: 80,
+          binds: [],
+          process: "",
+          container: "",
+          published: false,
+          observed: [],
+          declared: ["Proxy entry"],
+          status: "declared",
+          scan: "",
+          scanAt: null,
+          exposed: false,
+        },
+        {
+          proto: "tcp",
+          port: 6379,
+          binds: ["127.0.0.1"],
+          process: "redis",
+          container: "",
+          published: false,
+          observed: ["Listening"],
+          declared: [],
+          status: "observed",
+          scan: "",
+          scanAt: null,
+          exposed: false,
+        },
+        {
+          proto: "tcp",
+          port: 8080,
+          binds: ["0.0.0.0"],
+          process: "",
+          container: "app",
+          published: true,
+          observed: ["Published"],
+          declared: ["Expected"],
+          status: "both",
+          scan: "",
+          scanAt: null,
+          exposed: true,
+        },
+      ],
+      routers: [],
+      routes: [
+        {
+          container: "app",
+          level: "authenticated",
+          detail: "",
+          source: "pangolin",
+        },
+      ],
+      expected: [],
+      lastScanAt: null,
+      mayReview: true,
+    },
+  ],
+  records: [
+    {
+      name: "www.example.com",
+      type: "A",
+      content: "100.24.0.10",
+      proxied: true,
+      zone: "example.com",
+      environmentId: "e1",
+      server: "web-1",
+    },
+  ],
+  dnsProblems: [],
+  open: 1,
+  high: 0,
+  scans: {
+    enabled: false,
+    vantage: "",
+    vantageName: "",
+    vantageScanner: false,
+    mayScan: false,
+    approval: "broad",
+    rate: 10,
+    concurrency: 4,
+    busy: false,
+  },
+  mayReview: true,
+  checkedAt: "",
+};
+
+test("the exposure map says each port's status in words and leaves out loopback", () => {
+  const g = exposureGraph(exposure);
+  const port = (p: number) => g.nodes.find((n) => n.id === "port:e1:tcp/" + p);
+  assert.equal(port(22)?.badge, "Unexpected");
+  assert.equal(port(80)?.badge, "Not Seen");
+  assert.equal(port(80)?.outlined, true);
+  assert.equal(port(8080)?.badge, "Expected");
+  assert.equal(port(6379), undefined);
+  assert.ok(
+    g.edges.some(
+      (e) => e.from === "internet" && e.to === "dns:www.example.com",
+    ),
+  );
+  assert.ok(
+    g.edges.some(
+      (e) => e.from === "dns:www.example.com" && e.to === "addr:100.24.0.10",
+    ),
+  );
+  assert.ok(
+    g.edges.some((e) => e.to === "ct:e1:app" && e.from === "port:e1:tcp/8080"),
+  );
+  assert.equal(new Set(g.nodes.map((n) => n.id)).size, g.nodes.length);
+  assert.equal(exposureGraph(exposure, "other").nodes.length, 1);
+  assert.equal(portStatusText("both"), "Declared and Observed");
+});
+
+test("parsePorts reads lists and ranges and holds to 1,024 ports", () => {
+  assert.deepEqual(
+    parsePorts("443, 22 8000-8002").ports,
+    [22, 443, 8000, 8001, 8002],
+  );
+  assert.ok(parsePorts("70000").error);
+  assert.ok(parsePorts("10-5").error);
+  assert.ok(parsePorts("ssh").error);
+  assert.ok(parsePorts("1-2000").error);
+});
+
+test("a scan is confirmed by typing exactly its target addresses", () => {
+  const plan = {
+    targets: [{ address: "100.24.0.10" }, { address: "100.24.0.11" }],
+  } as unknown as ScanPlan;
+  assert.equal(confirmMatches("100.24.0.11, 100.24.0.10", plan), true);
+  assert.equal(confirmMatches("100.24.0.10", plan), false);
+  assert.equal(
+    confirmMatches("100.24.0.10 100.24.0.11 100.24.0.12", plan),
+    false,
+  );
+});
+
+test("holds end at most a year ahead", () => {
+  const now = Date.parse("2026-12-01T00:00:00Z");
+  assert.equal(holdUntil(7, now), "2026-12-08T00:00:00.000Z");
+  assert.equal(
+    holdUntil(9999, now),
+    new Date(now + 365 * 86400_000).toISOString(),
+  );
 });

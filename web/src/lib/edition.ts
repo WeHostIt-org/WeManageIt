@@ -78,6 +78,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Servers: "agents",
   Hosts: "hosts",
   Proxmox: "proxmox",
+  Databases: "databases",
   Monitoring: "monitoring",
   Containers: "containers",
   Images: "containers",

@@ -352,12 +352,27 @@ func (m *Module) openCloudflare(ctx context.Context, id string) (cfConn, error) 
 }
 
 // readCloudflare reads one connection: its zones, their security level and
-// their new security events.
+// their new security events. When a read of the same connection is already
+// running (the first read after adding it, or the background poll), it waits
+// for that read to finish instead of returning at once, so a caller such as
+// Refresh never sees the connection half-read: zones written but its state
+// not yet recorded.
 func (m *Module) readCloudflare(ctx context.Context, id string) error {
-	if _, busy := m.reading.LoadOrStore("cf:"+id, true); busy {
+	done := make(chan struct{})
+	if running, busy := m.reading.LoadOrStore("cf:"+id, done); busy {
+		if ch, ok := running.(chan struct{}); ok {
+			select {
+			case <-ch:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 		return nil
 	}
-	defer m.reading.Delete("cf:" + id)
+	defer func() {
+		m.reading.Delete("cf:" + id)
+		close(done)
+	}()
 	s, err := m.Settings(ctx)
 	if err != nil {
 		return err
@@ -441,6 +456,14 @@ func (m *Module) readCloudflare(ctx context.Context, id string) error {
  security_level=EXCLUDED.security_level,cursor=EXCLUDED.cursor,events=fw_cloudflare_zones.events+EXCLUDED.events,message=EXCLUDED.message,checked_at=EXCLUDED.checked_at`,
 			id, z.ID, z.Name, z.Status, z.Paused, z.Plan, z.SecurityLevel, next, written, clip(z.Message, 500), now); err != nil {
 			return err
+		}
+		// Its A and AAAA records, for Firewall Exposure (FW4).
+		if records, dnsMsg, err := m.cfRecords(ctx, c.Token, z.ID); err == nil {
+			if err := m.keepRecords(ctx, id, z.ID, records, dnsMsg, now); err != nil {
+				return err
+			}
+		} else {
+			problems++
 		}
 	}
 	ids := make([]string, 0, len(zones))

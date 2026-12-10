@@ -46,6 +46,7 @@ It names its resources as:
 | Docker Swarms | The Swarm, its nodes, services, tasks, stacks, configs, secrets, networks and volumes ([Docker Swarm](SWARM.md#access)) |
 | Uptime monitors | The monitor and its history. Execute checks, pauses, resumes and sets a manual monitor; write changes, deletes and clones it, replaces its push token and reads saved responses ([Status](STATUS.md#who-can-do-what)) |
 | Status pages | The page. Write lets someone who is not an administrator edit its content, design and files ([Status pages](STATUS-PAGES.md#who-can-do-what)) |
+| Databases | Watching the database live on the Databases page. Adding, changing and removing databases stay with administrators, and Core's own databases are never covered ([Databases](DATABASES.md#who-sees-what)) |
 
 Servers, stacks and Docker Swarms also have **specific permissions**, needed on top of the level (servers have all five, stacks Logs, Swarms Logs and Inspect):
 
@@ -99,12 +100,16 @@ Rights grant features rather than resources:
 | Compliance approval | Approving changes compliance policies hold, waivers and host baselines |
 | Compliance remediation | Running approved compliance remediation plans |
 | Backup operations | Backup policies, repositories, snapshots, holds, checks and restore tests; not destructive restores, deletion or recovery material |
+| Database sensitive data | Query text and client addresses on the Databases pages you may read, unmasked; without it they are masked and hidden before they leave Core ([Databases](DATABASES.md#who-sees-what)) |
 | Inventory management | Manual assets, hardware, lifecycle and warranty fields, ownership, projects, relationships, identity matches and CSV imports in the [inventory](INVENTORY.md); no power over the resources themselves |
 | Block and unblock addresses | Ban and unban addresses and ranges with [CrowdSec](CROWDSEC.md) on the Servers its holder may run things on and through CrowdSec connections; protected addresses are always refused and the approval policy still applies |
 | Firewall data collection | Choosing what [Firewall Management](FIREWALL.md) collects on the Servers its holder may change: whether the proxy access log is read and from which file, and whether traffic is sampled, how often, and whether names are noted from DNS answers. It changes nothing in any firewall or proxy |
 | Detection rules | Writing, importing, enabling and disabling [detection rules](DETECTIONS.md), adding and ending their suppressions, and marking hits as false positives. Rules over the audit trail and the detection settings still need an administrator; hits only raise alerts |
 | File integrity collection | Turning [file integrity monitoring](FILE-INTEGRITY.md) on or off on the Servers you may change, choosing the paths, exclusions, sensors and budgets, and starting a scan. Scans read metadata and hashes only and change nothing; the kill switch still needs an administrator |
 | Security cases | Opening [security Cases](CASES.md) and working on the Cases you can see: changing them, adding evidence of the Servers you may read, notes, tasks and files, assigning, sharing, merging and linking Incidents. A Case's assignee may work on it without this right; bans from a Case still need **Block and unblock addresses** |
+| Exposure review | Declaring the ports each Server is expected to expose (write access to the Server), and acknowledging, suppressing, assigning or reopening [exposure findings](FIREWALL.md#findings) on Servers its holder may run things on. It changes nothing in any firewall |
+| External exposure scans | Previewing, starting and stopping [external scans](FIREWALL.md#external-scan) of the public addresses Core verified as the Servers' own, on Servers its holder may run things on and from a vantage point they may run things on. Scans stay off until an administrator turns them on, and each needs a recent sign-in, the change calendar and, when the policy asks, an approval |
+| Firewall rule changes | Creating and changing [rule sets](FIREWALL.md#rule-sets-and-changes), binding them to Servers, previewing and applying them, keeping or rolling back a change and adopting what a Server has, on Servers its holder may run things on. Only WeManageIt's own nftables table is written. Changes stay off until an administrator turns them on, and each needs a recent sign-in, the change calendar and, when the policy asks, an approval by someone who may run things on the Server |
 | Auditing | Reading, verifying and exporting the [audit trail](AUDIT.md) and service logs |
 | Worker management | Worker groups, tokens and events, and service log settings |
 | Observability administration | Data sources and their credentials, ingest tokens, scrape jobs, agent log collection, correlations, telemetry storage and retention, and Grafana migrations in [Observe](OBSERVABILITY.md) |

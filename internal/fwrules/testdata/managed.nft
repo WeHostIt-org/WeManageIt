@@ -1,0 +1,20 @@
+add table inet wmi_managed
+delete table inet wmi_managed
+table inet wmi_managed {
+	chain input {
+		type filter hook input priority 10; policy drop;
+		iif "lo" accept comment "wmi:loopback"
+		ct state established,related accept comment "wmi:established"
+		ip saddr { 198.51.100.0/24, 203.0.113.7 } tcp dport 22 counter accept comment "wmi:ssh SSH from the office"
+		ip6 saddr 2001:db8:10::/48 tcp dport 22 counter accept comment "wmi:ssh SSH from the office"
+		udp dport { 27015-27030, 28000 } counter log prefix "wmi:game " accept comment "wmi:game Game server"
+		iifname "br-*" counter accept comment "wmi:containers"
+		meta l4proto ipv6-icmp counter accept comment "wmi:icmpv6"
+	}
+	chain output {
+		type filter hook output priority 10; policy accept;
+		oif "lo" accept comment "wmi:loopback"
+		ct state established,related accept comment "wmi:established"
+		tcp dport 25 counter reject comment "wmi:no-smtp"
+	}
+}

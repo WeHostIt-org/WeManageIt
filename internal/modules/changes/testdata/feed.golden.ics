@@ -1,0 +1,204 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//WeManageIt//Change Calendar//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+NAME:WeManageIt Change Calendar
+X-WR-CALNAME:WeManageIt Change Calendar
+X-WR-CALDESC:Freeze windows and planned changes
+REFRESH-INTERVAL;VALUE=DURATION:PT15M
+X-PUBLISHED-TTL:PT15M
+BEGIN:VEVENT
+UID:freeze-c6ed96ac23934946f8c3471a@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261113T170000Z
+DTEND:20261114T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-2562d4212cf05d015f250952@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261120T170000Z
+DTEND:20261121T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-9f87cfefdde4e8784adcc529@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261127T170000Z
+DTEND:20261128T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-4c75baf424f0e4ed91c0c9d2@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261204T170000Z
+DTEND:20261205T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:override-fbfe405ca65f6275b98fdeb8@wemanageit
+DTSTAMP:20261204T203000Z
+DTSTART:20261204T200000Z
+DTEND:20261204T203000Z
+LAST-MODIFIED:20261204T203000Z
+SEQUENCE:1
+SUMMARY:Emergency override OVR-3 (Revoked)
+DESCRIPTION:State: Revoked\nLifts 1 freeze windows\nOpen in WeManageIt: htt
+ ps://wmi.example.test/#Change%20calendar?tab=overrides
+CATEGORIES:Emergency override
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=overrides
+END:VEVENT
+BEGIN:VEVENT
+UID:request-f1d11edf5c5cbe84bc60d6c5@wemanageit
+DTSTAMP:20261208T100500Z
+DTSTART:20261208T100000Z
+DTEND:20261208T110000Z
+LAST-MODIFIED:20261208T100500Z
+SEQUENCE:1
+SUMMARY:Change request CHG-7: Approved
+DESCRIPTION:Class: Deploys\nState: Approved\nOpen in WeManageIt: https://wm
+ i.example.test/#Change%20calendar?tab=requests
+CATEGORIES:Change request
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=requests
+END:VEVENT
+BEGIN:VEVENT
+UID:window-0ccb4e2e0af750d4097730d9@wemanageit
+DTSTAMP:20261209T000000Z
+DTSTART:20261210T010000Z
+DTEND:20261210T040000Z
+SEQUENCE:0
+SUMMARY:Package updates window
+DESCRIPTION:Changes of this kind run in this window\nOpen in WeManageIt: ht
+ tps://wmi.example.test/#hosts/updates
+CATEGORIES:Maintenance window
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#hosts/updates
+END:VEVENT
+BEGIN:VEVENT
+UID:planned-d349067b6331cff77ab06774@wemanageit
+DTSTAMP:20261209T000000Z
+DTSTART:20261210T020000Z
+DTEND:20261210T023000Z
+SEQUENCE:0
+SUMMARY:Planned change: Schedule
+DESCRIPTION:Class: Automation\nFrom: Schedule\nStarted automatically\nOpen 
+ in WeManageIt: https://wmi.example.test/#schedules/aaaa
+CATEGORIES:Planned change
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#schedules/aaaa
+END:VEVENT
+BEGIN:VEVENT
+UID:planned-03a9a8d41d4368be39ae9068@wemanageit
+DTSTAMP:20261209T000000Z
+DTSTART:20261211T060000Z
+DTEND:20261211T063000Z
+SEQUENCE:0
+SUMMARY:Planned change: GitOps automation (held by a freeze)
+DESCRIPTION:Class: Deploys\nFrom: GitOps automation\nStarted automatically\
+ nFreeze: it waits for a freeze to end\nOpen in WeManageIt: https://wmi.exa
+ mple.test/#gitops/automation
+CATEGORIES:Planned change
+STATUS:TENTATIVE
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#gitops/automation
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-849cdaefa9d57c40cc327b5f@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261211T170000Z
+DTEND:20261212T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-e467d8e18063a071e20cca6b@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261218T170000Z
+DTEND:20261219T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-57b210c3ff07f274b3a7fc52@wemanageit
+DTSTAMP:20261202T090000Z
+DTSTART;VALUE=DATE:20261224
+DTEND;VALUE=DATE:20261227
+LAST-MODIFIED:20261202T090000Z
+SEQUENCE:1
+SUMMARY:Change freeze: Holiday (Require Approval)
+DESCRIPTION:Mode: Require Approval\nHolds: Every change\nOpen in WeManageIt
+ : https://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+BEGIN:VEVENT
+UID:freeze-394ee0ea1c5043d32542af5d@wemanageit
+DTSTAMP:20261201T090000Z
+DTSTART:20261225T170000Z
+DTEND:20261226T070000Z
+LAST-MODIFIED:20261201T090000Z
+SEQUENCE:3
+SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
+DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
+ s://wmi.example.test/#Change%20calendar?tab=freezes
+CATEGORIES:Change freeze
+STATUS:CONFIRMED
+TRANSP:TRANSPARENT
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
+END:VEVENT
+END:VCALENDAR

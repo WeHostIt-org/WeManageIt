@@ -42,10 +42,11 @@ type fwOverview struct {
 	Recent  []fwEvent  `json:"recent"`
 }
 
-// firewall reads Firewall Management: status, blocks, watch and traffic. It changes
-// nothing on any Server.
+// firewall reads Firewall Management: status, blocks, watch, traffic,
+// exposure, findings, rule sets and rule changes. It changes nothing on
+// any Server: changes are previewed and confirmed on the Firewall page.
 func (c *CLI) firewall(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json]")
+	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json] | rulesets [--json] | changes [--server NAME] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -56,6 +57,7 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 	server := fs.String("server", "", "only this Server (name or ID)")
 	interval := fs.Int("interval", 2, "seconds between reads, 1-5")
 	hours := fs.Int("hours", 1, "traffic period in hours: 1, 24 or 168")
+	status := fs.String("status", "active", "findings: active, open, acknowledged, suppressed or resolved")
 	rest, err := parse(fs, args[1:])
 	if err != nil {
 		return err
@@ -111,6 +113,14 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 		return c.watchFirewall(ctx, *server, time.Duration(*interval)*time.Second)
 	case "traffic":
 		return c.firewallTraffic(ctx, *server, *hours, *asJSON)
+	case "exposure":
+		return c.firewallExposure(ctx, *server, *asJSON)
+	case "findings":
+		return c.firewallFindings(ctx, *server, *status, *asJSON)
+	case "rulesets":
+		return c.firewallRuleSets(ctx, *asJSON)
+	case "changes":
+		return c.firewallChanges(ctx, *server, *asJSON)
 	}
 	return usage
 }
@@ -304,4 +314,211 @@ func size(n int64) string {
 		return fmt.Sprintf("%d B", n)
 	}
 	return fmt.Sprintf("%.1f %s", f, units[i])
+}
+
+type fwExposure struct {
+	Servers []struct {
+		EnvironmentID string `json:"environmentId"`
+		Name          string `json:"name"`
+		State         string `json:"state"`
+		Message       string `json:"message"`
+		Addresses     []struct {
+			Address string   `json:"address"`
+			Proofs  []string `json:"proofs"`
+		} `json:"addresses"`
+		Ports []struct {
+			Proto     string   `json:"proto"`
+			Port      int      `json:"port"`
+			Binds     []string `json:"binds"`
+			Process   string   `json:"process"`
+			Container string   `json:"container"`
+			Observed  []string `json:"observed"`
+			Declared  []string `json:"declared"`
+			Status    string   `json:"status"`
+			Scan      string   `json:"scan"`
+		} `json:"ports"`
+	} `json:"servers"`
+	Open int `json:"open"`
+	High int `json:"high"`
+}
+
+// exposureStatus words a port's status as the page does.
+var exposureStatus = map[string]string{"both": "Declared and observed", "observed": "Observed only", "declared": "Declared only"}
+
+// firewallExposure prints each Server's verified addresses and its ports,
+// declared against observed. server is a name or ID.
+func (c *CLI) firewallExposure(ctx context.Context, server string, asJSON bool) error {
+	var v fwExposure
+	if err := c.api(ctx, "GET", "/api/firewall/exposure", nil, &v); err != nil {
+		return err
+	}
+	if server != "" {
+		kept := v.Servers[:0]
+		for _, s := range v.Servers {
+			if s.Name == server || s.EnvironmentID == server {
+				kept = append(kept, s)
+			}
+		}
+		if len(kept) == 0 {
+			return fmt.Errorf("no Server %q is on the exposure map", server)
+		}
+		v.Servers = kept
+	}
+	if asJSON {
+		return c.printJSON(v)
+	}
+	for i, s := range v.Servers {
+		if i > 0 {
+			fmt.Fprintln(c.Stdout)
+		}
+		addrs := []string{}
+		for _, a := range s.Addresses {
+			addrs = append(addrs, a.Address+" ("+strings.Join(a.Proofs, ", ")+")")
+		}
+		fmt.Fprintf(c.Stdout, "%s: %s\nVerified addresses: %s\n", s.Name, s.State, dash(strings.Join(addrs, ", ")))
+		rows := [][]string{}
+		for _, p := range s.Ports {
+			who := p.Process
+			if p.Container != "" {
+				who = p.Container
+			}
+			rows = append(rows, []string{strconv.Itoa(p.Port) + "/" + p.Proto, dash(strings.Join(p.Binds, ",")), dash(who), exposureStatus[p.Status], dash(strings.Join(p.Observed, ", ")), dash(strings.Join(p.Declared, ", ")), dash(p.Scan)})
+		}
+		c.table("PORT\tBOUND TO\tPROCESS\tSTATUS\tOBSERVED\tDECLARED\tFROM OUTSIDE", rows)
+	}
+	fmt.Fprintf(c.Stdout, "\n%d open findings, %d high\n", v.Open, v.High)
+	return nil
+}
+
+// firewallFindings lists exposure findings.
+func (c *CLI) firewallFindings(ctx context.Context, server, status string, asJSON bool) error {
+	q := url.Values{"status": {status}}
+	if server != "" {
+		var v fwExposure
+		if err := c.api(ctx, "GET", "/api/firewall/exposure", nil, &v); err != nil {
+			return err
+		}
+		for _, s := range v.Servers {
+			if s.Name == server || s.EnvironmentID == server {
+				q.Set("server", s.EnvironmentID)
+			}
+		}
+		if q.Get("server") == "" {
+			return fmt.Errorf("no Server %q is on the exposure map", server)
+		}
+	}
+	var list []struct {
+		Server    string     `json:"server"`
+		Kind      string     `json:"kind"`
+		Key       string     `json:"key"`
+		Severity  string     `json:"severity"`
+		Title     string     `json:"title"`
+		Status    string     `json:"status"`
+		OwnerName string     `json:"ownerName"`
+		Until     *time.Time `json:"until"`
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/exposure/findings?"+q.Encode(), nil, &list); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, f := range list {
+		until := ""
+		if f.Until != nil {
+			until = f.Until.Local().Format("2006-01-02")
+		}
+		rows = append(rows, []string{f.Server, f.Severity, f.Title, f.Key, f.Status, dash(f.OwnerName), dash(until)})
+	}
+	c.table("SERVER\tSEVERITY\tFINDING\tWHAT\tSTATUS\tOWNER\tUNTIL", rows)
+	return nil
+}
+
+// firewallRuleSets prints rule sets with their Servers and drift.
+func (c *CLI) firewallRuleSets(ctx context.Context, asJSON bool) error {
+	var list []struct {
+		Name    string `json:"name"`
+		Version int    `json:"version"`
+		Rules   []struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		} `json:"rules"`
+		Servers []struct {
+			Name  string `json:"name"`
+			Drift string `json:"drift"`
+		} `json:"servers"`
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/rulesets", nil, &list); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, s := range list {
+		servers := []string{}
+		for _, sv := range s.Servers {
+			servers = append(servers, sv.Name+" ("+strings.ReplaceAll(dash(sv.Drift), "_", " ")+")")
+		}
+		rows = append(rows, []string{s.Name, strconv.Itoa(s.Version), strconv.Itoa(len(s.Rules)), dash(strings.Join(servers, ", "))})
+	}
+	c.table("RULE SET\tVERSION\tRULES\tSERVERS", rows)
+	return nil
+}
+
+// firewallChanges prints recent rule changes, newest first.
+func (c *CLI) firewallChanges(ctx context.Context, server string, asJSON bool) error {
+	q := url.Values{}
+	if server != "" {
+		id, err := c.resolveFirewallServer(ctx, server)
+		if err != nil {
+			return err
+		}
+		q.Set("server", id)
+	}
+	var list []struct {
+		Server      string    `json:"server"`
+		Kind        string    `json:"kind"`
+		RuleSetName string    `json:"ruleSetName"`
+		State       string    `json:"state"`
+		Message     string    `json:"message"`
+		RequestedBy string    `json:"requestedByName"`
+		CreatedAt   time.Time `json:"createdAt"`
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/changes?"+q.Encode(), nil, &list); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(list)
+	}
+	rows := [][]string{}
+	for _, ch := range list {
+		what := ch.RuleSetName
+		if ch.Kind == "remove" {
+			what = "remove table"
+		}
+		state := strings.ReplaceAll(ch.State, "_", " ")
+		if ch.Message != "" {
+			state += ": " + ch.Message
+		}
+		rows = append(rows, []string{ch.CreatedAt.Local().Format("2006-01-02 15:04"), ch.Server, dash(what), state, ch.RequestedBy})
+	}
+	c.table("WHEN\tSERVER\tCHANGE\tSTATE\tBY", rows)
+	return nil
+}
+
+// resolveFirewallServer finds a Server by name or ID among those whose
+// firewall Core reads.
+func (c *CLI) resolveFirewallServer(ctx context.Context, server string) (string, error) {
+	var o fwOverview
+	if err := c.api(ctx, "GET", "/api/firewall", nil, &o); err != nil {
+		return "", err
+	}
+	for _, s := range o.Servers {
+		if s.Name == server || s.EnvironmentID == server {
+			return s.EnvironmentID, nil
+		}
+	}
+	return "", fmt.Errorf("no Server %q has its firewall read", server)
 }

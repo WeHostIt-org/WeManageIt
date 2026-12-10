@@ -372,6 +372,22 @@ export type FirewallSettings = {
   geoipMirror: string;
   countDays: number;
   cloudflareSeconds: number;
+  exposureSeconds: number;
+  certDays: number;
+  exposureScans: boolean;
+  scanVantage: string;
+  scanRate: number;
+  scanConcurrency: number;
+  scanApproval: "broad" | "always" | "never";
+  scanApprovalGroups: string[];
+  scanSelfApproval: boolean;
+  ruleChanges: boolean;
+  ruleWindowSeconds: number;
+  ruleApproval: "broad" | "always" | "never";
+  ruleApprovalGroups: string[];
+  ruleSelfApproval: boolean;
+  managementSources: string[];
+  sshPorts: number[];
   version: number;
 };
 
@@ -714,4 +730,396 @@ export function eventAction(action: string): string {
       new_destination: "New destination",
     }[action] ?? action
   );
+}
+
+// ---- Exposure (FW4) ----
+
+export type OwnedAddress = {
+  address: string;
+  proofs: string[];
+  interface?: string;
+  seen: string;
+  conflict?: string;
+};
+
+export type ExposurePort = {
+  proto: string;
+  port: number;
+  binds: string[];
+  process: string;
+  container: string;
+  published: boolean;
+  observed: string[];
+  declared: string[];
+  status: "both" | "observed" | "declared";
+  scan: string;
+  scanAt: string | null;
+  exposed: boolean;
+};
+
+export type ExpectedPort = { proto: string; port: number; note: string };
+
+export type ExposureServer = {
+  environmentId: string;
+  name: string;
+  state: string;
+  message: string;
+  checkedAt: string | null;
+  proxy: boolean;
+  addresses: OwnedAddress[];
+  ports: ExposurePort[];
+  routers: { name: string; container: string; hosts: string[]; tls: boolean }[];
+  routes: {
+    container: string;
+    level: string;
+    detail: string;
+    source: string;
+  }[];
+  expected: ExpectedPort[];
+  lastScanAt: string | null;
+  mayReview: boolean;
+};
+
+export type DNSRow = {
+  name: string;
+  type: string;
+  content: string;
+  proxied: boolean;
+  zone: string;
+  environmentId: string;
+  server: string;
+};
+
+export type ExposureView = {
+  servers: ExposureServer[];
+  records: DNSRow[];
+  dnsProblems: string[];
+  open: number;
+  high: number;
+  scans: {
+    enabled: boolean;
+    vantage: string;
+    vantageName: string;
+    vantageScanner: boolean;
+    mayScan: boolean;
+    approval: string;
+    rate: number;
+    concurrency: number;
+    busy: boolean;
+  };
+  mayReview: boolean;
+  checkedAt: string;
+};
+
+export type Finding = {
+  id: string;
+  environmentId: string;
+  server: string;
+  kind: string;
+  key: string;
+  severity: "low" | "medium" | "high";
+  title: string;
+  detail: string;
+  status: "open" | "acknowledged" | "suppressed" | "resolved";
+  ownerId: string;
+  ownerName: string;
+  until: string | null;
+  note: string;
+  firstSeen: string;
+  lastSeen: string;
+  resolvedAt: string | null;
+  updatedBy: string;
+  version: number;
+  mayChange: boolean;
+};
+
+export type ScanTargetPlan = {
+  environmentId: string;
+  server: string;
+  address: string;
+  proofs: string[];
+  ports: number[];
+  names: string[];
+};
+
+export type ScanPlan = {
+  vantage: string;
+  vantageName: string;
+  targets: ScanTargetPlan[];
+  refused: {
+    environmentId: string;
+    server: string;
+    address?: string;
+    reason: string;
+  }[];
+  portCount: number;
+  broad: boolean;
+  needsApproval: boolean;
+  notes: string[];
+  rate: number;
+  concurrency: number;
+  seconds: number;
+  digest: string;
+};
+
+export type ScanRun = {
+  id: string;
+  state: string;
+  vantage: string;
+  vantageName: string;
+  targets: ScanTargetPlan[];
+  profile: string;
+  portCount: number;
+  approvalId: string;
+  message: string;
+  source: string;
+  notes: string[];
+  attempted: number;
+  open: number;
+  skipped: number;
+  requestedByName: string;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  mayStop: boolean;
+  results?: {
+    environmentId: string;
+    address: string;
+    port: number;
+    state: string;
+    banner: string;
+    tls: {
+      name: string;
+      subject: string;
+      issuer: string;
+      notAfter: string;
+      trusted: boolean;
+      problem: string;
+      error: string;
+    } | null;
+    checkedAt: string;
+  }[];
+};
+
+/** portStatusText words a port's declared-against-observed status. */
+export function portStatusText(s: string): string {
+  return (
+    {
+      both: "Declared and Observed",
+      observed: "Observed Only",
+      declared: "Declared Only",
+    }[s] ?? s
+  );
+}
+
+/** portStatusTone is the tone that repeats the status; never alone. */
+export function portStatusTone(s: string): "good" | "warn" | "neutral" {
+  return s === "both" ? "good" : s === "observed" ? "warn" : "neutral";
+}
+
+export const findingKinds: Record<string, string> = {
+  unexpected_port: "Unexpected Port",
+  outside_proxy: "Outside the Proxy",
+  cert_expiring: "Certificate Expiring",
+  dns_origin: "DNS Reveals the Origin",
+};
+
+export function findingStatusText(s: string): string {
+  return (
+    {
+      open: "Open",
+      acknowledged: "Acknowledged",
+      suppressed: "Suppressed",
+      resolved: "Resolved",
+    }[s] ?? s
+  );
+}
+
+export function scanStateText(s: string): string {
+  return (
+    {
+      approval: "Waiting for Approval",
+      queued: "Queued",
+      running: "Running",
+      done: "Done",
+      failed: "Failed",
+      stopped: "Stopped",
+      rejected: "Rejected",
+    }[s] ?? s
+  );
+}
+
+export function proofText(p: string): string {
+  return p === "connection"
+    ? "Agent connected from it"
+    : p === "interface"
+      ? "On a network interface"
+      : p;
+}
+
+/** holdChoices are the end dates offered when acknowledging or
+ * suppressing a finding, at most a year ahead. */
+export function holdUntil(days: number, now = Date.now()): string {
+  const d = Math.min(Math.max(days, 1), 365);
+  return new Date(now + d * 86400_000).toISOString();
+}
+
+/** confirmMatches reports whether typed addresses are exactly the plan's
+ * targets (order, spaces and commas do not matter). */
+export function confirmMatches(typed: string, plan: ScanPlan): boolean {
+  const got = new Set(
+    typed
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  const want = new Set(plan.targets.map((t) => t.address));
+  if (got.size !== want.size) return false;
+  for (const a of want) if (!got.has(a)) return false;
+  return true;
+}
+
+/** parsePorts reads "22, 80, 8000-8010" into sorted unique ports, or an
+ * error. */
+export function parsePorts(s: string): { ports: number[]; error: string } {
+  const out = new Set<number>();
+  for (const part of s.split(/[\s,]+/).filter(Boolean)) {
+    const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(part);
+    if (!m) return { ports: [], error: `“${part}” is not a port or range.` };
+    const a = Number(m[1]),
+      b = m[2] ? Number(m[2]) : a;
+    if (a < 1 || b > 65535 || b < a)
+      return { ports: [], error: "Ports are 1 to 65535." };
+    for (let p = a; p <= b; p++) {
+      out.add(p);
+      if (out.size > 1024) return { ports: [], error: "At most 1,024 ports." };
+    }
+  }
+  return { ports: [...out].sort((x, y) => x - y), error: "" };
+}
+
+export type GraphNode = {
+  id: string;
+  label: string;
+  kind: string;
+  badge?: string;
+  outlined?: boolean;
+};
+export type GraphEdge = {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  dashed?: boolean;
+  faint?: boolean;
+};
+
+/** exposureGraph lays out the internet, DNS names, Servers' verified
+ * addresses, their ports and what is behind them. Each port carries its
+ * status in words (the badge); declared-only ports are outlined and
+ * reached by dashed edges. */
+export function exposureGraph(
+  view: ExposureView,
+  server = "",
+): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const nodes: GraphNode[] = [
+    { id: "internet", label: "Internet", kind: "Outside" },
+  ];
+  const edges: GraphEdge[] = [];
+  const seen = new Set(["internet"]);
+  const node = (n: GraphNode) => {
+    if (!seen.has(n.id)) {
+      seen.add(n.id);
+      nodes.push(n);
+    }
+  };
+  const edge = (e: GraphEdge) => {
+    if (!edges.some((x) => x.id === e.id)) edges.push(e);
+  };
+  const servers = view.servers.filter(
+    (s) => !server || s.environmentId === server,
+  );
+  for (const s of servers) {
+    const sid = "server:" + s.environmentId;
+    node({ id: sid, label: s.name, kind: "Server" });
+    const addrIds: string[] = [];
+    for (const a of s.addresses) {
+      const id = "addr:" + a.address;
+      addrIds.push(id);
+      node({
+        id,
+        label: a.address,
+        kind: "Verified Address",
+        badge: a.conflict ? "Claimed twice" : undefined,
+      });
+      edge({ id: sid + ">" + id, from: id, to: sid });
+    }
+    if (!addrIds.length)
+      edge({
+        id: "internet>" + sid,
+        from: "internet",
+        to: sid,
+        dashed: true,
+        label: "No verified address",
+      });
+    for (const r of view.records.filter(
+      (r) => r.environmentId === s.environmentId,
+    )) {
+      const id = "dns:" + r.name;
+      node({
+        id,
+        label: r.name,
+        kind: r.proxied ? "DNS, Proxied" : "DNS Only",
+      });
+      edge({ id: "internet>" + id, from: "internet", to: id });
+      edge({
+        id: id + ">addr:" + r.content,
+        from: id,
+        to: "addr:" + r.content,
+      });
+    }
+    for (const id of addrIds)
+      if (!edges.some((e) => e.to === id))
+        edge({ id: "internet>" + id, from: "internet", to: id });
+    for (const p of s.ports) {
+      if (!p.exposed && p.status !== "declared") continue;
+      const pid = `port:${s.environmentId}:${p.proto}/${p.port}`;
+      node({
+        id: pid,
+        label: `${p.port}/${p.proto}`,
+        kind: p.container || p.process || "Port",
+        // A short word fits the node; the table carries the full status.
+        badge:
+          p.status === "both"
+            ? "Expected"
+            : p.status === "declared"
+              ? "Not Seen"
+              : "Unexpected",
+        outlined: p.status === "declared",
+      });
+      edge({
+        id: sid + ">" + pid,
+        from: sid,
+        to: pid,
+        dashed: p.status === "declared",
+      });
+      if (p.container) {
+        const cid = `ct:${s.environmentId}:${p.container}`;
+        node({ id: cid, label: p.container, kind: "Container" });
+        edge({ id: pid + ">" + cid, from: pid, to: cid });
+      }
+    }
+    for (const r of s.routes) {
+      const cid = `ct:${s.environmentId}:${r.container}`;
+      node({ id: cid, label: r.container, kind: "Container" });
+      edge({
+        id: sid + ">route>" + cid,
+        from: sid,
+        to: cid,
+        label: "Proxy route",
+        faint: true,
+      });
+    }
+  }
+  return { nodes, edges };
 }

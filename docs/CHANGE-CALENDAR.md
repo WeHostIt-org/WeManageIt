@@ -77,6 +77,55 @@ Change requests and overrides are numbered across the instance: a request is `CH
 
 Changes touching Servers or Stacks you cannot read are left out. The ledger outlives execution retention.
 
+## Subscribe in a calendar app
+
+**Subscribe** on the Change Calendar page gives you a private calendar address (an iCal feed) that calendar apps subscribe to, so freezes and planned changes show next to your meetings. The feed is read only.
+
+**The address is a secret.** Calendar apps cannot sign in, so the address itself is the key: anyone who has it can read the feed as you. It can end up in calendar app and proxy logs. Do not paste it in chats or tickets, and revoke it if it leaks.
+
+1. Open **Automation → Change Calendar** and choose **Subscribe**.
+2. Under **Show**, keep what you want in the feed: **Freeze Windows**, **Planned Changes**, **Maintenance Windows**, **Change Requests** and **Emergency Overrides**. You can also keep only some classes, Servers or Stacks.
+3. Choose **Create Address**. The address is shown **once**: WeManageIt keeps only a hash of it. Choose **Copy**. Filters you change while the address is shown are added to it.
+4. Add it to your calendar app as a subscription (below).
+
+**Regenerate** makes a new address and stops the old one at once; **Revoke** stops it without a new one. The dialog shows when your address was made and last used. Each person has one address; making a new one replaces the old one.
+
+### Calendar apps
+
+- **Google Calendar** (on the web): **Other calendars → + → From URL**, paste the address, **Add calendar**. Google refreshes subscribed calendars on its own schedule, often only every few hours.
+- **Outlook** (on the web and the new Outlook): **Calendar → Add calendar → Subscribe from web**, paste the address, name it, **Import**. Classic Outlook for Windows: **Home → Add Calendar → From Internet**.
+- **Apple Calendar** on a Mac: **File → New Calendar Subscription**, paste the address, **Subscribe**, then choose how often it refreshes (every 15 minutes works well). On iPhone and iPad: **Settings → Apps → Calendar → Calendar Accounts → Add Account → Other → Add Subscribed Calendar**.
+- **Thunderbird**: **Calendar → New Calendar → On the Network**, paste the address in **Location**, leave the user name empty, **Find Calendars**, then **Subscribe**.
+
+Menus change between versions; look for "subscribe", "from URL" or "from internet". Use the address as given (`https://…`); some apps also accept it with `webcal://` in place of `https://`.
+
+### What the feed holds
+
+- **Freeze windows**, each occurrence from 30 days back to 180 days ahead, with their mode. Freezes that cover whole days in their time zone are all-day events.
+- **Planned changes**: Schedules, runs waiting for a window, waiting GitOps automations and open Runbook runs, saying when a freeze holds them.
+- **Maintenance and allow windows**.
+- **Change requests** (`CHG-<n>`) and **emergency overrides** (`OVR-<n>`), with their state.
+
+It is built as you, every time your calendar app reads it, with what you may read **now**: changes touching Servers or Stacks you cannot read are left out, as on the page. If your account is turned off or you may no longer read the Change Calendar, the address stops working.
+
+Titles and descriptions are generic: the freeze title, the kind of change, its class and state, and a link back to WeManageIt. Reasons, labels, descriptions and commit messages are never put in the feed, since they may hold secrets.
+
+The feed asks calendar apps to refresh every 15 minutes and is cached for 5 minutes. Each address may be read 30 times in 15 minutes; more answers 429.
+
+### Administrators
+
+Administrators see **Everyone's Subscriptions** in the Subscribe dialog, with each address's last four characters and when it was last used, and can **Revoke** any of them. Making, regenerating and revoking addresses are audited (`change.ical_token.create`, `change.ical_token.regenerate`, `change.ical_token.revoke`); the address itself is never recorded.
+
+### CLI
+
+```sh
+wmi changes ical-token create [--kinds freezes,planned] [--classes deploys] [--servers ID,ID] [--stacks ID]
+wmi changes ical-token show
+wmi changes ical-token revoke
+```
+
+`create` prints the address once (and revokes the one you had); `show` says whether you have one and when it was last used.
+
 ## API
 
 | Method and path | What it does |
@@ -92,8 +141,10 @@ Changes touching Servers or Stacks you cannot read are left out. The ledger outl
 | `GET /api/changes/requests`, `POST /api/changes/requests`, `POST /api/changes/requests/{id}/cancel` | Change requests |
 | `GET /api/changes/overrides`, `POST /api/changes/overrides`, `POST /api/changes/overrides/{id}/revoke` | Overrides |
 | `PUT /api/changes/actions/{id}` | Whether an Action makes changes |
+| `GET /api/changes/ical-token`, `POST /api/changes/ical-token`, `POST /api/changes/ical-token/revoke` | Your calendar subscription: read it (hint, made, last used), make or regenerate it (address shown once), revoke it |
+| `GET /api/changes/ical-tokens`, `POST /api/changes/ical-tokens/{id}/revoke` | Administrators: everyone's subscriptions, and revoking one |
+| `GET /api/changes/calendar.ics?token=…` | The iCal feed, for calendar apps; no session. `kinds` (`freezes`, `planned`, `windows`, `requests`, `overrides`), `classes`, `servers` and `stacks` filter (comma-separated). 401 for an unknown or revoked address |
 
 ## Not included yet
 
-- An iCal feed of the calendar.
 - Freezes managed by workspace members for their own workspace.

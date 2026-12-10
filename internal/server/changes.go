@@ -46,6 +46,15 @@ type changeSources struct {
 func (s changeSources) wire(m *changes.Module) {
 	m.Approvals, m.Raise, m.Resolve = s.approvals, s.alerts.Raise, s.alerts.Resolve
 	m.CanRead, m.Permits = s.auth.CanRead, s.auth.Can
+	// The iCal feed is read as its token's owner: active, and allowed to
+	// read the calendar now, checked on every read.
+	m.FeedUser = func(ctx context.Context, userID string) (platform.User, bool) {
+		u, ok := s.auth.ActiveUser(ctx, userID)
+		if !ok || !s.auth.UserCan(ctx, userID, "GET", "/api/changes/calendar", nil) {
+			return platform.User{}, false
+		}
+		return u, true
+	}
 	s.queue.Gate = m.JobGate
 	s.approvals.RegisterKind(changes.ApprovalKind, approvals.Kind{Resolved: m.ApprovalResolved, StepUp: true})
 	m.Incident = func(ctx context.Context, ref string) (string, bool) {

@@ -64,7 +64,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := Overview{Settings: s, Database: m.Database(ctx, s), Open: map[string]int{}, Buckets: map[string]int{}}
+	out := Overview{Settings: s, FullScan: m.fullScanStatus(ctx, s), Database: m.Database(ctx, s), Open: map[string]int{}, Buckets: map[string]int{}}
 	// One pass over unresolved findings in scope gives every count.
 	args := []any{}
 	arg := func(v any) string {
@@ -654,9 +654,27 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Enter a database repository such as registry.example.org/mirror/trivy-db:2, or leave it empty")
 		return
 	}
+	// Clients from before the scheduled full scan send none: keep it.
+	if in.FullScan == "" {
+		if cur, err := m.settings(r.Context()); err == nil {
+			in.FullScan, in.FullScanTime, in.FullScanDay = cur.FullScan, cur.FullScanTime, cur.FullScanDay
+		}
+	}
+	if in.FullScan != "off" && in.FullScan != "daily" && in.FullScan != "weekly" {
+		platform.Error(w, 400, "Run the full scan off, daily or weekly")
+		return
+	}
+	if _, _, ok := parseClock(in.FullScanTime); !ok {
+		platform.Error(w, 400, "Give the full scan's time of day as HH:MM, such as 03:00")
+		return
+	}
+	if in.FullScanDay < 0 || in.FullScanDay > 6 {
+		platform.Error(w, 400, "Give the weekly full scan's day as 0 (Sunday) to 6 (Saturday)")
+		return
+	}
 	var version int
-	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET auto_scan=$1,scope=$2,max_age_hours=$3,auto_refresh=$4,db_repository=$5,version=version+1 WHERE version=$6 RETURNING version`,
-		in.AutoScan, in.Scope, in.MaxAgeHours, in.AutoRefresh, in.DBRepository, in.Version).Scan(&version)
+	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET auto_scan=$1,scope=$2,max_age_hours=$3,auto_refresh=$4,db_repository=$5,full_scan=$7,full_scan_time=$8,full_scan_day=$9,version=version+1 WHERE version=$6 RETURNING version`,
+		in.AutoScan, in.Scope, in.MaxAgeHours, in.AutoRefresh, in.DBRepository, in.Version, in.FullScan, in.FullScanTime, in.FullScanDay).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "The settings changed; reload them")
 		return

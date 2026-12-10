@@ -243,7 +243,7 @@ An administrator must also enable host management for the environment in **Hosts
 
 Container terminals work on every agent. Host shells (server terminals) are off unless the agent runs with `-terminal`. Run the installer with `--update-options --terminal` and the server's other options, or, by hand, add `-terminal` to the agent's one `ExecStart` with the sandbox lines of [deploy/wemanageit-agent-terminal.conf](../deploy/wemanageit-agent-terminal.conf) (that example replaces `ExecStart`; see [Changing an agent's options](#changing-an-agents-options)). Either way the sandbox is lifted, which shells would otherwise inherit, leaving a read-only filesystem, hidden home directories and no `sudo`. Terminal streams use a WebSocket the agent opens to Core, signed like its other requests, so no inbound port is needed. See [TERMINALS.md](TERMINALS.md).
 
-SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reaching step-ca through the agent need `-tunnel` (or `WMI_TUNNEL=true`): it lets Core open TCP tunnels to the server's loopback ports and keep its SSH certificates in `/etc/ssh/wemanageit`. The installer's `--ssh-certificates` (systemd only) sets it and makes sshd trust those certificates. See [step-ca](ADDONS.md#step-ca).
+SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reaching step-ca through the agent need `-tunnel` (or `WMI_TUNNEL=true`): it lets Core open TCP tunnels to the server's loopback ports and keep its SSH certificates in `/etc/ssh/wemanageit`. The installer's `--ssh-certificates` (systemd only) sets it and makes sshd trust those certificates. See [step-ca](ADDONS.md#step-ca). [Databases](DATABASES.md) reached through the agent use the same tunnel: list their ports in `-tunnel-ports` when it is set.
 
 ## Host Scripts
 
@@ -287,6 +287,18 @@ Image builds are off unless the agent runs with `-builds`, because their pre-bui
 A plugin can reach a service only one of your servers can reach, such as an API on its private network, through that server's agent (see [PLUGINS.md](PLUGINS.md#reaching-services-through-an-agent)). Relays are off unless the agent runs with `-plugin-relay`. Add it to the agent's one `ExecStart` (`--update-options` keeps it), or set `wemanageit_agent_plugin_relay: true` with the Ansible role.
 
 With relays on, the agent makes the HTTP and HTTPS requests Core sends from installed plugins, using the server's network and its trusted certificates. Core sends only requests to the hosts a plugin declares and an administrator routed through this server. Each request body is at most 2 MiB, each response at most 8 MiB, and redirects are not followed.
+
+## External exposure scans
+
+With `-exposure-scanner` (or `WMI_EXPOSURE_SCANNER=true`), the server may be the **scan vantage point** for [Firewall › Exposure](FIREWALL.md#external-scan): it makes TCP connections to your other Servers' public addresses to see which ports answer from outside. WeManageIt cannot turn this on. Add it to the agent's one `ExecStart` (`--update-options` keeps flags it does not list) or to the container's command, on a server outside the networks of the Servers it scans, such as a small VPS at another provider.
+
+Whatever Core asks, the agent dials IP addresses only (never a name), refuses private, loopback, link-local, shared, documentation, multicast and cloud metadata addresses, sends nothing but a TLS handshake on TLS ports, and keeps to at most 16 addresses and 1,024 ports an address per task, 20 connections a second, 8 at once, 3 seconds per connection and 180 seconds per task. Stopping a scan in Core stops the agent within about 5 seconds.
+
+## Host firewall changes
+
+With `-firewall-manage` (or `WMI_FIREWALL_MANAGE=true`), Core may apply [rule sets](FIREWALL.md#rule-sets-and-changes) to this server's host firewall. WeManageIt cannot turn this on. It also needs `-host-root`, the host's network namespace (the native agent, or a container with `network_mode: host` and `pid: host`) and `nft` on the host.
+
+The agent writes only its own nftables table, `inet wmi_managed`, with `nft -f -` (the script on standard input, no shell), after `nft -c` as a dry run. Before each change it checks again that SSH, its connection to Core, DNS, loopback, established connections and IPv6 neighbour discovery stay open, and saves the table it replaces in a `firewall` folder beside its identity file (mode 0700, files 0600). It restores that table by itself unless Core confirms the change within the window, also after a restart. To remove WeManageIt's rules by hand: `nft delete table inet wmi_managed`.
 
 ## Uptime checks
 

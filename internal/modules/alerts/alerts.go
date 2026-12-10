@@ -118,6 +118,17 @@ const (
 	CrowdSecMachineStale    = "crowdsec_machine_stale"
 	CrowdSecHubUpdates      = "crowdsec_hub_updates"
 	CrowdSecDown            = "crowdsec_down"
+	// FirewallExposure is a Firewall Exposure finding that is open: an
+	// unexpected open port, a service exposed outside the proxy, a
+	// certificate expiring or DNS revealing the origin (critical for high
+	// findings, warning for medium; key firewall-exposure:<finding>). It is
+	// resolved when the finding is resolved, acknowledged or suppressed.
+	FirewallExposure = "firewall_exposure"
+	// FirewallDrift is WeManageIt's firewall table on a Server differing from
+	// what was last applied, or gone (warning, key firewall-drift:<server>,
+	// detail drift). Applying the rule set again or adopting what is there
+	// resolves it.
+	FirewallDrift = "firewall_drift"
 	// ChangeFreeze is a change freeze window that started (info, open while
 	// it is on) or an emergency override of one (warning, open until it
 	// ends or is revoked).
@@ -150,11 +161,16 @@ const (
 	// resolution target; it resolves when the Case responds or closes (key
 	// security_case_overdue:<case>).
 	SecurityCaseOverdue = "security_case_overdue"
-	Test                = "test"
+	// Database is a starter alert rule of a monitored PostgreSQL, Valkey or
+	// Redis firing (warning or critical, key database:<id>:<rule>, details
+	// database, databaseId, engine, rule, value, threshold and link), open
+	// until the condition clears or the instance is no longer monitored.
+	Database = "database"
+	Test     = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, SecurityDetection, SecurityCaseOverdue}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
