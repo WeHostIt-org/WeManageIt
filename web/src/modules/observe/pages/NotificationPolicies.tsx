@@ -221,7 +221,7 @@ function PolicyTab({
                 ? showMatchers(p.matchers)
                 : "Every alert"}
           </strong>
-          <span className="help-text">
+          <span className="ox-detail">
             {p.receivers.length
               ? "Alerters: " + names(p.receivers)
               : path.length === 0
@@ -274,7 +274,7 @@ function PolicyTab({
     <>
       <ErrorBox error={error || saveError} />
       {provisioned && (
-        <p className="help-text">
+        <p>
           Provisioned from {provisioned}. Change it there; it is read-only here.
         </p>
       )}
@@ -404,9 +404,7 @@ function PolicyForm({
       )}
       <fieldset>
         <legend>Alerters</legend>
-        {alerters.length === 0 && (
-          <p className="help-text">No Alerters yet. Add one under Alerts.</p>
-        )}
+        {alerters.length === 0 && <p>No Alerters yet. Add one under Alerts.</p>}
         {alerters.map((a) => (
           <label className="check" key={a.id}>
             <input
@@ -431,9 +429,7 @@ function PolicyForm({
           <fieldset>
             <legend>Muted During</legend>
             {intervals.length === 0 && (
-              <p className="help-text">
-                No time intervals yet. Add one on the Time Intervals tab.
-              </p>
+              <p>No time intervals yet. Add one on the Time Intervals tab.</p>
             )}
             {intervals.map((t) => (
               <label className="check" key={"m" + t.id}>
