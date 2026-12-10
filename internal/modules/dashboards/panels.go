@@ -25,7 +25,7 @@ const maxTargets = 26
 // panelKeys are the top-level panel settings every panel may hold.
 var panelKeys = []string{"datasource", "targets", "transformations", "fieldConfig", "options", "interval", "maxDataPoints",
 	"timeFrom", "timeShift", "repeat", "repeatDirection", "maxPerRow", "links", "libraryPanel", "library", "description",
-	"transparent", "hideTimeOverride", "cacheTimeout", "queryCachingTTL"}
+	"transparent", "hideTimeOverride", "cacheTimeout", "queryCachingTTL", "compareTo"}
 
 var (
 	refIDPattern  = regexp.MustCompile(`^[^\x00-\x1f]{1,64}$`)
@@ -152,7 +152,7 @@ func checkPanelWith(extra ...string) func(c config) error {
 			}
 		}
 		if err := checkAll(ignore(c.text("interval", 64)), ignore(c.text("timeFrom", 64)), ignore(c.text("timeShift", 64)),
-			ignore(c.text("repeat", 64)), ignore(c.choice("repeatDirection", "h", "v")), ignore(c.number("maxPerRow", 1, 48, 4)),
+			ignore(c.text("cacheTimeout", 64)), ignore(c.text("compareTo", 64)), ignore(c.text("repeat", 64)), ignore(c.choice("repeatDirection", "h", "v")), ignore(c.number("maxPerRow", 1, 48, 4)),
 			ignore(c.number("maxDataPoints", 0, 100000, 0)), ignore(c.text("description", 4000)), c.flag("transparent"),
 			c.flag("hideTimeOverride")); err != nil {
 			return err

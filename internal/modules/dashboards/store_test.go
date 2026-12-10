@@ -454,7 +454,7 @@ func TestPanelSettings(t *testing.T) {
 	ok := []Widget{
 		widget("a", "obs.timeseries", `{"datasource":{"uid":"wmi-metrics","type":"prometheus"},"targets":[{"refId":"A","expr":"up"},{"refId":"B","expr":"rate(x[5m])"}],
 			"transformations":[{"id":"reduce","options":{}}],"fieldConfig":{"defaults":{"unit":"bytes"},"overrides":[]},"options":{"legend":{"showLegend":true}},
-			"interval":"1m","maxDataPoints":500,"timeFrom":"1h","timeShift":null,"repeat":"server","repeatDirection":"h","links":[{"title":"Docs","url":"/d/abc?${__url_time_range}"}]}`),
+			"interval":"1m","maxDataPoints":500,"timeFrom":"1h","timeShift":null,"compareTo":"1d","cacheTimeout":"5m","repeat":"server","repeatDirection":"h","links":[{"title":"Docs","url":"/d/abc?${__url_time_range}"}]}`),
 		widget("b", "obs.text", `{"options":{"mode":"html","content":"<script>kept as is</script>"}}`),
 		widget("c", "obs.row", `{"title":"Hosts","collapsed":true,"panels":["a"]}`),
 		widget("d", "obs.placeholder", `{"grafanaType":"canvas","original":{"type":"canvas"},"reason":"Canvas panels aren't supported yet."}`),
