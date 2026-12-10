@@ -108,8 +108,10 @@ exports (`cases.export`) and file downloads (`cases.upload.download`).
 Evidence is copied into the Case when added, so it outlives the records it came from. The copies follow the
 [firewall's](FIREWALL.md#privacy-and-retention) **Keep Full Addresses** setting like the records do: after it, the
 addresses in copied hits, alerts, records, indicators and notes keep only their /24 or /48 network, and the entry says
-so. Passwords, tokens and keys in free text (paths, messages, notes) are masked when copied. Uploaded files are kept as
-uploaded.
+so. Passwords, tokens and keys in free text (paths, messages, notes) are masked when copied: values given to
+secret-looking names (such as `DB_PASSWORD=` or `Authorization: Basic`), passwords in addresses (`https://user:…@`) and
+on command lines (`--password`, `mysql -p`), bearer tokens, JWTs, cloud and Git hosting keys, private keys and long
+opaque strings. Masking is a safety net, not a guarantee; uploaded files are kept as uploaded.
 
 Closed Cases are removed after **Keep Closed Cases** days (365 by default, 30 to 3,650), files included.
 
