@@ -2,7 +2,7 @@
 // those found in managed servers' containers, and those added by address.
 // Read-only: nothing here changes a database (docs/DATABASES.md).
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
+import { Pause, Pencil, Play, Plus, Settings2, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
   Empty,
@@ -20,9 +20,16 @@ import {
   Panel,
   ResourceHeader,
   Status,
+  Tabs,
   bytes,
   type Metric,
 } from "../../components/workspace";
+import CopyRow from "./CopyRow";
+import {
+  PostgresActivity,
+  PostgresOverview,
+  PostgresStatements,
+} from "./PostgresLive";
 import {
   address,
   connectionUse,
@@ -39,7 +46,9 @@ import {
   statusText,
   uptime,
   type Engine,
+  type Freshness,
   type Instance,
+  type LiveOpen,
   type Sample,
   type Settings,
 } from "./model";
@@ -197,25 +206,30 @@ export default function Databases({ admin }: { admin: boolean }) {
   );
 }
 
-// useLive follows an instance's samples at the chosen interval.
-function useLiveSamples(id: string, interval: number, enabled: boolean) {
+// useLive follows an instance's samples at the chosen interval; mask asks
+// for query text and client addresses masked.
+function useLiveSamples(
+  id: string,
+  interval: number,
+  enabled: boolean,
+  mask: boolean,
+) {
   const [samples, setSamples] = useState<Sample[]>([]),
-    [sensitive, setSensitive] = useState(false),
+    [open, setOpen] = useState<Omit<LiveOpen, "history"> | null>(null),
     [connection, setConnection] = useState<"open" | "connecting">("connecting");
   useEffect(() => {
     if (!enabled) return;
     setConnection("connecting");
     const es = new EventSource(
-      `/api/databases/${encodeURIComponent(id)}/live?interval=${interval}`,
+      `/api/databases/${encodeURIComponent(id)}/live?interval=${interval}${mask ? "&mask=1" : ""}`,
       { withCredentials: true },
     );
     es.addEventListener("open", (e) => {
-      const d = JSON.parse((e as MessageEvent).data) as {
-        history: Sample[];
-        sensitive: boolean;
-      };
-      setSamples(d.history ?? []);
-      setSensitive(d.sensitive);
+      const { history, ...rest } = JSON.parse(
+        (e as MessageEvent).data,
+      ) as LiveOpen;
+      setSamples(history ?? []);
+      setOpen(rest);
       setConnection("open");
     });
     es.addEventListener("sample", (e) => {
@@ -224,8 +238,8 @@ function useLiveSamples(id: string, interval: number, enabled: boolean) {
     });
     es.onerror = () => setConnection("connecting");
     return () => es.close();
-  }, [id, interval, enabled]);
-  return { samples, sensitive, connection };
+  }, [id, interval, enabled, mask]);
+  return { samples, open, connection };
 }
 
 function InstancePage({
@@ -244,9 +258,16 @@ function InstancePage({
   const [interval, setInterval_] = useState(5),
     [detail, setDetail] = useState<Instance | null>(null),
     [error, setError] = useState(""),
+    [mask, setMask] = useState(false),
+    [tab, setTab] = useState("overview"),
+    // Paused keeps what was on screen when Pause was pressed; samples
+    // keep arriving underneath.
+    [paused, setPaused] = useState<Sample[] | null>(null),
     [, tick] = useState(0);
   const monitored = i.status === "core" || i.status === "monitored";
-  const { samples, connection } = useLiveSamples(i.id, interval, monitored);
+  const live = useLiveSamples(i.id, interval, monitored, mask);
+  const { open, connection } = live;
+  const samples = paused ?? live.samples;
   useEffect(() => {
     void api<Instance>(`/databases/${i.id}`)
       .then(setDetail)
@@ -259,8 +280,11 @@ function InstancePage({
   }, []);
   const last = samples[samples.length - 1];
   const good = lastGood(samples);
-  const fresh = freshness(last, interval);
+  const fresh: Freshness = paused
+    ? { tone: "neutral", label: "Paused" }
+    : freshness(last, interval);
   const missing = (last ?? good)?.missing ?? [];
+  const postgres = i.engine === "postgres";
   const removable =
     admin &&
     (i.source === "manual" ||
@@ -283,114 +307,8 @@ function InstancePage({
       setError(message(e));
     }
   }
-  return (
+  const connectionPanels = (
     <>
-      <ResourceHeader
-        crumbs={[
-          { label: "Infrastructure" },
-          { label: "Databases", onClick: onBack },
-          { label: i.name },
-        ]}
-        title={i.name}
-        kind={engineLabel(i.engine)}
-        meta={<Status tone={statusTone}>{statusWords}</Status>}
-        actions={
-          admin ? (
-            <>
-              <button type="button" onClick={onEdit}>
-                <Pencil size={16} aria-hidden="true" />
-                {i.hasLogin || i.source === "core" ? "Edit" : "Add Login"}
-              </button>
-              {removable && (
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={"Remove " + i.name}
-                  onClick={() => void remove()}
-                >
-                  <Trash2 size={16} aria-hidden="true" />
-                </button>
-              )}
-            </>
-          ) : undefined
-        }
-      />
-      <ErrorBox error={error} />
-      {monitored ? (
-        <Panel
-          title="Live"
-          meta={
-            <span className="db-freshness" role="status" aria-live="polite">
-              <Status tone={fresh.tone}>{fresh.label}</Status>
-              {good && (
-                <span className="muted">
-                  {fresh.label === "Live" ? "Updated " : "Last good sample "}
-                  <Ago at={good.at} />
-                </span>
-              )}
-              {connection === "connecting" && (
-                <span className="muted">Reconnecting</span>
-              )}
-            </span>
-          }
-          action={
-            <label className="db-interval">
-              <span>Refresh Every</span>
-              <select
-                value={interval}
-                onChange={(e) => setInterval_(Number(e.target.value))}
-              >
-                {liveIntervals.map((n) => (
-                  <option key={n} value={n}>
-                    {n} s
-                  </option>
-                ))}
-              </select>
-            </label>
-          }
-        >
-          {fresh.tone === "bad" && (
-            <p className="notice" role="alert">
-              The last sample failed: {fresh.detail?.replace(/\.$/, "")}.
-              {good ? " The values below are from the last good sample." : ""}
-            </p>
-          )}
-          {good ? (
-            <div className={fresh.label === "Live" ? undefined : "db-stale"}>
-              <MetricStrip
-                label={`${i.name} live summary`}
-                items={
-                  i.engine === "postgres"
-                    ? postgresMetrics(good)
-                    : valkeyMetrics(good)
-                }
-              />
-            </div>
-          ) : (
-            fresh.tone !== "bad" && (
-              <p className="muted">Waiting for the first sample.</p>
-            )
-          )}
-        </Panel>
-      ) : (
-        <p className="notice" role="note">
-          {i.status === "gone"
-            ? "Its container is no longer on the server."
-            : "Not monitored: add a monitoring login to start sampling."}
-        </p>
-      )}
-      {missing.length > 0 && (
-        <Panel title="Missing Permissions">
-          {missing.map((m) => (
-            <div key={m.what}>
-              <p className="notice" role="note">
-                The login cannot read: {m.what}. Run this on the database:
-              </p>
-              <CopyRow label="Grant" text={m.grant} />
-            </div>
-          ))}
-        </Panel>
-      )}
       {admin &&
         detail?.setup &&
         (i.source === "core"
@@ -432,8 +350,190 @@ function InstancePage({
       </Panel>
     </>
   );
+  return (
+    <>
+      <ResourceHeader
+        crumbs={[
+          { label: "Infrastructure" },
+          { label: "Databases", onClick: onBack },
+          { label: i.name },
+        ]}
+        title={i.name}
+        kind={engineLabel(i.engine)}
+        meta={<Status tone={statusTone}>{statusWords}</Status>}
+        actions={
+          admin ? (
+            <>
+              <button type="button" onClick={onEdit}>
+                <Pencil size={16} aria-hidden="true" />
+                {i.hasLogin || i.source === "core" ? "Edit" : "Add Login"}
+              </button>
+              {removable && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={"Remove " + i.name}
+                  onClick={() => void remove()}
+                >
+                  <Trash2 size={16} aria-hidden="true" />
+                </button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
+      <ErrorBox error={error} />
+      {monitored ? (
+        <Panel
+          title="Live"
+          meta={
+            <span className="db-freshness">
+              {/* Only the state is announced, when it changes; the age
+                  below it ticks quietly. */}
+              <span role="status" aria-live="polite">
+                <Status tone={fresh.tone}>{fresh.label}</Status>
+              </span>
+              {good && (
+                <span className="muted">
+                  {fresh.label === "Live"
+                    ? "Updated "
+                    : paused
+                      ? "Showing the sample from "
+                      : "Last good sample "}
+                  <Ago at={good.at} />
+                </span>
+              )}
+              {connection === "connecting" && !paused && (
+                <span className="muted">Reconnecting</span>
+              )}
+            </span>
+          }
+          action={
+            <div className="db-live-actions">
+              <label className="db-interval">
+                <span>Refresh Every</span>
+                <select
+                  value={interval}
+                  onChange={(e) => setInterval_(Number(e.target.value))}
+                >
+                  {liveIntervals.map((n) => (
+                    <option key={n} value={n}>
+                      {n} s
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                aria-pressed={paused !== null}
+                onClick={() => setPaused(paused ? null : live.samples)}
+              >
+                {paused ? (
+                  <Play size={16} aria-hidden="true" />
+                ) : (
+                  <Pause size={16} aria-hidden="true" />
+                )}
+                {paused ? "Resume" : "Pause"}
+              </button>
+            </div>
+          }
+        >
+          {fresh.tone === "bad" && (
+            <p className="notice" role="alert">
+              The last sample failed: {fresh.detail?.replace(/\.$/, "")}.
+              {good ? " The values below are from the last good sample." : ""}
+            </p>
+          )}
+          {good ? (
+            <div
+              className={
+                fresh.label === "Live" || paused ? undefined : "db-stale"
+              }
+            >
+              <MetricStrip
+                label={`${i.name} live summary`}
+                items={postgres ? postgresMetrics(good) : valkeyMetrics(good)}
+              />
+            </div>
+          ) : (
+            fresh.tone !== "bad" && (
+              <p className="muted">Waiting for the first sample.</p>
+            )
+          )}
+        </Panel>
+      ) : (
+        <p className="notice" role="note">
+          {i.status === "gone"
+            ? "Its container is no longer on the server."
+            : "Not monitored: add a monitoring login to start sampling."}
+        </p>
+      )}
+      {missing.length > 0 && (
+        <Panel title="Missing Permissions">
+          {missing.map((m) => (
+            <div key={m.what}>
+              <p className="notice" role="note">
+                The login cannot read: {m.what}. Run this on the database:
+              </p>
+              <CopyRow label="Grant" text={m.grant} />
+            </div>
+          ))}
+        </Panel>
+      )}
+      {postgres && monitored ? (
+        <Tabs
+          label={`${i.name} views`}
+          active={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "overview", label: "Overview" },
+            {
+              id: "activity",
+              label: "Activity",
+              badge: good?.postgres
+                ? String(good.postgres.sessionsTotal)
+                : undefined,
+            },
+            { id: "statements", label: "Statements" },
+            { id: "connection", label: "Connection" },
+          ]}
+        >
+          {tab === "connection" ? (
+            connectionPanels
+          ) : !good ? (
+            <p className="muted">Waiting for the first sample.</p>
+          ) : (
+            <div
+              className={
+                fresh.label === "Live" || paused ? undefined : "db-stale"
+              }
+            >
+              {tab === "overview" && (
+                <PostgresOverview sample={good} samples={samples} />
+              )}
+              {tab === "activity" && (
+                <PostgresActivity
+                  sample={good}
+                  sensitive={!!open?.sensitive}
+                  masked={mask}
+                  onMask={(m) => {
+                    setPaused(null);
+                    setMask(m);
+                  }}
+                  longQuerySeconds={open?.longQuerySeconds ?? 60}
+                  idleTransactionSeconds={open?.idleTransactionSeconds ?? 60}
+                />
+              )}
+              {tab === "statements" && <PostgresStatements sample={good} />}
+            </div>
+          )}
+        </Tabs>
+      ) : (
+        connectionPanels
+      )}
+    </>
+  );
 }
-
 function postgresMetrics(s: Sample): Metric[] {
   const g = s.gauges ?? {},
     r = s.rates ?? {};
@@ -506,33 +606,6 @@ function valkeyMetrics(s: Sample): Metric[] {
     },
     { label: "Uptime", value: uptime(s.uptimeSeconds), detail: s.version },
   ];
-}
-
-function CopyRow({ label, text }: { label: string; text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <div className="copy-row">
-      <span>{label}</span>
-      <code>{text}</code>
-      <button
-        type="button"
-        className="icon-button"
-        aria-label={done ? "Copied" : "Copy " + label}
-        onClick={() => {
-          void navigator.clipboard?.writeText(text).then(() => {
-            setDone(true);
-            window.setTimeout(() => setDone(false), 2000);
-          });
-        }}
-      >
-        {done ? (
-          <Check size={16} aria-hidden="true" />
-        ) : (
-          <Copy size={16} aria-hidden="true" />
-        )}
-      </button>
-    </div>
-  );
 }
 
 function LoginForm({
@@ -796,13 +869,17 @@ function LoginForm({
 
 function SettingsForm({ onClose }: { onClose: () => void }) {
   const [s, setS] = useState<Settings | null>(null),
-    [value, setValue] = useState(""),
+    [f, setF] = useState({ background: "", longQuery: "", idleTx: "" }),
     [error, setError] = useState("");
   useEffect(() => {
     void api<Settings>("/databases/settings")
       .then((x) => {
         setS(x);
-        setValue(String(x.backgroundSeconds));
+        setF({
+          background: String(x.backgroundSeconds),
+          longQuery: String(x.longQuerySeconds),
+          idleTx: String(x.idleTransactionSeconds),
+        });
       })
       .catch((e) => setError(message(e)));
   }, []);
@@ -811,7 +888,9 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
     if (!s) return;
     try {
       await api("/databases/settings", "PUT", {
-        backgroundSeconds: Number(value),
+        backgroundSeconds: Number(f.background),
+        longQuerySeconds: Number(f.longQuery),
+        idleTransactionSeconds: Number(f.idleTx),
         revision: s.revision,
       });
       onClose();
@@ -831,8 +910,34 @@ function SettingsForm({ onClose }: { onClose: () => void }) {
             type="number"
             min={5}
             max={300}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
+            value={f.background}
+            onChange={(e) => setF({ ...f, background: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Long Running Query"
+          hint="Seconds, 1 to 86400. PostgreSQL queries active this long are marked Long Running."
+        >
+          <input
+            required
+            type="number"
+            min={1}
+            max={86400}
+            value={f.longQuery}
+            onChange={(e) => setF({ ...f, longQuery: e.target.value })}
+          />
+        </Field>
+        <Field
+          label="Idle In Transaction"
+          hint="Seconds, 1 to 86400. Open transactions idle this long are marked Idle In Transaction Too Long."
+        >
+          <input
+            required
+            type="number"
+            min={1}
+            max={86400}
+            value={f.idleTx}
+            onChange={(e) => setF({ ...f, idleTx: e.target.value })}
           />
         </Field>
         <ErrorBox error={error} />

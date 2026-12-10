@@ -51,10 +51,112 @@ export type Sample = {
   rates?: Record<string, number | null>;
   info?: Record<string, string>;
   missing?: Missing[];
+  postgres?: PostgresDetail;
+  traffic?: Traffic;
+};
+
+export type Traffic = {
+  container?: string;
+  inBytesPerSecond: number | null;
+  outBytesPerSecond: number | null;
+  at?: string;
+  problem?: string;
+};
+
+export type Session = {
+  pid: number;
+  user: string;
+  database: string;
+  application: string;
+  client?: string;
+  clientHidden?: boolean;
+  backendType: string;
+  state: string;
+  waitEventType?: string;
+  waitEvent?: string;
+  querySeconds: number | null;
+  transactionSeconds: number | null;
+  stateSeconds: number | null;
+  blockedBy?: number[];
+  waiting?: string;
+  query: string;
+  queryMasked?: boolean;
+  weManageIt?: boolean;
+  flags?: ("long-query" | "idle-in-transaction")[];
+};
+
+export type Standby = {
+  pid: number;
+  application: string;
+  client?: string;
+  clientHidden?: boolean;
+  state: string;
+  syncState: string;
+  lagBytes: number | null;
+  writeLagSeconds: number | null;
+  flushLagSeconds: number | null;
+  replayLagSeconds: number | null;
+};
+
+export type IORow = {
+  backendType: string;
+  context: string;
+  reads: number | null;
+  writes: number | null;
+  extends: number | null;
+  hits: number | null;
+  evictions: number | null;
+};
+
+export type Statement = {
+  id: string;
+  database: string;
+  user: string;
+  calls: number;
+  totalMs: number;
+  meanMs: number;
+  rows: number;
+  callsPerSecond: number | null;
+  timeMsPerSecond: number | null;
+  query: string;
+  queryMasked?: boolean;
+};
+
+export type PostgresDetail = {
+  sessions: Session[];
+  sessionsTotal: number;
+  readsAllSessions: boolean;
+  standbys: Standby[];
+  receiver?: {
+    status: string;
+    replayDelaySeconds: number | null;
+    replayLagBytes: number | null;
+  };
+  io?: IORow[];
+  statements?: {
+    installed: boolean;
+    problem?: string;
+    setup?: string[];
+    at: string;
+    items: Statement[];
+  };
+};
+
+/** LiveOpen is the first event of a live stream. */
+export type LiveOpen = {
+  interval: number;
+  background: number;
+  sensitive: boolean;
+  masked: boolean;
+  longQuerySeconds: number;
+  idleTransactionSeconds: number;
+  history: Sample[];
 };
 
 export type Settings = {
   backgroundSeconds: number;
+  longQuerySeconds: number;
+  idleTransactionSeconds: number;
   revision: number;
   updatedBy: string;
   updatedAt: string | null;
@@ -102,10 +204,17 @@ export function freshness(
 export const lastGood = (samples: Sample[]) =>
   [...samples].reverse().find((s) => s.ok);
 
-/** remember keeps the newest samples, up to max. */
+/** remember keeps the newest samples, up to max. Only the newest good
+ * sample keeps its live detail (sessions, statements): older ones keep
+ * their numbers for charts. */
 export function remember(samples: Sample[], next: Sample, max = 60) {
-  const out = [...samples, next];
-  return out.length > max ? out.slice(out.length - max) : out;
+  const all = [...samples, next];
+  const out = all.length > max ? all.slice(all.length - max) : all;
+  let keep = out.length - 1;
+  while (keep >= 0 && !out[keep].ok) keep--;
+  return out.map((s, i) =>
+    i !== keep && s.postgres ? { ...s, postgres: undefined } : s,
+  );
 }
 
 /** Unknown values say so; they are never shown as zero. */
@@ -199,4 +308,181 @@ export function formError(f: {
       return "Use a background interval from 5 to 300 seconds";
   }
   return "";
+}
+
+/** duration says how long something has run: "4.2 s", "3 min 5 s",
+ * "2 h 4 min"; unknown when the login could not read it. */
+export function duration(seconds: number | null | undefined) {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds))
+    return "—";
+  const s = Math.max(0, seconds);
+  if (s < 10) return `${s.toFixed(1)} s`;
+  if (s < 60) return `${Math.floor(s)} s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} min ${Math.floor(s % 60)} s`;
+  const h = Math.floor(m / 60);
+  if (h < 48) return `${h} h ${m % 60} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+/** sessionState is a session's state in words with its tone; thresholds
+ * the session is over come first, so they are never told by colour. */
+export function sessionState(s: Session): [string, Tone] {
+  if (s.flags?.includes("long-query")) return ["Long Running", "warn"];
+  if (s.flags?.includes("idle-in-transaction"))
+    return ["Idle In Transaction Too Long", "warn"];
+  if (s.blockedBy?.length) return ["Blocked", "bad"];
+  switch (s.state) {
+    case "active":
+      return s.waitEventType === "Lock"
+        ? ["Waiting For A Lock", "warn"]
+        : ["Active", "good"];
+    case "idle":
+      return ["Idle", "neutral"];
+    case "idle in transaction":
+      return ["Idle In Transaction", "neutral"];
+    case "idle in transaction (aborted)":
+      return ["Idle In Failed Transaction", "warn"];
+    case "":
+      return ["Not Readable", "unknown"];
+    default:
+      return [s.state.replace(/\b\w/g, (c) => c.toUpperCase()), "neutral"];
+  }
+}
+
+export type SessionFilter =
+  "all" | "active" | "idle-tx" | "waiting" | "flagged";
+
+/** filterSessions keeps the sessions a filter asks for. */
+export function filterSessions(list: Session[], f: SessionFilter) {
+  switch (f) {
+    case "active":
+      return list.filter((s) => s.state === "active");
+    case "idle-tx":
+      return list.filter((s) => s.state.startsWith("idle in transaction"));
+    case "waiting":
+      return list.filter((s) => !!s.waitEventType || !!s.blockedBy?.length);
+    case "flagged":
+      return list.filter((s) => !!s.flags?.length);
+    default:
+      return list;
+  }
+}
+
+export type SessionGroup = {
+  name: string;
+  weManageIt: boolean;
+  sessions: Session[];
+};
+
+/** groupSessions groups sessions by application name: WeManageIt's own
+ * first, then the rest by name; sessions without a name last. */
+export function groupSessions(list: Session[]): SessionGroup[] {
+  const groups = new Map<string, SessionGroup>();
+  for (const s of list) {
+    const name = s.application || "No Application Name";
+    const g = groups.get(name) ?? {
+      name,
+      weManageIt: !!s.weManageIt,
+      sessions: [],
+    };
+    g.sessions.push(s);
+    groups.set(name, g);
+  }
+  const rank = (g: SessionGroup) =>
+    g.weManageIt ? 0 : g.name === "No Application Name" ? 2 : 1;
+  return [...groups.values()].sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+  );
+}
+
+export type BlockNode = {
+  pid: number;
+  /** session is missing when the blocker is past the list's limit. */
+  session?: Session;
+  children: BlockNode[];
+};
+
+/** blockingTree is who blocks whom: each root holds a lock others wait
+ * for and waits for nobody itself (or sits in a cycle). */
+export function blockingTree(list: Session[]): BlockNode[] {
+  const byPid = new Map(list.map((s) => [s.pid, s]));
+  const waiters = new Map<number, number[]>();
+  for (const s of list)
+    for (const b of s.blockedBy ?? [])
+      waiters.set(b, [...(waiters.get(b) ?? []), s.pid]);
+  if (!waiters.size) return [];
+  const build = (pid: number, seen: Set<number>): BlockNode => {
+    const next = new Set(seen).add(pid);
+    return {
+      pid,
+      session: byPid.get(pid),
+      children: (waiters.get(pid) ?? [])
+        .filter((c) => !next.has(c))
+        .sort((a, b) => a - b)
+        .map((c) => build(c, next)),
+    };
+  };
+  const blocked = (pid: number) => !!byPid.get(pid)?.blockedBy?.length;
+  let roots = [...waiters.keys()].filter((pid) => !blocked(pid));
+  // Sessions that only block each other form a cycle: show one of them.
+  if (!roots.length) roots = [Math.min(...waiters.keys())];
+  return roots.sort((a, b) => a - b).map((pid) => build(pid, new Set()));
+}
+
+export type StatementSort = "total" | "mean" | "calls";
+
+/** sortStatements orders statements, largest first. */
+export function sortStatements(items: Statement[], by: StatementSort) {
+  const key = (s: Statement) =>
+    by === "total" ? s.totalMs : by === "mean" ? s.meanMs : s.calls;
+  return [...items].sort((a, b) => key(b) - key(a));
+}
+
+/** milliseconds shows a time in ms, s or min. */
+export function milliseconds(ms: number | null | undefined) {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return "—";
+  if (ms < 1) return `${ms.toFixed(2)} ms`;
+  if (ms < 1000) return `${ms.toFixed(ms < 10 ? 1 : 0)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  return `${(ms / 60_000).toFixed(1)} min`;
+}
+
+/** xidUse is the oldest transaction ID age against the wraparound
+ * limit: Watch from 50%, Near Wraparound from 75%. */
+export function xidUse(age?: number, limit?: number) {
+  if (age === undefined || !limit)
+    return { text: unknown, tone: "unknown" as Tone };
+  const share = age / limit;
+  const text = `${percent(share)} of the limit`;
+  if (share >= 0.75)
+    return { text, share, tone: "bad" as Tone, state: "Near Wraparound" };
+  if (share >= 0.5)
+    return { text, share, tone: "warn" as Tone, state: "Watch" };
+  return { text, share, tone: "good" as Tone };
+}
+
+/** byteRate shows bytes per second. */
+export function byteRate(r: number | null | undefined) {
+  if (r === null || r === undefined || !Number.isFinite(r)) return "—";
+  const units = ["B/s", "KiB/s", "MiB/s", "GiB/s"];
+  let i = 0,
+    v = r;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+}
+
+/** series turns a run of samples into chart points for one value; a
+ * failed sample or a gap is null, never zero. */
+export function series(
+  samples: Sample[],
+  pick: (s: Sample) => number | null | undefined,
+) {
+  return samples.map((s) => {
+    const v = s.ok ? pick(s) : null;
+    return { at: s.at, value: v === undefined || v === null ? null : v };
+  });
 }

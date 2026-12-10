@@ -1,5 +1,17 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  blockingTree,
+  byteRate,
+  duration,
+  filterSessions,
+  groupSessions,
+  milliseconds,
+  series,
+  sessionState,
+  sortStatements,
+  xidUse,
+  type Session,
+  type Statement,
   connectionUse,
   formError,
   freshness,
@@ -93,4 +105,171 @@ test("the login form is checked before it is sent", () => {
     formError({ ...f, background: "2" }),
     "Use a background interval from 5 to 300 seconds",
   );
+});
+
+const session = (over: Partial<Session>): Session => ({
+  pid: 1,
+  user: "app",
+  database: "shop",
+  application: "",
+  backendType: "client backend",
+  state: "active",
+  querySeconds: 1,
+  transactionSeconds: 1,
+  stateSeconds: 1,
+  query: "SELECT ?",
+  ...over,
+});
+
+test("thresholds and locks are told in words before plain states", () => {
+  assert.deepEqual(sessionState(session({ flags: ["long-query"] })), [
+    "Long Running",
+    "warn",
+  ]);
+  assert.deepEqual(
+    sessionState(
+      session({ state: "idle in transaction", flags: ["idle-in-transaction"] }),
+    ),
+    ["Idle In Transaction Too Long", "warn"],
+  );
+  assert.deepEqual(sessionState(session({ blockedBy: [7] })), [
+    "Blocked",
+    "bad",
+  ]);
+  assert.deepEqual(sessionState(session({ state: "" })), [
+    "Not Readable",
+    "unknown",
+  ]);
+  assert.deepEqual(sessionState(session({ state: "idle" })), [
+    "Idle",
+    "neutral",
+  ]);
+});
+
+test("the blocking tree starts at the holder and survives cycles and gaps", () => {
+  const list = [
+    session({ pid: 10, state: "idle in transaction" }),
+    session({ pid: 11, blockedBy: [10] }),
+    session({ pid: 12, blockedBy: [11] }),
+    session({ pid: 13, blockedBy: [10] }),
+  ];
+  const tree = blockingTree(list);
+  assert.equal(tree.length, 1);
+  assert.equal(tree[0].pid, 10);
+  assert.deepEqual(
+    tree[0].children.map((c) => c.pid),
+    [11, 13],
+  );
+  assert.equal(tree[0].children[0].children[0].pid, 12);
+  // A blocker past the list's limit still roots its waiters.
+  const gap = blockingTree([session({ pid: 20, blockedBy: [99] })]);
+  assert.equal(gap[0].pid, 99);
+  assert.equal(gap[0].session, undefined);
+  // Two sessions waiting on each other show once, without looping.
+  const cycle = blockingTree([
+    session({ pid: 30, blockedBy: [31] }),
+    session({ pid: 31, blockedBy: [30] }),
+  ]);
+  assert.equal(cycle.length, 1);
+  assert.equal(cycle[0].children[0].children.length, 0);
+  assert.deepEqual(blockingTree([session({})]), []);
+});
+
+test("sessions group by application with WeManageIt's own first", () => {
+  const groups = groupSessions([
+    session({ pid: 1, application: "shop" }),
+    session({ pid: 2, application: "" }),
+    session({ pid: 3, application: "wemanageit:jobs", weManageIt: true }),
+    session({ pid: 4, application: "shop" }),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.name, g.sessions.length]),
+    [
+      ["wemanageit:jobs", 1],
+      ["shop", 2],
+      ["No Application Name", 1],
+    ],
+  );
+  const list = [
+    session({ pid: 1, state: "idle" }),
+    session({ pid: 2, state: "idle in transaction" }),
+    session({ pid: 3, waitEventType: "Lock" }),
+    session({ pid: 4, flags: ["long-query"] }),
+  ];
+  assert.deepEqual(
+    filterSessions(list, "idle-tx").map((s) => s.pid),
+    [2],
+  );
+  assert.deepEqual(
+    filterSessions(list, "waiting").map((s) => s.pid),
+    [3],
+  );
+  assert.deepEqual(
+    filterSessions(list, "flagged").map((s) => s.pid),
+    [4],
+  );
+  assert.equal(filterSessions(list, "all").length, 4);
+});
+
+test("statements sort and times read in words", () => {
+  const st = (id: string, totalMs: number, meanMs: number, calls: number) =>
+    ({ id, totalMs, meanMs, calls }) as Statement;
+  const items = [st("a", 10, 5, 2), st("b", 30, 1, 30), st("c", 20, 20, 1)];
+  assert.deepEqual(
+    sortStatements(items, "total").map((s) => s.id),
+    ["b", "c", "a"],
+  );
+  assert.deepEqual(
+    sortStatements(items, "mean").map((s) => s.id),
+    ["c", "a", "b"],
+  );
+  assert.deepEqual(
+    sortStatements(items, "calls").map((s) => s.id),
+    ["b", "a", "c"],
+  );
+  assert.equal(milliseconds(0.5), "0.50 ms");
+  assert.equal(milliseconds(2500), "2.5 s");
+  assert.equal(duration(4.25), "4.3 s");
+  assert.equal(duration(185), "3 min 5 s");
+  assert.equal(duration(null), "—");
+  assert.equal(byteRate(2048), "2.0 KiB/s");
+  assert.equal(byteRate(null), "—");
+});
+
+test("transaction ID age warns before wraparound, in words", () => {
+  const limit = 2 ** 31;
+  assert.equal(xidUse(1000, limit).state, undefined);
+  assert.equal(xidUse(limit * 0.6, limit).state, "Watch");
+  assert.equal(xidUse(limit * 0.8, limit).state, "Near Wraparound");
+  assert.equal(xidUse(undefined, limit).text, "Unknown");
+});
+
+test("chart series keep gaps and failures as gaps", () => {
+  const points = series(
+    [
+      sample({ rates: { transactions: 5 } }),
+      sample({ rates: { transactions: null } }),
+      sample({ ok: false }),
+    ],
+    (s) => s.rates?.transactions,
+  );
+  assert.deepEqual(
+    points.map((p) => p.value),
+    [5, null, null],
+  );
+});
+test("only the newest good sample keeps its sessions", () => {
+  const detail = {
+    sessions: [],
+    sessionsTotal: 0,
+    readsAllSessions: true,
+    standbys: [],
+  };
+  let list = remember([], sample({ postgres: detail }));
+  list = remember(list, sample({ postgres: detail }));
+  assert.equal(list[0].postgres, undefined);
+  assert.ok(list[1].postgres);
+  // A failed sample keeps the last good one's detail.
+  list = remember(list, sample({ ok: false }));
+  assert.ok(list[1].postgres);
 });
