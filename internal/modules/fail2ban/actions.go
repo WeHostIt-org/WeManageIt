@@ -5,16 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/intrusion"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/workspaces"
@@ -67,48 +66,17 @@ type Request struct {
 // protected are the ranges never banned: the settings' list, WeManageIt's
 // own address and the requester's address.
 func (m *Module) protected(ctx context.Context, s Settings, client string) []netip.Prefix {
-	var out []netip.Prefix
-	for _, p := range s.Protected {
-		if pr, err := parsePrefix(p); err == nil {
-			out = append(out, pr)
-		}
-	}
-	if client != "" {
-		if pr, err := parsePrefix(client); err == nil {
-			out = append(out, pr)
-		}
-	}
+	public := ""
 	if m.PublicURL != nil {
-		if u, err := url.Parse(m.PublicURL(ctx)); err == nil && u.Hostname() != "" {
-			if a, err := netip.ParseAddr(u.Hostname()); err == nil {
-				out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
-			} else {
-				ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-				ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
-				cancel()
-				for _, a := range ips {
-					out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
-				}
-			}
-		}
+		public = m.PublicURL(ctx)
 	}
-	return out
+	return intrusion.Protected(ctx, s.Protected, client, public)
 }
 
-func covers(ranges []netip.Prefix, a netip.Addr) bool {
-	a = a.Unmap()
-	for _, p := range ranges {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
-}
+func covers(ranges []netip.Prefix, a netip.Addr) bool { return intrusion.Covers(ranges, a) }
 
 // needsApproval reports whether the policy holds a request.
-func needsApproval(s Settings, op string) bool {
-	return s.Approval.Mode == "all" || s.Approval.Mode == "unban" && op == "unban"
-}
+func needsApproval(s Settings, op string) bool { return s.Approval.Needs(op) }
 
 func (m *Module) serverAction(op string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
