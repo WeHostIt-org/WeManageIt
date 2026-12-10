@@ -1413,7 +1413,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 // verify records which of a step's findings are resolved now, and marks
 // them verified with the step's evidence.
 func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepResult, ids, envIDs []string) error {
-	rows, err := m.DB.Query(ctx, `SELECT f.id::text,f.resolved_at IS NOT NULL OR NOT EXISTS(SELECT 1 FROM vuln_artifacts a WHERE a.id=f.artifact_id)
+	// A finding resolved because its image is no longer deployed anywhere
+	// is not fixed until the images that replaced it are checked below.
+	rows, err := m.DB.Query(ctx, `SELECT f.id::text,(f.resolved_at IS NOT NULL AND EXISTS(SELECT 1 FROM vuln_links WHERE artifact_id=f.artifact_id))
+ OR NOT EXISTS(SELECT 1 FROM vuln_artifacts a WHERE a.id=f.artifact_id)
  FROM vuln_findings f WHERE f.id::text=ANY($1)`, ids)
 	if err != nil {
 		return err
@@ -1459,11 +1462,15 @@ func (m *Module) verify(ctx context.Context, run Run, item PlanItem, res *StepRe
 			still = append(still, id)
 			continue
 		}
-		if _, err = m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=now() WHERE id::text=$1 AND resolved_at IS NULL`, id); err != nil {
+		tag, err := m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=now() WHERE id::text=$1 AND resolved_at IS NULL`, id)
+		if err != nil {
 			return err
 		}
-		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) VALUES($1,'resolved',$2,$3)`, id, "No longer deployed: the workloads now run images without it", run.RequestedBy); err != nil {
-			return err
+		// The scan may have resolved it already, as no longer deployed.
+		if tag.RowsAffected() > 0 {
+			if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail,actor) VALUES($1,'resolved',$2,$3)`, id, "No longer deployed: the workloads now run images without it", run.RequestedBy); err != nil {
+				return err
+			}
 		}
 		res.Resolved = append(res.Resolved, id)
 	}

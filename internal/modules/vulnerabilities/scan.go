@@ -764,6 +764,9 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 	}
 	links := []link{}
 	created := 0
+	// Images in use whose SBOM could not be made keep the links they had:
+	// the scan says nothing about them.
+	unread := []string{}
 	for _, imageID := range ids {
 		id, isNew, err := m.imageArtifact(ctx, e, imageID, out)
 		if err != nil {
@@ -772,6 +775,7 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 			}
 			fmt.Fprintf(out, "  %s: %v\n", short(imageID), err)
 			failures = append(failures, short(imageID)+": "+err.Error())
+			unread = append(unread, imageID)
 			continue
 		}
 		if isNew {
@@ -806,13 +810,17 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 			links = append(links, link{id, "host", env.Name, "", true, []string{}, ""})
 		}
 	}
-	// The server's links now match what it runs.
+	// The server's links now match what it runs, except what this scan could
+	// not read: images without an SBOM, and the host when its packages
+	// could not be read.
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `DELETE FROM vuln_links WHERE environment_id=$1`, env.ID); err != nil {
+	if _, err = tx.Exec(ctx, `DELETE FROM vuln_links l WHERE l.environment_id=$1
+ AND NOT (l.artifact_id IN (SELECT id FROM vuln_artifacts WHERE kind='image' AND identity=ANY($2)))
+ AND NOT (l.kind='host' AND $3)`, env.ID, unread, host == "failed"); err != nil {
 		return err
 	}
 	for _, l := range links {
@@ -834,12 +842,14 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 		return err
 	}
 	fmt.Fprintf(out, "%d images (%d new SBOMs). Matching against the advisory database:\n", len(ids), created)
+	unmatched := 0
 	for _, id := range artifacts {
 		if _, err := m.scanArtifact(ctx, id, out); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
 			failures = append(failures, err.Error())
+			unmatched++
 		}
 	}
 	if err = m.prioritizeAll(ctx, out); err != nil {
@@ -851,6 +861,17 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 	}
 	if err = m.verifyRestarts(ctx, env); err != nil {
 		return err
+	}
+	// Images no server uses any more stop counting. A scan that missed
+	// some of this server's images leaves that to a complete one.
+	if len(unread) == 0 && unmatched == 0 {
+		n, err := m.resolveUndeployed(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			fmt.Fprintf(out, "%d findings resolved: their images are no longer deployed on any Server.\n", n)
+		}
 	}
 	if len(failures) > 0 {
 		return fmt.Errorf("Some of %s could not be scanned: %s", env.Name, strings.Join(failures, "; "))

@@ -262,18 +262,23 @@ func (m *Module) pluginCandidate(ctx context.Context, environmentID string, plug
 // effect: the vulnerable image runs nowhere any more, and nothing on the
 // server reports the advisory for the package.
 func (m *Module) verifyChanges(ctx context.Context, environmentID string) error {
-	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.finding_id::text,c.url FROM vuln_changes c JOIN vuln_findings f ON f.id=c.finding_id
- WHERE c.state='open' AND c.environment_id::text=$1 AND f.resolved_at IS NULL
+	// The finding may be resolved already, as no longer deployed, when a
+	// scan of another server or the watcher saw its image go first.
+	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.finding_id::text,c.url,f.resolved_at IS NOT NULL FROM vuln_changes c JOIN vuln_findings f ON f.id=c.finding_id
+ WHERE c.state='open' AND c.environment_id::text=$1
  AND NOT EXISTS(SELECT 1 FROM vuln_links WHERE artifact_id=f.artifact_id)
  AND NOT EXISTS(SELECT 1 FROM vuln_findings o JOIN vuln_links l ON l.artifact_id=o.artifact_id WHERE o.resolved_at IS NULL AND o.advisory=f.advisory AND o.package=f.package AND l.environment_id=c.environment_id)`, environmentID)
 	if err != nil {
 		return err
 	}
-	type done struct{ id, finding, url string }
+	type done struct {
+		id, finding, url string
+		resolved         bool
+	}
 	list := []done{}
 	for rows.Next() {
 		var d done
-		if err = rows.Scan(&d.id, &d.finding, &d.url); err != nil {
+		if err = rows.Scan(&d.id, &d.finding, &d.url, &d.resolved); err != nil {
 			rows.Close()
 			return err
 		}
@@ -282,10 +287,15 @@ func (m *Module) verifyChanges(ctx context.Context, environmentID string) error 
 	rows.Close()
 	for _, d := range list {
 		detail := "No longer reported after the change " + d.url + " was applied; the image it replaced runs nowhere"
-		if _, err = m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=now(),workflow='verified' WHERE id::text=$1`, d.finding); err != nil {
+		if _, err = m.DB.Exec(ctx, `UPDATE vuln_findings SET resolved_at=COALESCE(resolved_at,now()),workflow='verified' WHERE id::text=$1`, d.finding); err != nil {
 			return err
 		}
-		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail) VALUES($1,'resolved',$2),($1,'verified',$2)`, d.finding, detail); err != nil {
+		if !d.resolved {
+			if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail) VALUES($1,'resolved',$2)`, d.finding, detail); err != nil {
+				return err
+			}
+		}
+		if _, err = m.DB.Exec(ctx, `INSERT INTO vuln_events(finding_id,kind,detail) VALUES($1,'verified',$2)`, d.finding, detail); err != nil {
 			return err
 		}
 		if _, err = m.DB.Exec(ctx, `UPDATE vuln_changes SET state='verified',verified_at=$2 WHERE id::text=$1`, d.id, m.now()); err != nil {

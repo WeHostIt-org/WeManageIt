@@ -61,7 +61,7 @@ Each finding shows:
 - **History:**
   - **detected:** first reported
   - **changed:** the fixed version, status or severity changed, or the package was upgraded to a version that is still affected
-  - **resolved:** no longer reported, for example after an update
+  - **resolved:** no longer reported, for example after an update, or *No Longer Deployed* when no server uses its image any more
   - **reopened:** reported again
   - **disputed** and **undisputed**
 
@@ -70,6 +70,18 @@ Each finding shows:
 **What a finding is.** A finding is an advisory for a package in an SBOM. The installed version is where it was last seen. Upgrading a package to a version that is still affected keeps its findings open and records the new version; it does not resolve them and detect them again. A package installed in several versions at once, such as a library bundled twice in an image, has a finding per version. Findings from before this version are matched the same way on their next scan.
 
 **Counting advisories.** Distribution packages are built from source packages, and an advisory of the source affects all its binary packages. Debian's `linux` source, for example, gives every installed `linux-image-*`, `linux-headers-*` and `linux-libc-dev` the same kernel advisories, so a server with two kernels can list thousands of findings. Each scan counts both: "18403 findings of 4210 advisories" counts each advisory once per source package. A kernel upgrade replaces whole packages, so the scan reports their findings as new and resolved. When more than 100 findings change, the scan's output names the packages behind most of the change, such as "mostly linux-image-6.12.38-amd64 3402 resolved; linux-image-6.12.41-amd64 3398 new".
+
+**Why the counts are per finding, not per CVE.** The open, P1 and overdue counts count findings: one for each advisory, package, installed version and SBOM (an image ID or a server). One CVE in a base image that five of your images share is five findings, and fixing it in one image lowers the count by one. A finding is overdue when its due date (first seen plus the policy's time for its priority) has passed and it is still open.
+
+### What closes a finding
+
+A finding stays open until one of these happens:
+
+- **A scan no longer reports it** for that image or server: the package was upgraded to a fixed version, or the advisory changed. A scan that could not read the operating system's packages resolves nothing.
+- **No Longer Deployed:** no server uses its image any more. After each complete scan of a server, and every five minutes, findings of images that no container on any server uses (or, with *Every image on the Server*, that no server has) are resolved with the reason *No Longer Deployed*. This never happens to a server's own packages or imported SBOMs. While a server is offline, or its scan failed before it could list its containers, what it ran last still counts. An image whose SBOM could not be made in a scan keeps counting where it was seen. While another scan or remediation run is in progress, the next one to finish does it.
+- **A remediation step verifies it** (see [Remediation runs](#remediation-runs)), or a merge request it proposed is merged and the new image runs.
+
+**Deployed again.** When an image comes back, its findings reopen with the same first-seen and due dates: an overdue finding is still overdue, because the vulnerable image ran in between. Findings deleted by retention (resolved longer ago than *Resolved findings* keeps) are detected again as new.
 
 ### Uncertain findings
 
@@ -328,7 +340,7 @@ WeManageIt never removes kernel packages itself. The first scan after the server
 
 ## Remediation plans
 
-**Remediation → Generate Plan** turns the open findings of a server and priorities into steps. **Plan This Fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
+**Remediation → Generate Plan** turns the open findings of a server and priorities into steps. Images no server uses any more are left out (their findings close as *No Longer Deployed*). **Plan This Fix** on a finding's Fixes makes a plan for that finding alone (`filter.findings`). Each step lists the findings it fixes.
 
 Every plan says, before anyone approves it:
 
@@ -447,7 +459,7 @@ A step that changes nothing is not a canary: the next step is. A canary fails on
 4. **Health.** Within *Health wait* (default 60 seconds), no container may be worse than before the step: one that ran must run again, and one that was healthy, had no health check or was starting must not be unhealthy, or still starting at the end of the wait. A container that was already unhealthy or stopped before the step does not fail it; the log names them ("Already unhealthy or stopped before the step, so its health check does not count them: …").
 5. **Rollback.** If an image step leaves a workload unhealthy, or its redeploy fails, the previous image IDs are tagged again and the workloads are redeployed from them without pulling. A rollback gets *Step time* of its own, even when the step ran out of it or was cancelled. Stacks are redeployed with `--pull never` and without their *Pull before deploy* or *Build before deploy* steps, so a moving tag such as `:latest` is not pulled back to the new image. (Agents from before this version still pull before deploying.) A container recreated on its own keeps its original stopped as `wmi-backup-…`; once the step is healthy it is removed, and the log says "Removed wmi-backup-…, the stopped previous …" (or why it is kept). Containers given a new image are recreated with the reference they ran before, and the stopped originals are removed once they run again. Saved stacks get their previous Compose file back. App and plugin updates are not undone automatically; the step says to restore from its backup. The step is *rolled back*, or *rollback failed* with the reason. Package upgrades and Procedures are not rolled back automatically; the step says to restore from the recorded backup.
 6. **Rescan.** The server's images (or packages) are scanned again, exactly as they run now.
-7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails, unless excluded or unmanaged containers still run the image: then it is *manual*.
+7. **Verify.** A finding is **verified** when the rescan no longer reports it: either the scan resolved it where it still runs, or the old image is no longer in use and nothing that replaced it reports the same advisory and package. A finding the rescan resolved as *No Longer Deployed* is verified only on that second condition. Verified findings get a history entry with the run, the backup and the before and after states. Findings still reported stay open with a *Still reported* entry, and the step fails, unless excluded or unmanaged containers still run the image: then it is *manual*.
 
 Each run keeps every step's backup, before and after states, rollback condition and result, and the findings verified or remaining. A verified finding that a later scan reports again is **reopened** and goes back to investigating, as before. Runs are executions (`vulnerability.remediate`), so their output, cancellation and history work like any other. A run whose execution ended without finishing it, as when Core restarts during a run, is marked failed when it is next read (and by the background check), and the steps it had not recorded are marked stopped: "Not finished: the run's execution ended before recording this step". Check the Server before running it again.
 
