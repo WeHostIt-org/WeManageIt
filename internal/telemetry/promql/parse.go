@@ -12,10 +12,11 @@ import (
 var aggregators = map[string]bool{
 	"sum": true, "avg": true, "min": true, "max": true, "count": true, "group": true,
 	"stddev": true, "stdvar": true, "topk": true, "bottomk": true, "quantile": true, "count_values": true,
+	"limitk": true, "limit_ratio": true,
 }
 
-// unsupportedAggregators fail with a clear message.
-var unsupportedAggregators = map[string]bool{"limitk": true, "limit_ratio": true}
+// unsupportedAggregators fail with a clear message (none at present).
+var unsupportedAggregators = map[string]bool{}
 
 var precedence = map[string]int{
 	"or": 1, "and": 2, "unless": 2,
@@ -544,7 +545,7 @@ func (p *parser) aggregate(op string, pos int) (Expr, error) {
 			return nil, err
 		}
 	}
-	needParam := op == "topk" || op == "bottomk" || op == "quantile" || op == "count_values"
+	needParam := op == "topk" || op == "bottomk" || op == "quantile" || op == "count_values" || op == "limitk" || op == "limit_ratio"
 	switch {
 	case needParam && len(args) != 2:
 		return nil, errf(pos, "wrong number of arguments for aggregate expression provided, expected 2, got %d", len(args))

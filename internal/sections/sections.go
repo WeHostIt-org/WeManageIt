@@ -487,6 +487,7 @@ var pageSections = map[string]string{
 	"Incidents":            "incidents/incidents",
 	"Alert rules":          "observe/alert-rules",
 	"Data sources":         "observe/data-sources",
+	"Query Library":        "observe/query-library",
 	"Cost":                 "overview/cost",
 	"Alerts":               "overview/alerts",
 	"Change calendar":      "automation/change-calendar",

@@ -18,6 +18,7 @@ import { frameLength, type Frame } from "../lib/frames";
 import type { TransformationConfig } from "../lib/transformations";
 import { processPanelData, type PanelJobResult } from "../lib/worker";
 import { panelTypeId, panelTypes, suggestPanels } from "./registry";
+import { Freshness } from "./Freshness";
 import type { Annotation, LogRow, PanelLink, TimeRange } from "./types";
 
 export { suggestPanels, panelTypes };
@@ -41,6 +42,10 @@ export type PanelViewProps = {
   error?: string;
   // The query's HTTP status: 403 shows "Not available to you".
   status?: number;
+  // updatedAt (ms) shows "Updated N s ago" while the view refreshes; stale
+  // says why the last refresh failed while older data is still shown.
+  updatedAt?: number;
+  stale?: string;
   keepColours?: boolean;
   links?: PanelLink[];
   annotations?: Annotation[];
@@ -236,7 +241,11 @@ export default function PanelView(props: PanelViewProps) {
     return out;
   }, [result, frames]);
   const shownNotices = notices.slice(0, 2);
-  const noticeH = shownNotices.length * 30 + (notices.length > 2 ? 22 : 0);
+  const noticeH =
+    shownNotices.length * 30 +
+    (notices.length > 2 ? 22 : 0) +
+    // The freshness line: 1.25rem and its 4 px margin.
+    (props.stale || props.updatedAt ? 26 : 0);
   const innerH = Math.max(40, h - noticeH);
 
   let content: ReactNode;
@@ -317,7 +326,11 @@ export default function PanelView(props: PanelViewProps) {
           : undefined
       }
       data-panel-type={id}
+      data-stale={props.stale ? "true" : undefined}
     >
+      {(props.stale || props.updatedAt) && (
+        <Freshness at={props.updatedAt} stale={props.stale} />
+      )}
       {shownNotices.length > 0 && (
         <ul className="obs-notices" aria-label="Notices">
           {shownNotices.map((n, i) => {

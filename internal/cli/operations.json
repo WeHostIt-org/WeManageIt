@@ -9079,6 +9079,86 @@
     "Status": 200
   },
   {
+    "Name": "listDashboardPlaylists",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists",
+    "Title": "List dashboard playlists",
+    "Note": "Every playlist; playing one shows only the dashboards the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDashboardPlaylist",
+    "Method": "POST",
+    "Path": "/api/dashboard-playlists",
+    "Title": "Create a dashboard playlist",
+    "Note": "Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDashboardPlaylist",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Read a dashboard playlist",
+    "Note": "By ID or uid.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDashboardPlaylist",
+    "Method": "PUT",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Change a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDashboardPlaylist",
+    "Method": "DELETE",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Delete a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "resolvePlaylistForPlaying",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}/dashboards",
+    "Title": "Resolve a playlist for playing",
+    "Note": "The playlist and its dashboards in order, only those the caller may read (checked in the query).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylistPlay",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listDashboardFolders",
     "Method": "GET",
     "Path": "/api/dashboard-folders",
@@ -9475,6 +9555,118 @@
     "Status": 200
   },
   {
+    "Name": "readNotificationPolicyTree",
+    "Method": "GET",
+    "Path": "/api/observe/policies",
+    "Title": "Read the notification policy tree",
+    "Note": "The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replaceNotificationPolicyTree",
+    "Method": "PUT",
+    "Path": "/api/observe/policies",
+    "Title": "Replace the notification policy tree",
+    "Note": "Send the version you read; a stale version gets 409. Provisioned trees are read-only.",
+    "Access": "operator",
+    "Input": "ObservePolicyTree",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testWhereAlertWouldGo",
+    "Method": "POST",
+    "Path": "/api/observe/policies/test",
+    "Title": "Test where an alert would go",
+    "Note": "The policies that take an alert with these labels at the given time, and whether time intervals hold it back.",
+    "Access": "user",
+    "Input": "ObservePolicyTest",
+    "Output": "ObservePolicyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTimeIntervals",
+    "Method": "GET",
+    "Path": "/api/observe/time-intervals",
+    "Title": "List time intervals",
+    "Note": "Named times in Alertmanager format, with how many policies use each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveTimeInterval[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createTimeInterval",
+    "Method": "POST",
+    "Path": "/api/observe/time-intervals",
+    "Title": "Create a time interval",
+    "Note": "Name and intervals: times, weekdays, days_of_month, months, years and location.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateTimeInterval",
+    "Method": "PUT",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Update a time interval",
+    "Note": "Send the version you read. A time interval used by policies keeps its name.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteTimeInterval",
+    "Method": "DELETE",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Delete a time interval",
+    "Note": "Refused while policies use it.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "planProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/plan",
+    "Title": "Plan a provisioning bundle",
+    "Note": "Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/apply",
+    "Title": "Apply a provisioning bundle",
+    "Note": "Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listSLOs",
     "Method": "GET",
     "Path": "/api/observe/slos",
@@ -9663,10 +9855,22 @@
     "Method": "POST",
     "Path": "/api/observe/query",
     "Title": "Run observability queries",
-    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.",
+    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.",
     "Access": "user",
     "Input": "ObserveQueryRequest",
     "Output": "ObserveQueryResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "streamLivePanels",
+    "Method": "POST",
+    "Path": "/api/observe/stream",
+    "Title": "Stream live panels",
+    "Note": "Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.",
+    "Access": "user",
+    "Input": "ObserveQueryRequest",
+    "Output": "ObserveEvents",
     "Params": [],
     "Status": 200
   },
@@ -9693,6 +9897,124 @@
     "Output": "ObserveFrames",
     "Params": [
       "traceId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkQuery",
+    "Method": "POST",
+    "Path": "/api/observe/editor/check",
+    "Title": "Check a query",
+    "Note": "Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.",
+    "Access": "user",
+    "Input": "ObserveEditorCheckInput",
+    "Output": "ObserveEditorCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listQueryFunctions",
+    "Method": "GET",
+    "Path": "/api/observe/editor/functions",
+    "Title": "List query functions",
+    "Note": "language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveEditorFunction[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQueries",
+    "Method": "GET",
+    "Path": "/api/observe/queries",
+    "Title": "List saved queries",
+    "Note": "The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveQuery",
+    "Method": "POST",
+    "Path": "/api/observe/queries",
+    "Title": "Save a query",
+    "Note": "Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "getSavedQuery",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Get a saved query",
+    "Note": "Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateSavedQuery",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Update a saved query",
+    "Note": "Owner, an edit share or an administrator. Current version required (409 when it changed).",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedQuery",
+    "Method": "DELETE",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Delete a saved query",
+    "Note": "Owner or an administrator; its shares go with it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQuerySShares",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "List a saved query's shares",
+    "Note": "Owner or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceSavedQuerySShares",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "Replace a saved query's shares",
+    "Note": "Owner or an administrator. Each share is user:\u003cid\u003e or group:\u003cid\u003e, to view or (canEdit) to edit; at most 100.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryShares",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },
@@ -9871,7 +10193,7 @@
     "Method": "PUT",
     "Path": "/api/observe/settings",
     "Title": "Update observability settings",
-    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.",
+    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.",
     "Access": "admin",
     "Input": "ObserveSettings",
     "Output": "ObserveSettings",
@@ -9883,7 +10205,7 @@
     "Method": "GET",
     "Path": "/api/observe/storage",
     "Title": "Read telemetry storage",
-    "Note": "Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.",
+    "Note": "Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveStorage",
@@ -9959,10 +10281,100 @@
     "Method": "GET",
     "Path": "/api/observe/ingest/stats",
     "Title": "Read ingestion statistics",
-    "Note": "Samples, lines and spans written and dropped, and active series by sender.",
+    "Note": "Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveIngestStats",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIngestSources",
+    "Method": "GET",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "List ingest sources",
+    "Note": "Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveIngestSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "Add an ingest source",
+    "Note": "protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/\u003cslug\u003e) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "ObserveIngestSourceCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateIngestSource",
+    "Method": "PUT",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Update an ingest source",
+    "Note": "Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeIngestSource",
+    "Method": "DELETE",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Remove an ingest source",
+    "Note": "The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/preview",
+    "Title": "Preview an ingest source",
+    "Note": "Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.",
+    "Access": "admin",
+    "Input": "ObserveIngestPreviewInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestDataToIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/{id}/test",
+    "Title": "Send test data to an ingest source",
+    "Note": "Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestTestInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "writeTelemetry",
+    "Method": "POST",
+    "Path": "/api/observe/write",
+    "Title": "Write telemetry",
+    "Note": "For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.",
+    "Access": "user",
+    "Input": "ObserveWriteInput",
+    "Output": "ObserveIngestReport",
     "Params": [],
     "Status": 200
   },
@@ -10147,7 +10559,7 @@
     "Method": "GET",
     "Path": "/api/observe/agent-logs",
     "Title": "List agent log collection",
-    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.",
+    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveAgentLogs[]",
@@ -10173,7 +10585,7 @@
     "Method": "GET",
     "Path": "/api/observe/scrape-jobs",
     "Title": "List scrape jobs",
-    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result.",
+    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveScrapeJob[]",
@@ -10287,6 +10699,68 @@
     "Status": 200
   },
   {
+    "Name": "listPublicDashboardLinks",
+    "Method": "GET",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "List public dashboard links",
+    "Note": "Whether public dashboards are on (enabled) and links: with dashboard=\u003cid\u003e, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePublicLinks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "Make a public dashboard link",
+    "Note": "403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=\u0026var-\u003cname\u003e=.",
+    "Access": "user",
+    "Input": "ObservePublicLinkInput",
+    "Output": "ObservePublicLinkCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRenderingStatus",
+    "Method": "GET",
+    "Path": "/api/observe/render/status",
+    "Title": "Read rendering status",
+    "Note": "installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveRenderStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "drawDashboardOrPanelAsPNGOrPDF",
+    "Method": "POST",
+    "Path": "/api/observe/render",
+    "Title": "Draw a dashboard or panel as PNG or PDF",
+    "Note": "Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.",
+    "Access": "user",
+    "Input": "ObserveRenderInput",
+    "Output": "ObserveRendered",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards/{id}/revoke",
+    "Title": "Revoke a public dashboard link",
+    "Note": "Its creator, the dashboard's administrators or an administrator; it stops at once.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listScheduledReports",
     "Method": "GET",
     "Path": "/api/observe/reports",
@@ -10353,6 +10827,18 @@
     "Status": 200
   },
   {
+    "Name": "listGrafanaMigrations",
+    "Method": "GET",
+    "Path": "/api/observe/migrations",
+    "Title": "List Grafana migrations",
+    "Note": "The last 50 migrations, newest first, with their source and state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveMigrationSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "startMigrationFromGrafana",
     "Method": "POST",
     "Path": "/api/observe/migrations/grafana",
@@ -10383,7 +10869,7 @@
     "Method": "POST",
     "Path": "/api/observe/migrations/{id}/apply",
     "Title": "Apply a migration",
-    "Note": "Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.",
+    "Note": "Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.",
     "Access": "admin",
     "Input": "ObserveMigrationApply",
     "Output": "ObserveAny",
@@ -14642,6 +15128,21 @@
     "Output": "ValkeyStatus",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "updateCoreAddOnInPlace",
+    "Method": "PUT",
+    "Path": "/api/addons/{id}/installations/{installation}",
+    "Title": "Update a Core add-on in place",
+    "Note": "Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.",
+    "Access": "admin",
+    "Input": "AddonUpdateInput",
+    "Output": "AddonUninstall",
+    "Params": [
+      "id",
+      "installation"
+    ],
+    "Status": 202
   },
   {
     "Name": "uninstallCoreAddOn",

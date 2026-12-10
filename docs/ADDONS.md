@@ -25,9 +25,10 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [VictoriaLogs](https://docs.victoriametrics.com/victorialogs/) | Log search at scale; a lightweight alternative to Elasticsearch or OpenSearch | 0.5 vCPU, 200–500 MB | **Today**: the log store under **Observe → Telemetry Storage**, read by Explore, log panels, log alert rules and [Search](SEARCH.md); Core's own logs through OpenTelemetry export |
 | [VictoriaTraces](https://docs.victoriametrics.com/victoriatraces/) | Trace storage, with a Jaeger-compatible query API | 0.5 vCPU, 200–500 MB | **Today**: the trace store under **Observe → Telemetry Storage** (experimental; Jaeger is the stable choice); Core's own traces through OpenTelemetry export |
 | [Jaeger](https://www.jaegertracing.io/) | Trace storage (Jaeger v2 with local Badger storage) beyond what Postgres keeps comfortably | 0.5 vCPU, 200–600 MB | **Today**: the stable trace store under **Observe → Telemetry Storage**, and a Jaeger data source |
-| [Alloy Gateway](https://grafana.com/oss/alloy-opentelemetry-collector/) | OpenTelemetry over gRPC and HTTP, and network syslog, into Observe, with batching and memory limits in front of Core | 0.25–1 vCPU, 100–400 MB | **Today**: WeManageIt writes its configuration and issues its token; **Observe → Ingestion → Collectors** shows it, and Core passes OTLP over gRPC at its own address to it ([Observability](OBSERVABILITY.md#collectors)) |
+| [Alloy Gateway](https://grafana.com/oss/alloy-opentelemetry-collector/) | OpenTelemetry over gRPC and HTTP, network syslog, and StatsD and Graphite listeners, into Observe, with batching and memory limits in front of Core | 0.25–1 vCPU, 100–400 MB | **Today**: WeManageIt writes its configuration and issues its token; **Observe → Ingestion → Collectors** shows it, and Core passes OTLP over gRPC at its own address to it; StatsD and Graphite listeners are defined under **Push Sources** and get their own tokens ([Observability](OBSERVABILITY.md#collectors)) |
 | [Pyroscope](https://grafana.com/oss/pyroscope/) | Continuous profiling: flame graphs of where services spend CPU and memory | 0.25–1 vCPU, 300 MB–1 GB | **Today**: the profile store behind **Observe → Profiles** ([Observability](OBSERVABILITY.md#profiles)) |
 | [Alloy Profiler](https://grafana.com/docs/alloy/latest/reference/components/pyroscope/pyroscope.ebpf/) | eBPF CPU profiles of every process on a Server, and pprof scrapes of labelled containers. **Privileged** | 0.1–0.5 vCPU, 100–256 MB | **Today**: WeManageIt writes its configuration and issues its Server-bound token ([Observability](OBSERVABILITY.md#profiles)) |
+| [Renderer](https://github.com/chromedp/docker-headless-shell) | A headless Chromium that draws dashboards and panels as PNG and PDF | 0.5–2 vCPU while drawing, 200 MB–1 GB | **Today**: **Share → Image or PDF** on a dashboard or panel, when rendering is allowed ([Dashboards](DASHBOARDS.md#images-and-pdf)). Core lets the browser load only Core's own pages |
 | [ntfy](https://ntfy.sh/) | Phone push for alerts and on-call | 0.1 vCPU, 30–100 MB | **Today**: the ntfy Alerter kind, and personal on-call contact methods whose pages carry an Acknowledge button ([Incidents and on-call](INCIDENTS.md#paging)) |
 | [Apprise API](https://appriseit.com/) | One gateway to over 100 notification services (Matrix, Signal, Teams, Gotify, Pushover, email and more) | 0.1 vCPU, 100–200 MB | **Today**: the Apprise Alerter kind, and personal Apprise contact methods for on-call pages ([Apprise](#apprise)) |
 | [Garage](https://garagehq.deuxfleurs.fr/) | A local S3 target for backups, the log archive and Automation object storage | 0.25 vCPU, 100–300 MB | **Today**: every S3 setting in Core takes a custom endpoint |
@@ -81,7 +82,7 @@ The install is an ordinary application deployment. It uses the same path as a te
 - **Governance**: enforced policies of the server's groups check the rendered definition. A blocked install fails with the policy's findings.
 - **Secrets**: the values are sealed with the vault in the deployment, and the stack definition is sealed too. Secrets left empty are generated: random hex, for example Garage's RPC secret and admin token, Meilisearch's master key and CrowdSec's bouncer key. They are never returned by the API or shown in the browser. The audit trail's copy of the request redacts `values`.
 - **Execution**: the deployment runs as a stack execution, visible in **Executions**. The stack appears in **Compose Stacks** like any other.
-- **Audit**: installs are audited as `addon.install` and uninstalls as `addon.uninstall`.
+- **Audit**: installs are audited as `addon.install`, in-place updates as `addon.update` (with the names of the settings changed) and uninstalls as `addon.uninstall`.
 
 Add-on templates cannot be deployed through `POST /api/templates/deploy` or added to a template catalog. Operators therefore cannot self-serve them. Installing and uninstalling are for administrators only.
 
@@ -199,6 +200,10 @@ Core raises Instance health alerts when:
 - A Server's agent certificate expires within 3 days (critical): renewals are failing.
 - Host certificates expire within 3 days (warning).
 
+## Changing settings in place
+
+**Change Settings** on an installation redeploys the same stack with the settings you change and the add-on's current definition and pinned image, so a WeManageIt upgrade that moves an add-on to a newer image reaches it this way too. Fields left empty keep what the installation has; secrets WeManageIt generated stay. The stack restarts, so it misses data for a few seconds, and its volumes are kept. For the Alloy Gateway, WeManageIt writes its configuration again (for example with a new syslog setting or StatsD listener, or the profile collection a gateway installed before profiling lacks), issues it new tokens and lets the old ones expire 15 minutes later, so the running gateway keeps sending until the redeploy replaces it and the old tokens stop even if the redeploy fails. OpenBao has its own lifecycle and is not updated this way. API: `PUT /api/addons/{id}/installations/{installation}` with `values`.
+
 ## Uninstalling
 
 **Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere. What Core issued for the add-on, such as the Alloy Gateway's ingest token, is revoked.
@@ -252,7 +257,11 @@ To restore:
    - Run `bao operator raft snapshot restore -force /openbao/file/snapshots/wmi.snap` in the container.
    - Revoke the temporary token.
 
-### Uninstalling OpenBao
+### Changing settings in place
+
+**Change Settings** on an installation redeploys the same stack with the settings you change and the add-on's current definition and pinned image, so a WeManageIt upgrade that moves an add-on to a newer image reaches it this way too. Fields left empty keep what the installation has; secrets WeManageIt generated stay. The stack restarts, so it misses data for a few seconds, and its volumes are kept. For the Alloy Gateway, WeManageIt writes its configuration again (for example with a new syslog setting or StatsD listener, or the profile collection a gateway installed before profiling lacks), issues it new tokens and lets the old ones expire 15 minutes later, so the running gateway keeps sending until the redeploy replaces it and the old tokens stop even if the redeploy fails. OpenBao has its own lifecycle and is not updated this way. API: `PUT /api/addons/{id}/installations/{installation}` with `values`.
+
+## Uninstalling OpenBao
 
 Uninstalling removes its Secret Backend, so `bao://` references fail until it is back. The data volume and Core's copy of the keys are kept. Installing again on the same server with the same Stack name brings the secrets back, and Core unseals them.
 

@@ -27,7 +27,7 @@ export type ActionItem = { createdAt: string; doneAt: string | null; dueOn: stri
 export type ActionItemInput = { dueOn?: string | null; externalUrl?: string | null; ownerId?: string | null; priority?: string | null; state?: string | null; title?: string | null; version?: number; };
 export type ActionLanguage = { available: boolean; editor: string; evidence: ({ conditional: boolean; proves: string; test: string; })[] | null; id: string; inputs: boolean; kind: string; label: string; packages: string; reason: string; runs: string; sharedModules: boolean; typeChecks: boolean; version: string; workers: number; workflows: boolean; };
 export type ActionLock = { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; };
-export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
+export type ActionRun = { arguments?: Record<string, unknown> | null; source?: string; version: number; };
 export type ActionRunResult = { result: unknown; test: boolean; version: number; };
 export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; test: boolean; version: number; };
 export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; workflow: string; };
@@ -40,6 +40,7 @@ export type AddonInstallInput = { environmentId: string; name?: string; values?:
 export type AddonInstallation = { containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; };
 export type AddonList = { addons: ({ category: string; connect: string[] | null; definition: string; footprint: { cpu: string; disk: string; memory: string; note: string; }; generated: string[] | null; heavy: boolean; id: string; images: string[] | null; improves: string; installations: ({ containers: number; createdAt: string; detail: string; environment: string; environmentId: string; execution: string; id: string; jobId: string; name: string; requestedBy: string; running: number; status: string; })[] | null; integration: { design: string; state: string; summary: string; usedBy: ({ feature: string; state: string; })[] | null; }; license: string; lifecycle: string; limits: { cpus: string; memory: string; pids: number; } | null; managed: string[] | null; name: string; note: string; optIn: boolean; parameters: ({ default: string; description: string; label: string; maxLength: number; name: string; options: ({ label: string; value: string; })[] | null; preset: boolean; required: boolean; type: string; })[] | null; privileged: boolean; provided: string[] | null; source: string; status: string; summary: string; upstream: string; version: string; })[] | null; version: number; };
 export type AddonUninstall = { id: string; jobId: string; state: string; };
+export type AddonUpdateInput = { values?: Record<string, string> | null; };
 export type AdminMoveInput = { fromUserId: string; providerId: string; retire?: boolean; toUserId: string; };
 export type AdminSession = { address: string; amr: string[]; assurance: string; createdAt: string; current: boolean; expiresAt: string; id: string; lastSeen: string; method: string; userAgent: string; userId: string; username: string; };
 export type AdoptDirectoriesInput = { apply?: boolean; ids?: string[]; };
@@ -299,6 +300,9 @@ export type DashboardLibraryConnections = { count: number; dashboards: ({ access
 export type DashboardLibraryPanel = { access: string; createdBy: string; folderId: string; model: unknown; name: string; type: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
 export type DashboardLibraryPanelInput = { folderId?: string; model?: unknown; name: string; type: string; uid?: string; version?: number; };
 export type DashboardOrder = { ids: string[]; };
+export type DashboardPlaylist = { createdAt: string; id: string; interval: string; items: ({ type: string; value: string; })[] | null; name: string; uid: string; updatedAt: string; };
+export type DashboardPlaylistInput = { interval?: string; items: ({ type?: string; value?: string; })[] | null; name: string; };
+export type DashboardPlaylistPlay = { dashboards: Record<string, unknown>; playlist: Record<string, unknown>; };
 export type DashboardPreferences = { defaultDashboardId?: string; startPage?: string; };
 export type DashboardSummary = { access: string; columns: number; description: string; folderId: string; id: string; name: string; owner: string; ownerId: string; position: number; slug: string; tags: string[] | null; uid: string; updatedAt: string; version: number; widgets: number; };
 export type DashboardTemplate = { description: string; key: string; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; name: string; time: unknown; variables: unknown; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
@@ -855,7 +859,7 @@ export type NotifyTemplatePreviewInput = { body?: string; event?: { action?: str
 export type NotifyUnsubscribe = { at: string; contactMethodId: string; };
 export type OAuthStart = { url: string; };
 export type OK = { ok: boolean; };
-export type ObserveAgentLogs = { allowPaths?: string[] | null; default?: boolean; environmentId?: string; metricsIntervalSeconds?: number; mode?: string; name?: string; redact?: boolean; sources?: ({ kind?: string; labels?: string[] | null; mode?: string; multilineStart?: string; paths?: string[] | null; units?: string[] | null; })[] | null; version?: number; };
+export type ObserveAgentLogs = { activeSeries?: number; allowPaths?: string[] | null; default?: boolean; effectiveIntervalSeconds?: number; environmentId?: string; metricsIntervalSeconds?: number; mode?: string; name?: string; redact?: boolean; sources?: ({ kind?: string; labels?: string[] | null; mode?: string; multilineStart?: string; paths?: string[] | null; units?: string[] | null; })[] | null; version?: number; };
 export type ObserveAnnotation = { createdBy: string; dashboardId: string; environmentId: string; id: number; panelId: string; tags: string[] | null; text: string; time: number; timeEnd: number | null; };
 export type ObserveAnnotationInput = { dashboardId?: string; environmentId?: string; panelId?: string; tags?: string[] | null; text?: string; time?: number; timeEnd?: number | null; };
 export type ObserveAny = Record<string, unknown>;
@@ -869,6 +873,9 @@ export type ObserveCorrelation = { description: string; field: string; id: strin
 export type ObserveCorrelationInput = { description?: string; field?: string; label?: string; sourceUid?: string; target?: { datasourceUid?: string; query?: Record<string, unknown> | null; }; transform?: ({ expression?: string; field?: string; mapValue?: string; type?: string; })[] | null; version?: number; };
 export type ObserveDatasource = { allowPrivate: boolean; builtin: boolean; canEdit: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; groups: string[] | null; health: { at: string | null; error: string; failures: number; ok: boolean | null; }; id: string; isDefault: boolean; kind: string; name: string; pluginConnection: string; pluginId: string; provisionedFrom: string; queryLanguage: string; secrets: Record<string, boolean> | null; settings: Record<string, unknown> | null; uid: string; url: string; users: string[] | null; version: number; viaAgent: string; workspaceId: string; };
 export type ObserveDatasourceInput = { allowPrivate?: boolean; groups?: string[] | null; isDefault?: boolean; kind?: string; name: string; pluginConnection?: string; pluginId?: string; secrets?: Record<string, string | null> | null; settings?: Record<string, unknown> | null; url?: string; users?: string[] | null; version?: number; viaAgent?: string; workspaceId?: string; };
+export type ObserveEditorCheck = { formatted: string; problem: { end: number; message: string; start: number; } | null; valid: boolean; };
+export type ObserveEditorCheckInput = { format?: boolean; language?: string; query?: string; };
+export type ObserveEditorFunction = { doc: string; kind: string; name: string; signature: string; };
 export type ObserveEvents = string;
 export type ObserveFlameGraph = { nodes: ({ label: string; level: number; self: number; selfRight: number | null; total: number; totalRight: number | null; })[] | null; total: number; totalRight: number | null; unit: string; };
 export type ObserveFrames = (Record<string, unknown>)[];
@@ -876,14 +883,25 @@ export type ObserveHealth = { at: string | null; error: string; failures: number
 export type ObserveHistory = { at: string; comment: string; datasource: string; id: number; queries: unknown; starred: boolean; };
 export type ObserveHistoryInput = { datasource?: string; queries?: Record<string, unknown>; };
 export type ObserveHistoryUpdate = { comment?: string; starred?: boolean; };
+export type ObserveIngestPreview = { lines: ({ input: string; labels: Record<string, string> | null; line: number; metric: string; stored: string[] | null; template: string; type: string; value: number; })[] | null; note: string; report: { accepted: number; dropped: Record<string, number> | null; rejected: number; rejections: ({ line: number; reason: string; text: string; })[] | null; }; rows: ({ body: string; labels: Record<string, string> | null; level: string; metric: string; time: string; value: number | null; })[] | null; written: boolean; };
+export type ObserveIngestPreviewInput = { body: string; config?: { boolAsNumber?: boolean; counters?: string[] | null; flushSeconds?: number; index?: string; mapping?: { body?: string; format?: string; labels?: Record<string, string> | null; level?: string; metrics?: ({ counter?: boolean; name?: string; namePath?: string; value?: string; })[] | null; records?: string; signal?: string; time?: string; timeFormat?: string; } | null; quantiles?: number[] | null; templates?: ({ labels?: Record<string, string> | null; match?: string; name?: string; })[] | null; }; contentType?: string; precision?: string; protocol: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; };
+export type ObserveIngestReport = { accepted: number; dropped: Record<string, number> | null; rejected: number; rejections: ({ line: number; reason: string; text: string; })[] | null; };
+export type ObserveIngestSourceCreated = { source: { bytesPerSecond: number; config: { boolAsNumber: boolean; counters: string[] | null; flushSeconds: number; index: string; mapping: { body: string; format: string; labels: Record<string, string> | null; level: string; metrics: ({ counter: boolean; name: string; namePath: string; value: string; })[] | null; records: string; signal: string; time: string; timeFormat: string; } | null; quantiles: number[] | null; templates: ({ labels: Record<string, string> | null; match: string; name: string; })[] | null; }; createdAt: string; createdBy: string; enabled: boolean; environmentId: string; gateways: string[] | null; id: string; lastUsedAt: string | null; maxBodyBytes: number; name: string; protocol: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; signal: string; signingSecret: boolean; slug: string; stats: { accepted: number; dropped: number; lastAt: string | null; recent: ({ line: number; reason: string; text: string; })[] | null; rejected: number; requests: number; }; tokenActive: boolean; tokenId: string; tokenName: string; tokenPrefix: string; updatedAt: string; version: number; workspaceId: string; }; token: string; };
+export type ObserveIngestSourceInput = { bytesPerSecond?: number; clearSigningSecret?: boolean; config?: { boolAsNumber?: boolean; counters?: string[] | null; flushSeconds?: number; index?: string; mapping?: { body?: string; format?: string; labels?: Record<string, string> | null; level?: string; metrics?: ({ counter?: boolean; name?: string; namePath?: string; value?: string; })[] | null; records?: string; signal?: string; time?: string; timeFormat?: string; } | null; quantiles?: number[] | null; templates?: ({ labels?: Record<string, string> | null; match?: string; name?: string; })[] | null; }; enabled?: boolean | null; maxBodyBytes?: number; name: string; newToken?: { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name?: string; seriesLimit?: number; signals?: string[] | null; workspaceId?: string; } | null; protocol?: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; signingSecret?: string; slug?: string; tokenId?: string; version?: number; };
+export type ObserveIngestSources = { core: string; sources: ({ bytesPerSecond: number; config: { boolAsNumber: boolean; counters: string[] | null; flushSeconds: number; index: string; mapping: { body: string; format: string; labels: Record<string, string> | null; level: string; metrics: ({ counter: boolean; name: string; namePath: string; value: string; })[] | null; records: string; signal: string; time: string; timeFormat: string; } | null; quantiles: number[] | null; templates: ({ labels: Record<string, string> | null; match: string; name: string; })[] | null; }; createdAt: string; createdBy: string; enabled: boolean; environmentId: string; gateways: string[] | null; id: string; lastUsedAt: string | null; maxBodyBytes: number; name: string; protocol: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; signal: string; signingSecret: boolean; slug: string; stats: { accepted: number; dropped: number; lastAt: string | null; recent: ({ line: number; reason: string; text: string; })[] | null; rejected: number; requests: number; }; tokenActive: boolean; tokenId: string; tokenName: string; tokenPrefix: string; updatedAt: string; version: number; workspaceId: string; } | null)[] | null; templates: ({ header: string; id: string; mapping: { body: string; format: string; labels: Record<string, string> | null; level: string; metrics: ({ counter: boolean; name: string; namePath: string; value: string; })[] | null; records: string; signal: string; time: string; timeFormat: string; }; name: string; sample: string; })[] | null; unbound: Record<string, { accepted: number; dropped: number; lastAt: string | null; recent: ({ line: number; reason: string; text: string; })[] | null; rejected: number; requests: number; }> | null; };
 export type ObserveIngestStats = Record<string, unknown>;
+export type ObserveIngestTestInput = { body?: string; contentType?: string; };
 export type ObserveIngestToken = { bytesPerSecond: number; createdAt: string; createdBy: string; environmentId: string; expiresAt: string | null; fixedLabels: Record<string, string> | null; id: string; lastUsedAt: string | null; managedBy: string; name: string; prefix: string; revokedAt: string | null; seriesLimit: number; signals: string[] | null; workspaceId: string; };
 export type ObserveIngestTokenCreated = { id: string; token: string; };
 export type ObserveIngestTokenInput = { bytesPerSecond?: number; environmentId?: string; expiresInDays?: number; fixedLabels?: Record<string, string> | null; name: string; seriesLimit?: number; signals: string[] | null; workspaceId?: string; };
 export type ObserveKind = { builtin: boolean; capabilities: { adHoc: boolean; alerting: boolean; annotations: boolean; logs: boolean; metrics: boolean; tables: boolean; traces: boolean; }; description: string; id: string; name: string; pluginCredentials: boolean; queryLanguage: string; secretFields: string[] | null; settingFields: ({ help: string; label: string; name: string; options: string[] | null; type: string; })[] | null; urlRequired: boolean; };
 export type ObserveMigration = Record<string, unknown>;
-export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; rules?: boolean; };
+export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; policies?: boolean; rules?: boolean; };
 export type ObserveMigrationInput = { allowPrivate?: boolean; token: string; url: string; };
+export type ObserveMigrationSummary = { createdAt: string; createdBy: string; id: string; source: string; state: string; updatedAt: string; };
+export type ObservePolicyTest = { at?: string | null; labels?: Record<string, string> | null; };
+export type ObservePolicyTestResult = { active: boolean; held: boolean; matches: Record<string, unknown>; receivers: string[]; };
+export type ObservePolicyTree = { provisionedFrom?: string; root?: Record<string, unknown>; updatedAt?: string; updatedBy?: string; version?: number; };
 export type ObserveProfileDiffInput = { baseline: { from?: string; selector?: string; to?: string; }; comparison: { from?: string; selector?: string; to?: string; }; maxNodes?: number; profileType: string; };
 export type ObserveProfileQuery = { from?: string; groupBy?: string[] | null; maxNodes?: number; profileType: string; selector?: string; spans?: string[] | null; step?: number; to?: string; };
 export type ObserveProfileSeries = { series: ({ labels: Record<string, string> | null; points: (number[] | null)[] | null; })[] | null; unit: string; };
@@ -891,8 +909,17 @@ export type ObserveProfileTarget = { createdBy: string; enabled: boolean; enviro
 export type ObserveProfileTargetInput = { enabled?: boolean; environmentId?: string; service: string; url: string; version?: number; };
 export type ObserveProfileType = { group: string; id: string; label: string; unit: string; };
 export type ObserveProfilesStatus = { admin: boolean; gateways: ({ id: string; name: string; profiles: boolean; server: string; })[] | null; profilers: ({ id: string; name: string; server: string; serverId: string; status: string; })[] | null; store: { id: string; installed: boolean; server: string; state: string; }; };
-export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; panels?: ({ id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
+export type ObserveProvisionInput = { content: string; source: string; };
+export type ObserveProvisionResult = { applied: boolean; changes: ({ action: string; error: string; kind: string; name: string; })[] | null; errors: string[] | null; source: string; };
+export type ObservePublicLink = { active: boolean; createdAt: string; createdBy: string; dashboardId: string; defaultRangeSeconds: number; expiresAt: string | null; id: string; lastViewAt: string | null; maxRangeSeconds: number; refreshSeconds: number; revokedAt: string | null; revokedBy: string; variables: Record<string, string[] | null> | null; views: number; };
+export type ObservePublicLinkCreated = { id: string; key: string; url: string; };
+export type ObservePublicLinkInput = { acknowledgePublic: boolean; dashboardId: string; defaultRangeSeconds?: number; expiresHours?: number; maxRangeSeconds?: number; refreshSeconds?: number; variables?: Record<string, string[] | null> | null; };
+export type ObservePublicLinks = { enabled: boolean; links: ObservePublicLink[]; };
+export type ObserveQueryRequest = { adhoc?: ({ key?: string; operator?: string; value?: string; })[] | null; dashboard?: string; from?: string; noCache?: boolean; panels?: ({ cacheTimeout?: string; compareTo?: string; id?: string; intervalMs?: number; maxDataPoints?: number; queries?: unknown[] | null; timeFrom?: string; timeShift?: string; })[] | null; queries?: unknown[] | null; refreshMs?: number; timezone?: string; to?: string; vars?: Record<string, { all?: boolean; allValue?: string; values?: string[] | null; }> | null; };
 export type ObserveQueryResult = { panels: Record<string, { from: number; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; to: number; }> | null; results: Record<string, { error: string; frames: ({ fields: ({ config: Record<string, unknown> | null; labels: Record<string, string> | null; name: string; type: string; values: unknown[] | null; })[] | null; meta: { custom: unknown; executedQueryString: string; notices: ({ severity: string; text: string; })[] | null; preferredVisualisationType: string; stats: ({ displayName: string; unit: string; value: number; })[] | null; type: string; }; name: string; refId: string; })[] | null; status: number; }> | null; };
+export type ObserveRenderInput = { dashboardId: string; format?: string; height?: number; panelId?: string; rangeSeconds?: number; vars?: Record<string, string[] | null> | null; width?: number; };
+export type ObserveRenderStatus = { enabled: boolean; installed: boolean; };
+export type ObserveRendered = string;
 export type ObserveReport = { createdBy?: string; dashboardId?: string; enabled?: boolean; id?: string; lastError?: string; lastRun?: string | null; name?: string; panelsCsv?: string[] | null; range?: string; recipients?: string[] | null; schedule?: string; version?: number; };
 export type ObserveRule = { annotations: Record<string, string> | null; condition: string; conditionMode: string; covers: { all: boolean; environments: string[] | null; instance: boolean; sources: string[] | null; }; dashboardUid: string; execErrState: string; for: number; group: { folderId: string; id: string; intervalSeconds: number; name: string; }; health: string; keepFiringFor: number; kind: string; labels: Record<string, string> | null; lastDurationMs: number; lastError: string; lastEval: string | null; muteWindows: string[] | null; noDataState: string; panelId: string; paused: boolean; provisionedFrom: string; queries: unknown[] | null; record: { from: string; metric: string; } | null; sloId: string; state: Record<string, number> | null; title: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
 export type ObserveRuleImport = { content?: string; datasources?: Record<string, string> | null; dryRun?: boolean; folderId?: string; format?: string; };
@@ -900,9 +927,13 @@ export type ObserveRuleInput = { annotations?: Record<string, string> | null; co
 export type ObserveSLO = { alerting: { annotations: Record<string, string> | null; fastBurn: boolean; labels: Record<string, string> | null; slowBurn: boolean; }; createdBy: string; description: string; folderId: string; id: string; labels: Record<string, string> | null; name: string; rules: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; updatedAt: string; version: number; windowDays: number; };
 export type ObserveSLOInput = { alerting?: { annotations?: Record<string, string> | null; fastBurn?: boolean; labels?: Record<string, string> | null; slowBurn?: boolean; }; description?: string; folderId?: string; labels?: Record<string, string> | null; name?: string; sli?: { good?: string; op?: string; query?: string; threshold?: number; total?: string; type?: string; }; target?: number; version?: number; windowDays?: number; };
 export type ObserveSLOReport = { achieved: number | null; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; errors: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; window: string; };
-export type ObserveScrapeJob = { agentServer: string; allowPrivate: boolean; auth: Record<string, boolean> | null; basicUser: string; discovery: { containers: boolean; httpSd: string; }; enabled: boolean; environmentId: string; honorLabels: boolean; id: string; intervalSeconds: number; lastError: string; lastScrape: string | null; metricRelabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; metricsPath: string; name: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; sampleLimit: number; scheme: string; scraper: string; targets: string[] | null; targetsDown: number; targetsUp: number; timeoutSeconds: number; version: number; };
-export type ObserveScrapeJobInput = { agentServer?: string; allowPrivate?: boolean; auth?: Record<string, boolean> | null; basicPassword?: string | null; basicUser?: string; bearerToken?: string | null; discovery?: { containers?: boolean; httpSd?: string; }; enabled?: boolean; environmentId?: string; honorLabels?: boolean; id?: string; intervalSeconds?: number; lastError?: string; lastScrape?: string | null; metricRelabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; metricsPath?: string; name: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; sampleLimit?: number; scheme?: string; scraper: string; targets?: string[] | null; targetsDown?: number; targetsUp?: number; timeoutSeconds?: number; version?: number; };
-export type ObserveSettings = { agentLogs?: string; backends?: { logs?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; metrics?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; traces?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; }; budgets?: { concurrentPerInstance?: number; concurrentPerUser?: number; maxLines?: number; maxPoints?: number; maxSamples?: number; maxSeries?: number; seriesPerSender?: number; timeoutSeconds?: number; }; enabled?: boolean; grafanaCom?: boolean; localTraces?: boolean; retention?: { fiveMinDays?: number; hourDays?: number; logDays?: number; rawDays?: number; traceDays?: number; }; selfMetrics?: boolean; version?: number; };
+export type ObserveSavedQuery = { canEdit: boolean; createdAt: string; datasourceType: string; datasourceUid: string; description: string; id: string; mine: boolean; owner: string; queries: unknown[] | null; shared: boolean; tags: string[] | null; title: string; updatedAt: string; version: number; };
+export type ObserveSavedQueryInput = { datasourceType?: string; datasourceUid?: string; description?: string; queries?: unknown[] | null; tags?: string[] | null; title?: string; version?: number; };
+export type ObserveSavedQueryShare = { canEdit: boolean; principal: string; };
+export type ObserveSavedQueryShares = { shares?: ({ canEdit?: boolean; principal?: string; })[] | null; };
+export type ObserveScrapeJob = { activeSeries: number; agentServer: string; allowPrivate: boolean; auth: Record<string, boolean> | null; basicUser: string; discovery: { containers: boolean; httpSd: string; }; effectiveIntervalSeconds: number; enabled: boolean; environmentId: string; honorLabels: boolean; id: string; intervalSeconds: number; lastError: string; lastScrape: string | null; metricRelabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; metricsPath: string; name: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; sampleLimit: number; scheme: string; scraper: string; targets: string[] | null; targetsDown: number; targetsUp: number; timeoutSeconds: number; version: number; };
+export type ObserveScrapeJobInput = { activeSeries?: number; agentServer?: string; allowPrivate?: boolean; auth?: Record<string, boolean> | null; basicPassword?: string | null; basicUser?: string; bearerToken?: string | null; discovery?: { containers?: boolean; httpSd?: string; }; effectiveIntervalSeconds?: number; enabled?: boolean; environmentId?: string; honorLabels?: boolean; id?: string; intervalSeconds?: number; lastError?: string; lastScrape?: string | null; metricRelabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; metricsPath?: string; name: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; sampleLimit?: number; scheme?: string; scraper: string; targets?: string[] | null; targetsDown?: number; targetsUp?: number; timeoutSeconds?: number; version?: number; };
+export type ObserveSettings = { agentLogs?: string; backends?: { logs?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; metrics?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; traces?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; }; budgets?: { concurrentPerInstance?: number; concurrentPerUser?: number; maxLines?: number; maxPoints?: number; maxSamples?: number; maxSeries?: number; seriesPerSender?: number; timeoutSeconds?: number; }; enabled?: boolean; grafanaCom?: boolean; live?: { defaultIntervalSeconds?: number; minRefreshSeconds?: number; streaming?: boolean; }; localTraces?: boolean; retention?: { fiveMinDays?: number; hourDays?: number; logDays?: number; rawDays?: number; traceDays?: number; }; selfMetrics?: boolean; sharing?: { publicDashboards?: boolean; rendering?: boolean; } | null; version?: number; };
 export type ObserveSilence = { comment: string; createdAt: string; createdBy: string; endsAt: string; expiredAt: string | null; folderId: string; id: string; matchers: ({ name: string; op: string; value: string; })[] | null; startsAt: string; state: string; };
 export type ObserveSilenceInput = { comment?: string; endsAt?: string; folderId?: string; matchers?: ({ name?: string; op?: string; value?: string; })[] | null; startsAt?: string; };
 export type ObserveSnapshot = { createdAt: string; createdBy: string; expiresAt: string; id: string; name: string; };
@@ -912,6 +943,8 @@ export type ObserveSnapshotInput = { acknowledgeDataSharing: boolean; dashboard?
 export type ObserveStorage = Record<string, unknown>;
 export type ObserveTarget = { at: string; durationSeconds: number; error: string; samples: number; target: string; up: boolean; };
 export type ObserveThresholdRule = { annotations?: Record<string, string> | null; datasourceUid?: string; folderId?: string; for?: number; group?: string; intervalSeconds?: number; labels?: Record<string, string> | null; op?: string; query?: unknown; reducer?: string; threshold?: number; title?: string; };
+export type ObserveTimeInterval = { id?: string; name?: string; provisionedFrom?: string; time_intervals?: ({ days_of_month?: string[] | null; location?: string; months?: string[] | null; times?: ({ end_time?: string; start_time?: string; })[] | null; weekdays?: string[] | null; years?: string[] | null; })[] | null; updatedAt?: string; usedBy?: number; version?: number; };
+export type ObserveWriteInput = { environmentId?: string; logs?: ({ body?: string; labels?: Record<string, string> | null; level?: string; time?: string; })[] | null; metrics?: ({ labels?: Record<string, string> | null; name?: string; time?: string; type?: string; value?: number; })[] | null; };
 export type Occurrence = { checkJobId: string; detail: string; due: string; handlerJobId: string; id: number; jobId: string; jobState: string; jobs: string[] | null; outcome: string; recordedAt: string; runState: string; };
 export type OffboardImpact = { apiKeys: number; applied: boolean; blocked: string; challenges: number; elevations: number; identities: number; invitations: number; jobs: number; owned: ({ count: number; label: string; table: string; })[] | null; role: string; sessions: number; status: string; terminals: number; userId: string; username: string; workspaces: number; };
 export type OffboardInput = { jobs?: string; providerId?: string; reason?: string; transferTo?: string; userIds: string[] | null; };
@@ -5402,6 +5435,42 @@ export interface Operations {
    */
   restoreDashboardVersion(id: string, version: string): Promise<Dashboard>;
   /**
+   * List dashboard playlists.
+   * Every playlist; playing one shows only the dashboards the caller may read.
+   * `GET /api/dashboard-playlists` · requires any role.
+   */
+  listDashboardPlaylists(query?: Query): Promise<DashboardPlaylist[]>;
+  /**
+   * Create a dashboard playlist.
+   * Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.
+   * `POST /api/dashboard-playlists` · requires operator or administrator.
+   */
+  createDashboardPlaylist(body: DashboardPlaylistInput): Promise<DashboardPlaylist>;
+  /**
+   * Read a dashboard playlist.
+   * By ID or uid.
+   * `GET /api/dashboard-playlists/{id}` · requires any role.
+   */
+  readDashboardPlaylist(id: string, query?: Query): Promise<DashboardPlaylist>;
+  /**
+   * Change a dashboard playlist.
+   * Audited.
+   * `PUT /api/dashboard-playlists/{id}` · requires operator or administrator.
+   */
+  changeDashboardPlaylist(id: string, body: DashboardPlaylistInput): Promise<DashboardPlaylist>;
+  /**
+   * Delete a dashboard playlist.
+   * Audited.
+   * `DELETE /api/dashboard-playlists/{id}` · requires operator or administrator.
+   */
+  deleteDashboardPlaylist(id: string): Promise<unknown>;
+  /**
+   * Resolve a playlist for playing.
+   * The playlist and its dashboards in order, only those the caller may read (checked in the query).
+   * `GET /api/dashboard-playlists/{id}/dashboards` · requires any role.
+   */
+  resolvePlaylistForPlaying(id: string, query?: Query): Promise<DashboardPlaylistPlay>;
+  /**
    * List dashboard folders.
    * Folders the caller can access, with access view, edit or admin.
    * `GET /api/dashboard-folders` · requires any role.
@@ -5582,6 +5651,60 @@ export interface Operations {
    */
   expireSilence(id: string): Promise<OK>;
   /**
+   * Read the notification policy tree.
+   * The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.
+   * `GET /api/observe/policies` · requires any role.
+   */
+  readNotificationPolicyTree(query?: Query): Promise<ObservePolicyTree>;
+  /**
+   * Replace the notification policy tree.
+   * Send the version you read; a stale version gets 409. Provisioned trees are read-only.
+   * `PUT /api/observe/policies` · requires operator or administrator.
+   */
+  replaceNotificationPolicyTree(body: ObservePolicyTree): Promise<ObservePolicyTree>;
+  /**
+   * Test where an alert would go.
+   * The policies that take an alert with these labels at the given time, and whether time intervals hold it back.
+   * `POST /api/observe/policies/test` · requires any role.
+   */
+  testWhereAlertWouldGo(body: ObservePolicyTest): Promise<ObservePolicyTestResult>;
+  /**
+   * List time intervals.
+   * Named times in Alertmanager format, with how many policies use each.
+   * `GET /api/observe/time-intervals` · requires any role.
+   */
+  listTimeIntervals(query?: Query): Promise<ObserveTimeInterval[]>;
+  /**
+   * Create a time interval.
+   * Name and intervals: times, weekdays, days_of_month, months, years and location.
+   * `POST /api/observe/time-intervals` · requires operator or administrator.
+   */
+  createTimeInterval(body: ObserveTimeInterval): Promise<ID>;
+  /**
+   * Update a time interval.
+   * Send the version you read. A time interval used by policies keeps its name.
+   * `PUT /api/observe/time-intervals/{id}` · requires operator or administrator.
+   */
+  updateTimeInterval(id: string, body: ObserveTimeInterval): Promise<ID>;
+  /**
+   * Delete a time interval.
+   * Refused while policies use it.
+   * `DELETE /api/observe/time-intervals/{id}` · requires operator or administrator.
+   */
+  deleteTimeInterval(id: string): Promise<OK>;
+  /**
+   * Plan a provisioning bundle.
+   * Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.
+   * `POST /api/observe/provisioning/plan` · requires administrator.
+   */
+  planProvisioningBundle(body: ObserveProvisionInput): Promise<ObserveProvisionResult>;
+  /**
+   * Apply a provisioning bundle.
+   * Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.
+   * `POST /api/observe/provisioning/apply` · requires administrator.
+   */
+  applyProvisioningBundle(body: ObserveProvisionInput): Promise<ObserveProvisionResult>;
+  /**
    * List SLOs.
    * Service level objectives with their targets and windows.
    * `GET /api/observe/slos` · requires any role.
@@ -5667,10 +5790,16 @@ export interface Operations {
   deleteCorrelation(id: string): Promise<OK>;
   /**
    * Run observability queries.
-   * Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.
+   * Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.
    * `POST /api/observe/query` · requires any role.
    */
   runObservabilityQueries(body: ObserveQueryRequest): Promise<ObserveQueryResult>;
+  /**
+   * Stream live panels.
+   * Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.
+   * `POST /api/observe/stream` · requires any role.
+   */
+  streamLivePanels(body: ObserveQueryRequest): Promise<ObserveEvents>;
   /**
    * Follow logs live.
    * Server-sent events: line (a log line) and end, for a LogQL log query over WeManageIt's logs (query=). Needs the logs permission on each server; at most 2 per person, 30 minutes each.
@@ -5683,6 +5812,60 @@ export interface Operations {
    * `GET /api/observe/traces/{traceId}` · requires any role.
    */
   readTrace(traceId: string, query?: Query): Promise<ObserveFrames>;
+  /**
+   * Check a query.
+   * Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.
+   * `POST /api/observe/editor/check` · requires any role.
+   */
+  checkQuery(body: ObserveEditorCheckInput): Promise<ObserveEditorCheck>;
+  /**
+   * List query functions.
+   * language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.
+   * `GET /api/observe/editor/functions` · requires any role.
+   */
+  listQueryFunctions(query?: Query): Promise<ObserveEditorFunction[]>;
+  /**
+   * List saved queries.
+   * The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.
+   * `GET /api/observe/queries` · requires any role.
+   */
+  listSavedQueries(query?: Query): Promise<ObserveSavedQuery[]>;
+  /**
+   * Save a query.
+   * Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.
+   * `POST /api/observe/queries` · requires any role.
+   */
+  saveQuery(body: ObserveSavedQueryInput): Promise<ObserveSavedQuery>;
+  /**
+   * Get a saved query.
+   * Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.
+   * `GET /api/observe/queries/{id}` · requires any role.
+   */
+  getSavedQuery(id: string, query?: Query): Promise<ObserveSavedQuery>;
+  /**
+   * Update a saved query.
+   * Owner, an edit share or an administrator. Current version required (409 when it changed).
+   * `PUT /api/observe/queries/{id}` · requires any role.
+   */
+  updateSavedQuery(id: string, body: ObserveSavedQueryInput): Promise<ObserveSavedQuery>;
+  /**
+   * Delete a saved query.
+   * Owner or an administrator; its shares go with it.
+   * `DELETE /api/observe/queries/{id}` · requires any role.
+   */
+  deleteSavedQuery(id: string): Promise<OK>;
+  /**
+   * List a saved query's shares.
+   * Owner or an administrator.
+   * `GET /api/observe/queries/{id}/shares` · requires any role.
+   */
+  listSavedQuerySShares(id: string, query?: Query): Promise<ObserveSavedQueryShare[]>;
+  /**
+   * Replace a saved query's shares.
+   * Owner or an administrator. Each share is user:<id> or group:<id>, to view or (canEdit) to edit; at most 100.
+   * `PUT /api/observe/queries/{id}/shares` · requires any role.
+   */
+  replaceSavedQuerySShares(id: string, body: ObserveSavedQueryShares): Promise<ObserveSavedQueryShare[]>;
   /**
    * List your query history.
    * Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.
@@ -5763,13 +5946,13 @@ export interface Operations {
   readObservabilitySettings(query?: Query): Promise<ObserveSettings>;
   /**
    * Update observability settings.
-   * Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.
+   * Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.
    * `PUT /api/observe/settings` · requires administrator.
    */
   updateObservabilitySettings(body: ObserveSettings): Promise<ObserveSettings>;
   /**
    * Read telemetry storage.
-   * Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.
+   * Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.
    * `GET /api/observe/storage` · requires administrator.
    */
   readTelemetryStorage(query?: Query): Promise<ObserveStorage>;
@@ -5805,10 +5988,52 @@ export interface Operations {
   revokeIngestToken(id: string): Promise<OK>;
   /**
    * Read ingestion statistics.
-   * Samples, lines and spans written and dropped, and active series by sender.
+   * Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.
    * `GET /api/observe/ingest/stats` · requires administrator.
    */
   readIngestionStatistics(query?: Query): Promise<ObserveIngestStats>;
+  /**
+   * List ingest sources.
+   * Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.
+   * `GET /api/observe/ingest-sources` · requires administrator.
+   */
+  listIngestSources(query?: Query): Promise<ObserveIngestSources>;
+  /**
+   * Add an ingest source.
+   * protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/<slug>) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.
+   * `POST /api/observe/ingest-sources` · requires administrator.
+   */
+  addIngestSource(body: ObserveIngestSourceInput): Promise<ObserveIngestSourceCreated>;
+  /**
+   * Update an ingest source.
+   * Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.
+   * `PUT /api/observe/ingest-sources/{id}` · requires administrator.
+   */
+  updateIngestSource(id: string, body: ObserveIngestSourceInput): Promise<OK>;
+  /**
+   * Remove an ingest source.
+   * The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.
+   * `DELETE /api/observe/ingest-sources/{id}` · requires administrator.
+   */
+  removeIngestSource(id: string): Promise<OK>;
+  /**
+   * Preview an ingest source.
+   * Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.
+   * `POST /api/observe/ingest-sources/preview` · requires administrator.
+   */
+  previewIngestSource(body: ObserveIngestPreviewInput): Promise<ObserveIngestPreview>;
+  /**
+   * Send test data to an ingest source.
+   * Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.
+   * `POST /api/observe/ingest-sources/{id}/test` · requires administrator.
+   */
+  sendTestDataToIngestSource(id: string, body: ObserveIngestTestInput): Promise<ObserveIngestPreview>;
+  /**
+   * Write telemetry.
+   * For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.
+   * `POST /api/observe/write` · requires any role.
+   */
+  writeTelemetry(body: ObserveWriteInput): Promise<ObserveIngestReport>;
   /**
    * List collectors.
    * Installed collector add-ons (the Alloy Gateway) with their state, the version and configuration they report, memory, and per-signal throughput from their own metrics; grpc says whether OTLP over gRPC at Core's address reaches one.
@@ -5895,7 +6120,7 @@ export interface Operations {
   removeProfileTarget(id: string): Promise<OK>;
   /**
    * List agent log collection.
-   * Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.
+   * Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.
    * `GET /api/observe/agent-logs` · requires any role.
    */
   listAgentLogCollection(query?: Query): Promise<ObserveAgentLogs[]>;
@@ -5907,7 +6132,7 @@ export interface Operations {
   setServerSLogCollection(environmentId: string, body: ObserveAgentLogs): Promise<OK>;
   /**
    * List scrape jobs.
-   * Prometheus scrape jobs run by Core or by an agent, with their last result.
+   * Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.
    * `GET /api/observe/scrape-jobs` · requires administrator.
    */
   listScrapeJobs(query?: Query): Promise<ObserveScrapeJob[]>;
@@ -5960,6 +6185,36 @@ export interface Operations {
    */
   deleteSnapshot(id: string): Promise<OK>;
   /**
+   * List public dashboard links.
+   * Whether public dashboards are on (enabled) and links: with dashboard=<id>, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.
+   * `GET /api/observe/public-dashboards` · requires any role.
+   */
+  listPublicDashboardLinks(query?: Query): Promise<ObservePublicLinks>;
+  /**
+   * Make a public dashboard link.
+   * 403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=&var-<name>=.
+   * `POST /api/observe/public-dashboards` · requires any role.
+   */
+  makePublicDashboardLink(body: ObservePublicLinkInput): Promise<ObservePublicLinkCreated>;
+  /**
+   * Read rendering status.
+   * installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.
+   * `GET /api/observe/render/status` · requires any role.
+   */
+  readRenderingStatus(query?: Query): Promise<ObserveRenderStatus>;
+  /**
+   * Draw a dashboard or panel as PNG or PDF.
+   * Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.
+   * `POST /api/observe/render` · requires any role.
+   */
+  drawDashboardOrPanelAsPNGOrPDF(body: ObserveRenderInput): Promise<ObserveRendered>;
+  /**
+   * Revoke a public dashboard link.
+   * Its creator, the dashboard's administrators or an administrator; it stops at once.
+   * `POST /api/observe/public-dashboards/{id}/revoke` · requires any role.
+   */
+  revokePublicDashboardLink(id: string): Promise<OK>;
+  /**
    * List scheduled reports.
    * Your reports (all for administrators); dashboard= narrows them.
    * `GET /api/observe/reports` · requires any role.
@@ -5990,6 +6245,12 @@ export interface Operations {
    */
   runReportNow(id: string): Promise<URL>;
   /**
+   * List Grafana migrations.
+   * The last 50 migrations, newest first, with their source and state.
+   * `GET /api/observe/migrations` · requires administrator.
+   */
+  listGrafanaMigrations(query?: Query): Promise<ObserveMigrationSummary[]>;
+  /**
    * Start a migration from Grafana.
    * Reads folders, dashboards, data sources (without secrets), library panels, alert rules, contact points, policies and mute timings with a Grafana service account token, through the outbound guard. Needs a recent step-up sign-in.
    * `POST /api/observe/migrations/grafana` · requires administrator.
@@ -6003,7 +6264,7 @@ export interface Operations {
   readMigration(id: string, query?: Query): Promise<ObserveMigration>;
   /**
    * Apply a migration.
-   * Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.
+   * Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.
    * `POST /api/observe/migrations/{id}/apply` · requires administrator.
    */
   applyMigration(id: string, body: ObserveMigrationApply): Promise<ObserveAny>;
@@ -7915,6 +8176,12 @@ export interface Operations {
    * `PUT /api/addons/valkey/core` · requires administrator.
    */
   setCoreSUseOfValkey(body: ValkeyInput): Promise<ValkeyStatus>;
+  /**
+   * Update a Core add-on in place.
+   * Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.
+   * `PUT /api/addons/{id}/installations/{installation}` · requires administrator.
+   */
+  updateCoreAddOnInPlace(id: string, installation: string, body: AddonUpdateInput): Promise<Job>;
   /**
    * Uninstall a Core add-on.
    * Takes the stack down (Compose down; volumes are kept) and forgets it, or withdraws a pending deployment. jobId is the execution taking it down.
@@ -12171,6 +12438,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addFileAccessSecret: ["POST","/api/share-users/{id}/secrets",["id"],true],
   addFileConnection: ["POST","/api/file-connections",[],true],
   addHelmRepository: ["POST","/api/kubernetes/helm/repositories",[],true],
+  addIngestSource: ["POST","/api/observe/ingest-sources",[],true],
   addLANConnector: ["POST","/api/file-connectors",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
@@ -12203,6 +12471,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   applyMigration: ["POST","/api/observe/migrations/{id}/apply",["id"],true],
   applyPluginImport: ["POST","/api/plugins/{id}/imports/{imp}/{importId}/apply",["id","imp","importId"],true],
   applyPromotion: ["POST","/api/promotions/{id}/apply",["id"],false],
+  applyProvisioningBundle: ["POST","/api/observe/provisioning/apply",[],true],
   applyReviewedResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/apply",["id"],true],
   applyUptimeKumaImport: ["POST","/api/uptime/imports/{id}/apply",["id"],true],
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
@@ -12274,6 +12543,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
   changeCrowdSecConnection: ["PUT","/api/crowdsec/connections/{id}",["id"],true],
+  changeDashboardPlaylist: ["PUT","/api/dashboard-playlists/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
   changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
@@ -12342,6 +12612,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkPageForEmbedding: ["POST","/api/web-views/probe",[],true],
   checkPendingPackageUpdates: ["POST","/api/environments/{id}/host/updates/check",["id"],false],
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
+  checkQuery: ["POST","/api/observe/editor/check",[],true],
   checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
@@ -12405,6 +12676,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createCorrelation: ["POST","/api/observe/correlations",[],true],
   createDashboard: ["POST","/api/dashboards",[],true],
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
+  createDashboardPlaylist: ["POST","/api/dashboard-playlists",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
@@ -12470,6 +12742,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
+  createTimeInterval: ["POST","/api/observe/time-intervals",[],true],
   createUptimeMonitor: ["POST","/api/uptime/monitors",[],true],
   createUptimeProxy: ["POST","/api/uptime/proxies",[],true],
   createUptimeTag: ["POST","/api/uptime/tags",[],true],
@@ -12507,6 +12780,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteCustomFramework: ["DELETE","/api/compliance/frameworks/{id}",["id"],false],
   deleteDashboard: ["DELETE","/api/dashboards/{id}",["id"],false],
   deleteDashboardFolder: ["DELETE","/api/dashboard-folders/{id}",["id"],false],
+  deleteDashboardPlaylist: ["DELETE","/api/dashboard-playlists/{id}",["id"],false],
   deleteDataSource: ["DELETE","/api/observe/datasources/{uid}",["uid"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
@@ -12554,6 +12828,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSLO: ["DELETE","/api/observe/slos/{id}",["id"],false],
   deleteSavedInventoryView: ["DELETE","/api/inventory/views/{id}",["id"],false],
+  deleteSavedQuery: ["DELETE","/api/observe/queries/{id}",["id"],false],
   deleteSavedSearch: ["DELETE","/api/search/saved/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteScheduledReport: ["DELETE","/api/observe/reports/{id}",["id"],false],
@@ -12567,6 +12842,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteStoredFile: ["DELETE","/api/workspaces/{id}/storage/file",["id"],false],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteTimeInterval: ["DELETE","/api/observe/time-intervals/{id}",["id"],false],
   deleteUptimeKumaImport: ["DELETE","/api/uptime/imports/{id}",["id"],false],
   deleteUptimeMonitor: ["DELETE","/api/uptime/monitors/{id}",["id"],false],
   deleteUptimeProxy: ["DELETE","/api/uptime/proxies/{id}",["id"],false],
@@ -12612,6 +12888,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   downloadSBOM: ["GET","/api/vulnerabilities/artifacts/{id}/sbom",["id"],false],
   downloadSSHServerFile: ["GET","/api/ssh-servers/{id}/files/download",["id"],false],
   downloadScanSRawToolReport: ["GET","/api/compliance/scans/{id}/raw",["id"],false],
+  drawDashboardOrPanelAsPNGOrPDF: ["POST","/api/observe/render",[],true],
   drawPluginSContainerPanel: ["POST","/api/environments/{id}/plugin-panels/{plugin}",["id","plugin"],true],
   drawPluginSIdentityAccessTab: ["POST","/api/plugins/{id}/identity-tab",["id"],true],
   dryRunPlan: ["POST","/api/compliance/plans/{id}/dry-run",["id"],false],
@@ -12654,6 +12931,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getCoreSUseOfValkey: ["GET","/api/addons/valkey/core",[],false],
   getDefaultOpenBaoBackend: ["GET","/api/secret-references/backend",[],false],
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
+  getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
@@ -12760,6 +13038,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCrowdSecConnections: ["GET","/api/crowdsec/connections",[],false],
   listCrowdSecRequests: ["GET","/api/crowdsec/requests",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
+  listDashboardPlaylists: ["GET","/api/dashboard-playlists",[],false],
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
   listDashboardWidgets: ["GET","/api/dashboards/widgets",[],false],
@@ -12831,6 +13110,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listGitRepositories: ["GET","/api/git/repositories",[],false],
   listGitWebhookTriggers: ["GET","/api/webhooks",[],false],
   listGovernancePolicies: ["GET","/api/fleets/policies",[],false],
+  listGrafanaMigrations: ["GET","/api/observe/migrations",[],false],
   listGraphNodeTypes: ["GET","/api/flows/node-types",[],false],
   listGroups: ["GET","/api/workspaces/{id}/groups",["id"],false],
   listGuestUpdatePlans: ["GET","/api/proxmox/{id}/update-plans",["id"],false],
@@ -12849,6 +13129,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIncidentSPages: ["GET","/api/incidents/{id}/pages",["id"],false],
   listIncidents: ["GET","/api/uptime/incidents",[],false],
   listIncidents2: ["GET","/api/incidents",[],false],
+  listIngestSources: ["GET","/api/observe/ingest-sources",[],false],
   listIngestTokens: ["GET","/api/observe/ingest-tokens",[],false],
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
@@ -12916,6 +13197,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
   listProxmoxGuestOperations: ["GET","/api/proxmox/{id}/operations",["id"],false],
+  listPublicDashboardLinks: ["GET","/api/observe/public-dashboards",[],false],
+  listQueryFunctions: ["GET","/api/observe/editor/functions",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
   listRemediationPlans2: ["GET","/api/compliance/plans",[],false],
@@ -12937,6 +13220,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSSHServers: ["GET","/api/ssh-servers",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
+  listSavedQueries: ["GET","/api/observe/queries",[],false],
+  listSavedQuerySShares: ["GET","/api/observe/queries/{id}/shares",["id"],false],
   listSavedSearches: ["GET","/api/search/saved",[],false],
   listScans: ["GET","/api/compliance/scans",[],false],
   listScheduledReports: ["GET","/api/observe/reports",[],false],
@@ -12990,6 +13275,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  listTimeIntervals: ["GET","/api/observe/time-intervals",[],false],
   listTrafficFlowRecords: ["GET","/api/firewall/traffic/flows",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
@@ -13031,6 +13317,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mCPServerStream: ["GET","/api/mcp",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
+  makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
   makeYourCalendarSubscription: ["POST","/api/changes/ical-token",[],false],
@@ -13078,6 +13365,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planGuestUpdate: ["POST","/api/proxmox/{id}/update-plans",["id"],true],
   planInstanceConfiguration: ["POST","/api/instance/config/plan",[],true],
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
+  planProvisioningBundle: ["POST","/api/observe/provisioning/plan",[],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
@@ -13089,6 +13377,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",["id","ns"],true],
+  previewIngestSource: ["POST","/api/observe/ingest-sources/preview",[],true],
   previewKubernetesRoleBindings: ["GET","/api/environments/{id}/kubernetes/access/bindings",["id"],false],
   previewMetrics: ["GET","/api/metrics/preview",[],false],
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
@@ -13202,6 +13491,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCrowdSecSettings: ["GET","/api/crowdsec/settings",[],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
+  readDashboardPlaylist: ["GET","/api/dashboard-playlists/{id}",["id"],false],
   readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
   readDashboardVersion: ["GET","/api/dashboards/{id}/versions/{version}",["id","version"],false],
@@ -13311,6 +13601,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
   readNotificationAudience: ["GET","/api/notify/audiences/{id}",["id"],false],
   readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
+  readNotificationPolicyTree: ["GET","/api/observe/policies",[],false],
   readNotificationRoute: ["GET","/api/notify/routes/{id}",["id"],false],
   readNotificationSource: ["GET","/api/notify/sources/{id}",["id"],false],
   readNotificationSubscriber: ["GET","/api/notify/subscribers/{id}",["id"],false],
@@ -13345,6 +13636,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationPlan2: ["GET","/api/compliance/plans/{id}",["id"],false],
   readRemediationRun: ["GET","/api/vulnerabilities/runs/{id}",["id"],false],
+  readRenderingStatus: ["GET","/api/observe/render/status",[],false],
   readReport: ["GET","/api/vulnerabilities/reports/{kind}",["kind"],false],
   readRepositorySKeys: ["GET","/api/backup-repositories/{id}/keys",["id"],false],
   readRepositorySReplication: ["GET","/api/backup-repositories/{id}/replication",["id"],false],
@@ -13507,6 +13799,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeGitOpsDeployment: ["DELETE","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],false],
   removeHelmRepository: ["DELETE","/api/kubernetes/helm/repositories/{repo}",["repo"],false],
   removeImage: ["DELETE","/api/environments/{id}/images/{image}",["id","image"],true],
+  removeIngestSource: ["DELETE","/api/observe/ingest-sources/{id}",["id"],false],
   removeKubernetesAccess: ["DELETE","/api/environments/{id}/kubernetes/access/{entry}",["id","entry"],false],
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
@@ -13547,7 +13840,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceAssetSRunbooks: ["PUT","/api/incident-assets/{asset}/runbooks",["asset"],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceFolderPermissions: ["PUT","/api/dashboard-folders/{id}/permissions",["id"],true],
+  replaceNotificationPolicyTree: ["PUT","/api/observe/policies",[],true],
   replaceRunbookSLinks: ["PUT","/api/runbooks/{id}/links",["id"],true],
+  replaceSavedQuerySShares: ["PUT","/api/observe/queries/{id}/shares",["id"],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -13561,6 +13856,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   resolveConnectionResource: ["GET","/api/connection-resources/value",[],false],
   resolveIncident: ["POST","/api/incidents/{id}/resolve",["id"],true],
+  resolvePlaylistForPlaying: ["GET","/api/dashboard-playlists/{id}/dashboards",["id"],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restartOrScaleWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",["id","ns","kind","name","action"],true],
   restartSwarmService: ["POST","/api/swarms/{id}/services/{service}/restart",["id","service"],false],
@@ -13600,6 +13896,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeGrant: ["DELETE","/api/file-shares/{id}/grants/{grant}",["id","grant"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
+  revokePublicDashboardLink: ["POST","/api/observe/public-dashboards/{id}/revoke",["id"],false],
   revokePublicLink: ["POST","/api/file-shares/{id}/links/{link}/revoke",["id","link"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
   revokeRunSPublicLinks: ["DELETE","/api/jobs/{id}/links",["id"],false],
@@ -13675,6 +13972,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveNeverBanList: ["PUT","/api/intrusion/never-ban",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
+  saveQuery: ["POST","/api/observe/queries",[],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveReview: ["PUT","/api/incidents/{id}/review",["id"],true],
@@ -13717,6 +14015,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
   sendShareUserSetUpLink: ["POST","/api/share-users/{id}/invite",["id"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
+  sendTestDataToIngestSource: ["POST","/api/observe/ingest-sources/{id}/test",["id"],true],
   sendTestEntry: ["POST","/api/audit/destinations/{id}/test",["id"],false],
   sendTestMessage: ["POST","/api/authentication/mail/test",[],true],
   sendTestNotification: ["POST","/api/alerters/{id}/test",["id"],false],
@@ -13772,6 +14071,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
+  streamLivePanels: ["POST","/api/observe/stream",[],true],
   suggestFieldValues: ["GET","/api/search/suggest",[],false],
   suggestRunbooks: ["GET","/api/runbooks/suggest",[],false],
   suggestStackCommands: ["GET","/api/stacks/{id}/commands",["id"],false],
@@ -13808,6 +14108,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
+  testWhereAlertWouldGo: ["POST","/api/observe/policies/test",[],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOffICSFeed: ["DELETE","/api/oncall/schedules/{id}/ics",["id"],false],
@@ -13843,6 +14144,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateComposeStack: ["PUT","/api/stacks/{id}",["id"],true],
   updateConnectionResource: ["PUT","/api/connection-resources/{id}",["id"],true],
   updateContainerRegistry: ["PUT","/api/registries/{id}",["id"],true],
+  updateCoreAddOnInPlace: ["PUT","/api/addons/{id}/installations/{installation}",["id","installation"],true],
   updateCorrelation: ["PUT","/api/observe/correlations/{id}",["id"],true],
   updateDashboard: ["PUT","/api/dashboards/{id}",["id"],true],
   updateDashboardFolder: ["PUT","/api/dashboard-folders/{id}",["id"],true],
@@ -13872,6 +14174,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateInboundIntegration: ["PUT","/api/incident-integrations/{id}",["id"],true],
   updateIncident: ["PUT","/api/uptime/incidents/{id}",["id"],true],
   updateIncidentRule: ["PUT","/api/incident-rules/{id}",["id"],true],
+  updateIngestSource: ["PUT","/api/observe/ingest-sources/{id}",["id"],true],
   updateInventorySettings: ["PUT","/api/inventory/settings",[],true],
   updateLibraryPanel: ["PUT","/api/dashboard-library-panels/{uid}",["uid"],true],
   updateMaintenanceWindow: ["PUT","/api/uptime/maintenance/{id}",["id"],true],
@@ -13892,6 +14195,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSSHLoginRule: ["PUT","/api/ssh-logins/{id}",["id"],true],
   updateSSHServer: ["PUT","/api/ssh-servers/{id}",["id"],true],
   updateSavedInventoryView: ["PUT","/api/inventory/views/{id}",["id"],true],
+  updateSavedQuery: ["PUT","/api/observe/queries/{id}",["id"],true],
   updateSavedSearch: ["PUT","/api/search/saved/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateScheduledReport: ["PUT","/api/observe/reports/{id}",["id"],true],
@@ -13901,6 +14205,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSilence: ["PUT","/api/observe/silences/{id}",["id"],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
+  updateTimeInterval: ["PUT","/api/observe/time-intervals/{id}",["id"],true],
   updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],
   updateUptimeProxy: ["PUT","/api/uptime/proxies/{id}",["id"],true],
   updateUptimeTag: ["PUT","/api/uptime/tags/{id}",["id"],true],
@@ -13936,5 +14241,6 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   whoNotificationAudienceReaches: ["GET","/api/notify/audiences/{id}/resolve",["id"],false],
   withdrawProposal: ["POST","/api/incidents/{id}/proposals/{proposal}/withdraw",["id","proposal"],false],
   writeCommandThatChangesServerSAgentOptions: ["POST","/api/agents/{id}/options-command",["id"],true],
+  writeTelemetry: ["POST","/api/observe/write",[],true],
   yourOnCall: ["GET","/api/me/oncall",[],false],
 };
