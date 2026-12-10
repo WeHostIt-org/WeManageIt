@@ -19690,6 +19690,12 @@ pub struct FirewallCloudflareTopSourcesItem {
 pub struct FirewallCollect {
     #[serde(rename = "environmentId", skip_serializing_if = "::std::option::Option::is_none")]
     pub environment_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<bool>,
+    #[serde(rename = "idsFlows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_flows: ::std::option::Option<bool>,
+    #[serde(rename = "idsPackets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_packets: ::std::option::Option<bool>,
     #[serde(rename = "proxyLog", skip_serializing_if = "::std::option::Option::is_none")]
     pub proxy_log: ::std::option::Option<bool>,
     #[serde(rename = "proxyPath", skip_serializing_if = "::std::option::Option::is_none")]
@@ -20085,6 +20091,1230 @@ pub struct FirewallFeedListingFeed {
     pub url: ::std::string::String,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+/// `FirewallIDS` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDS {
+    #[serde(rename = "anomalies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub anomalies: ::std::option::Option<::std::vec::Vec<FirewallIDSAnomaliesItem>>,
+    #[serde(rename = "changes")]
+    pub changes: bool,
+    #[serde(rename = "coverage")]
+    pub coverage: ::std::string::String,
+    #[serde(rename = "end")]
+    pub end: ::std::string::String,
+    #[serde(rename = "fingerprints", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fingerprints: ::std::option::Option<::std::vec::Vec<FirewallIDSFingerprintsItem>>,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "mayEvidence")]
+    pub may_evidence: bool,
+    #[serde(rename = "mayRules")]
+    pub may_rules: bool,
+    #[serde(rename = "points", skip_serializing_if = "::std::option::Option::is_none")]
+    pub points: ::std::option::Option<::std::vec::Vec<FirewallIDSPointsItem>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<FirewallIDSServersItem>>,
+    #[serde(rename = "signatures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signatures: ::std::option::Option<::std::vec::Vec<FirewallIDSSignaturesItem>>,
+    #[serde(rename = "start")]
+    pub start: ::std::string::String,
+    #[serde(rename = "totals")]
+    pub totals: FirewallIDSTotals,
+}
+
+/// `FirewallIDSAlert` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSAlert {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "appProto")]
+    pub app_proto: ::std::string::String,
+    #[serde(rename = "asOrg")]
+    pub as_org: ::std::string::String,
+    #[serde(rename = "asn")]
+    pub asn: i64,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "communityId")]
+    pub community_id: ::std::string::String,
+    #[serde(rename = "dstIp")]
+    pub dst_ip: ::std::string::String,
+    #[serde(rename = "dstPort")]
+    pub dst_port: i64,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "geo")]
+    pub geo: ::std::string::String,
+    #[serde(rename = "gid")]
+    pub gid: i64,
+    #[serde(rename = "hasPacket")]
+    pub has_packet: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "ja3")]
+    pub ja3: ::std::string::String,
+    #[serde(rename = "ja4")]
+    pub ja4: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "rev")]
+    pub rev: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "signature")]
+    pub signature: ::std::string::String,
+    #[serde(rename = "srcIp")]
+    pub src_ip: ::std::string::String,
+    #[serde(rename = "srcPort")]
+    pub src_port: i64,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+/// `FirewallIDSAlertDetail` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSAlertDetail {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "appProto")]
+    pub app_proto: ::std::string::String,
+    #[serde(rename = "asOrg")]
+    pub as_org: ::std::string::String,
+    #[serde(rename = "asn")]
+    pub asn: i64,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "communityId")]
+    pub community_id: ::std::string::String,
+    #[serde(rename = "dstIp")]
+    pub dst_ip: ::std::string::String,
+    #[serde(rename = "dstPort")]
+    pub dst_port: i64,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "geo")]
+    pub geo: ::std::string::String,
+    #[serde(rename = "gid")]
+    pub gid: i64,
+    #[serde(rename = "hasPacket")]
+    pub has_packet: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "ja3")]
+    pub ja3: ::std::string::String,
+    #[serde(rename = "ja4")]
+    pub ja4: ::std::string::String,
+    #[serde(rename = "mayEvidence")]
+    pub may_evidence: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "packetLength")]
+    pub packet_length: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
+    pub records: ::std::option::Option<::std::vec::Vec<FirewallIDSAlertDetailRecordsItem>>,
+    #[serde(rename = "rev")]
+    pub rev: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "signature")]
+    pub signature: ::std::string::String,
+    #[serde(rename = "srcIp")]
+    pub src_ip: ::std::string::String,
+    #[serde(rename = "srcPort")]
+    pub src_port: i64,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSAlertDetailRecordsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "ja3")]
+    pub ja3: ::std::string::String,
+    #[serde(rename = "ja3s")]
+    pub ja3s: ::std::string::String,
+    #[serde(rename = "ja4")]
+    pub ja4: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "qtype")]
+    pub qtype: ::std::string::String,
+    #[serde(rename = "rcode")]
+    pub rcode: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverAddress")]
+    pub server_address: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "userAgent")]
+    pub user_agent: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSAnomaliesItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "score")]
+    pub score: f64,
+    #[serde(rename = "seen")]
+    pub seen: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+/// `FirewallIDSChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSChange {
+    #[serde(rename = "answeredBy")]
+    pub answered_by: ::std::string::String,
+    #[serde(rename = "appliedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "broad")]
+    pub broad: bool,
+    #[serde(rename = "broadReasons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broad_reasons: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "confirmMode")]
+    pub confirm_mode: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "diff", skip_serializing_if = "::std::option::Option::is_none")]
+    pub diff: ::std::option::Option<::std::vec::Vec<FirewallIDSChangeDiffItem>>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "nextDigest")]
+    pub next_digest: ::std::string::String,
+    #[serde(rename = "previousDigest")]
+    pub previous_digest: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "requestedByName")]
+    pub requested_by_name: ::std::string::String,
+    #[serde(rename = "ruleSetId")]
+    pub rule_set_id: ::std::string::String,
+    #[serde(rename = "ruleSetName")]
+    pub rule_set_name: ::std::string::String,
+    #[serde(rename = "ruleSetVersion")]
+    pub rule_set_version: i64,
+    #[serde(rename = "rulesFailed")]
+    pub rules_failed: i64,
+    #[serde(rename = "rulesLoaded")]
+    pub rules_loaded: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updateSources")]
+    pub update_sources: bool,
+    #[serde(rename = "windowSeconds")]
+    pub window_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSChangeDiffItem {
+    #[serde(rename = "op")]
+    pub op: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+/// `FirewallIDSChangeInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSChangeInput {
+    #[serde(rename = "confirmMode", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm_mode: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "confirmRuleSet", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm_rule_set: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "confirmServer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm_server: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "digest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub digest: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updateSources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub update_sources: ::std::option::Option<bool>,
+    #[serde(rename = "windowSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub window_seconds: ::std::option::Option<i64>,
+}
+
+/// `FirewallIDSChangePreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSChangePreview {
+    #[serde(rename = "added")]
+    pub added: i64,
+    #[serde(rename = "broad")]
+    pub broad: bool,
+    #[serde(rename = "broadReasons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broad_reasons: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "confirmMode")]
+    pub confirm_mode: ::std::string::String,
+    #[serde(rename = "confirmRuleSet")]
+    pub confirm_rule_set: ::std::string::String,
+    #[serde(rename = "confirmServer")]
+    pub confirm_server: ::std::string::String,
+    #[serde(rename = "diff", skip_serializing_if = "::std::option::Option::is_none")]
+    pub diff: ::std::option::Option<::std::vec::Vec<FirewallIDSChangePreviewDiffItem>>,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "needsApproval")]
+    pub needs_approval: bool,
+    #[serde(rename = "nextDigest")]
+    pub next_digest: ::std::string::String,
+    #[serde(rename = "previousDigest")]
+    pub previous_digest: ::std::string::String,
+    #[serde(rename = "removed")]
+    pub removed: i64,
+    #[serde(rename = "ruleSetId")]
+    pub rule_set_id: ::std::string::String,
+    #[serde(rename = "ruleSetName")]
+    pub rule_set_name: ::std::string::String,
+    #[serde(rename = "ruleSetVersion")]
+    pub rule_set_version: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "unchanged")]
+    pub unchanged: bool,
+    #[serde(rename = "updateSources")]
+    pub update_sources: bool,
+    #[serde(rename = "warnings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub warnings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "windowSeconds")]
+    pub window_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSChangePreviewDiffItem {
+    #[serde(rename = "op")]
+    pub op: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSFingerprintsItem {
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "fingerprint")]
+    pub fingerprint: ::std::string::String,
+    #[serde(rename = "firstSeen")]
+    pub first_seen: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "lastSeen")]
+    pub last_seen: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: bool,
+    #[serde(rename = "sampleName")]
+    pub sample_name: ::std::string::String,
+    #[serde(rename = "seen")]
+    pub seen: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+}
+
+pub type FirewallIDSPacket = ::std::string::String;
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSPointsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "high")]
+    pub high: i64,
+    #[serde(rename = "low")]
+    pub low: i64,
+    #[serde(rename = "medium")]
+    pub medium: i64,
+}
+
+/// `FirewallIDSRecord` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRecord {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "ja3")]
+    pub ja3: ::std::string::String,
+    #[serde(rename = "ja3s")]
+    pub ja3s: ::std::string::String,
+    #[serde(rename = "ja4")]
+    pub ja4: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "qtype")]
+    pub qtype: ::std::string::String,
+    #[serde(rename = "rcode")]
+    pub rcode: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "serverAddress")]
+    pub server_address: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "userAgent")]
+    pub user_agent: ::std::string::String,
+}
+
+/// `FirewallIDSRuleSet` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSet {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ruleset")]
+    pub ruleset: FirewallIDSRuleSetRuleset,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetServersItem>>,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `FirewallIDSRuleSetInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetInput {
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ruleset")]
+    pub ruleset: FirewallIDSRuleSetInputRuleset,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetInputRuleset {
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetInputRulesetCustomItem>>,
+    #[serde(rename = "disabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "disabledGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "suppress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suppress: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetInputRulesetSuppressItem>>,
+    #[serde(rename = "thresholds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub thresholds: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetInputRulesetThresholdsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetInputRulesetCustomItem {
+    #[serde(rename = "content", skip_serializing_if = "::std::option::Option::is_none")]
+    pub content: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dest: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "destPort", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dest_port: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "noCase", skip_serializing_if = "::std::option::Option::is_none")]
+    pub no_case: ::std::option::Option<bool>,
+    #[serde(rename = "priority", skip_serializing_if = "::std::option::Option::is_none")]
+    pub priority: ::std::option::Option<i64>,
+    #[serde(rename = "proto", skip_serializing_if = "::std::option::Option::is_none")]
+    pub proto: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rev", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rev: ::std::option::Option<i64>,
+    #[serde(rename = "sid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sid: ::std::option::Option<i64>,
+    #[serde(rename = "source", skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sourcePort", skip_serializing_if = "::std::option::Option::is_none")]
+    pub source_port: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetInputRulesetSuppressItem {
+    #[serde(rename = "network", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sid: ::std::option::Option<i64>,
+    #[serde(rename = "track", skip_serializing_if = "::std::option::Option::is_none")]
+    pub track: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetInputRulesetThresholdsItem {
+    #[serde(rename = "count", skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<i64>,
+    #[serde(rename = "seconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seconds: ::std::option::Option<i64>,
+    #[serde(rename = "sid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sid: ::std::option::Option<i64>,
+    #[serde(rename = "track", skip_serializing_if = "::std::option::Option::is_none")]
+    pub track: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#type: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetRuleset {
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetRulesetCustomItem>>,
+    #[serde(rename = "disabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "disabledGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "suppress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suppress: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetRulesetSuppressItem>>,
+    #[serde(rename = "thresholds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub thresholds: ::std::option::Option<::std::vec::Vec<FirewallIDSRuleSetRulesetThresholdsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetRulesetCustomItem {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+    #[serde(rename = "dest")]
+    pub dest: ::std::string::String,
+    #[serde(rename = "destPort")]
+    pub dest_port: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "noCase")]
+    pub no_case: bool,
+    #[serde(rename = "priority")]
+    pub priority: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "rev")]
+    pub rev: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourcePort")]
+    pub source_port: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetRulesetSuppressItem {
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "track")]
+    pub track: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetRulesetThresholdsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "seconds")]
+    pub seconds: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "track")]
+    pub track: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSRuleSetServersItem {
+    #[serde(rename = "appliedVersion")]
+    pub applied_version: i64,
+    #[serde(rename = "drift")]
+    pub drift: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `FirewallIDSServer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServer {
+    #[serde(rename = "alerting")]
+    pub alerting: bool,
+    #[serde(rename = "appliedVersion")]
+    pub applied_version: i64,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "collect")]
+    pub collect: FirewallIDSServerCollect,
+    #[serde(rename = "drift")]
+    pub drift: ::std::string::String,
+    #[serde(rename = "dropped")]
+    pub dropped: i64,
+    #[serde(rename = "engines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engines: ::std::option::Option<::std::vec::Vec<FirewallIDSServerEnginesItem>>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "lastAlertAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_alert_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "managed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub managed: ::std::option::Option<FirewallIDSServerManaged>,
+    #[serde(rename = "mayChange")]
+    pub may_change: bool,
+    #[serde(rename = "mayCollect")]
+    pub may_collect: bool,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "open", skip_serializing_if = "::std::option::Option::is_none")]
+    pub open: ::std::option::Option<FirewallIDSServerOpen>,
+    #[serde(rename = "ruleSetId")]
+    pub rule_set_id: ::std::string::String,
+    #[serde(rename = "ruleSetName")]
+    pub rule_set_name: ::std::string::String,
+    #[serde(rename = "ruleSetVersion")]
+    pub rule_set_version: i64,
+    #[serde(rename = "staleReason")]
+    pub stale_reason: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerCollect {
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "ids")]
+    pub ids: bool,
+    #[serde(rename = "idsFlows")]
+    pub ids_flows: bool,
+    #[serde(rename = "idsPackets")]
+    pub ids_packets: bool,
+    #[serde(rename = "proxyLog")]
+    pub proxy_log: bool,
+    #[serde(rename = "proxyPath")]
+    pub proxy_path: ::std::string::String,
+    #[serde(rename = "traffic")]
+    pub traffic: bool,
+    #[serde(rename = "trafficDns")]
+    pub traffic_dns: bool,
+    #[serde(rename = "trafficSeconds")]
+    pub traffic_seconds: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerEnginesItem {
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "interface")]
+    pub interface: ::std::string::String,
+    #[serde(rename = "lastLog", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_log: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "rulesFailed")]
+    pub rules_failed: i64,
+    #[serde(rename = "rulesLoaded")]
+    pub rules_loaded: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManaged {
+    #[serde(rename = "confirmed")]
+    pub confirmed: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "lastRollback", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_rollback: ::std::option::Option<FirewallIDSServerManagedLastRollback>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<FirewallIDSServerManagedPending>,
+    #[serde(rename = "ruleset", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ruleset: ::std::option::Option<FirewallIDSServerManagedRuleset>,
+    #[serde(rename = "writable")]
+    pub writable: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManagedLastRollback {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "changeId")]
+    pub change_id: ::std::string::String,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManagedPending {
+    #[serde(rename = "changeId")]
+    pub change_id: ::std::string::String,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManagedRuleset {
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::std::vec::Vec<FirewallIDSServerManagedRulesetCustomItem>>,
+    #[serde(rename = "disabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "disabledGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "suppress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suppress: ::std::option::Option<::std::vec::Vec<FirewallIDSServerManagedRulesetSuppressItem>>,
+    #[serde(rename = "thresholds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub thresholds: ::std::option::Option<::std::vec::Vec<FirewallIDSServerManagedRulesetThresholdsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManagedRulesetCustomItem {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+    #[serde(rename = "dest")]
+    pub dest: ::std::string::String,
+    #[serde(rename = "destPort")]
+    pub dest_port: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "noCase")]
+    pub no_case: bool,
+    #[serde(rename = "priority")]
+    pub priority: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "rev")]
+    pub rev: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourcePort")]
+    pub source_port: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManagedRulesetSuppressItem {
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "track")]
+    pub track: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerManagedRulesetThresholdsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "seconds")]
+    pub seconds: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "track")]
+    pub track: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerOpen {
+    #[serde(rename = "answeredBy")]
+    pub answered_by: ::std::string::String,
+    #[serde(rename = "appliedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "broad")]
+    pub broad: bool,
+    #[serde(rename = "broadReasons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broad_reasons: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "confirmMode")]
+    pub confirm_mode: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "diff", skip_serializing_if = "::std::option::Option::is_none")]
+    pub diff: ::std::option::Option<::std::vec::Vec<FirewallIDSServerOpenDiffItem>>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "nextDigest")]
+    pub next_digest: ::std::string::String,
+    #[serde(rename = "previousDigest")]
+    pub previous_digest: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "requestedByName")]
+    pub requested_by_name: ::std::string::String,
+    #[serde(rename = "ruleSetId")]
+    pub rule_set_id: ::std::string::String,
+    #[serde(rename = "ruleSetName")]
+    pub rule_set_name: ::std::string::String,
+    #[serde(rename = "ruleSetVersion")]
+    pub rule_set_version: i64,
+    #[serde(rename = "rulesFailed")]
+    pub rules_failed: i64,
+    #[serde(rename = "rulesLoaded")]
+    pub rules_loaded: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updateSources")]
+    pub update_sources: bool,
+    #[serde(rename = "windowSeconds")]
+    pub window_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServerOpenDiffItem {
+    #[serde(rename = "op")]
+    pub op: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItem {
+    #[serde(rename = "alerting")]
+    pub alerting: bool,
+    #[serde(rename = "appliedVersion")]
+    pub applied_version: i64,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "collect")]
+    pub collect: FirewallIDSServersItemCollect,
+    #[serde(rename = "drift")]
+    pub drift: ::std::string::String,
+    #[serde(rename = "dropped")]
+    pub dropped: i64,
+    #[serde(rename = "engines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engines: ::std::option::Option<::std::vec::Vec<FirewallIDSServersItemEnginesItem>>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "lastAlertAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_alert_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "managed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub managed: ::std::option::Option<FirewallIDSServersItemManaged>,
+    #[serde(rename = "mayChange")]
+    pub may_change: bool,
+    #[serde(rename = "mayCollect")]
+    pub may_collect: bool,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "open", skip_serializing_if = "::std::option::Option::is_none")]
+    pub open: ::std::option::Option<FirewallIDSServersItemOpen>,
+    #[serde(rename = "ruleSetId")]
+    pub rule_set_id: ::std::string::String,
+    #[serde(rename = "ruleSetName")]
+    pub rule_set_name: ::std::string::String,
+    #[serde(rename = "ruleSetVersion")]
+    pub rule_set_version: i64,
+    #[serde(rename = "staleReason")]
+    pub stale_reason: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemCollect {
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "ids")]
+    pub ids: bool,
+    #[serde(rename = "idsFlows")]
+    pub ids_flows: bool,
+    #[serde(rename = "idsPackets")]
+    pub ids_packets: bool,
+    #[serde(rename = "proxyLog")]
+    pub proxy_log: bool,
+    #[serde(rename = "proxyPath")]
+    pub proxy_path: ::std::string::String,
+    #[serde(rename = "traffic")]
+    pub traffic: bool,
+    #[serde(rename = "trafficDns")]
+    pub traffic_dns: bool,
+    #[serde(rename = "trafficSeconds")]
+    pub traffic_seconds: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemEnginesItem {
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "engine")]
+    pub engine: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "interface")]
+    pub interface: ::std::string::String,
+    #[serde(rename = "lastLog", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_log: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "rulesFailed")]
+    pub rules_failed: i64,
+    #[serde(rename = "rulesLoaded")]
+    pub rules_loaded: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManaged {
+    #[serde(rename = "confirmed")]
+    pub confirmed: ::std::string::String,
+    #[serde(rename = "digest")]
+    pub digest: ::std::string::String,
+    #[serde(rename = "lastRollback", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_rollback: ::std::option::Option<FirewallIDSServersItemManagedLastRollback>,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<FirewallIDSServersItemManagedPending>,
+    #[serde(rename = "ruleset", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ruleset: ::std::option::Option<FirewallIDSServersItemManagedRuleset>,
+    #[serde(rename = "writable")]
+    pub writable: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManagedLastRollback {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "changeId")]
+    pub change_id: ::std::string::String,
+    #[serde(rename = "ok")]
+    pub ok: bool,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManagedPending {
+    #[serde(rename = "changeId")]
+    pub change_id: ::std::string::String,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManagedRuleset {
+    #[serde(rename = "custom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub custom: ::std::option::Option<::std::vec::Vec<FirewallIDSServersItemManagedRulesetCustomItem>>,
+    #[serde(rename = "disabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "disabledGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub disabled_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "suppress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suppress: ::std::option::Option<::std::vec::Vec<FirewallIDSServersItemManagedRulesetSuppressItem>>,
+    #[serde(rename = "thresholds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub thresholds: ::std::option::Option<::std::vec::Vec<FirewallIDSServersItemManagedRulesetThresholdsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManagedRulesetCustomItem {
+    #[serde(rename = "content")]
+    pub content: ::std::string::String,
+    #[serde(rename = "dest")]
+    pub dest: ::std::string::String,
+    #[serde(rename = "destPort")]
+    pub dest_port: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "noCase")]
+    pub no_case: bool,
+    #[serde(rename = "priority")]
+    pub priority: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "rev")]
+    pub rev: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourcePort")]
+    pub source_port: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManagedRulesetSuppressItem {
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "track")]
+    pub track: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemManagedRulesetThresholdsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "seconds")]
+    pub seconds: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "track")]
+    pub track: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemOpen {
+    #[serde(rename = "answeredBy")]
+    pub answered_by: ::std::string::String,
+    #[serde(rename = "appliedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applied_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "broad")]
+    pub broad: bool,
+    #[serde(rename = "broadReasons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broad_reasons: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "confirmMode")]
+    pub confirm_mode: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "diff", skip_serializing_if = "::std::option::Option::is_none")]
+    pub diff: ::std::option::Option<::std::vec::Vec<FirewallIDSServersItemOpenDiffItem>>,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "nextDigest")]
+    pub next_digest: ::std::string::String,
+    #[serde(rename = "previousDigest")]
+    pub previous_digest: ::std::string::String,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "requestedByName")]
+    pub requested_by_name: ::std::string::String,
+    #[serde(rename = "ruleSetId")]
+    pub rule_set_id: ::std::string::String,
+    #[serde(rename = "ruleSetName")]
+    pub rule_set_name: ::std::string::String,
+    #[serde(rename = "ruleSetVersion")]
+    pub rule_set_version: i64,
+    #[serde(rename = "rulesFailed")]
+    pub rules_failed: i64,
+    #[serde(rename = "rulesLoaded")]
+    pub rules_loaded: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updateSources")]
+    pub update_sources: bool,
+    #[serde(rename = "windowSeconds")]
+    pub window_seconds: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSServersItemOpenDiffItem {
+    #[serde(rename = "op")]
+    pub op: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSSignaturesItem {
+    #[serde(rename = "alerts")]
+    pub alerts: i64,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "severity")]
+    pub severity: i64,
+    #[serde(rename = "sid")]
+    pub sid: i64,
+    #[serde(rename = "signature")]
+    pub signature: ::std::string::String,
+    #[serde(rename = "sources")]
+    pub sources: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallIDSTotals {
+    #[serde(rename = "alerts")]
+    pub alerts: i64,
+    #[serde(rename = "high")]
+    pub high: i64,
+    #[serde(rename = "low")]
+    pub low: i64,
+    #[serde(rename = "medium")]
+    pub medium: i64,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "sources")]
+    pub sources: i64,
 }
 
 /// `FirewallManaged` in the OpenAPI contract.
@@ -20799,6 +22029,12 @@ pub struct FirewallProxyServersItem {
 pub struct FirewallProxyServersItemCollect {
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "ids")]
+    pub ids: bool,
+    #[serde(rename = "idsFlows")]
+    pub ids_flows: bool,
+    #[serde(rename = "idsPackets")]
+    pub ids_packets: bool,
     #[serde(rename = "proxyLog")]
     pub proxy_log: bool,
     #[serde(rename = "proxyPath")]
@@ -21605,10 +22841,22 @@ pub struct FirewallSettings {
     pub geoip: ::std::option::Option<bool>,
     #[serde(rename = "geoipMirror", skip_serializing_if = "::std::option::Option::is_none")]
     pub geoip_mirror: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "idsAlertSeverity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_alert_severity: ::std::option::Option<i64>,
+    #[serde(rename = "idsApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_approval: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "idsApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "idsChanges", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_changes: ::std::option::Option<bool>,
+    #[serde(rename = "idsSelfApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_self_approval: ::std::option::Option<bool>,
     #[serde(rename = "live", skip_serializing_if = "::std::option::Option::is_none")]
     pub live: ::std::option::Option<bool>,
     #[serde(rename = "managementSources", skip_serializing_if = "::std::option::Option::is_none")]
     pub management_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "packetDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub packet_days: ::std::option::Option<i64>,
     #[serde(rename = "readLogs", skip_serializing_if = "::std::option::Option::is_none")]
     pub read_logs: ::std::option::Option<bool>,
     #[serde(rename = "responseApproval", skip_serializing_if = "::std::option::Option::is_none")]
@@ -21687,10 +22935,22 @@ pub struct FirewallSettingsView {
     pub geoip_databases: ::std::option::Option<::std::vec::Vec<FirewallSettingsViewGeoipDatabasesItem>>,
     #[serde(rename = "geoipMirror")]
     pub geoip_mirror: ::std::string::String,
+    #[serde(rename = "idsAlertSeverity")]
+    pub ids_alert_severity: i64,
+    #[serde(rename = "idsApproval")]
+    pub ids_approval: ::std::string::String,
+    #[serde(rename = "idsApprovalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids_approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "idsChanges")]
+    pub ids_changes: bool,
+    #[serde(rename = "idsSelfApproval")]
+    pub ids_self_approval: bool,
     #[serde(rename = "live")]
     pub live: bool,
     #[serde(rename = "managementSources", skip_serializing_if = "::std::option::Option::is_none")]
     pub management_sources: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "packetDays")]
+    pub packet_days: i64,
     #[serde(rename = "readLogs")]
     pub read_logs: bool,
     #[serde(rename = "responseApproval")]
@@ -22165,6 +23425,12 @@ pub struct FirewallTrafficServersItem {
 pub struct FirewallTrafficServersItemCollect {
     #[serde(rename = "environmentId")]
     pub environment_id: ::std::string::String,
+    #[serde(rename = "ids")]
+    pub ids: bool,
+    #[serde(rename = "idsFlows")]
+    pub ids_flows: bool,
+    #[serde(rename = "idsPackets")]
+    pub ids_packets: bool,
     #[serde(rename = "proxyLog")]
     pub proxy_log: bool,
     #[serde(rename = "proxyPath")]

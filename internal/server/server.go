@@ -1668,6 +1668,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
 	firewallModule.AgentApproved = agentModule.Approved
 	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
+	// FW7: intrusion detection logs read through the agents, and Suricata
+	// rule changes on the same guarded path as FW5.
+	firewallModule.IDSRead = agentModule.IDSRead
+	firewallModule.IDSApply, firewallModule.IDSConfirm, firewallModule.IDSRollback = agentModule.IDSApply, agentModule.IDSConfirm, agentModule.IDSRollback
+	approvalModule.RegisterKind(firewall.IDSApprovalKind, approvals.Kind{Permit: firewallModule.IDSApprovalPermit, Resolved: firewallModule.IDSApprovalResolved})
 	// FW6: active response bans only through CrowdSec's and Fail2ban's own
 	// guarded paths (registered below where the edition runs them) and
 	// Cloudflare changes, run as the person who enforced the rule.

@@ -4055,6 +4055,150 @@ impl Client {
         self.call("POST", &crate::path("/api/firewall/response/{id}/undo", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read intrusion detection.
+    ///
+    /// Suricata and Zeek on the Servers the caller may read: each Server's engine, mode, interface and freshness, alert counts by severity, a timeline, top signatures, TLS fingerprints and DNS anomalies over hours (1, 24 or 168; default 1), and what the sensor covers. Passive: it blocks nothing.
+    ///
+    /// `GET /api/firewall/ids` · requires any role.
+    pub async fn read_intrusion_detection(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/ids", query, None).await
+    }
+
+    /// List intrusion detection alerts.
+    ///
+    /// Newest first, at most 200, on Servers the caller may read. hours (1, 24 or 168), server, severity (1-3), sid and q (a signature, address or name) filter. Addresses older than the full-address period come truncated.
+    ///
+    /// `GET /api/firewall/ids/alerts` · requires any role.
+    pub async fn list_intrusion_detection_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/ids/alerts", query, None).await
+    }
+
+    /// Read an intrusion detection alert.
+    ///
+    /// The alert with the DNS, TLS and HTTP records of the same addresses around it, and whether the caller may download its packet. 404 for Servers the caller may not read.
+    ///
+    /// `GET /api/firewall/ids/alerts/{id}` · requires any role.
+    pub async fn read_intrusion_detection_alert(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/firewall/ids/alerts/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Download an alert's packet.
+    ///
+    /// The packet Suricata kept with the alert as a libpcap file (at most 16 KiB), when the Server's collection keeps packets. Needs the Intrusion Detection Evidence right (firewall.ids.evidence) or administrator and read access to the Server. Downloads and refusals are audited.
+    ///
+    /// `GET /api/firewall/ids/alerts/{id}/packet` · requires any role.
+    pub async fn download_alert_s_packet(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/firewall/ids/alerts/{id}/packet", &[("id", id)]), query, None).await
+    }
+
+    /// List intrusion detection records.
+    ///
+    /// DNS, TLS and HTTP records from Suricata and Zeek on Servers the caller may read, newest first, at most 200. kind (dns, tls or http), server, hours (1, 24 or 168) and q (a name, fingerprint or address) filter.
+    ///
+    /// `GET /api/firewall/ids/records` · requires any role.
+    pub async fn list_intrusion_detection_records(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/ids/records", query, None).await
+    }
+
+    /// Read a Server's intrusion detection now.
+    ///
+    /// Reads Suricata's and Zeek's logs through the agent now and keeps what is new. Changes nothing on the Server.
+    ///
+    /// `POST /api/environments/{id}/firewall/ids/refresh` · requires any role.
+    pub async fn read_server_s_intrusion_detection_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/ids/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// List intrusion detection rule sets.
+    ///
+    /// Rule sets that disable rule groups or signatures, set thresholds and add custom rules, with the Servers bound to each (only those the caller may read).
+    ///
+    /// `GET /api/firewall/ids/rulesets` · requires any role.
+    pub async fn list_intrusion_detection_rule_sets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/ids/rulesets", query, None).await
+    }
+
+    /// Create an intrusion detection rule set.
+    ///
+    /// Needs the Intrusion Detection Rules right (firewall.ids) or administrator and execute access to every Server bound. Custom rules are typed fields Core and the agent render themselves; free text is refused. Applies nothing. Audited.
+    ///
+    /// `POST /api/firewall/ids/rulesets` · requires any role.
+    ///
+    /// Body schema: `FirewallIDSRuleSetInput` in the OpenAPI contract.
+    pub async fn create_intrusion_detection_rule_set<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/ids/rulesets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an intrusion detection rule set.
+    ///
+    /// As creating, with the current version (409 when it changed). Applies nothing. Audited with the rule set before and after.
+    ///
+    /// `PUT /api/firewall/ids/rulesets/{id}` · requires any role.
+    ///
+    /// Body schema: `FirewallIDSRuleSetInput` in the OpenAPI contract.
+    pub async fn change_intrusion_detection_rule_set<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/ids/rulesets/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive an intrusion detection rule set.
+    ///
+    /// Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+    ///
+    /// `POST /api/firewall/ids/rulesets/{id}/archive` · requires any role.
+    pub async fn archive_intrusion_detection_rule_set(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/ids/rulesets/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Preview an intrusion detection rule change.
+    ///
+    /// What applying the Server's rule set would change in Suricata's rules: groups and signatures turned off or on, thresholds and custom rules, whether it is broad, the digest and the names to type back. Refused when changes are off, when Suricata runs inline (a rule could drop traffic) or is not running, or when the agent does not allow it (409). Needs the right and execute access to the Server. Changes nothing.
+    ///
+    /// `POST /api/environments/{id}/firewall/ids/changes/preview` · requires any role.
+    ///
+    /// Body schema: `FirewallIDSChangeInput` in the OpenAPI contract.
+    pub async fn preview_intrusion_detection_rule_change<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/ids/changes/preview", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply an intrusion detection rule change.
+    ///
+    /// Needs the preview's digest and the Server's and rule set's names typed back (400 otherwise, 409 when the digest changed), a recent sign-in, the change calendar and, when the policy asks, an approval. The agent writes only WeManageIt's own rule files, reloads Suricata and rolls back by itself unless Core confirms in time on a fresh connection. Audited.
+    ///
+    /// `POST /api/environments/{id}/firewall/ids/changes` · requires any role.
+    ///
+    /// Body schema: `FirewallIDSChangeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn apply_intrusion_detection_rule_change<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/environments/{id}/firewall/ids/changes", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List intrusion detection rule changes.
+    ///
+    /// Newest first, at most 100, on Servers the caller may read. server filters.
+    ///
+    /// `GET /api/firewall/ids/changes` · requires any role.
+    pub async fn list_intrusion_detection_rule_changes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/ids/changes", query, None).await
+    }
+
+    /// Keep an intrusion detection rule change.
+    ///
+    /// Confirms a change waiting for manual confirmation before the agent rolls it back. Needs the right and execute access to the Server. Audited.
+    ///
+    /// `POST /api/firewall/ids/changes/{id}/keep` · requires any role.
+    pub async fn keep_intrusion_detection_rule_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/ids/changes/{id}/keep", &[("id", id)]), &[], None).await
+    }
+
+    /// Roll back an intrusion detection rule change.
+    ///
+    /// Restores the rules the Server had before a change still waiting for confirmation. Needs the requester, the right or administrator, and execute access to the Server. Audited.
+    ///
+    /// `POST /api/firewall/ids/changes/{id}/rollback` · requires any role.
+    pub async fn roll_back_intrusion_detection_rule_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/ids/changes/{id}/rollback", &[("id", id)]), &[], None).await
+    }
+
     /// List security events.
     ///
     /// Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.

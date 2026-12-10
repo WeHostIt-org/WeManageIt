@@ -103,6 +103,7 @@ wmi firewall rulesets                       # rule sets, their Servers and drift
 wmi firewall changes --server web-1         # recent rule changes and their outcome
 wmi firewall feeds                          # threat intel feeds and their state
 wmi firewall responses --rule "SSH Brute Force"  # active response rules and recent responses
+wmi firewall ids --hours 24                  # intrusion detection: sensors, alert counts and top signatures
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).

@@ -3889,6 +3889,146 @@ class Operations:
         """
         return self.call("POST", self._path("/api/firewall/response/{id}/undo", {"id": id}), None, body)
 
+    def read_intrusion_detection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read intrusion detection.
+
+        Suricata and Zeek on the Servers the caller may read: each Server's engine, mode, interface and freshness, alert counts by severity, a timeline, top signatures, TLS fingerprints and DNS anomalies over hours (1, 24 or 168; default 1), and what the sensor covers. Passive: it blocks nothing.
+
+        ``GET /api/firewall/ids`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids", query, None)
+
+    def list_intrusion_detection_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection alerts.
+
+        Newest first, at most 200, on Servers the caller may read. hours (1, 24 or 168), server, severity (1-3), sid and q (a signature, address or name) filter. Addresses older than the full-address period come truncated.
+
+        ``GET /api/firewall/ids/alerts`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/alerts", query, None)
+
+    def read_intrusion_detection_alert(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an intrusion detection alert.
+
+        The alert with the DNS, TLS and HTTP records of the same addresses around it, and whether the caller may download its packet. 404 for Servers the caller may not read.
+
+        ``GET /api/firewall/ids/alerts/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/ids/alerts/{id}", {"id": id}), query, None)
+
+    def download_alert_s_packet(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download an alert's packet.
+
+        The packet Suricata kept with the alert as a libpcap file (at most 16 KiB), when the Server's collection keeps packets. Needs the Intrusion Detection Evidence right (firewall.ids.evidence) or administrator and read access to the Server. Downloads and refusals are audited.
+
+        ``GET /api/firewall/ids/alerts/{id}/packet`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/ids/alerts/{id}/packet", {"id": id}), query, None)
+
+    def list_intrusion_detection_records(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection records.
+
+        DNS, TLS and HTTP records from Suricata and Zeek on Servers the caller may read, newest first, at most 200. kind (dns, tls or http), server, hours (1, 24 or 168) and q (a name, fingerprint or address) filter.
+
+        ``GET /api/firewall/ids/records`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/records", query, None)
+
+    def read_server_s_intrusion_detection_now(self, id: str) -> Any:
+        """Read a Server's intrusion detection now.
+
+        Reads Suricata's and Zeek's logs through the agent now and keeps what is new. Changes nothing on the Server.
+
+        ``POST /api/environments/{id}/firewall/ids/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/ids/refresh", {"id": id}), None, None)
+
+    def list_intrusion_detection_rule_sets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection rule sets.
+
+        Rule sets that disable rule groups or signatures, set thresholds and add custom rules, with the Servers bound to each (only those the caller may read).
+
+        ``GET /api/firewall/ids/rulesets`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/rulesets", query, None)
+
+    def create_intrusion_detection_rule_set(self, body: Any) -> Any:
+        """Create an intrusion detection rule set.
+
+        Needs the Intrusion Detection Rules right (firewall.ids) or administrator and execute access to every Server bound. Custom rules are typed fields Core and the agent render themselves; free text is refused. Applies nothing. Audited.
+
+        ``POST /api/firewall/ids/rulesets`` · requires any role.
+        Body schema: ``FirewallIDSRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/ids/rulesets", None, body)
+
+    def change_intrusion_detection_rule_set(self, id: str, body: Any) -> Any:
+        """Change an intrusion detection rule set.
+
+        As creating, with the current version (409 when it changed). Applies nothing. Audited with the rule set before and after.
+
+        ``PUT /api/firewall/ids/rulesets/{id}`` · requires any role.
+        Body schema: ``FirewallIDSRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/ids/rulesets/{id}", {"id": id}), None, body)
+
+    def archive_intrusion_detection_rule_set(self, id: str) -> Any:
+        """Archive an intrusion detection rule set.
+
+        Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+
+        ``POST /api/firewall/ids/rulesets/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/ids/rulesets/{id}/archive", {"id": id}), None, None)
+
+    def preview_intrusion_detection_rule_change(self, id: str, body: Any) -> Any:
+        """Preview an intrusion detection rule change.
+
+        What applying the Server's rule set would change in Suricata's rules: groups and signatures turned off or on, thresholds and custom rules, whether it is broad, the digest and the names to type back. Refused when changes are off, when Suricata runs inline (a rule could drop traffic) or is not running, or when the agent does not allow it (409). Needs the right and execute access to the Server. Changes nothing.
+
+        ``POST /api/environments/{id}/firewall/ids/changes/preview`` · requires any role.
+        Body schema: ``FirewallIDSChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/ids/changes/preview", {"id": id}), None, body)
+
+    def apply_intrusion_detection_rule_change(self, id: str, body: Any) -> Any:
+        """Apply an intrusion detection rule change.
+
+        Needs the preview's digest and the Server's and rule set's names typed back (400 otherwise, 409 when the digest changed), a recent sign-in, the change calendar and, when the policy asks, an approval. The agent writes only WeManageIt's own rule files, reloads Suricata and rolls back by itself unless Core confirms in time on a fresh connection. Audited.
+
+        ``POST /api/environments/{id}/firewall/ids/changes`` · requires any role.
+        Body schema: ``FirewallIDSChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/ids/changes", {"id": id}), None, body)
+
+    def list_intrusion_detection_rule_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection rule changes.
+
+        Newest first, at most 100, on Servers the caller may read. server filters.
+
+        ``GET /api/firewall/ids/changes`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/changes", query, None)
+
+    def keep_intrusion_detection_rule_change(self, id: str) -> Any:
+        """Keep an intrusion detection rule change.
+
+        Confirms a change waiting for manual confirmation before the agent rolls it back. Needs the right and execute access to the Server. Audited.
+
+        ``POST /api/firewall/ids/changes/{id}/keep`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/ids/changes/{id}/keep", {"id": id}), None, None)
+
+    def roll_back_intrusion_detection_rule_change(self, id: str) -> Any:
+        """Roll back an intrusion detection rule change.
+
+        Restores the rules the Server had before a change still waiting for confirmation. Needs the requester, the right or administrator, and execute access to the Server. Audited.
+
+        ``POST /api/firewall/ids/changes/{id}/rollback`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/ids/changes/{id}/rollback", {"id": id}), None, None)
+
     def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List security events.
 
