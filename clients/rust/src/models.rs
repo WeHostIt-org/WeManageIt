@@ -41510,6 +41510,87 @@ pub struct ObserveSLOSli {
     pub r#type: ::std::string::String,
 }
 
+/// `ObserveSavedQuery` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSavedQuery {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "datasourceType")]
+    pub datasource_type: ::std::string::String,
+    #[serde(rename = "datasourceUid")]
+    pub datasource_uid: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "queries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub queries: ::std::option::Option<::std::vec::Vec<::serde_json::Value>>,
+    #[serde(rename = "shared")]
+    pub shared: bool,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `ObserveSavedQueryInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSavedQueryInput {
+    #[serde(rename = "datasourceType", skip_serializing_if = "::std::option::Option::is_none")]
+    pub datasource_type: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "datasourceUid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub datasource_uid: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "queries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub queries: ::std::option::Option<::std::vec::Vec<::serde_json::Value>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `ObserveSavedQueryShare` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSavedQueryShare {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "principal")]
+    pub principal: ::std::string::String,
+}
+
+/// `ObserveSavedQueryShares` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSavedQueryShares {
+    #[serde(rename = "shares", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shares: ::std::option::Option<::std::vec::Vec<ObserveSavedQuerySharesSharesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveSavedQuerySharesSharesItem {
+    #[serde(rename = "canEdit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub can_edit: ::std::option::Option<bool>,
+    #[serde(rename = "principal", skip_serializing_if = "::std::option::Option::is_none")]
+    pub principal: ::std::option::Option<::std::string::String>,
+}
+
 /// `ObserveScrapeJob` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

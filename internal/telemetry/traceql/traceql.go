@@ -84,6 +84,7 @@ func (f *Filter) String() string {
 	}
 	return "{ " + f.Cond.String() + " }"
 }
+
 // setPrec and condPrec order operators for printing: || binds loosest.
 func setPrec(e SetExpr) int {
 	if s, ok := e.(*SetOp); ok {
@@ -128,7 +129,7 @@ func (o *Or) String() string {
 	return paren(o.L.String(), condPrec(o.L), 1) + " || " + paren(o.R.String(), condPrec(o.R), 2)
 }
 func (n *Not) String() string { return "!" + paren(n.C.String(), condPrec(n.C), 3) }
-func (True) String() string     { return "true" }
+func (True) String() string   { return "true" }
 func (c *Compare) String() string {
 	return c.Attr + " " + c.Op + " " + c.Value.String()
 }

@@ -855,6 +855,10 @@ export type ObserveRuleInput = { annotations?: Record<string, string> | null; co
 export type ObserveSLO = { alerting: { annotations: Record<string, string> | null; fastBurn: boolean; labels: Record<string, string> | null; slowBurn: boolean; }; createdBy: string; description: string; folderId: string; id: string; labels: Record<string, string> | null; name: string; rules: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; updatedAt: string; version: number; windowDays: number; };
 export type ObserveSLOInput = { alerting?: { annotations?: Record<string, string> | null; fastBurn?: boolean; labels?: Record<string, string> | null; slowBurn?: boolean; }; description?: string; folderId?: string; labels?: Record<string, string> | null; name?: string; sli?: { good?: string; op?: string; query?: string; threshold?: number; total?: string; type?: string; }; target?: number; version?: number; windowDays?: number; };
 export type ObserveSLOReport = { achieved: number | null; budgetRemaining: number | null; burnRates: Record<string, number | null> | null; errors: string[] | null; sli: { good: string; op: string; query: string; threshold: number; total: string; type: string; }; target: number; window: string; };
+export type ObserveSavedQuery = { canEdit: boolean; createdAt: string; datasourceType: string; datasourceUid: string; description: string; id: string; mine: boolean; owner: string; queries: unknown[] | null; shared: boolean; tags: string[] | null; title: string; updatedAt: string; version: number; };
+export type ObserveSavedQueryInput = { datasourceType?: string; datasourceUid?: string; description?: string; queries?: unknown[] | null; tags?: string[] | null; title?: string; version?: number; };
+export type ObserveSavedQueryShare = { canEdit: boolean; principal: string; };
+export type ObserveSavedQueryShares = { shares?: ({ canEdit?: boolean; principal?: string; })[] | null; };
 export type ObserveScrapeJob = { activeSeries: number; agentServer: string; allowPrivate: boolean; auth: Record<string, boolean> | null; basicUser: string; discovery: { containers: boolean; httpSd: string; }; effectiveIntervalSeconds: number; enabled: boolean; environmentId: string; honorLabels: boolean; id: string; intervalSeconds: number; lastError: string; lastScrape: string | null; metricRelabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; metricsPath: string; name: string; relabel: ({ action: string; modulus: number; regex: string; replacement: string; separator: string; source_labels: string[] | null; target_label: string; })[] | null; sampleLimit: number; scheme: string; scraper: string; targets: string[] | null; targetsDown: number; targetsUp: number; timeoutSeconds: number; version: number; };
 export type ObserveScrapeJobInput = { activeSeries?: number; agentServer?: string; allowPrivate?: boolean; auth?: Record<string, boolean> | null; basicPassword?: string | null; basicUser?: string; bearerToken?: string | null; discovery?: { containers?: boolean; httpSd?: string; }; effectiveIntervalSeconds?: number; enabled?: boolean; environmentId?: string; honorLabels?: boolean; id?: string; intervalSeconds?: number; lastError?: string; lastScrape?: string | null; metricRelabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; metricsPath?: string; name: string; relabel?: ({ action?: string; modulus?: number; regex?: string; replacement?: string; separator?: string; source_labels?: string[] | null; target_label?: string; })[] | null; sampleLimit?: number; scheme?: string; scraper: string; targets?: string[] | null; targetsDown?: number; targetsUp?: number; timeoutSeconds?: number; version?: number; };
 export type ObserveSettings = { agentLogs?: string; backends?: { logs?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; metrics?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; traces?: { addon?: string; allowPrivate?: boolean; experimental?: boolean; hasToken?: boolean; kind?: string; migration?: string; url?: string; }; }; budgets?: { concurrentPerInstance?: number; concurrentPerUser?: number; maxLines?: number; maxPoints?: number; maxSamples?: number; maxSeries?: number; seriesPerSender?: number; timeoutSeconds?: number; }; enabled?: boolean; grafanaCom?: boolean; live?: { defaultIntervalSeconds?: number; minRefreshSeconds?: number; streaming?: boolean; }; localTraces?: boolean; retention?: { fiveMinDays?: number; hourDays?: number; logDays?: number; rawDays?: number; traceDays?: number; }; selfMetrics?: boolean; version?: number; };
@@ -5205,6 +5209,48 @@ export interface Operations {
    * `GET /api/observe/editor/functions` · requires any role.
    */
   listQueryFunctions(query?: Query): Promise<ObserveEditorFunction[]>;
+  /**
+   * List saved queries.
+   * The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.
+   * `GET /api/observe/queries` · requires any role.
+   */
+  listSavedQueries(query?: Query): Promise<ObserveSavedQuery[]>;
+  /**
+   * Save a query.
+   * Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.
+   * `POST /api/observe/queries` · requires any role.
+   */
+  saveQuery(body: ObserveSavedQueryInput): Promise<ObserveSavedQuery>;
+  /**
+   * Get a saved query.
+   * Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.
+   * `GET /api/observe/queries/{id}` · requires any role.
+   */
+  getSavedQuery(id: string, query?: Query): Promise<ObserveSavedQuery>;
+  /**
+   * Update a saved query.
+   * Owner, an edit share or an administrator. Current version required (409 when it changed).
+   * `PUT /api/observe/queries/{id}` · requires any role.
+   */
+  updateSavedQuery(id: string, body: ObserveSavedQueryInput): Promise<ObserveSavedQuery>;
+  /**
+   * Delete a saved query.
+   * Owner or an administrator; its shares go with it.
+   * `DELETE /api/observe/queries/{id}` · requires any role.
+   */
+  deleteSavedQuery(id: string): Promise<OK>;
+  /**
+   * List a saved query's shares.
+   * Owner or an administrator.
+   * `GET /api/observe/queries/{id}/shares` · requires any role.
+   */
+  listSavedQuerySShares(id: string, query?: Query): Promise<ObserveSavedQueryShare[]>;
+  /**
+   * Replace a saved query's shares.
+   * Owner or an administrator. Each share is user:<id> or group:<id>, to view or (canEdit) to edit; at most 100.
+   * `PUT /api/observe/queries/{id}/shares` · requires any role.
+   */
+  replaceSavedQuerySShares(id: string, body: ObserveSavedQueryShares): Promise<ObserveSavedQueryShare[]>;
   /**
    * List your query history.
    * Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.
@@ -12071,6 +12117,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSLO: ["DELETE","/api/observe/slos/{id}",["id"],false],
   deleteSavedInventoryView: ["DELETE","/api/inventory/views/{id}",["id"],false],
+  deleteSavedQuery: ["DELETE","/api/observe/queries/{id}",["id"],false],
   deleteSavedSearch: ["DELETE","/api/search/saved/{id}",["id"],false],
   deleteSchedule: ["DELETE","/api/schedules/{id}",["id"],true],
   deleteScheduledReport: ["DELETE","/api/observe/reports/{id}",["id"],false],
@@ -12170,6 +12217,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   getCoreSUseOfValkey: ["GET","/api/addons/valkey/core",[],false],
   getDefaultOpenBaoBackend: ["GET","/api/secret-references/backend",[],false],
   getOpenBaoInstallationSState: ["GET","/api/addons/openbao/installations/{installation}/status",["installation"],false],
+  getSavedQuery: ["GET","/api/observe/queries/{id}",["id"],false],
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
@@ -12440,6 +12488,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSSHServers: ["GET","/api/ssh-servers",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
   listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
+  listSavedQueries: ["GET","/api/observe/queries",[],false],
+  listSavedQuerySShares: ["GET","/api/observe/queries/{id}/shares",["id"],false],
   listSavedSearches: ["GET","/api/search/saved",[],false],
   listScans: ["GET","/api/compliance/scans",[],false],
   listScheduledReports: ["GET","/api/observe/reports",[],false],
@@ -13019,6 +13069,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceFolderPermissions: ["PUT","/api/dashboard-folders/{id}/permissions",["id"],true],
   replaceRunbookSLinks: ["PUT","/api/runbooks/{id}/links",["id"],true],
+  replaceSavedQuerySShares: ["PUT","/api/observe/queries/{id}/shares",["id"],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
   replaceWebsiteMembers: ["PUT","/api/websites/sites/{id}/members",["id"],true],
   reportAccountLifecycle: ["GET","/api/authentication/lifecycle",[],false],
@@ -13140,6 +13191,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
+  saveQuery: ["POST","/api/observe/queries",[],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveReview: ["PUT","/api/incidents/{id}/review",["id"],true],
@@ -13355,6 +13407,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSSHLoginRule: ["PUT","/api/ssh-logins/{id}",["id"],true],
   updateSSHServer: ["PUT","/api/ssh-servers/{id}",["id"],true],
   updateSavedInventoryView: ["PUT","/api/inventory/views/{id}",["id"],true],
+  updateSavedQuery: ["PUT","/api/observe/queries/{id}",["id"],true],
   updateSavedSearch: ["PUT","/api/search/saved/{id}",["id"],true],
   updateSchedule: ["PUT","/api/schedules/{id}",["id"],true],
   updateScheduledReport: ["PUT","/api/observe/reports/{id}",["id"],true],

@@ -183,6 +183,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Traces: "observability",
   // Profiles are kept by the Pyroscope add-on: only with Core add-ons.
   Profiles: "addons",
+  "Query Library": "observability",
   "Alert rules": "observability",
   Silences: "observability",
   SLOs: "observability",

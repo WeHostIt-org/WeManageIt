@@ -6244,6 +6244,75 @@ impl Client {
         self.call("GET", "/api/observe/editor/functions", query, None).await
     }
 
+    /// List saved queries.
+    ///
+    /// The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.
+    ///
+    /// `GET /api/observe/queries` · requires any role.
+    pub async fn list_saved_queries(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/queries", query, None).await
+    }
+
+    /// Save a query.
+    ///
+    /// Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.
+    ///
+    /// `POST /api/observe/queries` · requires any role.
+    ///
+    /// Body schema: `ObserveSavedQueryInput` in the OpenAPI contract.
+    pub async fn save_query<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/queries", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Get a saved query.
+    ///
+    /// Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.
+    ///
+    /// `GET /api/observe/queries/{id}` · requires any role.
+    pub async fn get_saved_query(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/queries/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a saved query.
+    ///
+    /// Owner, an edit share or an administrator. Current version required (409 when it changed).
+    ///
+    /// `PUT /api/observe/queries/{id}` · requires any role.
+    ///
+    /// Body schema: `ObserveSavedQueryInput` in the OpenAPI contract.
+    pub async fn update_saved_query<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/queries/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a saved query.
+    ///
+    /// Owner or an administrator; its shares go with it.
+    ///
+    /// `DELETE /api/observe/queries/{id}` · requires any role.
+    pub async fn delete_saved_query(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/queries/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List a saved query's shares.
+    ///
+    /// Owner or an administrator.
+    ///
+    /// `GET /api/observe/queries/{id}/shares` · requires any role.
+    pub async fn list_saved_query_s_shares(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/observe/queries/{id}/shares", &[("id", id)]), query, None).await
+    }
+
+    /// Replace a saved query's shares.
+    ///
+    /// Owner or an administrator. Each share is user:<id> or group:<id>, to view or (canEdit) to edit; at most 100.
+    ///
+    /// `PUT /api/observe/queries/{id}/shares` · requires any role.
+    ///
+    /// Body schema: `ObserveSavedQueryShares` in the OpenAPI contract.
+    pub async fn replace_saved_query_s_shares<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/queries/{id}/shares", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List your query history.
     ///
     /// Queries you ran in Explore, starred first (q= filters). Unstarred entries are kept 14 days.

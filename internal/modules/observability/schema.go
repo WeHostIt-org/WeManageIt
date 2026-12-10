@@ -87,6 +87,14 @@ CREATE TABLE obs_migrations(id uuid PRIMARY KEY, source_url text NOT NULL, seale
  signing_secret text NOT NULL DEFAULT '', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
 CREATE UNIQUE INDEX obs_ingest_sources_token ON obs_ingest_sources(token_id, protocol) WHERE protocol <> 'http';`,
+	// O18: the query library.
+	`CREATE TABLE obs_saved_queries(id uuid PRIMARY KEY, owner_id text NOT NULL, title text NOT NULL, description text NOT NULL DEFAULT '',
+ datasource_uid text NOT NULL, datasource_type text NOT NULL DEFAULT '', queries jsonb NOT NULL, tags text[] NOT NULL DEFAULT '{}',
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
+CREATE INDEX obs_saved_queries_owner ON obs_saved_queries(owner_id);
+CREATE TABLE obs_saved_query_shares(query_id uuid NOT NULL REFERENCES obs_saved_queries(id) ON DELETE CASCADE, principal text NOT NULL,
+ can_edit boolean NOT NULL DEFAULT false, PRIMARY KEY(query_id, principal));
+CREATE INDEX obs_saved_query_shares_principal ON obs_saved_query_shares(principal);`,
 }
 
 // migrate applies the module's migrations.

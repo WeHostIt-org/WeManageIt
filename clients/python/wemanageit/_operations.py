@@ -5995,6 +5995,72 @@ class Operations:
         """
         return self.call("GET", "/api/observe/editor/functions", query, None)
 
+    def list_saved_queries(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved queries.
+
+        The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.
+
+        ``GET /api/observe/queries`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/queries", query, None)
+
+    def save_query(self, body: Any) -> Any:
+        """Save a query.
+
+        Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.
+
+        ``POST /api/observe/queries`` · requires any role.
+        Body schema: ``ObserveSavedQueryInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/queries", None, body)
+
+    def get_saved_query(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Get a saved query.
+
+        Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.
+
+        ``GET /api/observe/queries/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/queries/{id}", {"id": id}), query, None)
+
+    def update_saved_query(self, id: str, body: Any) -> Any:
+        """Update a saved query.
+
+        Owner, an edit share or an administrator. Current version required (409 when it changed).
+
+        ``PUT /api/observe/queries/{id}`` · requires any role.
+        Body schema: ``ObserveSavedQueryInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/queries/{id}", {"id": id}), None, body)
+
+    def delete_saved_query(self, id: str) -> Any:
+        """Delete a saved query.
+
+        Owner or an administrator; its shares go with it.
+
+        ``DELETE /api/observe/queries/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/observe/queries/{id}", {"id": id}), None, None)
+
+    def list_saved_query_s_shares(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a saved query's shares.
+
+        Owner or an administrator.
+
+        ``GET /api/observe/queries/{id}/shares`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/observe/queries/{id}/shares", {"id": id}), query, None)
+
+    def replace_saved_query_s_shares(self, id: str, body: Any) -> Any:
+        """Replace a saved query's shares.
+
+        Owner or an administrator. Each share is user:<id> or group:<id>, to view or (canEdit) to edit; at most 100.
+
+        ``PUT /api/observe/queries/{id}/shares`` · requires any role.
+        Body schema: ``ObserveSavedQueryShares`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/queries/{id}/shares", {"id": id}), None, body)
+
     def list_your_query_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List your query history.
 

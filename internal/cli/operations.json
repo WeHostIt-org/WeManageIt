@@ -8759,6 +8759,100 @@
     "Status": 200
   },
   {
+    "Name": "listSavedQueries",
+    "Method": "GET",
+    "Path": "/api/observe/queries",
+    "Title": "List saved queries",
+    "Note": "The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveQuery",
+    "Method": "POST",
+    "Path": "/api/observe/queries",
+    "Title": "Save a query",
+    "Note": "Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "getSavedQuery",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Get a saved query",
+    "Note": "Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateSavedQuery",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Update a saved query",
+    "Note": "Owner, an edit share or an administrator. Current version required (409 when it changed).",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedQuery",
+    "Method": "DELETE",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Delete a saved query",
+    "Note": "Owner or an administrator; its shares go with it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQuerySShares",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "List a saved query's shares",
+    "Note": "Owner or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceSavedQuerySShares",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "Replace a saved query's shares",
+    "Note": "Owner or an administrator. Each share is user:\u003cid\u003e or group:\u003cid\u003e, to view or (canEdit) to edit; at most 100.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryShares",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listYourQueryHistory",
     "Method": "GET",
     "Path": "/api/observe/history",

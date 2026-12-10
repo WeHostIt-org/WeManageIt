@@ -189,6 +189,7 @@ export const pageAreas = {
   "Logs browser": "Observe",
   Traces: "Observe",
   Profiles: "Observe",
+  "Query Library": "Observe",
   "Alert rules": "Observe",
   Silences: "Observe",
   SLOs: "Observe",
@@ -294,6 +295,7 @@ export const adminPages: Page[] = [
 export const pageKeywords: Partial<Record<Page, string[]>> = {
   Dashboard: ["home", "widgets"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
+  "Query Library": ["saved queries", "promql", "logql", "traceql", "shared queries"],
   Overview: ["home", "summary", "health"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
@@ -388,6 +390,7 @@ export const observeSlugs: Record<string, Page> = {
   logs: "Logs browser",
   traces: "Traces",
   profiles: "Profiles",
+  queries: "Query Library",
   rules: "Alert rules",
   silences: "Silences",
   slos: "SLOs",
