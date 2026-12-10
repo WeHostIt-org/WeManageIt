@@ -29,6 +29,10 @@
           "pages": ["Settings", "Identity & access"]
         },
         {
+          "file": "QUICK-ACCESS.md",
+          "label": "Quick Access"
+        },
+        {
           "file": "ARCHITECTURE.md",
           "label": "Architecture"
         },

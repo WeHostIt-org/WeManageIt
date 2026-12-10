@@ -2,6 +2,7 @@
 // and its controls, a metric strip of what runs, waits and failed, one
 // search line of filter tokens with quick filters, the runs grouped by
 // day, and the run itself beside the list (over it on narrow screens).
+import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   useCallback,
@@ -488,6 +489,7 @@ export default function Executions({
             <div className="resource-identity">
               <div className="resource-title">
                 <h1>Executions</h1>
+                <PageStar />
               </div>
               <p className="resource-meta ex-queue-line">
                 {dispatcherDown ? (

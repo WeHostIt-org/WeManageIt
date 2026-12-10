@@ -1,4 +1,5 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
+import { PageStar } from "../../components/QuickAccessStar";
 import { useEffect, useState } from "react";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
@@ -87,6 +88,7 @@ export default function Fleets({
         <div className="resource-identity">
           <div className="resource-title">
             <h1 id="fleets-title">Fleets</h1>
+            <PageStar />
           </div>
         </div>
       </div>

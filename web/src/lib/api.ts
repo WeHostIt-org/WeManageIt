@@ -1,4 +1,5 @@
 import { trackRequest } from "./loading";
+import type { QuickAccessList } from "./quickaccess";
 export type User = {
   id: string;
   username: string;
@@ -24,6 +25,8 @@ export type User = {
       }
     >;
   };
+  // Their Quick Access favourites (lib/quickaccess.ts).
+  quickAccess?: QuickAccessList;
 };
 export type Environment = {
   id: string;
@@ -279,6 +282,8 @@ export type Settings = {
   logsRole?: Role;
   inspectRole?: Role;
   maskEnvironment?: boolean;
+  // The most Quick Access entries one person may keep; 0 or absent is 100.
+  quickAccessLimit?: number;
 };
 const ranks: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
 // allows reports whether a role is at least the minimum.
