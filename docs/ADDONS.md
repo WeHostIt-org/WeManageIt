@@ -82,7 +82,7 @@ The install is an ordinary application deployment. It uses the same path as a te
 - **Governance**: enforced policies of the server's groups check the rendered definition. A blocked install fails with the policy's findings.
 - **Secrets**: the values are sealed with the vault in the deployment, and the stack definition is sealed too. Secrets left empty are generated: random hex, for example Garage's RPC secret and admin token, Meilisearch's master key and CrowdSec's bouncer key. They are never returned by the API or shown in the browser. The audit trail's copy of the request redacts `values`.
 - **Execution**: the deployment runs as a stack execution, visible in **Executions**. The stack appears in **Compose Stacks** like any other.
-- **Audit**: installs are audited as `addon.install` and uninstalls as `addon.uninstall`.
+- **Audit**: installs are audited as `addon.install`, in-place updates as `addon.update` (with the names of the settings changed) and uninstalls as `addon.uninstall`.
 
 Add-on templates cannot be deployed through `POST /api/templates/deploy` or added to a template catalog. Operators therefore cannot self-serve them. Installing and uninstalling are for administrators only.
 
@@ -200,6 +200,10 @@ Core raises Instance health alerts when:
 - A Server's agent certificate expires within 3 days (critical): renewals are failing.
 - Host certificates expire within 3 days (warning).
 
+## Changing settings in place
+
+**Change Settings** on an installation redeploys the same stack with the settings you change and the add-on's current definition and pinned image, so a WeManageIt upgrade that moves an add-on to a newer image reaches it this way too. Fields left empty keep what the installation has; secrets WeManageIt generated stay. The stack restarts, so it misses data for a few seconds, and its volumes are kept. For the Alloy Gateway, WeManageIt writes its configuration again (for example with a new syslog setting or StatsD listener, or the profile collection a gateway installed before profiling lacks), issues it new tokens and revokes the old ones once the new ones are in place. OpenBao has its own lifecycle and is not updated this way. API: `PUT /api/addons/{id}/installations/{installation}` with `values`.
+
 ## Uninstalling
 
 **Uninstall** takes the stack down (Compose down) and forgets it. Volumes are kept, so installing again with the same stack name picks up the data. Core features you pointed at the add-on stop working until you point them elsewhere. What Core issued for the add-on, such as the Alloy Gateway's ingest token, is revoked.
@@ -253,7 +257,11 @@ To restore:
    - Run `bao operator raft snapshot restore -force /openbao/file/snapshots/wmi.snap` in the container.
    - Revoke the temporary token.
 
-### Uninstalling OpenBao
+### Changing settings in place
+
+**Change Settings** on an installation redeploys the same stack with the settings you change and the add-on's current definition and pinned image, so a WeManageIt upgrade that moves an add-on to a newer image reaches it this way too. Fields left empty keep what the installation has; secrets WeManageIt generated stay. The stack restarts, so it misses data for a few seconds, and its volumes are kept. For the Alloy Gateway, WeManageIt writes its configuration again (for example with a new syslog setting or StatsD listener, or the profile collection a gateway installed before profiling lacks), issues it new tokens and revokes the old ones once the new ones are in place. OpenBao has its own lifecycle and is not updated this way. API: `PUT /api/addons/{id}/installations/{installation}` with `values`.
+
+## Uninstalling OpenBao
 
 Uninstalling removes its Secret Backend, so `bao://` references fail until it is back. The data volume and Core's copy of the keys are kept. Installing again on the same server with the same Stack name brings the secrets back, and Core unseals them.
 

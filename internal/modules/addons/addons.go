@@ -118,6 +118,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/addons", m.list)
 	mux.HandleFunc("GET /api/addons/{id}", m.get)
 	mux.HandleFunc("POST /api/addons/{id}/install", m.install)
+	mux.HandleFunc("PUT /api/addons/{id}/installations/{installation}", m.update)
 	mux.HandleFunc("DELETE /api/addons/{id}/installations/{installation}", m.uninstall)
 	mux.HandleFunc("GET /api/addons/valkey/core", m.getValkey)
 	mux.HandleFunc("PUT /api/addons/valkey/core", m.putValkey)
@@ -378,6 +379,138 @@ func (a Addon) values(entered map[string]string) (map[string]string, error) {
 type inputError struct{ msg string }
 
 func (e *inputError) Error() string { return e.msg }
+
+// UpdateInput changes an installation's settings in place.
+type UpdateInput struct {
+	Values map[string]string `json:"values"`
+}
+
+// update redeploys an installation in place: the same Stack, name and
+// volumes, with changed settings and the add-on's current definition and
+// image. Values left out keep what they were; secrets it generated stay.
+// Add-ons whose settings WeManageIt provides (the Alloy Gateway) get them
+// made again, and what the old ones held (tokens) is revoked once the new
+// ones are in place.
+func (m *Module) update(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	a, ok := m.find(r.PathValue("id"))
+	if !ok {
+		platform.Error(w, 404, "Add-on not found")
+		return
+	}
+	if a.Lifecycle != "" {
+		platform.Error(w, 409, "This add-on is not updated in place; reinstall it")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 256<<10)
+	var in UpdateInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	d, err := m.Templates.Deployment(r.Context(), r.PathValue("installation"))
+	if err != nil || d.TemplateID != "addon:"+a.ID {
+		platform.Error(w, 404, "Installation not found")
+		return
+	}
+	for k, v := range in.Values {
+		if slices.Contains(a.Provided, k) || slices.Contains(a.Managed, k) || slices.Contains(a.Generated, k) {
+			platform.Error(w, 400, k+" is set by WeManageIt")
+			return
+		}
+		if !slices.ContainsFunc(a.Parameters, func(p templates.Parameter) bool { return p.Name == k }) {
+			platform.Error(w, 400, k+" is not a setting of this add-on")
+			return
+		}
+		_ = v
+	}
+	if a.Privileged && m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	values, err := m.Templates.AddonValues(r.Context(), d.ID)
+	if err != nil {
+		platform.Error(w, 500, "The installation's settings could not be read")
+		return
+	}
+	for _, p := range a.Parameters {
+		if _, ok := values[p.Name]; !ok {
+			values[p.Name] = p.Default
+		}
+	}
+	for k, v := range in.Values {
+		values[k] = v
+	}
+	if checked, err := a.values(withoutProvided(a, values)); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	} else {
+		for k, v := range checked {
+			values[k] = v
+		}
+	}
+	installed, failed := func(context.Context, string) {}, func(context.Context) {}
+	if len(a.Provided) > 0 {
+		provide := m.Provide[a.ID]
+		if provide == nil {
+			platform.Error(w, 503, "WeManageIt cannot set up this add-on: the feature that uses it is not available")
+			return
+		}
+		req := Provision{Addon: a.ID, EnvironmentID: d.EnvironmentID, Name: d.Name, Values: map[string]string{}}
+		for k, v := range values {
+			if !slices.Contains(a.Provided, k) {
+				req.Values[k] = v
+			}
+		}
+		p, err := provide(r.Context(), req)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		for _, name := range a.Provided {
+			values[name] = p.Values[name]
+		}
+		if p.Installed != nil {
+			installed = p.Installed
+		}
+		if p.Failed != nil {
+			failed = p.Failed
+		}
+	}
+	u := platform.CurrentUser(r)
+	nd, err := m.Templates.UpdateAddon(r.Context(), u, d.ID, values)
+	if err != nil {
+		failed(context.WithoutCancel(r.Context()))
+		platform.Error(w, templates.ErrorStatus(err), err.Error())
+		return
+	}
+	if len(a.Provided) > 0 {
+		// What the old provided settings held goes; the new ones take over.
+		if removed := m.Removed[a.ID]; removed != nil {
+			removed(context.WithoutCancel(r.Context()), d.ID)
+		}
+		installed(context.WithoutCancel(r.Context()), d.ID)
+	}
+	changed := []string{}
+	for k := range in.Values {
+		changed = append(changed, k)
+	}
+	slices.Sort(changed)
+	platform.Audit(m.DB, r, "addon.update", a.ID+"/"+d.ID, strings.Join(changed, ","))
+	platform.JSON(w, 202, map[string]any{"id": nd.ID, "state": nd.State, "jobId": nd.JobID})
+}
+
+// withoutProvided is values without the ones WeManageIt provides, which
+// values() refuses as entered.
+func withoutProvided(a Addon, values map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range values {
+		if !slices.Contains(a.Provided, k) && !slices.Contains(a.Managed, k) {
+			out[k] = v
+		}
+	}
+	return out
+}
 
 func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {

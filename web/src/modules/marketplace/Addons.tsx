@@ -14,6 +14,7 @@ import {
   MemoryStick,
   Server,
   Trash2,
+  SlidersHorizontal,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
@@ -78,6 +79,7 @@ export type Addon = {
   connect: string[];
   note: string;
   generated: string[];
+  lifecycle?: string;
   parameters: Parameter[];
   images: string[];
   definition: string;
@@ -268,6 +270,7 @@ export function AddonDetail({
 }) {
   const [installing, setInstalling] = useState(false),
     [removing, setRemoving] = useState<AddonInstallation | null>(null),
+    [updating, setUpdating] = useState<AddonInstallation | null>(null),
     [showDefinition, setShowDefinition] = useState(false);
   // Follow installations that are still deploying or starting.
   const settling = a.installations.some(
@@ -407,6 +410,16 @@ export function AddonDetail({
                       {i.detail && <span className="muted">{i.detail}</span>}
                     </div>
                     <AddonState status={i.status} />
+                    {!a.lifecycle && i.status !== "pending" && (
+                      <button
+                        type="button"
+                        aria-label={`Change settings of ${a.name} on ${i.environment}`}
+                        onClick={() => setUpdating(i)}
+                      >
+                        <SlidersHorizontal size={16} aria-hidden="true" />
+                        Change Settings
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label={`Uninstall ${a.name} from ${i.environment}`}
@@ -508,6 +521,17 @@ export function AddonDetail({
           onClose={() => setInstalling(false)}
           onInstalled={async () => {
             setInstalling(false);
+            await onChanged();
+          }}
+        />
+      )}
+      {updating && (
+        <UpdateAddon
+          addon={a}
+          installation={updating}
+          onClose={() => setUpdating(null)}
+          onDone={async () => {
+            setUpdating(null);
             await onChanged();
           }}
         />
@@ -643,6 +667,86 @@ function InstallAddon({
           <button className="primary" disabled={busy || !servers?.length}>
             <Download size={16} aria-hidden="true" />
             {busy ? "Installing…" : "Install"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function UpdateAddon({
+  addon: a,
+  installation: i,
+  onClose,
+  onDone,
+}: {
+  addon: Addon;
+  installation: AddonInstallation;
+  onClose: () => void;
+  onDone: () => Promise<void>;
+}) {
+  // Current values are not shown (some are secrets): an empty field keeps
+  // what the installation has.
+  const shown = a.parameters.filter(
+    (p) => !a.generated.includes(p.name) && p.type !== "password",
+  );
+  const [values, setValues] = useState<Record<string, string>>({}),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const changed = Object.fromEntries(
+        Object.entries(values).filter(([, v]) => v !== ""),
+      );
+      await api(`/addons/${a.id}/installations/${i.id}`, "PUT", {
+        values: changed,
+      });
+      await onDone();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={`Change ${a.name} Settings on ${i.environment}`}
+      onClose={onClose}
+      wide
+    >
+      <form onSubmit={submit} className="fleet-form">
+        <ErrorBox error={error} />
+        <p>
+          Redeploys the {i.name} Stack in place with these settings and the
+          current {a.name} {a.version} image. Its volumes and generated secrets
+          are kept. It restarts, so it misses data for a few seconds.
+        </p>
+        <fieldset className="fleet-rules">
+          <legend>Settings</legend>
+          {shown.map((p) => (
+            <ParameterField
+              key={p.name}
+              p={{
+                ...p,
+                required: false,
+                default: undefined,
+                description:
+                  (p.description ? p.description + " " : "") +
+                  "Leave empty to keep it.",
+              }}
+              value={values[p.name] ?? ""}
+              onChange={(v) => setValues({ ...values, [p.name]: v })}
+            />
+          ))}
+        </fieldset>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {busy ? "Updating…" : "Update in Place"}
           </button>
         </div>
       </form>
