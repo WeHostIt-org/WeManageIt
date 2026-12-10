@@ -29,6 +29,8 @@ import {
 import { fromPairs } from "./api";
 import { CollectorsTab, OwnCollector } from "./Collectors";
 import { ProfilesTab } from "../profiles/ProfilesIngestion";
+import { PushSourcesTab } from "./PushSources";
+import { protocolLabel } from "./push";
 import { poll } from "../../../lib/poll";
 import { currentEdition, serves } from "../../../lib/edition";
 import { HelpTip } from "../../../components/HelpTip";
@@ -138,6 +140,11 @@ type Target = {
 type Stats = {
   counters: Record<string, number>;
   bySource: { source: string; series: number }[] | null;
+  // pushes: per push protocol since Core started (Push Sources).
+  pushes?: Record<
+    string,
+    { requests: number; accepted: number; rejected: number; dropped: number }
+  >;
 };
 
 export default function Ingestion({
@@ -161,6 +168,7 @@ export default function Ingestion({
           { id: "agents", label: "Agents" },
           { id: "collectors", label: "Collectors" },
           { id: "otlp", label: "OTLP and Remote Write" },
+          { id: "push", label: "Push Sources" },
           { id: "tokens", label: "Tokens" },
           { id: "scrape", label: "Scrape Jobs" },
           { id: "profiles", label: "Profiles" },
@@ -172,6 +180,7 @@ export default function Ingestion({
         {tab === "agents" && <Agents />}
         {tab === "collectors" && <CollectorsTab />}
         {tab === "otlp" && <Endpoints />}
+        {tab === "push" && <PushSourcesTab environments={environments} />}
         {tab === "tokens" && <Tokens environments={environments} />}
         {tab === "scrape" && <ScrapeJobs environments={environments} />}
         {tab === "profiles" && <ProfilesTab environments={environments} />}
@@ -1472,6 +1481,50 @@ function IngestStats() {
               </tbody>
             </table>
           </div>
+          {Object.keys(s.data.pushes ?? {}).length > 0 && (
+            <div
+              className="table-scroll"
+              tabIndex={0}
+              role="region"
+              aria-label="Pushes by protocol"
+            >
+              <table className="ox-table">
+                <caption className="ox-caption">
+                  Pushes by protocol since Core started
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Protocol</th>
+                    <th scope="col" className="num">
+                      Requests
+                    </th>
+                    <th scope="col" className="num">
+                      Accepted
+                    </th>
+                    <th scope="col" className="num">
+                      Rejected
+                    </th>
+                    <th scope="col" className="num">
+                      Dropped
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(s.data.pushes ?? {}).map(([p, v]) => (
+                    <tr key={p}>
+                      <th scope="row">
+                        {p === "automation" ? "Automation" : protocolLabel(p)}
+                      </th>
+                      <td className="num">{v.requests.toLocaleString()}</td>
+                      <td className="num">{v.accepted.toLocaleString()}</td>
+                      <td className="num">{v.rejected.toLocaleString()}</td>
+                      <td className="num">{v.dropped.toLocaleString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>
       )}
     </>

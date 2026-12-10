@@ -544,6 +544,7 @@
 }
 .ox-pairs,
 .ox-checks,
+.ox-mapping,
 .ox-secrets {
   border: 1px solid var(--divider);
   border-radius: var(--radius-inset);
@@ -554,8 +555,22 @@
   justify-items: start;
   min-width: 0;
 }
+.ox-mapping {
+  justify-items: stretch;
+}
+/* Rejected lines of a push report: line, reason and the line's start. */
+.ox-list {
+  margin: var(--space-6) 0;
+  padding-left: var(--space-16);
+  display: grid;
+  gap: var(--space-4);
+}
+.ox-list code {
+  overflow-wrap: anywhere;
+}
 .ox-pairs legend,
 .ox-checks legend,
+.ox-mapping legend,
 .ox-secrets legend {
   font-size: var(--text-detail, 0.875rem);
   color: var(--secondary);
