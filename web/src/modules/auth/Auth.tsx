@@ -19,6 +19,14 @@ import { passkey, passwordlessSignIn } from "./passkeys";
 import { NetworkBackground } from "./NetworkBackground";
 import { isStandalone, useEdition } from "../../lib/edition";
 import { useFormErrors } from "../../lib/formErrors";
+import {
+  invitationFromURL,
+  keepInvitation,
+  tenantFromPath,
+  type TenantOffer,
+} from "../tenancy/enter";
+import { roleLabel } from "../tenancy/types";
+import { formatDateTime } from "../../lib/datetime";
 
 // The words that name each sign-in field in an error from Core.
 const signInTerms = {
@@ -86,6 +94,10 @@ export default function Auth({
   setup: boolean;
   onLogin: (u: User) => void;
 }) {
+  // A tenant's own sign-in address, /t/<slug>: the sign-in names the tenant
+  // and the session then acts in it (docs/TENANTS.md). The page shows the
+  // slug from the address only, so it says nothing about whether it exists.
+  const [tenantSlug] = useState(() => (setup ? "" : tenantFromPath()));
   // A standalone app signs in and sets up under its own name.
   const edition = useEdition(),
     standalone = isStandalone(edition),
@@ -110,7 +122,47 @@ export default function Auth({
     [reset, setReset] = useState(
       () => new URLSearchParams(location.search).get("reset") ?? "",
     ),
-    [forgot, setForgot] = useState(false);
+    [forgot, setForgot] = useState(false),
+    // A tenant invitation link (?tenant-invite=).
+    [tenantInvite, setTenantInvite] = useState(() =>
+      setup ? "" : invitationFromURL(),
+    ),
+    [tenantOffer, setTenantOffer] = useState<TenantOffer | null>(null);
+  // signedIn finishes every way of signing in: at a tenant's address the
+  // session enters that tenant first. A refusal leaves the person signed in
+  // where Core puts them, and the app asks them to choose.
+  async function signedIn(u: User) {
+    if (tenantSlug)
+      await api("/tenancy/switch", "POST", { tenant: tenantSlug }).catch(
+        () => {},
+      );
+    onLogin(u);
+  }
+  async function acceptTenantInvite(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ message: string }>(
+        "/tenancy/invitations/accept",
+        "POST",
+        {
+          token: tenantInvite,
+          username: f.get("username"),
+          password: f.get("password"),
+        },
+      );
+      keepInvitation("");
+      setTenantInvite("");
+      setTenantOffer(null);
+      setNotice(r.message);
+    } catch (err) {
+      errs.fail(err, inviteTerms);
+    } finally {
+      setBusy(false);
+    }
+  }
   async function requestReset(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const account = new FormData(e.currentTarget).get("account");
@@ -183,6 +235,15 @@ export default function Auth({
           setInvite("");
           setError(message(e));
         });
+    if (tenantInvite)
+      void api<TenantOffer>("/tenancy/invitations/offer", "POST", {
+        token: tenantInvite,
+      })
+        .then(setTenantOffer)
+        .catch((e) => {
+          setTenantInvite("");
+          setError(message(e));
+        });
     if (auth === "pending")
       setNotice(
         "Your account is awaiting approval or has been disabled. Contact an administrator.",
@@ -208,7 +269,7 @@ export default function Auth({
     setBusy(true);
     setError("");
     try {
-      onLogin(await passwordlessSignIn());
+      await signedIn(await passwordlessSignIn());
     } catch (err) {
       setError(message(err));
     } finally {
@@ -286,7 +347,7 @@ export default function Auth({
     setBusy(true);
     setError("");
     try {
-      onLogin(await passkey(false));
+      await signedIn(await passkey(false));
     } catch (e) {
       setError(message(e));
       setMfa(null);
@@ -299,7 +360,7 @@ export default function Auth({
     setBusy(true);
     setError("");
     try {
-      onLogin(
+      await signedIn(
         await api<User>("/auth/factor/totp", "POST", {
           code: new FormData(e.currentTarget).get("code"),
         }),
@@ -337,6 +398,9 @@ export default function Auth({
           username: f.get("username"),
           password: f.get("password"),
           setupToken: setup ? f.get("token") : "",
+          ...(tenantSlug && !register && !directory
+            ? { tenant: tenantSlug }
+            : {}),
         },
       );
       if (register) {
@@ -349,7 +413,7 @@ export default function Auth({
       } else if (result.mfaRequired) {
         setMfa(result);
       } else {
-        onLogin(result);
+        await signedIn(result);
       }
     } catch (e) {
       errs.fail(e, setup ? signInTerms : inviteTerms);
@@ -400,7 +464,11 @@ export default function Auth({
           <Brand />
         </div>
         <span className="step">
-          {setup ? "01 / Make It Yours" : "Welcome Back"}
+          {setup
+            ? "01 / Make It Yours"
+            : tenantSlug
+              ? "Tenant Sign-In"
+              : "Welcome Back"}
         </span>
         <h2>
           {setup
@@ -418,12 +486,72 @@ export default function Auth({
               ? `Sign in to ${product}, part of ${edition.family}.`
               : "Sign in to your WeManageIt workspace."}
         </p>
+        {tenantSlug && (
+          <p className="auth-tenant">
+            Signing in to <strong className="mono">{tenantSlug}</strong>.{" "}
+            <a href="/">Use the main sign-in instead</a>
+          </p>
+        )}
         {notice && (
           <div className="success" role="status">
             {notice}
           </div>
         )}
-        {offer && !setup ? (
+        {tenantOffer && !setup ? (
+          <div className="auth-invite">
+            <h3>You Are Invited to {tenantOffer.tenant}</h3>
+            <p className="muted">
+              You will join as {roleLabel(tenantOffer.role)}. The link works
+              once, until {formatDateTime(tenantOffer.expiresAt)}.
+              {tenantOffer.note && ` “${tenantOffer.note}”`}
+            </p>
+            <ErrorBox error={error} stay />
+            <form
+              ref={errs.formRef}
+              onSubmit={acceptTenantInvite}
+              aria-label="Create your account"
+            >
+              <Field label="Choose a username" {...errs.field("username")}>
+                <input
+                  name="username"
+                  required
+                  minLength={3}
+                  maxLength={64}
+                  autoComplete="username"
+                  autoFocus
+                />
+              </Field>
+              <Field
+                label="Choose a password"
+                hint="12 to 72 characters."
+                {...errs.field("password")}
+              >
+                <input
+                  name="password"
+                  type="password"
+                  required
+                  minLength={12}
+                  maxLength={72}
+                  autoComplete="new-password"
+                />
+              </Field>
+              <button className="primary full" disabled={busy}>
+                Create Account
+              </button>
+            </form>
+            <button
+              type="button"
+              className="full"
+              onClick={() => {
+                // They join once signed in (App), in this tab only.
+                keepInvitation(tenantInvite);
+                setTenantOffer(null);
+              }}
+            >
+              I Already Have an Account
+            </button>
+          </div>
+        ) : offer && !setup ? (
           <div className="auth-invite">
             <h3>You are invited</h3>
             <p className="muted">

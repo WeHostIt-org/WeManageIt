@@ -475,6 +475,11 @@
           "pages": ["Fail2ban"]
         },
         {
+          "file": "TENANTS.md",
+          "label": "Tenants",
+          "pages": ["Tenants"]
+        },
+        {
           "file": "VULNERABILITIES.md",
           "label": "Vulnerabilities",
           "pages": ["Vulnerabilities", "Software"]

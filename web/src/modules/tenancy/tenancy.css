@@ -1,0 +1,142 @@
+/* Tenants page, a tenant's own pages and the tenant chooser
+   (modules/tenancy). */
+.tenancy-page,
+.tenancy-shell-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.tenancy-page > *,
+.tenancy-shell-main > * {
+  min-width: 0;
+}
+.tenancy-panel {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.tenancy-panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.tenancy-panel-head,
+.tenancy-actions,
+.tenancy-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.tenancy-panel-head {
+  justify-content: space-between;
+}
+.tenancy-copy input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.tenancy-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border-radius: var(--radius-panel);
+}
+.tenancy-switch h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.0625rem;
+}
+.tenancy-switch p {
+  margin: 0;
+}
+.tenancy-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-panel);
+}
+.tenancy-banner > span {
+  flex: 1 1 18rem;
+}
+.tenancy-choose {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-choose button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  width: 100%;
+  text-align: start;
+}
+.tenancy-choose small {
+  color: var(--muted);
+}
+.tenancy-shell-main {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-16);
+}
+@media (max-width: 640px) {
+  .tenancy-switch {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .tenancy-switch > button {
+    grid-column: 1 / -1;
+  }
+  .tenancy-shell-main {
+    padding: var(--space-8);
+  }
+}
+.tenancy-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.tenancy-switcher select {
+  max-width: 14rem;
+}
+.tenancy-chooser {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-16);
+}
+.tenancy-chooser-card {
+  display: grid;
+  gap: var(--space-16);
+  width: min(100%, 32rem);
+  padding: var(--space-24);
+  border: 1px solid var(--edge);
+}
+.tenancy-chooser-card h1,
+.tenancy-chooser-card p {
+  margin: 0;
+}
+.tenancy-topbar,
+.tenancy-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+.tenancy-topbar {
+  justify-content: space-between;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--edge);
+}
+.tenancy-panel fieldset {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

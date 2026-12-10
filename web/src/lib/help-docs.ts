@@ -39,6 +39,7 @@ export const helpTopics = {
   fail2ban: { file: "FAIL2BAN.md" },
   files: { file: "FILES.md" },
   fileshare: { file: "FILE-SHARING.md" },
+  tenancy: { file: "TENANTS.md" },
   fleets: { file: "FLEETS.md" },
   flows: { file: "FLOWS.md" },
   "flows.ai": { file: "FLOWS-AI.md" },
