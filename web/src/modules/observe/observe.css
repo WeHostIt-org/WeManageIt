@@ -948,10 +948,9 @@ a.button.ox-explore-link {
   margin-top: var(--space-4);
 }
 .ox-row-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  max-width: 17rem;
-  margin-left: auto;
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  justify-content: end;
 }
 .ox-library-tags button {
   min-height: 1.75rem;
@@ -984,7 +983,7 @@ a.button.ox-explore-link {
     min-width: 12rem;
   }
   .ox-row-actions {
-    justify-content: flex-start;
+    justify-content: start;
   }
 }
 
