@@ -263,12 +263,29 @@ func TestUndeployedFindings(t *testing.T) {
 			}
 		}
 	}
-	// The watcher reconciles it.
-	if err = app.Vulns.Check(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if f := find(openssl.Advisory); f.ResolvedAt == nil {
-		t.Fatalf("not reconciled %+v", f)
+	// The watcher reconciles it. It leaves the findings alone while a scan
+	// or a remediation run is under way, so a round that meets one (a
+	// scheduled full scan the watcher itself queued, on a slow machine) is
+	// followed by another.
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(250 * time.Millisecond) {
+		if err = app.Vulns.Check(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f := find(openssl.Advisory)
+		if f.ResolvedAt != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			var running []string
+			rows, _ := db.Query(ctx, `SELECT kind||' '||resource FROM jobs WHERE state='running'`)
+			for rows.Next() {
+				var s string
+				rows.Scan(&s)
+				running = append(running, s)
+			}
+			rows.Close()
+			t.Fatalf("not reconciled %+v (running jobs: %v)", f, running)
+		}
 	}
 	if err = app.Vulns.Check(ctx); err != nil {
 		t.Fatal(err)
