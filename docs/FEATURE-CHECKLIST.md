@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 4 | 73 |
-| Platform | 27 | 87 |
+| Platform | 27 | 166 |
 | Artificial intelligence | 0 | 46 |
-| **Total** | **998** | **584** |
+| **Total** | **998** | **663** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1581,8 +1581,9 @@ Items from WMI-1307 onwards come from fifteen feature plans. They are planned in
 4. Pterodactyl plugin, platform billing plugin (Paymenter), then cloud provisioning.
 5. Artificial Intelligence workspace.
 6. Remote Access, recovery orchestration, the infrastructure-as-code runner and the Docs workspace.
+7. Work management (WK1 and WK2 first, then the GitLab importer, then WK3 onwards).
 
-Later phases of each plan follow its own order. The Vaultwarden plugin follows CrowdSec and the Pterodactyl plugin. Tenancy TN2 to TN7 wait for the open tenancy decisions.
+Later phases of each plan follow its own order. The Work management customer portal waits for tenancy TN1 to TN3 unless it launches for the operator's own customers first. The Vaultwarden plugin follows CrowdSec and the Pterodactyl plugin. Tenancy TN2 to TN7 wait for the open tenancy decisions.
 
 ### Infrastructure
 
@@ -2466,6 +2467,114 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1772 — Weekly digest to page owners.
 - [ ] WMI-1773 — AI hooks within the AI permission engine: summarise a page, suggest a page from an incident, answer questions over docs and draft docs from a Flow or runbook, keeping restricted spaces from cloud models.
 - [ ] WMI-1774 — Comments, mentions and page watching through notifications.
+
+#### Work management
+
+**Work management: WK1**
+
+- [ ] WMI-1821 — Projects with a key, name, lead, category, avatar and archive state, created from templates: Software (Scrum), Kanban, Task tracking, Service desk and Incident.
+- [ ] WMI-1822 — Issue types with a configurable hierarchy of at least three levels (initiative, epic, story, task or bug, sub-task), enabled per project.
+- [ ] WMI-1823 — Issues with a per-project key (PROJ-123) from a sequence, summary, rich-text description in the shared editor, status, resolution, priority, reporter, assignee, labels, components, versions, due date, estimates and parent.
+- [ ] WMI-1824 — Issue links (blocks, relates, duplicates, clones and custom link types), attachments, watchers, optional votes, public and internal comments, mentions, reactions, worklogs and time tracking.
+- [ ] WMI-1825 — History of every field change on an issue, shown on the Activity tab.
+- [ ] WMI-1826 — Custom field engine with text, long text, number, date, date and time, select, multi-select, cascading select, user, group, label, checkbox, URL, version, money and duration fields, plus pickers for Inventory assets, alerts and checks, and runbooks.
+- [ ] WMI-1827 — Field contexts per project and issue type, defaults, required rules, validation and field-level permissions, with the storage and indexing strategy chosen from benchmarks and documented.
+- [ ] WMI-1828 — Screens for create, view, edit and transition per issue type, with simple presets.
+- [ ] WMI-1829 — Issue view with an Infrastructure panel showing live status of linked assets, recent alerts and last deploys, and a one-click run of allowed runbooks and Actions with the viewer's own rights.
+- [ ] WMI-1830 — Development panel with GitLab branches, commits, merge requests, pipelines and deployments for the issue.
+- [ ] WMI-1831 — Rights to browse, create, edit, assign, transition, comment, delete, manage watchers and administer a project, with Applies To groups, tenant scope and a single Project Settings area with an Advanced switch.
+- [ ] WMI-1832 — Audit, OpenAPI, the `wmi work` CLI, generated clients and MCP read tools for list, get and search, with create, comment and transition tools only when an admin enables them, and every page registered with Sections.
+
+**Work management: WK2**
+
+- [ ] WMI-1833 — Workflow engine with status categories (to do, in progress, done), global, from-any and specific transitions, and workflow assignment per issue type.
+- [ ] WMI-1834 — Versioned workflow drafts with publish and migration of existing issues, with publish going through Approvals, step-up and the Change Calendar where relevant.
+- [ ] WMI-1835 — Transition conditions and validators: who may transition, field values, required fields, linked issue states and completed approvals.
+- [ ] WMI-1836 — Post-functions: set a field, assign, clear resolution, comment, create a linked issue, notify, call a webhook and trigger a Flow that runs with the acting user's rights.
+- [ ] WMI-1837 — Visual workflow designer in the Graphite design system, keyboard operable, with auto layout and a text-mode view.
+- [ ] WMI-1838 — Simulation of a transition path, and workflow diagrams exported as an image or Markdown into docs.
+- [ ] WMI-1839 — Approval step type that uses the existing Approvals engine for change and access approvals.
+- [ ] WMI-1840 — Built-in workflows: Simple, Scrum, Kanban, Bug triage, Incident, Change (tied to the Change Calendar) and Service request.
+
+**Work management: WK3**
+
+- [ ] WMI-1841 — Kanban board with columns mapped to statuses, WIP limits, swimlanes (assignee, epic, priority, query), quick filters, card layout settings, inline create and bulk actions.
+- [ ] WMI-1842 — Keyboard-accessible drag and drop with a Move To menu as the dragging alternative (WCAG 2.2 AA, 2.5.7).
+- [ ] WMI-1843 — Backlog with a ranked list that stays stable under concurrent moves, and an epics panel.
+- [ ] WMI-1844 — Sprint planning with capacity and estimate totals, start and complete with carry-over rules, sprint goal and scope change tracking.
+- [ ] WMI-1845 — Retrospectives page per sprint.
+- [ ] WMI-1846 — Estimation in story points, time or T-shirt sizes, with velocity.
+- [ ] WMI-1847 — Reports: burndown, burnup, velocity and sprint report.
+- [ ] WMI-1848 — Reports: cumulative flow, control chart, created versus resolved, average age, time in status, workload by assignee and release burndown.
+- [ ] WMI-1849 — Board changes shown to other viewers within 5 seconds over SSE, with conflict handling for simultaneous moves.
+- [ ] WMI-1850 — Performance budgets in tests: a board with 2,000 cards renders and filters smoothly, and a backlog of 20,000 issues pages and ranks quickly.
+
+**Work management: WK4**
+
+- [ ] WMI-1851 — WQL, the query language: a typed parser to SQL with fields, operators (`=`, `!=`, `IN`, `~`, `IS EMPTY`, relative dates), `ORDER BY` and text search.
+- [ ] WMI-1852 — WQL functions `currentUser()`, `openSprints()`, `startOfWeek()` and `assetsOf()` for infrastructure.
+- [ ] WMI-1853 — Permission filtering applied inside the query, never after it, with tests that a user can never retrieve an issue they cannot browse.
+- [ ] WMI-1854 — Autocomplete, syntax errors with suggestions, and a visual basic-mode builder for non-technical users.
+- [ ] WMI-1855 — Saved filters with sharing and subscriptions by email or notification.
+- [ ] WMI-1856 — Filter export as CSV or JSON, and bulk edit from results.
+- [ ] WMI-1857 — Dashboards with gadgets for issue statistics, filter results, two-dimensional tables, pie and bar charts, created versus resolved, sprint burndown, assigned to me, activity stream and SLA, shared per user, group or tenant.
+- [ ] WMI-1858 — Infrastructure health gadget for linked assets, using the same chart components as Observe.
+- [ ] WMI-1859 — Ctrl+K finds issue keys and summaries, and Quick Access stars cover filters, boards and projects.
+
+**Work management: WK5**
+
+- [ ] WMI-1860 — Per-user notification preferences for in-app, email, push when Web Push exists, and existing chat channels.
+- [ ] WMI-1861 — Per-project notification rules with sensible defaults, digests, mention emails, watch and unwatch, and quiet hours.
+- [ ] WMI-1862 — Flow triggers for issue created, updated, transitioned and commented, SLA breach, sprint started and ended, and scheduled.
+- [ ] WMI-1863 — Flow nodes to create, update, transition, comment on, link, assign, query and bulk-edit issues.
+- [ ] WMI-1864 — Flow templates for common rules (auto-assign by component, close stale issues, escalate on SLA breach, create sub-tasks, sync status to chat) and an Automation rules list that opens the Flow, with audit per rule.
+- [ ] WMI-1865 — Alert rules that open or update an issue, de-duplicated by alert fingerprint, with context attached, assets linked, assignment from on-call, and auto-resolve when the alert resolves.
+- [ ] WMI-1866 — The same for security alerts and cases and for recovery runs, with status posted back to the issue.
+- [ ] WMI-1867 — Deployments and pipelines linked to issues from GitLab events, versions with release notes generated from resolved issues, and release entries in the Change Calendar.
+- [ ] WMI-1868 — Inbound and outbound signed webhooks and the chat integrations on the existing notification channels.
+- [ ] WMI-1869 — Email-in to create and comment on issues, with sender verification, threading, quoted-history stripping, loop blocking and spam controls.
+
+**Work management: WK6**
+
+- [ ] WMI-1870 — Customer portal as a separate sign-in surface, branded per tenant, working for the operator's own customers before tenancy is on, with sign-in through the operator's identity provider or another OIDC provider.
+- [ ] WMI-1871 — Request types mapped to issue types and workflows, with groups, icons, conditional and hidden fields and defaults, and a request catalogue built from them.
+- [ ] WMI-1872 — Portal knowledge search before submitting, My Requests, organisations that share requests, comments, attachments, CSAT survey, email notifications and email-in.
+- [ ] WMI-1873 — Automatic asset link on new requests and customer context in the agent view (services, servers, billing status and past tickets) through the Platform billing plugin.
+- [ ] WMI-1874 — Queues with filters, sorting, counts and SLA columns.
+- [ ] WMI-1875 — SLA goals for first response and resolution, with calendars for business hours, holidays and time zones (America/Toronto aware).
+- [ ] WMI-1876 — SLA pause conditions, thresholds, breach alerts, escalation Flows and SLA reports.
+- [ ] WMI-1877 — Incident issues created from alerts with a major-incident mode: a war-room channel, status page update, timeline and postmortem template from the Docs workspace.
+- [ ] WMI-1878 — Problem records linked to incidents, and change requests with Approvals, Change Calendar entries and a post-implementation review.
+- [ ] WMI-1879 — Knowledge base from a Docs workspace space published to the portal, with suggested articles while typing, article creation from a resolved ticket and article feedback.
+- [ ] WMI-1880 — Canned responses, internal notes and customer-visible comments with a clear visual distinction and a send-confirmation guard, and customer data masking per rights.
+- [ ] WMI-1881 — On-call schedules and escalation policies, reusing existing on-call and alert routing where present.
+
+**Work management: WK7**
+
+- [ ] WMI-1882 — Timeline of epics and initiatives with dependencies, accessible rescheduling, a releases overlay, progress rollups and filters.
+- [ ] WMI-1883 — Cross-project plans with team capacity, scenarios, rollups of estimates and dates, and risks.
+- [ ] WMI-1884 — Components and teams, team capacity and vacations.
+- [ ] WMI-1885 — Calendar view of due dates, sprints and releases, with an iCal feed that reuses the Change Calendar iCal feed.
+- [ ] WMI-1886 — Optional goals layer linked to epics.
+
+**Work management: WK8**
+
+- [ ] WMI-1887 — GitLab issues and work items importer that keeps the key mapping, comments, attachments, labels, assignees and timestamps, maps milestones to versions or sprints, and links merge requests.
+- [ ] WMI-1888 — Import dry run with a report, and redirects for old issue URLs where possible.
+- [ ] WMI-1889 — Importer for Jira CSV and JSON or XML backups, with mapping screens for fields, users and workflows.
+- [ ] WMI-1890 — Importers for Trello, Linear and GitHub issues.
+- [ ] WMI-1891 — Plugin extension points for issue panels, custom field types, workflow functions, board card badges, gadgets, request-type forms and service desk automation nodes.
+- [ ] WMI-1892 — Project and workflow export and import as YAML for GitOps, and shareable project and workflow templates.
+- [ ] WMI-1893 — Migration guides for moving from other trackers and from GitLab issues.
+
+**Work management: WK9**
+
+- [ ] WMI-1894 — AI helpers through the AI permission engine: summarise a ticket and suggest an assignee or component.
+- [ ] WMI-1895 — AI helpers to draft a reply, find duplicates with semantic search, turn a thread into an issue and explain an alert from a ticket.
+- [ ] WMI-1896 — Internal comments kept from cloud models unless policy allows.
+- [ ] WMI-1897 — Accessibility audit of the boards, workflow designer and timeline.
+- [ ] WMI-1898 — Performance tuning, and phone layouts of the issue view and board.
+- [ ] WMI-1899 — Work management in the desktop client.
 
 ### Artificial intelligence
 
