@@ -58,6 +58,8 @@ Observability panels query [Observe](OBSERVABILITY.md)'s data sources, with Graf
 
 A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query and JSON) and **Share**. Above the dashboard are the time range (with quick ranges and **Zoom Out**), **Refresh every**, the dashboard's variables, ad hoc filters and annotation toggles. Every dashboard with observability panels has a **Deploys** annotation, on by default, that marks deploys on its charts and follows a `server`, `stack` or `container` variable ([Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). Colours from imported dashboards are mapped to WeManageIt's palette unless **Keep original colours** is on.
 
+**Live updates**: choose **Refresh every** (5 s, 10 s, 15 s, 30 s or longer; an administrator can raise the shortest choice) and the panels update by themselves. Over a range that ends now (such as the last 6 hours), the dashboard keeps one connection open and receives only the newest points; otherwise, or if the connection cannot be made, it asks again every interval. Each panel says when it was last updated, and **Not Current** with the reason when an update failed, while it keeps showing the older data. **Pause Live Updates** stops them until you choose **Resume Live Updates**; they also stop while the tab is hidden. Screen readers hear when live updates start, pause or fail, not each update. See [Live data](OBSERVABILITY.md#live-data).
+
 ## Sharing
 
 **Share** on a dashboard or panel has tabs:

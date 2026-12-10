@@ -60,13 +60,33 @@ Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`obser
 
 ## Explore
 
-Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel.
+Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel. **Refresh every** runs the queries again on an interval while the time range ends now ([Live data](#live-data)).
 
 **Exemplars** (in the PromQL options of a range query) draws the exemplars stored with the series, from OpenTelemetry or remote write, as diamonds on the time series panel; choosing one opens its trace (`trace_id` label). The same data is served at `/api/prom/api/v1/query_exemplars` for Grafana. With an external metrics store, exemplars are not shown.
 
 **Related**: when a result names a Server, Stack or container through its labels, Explore offers it. A row of **Related** buttons under the run controls lists the objects the results name; a log line's details and a span's details have a **Related** button. Each opens a dialog with the object's page, its **Logs**, **Metrics** and **Traces** in Explore over the same time range, and its recent deploys. The charts in Explore mark the deploys of the objects the results name.
 
 WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`; `resource.wmi_environment` matches the sending Server and other `resource.<attribute>` conditions match the span's resource.
+
+## Live data
+
+Dashboards and Explore can update by themselves: choose **Refresh every** (5 s at the fastest) and pause with **Pause Live Updates**. How fresh the data is depends on two things: how often it is collected, and how soon Core can read what arrives.
+
+- **Collection interval.** Agents collect each Server's metrics, and scrape jobs read their targets, every **15 seconds** by default. Set the default under **Observe → Telemetry Storage → Live Updates** (5 to 300 seconds), or per Server (**Ingestion → Agents**, Metrics Interval) and per scrape job (Interval); 0 follows the default. An agent sends what it collected as often as it collects, every 5 to 10 seconds. With a 5 s interval, a new sample reaches a panel within about 5 to 10 seconds.
+- **Readable on arrival.** Core reads what it accepted before writing it to the database, so a sample is readable as soon as it arrives. A standby Core reads it after the next write, within 5 seconds.
+- **Shared reads.** Panels that ask the same question at the same moment (the same source, query, step, time range and access) share one read, and a result is reused for at most a fifth of the shorter of the panel's step and its refresh interval (1 to 15 seconds). A 5 s refresh therefore never shows a result more than 1 second older than it asked for. People who may read different Servers never share a result.
+- **Panel streams.** A dashboard refreshing over a range that ends now opens one stream for all its panels. Core runs the panels on the refresh interval and sends only the newest points of each time series query on WeManageIt metrics (reading the last 30 seconds again, so late data is corrected); other queries are sent whole. Each run applies your current access; a stream closes when you sign out or lose access, after 30 minutes (the page opens a new one), and when the tab is hidden. At most 4 streams are open per person. Administrators can turn streams off under **Live Updates**, and dashboards then ask again every interval.
+
+Measured in WeManageIt's tests on a development machine: a sample was readable 3 to 10 ms after Core accepted it from an agent, a scrape job, OTLP or remote write, and refreshing a 60-panel dashboard (the same three queries repeated, as a viewer of one Server) took 41 ms at the median and 90 ms at the 95th percentile. Your figures depend on the database and how much data a panel reads.
+
+Faster collection writes more samples. Every active series writes one sample per interval:
+
+| Active series | Every 60 s | Every 15 s (default) | Every 10 s | Every 5 s |
+|---|---|---|---|---|
+| 5 000 | 83 a second | 333 a second | 500 a second | 1 000 a second |
+| 50 000 | 833 a second | 3 333 a second | 5 000 a second | 10 000 a second |
+
+Postgres is comfortable up to about 5 000 samples a second ([Bigger installations](#bigger-installations)). **Telemetry Storage → Live Data** shows this for your own series, how fresh each ingest path is (the typical and slowest time from a sample's timestamp to its arrival), and how many panel reads were shared.
 
 ## Inventory and Observe
 
