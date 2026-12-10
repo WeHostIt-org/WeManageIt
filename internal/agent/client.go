@@ -134,6 +134,10 @@ type Config struct {
 	// Servers' own, within the agent's own caps (exposure.go). Core cannot
 	// turn it on.
 	ExposureScanner bool
+	// FirewallManage lets Core change this server's host firewall, only in
+	// WeManageIt's own nftables table, with the agent's own checks and its
+	// automatic rollback (fwmanage.go). Core cannot turn it on.
+	FirewallManage bool
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -167,6 +171,7 @@ func (c Config) Options() []string {
 	add(c.PluginRelay, "plugin-relay")
 	add(c.Uptime, "uptime")
 	add(c.ExposureScanner, "exposure-scanner")
+	add(c.FirewallManage, "firewall-manage")
 	add(c.SystemRoots, "system-roots")
 	add(c.RequireSignedTasks, "require-signed-tasks")
 	return out
@@ -254,6 +259,9 @@ type Client struct {
 	ownName string
 	obs     *observer
 	obsOnce sync.Once
+	// fw keeps a firewall change waiting for confirmation (fwmanage.go).
+	fw     *fwManager
+	fwOnce sync.Once
 }
 
 // coreState reports when Core last answered and the last failure.
@@ -323,6 +331,11 @@ func New(config Config) (*Client, error) {
 	}
 	c.identifyContainer()
 	c.identifyInstall()
+	if config.FirewallManage {
+		// A firewall change left waiting by a stopped agent is rolled back
+		// now if its window passed, or when it does: Core need not answer.
+		c.firewallManager().recover(context.Background())
+	}
 	c.cleanHostScripts()
 	c.install = agentprotocol.Install
 	agentprotocol.Restrictions = "none"
@@ -1175,6 +1188,21 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		// Read-only: fixed commands and files (internal/agent/firewall.go).
 		var body []byte
 		if body, err = json.Marshal(c.firewallState(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.FirewallApplyTask, agentprotocol.FirewallConfirmTask, agentprotocol.FirewallRollbackTask:
+		// Changes to WeManageIt's own nftables table only, with -firewall-
+		// manage, the agent's own checks and its automatic rollback
+		// (internal/agent/fwmanage.go).
+		var result any
+		if task.Kind == agentprotocol.FirewallApplyTask {
+			result = c.firewallApply(ctx, task)
+		} else {
+			result = c.firewallChange(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}

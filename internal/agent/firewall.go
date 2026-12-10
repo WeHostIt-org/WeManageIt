@@ -117,7 +117,8 @@ func (c *Client) firewallState(ctx context.Context, task agentprotocol.Task) age
 		return agentprotocol.FirewallState{State: agentprotocol.FirewallError, Message: "Invalid request", Engines: []agentprotocol.FirewallEngine{}, Rules: []agentprotocol.FirewallRule{}, Conflicts: []string{}, Published: []agentprotocol.PublishedPort{}, Events: []agentprotocol.FirewallEvent{}, CheckedAt: time.Now().UTC()}
 	}
 	unavailable := func(msg string) agentprotocol.FirewallState {
-		return agentprotocol.FirewallState{State: agentprotocol.FirewallUnavailable, Message: msg, Engines: []agentprotocol.FirewallEngine{}, Rules: []agentprotocol.FirewallRule{}, Conflicts: []string{}, Published: []agentprotocol.PublishedPort{}, Events: []agentprotocol.FirewallEvent{}, CheckedAt: time.Now().UTC()}
+		return agentprotocol.FirewallState{State: agentprotocol.FirewallUnavailable, Message: msg, Engines: []agentprotocol.FirewallEngine{}, Rules: []agentprotocol.FirewallRule{}, Conflicts: []string{}, Published: []agentprotocol.PublishedPort{}, Events: []agentprotocol.FirewallEvent{}, CheckedAt: time.Now().UTC(),
+			Managed: &agentprotocol.ManagedState{Message: msg}}
 	}
 	if c.config.HostRoot == "" {
 		return unavailable("Start the agent with -host-root to read the host firewall")
@@ -134,6 +135,15 @@ func (c *Client) firewallState(ctx context.Context, task agentprotocol.Task) age
 	res := readFirewall(ctx, h)
 	if !known {
 		res.Conflicts = append(res.Conflicts, "The agent could not confirm that it shares the host's network namespace; if it runs in a container without network_mode: host, these are the container's rules.")
+	}
+	// WeManageIt's own table (FW5), and whether this agent may change it.
+	res.Managed = c.managedState(ctx)
+	if res.Managed.Writable {
+		for i := range res.Engines {
+			if res.Engines[i].ID == agentprotocol.EngineNftables {
+				res.Engines[i].Capabilities = append(res.Engines[i].Capabilities, agentprotocol.CapApply)
+			}
+		}
 	}
 	if in.Logs {
 		max := in.MaxEvents
