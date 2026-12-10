@@ -3,6 +3,7 @@
 // through each Server's agent, and the Cloudflare tab, which reads zones and
 // security events through Cloudflare's API. Both are read-only: nothing is
 // changed in a proxy, a firewall or Cloudflare.
+import { CloudflareChangesPanel } from "./CloudflareChanges";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, RefreshCw } from "lucide-react";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -752,7 +753,7 @@ export function CloudflareTab() {
         <Empty title="No Cloudflare Connection" action={add}>
           Add an API token with Zone Read and Analytics Read to see your zones'
           security level and the requests Cloudflare blocked or challenged.
-          WeManageIt changes nothing in Cloudflare.
+          WeManageIt changes nothing in Cloudflare unless you allow it.
         </Empty>
       ) : (
         <>
@@ -854,6 +855,7 @@ export function CloudflareTab() {
               );
             })}
           </Panel>
+          <CloudflareChangesPanel connections={view.connections} />
           <Panel title="Security Events" meta="Last 24 hours">
             {view.hourly.some((h) => h.blocked + h.challenged + h.other > 0) ? (
               <BarChart
