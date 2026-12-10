@@ -925,3 +925,86 @@ a.button.ox-explore-link {
 .ox-profile-filters .ox-pairs {
   margin: var(--space-4) 0 var(--space-12);
 }
+
+/* Query Library and the log Patterns view. */
+.ox-library th[scope="row"] {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 16rem;
+  font-weight: 400;
+}
+.ox-library-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6, 0.375rem);
+  font-weight: 600;
+}
+.ox-library-query {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-library-tags {
+  margin-top: var(--space-4);
+}
+.ox-row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ox-patterns code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ox-share {
+  display: grid;
+  grid-template-columns: minmax(3rem, 6rem) auto;
+  align-items: center;
+  gap: var(--space-8);
+}
+.ox-share-bar {
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--divider);
+  overflow: hidden;
+}
+.ox-share-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+@media (max-width: 800px) {
+  .ox-library th[scope="row"] {
+    min-width: 12rem;
+  }
+  .ox-row-actions {
+    justify-content: flex-start;
+  }
+}
+
+/* Query editor status: the server's check and Format Query. */
+.ox-code-field {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.ox-code-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.ox-code-status p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ox-shift {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: var(--text-detail, 0.875rem);
+}
+.ox-shift input {
+  width: 5rem;
+}

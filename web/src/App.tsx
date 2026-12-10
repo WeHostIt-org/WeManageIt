@@ -59,6 +59,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  BookMarked,
   Flame,
   Plug,
   Archive,
@@ -509,6 +510,9 @@ const ObserveCorrelations = lazy(
 );
 const ObserveSnapshots = lazy(
   () => import("./modules/observe/pages/Snapshots"),
+);
+const ObserveQueryLibrary = lazy(
+  () => import("./modules/observe/pages/QueryLibrary"),
 );
 // bootRead reads a start-up endpoint within 10 seconds, returning its
 // status on failure so a signed-out answer is told apart from an outage.
@@ -1979,6 +1983,7 @@ export default function App() {
     ["Logs browser", ScrollText],
     ["Traces", Waypoints],
     ["Profiles", Flame],
+    ["Query Library", BookMarked],
     ["Alert rules", BellRing],
     ["Silences", BellOff],
     ["SLOs", Target],
@@ -3115,6 +3120,9 @@ export default function App() {
                     {page === "Logs browser" && <ObserveLogs user={user} />}
                     {page === "Traces" && <ObserveTraces user={user} />}
                     {page === "Profiles" && <ObserveProfiles user={user} />}
+                    {page === "Query Library" && (
+                      <ObserveQueryLibrary user={user} />
+                    )}
                     {page === "Alert rules" && <ObserveRules user={user} />}
                     {page === "Silences" && <ObserveSilences user={user} />}
                     {page === "SLOs" && <ObserveSLOs user={user} />}

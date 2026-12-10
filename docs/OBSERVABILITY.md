@@ -21,6 +21,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
 | **Snapshots** | `#observe/snapshots` | Dashboard snapshots you made (every snapshot, for administrators), and **Open a snapshot link** ([Snapshots](#snapshots)) |
+| **Query Library** | `#observe/queries` | Queries you saved and queries shared with you, to open in Explore, edit, share and delete ([Query Library](#query-library)) |
 
 Every browser page has **Open in Explore**, which carries its query over.
 
@@ -73,6 +74,22 @@ WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggr
 - A pipeline follows with `|`: `count()`, `avg()`, `min()`, `max()` and `sum()` compared with a number or duration, `by(attribute)` to group, and further `{ … }` filters. `{ kind = client } | by(resource.service.name) | count() > 10`.
 
 The store first narrows the search with the conditions it can index (service, span name, errors, duration and exact attribute values); when the query needs more, Core reads the spans of up to 500 candidate traces (200,000 spans at most) and evaluates the query over each. Negated structural operators, `select()` and TraceQL metrics are not supported; Tempo data sources run full TraceQL.
+
+### Writing queries
+
+The code editors for PromQL, LogQL and TraceQL check the query on the server half a second after you stop typing: a problem is underlined where it is, and the line under the editor says what it is and at which character. Dashboard variables such as `$job` or `${__interval}` are accepted. Hovering a function shows its signature and what it does, and completion lists the same help. **Format Query** rewrites a PromQL or LogQL query in its standard layout (a query with a problem is not changed).
+
+Each language also has a visual **Builder** that writes the query as you go, and keeps its fields with the query so it reopens as it was (editing the code by hand leaves the builder):
+
+- **SQL** (PostgreSQL, MySQL, Microsoft SQL Server, SQLite and ClickHouse): a table, columns with an optional aggregation and alias, filters, group by, a time column with a time bucket (`$__timeGroupAlias` and `$__timeFilter`, or the panel interval), order and a limit. Names are quoted the way the database expects, and SQL Server limits with `TOP`.
+- **LogQL**: stream labels, any number of line filters (contains, regular expression or pattern, and their opposites), a parser (`json`, `logfmt`, `pattern` or `regexp`) with label filters after it, a line format, and a metric (lines or bytes, per second or in total) summed by labels.
+- **TraceQL**: conditions on span fields and attributes joined by all (`&&`) or any (`||`).
+
+## Query Library
+
+**Save to Library** in Explore keeps the queries of a pane with a title, a description and tags. **Observe → Query Library** lists the queries you saved and those shared with you, with search, a tag filter and **Show** (all, saved by me, shared with me). **Open in Explore** runs one again; **Insert From Library** in Explore and in a panel's editor adds a saved query there (in a panel, onto free query letters; from another data source it replaces the panel's queries and keeps its expressions).
+
+Only you see a saved query until you **Share** it with people or groups, each with **View** (run and copy it) or **Edit** (also change it). Only the owner and administrators delete a query or change who it is shared with; administrators see every saved query. Each person keeps up to 1,000. Saving over a query someone else changed in the meantime is refused, so reload and save again. Creating, changing, deleting and sharing are written to the audit log.
 
 ## Live data
 
