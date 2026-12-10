@@ -10287,6 +10287,51 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/changes/actions/{id}", {"id": id}), None, body)
 
+    def read_your_calendar_subscription(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your calendar subscription.
+
+        Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.
+
+        ``GET /api/changes/ical-token`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/ical-token", query, None)
+
+    def make_your_calendar_subscription(self) -> Any:
+        """Make your calendar subscription.
+
+        Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.
+
+        ``POST /api/changes/ical-token`` · requires any role.
+        """
+        return self.call("POST", "/api/changes/ical-token", None, None)
+
+    def revoke_your_calendar_subscription(self) -> Any:
+        """Revoke your calendar subscription.
+
+        The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).
+
+        ``POST /api/changes/ical-token/revoke`` · requires any role.
+        """
+        return self.call("POST", "/api/changes/ical-token/revoke", None, None)
+
+    def list_calendar_subscriptions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List calendar subscriptions.
+
+        Every live iCal feed token: owner, hint, when it was made and last used.
+
+        ``GET /api/changes/ical-tokens`` · requires administrator.
+        """
+        return self.call("GET", "/api/changes/ical-tokens", query, None)
+
+    def revoke_calendar_subscription(self, id: str) -> Any:
+        """Revoke a calendar subscription.
+
+        Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).
+
+        ``POST /api/changes/ical-tokens/{id}/revoke`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/changes/ical-tokens/{id}/revoke", {"id": id}), None, None)
+
     def list_flows(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Flows.
 

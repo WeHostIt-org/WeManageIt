@@ -150,6 +150,11 @@ Terminals (Ctrl+] detaches and leaves the session running):
   terminals list
   terminals attach|rm <terminal>
 
+Change Calendar (see docs/CHANGE-CALENDAR.md):
+  changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
+                              Make your iCal feed address (shown once; revokes the old one)
+  changes ical-token show|revoke
+
 Any API operation:
   ops [filter]                List operations available to API keys
   ops <operation>             Describe one operation
@@ -268,6 +273,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.plugins(ctx, args[1:])
 	case "promote", "promotions":
 		err = c.promotions(ctx, args[1:])
+	case "changes", "change":
+		err = c.changes(ctx, args[1:])
 	case "instance":
 		err = c.instance(ctx, args[1:])
 	case "operator":

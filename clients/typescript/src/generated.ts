@@ -524,6 +524,10 @@ export type HostUploadInput = { create?: boolean; mode?: string; path: string; s
 export type HostWaiver = { enabled: boolean; notCovered: ({ id: string; name: string; reason: string; })[] | null; scriptSha256: string; servers: ({ id: string; name: string; reason: string; })[] | null; setAt: string | null; setBy: string; version: number; };
 export type HostWaiverInput = { enabled: boolean; servers?: string[] | null; version?: number; };
 export type ICSFeed = { url: string; };
+export type ICalToken = { createdAt: string; createdBy: string; hint: string; id: string; lastUsedAt: string | null; userId: string; username: string; };
+export type ICalTokenCreated = { createdAt: string; createdBy: string; hint: string; id: string; lastUsedAt: string | null; token: string; url: string; userId: string; username: string; };
+export type ICalTokenStatus = { active: boolean; classes: string[] | null; kinds: string[] | null; token: { createdAt: string; createdBy: string; hint: string; id: string; lastUsedAt: string | null; userId: string; username: string; } | null; };
+export type ICalendar = string;
 export type ID = { id: string; };
 export type IDList = { ids: string[] | null; };
 export type IDResponse = { id: string; };
@@ -7937,6 +7941,36 @@ export interface Operations {
    */
   sayWhetherActionMakesChanges(id: string, body: ChangeAction): Promise<ChangeAction>;
   /**
+   * Read your calendar subscription.
+   * Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.
+   * `GET /api/changes/ical-token` · requires any role.
+   */
+  readYourCalendarSubscription(query?: Query): Promise<ICalTokenStatus>;
+  /**
+   * Make your calendar subscription.
+   * Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.
+   * `POST /api/changes/ical-token` · requires any role.
+   */
+  makeYourCalendarSubscription(): Promise<ICalTokenCreated>;
+  /**
+   * Revoke your calendar subscription.
+   * The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).
+   * `POST /api/changes/ical-token/revoke` · requires any role.
+   */
+  revokeYourCalendarSubscription(): Promise<OK>;
+  /**
+   * List calendar subscriptions.
+   * Every live iCal feed token: owner, hint, when it was made and last used.
+   * `GET /api/changes/ical-tokens` · requires administrator.
+   */
+  listCalendarSubscriptions(query?: Query): Promise<ICalToken[]>;
+  /**
+   * Revoke a calendar subscription.
+   * Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).
+   * `POST /api/changes/ical-tokens/{id}/revoke` · requires administrator.
+   */
+  revokeCalendarSubscription(id: string): Promise<OK>;
+  /**
    * List Flows.
    * workspace filters by workspace ID. Definitions are omitted; each Flow has its latest run. Workspace members see the Flows they may read, and access says what the caller may do with each: read, run or write.
    * `GET /api/flows` · requires administrator.
@@ -12294,6 +12328,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBenchmarks: ["GET","/api/compliance/benchmarks",[],false],
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
+  listCalendarSubscriptions: ["GET","/api/changes/ical-tokens",[],false],
   listCatalogs: ["GET","/api/templates/catalogs",[],false],
   listChangeRequests: ["GET","/api/changes/requests",[],false],
   listChanges: ["GET","/api/changes/events",[],false],
@@ -12583,6 +12618,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
   makePublicLink: ["POST","/api/file-shares/{id}/links",["id"],true],
   makeWebhookTriggerNodeSSecret: ["POST","/api/flows/{id}/nodes/{node}/hook/secret",["id","node"],false],
+  makeYourCalendarSubscription: ["POST","/api/changes/ical-token",[],false],
   mapSourceServersToEnvironments: ["PUT","/api/imports/{id}/mapping",["id"],true],
   mapTeleportNodeToServer: ["PUT","/api/teleport/connections/{id}/nodes/{node}",["id","node"],true],
   mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
@@ -12990,6 +13026,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWorkspaceSErrorHandler: ["GET","/api/workspaces/{id}/error-handler",["id"],false],
   readWorkspaceSObjectStorage: ["GET","/api/workspaces/{id}/storage",["id"],false],
   readWorkspaceSettings: ["GET","/api/settings",[],false],
+  readYourCalendarSubscription: ["GET","/api/changes/ical-token",[],false],
   readYourDashboardPreferences: ["GET","/api/dashboards/preferences",[],false],
   readYourDateAndTimeSettings: ["GET","/api/me/datetime",[],false],
   readYourNotificationInbox: ["GET","/api/notifications",[],false],
@@ -13115,6 +13152,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
+  revokeCalendarSubscription: ["POST","/api/changes/ical-tokens/{id}/revoke",["id"],false],
   revokeException: ["DELETE","/api/vulnerabilities/exceptions/{id}",["id"],false],
   revokeFileAccessSecret: ["POST","/api/share-users/{id}/secrets/{secret}/revoke",["id","secret"],false],
   revokeFreezeOverride: ["POST","/api/changes/overrides/{id}/revoke",["id"],false],
@@ -13129,6 +13167,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeWaiver: ["DELETE","/api/compliance/waivers/{id}",["id"],false],
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
+  revokeYourCalendarSubscription: ["POST","/api/changes/ical-token/revoke",[],false],
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
   rollProxmoxGuestBackToSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback",["id","vmid","snapshot"],true],
   rollTableBack: ["POST","/api/pipelines/{id}/rollback",["id"],true],

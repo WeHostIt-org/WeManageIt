@@ -14804,6 +14804,68 @@
     "Status": 200
   },
   {
+    "Name": "readYourCalendarSubscription",
+    "Method": "GET",
+    "Path": "/api/changes/ical-token",
+    "Title": "Read your calendar subscription",
+    "Note": "Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ICalTokenStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeYourCalendarSubscription",
+    "Method": "POST",
+    "Path": "/api/changes/ical-token",
+    "Title": "Make your calendar subscription",
+    "Note": "Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ICalTokenCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeYourCalendarSubscription",
+    "Method": "POST",
+    "Path": "/api/changes/ical-token/revoke",
+    "Title": "Revoke your calendar subscription",
+    "Note": "The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCalendarSubscriptions",
+    "Method": "GET",
+    "Path": "/api/changes/ical-tokens",
+    "Title": "List calendar subscriptions",
+    "Note": "Every live iCal feed token: owner, hint, when it was made and last used.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ICalToken[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokeCalendarSubscription",
+    "Method": "POST",
+    "Path": "/api/changes/ical-tokens/{id}/revoke",
+    "Title": "Revoke a calendar subscription",
+    "Note": "Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listFlows",
     "Method": "GET",
     "Path": "/api/flows",

@@ -144,23 +144,33 @@ func (m *Module) visible(ctx context.Context, u platform.User, actorID string, s
 }
 
 func (m *Module) calendar(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	u := platform.CurrentUser(r)
-	now := m.now()
-	from, to, err := parseRange(r, now)
+	from, to, err := parseRange(r, m.now())
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	f := filterOf(r)
 	sources := r.URL.Query().Get("sources")
 	want := func(s string) bool { return sources == "" || slices.Contains(strings.Split(sources, ","), s) }
+	cal, _, err := m.build(r.Context(), platform.CurrentUser(r), from, to, filterOf(r), want)
+	if err != nil {
+		platform.Error(w, 500, err.Error())
+		return
+	}
+	platform.JSON(w, 200, cal)
+}
+
+// build is the calendar for [from, to) as u sees it: changes touching
+// Servers or Stacks u cannot read are left out. want says which sources
+// (events, planned, bands) to read. It also returns the freeze windows
+// (not archived), which the iCal feed expands itself. The error's text is
+// safe to show.
+func (m *Module) build(ctx context.Context, u platform.User, from, to time.Time, f filter, want func(string) bool) (Calendar, []Freeze, error) {
+	now := m.now()
 	cal := Calendar{From: from, To: to, Events: []Event{}, Planned: []Planned{}, Freezes: []FreezeBand{}, Bands: []Band{}, Requests: []ChangeRequest{}, Overrides: []Override{}}
 	if want("events") {
 		events, more, err := m.ledgerRange(ctx, from, to, maxItems)
 		if err != nil {
-			platform.Error(w, 500, "Could not load changes")
-			return
+			return cal, nil, fmt.Errorf("Could not load changes")
 		}
 		cal.Truncated = more
 		for _, e := range events {
@@ -171,8 +181,7 @@ func (m *Module) calendar(w http.ResponseWriter, r *http.Request) {
 	}
 	freezes, err := m.freezes(ctx, m.DB, false)
 	if err != nil {
-		platform.Error(w, 500, "Could not load freeze windows")
-		return
+		return cal, nil, fmt.Errorf("Could not load freeze windows")
 	}
 	for _, fr := range freezes {
 		if !fr.Enabled {
@@ -243,7 +252,7 @@ func (m *Module) calendar(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
-	platform.JSON(w, 200, cal)
+	return cal, freezes, nil
 }
 
 func maxTime(a, b time.Time) time.Time {

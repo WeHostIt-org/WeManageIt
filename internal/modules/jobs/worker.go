@@ -15,6 +15,7 @@ import (
 	"time"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Handler func(context.Context, json.RawMessage, io.Writer) error
@@ -235,7 +236,7 @@ func (m *Module) poll(ctx context.Context, workerID string, workers *sync.WaitGr
 	}
 	timeout := time.Duration(config.TimeoutMinutes) * time.Minute
 	for i := 0; i < config.Concurrency+8; i++ {
-		id, payload, kind, err := m.claim(ctx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags(), config.ownLimit("flow.run"))
+		id, payload, kind, owner, err := m.claimOwned(ctx, workerID, config.Concurrency-int(m.stuck.Load()), config.tags(), config.ownLimit("flow.run"))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -248,7 +249,9 @@ func (m *Module) poll(ctx context.Context, workerID string, workers *sync.WaitGr
 		go func() {
 			defer workers.Done()
 			defer m.track(id, false)
-			m.execute(ctx, workerID, id, kind, payload, max(timeout, m.limits[kind]))
+			// The execution runs as the tenant it was queued for, read from
+			// its row: the dispatcher's own context carries none.
+			m.execute(tenant.With(ctx, owner), workerID, id, kind, payload, max(timeout, m.limits[kind]))
 		}()
 	}
 	return nil
@@ -312,9 +315,15 @@ func (m *Module) recover(ctx context.Context) error {
 	return tx.Commit(ctx)
 }
 func (m *Module) claim(ctx context.Context, owner string, limit int, tags []string, flowSlots int) (id, payload, kind string, err error) {
+	id, payload, kind, _, err = m.claimOwned(ctx, owner, limit, tags, flowSlots)
+	return
+}
+
+// claimOwned claims the next execution and returns the tenant it belongs to.
+func (m *Module) claimOwned(ctx context.Context, owner string, limit int, tags []string, flowSlots int) (id, payload, kind string, of tenant.ID, err error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", 0, err
 	}
 	defer tx.Rollback(ctx)
 	var actor string
@@ -324,7 +333,7 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
  AND ((kind IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < CASE WHEN j.kind='flow.run' THEN $4 ELSE 4 END)
  OR (kind NOT IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN (`+ownSlots+`)) < $2))
  ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
- UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor`, owner, limit, tags, flowSlots).Scan(&id, &payload, &kind, &actor)
+ UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor,j.tenant_id`, owner, limit, tags, flowSlots).Scan(&id, &payload, &kind, &actor, &of)
 	if err != nil {
 		return
 	}
