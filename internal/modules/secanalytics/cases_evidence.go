@@ -404,6 +404,15 @@ func (m *Module) uploadEvidence(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	used, err := m.caseUploadBytes(ctx, c.ID)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the Case's files")
+		return
+	}
+	if used >= maxCaseUploadBytes {
+		platform.Error(w, 413, "The Case's files already hold 250 MB, the most a Case keeps")
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -453,11 +462,23 @@ func (m *Module) uploadEvidence(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "The file is empty")
 			return
 		}
+		if used+size > maxCaseUploadBytes {
+			_ = m.Files.Forget(ctx, id)
+			platform.Error(w, 413, "The Case's files would hold more than 250 MB, the most a Case keeps")
+			return
+		}
 		it := newItem{Kind: "upload", Title: name, Body: redactNote(note), FileID: id, FileSize: size, FileType: typ,
 			Data: map[string]string{"fileName": name}}
 		m.insertItems(w, r, v, c, []newItem{it}, "cases.upload", map[string]any{"name": name, "size": size, "type": typ})
 		return
 	}
+}
+
+// caseUploadBytes is what a Case's uploaded files hold.
+func (m *Module) caseUploadBytes(ctx context.Context, caseID string) (int64, error) {
+	var used int64
+	err := m.DB.QueryRow(ctx, `SELECT COALESCE(sum(file_size),0)::bigint FROM sec_case_items WHERE case_id::text=$1 AND kind='upload' AND file_id<>''`, caseID).Scan(&used)
+	return used, err
 }
 
 func (m *Module) downloadEvidence(w http.ResponseWriter, r *http.Request) {
