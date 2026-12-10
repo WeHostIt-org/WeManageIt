@@ -1,11 +1,12 @@
-// Firewall Management (docs/FIREWALL.md), phases FW1 to FW3: read-only. Overview
+// Firewall Management (docs/FIREWALL.md), phases FW1 to FW4: read-only, but
+// for the external scan (Exposure), which only connects. Overview
 // of every Server's firewall, blocked addresses merged across sources, a
 // Server's engines and rules, traffic, proxies (Pangolin and Traefik),
-// Cloudflare and the settings. Live views are read again every 1 to 5
+// exposure, Cloudflare and the settings. Live views are read again every 1 to 5
 // seconds while the tab is visible and not paused.
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useCallback, useEffect, useState } from "react";
-import { api, message, type User } from "../../lib/api";
+import { api, message, type Environment, type User } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, Field, SectionTitle } from "../../components/ui";
 import {
@@ -40,6 +41,7 @@ import {
 } from "./model";
 import { CloudflareTab, ProxyTab } from "./Proxy";
 import { TrafficTab } from "./Traffic";
+import { ExposureTab } from "./Exposure";
 import { LiveBar, useLiveRead, useNow } from "./live";
 
 type TabId =
@@ -48,6 +50,7 @@ type TabId =
   | "rules"
   | "traffic"
   | "proxy"
+  | "exposure"
   | "cloudflare"
   | "settings";
 
@@ -57,6 +60,7 @@ function tabFromHash(): TabId {
     t === "rules" ||
     t === "traffic" ||
     t === "proxy" ||
+    t === "exposure" ||
     t === "cloudflare" ||
     t === "settings"
     ? t
@@ -734,12 +738,19 @@ function RulesTab({
 
 function SettingsTab() {
   const [s, setS] = useState<SettingsView | null>(null),
+    [vantages, setVantages] = useState<{ id: string; name: string }[]>([]),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
   const load = useCallback(async () => {
     try {
       setS(await api<SettingsView>("/firewall/settings"));
+      const envs = await api<Environment[]>("/environments");
+      setVantages(
+        envs
+          .filter((e) => e.endpoint.startsWith("agent://"))
+          .map((e) => ({ id: e.id, name: e.name })),
+      );
       setError("");
     } catch (e) {
       setError(message(e));
@@ -916,6 +927,117 @@ function SettingsTab() {
           ))}
         </fieldset>
       </Panel>
+      <Panel title="Exposure">
+        <div className="form-grid">
+          <Field
+            label="Read Listening Ports Every (Seconds)"
+            hint="60 to 3,600."
+          >
+            <input
+              type="number"
+              min={60}
+              max={3600}
+              value={s.exposureSeconds}
+              onChange={(e) => set({ exposureSeconds: num(e.target.value) })}
+            />
+          </Field>
+          <Field
+            label="Certificate Warning (Days)"
+            hint="1 to 90 days before a certificate the scan read expires."
+          >
+            <input
+              type="number"
+              min={1}
+              max={90}
+              value={s.certDays}
+              onChange={(e) => set({ certDays: num(e.target.value) })}
+            />
+          </Field>
+        </div>
+        <fieldset>
+          <legend>External Scans</legend>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.exposureScans}
+              onChange={(e) => set({ exposureScans: e.target.checked })}
+            />{" "}
+            Allow External Scans
+            <small className="help-text">
+              Turning this off stops every waiting and running scan at once.
+            </small>
+          </label>
+          <Field
+            label="Vantage Point"
+            hint="The Server whose agent scans. Its agent must run with -exposure-scanner. Choose one outside your Servers' networks, such as a small server at another provider."
+            keepHint
+          >
+            <select
+              value={s.scanVantage}
+              onChange={(e) => set({ scanVantage: e.target.value })}
+            >
+              <option value="">None</option>
+              {vantages.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <div className="form-grid">
+            <Field label="Connections per Second" hint="1 to 20.">
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={s.scanRate}
+                onChange={(e) => set({ scanRate: num(e.target.value) })}
+              />
+            </Field>
+            <Field label="Connections at Once" hint="1 to 8.">
+              <input
+                type="number"
+                min={1}
+                max={8}
+                value={s.scanConcurrency}
+                onChange={(e) => set({ scanConcurrency: num(e.target.value) })}
+              />
+            </Field>
+            <Field
+              label="Scans Need Approval"
+              hint="Broad means more than one Server or more than 100 ports. A scan of an address proven only by its interface always waits."
+              keepHint
+            >
+              <select
+                value={s.scanApproval}
+                onChange={(e) =>
+                  set({
+                    scanApproval: e.target
+                      .value as FirewallSettings["scanApproval"],
+                  })
+                }
+              >
+                <option value="broad">When Broad</option>
+                <option value="always">Always</option>
+                <option value="never">Never</option>
+              </select>
+            </Field>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={s.scanSelfApproval}
+              onChange={(e) => set({ scanSelfApproval: e.target.checked })}
+            />{" "}
+            Whoever Started a Scan May Approve It
+          </label>
+          {s.exposureScans && !s.scanVantage && (
+            <p className="notice warning" role="note">
+              Choose the vantage point before saving with scans allowed.
+            </p>
+          )}
+        </fieldset>
+      </Panel>
       <Panel title="GeoIP">
         <div className="form-grid">
           <label className="check">
@@ -1017,6 +1139,7 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "rules", label: "Rules" },
     { id: "traffic", label: "Traffic" },
     { id: "proxy", label: "Pangolin and Proxy" },
+    { id: "exposure", label: "Exposure" },
     ...(admin
       ? [
           { id: "cloudflare", label: "Cloudflare" },
@@ -1039,7 +1162,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses, traffic, proxy refusals and Cloudflare events across your Servers. Read-only."
+        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure and Cloudflare events across your Servers. Nothing changes in any firewall."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1103,6 +1226,7 @@ export default function FirewallPage({ user }: { user: User }) {
           />
         )}
         {tab === "proxy" && <ProxyTab />}
+        {tab === "exposure" && <ExposureTab user={user} />}
         {tab === "cloudflare" && admin && <CloudflareTab />}
         {tab === "settings" && admin && <SettingsTab />}
       </Tabs>
