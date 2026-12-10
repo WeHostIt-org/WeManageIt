@@ -114,6 +114,7 @@ func (m *Module) exposureView(w http.ResponseWriter, r *http.Request) {
 	v := ExposureView{Servers: []ExposureServer{}, Records: []DNSRow{}, DNSProblems: []string{}, MayReview: review, CheckedAt: m.now().UTC()}
 	byAddr := map[string]*facts{}
 	for _, f := range list {
+		hideConflicts(f.owned, visible)
 		v.Servers = append(v.Servers, f.view(m.canExecute(ctx, u, f.env) && review))
 		for _, a := range f.owned {
 			byAddr[a.Address] = f

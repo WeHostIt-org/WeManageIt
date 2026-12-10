@@ -148,6 +148,18 @@ type OwnedAddress struct {
 	// Conflict names another Server claiming the same address; such an
 	// address is never scanned.
 	Conflict string `json:"conflict,omitempty"`
+	// conflictEnv is that Server's ID, to name it only to who may read it.
+	conflictEnv string
+}
+
+// hideConflicts names a Server claiming the same address only to someone
+// who may read it.
+func hideConflicts(list []OwnedAddress, visible func(string) bool) {
+	for i := range list {
+		if list[i].Conflict != "" && !visible(list[i].conflictEnv) {
+			list[i].Conflict = "another Server"
+		}
+	}
 }
 
 // readExposureDue reads the listening sockets of Servers not read for
@@ -414,7 +426,7 @@ func (m *Module) owned(ctx context.Context, peerAge time.Duration) (ownership, e
 			sort.Strings(oa.Proofs)
 			for _, other := range o.owners[a] {
 				if other != env {
-					oa.Conflict = o.names[other]
+					oa.Conflict, oa.conflictEnv = o.names[other], other
 				}
 			}
 			o.byEnv[env] = append(o.byEnv[env], oa)
