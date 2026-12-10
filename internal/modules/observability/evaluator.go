@@ -597,11 +597,22 @@ func (m *Module) evalRule(ctx context.Context, rule *storedRule, sils []silenceM
 			u.next.Value = math.NaN()
 		}
 		silenced := isMuted || silencedBy(sils, u.next.Labels, rule.Group.FolderID)
+		// Notification policies choose the Alerters; when every policy that
+		// takes the instance is muted by its time intervals, it waits as
+		// under a silence (notifypolicy.go).
+		var route []string
+		if isFiring(u.next.State) && !u.next.Raised && !silenced {
+			var held bool
+			route, held = m.routeAlert(ctx, u.next.Labels, now)
+			silenced = held
+		}
 		u.next.Silenced = silenced
 		switch {
 		case isFiring(u.next.State) && !u.next.Raised && !silenced:
 			if m.Raise != nil {
-				if err := m.Raise(ctx, alertEvent(rule, fp, u.next.Labels, u.next.Value)); err == nil {
+				ev := alertEvent(rule, fp, u.next.Labels, u.next.Value)
+				ev.Route = route
+				if err := m.Raise(ctx, ev); err == nil {
 					u.next.Raised = true
 				}
 			}

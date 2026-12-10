@@ -103,6 +103,12 @@ CREATE INDEX obs_saved_query_shares_principal ON obs_saved_query_shares(principa
  max_range_s integer NOT NULL, default_range_s integer NOT NULL, refresh_s integer NOT NULL DEFAULT 0,
  views bigint NOT NULL DEFAULT 0, last_view_at timestamptz);
 CREATE INDEX obs_public_dashboards_dashboard ON obs_public_dashboards(dashboard_id);`,
+	// O20: notification policies (one tree) and time intervals.
+	`CREATE TABLE obs_time_intervals(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, intervals jsonb NOT NULL DEFAULT '[]',
+ provisioned_from text NOT NULL DEFAULT '', version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE obs_notification_policies(id integer PRIMARY KEY CHECK(id = 1), tree jsonb NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '', provisioned_from text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now());`,
 }
 
 // migrate applies the module's migrations.

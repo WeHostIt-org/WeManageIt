@@ -99,6 +99,7 @@ import {
   Search as SearchIcon,
   Telescope,
   BellOff,
+  Route,
   Target,
   Database,
   Inbox,
@@ -495,6 +496,9 @@ const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
 const ObserveProfiles = lazy(() => import("./modules/observe/pages/Profiles"));
 const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
 const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
+const ObservePolicies = lazy(
+  () => import("./modules/observe/pages/NotificationPolicies"),
+);
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
 const ObserveSources = lazy(
   () => import("./modules/observe/pages/DataSources"),
@@ -1986,6 +1990,7 @@ export default function App() {
     ["Query Library", BookMarked],
     ["Alert rules", BellRing],
     ["Silences", BellOff],
+    ["Notification policies", Route],
     ["SLOs", Target],
     ["Data sources", Database],
     ...(admin
@@ -3125,6 +3130,9 @@ export default function App() {
                     )}
                     {page === "Alert rules" && <ObserveRules user={user} />}
                     {page === "Silences" && <ObserveSilences user={user} />}
+                    {page === "Notification policies" && (
+                      <ObservePolicies user={user} />
+                    )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
                     {page === "Data sources" && (
                       <ObserveSources user={user} environments={environments} />

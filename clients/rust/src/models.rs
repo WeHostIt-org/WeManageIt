@@ -40861,6 +40861,46 @@ pub struct ObserveMigrationInput {
     pub url: ::std::string::String,
 }
 
+/// `ObservePolicyTest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePolicyTest {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "labels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub labels: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+}
+
+/// `ObservePolicyTestResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePolicyTestResult {
+    #[serde(rename = "active")]
+    pub active: bool,
+    #[serde(rename = "held")]
+    pub held: bool,
+    #[serde(rename = "matches")]
+    pub matches: ::serde_json::Map<::std::string::String, ::serde_json::Value>,
+    #[serde(rename = "receivers")]
+    pub receivers: ::std::vec::Vec<::std::string::String>,
+}
+
+/// `ObservePolicyTree` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObservePolicyTree {
+    #[serde(rename = "provisionedFrom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provisioned_from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "root", skip_serializing_if = "::std::option::Option::is_none")]
+    pub root: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
 /// `ObserveProfileDiffInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -42429,6 +42469,52 @@ pub struct ObserveThresholdRule {
     pub threshold: ::std::option::Option<f64>,
     #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
     pub title: ::std::option::Option<::std::string::String>,
+}
+
+/// `ObserveTimeInterval` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveTimeInterval {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "provisionedFrom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provisioned_from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "time_intervals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time_intervals: ::std::option::Option<::std::vec::Vec<ObserveTimeIntervalTimeIntervalsItem>>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "usedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub used_by: ::std::option::Option<i64>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveTimeIntervalTimeIntervalsItem {
+    #[serde(rename = "days_of_month", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days_of_month: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "location", skip_serializing_if = "::std::option::Option::is_none")]
+    pub location: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "months", skip_serializing_if = "::std::option::Option::is_none")]
+    pub months: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "times", skip_serializing_if = "::std::option::Option::is_none")]
+    pub times: ::std::option::Option<::std::vec::Vec<ObserveTimeIntervalTimeIntervalsItemTimesItem>>,
+    #[serde(rename = "weekdays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub weekdays: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "years", skip_serializing_if = "::std::option::Option::is_none")]
+    pub years: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ObserveTimeIntervalTimeIntervalsItemTimesItem {
+    #[serde(rename = "end_time", skip_serializing_if = "::std::option::Option::is_none")]
+    pub end_time: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "start_time", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start_time: ::std::option::Option<::std::string::String>,
 }
 
 /// `ObserveWriteInput` in the OpenAPI contract.

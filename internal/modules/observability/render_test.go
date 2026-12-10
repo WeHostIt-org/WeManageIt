@@ -45,7 +45,9 @@ func TestRenderRequestRules(t *testing.T) {
 		}
 	}
 	// Someone who cannot see the dashboard cannot draw it.
-	m.Renderers = func(context.Context) []RendererState { return []RendererState{{URL: "http://127.0.0.1:1", Status: "running"}} }
+	m.Renderers = func(context.Context) []RendererState {
+		return []RendererState{{URL: "http://127.0.0.1:1", Status: "running"}}
+	}
 	other := platform.User{ID: "00000000-0000-0000-0000-0000000000d1", Username: "other", Role: "viewer"}
 	if w := call(t, private, "POST", "/api/observe/render", body, other, onlyA); w.Code != 404 {
 		t.Fatalf("render of an unseen dashboard: %d", w.Code)
@@ -60,7 +62,9 @@ func TestRenderRequestRules(t *testing.T) {
 func TestRenderConcurrencyLimit(t *testing.T) {
 	m, private, _, _ := publicSetup(t)
 	setRendering(t, m, true)
-	m.Renderers = func(context.Context) []RendererState { return []RendererState{{URL: "http://127.0.0.1:1", Status: "running"}} }
+	m.Renderers = func(context.Context) []RendererState {
+		return []RendererState{{URL: "http://127.0.0.1:1", Status: "running"}}
+	}
 	m.CoreURL = func(context.Context) string { return "https://core.test" }
 	sem := m.renders.slots()
 	for i := 0; i < renderConcurrent; i++ {

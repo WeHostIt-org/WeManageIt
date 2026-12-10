@@ -148,6 +148,8 @@ type Module struct {
 	// being drawn (render.go).
 	Renderers func(ctx context.Context) []RendererState
 	renders   renderJobs
+	// policy caches the notification policy tree (notifypolicy.go).
+	policy policyCache
 }
 
 type cachedSource struct {
@@ -472,6 +474,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerCompat(private)
 	m.registerPublic(private, public)
 	m.registerRender(private, public)
+	m.registerPolicies(private)
 }
 
 var errNotFound = errors.New("not found")

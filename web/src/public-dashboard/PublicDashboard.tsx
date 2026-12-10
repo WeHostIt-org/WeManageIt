@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Viz } from "../modules/observe/pages/common";
 import type { Frame } from "../modules/observe/pages/api";
+import { formatDateTime } from "../lib/datetime";
 
 type PublicPanel = {
   id: string;
@@ -214,7 +215,7 @@ export default function PublicDashboard({
           {loading
             ? "Updating…"
             : data
-              ? `Data as of ${new Date(data.to).toLocaleString()}` +
+              ? `Data as of ${formatDateTime(data.to)}` +
                 (refresh
                   ? paused
                     ? ". Updates are paused."

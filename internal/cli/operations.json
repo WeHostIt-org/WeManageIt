@@ -8581,6 +8581,94 @@
     "Status": 200
   },
   {
+    "Name": "readNotificationPolicyTree",
+    "Method": "GET",
+    "Path": "/api/observe/policies",
+    "Title": "Read the notification policy tree",
+    "Note": "The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replaceNotificationPolicyTree",
+    "Method": "PUT",
+    "Path": "/api/observe/policies",
+    "Title": "Replace the notification policy tree",
+    "Note": "Send the version you read; a stale version gets 409. Provisioned trees are read-only.",
+    "Access": "operator",
+    "Input": "ObservePolicyTree",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testWhereAlertWouldGo",
+    "Method": "POST",
+    "Path": "/api/observe/policies/test",
+    "Title": "Test where an alert would go",
+    "Note": "The policies that take an alert with these labels at the given time, and whether time intervals hold it back.",
+    "Access": "user",
+    "Input": "ObservePolicyTest",
+    "Output": "ObservePolicyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTimeIntervals",
+    "Method": "GET",
+    "Path": "/api/observe/time-intervals",
+    "Title": "List time intervals",
+    "Note": "Named times in Alertmanager format, with how many policies use each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveTimeInterval[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createTimeInterval",
+    "Method": "POST",
+    "Path": "/api/observe/time-intervals",
+    "Title": "Create a time interval",
+    "Note": "Name and intervals: times, weekdays, days_of_month, months, years and location.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateTimeInterval",
+    "Method": "PUT",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Update a time interval",
+    "Note": "Send the version you read. A time interval used by policies keeps its name.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteTimeInterval",
+    "Method": "DELETE",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Delete a time interval",
+    "Note": "Refused while policies use it.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSLOs",
     "Method": "GET",
     "Path": "/api/observe/slos",

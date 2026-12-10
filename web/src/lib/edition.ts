@@ -186,6 +186,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Query Library": "observability",
   "Alert rules": "observability",
   Silences: "observability",
+  "Notification policies": "observability",
   SLOs: "observability",
   "Data sources": "observability",
   Ingestion: "observability",

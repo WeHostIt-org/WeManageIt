@@ -178,9 +178,9 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | Data source–managed rules (Prometheus/Loki ruler) | **Partial** | Read-only listing of an external Prometheus/Loki's rules and alerts. Editing them **Skip** (their own config is the source of truth) | O9 |
 | Recording rules | **Match** | Write back into the WeManageIt metric store | O9 |
 | Contact points | **Match (existing)** | Alerters (the `alerts` module) are the contact points. Observability alerts reach them like every other alert | — |
-| Notification policies (routing tree, grouping, timings) | **Hand-off** | Incident rules with `labelMatchers` plus escalation policies in the Incidents design; Alerters' own type and level filters for plain delivery | Incidents |
+| Notification policies (routing tree, grouping, timings) | **Partial** | `obs_notification_policies`: one Alertmanager-style tree (matchers, continue, inherited Alerters, mute and active time intervals) chooses the Alerters of a firing instance. Grouping and group timings stay with incident rules and escalation policies | O20 |
 | Silences | **Match** | `obs_silences` in Observability, evaluated before an alert is raised (§3.4) | O9 |
-| Mute timings / active timings | **Partial** | The shared maintenance windows, referenced by rules or folders. Recurring time intervals that are not maintenance windows, such as "weekdays 9–17", are **Defer** | O9 |
+| Mute timings / active timings | **Match** | Maintenance windows for rules and folders, plus recurring `obs_time_intervals` in Alertmanager format, used by notification policies as mute or active times | O9, O20 |
 | Alert state history | **Match** | `obs_alert_state_history`, kept 30 days; the "state history" view per rule | O9 |
 | Import of Prometheus rule files | **Match** | YAML `groups:` → rules (and recording rules) | O9 |
 | Import of Grafana alert rules | **Match** | Unified alerting provisioning JSON/YAML. Observability's importer also maps contact points, notification policies and mute timings itself (§12.3) | O10 |
@@ -194,8 +194,8 @@ These interfaces were sent to the sibling sessions as proposals (shared notes: `
 | Dashboard permissions | **Match** | Dashboard phase j shares, plus folder inheritance | O10 |
 | Playlists | **Match** | Dashboard design §5.4 (phase i); adds "by tag" playlists | (dashboards i) |
 | Snapshots | **Match** | Frozen data and JSON, explicit warning that the data is visible to whoever has the link, expiry (1 h – 30 d), deletable, audited (§11.5). External snapshot servers **Skip** | O13 |
-| Public dashboards ("shared dashboards") | **Skip** | Decision 7: sharing is signed-in only. Dashboards are shared with people and groups; Status pages cover public health (§11.6) | — |
-| Reporting / PDF | **Partial** | No server-side PNG or PDF rendering: it needs headless Chromium, too heavy for small VPSs (Grafana Image Renderer needs ~1 GB). Instead: a print stylesheet so the browser's "Save as PDF" gives a clean report, and scheduled reports that email a **snapshot link** plus CSV attachments of chosen panels. Server-side PNG/PDF **Defer**, as an optional renderer container if people ask | O13 |
+| Public dashboards ("shared dashboards") | **Match** | Off by default; hashed, revocable links with expiry, read with the sharer's rights frozen at share time (§11.6) | O20 |
+| Reporting / PDF | **Partial** | Print stylesheet and scheduled snapshot-link reports with CSV (O13). Server-side PNG and PDF through the optional Renderer add-on (headless Chromium that reaches only Core). Scheduled reports with a PDF attached are not built yet | O13, O20 |
 | Dashboard JSON import (Grafana model, schema v16+) | **Match** | §12 | O10 |
 | Grafana.com dashboards by ID | **Match** | Fetched by Core through the guard when external fetches are on and `grafana.com` is allowlisted (dashboard design decision 6) | O10 |
 | Provisioning as code | **Match** | Files in a Git repository (existing Git/GitOps modules) or the declarative instance YAML (`wmi instance apply`): data sources (secrets by reference to secret backends), folders, dashboards (ours or Grafana JSON), alert and recording rules (Prometheus or Grafana format). Provisioned items are read-only in the UI with "Provisioned from …" | O13 |
@@ -998,9 +998,15 @@ A snapshot holds **data**, not queries. Creating one shows exactly what will be 
 - The creator or an admin can delete it.
 - Reading a snapshot always needs a signed-in session (decision 7). There is no public snapshot setting.
 
-### 11.6 No public dashboards
+### 11.6 Public dashboards
 
-Dashboards are shared only with signed-in people and groups, through the dashboard shares and folder permissions (decision 7). Anonymous, token-URL dashboards are not built. Status pages remain the way to publish health publicly.
+Decision 7 kept sharing signed-in only until O20, which adds public links under these conditions:
+
+- Off until an administrator allows them (Settings, Dashboard Sharing); turning the setting off stops every link at once.
+- Only someone with admin access to the dashboard makes a link, and acknowledges that its data becomes public. The key is shown once and stored as a digest; links can expire and be revoked, and create and revoke are audited. Views are counted, not audited one by one.
+- A visitor's cookies and headers are ignored. The link serves only the dashboard's saved queries, with only the variables and ranges the sharer allowed, and refreshes no faster than every 30 seconds, from a cache.
+- Data is read with the sharer's scope frozen when the link was made, intersected with their scope now. A sharer who is disabled or loses access to the dashboard stops the link. Inventory, annotation and profile sources, Action buttons and custom panels are never served.
+- Requests are rate limited per link and per address; the page has its own strict CSP and no app shell. Revoked, expired and unknown links answer 404 alike.
 
 ### 11.7 Secrets and audit
 

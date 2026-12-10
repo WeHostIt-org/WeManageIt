@@ -1014,3 +1014,39 @@ a.button.ox-explore-link {
 .ox-shift input {
   width: 5rem;
 }
+
+/* Notification policies (pages/NotificationPolicies.tsx). */
+.np-tree,
+.np-tree ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.np-tree ol {
+  margin-inline-start: var(--space-16);
+  padding-inline-start: var(--space-14);
+  border-inline-start: 1px solid var(--border);
+}
+.np-policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-8) 0;
+}
+.np-policy > div:first-child {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.np-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-8);
+}
+.np-test > :first-child {
+  flex: 1 1 18rem;
+}

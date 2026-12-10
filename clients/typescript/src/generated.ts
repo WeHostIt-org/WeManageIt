@@ -846,6 +846,9 @@ export type ObserveKind = { builtin: boolean; capabilities: { adHoc: boolean; al
 export type ObserveMigration = Record<string, unknown>;
 export type ObserveMigrationApply = { contactPoints?: boolean; create?: Record<string, Record<string, string> | null> | null; dashboards?: string[] | null; datasources?: Record<string, string> | null; keepColours?: boolean; rules?: boolean; };
 export type ObserveMigrationInput = { allowPrivate?: boolean; token: string; url: string; };
+export type ObservePolicyTest = { at?: string | null; labels?: Record<string, string> | null; };
+export type ObservePolicyTestResult = { active: boolean; held: boolean; matches: Record<string, unknown>; receivers: string[]; };
+export type ObservePolicyTree = { provisionedFrom?: string; root?: Record<string, unknown>; updatedAt?: string; updatedBy?: string; version?: number; };
 export type ObserveProfileDiffInput = { baseline: { from?: string; selector?: string; to?: string; }; comparison: { from?: string; selector?: string; to?: string; }; maxNodes?: number; profileType: string; };
 export type ObserveProfileQuery = { from?: string; groupBy?: string[] | null; maxNodes?: number; profileType: string; selector?: string; spans?: string[] | null; step?: number; to?: string; };
 export type ObserveProfileSeries = { series: ({ labels: Record<string, string> | null; points: (number[] | null)[] | null; })[] | null; unit: string; };
@@ -885,6 +888,7 @@ export type ObserveSnapshotInput = { acknowledgeDataSharing: boolean; dashboard?
 export type ObserveStorage = Record<string, unknown>;
 export type ObserveTarget = { at: string; durationSeconds: number; error: string; samples: number; target: string; up: boolean; };
 export type ObserveThresholdRule = { annotations?: Record<string, string> | null; datasourceUid?: string; folderId?: string; for?: number; group?: string; intervalSeconds?: number; labels?: Record<string, string> | null; op?: string; query?: unknown; reducer?: string; threshold?: number; title?: string; };
+export type ObserveTimeInterval = { id?: string; name?: string; provisionedFrom?: string; time_intervals?: ({ days_of_month?: string[] | null; location?: string; months?: string[] | null; times?: ({ end_time?: string; start_time?: string; })[] | null; weekdays?: string[] | null; years?: string[] | null; })[] | null; updatedAt?: string; usedBy?: number; version?: number; };
 export type ObserveWriteInput = { environmentId?: string; logs?: ({ body?: string; labels?: Record<string, string> | null; level?: string; time?: string; })[] | null; metrics?: ({ labels?: Record<string, string> | null; name?: string; time?: string; type?: string; value?: number; })[] | null; };
 export type Occurrence = { checkJobId: string; detail: string; due: string; handlerJobId: string; id: number; jobId: string; jobState: string; jobs: string[] | null; outcome: string; recordedAt: string; runState: string; };
 export type OffboardImpact = { apiKeys: number; applied: boolean; blocked: string; challenges: number; elevations: number; identities: number; invitations: number; jobs: number; owned: ({ count: number; label: string; table: string; })[] | null; role: string; sessions: number; status: string; terminals: number; userId: string; username: string; workspaces: number; };
@@ -5139,6 +5143,48 @@ export interface Operations {
    * `DELETE /api/observe/silences/{id}` · requires operator or administrator.
    */
   expireSilence(id: string): Promise<OK>;
+  /**
+   * Read the notification policy tree.
+   * The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.
+   * `GET /api/observe/policies` · requires any role.
+   */
+  readNotificationPolicyTree(query?: Query): Promise<ObservePolicyTree>;
+  /**
+   * Replace the notification policy tree.
+   * Send the version you read; a stale version gets 409. Provisioned trees are read-only.
+   * `PUT /api/observe/policies` · requires operator or administrator.
+   */
+  replaceNotificationPolicyTree(body: ObservePolicyTree): Promise<ObservePolicyTree>;
+  /**
+   * Test where an alert would go.
+   * The policies that take an alert with these labels at the given time, and whether time intervals hold it back.
+   * `POST /api/observe/policies/test` · requires any role.
+   */
+  testWhereAlertWouldGo(body: ObservePolicyTest): Promise<ObservePolicyTestResult>;
+  /**
+   * List time intervals.
+   * Named times in Alertmanager format, with how many policies use each.
+   * `GET /api/observe/time-intervals` · requires any role.
+   */
+  listTimeIntervals(query?: Query): Promise<ObserveTimeInterval[]>;
+  /**
+   * Create a time interval.
+   * Name and intervals: times, weekdays, days_of_month, months, years and location.
+   * `POST /api/observe/time-intervals` · requires operator or administrator.
+   */
+  createTimeInterval(body: ObserveTimeInterval): Promise<ID>;
+  /**
+   * Update a time interval.
+   * Send the version you read. A time interval used by policies keeps its name.
+   * `PUT /api/observe/time-intervals/{id}` · requires operator or administrator.
+   */
+  updateTimeInterval(id: string, body: ObserveTimeInterval): Promise<ID>;
+  /**
+   * Delete a time interval.
+   * Refused while policies use it.
+   * `DELETE /api/observe/time-intervals/{id}` · requires operator or administrator.
+   */
+  deleteTimeInterval(id: string): Promise<OK>;
   /**
    * List SLOs.
    * Service level objectives with their targets and windows.
@@ -12146,6 +12192,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
+  createTimeInterval: ["POST","/api/observe/time-intervals",[],true],
   createUptimeMonitor: ["POST","/api/uptime/monitors",[],true],
   createUptimeProxy: ["POST","/api/uptime/proxies",[],true],
   createUptimeTag: ["POST","/api/uptime/tags",[],true],
@@ -12244,6 +12291,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteStoredFile: ["DELETE","/api/workspaces/{id}/storage/file",["id"],false],
   deleteTalosCluster: ["DELETE","/api/kubernetes/omni/clusters/{cluster}",["cluster"],false],
   deleteThroughKubernetesAPIProxy: ["DELETE","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  deleteTimeInterval: ["DELETE","/api/observe/time-intervals/{id}",["id"],false],
   deleteUptimeKumaImport: ["DELETE","/api/uptime/imports/{id}",["id"],false],
   deleteUptimeMonitor: ["DELETE","/api/uptime/monitors/{id}",["id"],false],
   deleteUptimeProxy: ["DELETE","/api/uptime/proxies/{id}",["id"],false],
@@ -12658,6 +12706,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
+  listTimeIntervals: ["GET","/api/observe/time-intervals",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
@@ -12965,6 +13014,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readNodeSExpressionContext: ["GET","/api/flows/{id}/expressions/context",["id"],false],
   readNotificationAudience: ["GET","/api/notify/audiences/{id}",["id"],false],
   readNotificationEvent: ["GET","/api/notify/events/{id}",["id"],false],
+  readNotificationPolicyTree: ["GET","/api/observe/policies",[],false],
   readNotificationRoute: ["GET","/api/notify/routes/{id}",["id"],false],
   readNotificationSource: ["GET","/api/notify/sources/{id}",["id"],false],
   readNotificationSubscriber: ["GET","/api/notify/subscribers/{id}",["id"],false],
@@ -13190,6 +13240,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   replaceAssetSRunbooks: ["PUT","/api/incident-assets/{asset}/runbooks",["asset"],true],
   replaceCoreDownWatchers: ["PUT","/api/uptime/watchers",[],true],
   replaceFolderPermissions: ["PUT","/api/dashboard-folders/{id}/permissions",["id"],true],
+  replaceNotificationPolicyTree: ["PUT","/api/observe/policies",[],true],
   replaceRunbookSLinks: ["PUT","/api/runbooks/{id}/links",["id"],true],
   replaceSavedQuerySShares: ["PUT","/api/observe/queries/{id}/shares",["id"],true],
   replaceStaticRouteSFiles: ["PUT","/api/http-routes/{id}/files",["id"],true],
@@ -13450,6 +13501,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
+  testWhereAlertWouldGo: ["POST","/api/observe/policies/test",[],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
   turnOffAutomaticImageUpdates: ["DELETE","/api/image-updates/policies/{id}",["id"],false],
   turnOffICSFeed: ["DELETE","/api/oncall/schedules/{id}/ics",["id"],false],
@@ -13543,6 +13595,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   updateSilence: ["PUT","/api/observe/silences/{id}",["id"],true],
   updateStatusPage: ["PUT","/api/uptime/pages/{id}",["id"],true],
   updateStatusSettings: ["PUT","/api/uptime/settings",[],true],
+  updateTimeInterval: ["PUT","/api/observe/time-intervals/{id}",["id"],true],
   updateUptimeMonitor: ["PUT","/api/uptime/monitors/{id}",["id"],true],
   updateUptimeProxy: ["PUT","/api/uptime/proxies/{id}",["id"],true],
   updateUptimeTag: ["PUT","/api/uptime/tags/{id}",["id"],true],

@@ -6104,6 +6104,77 @@ impl Client {
         self.call("DELETE", &crate::path("/api/observe/silences/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Read the notification policy tree.
+    ///
+    /// The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.
+    ///
+    /// `GET /api/observe/policies` · requires any role.
+    pub async fn read_notification_policy_tree(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/policies", query, None).await
+    }
+
+    /// Replace the notification policy tree.
+    ///
+    /// Send the version you read; a stale version gets 409. Provisioned trees are read-only.
+    ///
+    /// `PUT /api/observe/policies` · requires operator or administrator.
+    ///
+    /// Body schema: `ObservePolicyTree` in the OpenAPI contract.
+    pub async fn replace_notification_policy_tree<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/observe/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Test where an alert would go.
+    ///
+    /// The policies that take an alert with these labels at the given time, and whether time intervals hold it back.
+    ///
+    /// `POST /api/observe/policies/test` · requires any role.
+    ///
+    /// Body schema: `ObservePolicyTest` in the OpenAPI contract.
+    pub async fn test_where_alert_would_go<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/policies/test", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List time intervals.
+    ///
+    /// Named times in Alertmanager format, with how many policies use each.
+    ///
+    /// `GET /api/observe/time-intervals` · requires any role.
+    pub async fn list_time_intervals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/observe/time-intervals", query, None).await
+    }
+
+    /// Create a time interval.
+    ///
+    /// Name and intervals: times, weekdays, days_of_month, months, years and location.
+    ///
+    /// `POST /api/observe/time-intervals` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveTimeInterval` in the OpenAPI contract.
+    pub async fn create_time_interval<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/observe/time-intervals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a time interval.
+    ///
+    /// Send the version you read. A time interval used by policies keeps its name.
+    ///
+    /// `PUT /api/observe/time-intervals/{id}` · requires operator or administrator.
+    ///
+    /// Body schema: `ObserveTimeInterval` in the OpenAPI contract.
+    pub async fn update_time_interval<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/observe/time-intervals/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a time interval.
+    ///
+    /// Refused while policies use it.
+    ///
+    /// `DELETE /api/observe/time-intervals/{id}` · requires operator or administrator.
+    pub async fn delete_time_interval(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/observe/time-intervals/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// List SLOs.
     ///
     /// Service level objectives with their targets and windows.

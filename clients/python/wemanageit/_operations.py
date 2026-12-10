@@ -5862,6 +5862,73 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/observe/silences/{id}", {"id": id}), None, None)
 
+    def read_notification_policy_tree(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the notification policy tree.
+
+        The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.
+
+        ``GET /api/observe/policies`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/policies", query, None)
+
+    def replace_notification_policy_tree(self, body: Any) -> Any:
+        """Replace the notification policy tree.
+
+        Send the version you read; a stale version gets 409. Provisioned trees are read-only.
+
+        ``PUT /api/observe/policies`` · requires operator or administrator.
+        Body schema: ``ObservePolicyTree`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/observe/policies", None, body)
+
+    def test_where_alert_would_go(self, body: Any) -> Any:
+        """Test where an alert would go.
+
+        The policies that take an alert with these labels at the given time, and whether time intervals hold it back.
+
+        ``POST /api/observe/policies/test`` · requires any role.
+        Body schema: ``ObservePolicyTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/policies/test", None, body)
+
+    def list_time_intervals(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List time intervals.
+
+        Named times in Alertmanager format, with how many policies use each.
+
+        ``GET /api/observe/time-intervals`` · requires any role.
+        """
+        return self.call("GET", "/api/observe/time-intervals", query, None)
+
+    def create_time_interval(self, body: Any) -> Any:
+        """Create a time interval.
+
+        Name and intervals: times, weekdays, days_of_month, months, years and location.
+
+        ``POST /api/observe/time-intervals`` · requires operator or administrator.
+        Body schema: ``ObserveTimeInterval`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/observe/time-intervals", None, body)
+
+    def update_time_interval(self, id: str, body: Any) -> Any:
+        """Update a time interval.
+
+        Send the version you read. A time interval used by policies keeps its name.
+
+        ``PUT /api/observe/time-intervals/{id}`` · requires operator or administrator.
+        Body schema: ``ObserveTimeInterval`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/observe/time-intervals/{id}", {"id": id}), None, body)
+
+    def delete_time_interval(self, id: str) -> Any:
+        """Delete a time interval.
+
+        Refused while policies use it.
+
+        ``DELETE /api/observe/time-intervals/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/observe/time-intervals/{id}", {"id": id}), None, None)
+
     def list_s_l_os(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List SLOs.
 

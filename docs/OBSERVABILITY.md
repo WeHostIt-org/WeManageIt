@@ -15,6 +15,7 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Profiles** | `#observe/profiles` | Flame graphs of where services spend CPU and memory, a timeline to narrow the range, and **Diff** between two ranges, with the Pyroscope Core add-on ([Profiles](#profiles)) |
 | **Alert Rules** | `#observe/rules` | Alerting and recording rules by folder and group, with their state, health and last evaluation ([Alerting](#alerting)) |
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
+| **Notification Policies** | `#observe/policies` | The tree that sends each firing alert to chosen Alerters by its labels, and the **Time Intervals** that mute a policy or say when it is active ([Notification policies](#notification-policies)) |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
 | **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
@@ -233,6 +234,20 @@ Core labels every profile with the token's Server and workspace (`wmi_environmen
 ## Alerting
 
 Alert rules query any source that supports it, combine results with expressions (math, reduce, resample, threshold and Grafana's classic conditions), and fire after a pending period. **Preview** in the rule editor shows the instances the rule would produce now. A firing rule raises an ordinary WeManageIt alert (type `observability_rule`, **Observe alert rule** in Alerters), so Alerters deliver it and incident rules can route it by label (`label.<name>` in the alert's details). **Silences** keep matching instances from notifying; rules can also be muted during [maintenance windows](STATUS.md#maintenance) from **Status → Maintenance**. Recording rules write their results back as metrics. Prometheus rule files and Grafana alerting provisioning files import under **Alert Rules → Import**.
+
+### Notification policies
+
+Without a policy tree, a firing alert goes to every Alerter that matches it. **Notification Policies** routes alerts the way Grafana and Alertmanager do instead:
+
+- Every alert enters the **Default Policy**. It goes down to the first child policy whose matchers it meets (`team="db"`, `severity=~"critical|page"`, `env!="prod"`), then to that child's children, and the deepest policy that takes it delivers it.
+- A policy with **Continue to the next matching policy** lets the next matching sibling take the alert too, so one alert can reach several Alerters.
+- A policy without Alerters uses its parent's. A Default Policy without Alerters leaves alerts that reach it to every matching Alerter.
+- **Muted During** holds a policy back during the chosen time intervals; **Active Only During** holds it back outside them. When every policy that takes an alert is held back, the alert waits, shown as silenced, and is raised when the time interval ends if it is still firing.
+- **Test Routing** shows where an alert with the labels you type would go now.
+
+**Time Intervals** name times in Alertmanager's format: times of day (`09:00-17:00`), weekdays (`monday:friday`), days of the month (`1:7`, `-1` for the last day), months, years and a time zone; every field given must match. A time interval used by a policy cannot be deleted or renamed until the policies stop using it. Policies and time intervals that came from provisioning files are read-only here.
+
+Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, and `GET`, `POST`, `PUT` and `DELETE /api/observe/time-intervals`.
 
 **SLOs** take a good/total ratio or a threshold over any metric, a target and a window of 7 to 30 days; WeManageIt generates the recording rules and multi-window burn-rate alerts and reports the error budget.
 

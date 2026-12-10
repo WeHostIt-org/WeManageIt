@@ -639,6 +639,7 @@
             "Profiles",
             "Alert rules",
             "Silences",
+            "Notification policies",
             "SLOs",
             "Data sources",
             "Ingestion",
