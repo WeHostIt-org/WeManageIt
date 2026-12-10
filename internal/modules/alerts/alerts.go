@@ -124,6 +124,11 @@ const (
 	// findings, warning for medium; key firewall-exposure:<finding>). It is
 	// resolved when the finding is resolved, acknowledged or suppressed.
 	FirewallExposure = "firewall_exposure"
+	// FirewallDrift is WeManageIt's firewall table on a Server differing from
+	// what was last applied, or gone (warning, key firewall-drift:<server>,
+	// detail drift). Applying the rule set again or adopting what is there
+	// resolves it.
+	FirewallDrift = "firewall_drift"
 	// ChangeFreeze is a change freeze window that started (info, open while
 	// it is on) or an emergency override of one (warning, open until it
 	// ends or is revoked).
@@ -156,7 +161,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

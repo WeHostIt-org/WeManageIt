@@ -294,6 +294,12 @@ With `-exposure-scanner` (or `WMI_EXPOSURE_SCANNER=true`), the server may be the
 
 Whatever Core asks, the agent dials IP addresses only (never a name), refuses private, loopback, link-local, shared, documentation, multicast and cloud metadata addresses, sends nothing but a TLS handshake on TLS ports, and keeps to at most 16 addresses and 1,024 ports an address per task, 20 connections a second, 8 at once, 3 seconds per connection and 180 seconds per task. Stopping a scan in Core stops the agent within about 5 seconds.
 
+## Host firewall changes
+
+With `-firewall-manage` (or `WMI_FIREWALL_MANAGE=true`), Core may apply [rule sets](FIREWALL.md#rule-sets-and-changes) to this server's host firewall. WeManageIt cannot turn this on. It also needs `-host-root`, the host's network namespace (the native agent, or a container with `network_mode: host` and `pid: host`) and `nft` on the host.
+
+The agent writes only its own nftables table, `inet wmi_managed`, with `nft -f -` (the script on standard input, no shell), after `nft -c` as a dry run. Before each change it checks again that SSH, its connection to Core, DNS, loopback, established connections and IPv6 neighbour discovery stay open, and saves the table it replaces in a `firewall` folder beside its identity file (mode 0700, files 0600). It restores that table by itself unless Core confirms the change within the window, also after a restart. To remove WeManageIt's rules by hand: `nft delete table inet wmi_managed`.
+
 ## Uptime checks
 
 With `-uptime`, and once an administrator approves the server under **Status → Vantage Points**, the agent becomes a **vantage point** for [Status](STATUS.md#vantage-points): it checks monitors from its own network, so an outage is confirmed before anyone is told, and it can check what only it can reach (system services, PM2 processes, Tailscale peers, services on its private network). Tick **Run uptime checks** in the install command (`--uptime`), run the installer with `--update-options --uptime` and the server's other options, or add it to the container's command. The published agents leave out the database, MongoDB, Kafka, MQTT, JSON query and GameDig checkers to stay small; Core runs those checks (see [How agents check](STATUS.md#how-agents-check)).

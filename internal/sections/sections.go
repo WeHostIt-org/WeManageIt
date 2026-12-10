@@ -314,6 +314,7 @@ var eventSections = map[string]string{
 	"alert.crowdsec_hub_updates":      "security-access/crowdsec",
 	"alert.crowdsec_down":             "security-access/crowdsec",
 	"alert.firewall_exposure":         "security-access/firewall",
+	"alert.firewall_drift":            "security-access/firewall",
 	"alert.database":                  "infrastructure/databases",
 	"alert.change_freeze":             "automation/change-calendar",
 	"alert.cost_budget":               "overview/cost",

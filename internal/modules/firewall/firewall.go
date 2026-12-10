@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/fwrules"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/platform"
@@ -136,7 +137,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -206,6 +207,14 @@ type Module struct {
 	// Raise and Resolve open and close alerts.
 	Raise   func(ctx context.Context, e alerts.Event) error
 	Resolve func(ctx context.Context, key, message string) error
+
+	// FW5, rule changes. Apply, Confirm and Rollback reach a Server's agent
+	// (which restores the previous rules by itself unless confirmed);
+	// AgentApproved says whether an administrator approved the agent.
+	Apply         func(ctx context.Context, agent string, in agentprotocol.FirewallApplyRequest) (agentprotocol.FirewallApplyResult, error)
+	Confirm       func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
+	Rollback      func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
+	AgentApproved func(ctx context.Context, agent string) bool
 
 	mu       sync.Mutex
 	blocks   []BlockSource
@@ -300,6 +309,20 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/firewall/exposure/scans", m.startScan)
 	mux.HandleFunc("GET /api/firewall/exposure/scans/{id}", m.getScan)
 	mux.HandleFunc("POST /api/firewall/exposure/scans/{id}/stop", m.stopScan)
+	// FW5: rule sets and changes to WeManageIt's own nftables table.
+	mux.HandleFunc("GET /api/firewall/rulesets", m.listRuleSets)
+	mux.HandleFunc("POST /api/firewall/rulesets", m.createRuleSet)
+	mux.HandleFunc("PUT /api/firewall/rulesets/{id}", m.saveRuleSet)
+	mux.HandleFunc("POST /api/firewall/rulesets/{id}/archive", m.archiveRuleSet)
+	mux.HandleFunc("GET /api/firewall/rule-templates", m.templates)
+	mux.HandleFunc("GET /api/environments/{id}/firewall/managed", m.managedView)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/changes/preview", m.previewChange)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/changes", m.requestChange)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/adopt", m.adoptObserved)
+	mux.HandleFunc("GET /api/firewall/changes", m.listChanges)
+	mux.HandleFunc("GET /api/firewall/changes/{id}", m.getChange)
+	mux.HandleFunc("POST /api/firewall/changes/{id}/keep", m.keepChange)
+	mux.HandleFunc("POST /api/firewall/changes/{id}/rollback", m.rollbackChange)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
@@ -361,12 +384,33 @@ type Settings struct {
 	// ScanSelfApproval lets whoever started a scan approve it. Off by
 	// default.
 	ScanSelfApproval bool `json:"scanSelfApproval"`
-	Version          int  `json:"version"`
+	// RuleChanges turns changes to Servers' firewalls on (FW5). Off by
+	// default; turning it off is the kill switch: changes waiting are
+	// cancelled and changes in their window rolled back.
+	RuleChanges bool `json:"ruleChanges"`
+	// RuleWindowSeconds is how long an agent waits for confirmation before
+	// it restores the previous rules (30–600).
+	RuleWindowSeconds int `json:"ruleWindowSeconds"`
+	// RuleApproval is when a change waits for Approvals: broad (a new
+	// default for incoming traffic, a drop from every address, a removal,
+	// or more than 20 changed lines), always, or never.
+	RuleApproval       string   `json:"ruleApproval"`
+	RuleApprovalGroups []string `json:"ruleApprovalGroups"`
+	RuleSelfApproval   bool     `json:"ruleSelfApproval"`
+	// ManagementSources are the networks administrators reach Servers from
+	// (CIDRs): SSH from them must stay open. Empty means SSH from
+	// everywhere must stay open.
+	ManagementSources []string `json:"managementSources"`
+	// SSHPorts are the SSH ports to keep open, besides those sshd is seen
+	// listening on.
+	SSHPorts []int `json:"sshPorts"`
+	Version  int   `json:"version"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}, CountDays: 7, CloudflareSeconds: 300,
-		ExposureSeconds: 300, CertDays: 21, ScanRate: 10, ScanConcurrency: 4, ScanApproval: "broad", ScanApprovalGroups: []string{}}
+		ExposureSeconds: 300, CertDays: 21, ScanRate: 10, ScanConcurrency: 4, ScanApproval: "broad", ScanApprovalGroups: []string{},
+		RuleWindowSeconds: 120, RuleApproval: "broad", RuleApprovalGroups: []string{}, ManagementSources: []string{}, SSHPorts: []int{22}}
 }
 
 func (s *Settings) normalize() {
@@ -412,6 +456,24 @@ func (s *Settings) normalize() {
 		s.ScanApprovalGroups = []string{}
 	}
 	s.ScanVantage = strings.TrimSpace(s.ScanVantage)
+	if s.RuleWindowSeconds == 0 {
+		s.RuleWindowSeconds = d.RuleWindowSeconds
+	}
+	if s.RuleApproval == "" {
+		s.RuleApproval = d.RuleApproval
+	}
+	if s.RuleApprovalGroups == nil {
+		s.RuleApprovalGroups = []string{}
+	}
+	if s.ManagementSources == nil {
+		s.ManagementSources = []string{}
+	}
+	for i := range s.ManagementSources {
+		s.ManagementSources[i] = strings.TrimSpace(s.ManagementSources[i])
+	}
+	if s.SSHPorts == nil {
+		s.SSHPorts = d.SSHPorts
+	}
 }
 
 func (s Settings) validate() error {
@@ -446,6 +508,26 @@ func (s Settings) validate() error {
 		return errors.New("The vantage point is a Server")
 	case s.ExposureScans && s.ScanVantage == "":
 		return errors.New("Choose the vantage point Server before turning scans on")
+	case s.RuleWindowSeconds < agentprotocol.MinConfirmSeconds || s.RuleWindowSeconds > agentprotocol.MaxConfirmSeconds:
+		return errors.New("The confirmation window is 30–600 seconds")
+	case s.RuleApproval != "broad" && s.RuleApproval != "always" && s.RuleApproval != "never":
+		return errors.New("Rule changes wait for approval when broad, always or never")
+	case len(s.RuleApprovalGroups) > 20:
+		return errors.New("At most 20 approval groups")
+	case len(s.ManagementSources) > 32:
+		return errors.New("At most 32 management networks")
+	case len(s.SSHPorts) > 8:
+		return errors.New("At most 8 SSH ports")
+	}
+	for _, src := range s.ManagementSources {
+		if _, err := fwrules.ParsePrefix(src); err != nil {
+			return errors.New("Management network " + printable(src, 60) + " is not an address or network")
+		}
+	}
+	for _, p := range s.SSHPorts {
+		if p < 1 || p > 65535 {
+			return errors.New("SSH ports are 1–65535")
+		}
 	}
 	for k := range s.Sources {
 		if !known(k) {
@@ -577,6 +659,11 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if before.ExposureScans && !in.ExposureScans {
 		// The kill switch: running and waiting scans stop.
 		m.stopAllScans(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
+	}
+	if before.RuleChanges && !in.RuleChanges {
+		// The kill switch for rule changes: waiting changes are cancelled,
+		// changes in their window rolled back.
+		go m.stopAllChanges(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
 	}
 	if in.GeoIP && !before.GeoIP {
 		go m.refreshGeo(context.WithoutCancel(ctx), false)

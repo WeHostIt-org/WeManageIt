@@ -1651,6 +1651,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
 	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})
+	// FW5: changes to WeManageIt's own firewall table, through the agent.
+	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
+	firewallModule.AgentApproved = agentModule.Approved
+	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
 	if has("firewall") {
 		metricsModule.Registry.Collect(firewallModule.Samples)
 		metricsModule.Registry.Collect(firewallModule.TrafficSamples)

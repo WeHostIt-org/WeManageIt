@@ -61,6 +61,7 @@ var alertLabels = map[string]string{
 	alerts.CrowdSecHubUpdates:      "CrowdSec Hub Updates Available",
 	alerts.CrowdSecDown:            "CrowdSec Stopped Answering",
 	alerts.FirewallExposure:        "Firewall Exposure Finding",
+	alerts.FirewallDrift:           "Firewall Rules Drifted",
 	alerts.Database:                "Database Alert Rule",
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
 	alerts.CostBudget:              "Cost Budget or Cost Source",

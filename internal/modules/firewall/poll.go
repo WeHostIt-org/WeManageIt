@@ -50,6 +50,7 @@ func (m *Module) Run(ctx context.Context) {
 		m.readExposureDue(ctx)
 		m.reopenExpired(ctx)
 		m.failStaleScans(ctx)
+		m.settleChanges(ctx)
 		if m.now().Sub(daily) > time.Hour {
 			if s, err := m.Settings(ctx); err == nil {
 				if n, err := m.truncateOld(ctx, s); err != nil && ctx.Err() == nil {
@@ -237,6 +238,18 @@ func (m *Module) apply(ctx context.Context, t target, s Settings, st agentprotoc
 			return err
 		}
 	}
+	// FW5: WeManageIt's own table, bounded and checked before it is kept;
+	// NULL from an agent that answers without it (it predates rule
+	// changes). A failed read keeps what was last known, like the rules.
+	if mg := cleanManaged(st.Managed); mg != nil || st.State == agentprotocol.FirewallOK {
+		var managed any
+		if mg != nil {
+			managed, _ = json.Marshal(mg)
+		}
+		if _, err = tx.Exec(ctx, `UPDATE fw_hosts SET managed=$2 WHERE environment_id::text=$1`, t.ID, managed); err != nil {
+			return err
+		}
+	}
 	if news {
 		if err = live.Publish(ctx, tx, "/environments/"+t.ID+"/firewall"); err != nil {
 			return err
@@ -245,7 +258,11 @@ func (m *Module) apply(ctx context.Context, t target, s Settings, st agentprotoc
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	m.evaluateDrift(ctx, t.ID)
+	return nil
 }
 
 func nonNil[T any](s []T) []T {
