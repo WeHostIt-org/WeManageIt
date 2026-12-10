@@ -11,6 +11,7 @@ import (
 
 	"wemanageit/internal/telemetry/model"
 	"wemanageit/internal/telemetry/pgstore"
+	"wemanageit/internal/telemetry/traceql"
 	"wemanageit/internal/telemetry/promql"
 	"wemanageit/internal/telemetry/sources"
 )
@@ -304,14 +305,15 @@ func (s tracesSource) Query(ctx context.Context, req sources.Request) ([]model.F
 		if t.MaxDuration != "" {
 			search.MaxDuration, _ = time.ParseDuration(t.MaxDuration)
 		}
+		var tq *traceql.Query
 		if id != "" {
-			tq, err := ParseTraceQL(id)
-			if err != nil {
+			var err error
+			if tq, err = traceql.Parse(id); err != nil {
 				return nil, err
 			}
-			tq.Apply(&search)
+			ApplyHint(tq.Hint(), &search)
 		}
-		found, err := s.e.Store.SearchTraces(ctx, sc, search)
+		found, err := s.searchTraceQL(ctx, sc, search, tq)
 		if err != nil {
 			return nil, err
 		}
@@ -440,84 +442,76 @@ func sortedNames(m map[string]bool) []string {
 	return out
 }
 
-// TraceQL is the parsed subset: one span set filter of conditions joined
-// by && (structural operators and pipelines beyond count are refused).
-type TraceQL struct {
-	Conds []TraceCond
+// ApplyHint narrows a store search with what a TraceQL query lets the
+// store filter on.
+func ApplyHint(h traceql.Hint, s *pgstore.TraceSearch) {
+	if h.Service != "" {
+		s.Service = h.Service
+	}
+	if h.Environment != "" {
+		s.Environment = h.Environment
+	}
+	if h.Name != "" {
+		s.Name = h.Name
+	}
+	if h.ErrorsOnly {
+		s.ErrorsOnly = true
+	}
+	if h.MinDuration > s.MinDuration {
+		s.MinDuration = h.MinDuration
+	}
+	if h.MaxDuration > 0 && (s.MaxDuration == 0 || h.MaxDuration < s.MaxDuration) {
+		s.MaxDuration = h.MaxDuration
+	}
+	for k, v := range h.Attrs {
+		if s.Attrs == nil {
+			s.Attrs = map[string]string{}
+		}
+		s.Attrs[k] = v
+	}
+	for k, v := range h.Resource {
+		if s.Resource == nil {
+			s.Resource = map[string]string{}
+		}
+		s.Resource[k] = v
+	}
 }
 
-// TraceCond is one condition.
-type TraceCond struct {
-	Field string // name, status, duration, resource.service.name, resource.wmi_environment, resource.<attr>, span.<attr>, .<attr>
-	Op    string
-	Value string
-}
-
-// ParseTraceQL parses `{ a = "x" && duration > 500ms }`.
-func ParseTraceQL(s string) (*TraceQL, error) {
-	s = strings.TrimSpace(s)
-	if !strings.HasPrefix(s, "{") || !strings.HasSuffix(s, "}") {
-		return nil, fmt.Errorf(`TraceQL queries look like { resource.service.name = "web" && duration > 500ms }`)
+// searchTraceQL runs a trace search. A query the store search answers alone
+// returns its results; otherwise the candidates' spans are read (at most
+// traceql.MaxCandidates traces and traceql.MaxSpans spans) and the whole
+// query is evaluated over each trace.
+func (s tracesSource) searchTraceQL(ctx context.Context, sc pgstore.TraceScope, search pgstore.TraceSearch, tq *traceql.Query) ([]pgstore.TraceSummary, error) {
+	if tq == nil || tq.Hint().Exact {
+		return s.e.Store.SearchTraces(ctx, sc, search)
 	}
-	body := strings.TrimSpace(s[1 : len(s)-1])
-	if strings.Contains(body, "||") || strings.Contains(s, ">>") || strings.Contains(s, "} |") {
-		return nil, fmt.Errorf("only && between conditions is supported in WeManageIt's TraceQL")
+	limit := search.Limit
+	if limit <= 0 || limit > 1000 {
+		limit = 100
 	}
-	q := &TraceQL{}
-	if body == "" {
-		return q, nil
+	search.Limit = traceql.MaxCandidates
+	cands, err := s.e.Store.SearchTraces(ctx, sc, search)
+	if err != nil || len(cands) == 0 {
+		return cands, err
 	}
-	for _, part := range strings.Split(body, "&&") {
-		part = strings.TrimSpace(part)
-		var op string
-		for _, o := range []string{"=~", "!~", "!=", ">=", "<=", "=", ">", "<"} {
-			if i := strings.Index(part, o); i > 0 {
-				op = o
+	idsOf := make([]string, len(cands))
+	for i, c := range cands {
+		idsOf[i] = c.TraceID
+	}
+	spans, err := s.e.Store.TracesSpans(ctx, sc, idsOf, search.From-int64(time.Hour), search.To+int64(time.Hour), traceql.MaxSpans)
+	if err != nil {
+		return nil, err
+	}
+	var out []pgstore.TraceSummary
+	for _, c := range cands {
+		if len(tq.Match(spans[c.TraceID])) > 0 {
+			out = append(out, c)
+			if len(out) == limit {
 				break
 			}
 		}
-		if op == "" {
-			return nil, fmt.Errorf("cannot read condition %q", part)
-		}
-		i := strings.Index(part, op)
-		field := strings.TrimSpace(part[:i])
-		val := strings.TrimSpace(part[i+len(op):])
-		if uq, err := strconv.Unquote(val); err == nil {
-			val = uq
-		}
-		q.Conds = append(q.Conds, TraceCond{Field: field, Op: op, Value: val})
 	}
-	return q, nil
-}
-
-// Apply narrows a store search with the conditions it can push down.
-func (q *TraceQL) Apply(s *pgstore.TraceSearch) {
-	for _, c := range q.Conds {
-		switch {
-		case c.Field == "resource.service.name" && c.Op == "=":
-			s.Service = c.Value
-		case c.Field == "resource."+model.Environment && c.Op == "=":
-			s.Environment = c.Value
-		case strings.HasPrefix(c.Field, "resource.") && c.Op == "=":
-			if s.Resource == nil {
-				s.Resource = map[string]string{}
-			}
-			s.Resource[strings.TrimPrefix(c.Field, "resource.")] = c.Value
-		case c.Field == "name" && c.Op == "=":
-			s.Name = c.Value
-		case c.Field == "status" && c.Op == "=" && c.Value == "error":
-			s.ErrorsOnly = true
-		case c.Field == "duration" && (c.Op == ">" || c.Op == ">="):
-			s.MinDuration, _ = time.ParseDuration(c.Value)
-		case c.Field == "duration" && (c.Op == "<" || c.Op == "<="):
-			s.MaxDuration, _ = time.ParseDuration(c.Value)
-		case (strings.HasPrefix(c.Field, "span.") || strings.HasPrefix(c.Field, ".")) && c.Op == "=":
-			if s.Attrs == nil {
-				s.Attrs = map[string]string{}
-			}
-			s.Attrs[strings.TrimPrefix(strings.TrimPrefix(c.Field, "span"), ".")] = c.Value
-		}
-	}
+	return out, nil
 }
 
 // MarshalFrames encodes frames as JSON (for API clients and tests).
