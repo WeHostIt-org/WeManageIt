@@ -92,8 +92,8 @@ func TestTenancyInventory(t *testing.T) {
 			adopted++
 		}
 	}
-	if app.Tenancy.Report.Adopted != adopted || app.Tenancy.Enabled() {
-		t.Fatalf("adopted %d of %d; switch on %v", app.Tenancy.Report.Adopted, adopted, app.Tenancy.Enabled())
+	if app.Tenancy.Report.Adopted != adopted || app.Tenancy.Enabled(ctx) {
+		t.Fatalf("adopted %d of %d; switch on %v", app.Tenancy.Report.Adopted, adopted, app.Tenancy.Enabled(ctx))
 	}
 	if findings, err := tenancy.Check(ctx, db); err != nil || len(findings) != 0 {
 		t.Fatalf("rows outside the platform tenant after a start: %v %v", findings, err)

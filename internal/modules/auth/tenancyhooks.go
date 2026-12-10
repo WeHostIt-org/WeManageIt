@@ -1,0 +1,130 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"wemanageit/internal/platform"
+)
+
+// TenantGate gives an authenticated request its tenant (docs/TENANCY.md,
+// "Request tenant"). It runs after the person is known and before
+// permissions are applied; it answers the request itself and returns false
+// when the person may not act in any tenant this request could have.
+type TenantGate func(w http.ResponseWriter, r *http.Request) (*http.Request, bool)
+
+// TenantSignIn reports whether a person may sign in at the tenant's own
+// sign-in address (slug). It must take about the same time whatever the
+// answer, and an empty userID or an unknown slug is simply false.
+type TenantSignIn func(ctx context.Context, userID, slug string) bool
+
+// SetTenantGate installs the tenancy module's gate. Until it is set every
+// request keeps the tenant the request middleware gave it (the platform).
+func (m *Module) SetTenantGate(g TenantGate) { m.tenantGate.Store(&g) }
+
+// SetTenantSignIn installs the check for tenant sign-in addresses. Until
+// it is set, a sign-in that names a tenant is refused like a wrong
+// password.
+func (m *Module) SetTenantSignIn(f TenantSignIn) { m.tenantSignIn.Store(&f) }
+
+// tenantGated runs the tenant gate, when there is one, before next.
+func (m *Module) tenantGated(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if g := m.tenantGate.Load(); g != nil && *g != nil {
+			var ok bool
+			if r, ok = (*g)(w, r); !ok {
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// tenantMember is the TenantSignIn check, false when none is installed.
+func (m *Module) tenantMember(ctx context.Context, userID, slug string) bool {
+	if f := m.tenantSignIn.Load(); f != nil && *f != nil {
+		return (*f)(ctx, userID, slug)
+	}
+	return false
+}
+
+// SessionID is the ID of the browser session a request signed in with
+// (sessions.id), empty for API keys and other tokens.
+func SessionID(ctx context.Context) string {
+	id, _ := ctx.Value(sessionKey{}).(string)
+	return id
+}
+
+// Limited counts an attempt at an unauthenticated or sign-in route under
+// key and reports whether the key has made more than ten in a minute,
+// across every Core when the Valkey add-on is in use.
+func (m *Module) Limited(key string) bool { return m.limited(key) }
+
+// LimitKey is the bucket of the request's client address that sign-in
+// rate limits count by (behind trusted proxies).
+func (m *Module) LimitKey(r *http.Request) string { return m.limitKey(r) }
+
+// ValidAccount reports whether a username and password may make a new
+// local account: a username of 3 to 64 characters the username rules
+// allow, and a password of 12 to 72 bytes.
+func ValidAccount(username, password string) bool {
+	return validCredentials(credentials{Username: username, Password: password})
+}
+
+// ErrBusy means too many passwords are being hashed for unauthenticated
+// requests at once; try again shortly.
+var ErrBusy = errHashBusy
+
+// HashNewPassword hashes a password for a new account made by an
+// unauthenticated request, at PasswordCost, limited in how many run at
+// once so sign-up cannot exhaust the CPU.
+func HashNewPassword(ctx context.Context, password string) (string, error) {
+	if len(password) < 12 || len(password) > 72 {
+		return "", errors.New("use a password of 12 to 72 bytes")
+	}
+	hash, err := hashPublic(ctx, password)
+	return string(hash), err
+}
+
+// accountRoute reports whether a request only changes the person's own
+// account security (password, factors, sessions) or reads it. Tenancy lets
+// these through in every tenant, a suspended one included.
+func accountRoute(r *http.Request) bool {
+	p := r.URL.EscapedPath()
+	if shareExact[r.Method+" "+p] && !strings.Contains(p, "file-access") {
+		return true
+	}
+	return r.Method == http.MethodDelete && (strings.HasPrefix(p, "/api/me/sessions/") || strings.HasPrefix(p, "/api/me/passkeys/"))
+}
+
+// HoldsRight reports whether the request's person holds a right: an
+// administrator does, unless the right is separated from administration
+// while separation of duties is on and they are not a super administrator;
+// anyone else only through their permissions. API keys are judged by their
+// owner, as everywhere.
+func (m *Module) HoldsRight(r *http.Request, right string) bool {
+	ctx := r.Context()
+	u := platform.CurrentUser(r)
+	def, known := rightOf(right)
+	if !known {
+		return false
+	}
+	if u.Role == "admin" && (!def.Separated || !m.accessSettings(ctx).SeparateDuties || m.isSuperAdmin(ctx, u.ID)) {
+		return true
+	}
+	e, err := m.effectiveFor(ctx, u.ID)
+	if err != nil {
+		return false
+	}
+	_, held := e.Rights[right]
+	return held
+}
+
+// AccountRoute is accountRoute for the tenancy module.
+func AccountRoute(r *http.Request) bool { return accountRoute(r) }
+
+// SecondFactor reports whether a session's methods include a second
+// factor or a passkey (assurance mfa or better).
+func SecondFactor(amr []string) bool { return assuranceRank[Assurance(amr)] >= assuranceRank["mfa"] }

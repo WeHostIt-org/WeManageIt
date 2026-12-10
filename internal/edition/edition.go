@@ -58,7 +58,7 @@ var Modules = []string{
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
 	"proxmox", "registries", "replicas", "resources", "routes", "runbooks", "schedules", "search", "servicelogs",
-	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "terminals",
+	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
 	"workers", "workspaces",
 }
@@ -68,12 +68,12 @@ var Modules = []string{
 // audit trail, settings, executions and their schedules,
 // live updates, Core's own metrics, logs, traces, certificates, health,
 // replicas and upgrades, alerts and notification channels, the API and
-// its catalog, and Core's own database snapshots (backups, with the
+// its catalog, tenants (docs/TENANCY.md), and Core's own database snapshots (backups, with the
 // Procedures and Schedules that run them).
 var Platform = []string{
 	"alerts", "api", "audit", "auth", "backups", "certificates", "clienterrors", "encryption", "health", "jobs", "live",
 	"metrics", "notify", "opentelemetry", "procedures", "replicas", "resources", "schedules", "servicelogs",
-	"settings", "versions",
+	"settings", "tenancy", "versions",
 }
 
 // standalone are each standalone edition's modules beyond the platform.

@@ -89,6 +89,7 @@ import (
 	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
+	tenancyroutes "wemanageit/internal/modules/tenancy"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
@@ -2276,14 +2277,29 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
 	}
-	// Tenancy (docs/TENANCY.md, phase TN1): every module's tables exist
-	// now, so tenant-owned ones get tenant_id and their row-level security
-	// policies (audit mode), and the application role is prepared. Nothing
-	// anyone can see changes.
+	// Tenancy (docs/TENANCY.md): every module's tables exist now, so
+	// tenant-owned ones get tenant_id and their row-level security policies
+	// (audit mode, TN1), and the application role is prepared.
 	tenancyModule, err := tenancy.New(migrationCtx, db)
 	if err != nil {
 		return nil, errors.New("tenancy: " + err.Error())
 	}
+	// TN2: every authenticated request gets its tenant from the person's
+	// memberships (the gate runs in every edition, so tenant members stay
+	// confined whatever image runs); the Tenants pages, invitations and
+	// tenant sign-in addresses are the tenancy module's routes.
+	tenancyModule.Recent = a.Recent
+	tenancyModule.Limited = a.Limited
+	tenancyModule.LimitKey = a.LimitKey
+	tenancyModule.SessionID = auth.SessionID
+	tenancyModule.AccountRoute = auth.AccountRoute
+	tenancyModule.SecondFactor = auth.SecondFactor
+	tenancyModule.ValidAccount = auth.ValidAccount
+	tenancyModule.HashPassword = auth.HashNewPassword
+	tenancyModule.HoldsRight = a.HoldsRight
+	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
+	a.SetTenantGate(tenancyModule.Gate)
+	a.SetTenantSignIn(tenancyModule.SignIn)
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
 	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}

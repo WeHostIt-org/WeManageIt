@@ -12753,6 +12753,8 @@ pub struct CredentialListCredentialsItem {
 pub struct Credentials {
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "tenant", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenant: ::std::option::Option<::std::string::String>,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
 }
@@ -59251,6 +59253,588 @@ pub struct TeleportSetup {
     pub systemd: ::std::string::String,
     #[serde(rename = "tbotConfig")]
     pub tbot_config: ::std::string::String,
+}
+
+/// `TenancyMe` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancyMe {
+    #[serde(rename = "choosing")]
+    pub choosing: bool,
+    #[serde(rename = "current", skip_serializing_if = "::std::option::Option::is_none")]
+    pub current: ::std::option::Option<TenancyMeCurrent>,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "staff")]
+    pub staff: bool,
+    #[serde(rename = "tenants", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenants: ::std::option::Option<::std::vec::Vec<TenancyMeTenantsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancyMeCurrent {
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "support", skip_serializing_if = "::std::option::Option::is_none")]
+    pub support: ::std::option::Option<TenancyMeCurrentSupport>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancyMeCurrentSupport {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancyMeTenantsItem {
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "support", skip_serializing_if = "::std::option::Option::is_none")]
+    pub support: ::std::option::Option<TenancyMeTenantsItemSupport>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancyMeTenantsItemSupport {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `TenancySettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancySettings {
+    #[serde(rename = "appRoleProblem")]
+    pub app_role_problem: ::std::string::String,
+    #[serde(rename = "appRoleReady")]
+    pub app_role_ready: bool,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenancySettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenancySettingsInput {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantAccepted` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantAccepted {
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+}
+
+/// `TenantAccess` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantAccess {
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "support", skip_serializing_if = "::std::option::Option::is_none")]
+    pub support: ::std::option::Option<TenantAccessSupport>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantAccessSupport {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `TenantArchiveInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantArchiveInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "retentionDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub retention_days: ::std::option::Option<i64>,
+}
+
+/// `TenantCreated` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantCreated {
+    #[serde(rename = "invitation", skip_serializing_if = "::std::option::Option::is_none")]
+    pub invitation: ::std::option::Option<TenantCreatedInvitation>,
+    #[serde(rename = "tenant")]
+    pub tenant: TenantCreatedTenant,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantCreatedInvitation {
+    #[serde(rename = "acceptedBy")]
+    pub accepted_by: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "token")]
+    pub token: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantCreatedTenant {
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "externalRef")]
+    pub external_ref: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ownerContact")]
+    pub owner_contact: ::std::string::String,
+    #[serde(rename = "retainUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub retain_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "statusChangedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_changed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusChangedBy")]
+    pub status_changed_by: ::std::string::String,
+    #[serde(rename = "statusReason")]
+    pub status_reason: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "usage")]
+    pub usage: TenantCreatedTenantUsage,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantCreatedTenantUsage {
+    #[serde(rename = "activeSessions")]
+    pub active_sessions: i64,
+    #[serde(rename = "members")]
+    pub members: i64,
+    #[serde(rename = "openSupport")]
+    pub open_support: i64,
+    #[serde(rename = "pendingInvitations")]
+    pub pending_invitations: i64,
+}
+
+/// `TenantEvent` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantEvent {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "details")]
+    pub details: ::serde_json::Value,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "resource")]
+    pub resource: ::std::string::String,
+}
+
+pub type TenantExport = ::serde_json::Map<::std::string::String, ::serde_json::Value>;
+
+/// `TenantInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantInput {
+    #[serde(rename = "externalRef", skip_serializing_if = "::std::option::Option::is_none")]
+    pub external_ref: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "invitationDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub invitation_days: ::std::option::Option<i64>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerContact", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_contact: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerInvitation", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_invitation: ::std::option::Option<bool>,
+    #[serde(rename = "slug", skip_serializing_if = "::std::option::Option::is_none")]
+    pub slug: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `TenantInvitation` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantInvitation {
+    #[serde(rename = "acceptedBy")]
+    pub accepted_by: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `TenantInvitationAccept` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantInvitationAccept {
+    #[serde(rename = "password")]
+    pub password: ::std::string::String,
+    #[serde(rename = "token")]
+    pub token: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+/// `TenantInvitationInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantInvitationInput {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "role", skip_serializing_if = "::std::option::Option::is_none")]
+    pub role: ::std::option::Option<::std::string::String>,
+}
+
+/// `TenantInvitationToken` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantInvitationToken {
+    #[serde(rename = "token")]
+    pub token: ::std::string::String,
+}
+
+/// `TenantJoined` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantJoined {
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+}
+
+/// `TenantMember` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantMember {
+    #[serde(rename = "addedAt")]
+    pub added_at: ::std::string::String,
+    #[serde(rename = "addedBy")]
+    pub added_by: ::std::string::String,
+    #[serde(rename = "displayName")]
+    pub display_name: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "mfa")]
+    pub mfa: bool,
+    #[serde(rename = "removedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "removedBy")]
+    pub removed_by: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+/// `TenantMemberInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantMemberInput {
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+/// `TenantNewInvitation` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantNewInvitation {
+    #[serde(rename = "acceptedBy")]
+    pub accepted_by: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "token")]
+    pub token: ::std::string::String,
+}
+
+/// `TenantOffer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOffer {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "tenant")]
+    pub tenant: ::std::string::String,
+}
+
+/// `TenantPolicy` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantPolicy {
+    #[serde(rename = "ipAllow", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ip_allow: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mfaRequired", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mfa_required: ::std::option::Option<bool>,
+    #[serde(rename = "sessionHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub session_hours: ::std::option::Option<i64>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `TenantReason` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantReason {
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `TenantRecord` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantRecord {
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "externalRef")]
+    pub external_ref: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ownerContact")]
+    pub owner_contact: ::std::string::String,
+    #[serde(rename = "retainUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub retain_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "statusChangedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_changed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusChangedBy")]
+    pub status_changed_by: ::std::string::String,
+    #[serde(rename = "statusReason")]
+    pub status_reason: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "usage")]
+    pub usage: TenantRecordUsage,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantRecordUsage {
+    #[serde(rename = "activeSessions")]
+    pub active_sessions: i64,
+    #[serde(rename = "members")]
+    pub members: i64,
+    #[serde(rename = "openSupport")]
+    pub open_support: i64,
+    #[serde(rename = "pendingInvitations")]
+    pub pending_invitations: i64,
+}
+
+/// `TenantRoleInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantRoleInput {
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+}
+
+/// `TenantSupportGrant` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSupportGrant {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `TenantSupportInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSupportInput {
+    #[serde(rename = "minutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub minutes: ::std::option::Option<i64>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "role", skip_serializing_if = "::std::option::Option::is_none")]
+    pub role: ::std::option::Option<::std::string::String>,
+}
+
+/// `TenantSwitch` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSwitch {
+    #[serde(rename = "tenant")]
+    pub tenant: ::std::string::String,
+}
+
+/// `TenantView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantView {
+    #[serde(rename = "members")]
+    pub members: i64,
+    #[serde(rename = "policy")]
+    pub policy: TenantViewPolicy,
+    #[serde(rename = "statusReason")]
+    pub status_reason: ::std::string::String,
+    #[serde(rename = "tenant")]
+    pub tenant: TenantViewTenant,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantViewPolicy {
+    #[serde(rename = "ipAllow", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ip_allow: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mfaRequired")]
+    pub mfa_required: bool,
+    #[serde(rename = "sessionHours")]
+    pub session_hours: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantViewTenant {
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "role")]
+    pub role: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "support", skip_serializing_if = "::std::option::Option::is_none")]
+    pub support: ::std::option::Option<TenantViewTenantSupport>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantViewTenantSupport {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
 }
 
 /// `TerminalCommand` in the OpenAPI contract.

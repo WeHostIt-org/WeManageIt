@@ -271,7 +271,7 @@ export type CostTrendMonth = { forecast: { amount: string; currency: string; }; 
 export type CreateUser = { password: string; role: "viewer" | "operator" | "admin"; username: string; };
 export type Credential = { access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; };
 export type CredentialList = { credentials: ({ access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; })[] | null; redirectUrl: string; };
-export type Credentials = { password: string; username: string; };
+export type Credentials = { password: string; tenant?: string; username: string; };
 export type Dashboard = { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
 export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
 export type DashboardFolder = { access: string; createdAt: string; dashboards: number; id: string; owner: string; ownerId: string; parentId: string; provisionedFrom: string; title: string; uid: string; updatedAt: string; version: number; };
@@ -1237,6 +1237,33 @@ export type TeleportRule = { groups: string[] | null; match: string; suggestedOn
 export type TeleportRules = TeleportRule[];
 export type TeleportServerAccess = { nodes: ({ addr: string; candidates: number; cluster: string; connection: string; connectionName: string; firstSeen: string; goneAt: string | null; hostname: string; id: string; labels: Record<string, string> | null; lastSeen: string; manual: boolean; match: string; serverId: string; serverName: string; subKind: string; version: string; webUrl: string; })[] | null; sessions: ({ connection: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; startedAt: string; terminalId: string; user: string; })[] | null; terminals: ({ connectAs: string; connection: string; name: string; node: string; })[] | null; };
 export type TeleportSetup = { botCommand: string; compose: string; helm: string; identityPath: string; role: string; systemd: string; tbotConfig: string; };
+export type TenancyMe = { choosing: boolean; current: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; } | null; enabled: boolean; staff: boolean; tenants: ({ id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; })[] | null; };
+export type TenancySettings = { appRoleProblem: string; appRoleReady: boolean; enabled: boolean; version: number; };
+export type TenancySettingsInput = { enabled: boolean; version: number; };
+export type TenantAccepted = { message: string; slug: string; };
+export type TenantAccess = { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; };
+export type TenantArchiveInput = { confirm: string; reason?: string; retentionDays?: number; };
+export type TenantCreated = { invitation: { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; } | null; tenant: { archivedAt: string | null; createdAt: string; createdBy: string; externalRef: string; id: number; name: string; ownerContact: string; retainUntil: string | null; slug: string; status: string; statusChangedAt: string | null; statusChangedBy: string; statusReason: string; updatedAt: string; usage: { activeSessions: number; members: number; openSupport: number; pendingInvitations: number; }; version: number; }; };
+export type TenantEvent = { action: string; actor: string; at: string; details: unknown; id: number; outcome: string; resource: string; };
+export type TenantExport = Record<string, unknown>;
+export type TenantInput = { externalRef?: string; invitationDays?: number; name?: string; ownerContact?: string; ownerInvitation?: boolean; slug?: string; version?: number; };
+export type TenantInvitation = { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; role: string; state: string; };
+export type TenantInvitationAccept = { password: string; token: string; username: string; };
+export type TenantInvitationInput = { days?: number; note?: string; role?: string; };
+export type TenantInvitationToken = { token: string; };
+export type TenantJoined = { slug: string; };
+export type TenantMember = { addedAt: string; addedBy: string; displayName: string; email: string; mfa: boolean; removedAt: string | null; removedBy: string; role: string; userId: string; username: string; };
+export type TenantMemberInput = { role: string; username: string; };
+export type TenantNewInvitation = { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; };
+export type TenantOffer = { expiresAt: string; note: string; role: string; slug: string; tenant: string; };
+export type TenantPolicy = { ipAllow?: string[] | null; mfaRequired?: boolean; sessionHours?: number; version?: number; };
+export type TenantReason = { reason: string; };
+export type TenantRecord = { archivedAt: string | null; createdAt: string; createdBy: string; externalRef: string; id: number; name: string; ownerContact: string; retainUntil: string | null; slug: string; status: string; statusChangedAt: string | null; statusChangedBy: string; statusReason: string; updatedAt: string; usage: { activeSessions: number; members: number; openSupport: number; pendingInvitations: number; }; version: number; };
+export type TenantRoleInput = { role: string; };
+export type TenantSupportGrant = { expiresAt: string; id: string; reason: string; };
+export type TenantSupportInput = { minutes?: number; reason?: string; role?: string; };
+export type TenantSwitch = { tenant: string; };
+export type TenantView = { members: number; policy: { ipAllow: string[] | null; mfaRequired: boolean; sessionHours: number; version: number; }; statusReason: string; tenant: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; }; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
@@ -1649,6 +1676,126 @@ export interface Operations {
    * `GET /api/authentication/providers/{id}/renames` · requires administrator.
    */
   previewRenamingGeneratedAccountNames(id: string, query?: Query): Promise<ProviderRenamePlan>;
+  /**
+   * Read tenancy settings.
+   * Platform staff with tenants.manage, in the platform tenant (docs/TENANCY.md). enabled is the tenancy capability switch, off by default; appRoleReady and appRoleProblem say whether the database role that row-level security will run as is prepared.
+   * `GET /api/tenancy/settings` · requires administrator.
+   */
+  readTenancySettings(query?: Query): Promise<TenancySettings>;
+  /**
+   * Turn tenancy on or off.
+   * Current version required. Browser session with a sign-in in the last five minutes or a step-up; API keys are refused. Turning it off hides the Tenants page and stops new tenants; existing tenants and their members stay confined to their tenants. Audited as tenancy.settings.
+   * `PUT /api/tenancy/settings` · requires administrator.
+   */
+  turnTenancyOnOrOff(body: TenancySettingsInput): Promise<TenancySettings>;
+  /**
+   * List tenants.
+   * Every tenant but the platform's own, archived ones last, with usage: active members, open invitations, open support access and signed-in sessions. Platform staff with tenants.manage only; inside a tenant this route does not exist (404).
+   * `GET /api/tenants` · requires administrator.
+   */
+  listTenants(query?: Query): Promise<TenantRecord[]>;
+  /**
+   * Create a tenant.
+   * slug 3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter, not a reserved name (admin, api, www, static, platform, the instance's own routes); unique compared lower-case, never changed and never reused, since tenants are archived rather than deleted. name 1 to 200 characters. ownerInvitation returns a single-use invitation for the first Tenant Owner (token shown once, valid invitationDays, 1 to 30, 7 by default). 409 while tenancy is off or the slug is taken. A browser session needs a recent sign-in. Audited as tenancy.tenant.create in the platform's and the tenant's trails.
+   * `POST /api/tenants` · requires administrator.
+   */
+  createTenant(body: TenantInput): Promise<TenantCreated>;
+  /**
+   * Read a tenant.
+   * 404 for the platform tenant (ID 1) and for IDs that do not exist.
+   * `GET /api/tenants/{id}` · requires administrator.
+   */
+  readTenant(id: string, query?: Query): Promise<TenantRecord>;
+  /**
+   * Edit a tenant.
+   * name, ownerContact and externalRef; current version required. The slug never changes (400). 409 for an archived tenant. Audited in both trails.
+   * `PUT /api/tenants/{id}` · requires administrator.
+   */
+  editTenant(id: string, body: TenantInput): Promise<TenantRecord>;
+  /**
+   * Suspend a tenant.
+   * reason 5 to 500 characters, which the tenant's members see. From the next request every session in the tenant is read-only: writes answer 403 with suspended: true, reads continue, and its servers and executions keep running. Only an active tenant can be suspended (409). Audited in both trails.
+   * `POST /api/tenants/{id}/suspend` · requires administrator.
+   */
+  suspendTenant(id: string, body: TenantReason): Promise<TenantRecord>;
+  /**
+   * Resume a tenant.
+   * Makes a suspended tenant active again. Audited in both trails.
+   * `POST /api/tenants/{id}/resume` · requires administrator.
+   */
+  resumeTenant(id: string): Promise<TenantRecord>;
+  /**
+   * Archive a tenant.
+   * Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+   * `POST /api/tenants/{id}/archive` · requires administrator.
+   */
+  archiveTenant(id: string, body: TenantArchiveInput): Promise<TenantRecord>;
+  /**
+   * List a tenant's members.
+   * Active members first by role, then removed ones (removedAt).
+   * `GET /api/tenants/{id}/members` · requires administrator.
+   */
+  listTenantSMembers(id: string, query?: Query): Promise<TenantMember[]>;
+  /**
+   * Add an account to a tenant.
+   * username of an existing active account and role owner, admin, operator, billing or viewer. Someone who is platform staff stays platform staff. 404 when no active account has the username. Audited in both trails.
+   * `POST /api/tenants/{id}/members` · requires administrator.
+   */
+  addAccountToTenant(id: string, body: TenantMemberInput): Promise<OK>;
+  /**
+   * Change a member's role.
+   * A tenant keeps at least one owner (409). Audited in both trails.
+   * `PUT /api/tenants/{id}/members/{user}` · requires administrator.
+   */
+  changeMemberSRole(id: string, user: string, body: TenantRoleInput): Promise<OK>;
+  /**
+   * Remove a member.
+   * Marks the membership removed (kept for the record) and takes the person's sessions out of the tenant at once; someone left with no tenant is signed out everywhere and never becomes platform staff. A tenant keeps at least one owner (409). Audited in both trails.
+   * `DELETE /api/tenants/{id}/members/{user}` · requires administrator.
+   */
+  removeMember(id: string, user: string): Promise<OK>;
+  /**
+   * List a tenant's invitations.
+   * The newest 200, with state open, accepted, revoked or expired. Tokens are never returned.
+   * `GET /api/tenants/{id}/invitations` · requires administrator.
+   */
+  listTenantSInvitations(id: string, query?: Query): Promise<TenantInvitation[]>;
+  /**
+   * Invite someone to a tenant.
+   * role, note (up to 200 characters) and days (1 to 30, 7 by default). The token and path are returned once; the link works once, for this tenant only. 409 unless the tenant is active. Audited in both trails.
+   * `POST /api/tenants/{id}/invitations` · requires administrator.
+   */
+  inviteSomeoneToTenant(id: string, body: TenantInvitationInput): Promise<TenantNewInvitation>;
+  /**
+   * Revoke an invitation.
+   * 404 unless the invitation is open and belongs to the tenant. Audited in both trails.
+   * `DELETE /api/tenants/{id}/invitations/{invitation}` · requires administrator.
+   */
+  revokeInvitation(id: string, invitation: string): Promise<OK>;
+  /**
+   * Read a tenant's activity.
+   * The tenant's own audit trail, newest first, 100 per page before ?before=<id>: changes to the tenant, its members, invitations and policy, and support access.
+   * `GET /api/tenants/{id}/activity` · requires administrator.
+   */
+  readTenantSActivity(id: string, query?: Query): Promise<TenantEvent[]>;
+  /**
+   * Export a tenant.
+   * JSON download (format wemanageit.tenant/1): the tenant, members, invitations without tokens, security policy, support access and activity. Audited as tenancy.tenant.export in both trails.
+   * `GET /api/tenants/{id}/export` · requires administrator.
+   */
+  exportTenant(id: string, query?: Query): Promise<TenantExport>;
+  /**
+   * Start support access to a tenant.
+   * Needs tenants.support. role admin or viewer, reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
+   * `POST /api/tenants/{id}/support` · requires administrator.
+   */
+  startSupportAccessToTenant(id: string, body: TenantSupportInput): Promise<TenantSupportGrant>;
+  /**
+   * Read your tenants.
+   * The tenant this request acts in (current, null while choosing is true), whether you are platform staff, and the tenants you may switch to: the platform (staff only), your tenants and your open support access. Only tenants you belong to are ever named.
+   * `GET /api/tenancy/me` · requires any role.
+   */
+  readYourTenants(query?: Query): Promise<TenancyMe>;
   /**
    * Check a provider's connection.
    * Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
@@ -8422,7 +8569,7 @@ export interface Operations {
    * Workspace administrators and administrators. role is admin (manages members, invitations, settings, folders and permissions, and every item), developer (creates, edits, tests, deploys and runs items), operator (runs items and reads their runs) or viewer (reads).
    * `PUT /api/workspaces/{id}/members/{user}` · requires any role.
    */
-  changeMemberSRole(id: string, user: string, body: WorkspaceRole): Promise<OK>;
+  changeMemberSRole2(id: string, user: string, body: WorkspaceRole): Promise<OK>;
   /**
    * Remove a workspace member.
    * Workspace administrators and administrators; members can remove themselves to leave.
@@ -11703,6 +11850,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   acknowledgeInstanceHealthAlert: ["POST","/api/health/instance/alerts/{id}/acknowledge",["id"],false],
   actOnRunbookStep: ["POST","/api/runbook-runs/{id}/steps/{step}/{action}",["id","step","action"],true],
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
+  addAccountToTenant: ["POST","/api/tenants/{id}/members",["id"],true],
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
   addAlerterToEveryMonitor: ["POST","/api/uptime/alerters/{id}/apply",["id"],false],
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
@@ -11767,6 +11915,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
+  archiveTenant: ["POST","/api/tenants/{id}/archive",["id"],true],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
@@ -11837,7 +11986,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
   changeManualCost: ["PUT","/api/costs/manual/{id}",["id"],true],
-  changeMemberSRole: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
+  changeMemberSRole: ["PUT","/api/tenants/{id}/members/{user}",["id","user"],true],
+  changeMemberSRole2: ["PUT","/api/workspaces/{id}/members/{user}",["id","user"],true],
   changeNotificationAudience: ["PUT","/api/notify/audiences/{id}",["id"],true],
   changeNotificationRoute: ["PUT","/api/notify/routes/{id}",["id"],true],
   changeNotificationTemplate: ["PUT","/api/notify/templates/{id}",["id"],true],
@@ -12006,6 +12156,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createSwarmConfig: ["POST","/api/swarms/{id}/configs",["id"],true],
   createSwarmSecret: ["POST","/api/swarms/{id}/secrets",["id"],true],
   createSwarmService: ["POST","/api/swarms/{id}/services",["id"],true],
+  createTenant: ["POST","/api/tenants",[],true],
   createUptimeMonitor: ["POST","/api/uptime/monitors",[],true],
   createUptimeProxy: ["POST","/api/uptime/proxies",[],true],
   createUptimeTag: ["POST","/api/uptime/tags",[],true],
@@ -12152,6 +12303,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
   editNote: ["PATCH","/api/incidents/{id}/notes/{event}",["id","event"],true],
+  editTenant: ["PUT","/api/tenants/{id}",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
@@ -12169,6 +12321,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
   exportServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}/export",["id"],false],
   exportStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}/export",["id"],false],
+  exportTenant: ["GET","/api/tenants/{id}/export",["id"],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
@@ -12219,6 +12372,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
   installOrUpgradeGatekeeper: ["POST","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
+  inviteSomeoneToTenant: ["POST","/api/tenants/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueScrapeToken: ["POST","/api/metrics/token",[],false],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
@@ -12507,6 +12661,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
+  listTenantSInvitations: ["GET","/api/tenants/{id}/invitations",["id"],false],
+  listTenantSMembers: ["GET","/api/tenants/{id}/members",["id"],false],
+  listTenants: ["GET","/api/tenants",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
@@ -12918,6 +13075,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTeleportAccessRequestSApprovalStatus: ["GET","/api/teleport/approvals/{id}",["id"],false],
   readTeleportConnection: ["GET","/api/teleport/connections/{id}",["id"],false],
   readTeleportSetupSnippets: ["GET","/api/teleport/setup",[],false],
+  readTenancySettings: ["GET","/api/tenancy/settings",[],false],
+  readTenant: ["GET","/api/tenants/{id}",["id"],false],
+  readTenantSActivity: ["GET","/api/tenants/{id}/activity",["id"],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -12970,6 +13130,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readYourQuickAccess: ["GET","/api/me/quick-access",[],false],
   readYourSearchDetail: ["GET","/api/me/search",[],false],
   readYourSections: ["GET","/api/me/sections",[],false],
+  readYourTenants: ["GET","/api/tenancy/me",[],false],
   rebuildSearchIndex: ["POST","/api/search/rebuild",[],false],
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
   recordEvidenceForManualControl: ["PUT","/api/compliance/frameworks/{id}/controls/{control}/evidence",["id","control"],true],
@@ -13004,6 +13165,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeKubernetesApplication: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   removeKubernetesStack: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/stacks/{stack}",["id","ns","stack"],false],
   removeManualAsset: ["DELETE","/api/inventory/assets/{id}",["id"],false],
+  removeMember: ["DELETE","/api/tenants/{id}/members/{user}",["id","user"],false],
   removeOverride: ["DELETE","/api/oncall/schedules/{id}/overrides/{override}",["id","override"],false],
   removePluginCatalog: ["DELETE","/api/marketplace/catalogs/{id}",["id"],false],
   removePluginConnection: ["DELETE","/api/plugins/{id}/connections/{conn}",["id","conn"],false],
@@ -13077,6 +13239,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resubscribeExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/unsubscribes/{cid}/undo",["id","cid"],false],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
   resumeShareUser: ["POST","/api/share-users/{id}/resume",["id"],false],
+  resumeTenant: ["POST","/api/tenants/{id}/resume",["id"],false],
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
@@ -13092,6 +13255,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeFreezeOverride: ["POST","/api/changes/overrides/{id}/revoke",["id"],false],
   revokeGrant: ["DELETE","/api/file-shares/{id}/grants/{grant}",["id","grant"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
+  revokeInvitation: ["DELETE","/api/tenants/{id}/invitations/{invitation}",["id","invitation"],false],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokePublicLink: ["POST","/api/file-shares/{id}/links/{link}/revoke",["id","link"],false],
   revokeRepositoryKey: ["POST","/api/backup-repositories/{id}/keys/{key}/remove",["id","key"],true],
@@ -13256,6 +13420,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
+  startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
@@ -13268,6 +13433,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   summarizeNotificationSubscribers: ["GET","/api/notify/subscriber-summaries",[],false],
   suspendShareUser: ["POST","/api/share-users/{id}/suspend",["id"],false],
+  suspendTenant: ["POST","/api/tenants/{id}/suspend",["id"],true],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
@@ -13300,6 +13466,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnAutomaticImageUpdates: ["PUT","/api/image-updates/policies",[],true],
   turnOnICSFeed: ["POST","/api/oncall/schedules/{id}/ics",["id"],false],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
+  turnTenancyOnOrOff: ["PUT","/api/tenancy/settings",[],true],
   unarchiveNotification: ["POST","/api/notifications/{id}/unarchive",["id"],false],
   unbanAddressOnSeveralServers: ["POST","/api/fail2ban/unban",[],true],
   unbanAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/unban",["id"],true],

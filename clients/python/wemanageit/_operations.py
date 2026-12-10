@@ -398,6 +398,195 @@ class Operations:
         """
         return self.call("GET", self._path("/api/authentication/providers/{id}/renames", {"id": id}), query, None)
 
+    def read_tenancy_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read tenancy settings.
+
+        Platform staff with tenants.manage, in the platform tenant (docs/TENANCY.md). enabled is the tenancy capability switch, off by default; appRoleReady and appRoleProblem say whether the database role that row-level security will run as is prepared.
+
+        ``GET /api/tenancy/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/settings", query, None)
+
+    def turn_tenancy_on_or_off(self, body: Any) -> Any:
+        """Turn tenancy on or off.
+
+        Current version required. Browser session with a sign-in in the last five minutes or a step-up; API keys are refused. Turning it off hides the Tenants page and stops new tenants; existing tenants and their members stay confined to their tenants. Audited as tenancy.settings.
+
+        ``PUT /api/tenancy/settings`` · requires administrator.
+        Body schema: ``TenancySettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tenancy/settings", None, body)
+
+    def list_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List tenants.
+
+        Every tenant but the platform's own, archived ones last, with usage: active members, open invitations, open support access and signed-in sessions. Platform staff with tenants.manage only; inside a tenant this route does not exist (404).
+
+        ``GET /api/tenants`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenants", query, None)
+
+    def create_tenant(self, body: Any) -> Any:
+        """Create a tenant.
+
+        slug 3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter, not a reserved name (admin, api, www, static, platform, the instance's own routes); unique compared lower-case, never changed and never reused, since tenants are archived rather than deleted. name 1 to 200 characters. ownerInvitation returns a single-use invitation for the first Tenant Owner (token shown once, valid invitationDays, 1 to 30, 7 by default). 409 while tenancy is off or the slug is taken. A browser session needs a recent sign-in. Audited as tenancy.tenant.create in the platform's and the tenant's trails.
+
+        ``POST /api/tenants`` · requires administrator.
+        Body schema: ``TenantInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/tenants", None, body)
+
+    def read_tenant(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant.
+
+        404 for the platform tenant (ID 1) and for IDs that do not exist.
+
+        ``GET /api/tenants/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}", {"id": id}), query, None)
+
+    def edit_tenant(self, id: str, body: Any) -> Any:
+        """Edit a tenant.
+
+        name, ownerContact and externalRef; current version required. The slug never changes (400). 409 for an archived tenant. Audited in both trails.
+
+        ``PUT /api/tenants/{id}`` · requires administrator.
+        Body schema: ``TenantInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}", {"id": id}), None, body)
+
+    def suspend_tenant(self, id: str, body: Any) -> Any:
+        """Suspend a tenant.
+
+        reason 5 to 500 characters, which the tenant's members see. From the next request every session in the tenant is read-only: writes answer 403 with suspended: true, reads continue, and its servers and executions keep running. Only an active tenant can be suspended (409). Audited in both trails.
+
+        ``POST /api/tenants/{id}/suspend`` · requires administrator.
+        Body schema: ``TenantReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/suspend", {"id": id}), None, body)
+
+    def resume_tenant(self, id: str) -> Any:
+        """Resume a tenant.
+
+        Makes a suspended tenant active again. Audited in both trails.
+
+        ``POST /api/tenants/{id}/resume`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/resume", {"id": id}), None, None)
+
+    def archive_tenant(self, id: str, body: Any) -> Any:
+        """Archive a tenant.
+
+        Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+
+        ``POST /api/tenants/{id}/archive`` · requires administrator.
+        Body schema: ``TenantArchiveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/archive", {"id": id}), None, body)
+
+    def list_tenant_s_members(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a tenant's members.
+
+        Active members first by role, then removed ones (removedAt).
+
+        ``GET /api/tenants/{id}/members`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/members", {"id": id}), query, None)
+
+    def add_account_to_tenant(self, id: str, body: Any) -> Any:
+        """Add an account to a tenant.
+
+        username of an existing active account and role owner, admin, operator, billing or viewer. Someone who is platform staff stays platform staff. 404 when no active account has the username. Audited in both trails.
+
+        ``POST /api/tenants/{id}/members`` · requires administrator.
+        Body schema: ``TenantMemberInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/members", {"id": id}), None, body)
+
+    def change_member_s_role(self, id: str, user: str, body: Any) -> Any:
+        """Change a member's role.
+
+        A tenant keeps at least one owner (409). Audited in both trails.
+
+        ``PUT /api/tenants/{id}/members/{user}`` · requires administrator.
+        Body schema: ``TenantRoleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/members/{user}", {"id": id, "user": user}), None, body)
+
+    def remove_member(self, id: str, user: str) -> Any:
+        """Remove a member.
+
+        Marks the membership removed (kept for the record) and takes the person's sessions out of the tenant at once; someone left with no tenant is signed out everywhere and never becomes platform staff. A tenant keeps at least one owner (409). Audited in both trails.
+
+        ``DELETE /api/tenants/{id}/members/{user}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/tenants/{id}/members/{user}", {"id": id, "user": user}), None, None)
+
+    def list_tenant_s_invitations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a tenant's invitations.
+
+        The newest 200, with state open, accepted, revoked or expired. Tokens are never returned.
+
+        ``GET /api/tenants/{id}/invitations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/invitations", {"id": id}), query, None)
+
+    def invite_someone_to_tenant(self, id: str, body: Any) -> Any:
+        """Invite someone to a tenant.
+
+        role, note (up to 200 characters) and days (1 to 30, 7 by default). The token and path are returned once; the link works once, for this tenant only. 409 unless the tenant is active. Audited in both trails.
+
+        ``POST /api/tenants/{id}/invitations`` · requires administrator.
+        Body schema: ``TenantInvitationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/invitations", {"id": id}), None, body)
+
+    def revoke_invitation(self, id: str, invitation: str) -> Any:
+        """Revoke an invitation.
+
+        404 unless the invitation is open and belongs to the tenant. Audited in both trails.
+
+        ``DELETE /api/tenants/{id}/invitations/{invitation}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/tenants/{id}/invitations/{invitation}", {"id": id, "invitation": invitation}), None, None)
+
+    def read_tenant_s_activity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's activity.
+
+        The tenant's own audit trail, newest first, 100 per page before ?before=<id>: changes to the tenant, its members, invitations and policy, and support access.
+
+        ``GET /api/tenants/{id}/activity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/activity", {"id": id}), query, None)
+
+    def export_tenant(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a tenant.
+
+        JSON download (format wemanageit.tenant/1): the tenant, members, invitations without tokens, security policy, support access and activity. Audited as tenancy.tenant.export in both trails.
+
+        ``GET /api/tenants/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/export", {"id": id}), query, None)
+
+    def start_support_access_to_tenant(self, id: str, body: Any) -> Any:
+        """Start support access to a tenant.
+
+        Needs tenants.support. role admin or viewer, reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
+
+        ``POST /api/tenants/{id}/support`` · requires administrator.
+        Body schema: ``TenantSupportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/support", {"id": id}), None, body)
+
+    def read_your_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your tenants.
+
+        The tenant this request acts in (current, null while choosing is true), whether you are platform staff, and the tenants you may switch to: the platform (staff only), your tenants and your open support access. Only tenants you belong to are ever named.
+
+        ``GET /api/tenancy/me`` · requires any role.
+        """
+        return self.call("GET", "/api/tenancy/me", query, None)
+
     def check_provider_s_connection(self, id: str) -> Any:
         """Check a provider's connection.
 
@@ -11051,7 +11240,7 @@ class Operations:
         """
         return self.call("GET", self._path("/api/workspaces/{id}/members", {"id": id}), query, None)
 
-    def change_member_s_role(self, id: str, user: str, body: Any) -> Any:
+    def change_member_s_role_2(self, id: str, user: str, body: Any) -> Any:
         """Change a member's role.
 
         Workspace administrators and administrators. role is admin (manages members, invitations, settings, folders and permissions, and every item), developer (creates, edits, tests, deploys and runs items), operator (runs items and reads their runs) or viewer (reads).

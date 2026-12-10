@@ -1,0 +1,56 @@
+// Package tenancy serves the Tenants pages, tenant members' own pages,
+// tenant invitations and the choice of tenant.
+package tenancy
+
+import (
+	"net/http"
+
+	core "wemanageit/internal/tenancy"
+)
+
+// Register adds the tenancy routes (docs/TENANCY.md); the handlers, the
+// gate and the schema are in internal/tenancy. private routes run behind sign-in and
+// the gate; public ones are the invitation pages, which nobody is signed in
+// for. Every route is in the API catalog (internal/modules/api/spec.go).
+func Register(private, public *http.ServeMux, m *core.Module) {
+	// Platform staff, in the platform tenant, with tenants.manage (and
+	// tenants.support for support access).
+	private.HandleFunc("GET /api/tenancy/settings", m.GetSettings)
+	private.HandleFunc("PUT /api/tenancy/settings", m.PutSettings)
+	private.HandleFunc("GET /api/tenants", m.ListTenants)
+	private.HandleFunc("POST /api/tenants", m.CreateTenant)
+	private.HandleFunc("GET /api/tenants/{id}", m.GetTenant)
+	private.HandleFunc("PUT /api/tenants/{id}", m.UpdateTenant)
+	private.HandleFunc("POST /api/tenants/{id}/suspend", m.SuspendTenant)
+	private.HandleFunc("POST /api/tenants/{id}/resume", m.ResumeTenant)
+	private.HandleFunc("POST /api/tenants/{id}/archive", m.ArchiveTenant)
+	private.HandleFunc("GET /api/tenants/{id}/members", m.PlatformMembers)
+	private.HandleFunc("POST /api/tenants/{id}/members", m.PlatformAddMember)
+	private.HandleFunc("PUT /api/tenants/{id}/members/{user}", m.PlatformSetRole)
+	private.HandleFunc("DELETE /api/tenants/{id}/members/{user}", m.PlatformRemoveMember)
+	private.HandleFunc("GET /api/tenants/{id}/invitations", m.PlatformInvitations)
+	private.HandleFunc("POST /api/tenants/{id}/invitations", m.PlatformInvite)
+	private.HandleFunc("DELETE /api/tenants/{id}/invitations/{invitation}", m.PlatformRevoke)
+	private.HandleFunc("GET /api/tenants/{id}/activity", m.PlatformActivity)
+	private.HandleFunc("GET /api/tenants/{id}/export", m.ExportTenant)
+	private.HandleFunc("POST /api/tenants/{id}/support", m.StartSupport)
+	// Anyone signed in, in any tenant or while choosing one.
+	private.HandleFunc("GET /api/tenancy/me", m.GetMe)
+	private.HandleFunc("POST /api/tenancy/switch", m.SwitchTenant)
+	private.HandleFunc("POST /api/tenancy/invitations/join", m.JoinInvitation)
+	private.HandleFunc("POST /api/tenancy/support/{id}/end", m.EndSupport)
+	// A tenant's own Owners and Admins (members read), inside the tenant.
+	private.HandleFunc("GET /api/tenant", m.OwnTenant)
+	private.HandleFunc("GET /api/tenant/members", m.OwnMembers)
+	private.HandleFunc("PUT /api/tenant/members/{user}", m.OwnSetRole)
+	private.HandleFunc("DELETE /api/tenant/members/{user}", m.OwnRemoveMember)
+	private.HandleFunc("GET /api/tenant/invitations", m.OwnInvitations)
+	private.HandleFunc("POST /api/tenant/invitations", m.OwnInvite)
+	private.HandleFunc("DELETE /api/tenant/invitations/{invitation}", m.OwnRevoke)
+	private.HandleFunc("GET /api/tenant/activity", m.OwnActivity)
+	private.HandleFunc("GET /api/tenant/policy", m.GetPolicy)
+	private.HandleFunc("PUT /api/tenant/policy", m.PutPolicy)
+	// Invitation pages: rate limited per address, small bodies only.
+	public.HandleFunc("POST /api/tenancy/invitations/offer", m.GetOffer)
+	public.HandleFunc("POST /api/tenancy/invitations/accept", m.Accept)
+}

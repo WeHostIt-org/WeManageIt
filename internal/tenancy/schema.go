@@ -78,5 +78,77 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='tenancy' AND version=2)`).Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		if _, err := tx.Exec(ctx, schemaV2); err != nil {
+			return err
+		}
+	}
 	return nil
 }
+
+// schemaV2 is phase TN2: tenant lifecycle and identity. Tenants record who
+// changed their status and why, and an archived tenant's retention date;
+// members are removed by marking them, never by deleting the row, so a
+// person removed from their only tenant never falls back to platform
+// access (see access.go); invitations, the tenant a browser session acts
+// in, each tenant's security policy and support access get tables of
+// their own. Every table here names its tenant explicitly and is
+// platform-global in the registry: only the tenancy module writes them.
+const schemaV2 = `
+ALTER TABLE tenants ADD COLUMN status_reason text NOT NULL DEFAULT '' CHECK(length(status_reason)<=500),
+ ADD COLUMN status_changed_at timestamptz,
+ ADD COLUMN status_changed_by text NOT NULL DEFAULT '',
+ ADD COLUMN archived_at timestamptz,
+ ADD COLUMN retain_until timestamptz,
+ ADD COLUMN created_by text NOT NULL DEFAULT '';
+ALTER TABLE tenant_members ADD COLUMN removed_at timestamptz,
+ ADD COLUMN removed_by text NOT NULL DEFAULT '',
+ ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX tenant_members_active ON tenant_members(tenant_id) WHERE removed_at IS NULL;
+CREATE TABLE tenant_invitations(
+ id uuid PRIMARY KEY,
+ tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
+ digest text NOT NULL UNIQUE,
+ role text NOT NULL CHECK(role IN ('owner','admin','operator','billing','viewer')),
+ note text NOT NULL DEFAULT '' CHECK(length(note)<=200),
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL,
+ accepted_at timestamptz,
+ accepted_by uuid REFERENCES users(id) ON DELETE SET NULL,
+ revoked_at timestamptz,
+ revoked_by text NOT NULL DEFAULT '');
+CREATE INDEX tenant_invitations_tenant ON tenant_invitations(tenant_id,created_at DESC);
+-- The auth module gives sessions these (mappings.go); repeated here so the
+-- tenancy package's own tests, which build only Core's base tables, work.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS id uuid NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS sessions_id ON sessions(id);
+CREATE TABLE tenant_sessions(
+ session_id uuid PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+ tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ chosen_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX tenant_sessions_tenant ON tenant_sessions(tenant_id);
+CREATE TABLE tenant_policies(
+ tenant_id bigint PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+ mfa_required boolean NOT NULL DEFAULT false,
+ session_hours integer NOT NULL DEFAULT 0 CHECK(session_hours BETWEEN 0 AND 720),
+ ip_allow cidr[] NOT NULL DEFAULT '{}' CHECK(cardinality(ip_allow)<=50),
+ version integer NOT NULL DEFAULT 1,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ updated_by text NOT NULL DEFAULT '');
+CREATE TABLE tenant_support_access(
+ id uuid PRIMARY KEY,
+ tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE RESTRICT,
+ user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+ role text NOT NULL CHECK(role IN ('admin','viewer')),
+ reason text NOT NULL CHECK(length(reason) BETWEEN 5 AND 500),
+ started_at timestamptz NOT NULL DEFAULT now(),
+ expires_at timestamptz NOT NULL,
+ ended_at timestamptz,
+ ended_by text NOT NULL DEFAULT '');
+CREATE INDEX tenant_support_open ON tenant_support_access(user_id) WHERE ended_at IS NULL;
+CREATE INDEX tenant_support_tenant ON tenant_support_access(tenant_id,started_at DESC);
+INSERT INTO module_migrations VALUES('tenancy',2);`

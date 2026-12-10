@@ -65,6 +65,24 @@ func Of(ctx context.Context) ID {
 	return Platform
 }
 
+type staffKey struct{}
+
+// WithStaff records whether the person a request acts for is platform
+// staff: someone who may act in the platform tenant (docs/TENANCY.md,
+// "Platform staff and tenant members"). The tenancy gate sets it on every
+// authenticated request.
+func WithStaff(ctx context.Context, staff bool) context.Context {
+	return context.WithValue(ctx, staffKey{}, staff)
+}
+
+// Staff reports whether ctx's person is platform staff. Work no gate has
+// decided (jobs, schedules, unauthenticated requests) counts as staff, as
+// everything did before tenants.
+func Staff(ctx context.Context) bool {
+	v, ok := ctx.Value(staffKey{}).(bool)
+	return !ok || v
+}
+
 // Counters of database connections handed out, by whether the work that
 // took them carried a tenant. They are process-wide and only grow.
 var explicit, ambient atomic.Int64

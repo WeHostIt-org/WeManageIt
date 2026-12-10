@@ -1,0 +1,342 @@
+package tenancy
+
+import (
+	"context"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+)
+
+// Header selects the tenant of one request: a slug, a tenant ID or
+// "platform". Only tenants the person may act in are accepted.
+const Header = "X-WMI-Tenant"
+
+// Roles a member has in a tenant (tenant_members.role), strongest first.
+var Roles = []string{"owner", "admin", "operator", "billing", "viewer"}
+
+func validRole(role string) bool {
+	for _, r := range Roles {
+		if r == role {
+			return true
+		}
+	}
+	return false
+}
+
+// manages reports whether a tenant role may manage members, invitations
+// and the security policy.
+func manages(role string) bool { return role == "owner" || role == "admin" }
+
+// Access is the tenant a request acts in and what the person is there.
+type Access struct {
+	Tenant tenant.ID `json:"id"`
+	Slug   string    `json:"slug"`
+	Name   string    `json:"name"`
+	Status string    `json:"status"`
+	// Role is the person's tenant role; "platform" in the platform tenant,
+	// where the instance role, rights and permissions apply as always.
+	Role string `json:"role"`
+	// Support is set when the person is platform staff acting through a
+	// support access grant rather than as a member.
+	Support *SupportGrant `json:"support,omitempty"`
+	policy  Policy
+}
+
+// SupportGrant is an open support access grant (support.go).
+type SupportGrant struct {
+	ID        string    `json:"id"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Reason    string    `json:"reason"`
+}
+
+func platformAccess() Access {
+	return Access{Tenant: tenant.Platform, Slug: "platform", Name: "Platform", Status: "active", Role: "platform"}
+}
+
+type accessKey struct{}
+
+// AccessOf is the request's Access, set by Gate.
+func AccessOf(ctx context.Context) (Access, bool) {
+	a, ok := ctx.Value(accessKey{}).(Access)
+	return a, ok
+}
+
+// standing is everything about a person and their session that decides
+// their tenant, read in one round trip.
+type standing struct {
+	// staff people may act in the platform tenant: those with no
+	// membership row at all (everyone before tenants) and those with an
+	// active row for the platform tenant. A row removed from another
+	// tenant still counts as a row, so a person removed from their only
+	// tenant never becomes staff.
+	staff bool
+	// bound is the tenant the browser session chose (tenant_sessions).
+	bound tenant.ID
+	// signedIn and amr are the session's sign-in time and methods.
+	signedIn time.Time
+	amr      []string
+	// options are the tenants other than the platform the person may act
+	// in, as a member or through support access, active or suspended.
+	options []Access
+}
+
+var uuidShape = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// load reads a person's standing. A principal whose ID is not a UUID (an
+// internal caller with no account) has no rows and is staff, as before.
+func (m *Module) load(ctx context.Context, userID, sessionID string) (standing, error) {
+	st := standing{staff: true}
+	if !uuidShape.MatchString(userID) {
+		return st, nil
+	}
+	b := &pgx.Batch{}
+	b.Queue(`SELECT NOT EXISTS(SELECT 1 FROM tenant_members WHERE user_id=$1::uuid)
+ OR EXISTS(SELECT 1 FROM tenant_members WHERE user_id=$1::uuid AND tenant_id=1 AND removed_at IS NULL)`, userID).QueryRow(func(row pgx.Row) error {
+		return row.Scan(&st.staff)
+	})
+	b.Queue(`SELECT t.id,t.slug,t.name,t.status,x.role,x.support_id,x.expires_at,x.reason,
+ COALESCE(p.mfa_required,false),COALESCE(p.session_hours,0),COALESCE(p.ip_allow::text[],'{}')
+ FROM (SELECT m.tenant_id,m.role,''::text support_id,NULL::timestamptz expires_at,''::text reason FROM tenant_members m WHERE m.user_id=$1::uuid AND m.removed_at IS NULL
+  UNION ALL
+  SELECT s.tenant_id,s.role,s.id::text,s.expires_at,s.reason FROM tenant_support_access s WHERE s.user_id=$1::uuid AND s.ended_at IS NULL AND s.expires_at>now()) x
+ JOIN tenants t ON t.id=x.tenant_id LEFT JOIN tenant_policies p ON p.tenant_id=t.id
+ WHERE t.id<>1 AND t.status IN ('active','suspended')`, userID).Query(func(rows pgx.Rows) error {
+		for rows.Next() {
+			var a Access
+			var supportID, reason string
+			var expires *time.Time
+			var ips []string
+			if err := rows.Scan(&a.Tenant, &a.Slug, &a.Name, &a.Status, &a.Role, &supportID, &expires, &reason, &a.policy.MFARequired, &a.policy.SessionHours, &ips); err != nil {
+				return err
+			}
+			a.policy.IPAllow = ips
+			if supportID != "" && expires != nil {
+				a.Support = &SupportGrant{ID: supportID, ExpiresAt: *expires, Reason: reason}
+			}
+			st.options = append(st.options, a)
+		}
+		return rows.Err()
+	})
+	if uuidShape.MatchString(sessionID) {
+		b.Queue(`SELECT COALESCE((SELECT tenant_id FROM tenant_sessions WHERE session_id=$1::uuid),0),created_at,amr FROM sessions WHERE id=$1::uuid`, sessionID).Query(func(rows pgx.Rows) error {
+			for rows.Next() {
+				if err := rows.Scan(&st.bound, &st.signedIn, &st.amr); err != nil {
+					return err
+				}
+			}
+			return rows.Err()
+		})
+	}
+	if err := m.DB.SendBatch(ctx, b).Close(); err != nil {
+		return st, err
+	}
+	// Membership comes before support access to the same tenant, then by
+	// slug, so choices are stable.
+	sort.SliceStable(st.options, func(i, j int) bool {
+		if st.options[i].Slug != st.options[j].Slug {
+			return st.options[i].Slug < st.options[j].Slug
+		}
+		return st.options[i].Support == nil && st.options[j].Support != nil
+	})
+	return st, nil
+}
+
+// pick finds the tenant a request names (slug, ID or "platform") among
+// those the person may act in.
+func (st standing) pick(want string) (Access, bool) {
+	want = strings.ToLower(strings.TrimSpace(want))
+	if want == "platform" || want == tenant.Platform.String() {
+		return platformAccess(), st.staff
+	}
+	id, _ := strconv.ParseInt(want, 10, 64)
+	for _, a := range st.options {
+		if a.Slug == want || id > 0 && int64(a.Tenant) == id {
+			return a, true
+		}
+	}
+	return Access{}, false
+}
+
+// home is the tenant of a request that names none: the platform for
+// staff, else the person's only tenant as a member. Someone with several
+// tenants, or none, must choose.
+func (st standing) home() (Access, bool) {
+	if st.staff {
+		return platformAccess(), true
+	}
+	var only []Access
+	for _, a := range st.options {
+		if a.Support == nil {
+			only = append(only, a)
+		}
+	}
+	if len(only) == 1 {
+		return only[0], true
+	}
+	return Access{}, false
+}
+
+// Messages. A tenant the person may not enter is never named or confirmed:
+// an unknown slug, an archived tenant and someone else's all read the same.
+const (
+	noAccess        = "You do not have access to that tenant"
+	tokensPlatform  = "API keys and tokens act in the platform tenant only"
+	chooseMessage   = "Choose a tenant to continue"
+	suspendedNotice = "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it."
+)
+
+// Gate decides an authenticated request's tenant (auth.TenantGate). The
+// request may name one with the X-WMI-Tenant header; an in-process call
+// keeps the tenant its caller carried; a browser session keeps the tenant
+// it chose; otherwise the person's home (see home). Whatever is named is
+// checked against the person's memberships and support access on every
+// request, from the database, so a removal, suspension or archive takes
+// effect on the next request of every open session and token.
+//
+// Outside the platform tenant only the routes in routes.go are served
+// (deny by default until each module's queries are scoped, phase TN3),
+// writes are refused while the tenant is suspended, and the tenant's
+// security policy applies. API keys and other tokens act in the platform
+// tenant only.
+func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
+	ctx := r.Context()
+	u := platform.CurrentUser(r)
+	token := r.Header.Get("Authorization") != ""
+	session := ""
+	if !token && m.SessionID != nil {
+		session = m.SessionID(ctx)
+	}
+	st, err := m.load(ctx, u.ID, session)
+	if err != nil {
+		platform.Error(w, 503, "Could not check your tenant; try again")
+		return r, false
+	}
+	var acc Access
+	found := false
+	if h := r.Header.Get(Header); h != "" {
+		if acc, found = st.pick(h); !found {
+			platform.Error(w, 403, noAccess)
+			return r, false
+		}
+	} else if id, ok := tenant.From(ctx); ok && ctx.Value(provisional{}) == nil {
+		if acc, found = st.pick(id.String()); !found {
+			platform.Error(w, 403, noAccess)
+			return r, false
+		}
+	} else if st.bound.Valid() {
+		// A session whose tenant ended (removal, archive, expired support)
+		// falls back to the person's home.
+		acc, found = st.pick(st.bound.String())
+	}
+	if !found {
+		acc, found = st.home()
+	}
+	own := m.anyContext(r)
+	if !found {
+		if !own {
+			platform.JSON(w, 409, map[string]any{"error": chooseMessage, "chooseTenant": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+			return r, false
+		}
+		// Only the person's own account and the choice itself are served;
+		// nothing of the platform's.
+		ctx = tenant.WithStaff(ctx, false)
+		return r.WithContext(context.WithValue(ctx, choosing{}, true)), true
+	}
+	if acc.Tenant != tenant.Platform {
+		if token {
+			platform.Error(w, 403, tokensPlatform)
+			return r, false
+		}
+		if acc.Support == nil {
+			if !acc.policy.allows(platform.ClientIP(r)) {
+				platform.Error(w, 403, "Your network address is not allowed by this tenant's security policy")
+				return r, false
+			}
+			if acc.policy.SessionHours > 0 && !st.signedIn.IsZero() && time.Since(st.signedIn) > time.Duration(acc.policy.SessionHours)*time.Hour {
+				_, _ = m.DB.Exec(ctx, `DELETE FROM sessions WHERE id::text=$1`, session)
+				platform.Error(w, 401, "This tenant's session lifetime has ended. Please sign in.")
+				return r, false
+			}
+			if acc.policy.MFARequired && !own && (m.SecondFactor == nil || !m.SecondFactor(st.amr)) {
+				platform.JSON(w, 403, map[string]any{"error": "This tenant requires a second factor. Set one up under Account & Security, then sign in again.", "secondFactorRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				return r, false
+			}
+		}
+		if !own && !tenantRoute(r) {
+			platform.Error(w, 404, "Not found")
+			return r, false
+		}
+		if acc.Status == "suspended" && !safeMethod(r.Method) && !own {
+			platform.JSON(w, 403, map[string]any{"error": suspendedNotice, "suspended": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
+			return r, false
+		}
+	}
+	ctx = tenant.With(ctx, acc.Tenant)
+	ctx = tenant.WithStaff(ctx, st.staff)
+	ctx = context.WithValue(ctx, accessKey{}, acc)
+	return r.WithContext(ctx), true
+}
+
+type choosing struct{}
+
+// Choosing reports a request by someone who must choose a tenant first.
+func Choosing(ctx context.Context) bool { return ctx.Value(choosing{}) == true }
+
+func safeMethod(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}
+
+// SignIn is the check for a password sign-in at a tenant's own address
+// (auth.TenantSignIn): the person is an active member of the tenant (or
+// has open support access to it) and the tenant is active or suspended.
+// It always runs the same query, so an unknown slug or person takes as
+// long as a known one.
+func (m *Module) SignIn(ctx context.Context, userID, slug string) bool {
+	slug = NormalizeSlug(slug)
+	if !uuidShape.MatchString(userID) {
+		userID = "00000000-0000-0000-0000-000000000000"
+	}
+	if !slugLike(slug) {
+		slug = "-"
+	}
+	var ok bool
+	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tenants t WHERE t.slug=$2 AND t.status IN ('active','suspended') AND (
+ (t.id<>1 AND EXISTS(SELECT 1 FROM tenant_members x WHERE x.tenant_id=t.id AND x.user_id=$1::uuid AND x.removed_at IS NULL))
+ OR (t.id=1 AND (NOT EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=$1::uuid) OR EXISTS(SELECT 1 FROM tenant_members x WHERE x.tenant_id=1 AND x.user_id=$1::uuid AND x.removed_at IS NULL)))))`, userID, slug).Scan(&ok)
+	return err == nil && ok
+}
+
+// Policy is a tenant's security policy (policy.go).
+type Policy struct {
+	MFARequired  bool     `json:"mfaRequired"`
+	SessionHours int      `json:"sessionHours"`
+	IPAllow      []string `json:"ipAllow"`
+	Version      int      `json:"version"`
+}
+
+// allows reports whether a client address passes the IP allow-list; an
+// empty list allows every address.
+func (p Policy) allows(address string) bool {
+	if len(p.IPAllow) == 0 {
+		return true
+	}
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	for _, c := range p.IPAllow {
+		if prefix, err := netip.ParsePrefix(c); err == nil && prefix.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}

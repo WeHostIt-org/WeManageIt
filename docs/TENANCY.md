@@ -1,8 +1,8 @@
-# Multi-Tenancy: Design and Phase TN1
+# Multi-Tenancy: Design and Phases TN1 and TN2
 
-This is the engineering record for multi-tenancy: how access works today, which data belongs to whom, and what phase TN1 put in place. TN1 changes nothing anyone can see. A single-tenant installation behaves exactly as before; every row it has belongs to the **platform tenant** (ID 1).
+This is the engineering record for multi-tenancy: how access works today, which data belongs to whom, and what phases TN1 and TN2 put in place. TN1 changed nothing anyone can see. TN2 adds tenants people can be members of, and changes nothing until platform staff turn tenancy on and create one: a single-tenant installation behaves exactly as before, and every row it has belongs to the **platform tenant** (ID 1). How to run tenants is in the user guide, [Tenants](TENANTS.md).
 
-The work is split into phases. TN1 (this branch) is the inventory, the scoping foundation and the migration. TN2 adds tenant administration and membership, TN3 scopes every module's queries and turns on enforcement table by table, TN4 covers identity per tenant, and TN5 the remaining stores (telemetry, plugins, search). Owner decisions that shape them are listed under [Decisions](#decisions).
+The work is split into phases. TN1 is the inventory, the scoping foundation and the migration. TN2 (this branch) adds the tenant lifecycle and identity: tenants, members, invitations, sign-in, the request's tenant, suspension, archive and support access, TN3 scopes every module's queries and turns on enforcement table by table, TN4 covers identity per tenant, and TN5 the remaining stores (telemetry, plugins, search). Owner decisions that shape them are listed under [Decisions](#decisions).
 
 ## How access works today
 
@@ -10,7 +10,7 @@ Everything below is enforced by Core on every request, before a module runs ([Pe
 
 - **Roles.** Every account has an instance role: viewer, operator or administrator. Super administrators are administrators who alone can make administrators and hand out identity administration and the authentication policy.
 - **Groups.** Groups hold people (manual, provider-mapped or SCIM memberships) and may carry a role, permissions and role templates. **Everyone** holds the default permissions.
-- **Rights** grant features (29 today, listed under [Rights](#rights)). Eight are separated from administration when duties are separated.
+- **Rights** grant features (32 today, listed under [Rights](#rights)). Ten are separated from administration when duties are separated.
 - **Resource permissions** give a person or group read, execute or write on one resource, every resource of a kind, or a name pattern, with specific permissions (logs, inspect, processes, terminal, attach) on servers, stacks and Swarms. In **resource mode** they are the boundary for people who are not administrators; **transparent mode** lets everyone read.
 - **Applies To** names who a setting is for: Sections policies apply to Everyone, a group or a person; Runbooks apply to Servers, Stacks, assets, tags, alert types and Alerters.
 - **Resource visibility.** Lists, the resource catalog and search are filtered to what the person may read in resource mode; workspaces (Automation) have their own members, groups and permissions ([Automation workspaces](API.md#automation-workspaces)).
@@ -23,11 +23,11 @@ None of this knows about tenants yet. In TN1 there is one tenant, so every check
 
 ## Table inventory
 
-Generated from the schema a full Core creates (512 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
+Generated from the schema a full Core creates (516 tables in its schema, PostgreSQL 18) and kept in [`internal/tenancy/registry.go`](../internal/tenancy/registry.go). `TestTenancyInventory` builds Core and fails when a table is missing from the registry or the registry names a table Core no longer creates, so a new table must be classified in the same change.
 
 | Class | Count | Meaning |
 | --- | --- | --- |
-| Platform-global | 84 | The installation's own state: Core's settings singletons, people and their sign-in factors, sessions, Core's TLS and agent PKI, workers, plugins and their store, service logs, migrations and the tenancy tables themselves. No `tenant_id`. |
+| Platform-global | 88 | The installation's own state: Core's settings singletons, people and their sign-in factors, sessions, Core's TLS and agent PKI, workers, plugins and their store, service logs, migrations and the tenancy tables themselves. No `tenant_id`. |
 | Tenant-owned | 409 | Everything a customer creates or that is about what they own: servers, stacks, builds, Automation, Flows, jobs, backups, vulnerabilities, compliance results, incidents, notifications, Observe configuration, inventory, costs, the audit trail, groups and permissions. `tenant_id bigint NOT NULL DEFAULT 1`. |
 | Shared-readable | 9 | Reference data the platform maintains and every tenant reads: `ai_prices`, `app_templates`, `compliance_benchmarks`, `compliance_check_controls`, `compliance_checks`, `compliance_controls`, `compliance_frameworks`, `cost_rates`, `vuln_intel`. Tenants read the platform's rows and their own, and change only their own. |
 | Not adopted yet | 4 | Classified tenant-owned, but left without `tenant_id` for a reason (below). |
@@ -42,13 +42,13 @@ Outside Core's schema, Observe's telemetry store (`internal/telemetry/pgstore`, 
 
 <details><summary>Full lists</summary>
 
-**Platform-global (84):** `action_dependency_settings`, `addon_valkey`, `agent_anchor_loads`, `agent_ca`, `agent_nonces`, `agent_trust`, `agent_trust_anchors`, `audit_destinations`, `audit_settings`, `auth_challenges`, `auth_devices`, `auth_directory_users`, `auth_failures`, `auth_identities`, `auth_logout_tokens`, `auth_mail`, `auth_passkeys`, `auth_password_resets`, `auth_policy_history`, `auth_recovery`, `auth_released_identities`, `auth_saml_assertions`, `auth_settings`, `auth_totp`, `backup_gate_settings`, `backup_queue_settings`, `backup_settings`, `compliance_settings`, `contact_methods`, `core_acme`, `core_acme_cache`, `core_key_check`, `core_replicas`, `core_tls`, `cost_settings`, `fail2ban_settings`, `file_page_settings`, `file_protocols`, `file_settings`, `health_acks`, `host_package_settings`, `iam_settings`, `image_update_settings`, `incident_settings`, `inventory_settings`, `module_migrations`, `monitoring_settings`, `notification_rules`, `notify_settings`, `obs_settings`, `openbao_installations`, `plugin_catalogs`, `plugin_secrets`, `plugin_store`, `plugin_uploads`, `plugins`, `proxmox_update_settings`, `queue_samples`, `search_outbox`, `search_state`, `secret_backends`, `section_policies`, `service_logs`, `sessions`, `settings`, `stepca_revocations`, `stepca_state`, `telemetry_settings`, `tenancy_settings`, `tenancy_tables`, `tenant_members`, `tenants`, `terminal_settings`, `uptime_settings`, `user_notification_settings`, `users`, `version_settings`, `version_upgrades`, `vuln_settings`, `website_settings`, `webview_settings`, `worker_events`, `worker_groups`, `workers`
+**Platform-global (88):** `action_dependency_settings`, `addon_valkey`, `agent_anchor_loads`, `agent_ca`, `agent_nonces`, `agent_trust`, `agent_trust_anchors`, `audit_destinations`, `audit_settings`, `auth_challenges`, `auth_devices`, `auth_directory_users`, `auth_failures`, `auth_identities`, `auth_logout_tokens`, `auth_mail`, `auth_passkeys`, `auth_password_resets`, `auth_policy_history`, `auth_recovery`, `auth_released_identities`, `auth_saml_assertions`, `auth_settings`, `auth_totp`, `backup_gate_settings`, `backup_queue_settings`, `backup_settings`, `compliance_settings`, `contact_methods`, `core_acme`, `core_acme_cache`, `core_key_check`, `core_replicas`, `core_tls`, `cost_settings`, `fail2ban_settings`, `file_page_settings`, `file_protocols`, `file_settings`, `health_acks`, `host_package_settings`, `iam_settings`, `image_update_settings`, `incident_settings`, `inventory_settings`, `module_migrations`, `monitoring_settings`, `notification_rules`, `notify_settings`, `obs_settings`, `openbao_installations`, `plugin_catalogs`, `plugin_secrets`, `plugin_store`, `plugin_uploads`, `plugins`, `proxmox_update_settings`, `queue_samples`, `search_outbox`, `search_state`, `secret_backends`, `section_policies`, `service_logs`, `sessions`, `settings`, `stepca_revocations`, `stepca_state`, `telemetry_settings`, `tenancy_settings`, `tenancy_tables`, `tenant_invitations`, `tenant_members`, `tenant_policies`, `tenant_sessions`, `tenant_support_access`, `tenants`, `terminal_settings`, `uptime_settings`, `user_notification_settings`, `users`, `version_settings`, `version_upgrades`, `vuln_settings`, `website_settings`, `webview_settings`, `worker_events`, `worker_groups`, `workers`
 
 **Tenant-owned (409):** `action_codebases`, `action_dep_caches`, `action_dependency_sets`, `action_host_runs`, `action_host_targets`, `action_host_waivers`, `action_locks`, `action_results`, `action_tokens`, `action_versions`, `actions`, `agent_certificates`, `agent_keys`, `agents`, `ai_limits`, `ai_usage`, `ai_usage_alerts`, `ai_vector_chunks`, `ai_vector_stores`, `alert_attachments`, `alert_deliveries`, `alerters`, `alerts`, `app_build_files`, `app_builds`, `app_catalogs`, `app_deployments`, `approval_secrets`, `approvals`, `apps`, `asset_runbooks`, `audit`, `auth_api_keys`, `auth_elevations`, `auth_grants`, `auth_invitations`, `auth_jwt_issuers`, `auth_jwt_revocations`, `auth_jwt_used`, `auth_mapping_versions`, `auth_migrations`, `auth_offboardings`, `auth_providers`, `auth_review_items`, `auth_reviews`, `auth_role_mappings`, `auth_scim_connectors`, `auth_scim_users`, `backup_download_tickets`, `backup_healthchecks`, `backup_holds`, `backup_key_reveals`, `backup_limits`, `backup_policies`, `backup_policy_repositories`, `backup_recovery_plans`, `backup_repositories`, `backup_repository_keys`, `backup_restore_plans`, `backup_restore_tests`, `backup_runs`, `backup_snapshots`, `backup_waits`, `builder_instances`, `builder_leases`, `builders`, `builds`, `change_events`, `change_freezes`, `change_overrides`, `change_requests`, `checkouts`, `ci_runs`, `ci_tests`, `compliance_admissions`, `compliance_assignments`, `compliance_baselines`, `compliance_drift`, `compliance_endpoints`, `compliance_events`, `compliance_facts`, `compliance_findings`, `compliance_manual`, `compliance_plans`, `compliance_policies`, `compliance_policy_versions`, `compliance_reports`, `compliance_results`, `compliance_scans`, `compliance_scores`, `compliance_stack_checks`, `compliance_waivers`, `connection_resources`, `cost_assignments`, `cost_budget_months`, `cost_budgets`, `cost_capacity_daily`, `cost_lines`, `cost_manual`, `cost_sources`, `cost_usage_daily`, `credential_oauth_states`, `credential_state`, `dashboard_folder_permissions`, `dashboard_folders`, `dashboard_library_panels`, `dashboard_preferences`, `dashboard_versions`, `dashboards`, `datatable_assets`, `delivery_settings`, `environments`, `escalation_policies`, `escalation_steps`, `event_trigger_events`, `event_triggers`, `fail2ban_bans`, `fail2ban_counts`, `fail2ban_events`, `fail2ban_jails`, `fail2ban_requests`, `fail2ban_servers`, `file_access_secrets`, `file_connections`, `file_connectors`, `file_share_grants`, `file_share_links`, `file_share_pending`, `file_shares`, `file_transfer_jobs`, `file_transfers`, `file_upload_parts`, `fleet_deployment_targets`, `fleet_deployments`, `fleet_device_variables`, `fleet_edge_jobs`, `fleet_edge_run_targets`, `fleet_edge_runs`, `fleet_group_access`, `fleet_groups`, `fleet_policies`, `flow_agent_state`, `flow_ai_messages`, `flow_binary_blobs`, `flow_binary_files`, `flow_binary_refs`, `flow_eval_cases`, `flow_eval_results`, `flow_eval_runs`, `flow_evaluations`, `flow_insights`, `flow_listeners`, `flow_node_ops`, `flow_node_runs`, `flow_plugin_hooks`, `flow_plugin_polls`, `flow_responses`, `flow_runs`, `flow_step_cache`, `flow_templates`, `flow_versions`, `flow_waits`, `flows`, `git_accounts`, `git_deliveries`, `git_repositories`, `git_stack_deliveries`, `gitops_automations`, `gitops_resources`, `gitops_syncs`, `host_file_changes`, `host_management`, `host_metrics`, `host_metrics_live`, `host_package_plans`, `host_package_runs`, `host_update_checks`, `http_route_deliveries`, `http_route_files`, `http_route_listens`, `http_routes`, `iam_group_members`, `iam_groups`, `iam_permissions`, `iam_role_assignments`, `iam_roles`, `image_update_decisions`, `image_update_events`, `image_update_policies`, `image_update_status`, `imports`, `incident_action_items`, `incident_asset_settings`, `incident_contact_tests`, `incident_events`, `incident_inbound`, `incident_integrations`, `incident_links`, `incident_pages`, `incident_paging_providers`, `incident_proposals`, `incident_resources`, `incident_responders`, `incident_reviews`, `incident_rules`, `incident_signal_queue`, `incident_signals`, `incident_source_seen`, `incidents`, `inventory_assets`, `inventory_attributes`, `inventory_changes`, `inventory_edges`, `inventory_identifiers`, `inventory_matches`, `inventory_projects`, `inventory_sources`, `inventory_views`, `item_versions`, `job_leases`, `job_masks`, `jobs`, `kube_access`, `kube_gatekeeper`, `kube_git_syncs`, `kube_helm_repos`, `kube_helm_sources`, `kube_metrics`, `kube_omni`, `kube_omni_clusters`, `kube_policies`, `kube_policy_runs`, `kube_prometheus`, `kube_protection_plans`, `kube_protection_runs`, `kube_settings`, `kube_webhooks`, `monitoring_alerts`, `monitoring_targets`, `monitoring_thresholds`, `notify_audience_members`, `notify_audiences`, `notify_digests`, `notify_event_types`, `notify_events`, `notify_held`, `notify_preferences`, `notify_quiet_hours`, `notify_routes`, `notify_runs`, `notify_seen`, `notify_source_rejects`, `notify_source_samples`, `notify_sources`, `notify_subscribers`, `notify_templates`, `notify_unsubscribes`, `obs_agent_logs`, `obs_annotations`, `obs_correlations`, `obs_datasource_access`, `obs_datasources`, `obs_ingest_tokens`, `obs_migrations`, `obs_profile_targets`, `obs_query_history`, `obs_reports`, `obs_rule_groups`, `obs_rule_history`, `obs_rule_state`, `obs_rules`, `obs_scrape_jobs`, `obs_silences`, `obs_slos`, `obs_snapshots`, `oncall_layers`, `oncall_overrides`, `oncall_schedules`, `pipeline_model_runs`, `pipeline_model_state`, `pipeline_partitions`, `pipeline_runs`, `pipeline_snapshots`, `pipelines`, `plugin_approval_requests`, `plugin_connection_links`, `plugin_connections`, `plugin_environments`, `plugin_event_sources`, `plugin_events`, `plugin_hook_keys`, `plugin_imports`, `plugin_schedule_runs`, `plugin_scopes`, `plugin_sessions`, `plugin_tokens`, `plugin_workspaces`, `procedure_deliveries`, `procedures`, `promotions`, `proxmox_backups`, `proxmox_integrations`, `proxmox_operations`, `proxmox_update_plans`, `proxmox_update_runs`, `registries`, `remote_instances`, `resource_metadata`, `resource_types`, `run_links`, `runbook_links`, `runbook_run_attempts`, `runbook_run_steps`, `runbook_runs`, `runbook_versions`, `runbooks`, `schedule_occurrences`, `schedules`, `search_prefs`, `search_recent`, `search_saved`, `share_users`, `software_artifacts`, `software_components`, `ssh_hosts`, `ssh_login_rules`, `ssh_servers`, `stack_deployments`, `stack_image_pulls`, `stack_values`, `stacks`, `storage_assets`, `swarm_managers`, `swarm_stacks`, `swarms`, `teleport_connections`, `teleport_event_cursor`, `teleport_nodes`, `teleport_requests`, `teleport_rules`, `teleport_sessions`, `uptime_agent_requests`, `uptime_agents`, `uptime_assets`, `uptime_beats`, `uptime_docker_hosts`, `uptime_domains`, `uptime_imports`, `uptime_incident_updates`, `uptime_incidents`, `uptime_maintenance`, `uptime_monitor_tags`, `uptime_monitors`, `uptime_page_designs`, `uptime_page_drafts`, `uptime_page_groups`, `uptime_page_monitors`, `uptime_pages`, `uptime_proxies`, `uptime_state`, `uptime_stats`, `uptime_tags`, `uptime_watchers`, `user_notifications`, `vuln_artifacts`, `vuln_candidate_findings`, `vuln_candidates`, `vuln_changes`, `vuln_coverage`, `vuln_drafts`, `vuln_events`, `vuln_exceptions`, `vuln_findings`, `vuln_full_scans`, `vuln_gate_decisions`, `vuln_links`, `vuln_plans`, `vuln_reports`, `vuln_runs`, `vuln_scans`, `webhook_deliveries`, `webhook_tokens`, `webhook_triggers`, `website_draft_assets`, `website_drafts`, `website_extractions`, `website_members`, `website_previews`, `website_releases`, `website_reports`, `website_sites`, `webview_addresses`, `webview_boards`, `workflow_outputs`, `workflow_runs`, `workflow_tasks`, `workspace_datatables`, `workspace_error_handlers`, `workspace_error_runs`, `workspace_folders`, `workspace_forks`, `workspace_groups`, `workspace_invitations`, `workspace_keys`, `workspace_members`, `workspace_permissions`, `workspace_storage`, `workspace_trash`, `workspaces`
 
 </details>
 
-Classification notes. Servers (`environments`, `agents`) are tenant-owned even though nodes are shared by default: a shared node is a platform row that tenants are given access to, decided in TN3. Users are platform-global (one person may belong to several tenants through `tenant_members`); their groups, permissions and API keys are tenant-owned. Settings singletons stay platform-global; per-tenant overrides, where needed, come as new tables. Dynamic tables that plugins, Data Tables and Pipelines create at run time are not in Core's registry and are not adopted (TN5).
+Classification notes. The TN2 tables (`tenant_invitations`, `tenant_sessions`, `tenant_policies`, `tenant_support_access`) are platform-global although each row names a tenant: only the tenancy module reads and writes them, always with the tenant in the query, and row-level security on them would only hide a tenant's rows from the module that decides who may enter it. Servers (`environments`, `agents`) are tenant-owned even though nodes are shared by default: a shared node is a platform row that tenants are given access to, decided in TN3. Users are platform-global (one person may belong to several tenants through `tenant_members`); their groups, permissions and API keys are tenant-owned. Settings singletons stay platform-global; per-tenant overrides, where needed, come as new tables. Dynamic tables that plugins, Data Tables and Pipelines create at run time are not in Core's registry and are not adopted (TN5).
 
 ## Rights
 
@@ -56,7 +56,9 @@ Every right is flagged in [`internal/modules/auth/tenancyscope.go`](../internal/
 
 | Right | Scope | Why |
 | --- | --- | --- |
-| `identity.admin` | Platform-only | Providers, mappings and every user. TN2 adds a separate right for a tenant's own members |
+| `identity.admin` | Platform-only | Providers, mappings and every user. A tenant's own members are managed by its Tenant Owners and Tenant Admins (tenant roles, not a right) |
+| `tenants.manage` | Platform-only | Tenants, their members and invitations, suspension, archive, export, and the tenancy switch (TN2) |
+| `tenants.support` | Platform-only | Entering a tenant for a limited time with a reason (TN2) |
 | `infrastructure.admin` | Platform-only | Nodes are shared by default |
 | `servers.create` | Platform-only | Enrollment keys and clusters are installation-wide |
 | `files.share` | Platform-only | Shares folders and disks of shared servers |
@@ -69,7 +71,7 @@ Every right is flagged in [`internal/modules/auth/tenancyscope.go`](../internal/
 | `auth.policy` | Platform-only | The authentication policy and permission mode |
 | `deployment.operate`, `security.analyze`, `compliance.approve`, `compliance.remediate`, `backup.operate`, `inventory.manage`, `observability.write`, `builds.create`, `incidents.manage`, `notifications.read`, `notifications.manage`, `notifications.retry`, `changes.manage`, `changes.override`, `costs.read`, `restore.destructive`, `backup.delete`, `remediation.approve`, `databases.sensitive` | Tenant-safe | Act on resources and records a tenant owns (`databases.sensitive` shows query text and addresses only of databases the person may already read) |
 
-The flag is not part of the API or the UI in TN1.
+The flag is not part of the API or the UI. Both TN2 rights are separated from administration when duties are separated: an administrator then needs the right granted, like `audit.read`. The handlers check the right themselves as well as the permission layer, so a person who is not an administrator and lacks it is refused (403) even where reads are open to everyone.
 
 ## What TN1 puts in place
 
@@ -152,9 +154,112 @@ How installations get it:
 - **Kubernetes or an external database where Core's role has `CREATEROLE`**: automatic.
 - **Native installs and managed databases where Core's role only owns its database**: not automatic. Core starts normally, records why in `tenancy_settings.app_role_problem`, and keeps enforcement off. A superuser runs once: `CREATE ROLE wemanageit_app NOLOGIN NOINHERIT; GRANT wemanageit_app TO wmi;` and Core grants the rest on its next start. TN3 will surface this in Health before enforcement can be turned on.
 
+
+
 ## Capability switch
 
-`tenancy_settings.enabled`, off by default, read when Core starts (`App.Tenancy.Enabled()`). It has no page, API, CLI command or setting in TN1 and changes nothing yet: requests resolve to the platform tenant either way. TN2 builds the Tenants pages behind it.
+`tenancy_settings.enabled`, off by default. Platform staff with `tenants.manage` turn it on under **Security & access → Tenants** (`PUT /api/tenancy/settings`, a browser session with a fresh sign-in, audited as `tenancy.settings`). It is read from the database on every use, so every Core sees a change at once. While it is off no tenant can be created and the Tenants page offers only the switch; turning it off later stops new tenants but leaves existing ones and their members confined to their tenants.
+
+## What TN2 puts in place
+
+TN2 is tenant lifecycle and identity. The plan's recommended option was taken wherever the owner had not decided; each is listed under [Decisions](#decisions). Where the plan and the code disagreed, the code was followed and the difference is noted there too.
+
+### Tables
+
+`module_migrations('tenancy',2)` adds, all platform-global (see [Table inventory](#table-inventory)):
+
+- `tenants`: `status_reason` (up to 500 characters, shown to members while suspended), `status_changed_at`, `status_changed_by`, `archived_at`, `retain_until`, `created_by`.
+- `tenant_members`: `removed_at`, `removed_by`, `updated_at`. Members are removed by marking the row, never by deleting it (see [Staff and members](#staff-and-members)).
+- `tenant_invitations`: one row per invitation, with the SHA-256 digest of its token (never the token), its role, note, expiry, and who accepted or revoked it.
+- `tenant_sessions`: the tenant a browser session chose (`sessions.id`, cascade-deleted with the session).
+- `tenant_policies`: each tenant's security policy: second factor required, session lifetime in hours (0 keeps the platform's, up to 720), IP allow-list (up to 50 networks).
+- `tenant_support_access`: support access grants, with role (`admin` or `viewer`), reason, start, expiry and end.
+
+### Staff and members
+
+People stay platform-global (`users`); `tenant_members` says which tenants they belong to. Someone is **platform staff**, the platform tenant's people, when they have no membership row at all (everyone who existed before tenants, and everyone made the usual ways since) or an active row for the platform tenant. Everyone else is a **tenant member** only.
+
+- A tenant member never sees anything of the platform: not the instance's pages, not its users, not other tenants, not even the version Core runs (`GET /api/me` leaves it out).
+- When platform staff are added to a tenant, Core first gives them an explicit platform row, so joining a tenant never takes their platform access away.
+- A member removed from their only tenant keeps the (removed) row, so they never fall back to platform staff. Their sessions are deleted: they are signed out everywhere.
+- Accounts made by accepting an invitation belong to the invitation's tenant only and are created with the instance role viewer; inside the tenant, their tenant role (owner, admin, operator, billing, viewer) is what counts.
+
+Tenant roles: **Tenant Owners** manage everything about their tenant; **Tenant Admins** manage members, invitations and the security policy, but only owners make, change or remove owners or invite them, and a tenant always keeps one owner. Operators, billing and viewers read the tenant and its members; what they can do with servers and stacks comes with TN3.
+
+### The request's tenant
+
+Every authenticated request passes `auth.Protect`, and from TN2 `Protect` runs the tenancy gate (`tenancy.Gate`, installed with `auth.SetTenantGate`) after the person is known and before permissions. The gate reads the person's standing from the database in one batched round trip on every request (no cache): whether they are staff, their active memberships and open support access with each tenant's status and policy, and the session's chosen tenant and sign-in time. Then it picks the request's tenant:
+
+1. The `X-WMI-Tenant` header (a slug, a tenant ID or `platform`), when sent.
+2. An in-process call's tenant (a Flow run or job calling the API keeps the tenant it runs as).
+3. The tenant the browser session chose (`POST /api/tenancy/switch`).
+4. Otherwise the person's home: the platform for staff, their only tenant for a member of one, and none for a member of several or none, who must choose.
+
+A tenant the person may not act in (another tenant, an archived one, one that does not exist, the platform for a member) is refused with one answer, 403 "You do not have access to that tenant", whichever it is. A session's stored choice that is no longer allowed falls back to the home. Query strings, cookies and paths never choose a tenant.
+
+Outside the platform tenant:
+
+- **Deny by default.** Only the routes in [`internal/tenancy/routes.go`](../internal/tenancy/routes.go) are served: the tenant's own pages (`/api/tenant…`), who the person is and their tenants, the choice, invitations they accept, ending their own support access, client error reports, and the person's own account security (password, factors, sessions). Everything else answers 404 until its module's queries are scoped by tenant (TN3). Unit tests check that list contains nothing of another module.
+- **API keys and other tokens** act in the platform tenant only (403 inside a tenant). They were made by platform staff for the platform; per-tenant keys come with TN3.
+- **The tenant's policy** applies to its members: an address not on a non-empty allow-list is refused, a session older than the tenant's lifetime is deleted (401), and without a second factor or passkey in the sign-in only the person's own account security is served (403 with `secondFactorRequired`).
+- **Suspension**: reads continue; writes answer 403 with `suspended: true` and "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it."; the person's own account security still works.
+
+Someone who must choose is served only their own account and the choice; every other request answers 409 with `chooseTenant: true`.
+
+Because the gate reads the database on every request, suspension, removal, archive and the end of support access take effect on the next request of every open session in every Core, with nothing to invalidate.
+
+### Sign-in
+
+Both sign-in modes are on; there is no setting.
+
+- **Shared sign-in** at the usual address. After sign-in the tenant is derived (staff: the platform; a member of one tenant: that tenant) or the person chooses among their own tenants. Nobody sees a tenant they do not belong to.
+- **A tenant's own sign-in address**, `/t/<slug>`. The page shows only the slug typed in the address, never the tenant's name, so it confirms nothing. A password sign-in there sends `tenant` with the credentials: Core checks the password and, whatever the result, whether the person is an active member of that tenant (one query of the same shape for every input). A wrong password, an unknown person, an unknown tenant and someone else's tenant all answer 401 "Invalid username or password", count the same failure towards lockout, and take the same time within noise (`TestTenancyIdentity` measures it). After sign-in the page chooses that tenant. Passkey and single sign-on at a tenant's address sign the person in as usual and then choose the tenant, refused like any other choice when they are not a member. Platform staff use `/t/platform`.
+
+Slugs are enumerable only as far as the sign-in address allows, which is not at all: no route answers differently for a tenant that exists.
+
+### Tenant slugs
+
+3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter (an all-digit slug would read as a tenant ID) and not ending with a hyphen; no `--` (punycode look-alikes). Reserved: `admin`, `api`, `www`, `static`, `platform`, every top-level route Core serves (`TestSlugsReserveRoutes` parses the server's routes and fails when one is missing) and names that read as staff (`support`, `security`, `operator`…). Compared lower-case, unique, never changed, and never reused: tenants are archived, not deleted, so their slug stays taken and old links can never reach a new tenant.
+
+### Invitations
+
+`wmiti_` and 43 characters of randomness, shown once to whoever made the invitation; only the SHA-256 digest is stored. A link is for one tenant and one role, lasts 1 to 30 days (7 by default) and works once: accepting locks the invitation row, so two people racing for one link cannot both get it. It opens `/?tenant-invite=<token>`; the token travels in request bodies, never in an API path, so it stays out of request logs and the audit trail.
+
+- Unauthenticated routes (`POST /api/tenancy/invitations/offer`, `…/accept`) are limited to ten requests a minute per client address and 8 KB bodies, and give one 404 for every link that cannot be used (unknown, used, revoked, expired, or for a tenant that is not active). An unknown link costs no password hash; hashing for new accounts is bounded like other public sign-up paths.
+- Accepting signed in (`POST /api/tenancy/invitations/join`) adds the tenant to the person's own account, ten attempts a minute per person.
+- Archiving a tenant revokes its open invitations; suspending it pauses them.
+
+### Lifecycle
+
+| Action | Who | Guard | Audit |
+| --- | --- | --- | --- |
+| Create (`POST /api/tenants`), optionally with the first owner's invitation | `tenants.manage` | Fresh sign-in for a browser session; tenancy on | `tenancy.tenant.create`, platform and tenant trails |
+| Edit name, owner contact, external reference | `tenants.manage` | Fresh sign-in; current version | `tenancy.tenant.update`, both |
+| Suspend, with a reason members see | `tenants.manage` | Fresh sign-in | `tenancy.tenant.suspend`, both |
+| Resume | `tenants.manage` | Fresh sign-in | `tenancy.tenant.resume`, both |
+| Archive | `tenants.manage` | Browser session only, fresh sign-in, the slug typed, retention 30 to 3650 days | `tenancy.tenant.archive`, both |
+| Export (JSON) | `tenants.manage` | | `tenancy.tenant.export`, both |
+| Members and invitations | `tenants.manage` (platform) or Tenant Owners and Admins (tenant) | Fresh sign-in; owner rules | `tenancy.member.*`, `tenancy.invitation.*`: the tenant's trail, and the platform's for platform actions |
+| Security policy | Tenant Owners and Admins | Browser session, fresh sign-in; your own address stays allowed | `tenancy.policy.update`, tenant trail |
+| Support access | `tenants.support` | Browser session only, fresh sign-in, a reason, 15 to 480 minutes | `tenancy.support.start`, `.enter`, `.end`, both |
+
+API keys of staff may create, edit, suspend and resume tenants (automation for a provider's own systems); archive, support access and the switch need a browser session.
+
+**Nothing is deleted.** Archive closes a tenant for good: nobody can enter it, its invitations are revoked, support access ends and its sessions leave it. Its row, members and slug stay, and `retain_until` records how long the operator keeps its data. Purging an archived tenant's data is a separate, guarded step that comes once that data is scoped by tenant (TN7 in the plan); TN2 has no purge.
+
+**Workloads keep running.** Suspension and archive change who may act, not what runs: no execution, Schedule or server is stopped. Executions and Schedules carry their tenant explicitly since TN1; TN2 adds no background loop (expiry of invitations and support access is a timestamp compared on use).
+
+### Support access
+
+Platform staff with `tenants.support` start a grant on a tenant (`POST /api/tenants/{id}/support`) with a role (admin or viewer), a reason and a duration, then enter the tenant with the switch. The tenant's Activity shows who started it, why, until when, and when they entered and ended it. The grant ends at its expiry, when its holder ends it, or when the tenant is archived. Support access is not held to the tenant's IP allow-list, session lifetime or second-factor rule (the platform's own sign-in rules apply), which is recorded in its audit entries.
+
+### Audit trails
+
+Platform actions on a tenant write two rows: one in the platform's trail (`audit.tenant_id = 1`, which staff with `audit.read` see on the Audit page) and one in the tenant's (`audit.tenant_id = <tenant>`), which its Owners and Admins read as Activity. A tenant's Activity shows only its own rows and never names another tenant; `TestTenancyIdentity` checks that. Every API call is also recorded in the platform trail by the audit module, as before.
+
+### Request and response limits
+
+Every new route decodes with the usual 2 MB cap and refuses unknown fields; the unauthenticated and sign-in routes add the limits above. List endpoints return `[]`, never `null`.
 
 ## Isolation tests
 
@@ -166,6 +271,8 @@ How installations get it:
 | `TestEnforceSwitch`, `TestShared`, `TestOwn`, `TestRollback`, `TestRegistry`, `TestMiddleware` | Enforcement and back, shared reads, the helper, the rollback, the registry's lists, request tenants |
 | `internal/server` `TestTenancyInventory` | Every table classified; every adopted table has `tenant_id` and its policy; a restart changes nothing |
 | `TestTenancyUpgrade` | A populated database rolled back to before TN1 upgrades with every row unchanged apart from `tenant_id = 1` |
+| `TestTenancyIdentity` (TN2) | Tries to break identity isolation with three tenants: slugs that are reserved, malformed, too long or differ only in case; invitation reuse, guessed and malformed tokens, and six people racing for one link (one account made); a tenant member reaching platform routes, other tenants by ID, slug, `platform`, encoded paths, query strings and cookies in the header and the switch (one answer for all); editing another tenant's member; a forged session binding; tenant sign-in addresses for a non-member, an unknown tenant, a wrong password, an unknown person and `platform` (same answer, timing compared); API keys inside a tenant; an operator without `tenants.manage`; joining with an existing account and the choice it forces; owner rules and the last owner; writes racing a suspension (none lands after it); suspension seen by an open session, reads kept, invitations paused; support access in both trails, refused writes as viewer, ending it; removal signing out a member of one tenant who never becomes staff; staff joining a tenant staying staff; archive needing a fresh sign-in and the typed slug, revoking access, keeping members and the slug; nothing of another tenant in a tenant's trail; the gate's cost |
+| `internal/tenancy` `TestSlugProblem`, `TestSlugsReserveRoutes`, `TestMatchRoute`, `TestPolicyAllows`, `TestStandingPick`, `TestInvitationTokens` (TN2) | Slug rules; every top-level route Core serves is a reserved slug; route matching with encoded slashes, and that only tenancy routes are served inside tenants; allow-lists; the tenant choice; tokens |
 | `TestTenancyRouteIsolation` | One subtest per API route, generated from the API catalog the OpenAPI document is built from. All skipped in TN1 (no second tenant); TN3 fills `routeIsolation` module by module |
 | `internal/modules/auth` `TestRightScopes` | Every right has a scope flag |
 | `TestAutomationWorkspaces` (extended) | A trash snapshot without `tenant_id` restores, owned by the platform |
@@ -195,6 +302,10 @@ With one tenant the hook never changes the setting after a connection's first us
 
 Adoption of a full Core (`TestTenancyInventory` and `TestTenancyUpgrade` log it): 415 tables in 1.4 s on a new installation and 2.3 s when upgrading a populated one, once; 33 ms on every later start, when it only reads the catalog. Each Core start in the server tests pays the first figure, which adds roughly two minutes across CI's server shards.
 
+### TN2
+
+`TestTenancyIdentity` logs both. A request inside a tenant (`GET /api/tenant`, through sign-in, the gate and the handler) took 1.8 ms on average over 100 requests on the development machine; the gate adds one batched round trip of three small indexed queries. Sign-in refusals at a tenant's address took 2.7 to 5.0 ms for every kind (the test build hashes with a low cost; in production the password hash, run for every attempt, dominates and is the same for all).
+
 ## Expected scale
 
 Designed for tens to low hundreds of tenants per installation, each with up to a few hundred servers, sharing one database and one set of Cores. Row-level security with a `bigint` column and per-tenant composite indexes (TN3) holds at that size; schema-per-tenant or database-per-tenant are not planned. The largest tables (`audit`, `jobs`, `uptime_beats`, `host_metrics`, `notify_runs`, `flow_node_runs`) get `(tenant_id, …)` indexes in TN3 where their queries filter by tenant.
@@ -220,7 +331,10 @@ Headings from the plan; what TN1 covers and what it does not.
 - **SSRF.** Unchanged by TN1: existing SSRF guards apply ([security record 13](security/13-public-data-probe-ssrf.md), [21](security/21-secrets-ssrf-deps.md)). A tenant reaching Core's own network or the database is a TN3 review item.
 - **Log and metric injection.** Not covered. Service logs and telemetry are platform-wide; TN5 ties Observe's telemetry `tenant` label to tenants and refuses ingest that claims another tenant.
 - **Side channels via shared templates.** The shared tables are listed above. Their read policy lets tenants read the platform's rows and their own, never each other's. Timing and existence leaks through shared rows are a TN3 review item.
-- **Subdomain takeover.** Not covered: no tenant domains exist in TN1. When TN2 adds them, a domain must be verified before it routes and released domains must not resolve.
+- **Subdomain takeover.** Not exposed: TN2 has no tenant domains, only the path `/t/<slug>`, and slugs are never reused. When domains come, a domain must be verified before it routes and a released domain must not resolve.
+- **Cross-tenant identity (TN2).** Every session, API key, token and invitation passes the gate, which checks the person's memberships on every request; sessions made by passkey, single sign-on, recovery code or password reset are sessions like any other. API keys and other tokens cannot act inside a tenant at all. Invitations name one tenant and are single-use.
+- **Enumeration (TN2).** Unknown and forbidden tenants get one answer everywhere; sign-in at a tenant's address answers like a wrong password; invitation links give one answer for every unusable link. Usernames are global: choosing a taken username when accepting an invitation says it is taken, as creating any account does (see [Open questions](#open-questions)).
+- **Suspension racing open sessions (TN2).** The gate reads the tenant's status per request, so the first request after the suspension commits is refused; `TestTenancyIdentity` drives writes concurrently with the suspension.
 
 ## Rollback
 
@@ -240,9 +354,12 @@ BEGIN
   EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
  END LOOP;
 END $$;
+DROP TABLE IF EXISTS tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access;
 DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;
 DELETE FROM module_migrations WHERE module='tenancy';
 ```
+
+TN2 is additive in the same way: an earlier Core ignores the new tables and columns. Moving back to TN1 while tenants exist re-admits their members as platform people (TN1 knows no tenant gate), so archive or remove tenant members first, or keep TN2. `sessions.id` already existed (the auth module adds it) and is kept.
 
 It touches only tables listed in `tenancy_tables`, so `aci_connections`' own `tenant_id` is kept. A Core of this version adopts everything again on its next start (`TestTenancyUpgrade` and `TestRollback` run exactly this). The application role is cluster-wide and harmless; `DROP OWNED BY wemanageit_app; DROP ROLE wemanageit_app;` removes it.
 
@@ -257,17 +374,39 @@ Database snapshots ([Backups](BACKUPS.md#snapshots)) taken after TN1 include `te
 
 ## Decisions
 
-Owner decisions that later phases build on; TN1 only leaves room for them.
+Owner decisions:
 
+- **Login modes**: both a tenant's own sign-in address and shared sign-in, where the tenant is derived or chosen (TN2).
 - **Identity**: a shared operator identity provider with per-tenant groups, plus bring-your-own OIDC or SAML per tenant (TN4). People stay platform-global; `tenant_members` links them to tenants.
 - **Nodes** are shared by default (TN3 decides how a tenant is given a shared node).
 - **Suspended tenants** are read-only and keep running: their executions and Schedules continue (`tenants.status`).
 - **Resellers**: one level now, `tenants.parent_tenant_id`, with a check that a tenant is not its own parent.
 - **No white-labelling.**
 
+Options taken from the plan's recommendations in TN2:
+
+- The request's tenant is decided per request in the authentication chokepoint, never cached; the header for staff and automation, the session's choice for people.
+- Deny by default inside tenants until each module is scoped (TN3), rather than letting unscoped modules serve tenant members.
+- API keys stay in the platform tenant in TN2.
+- Tenant roles (owner, admin, operator, billing, viewer) for a tenant's own administration rather than a new instance right; two new platform rights, `tenants.manage` and `tenants.support`, both separated from administration.
+- Slugs immutable and never reused; tenants archived with a retention date, never deleted; purge is a later, separate step.
+- Support access time-boxed (15 minutes to 8 hours), with a reason, visible to the tenant; no consent step from the tenant in TN2.
+- Invitations single-use, 1 to 30 days.
+- Tenant security policy: second factor, session lifetime, IP allow-list. Password rules and API key lifetimes stay platform-wide.
+- Quotas are not enforced in TN2; the Tenants page shows usage (members, invitations, support access, sessions). Quotas come with TN4.
+
+Where the plan and the code disagreed, the code was followed: the plan placed domain-based tenant resolution and a tenant-scoped identity right in TN2. Domains need verification and a takeover story and the identity providers they would route to are per-tenant (TN4), so TN2 resolves tenants by path, header and session only; tenant administration uses tenant roles because people and providers remain platform-wide until TN4.
+
+## Open questions
+
+- **Usernames are global.** Accepting an invitation with a username someone else has answers "taken", which tells the holder of a valid invitation that the username exists. Per-tenant usernames, or email-only sign-up, would close it; both touch sign-in for everyone.
+- **Support consent.** Support access is visible to the tenant but needs no approval from it. A tenant setting that requires an owner's approval could come with TN4.
+- **Editions.** The tenancy module is in the full edition and the platform core every standalone edition carries; whether standalone editions should offer tenants at all is a product decision.
+- **Purge.** How long the default retention should be, and who may shorten it, is open until purge exists.
+
 ## Remaining work by phase
 
-- **TN2**: Tenants pages behind the switch; tenant members and roles; resolving a request's tenant from the session, an `X-WMI-Tenant` header for platform staff and the domain; tenant-scoped identity administration right.
+- **TN2** (done): see [What TN2 puts in place](#what-tn2-puts-in-place). Tenant domains moved to TN4 with per-tenant identity.
 - **TN3**: scope every module's queries and background loops by tenant; Core runs requests and jobs as the application role; turn on enforcement table by table; composite indexes; Flow matching; live updates and caches; health warning for a missing application role; fill in the route isolation suite.
-- **TN4**: per-tenant identity providers and groups.
+- **TN4**: per-tenant identity providers and groups, tenant domains (verified), quotas, support consent.
 - **TN5**: plugins (tokens and dynamic tables), Data Tables and Pipelines' dynamic tables, Observe telemetry, search indexes, `aci_connections` rename.
