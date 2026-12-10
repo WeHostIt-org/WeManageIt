@@ -94,6 +94,7 @@ func (m *Module) storeSnapshot(ctx context.Context, name string, dashboard json.
 	if len(dashboard) == 0 {
 		dashboard = json.RawMessage("{}")
 	}
+	dashboard = StripPanelActions(dashboard)
 	id := uuid.NewString()
 	key, d := newKey()
 	_, err := m.DB.Exec(ctx, `INSERT INTO obs_snapshots(id,key_digest,name,dashboard,frames,created_by,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7)`,
@@ -919,4 +920,47 @@ func (m *Module) applyMigration(w http.ResponseWriter, r *http.Request) {
 	_, _ = m.DB.Exec(r.Context(), `UPDATE obs_migrations SET report=$2, state='applied', updated_at=now() WHERE id::text=$1`, r.PathValue("id"), b)
 	m.audit(r, "observability.migration.apply", "migration:"+r.PathValue("id"), "success", map[string]any{"dashboards": imported, "notMigrated": len(notMigrated)})
 	platform.JSON(w, 200, report)
+}
+
+// StripPanelActions removes panel Action buttons (a list of objects that
+// name an "action") from a dashboard's JSON, wherever they sit, so a
+// snapshot or a public dashboard never offers to run anything.
+func StripPanelActions(dashboard json.RawMessage) json.RawMessage {
+	var v any
+	if json.Unmarshal(dashboard, &v) != nil {
+		return dashboard
+	}
+	out, err := json.Marshal(stripActions(v))
+	if err != nil {
+		return dashboard
+	}
+	return out
+}
+
+func stripActions(v any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if list, ok := x["actions"].([]any); ok && isActionList(list) {
+			delete(x, "actions")
+		}
+		for k, c := range x {
+			x[k] = stripActions(c)
+		}
+	case []any:
+		for i, c := range x {
+			x[i] = stripActions(c)
+		}
+	}
+	return v
+}
+
+func isActionList(list []any) bool {
+	for _, it := range list {
+		if o, ok := it.(map[string]any); ok {
+			if _, ok := o["action"]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }

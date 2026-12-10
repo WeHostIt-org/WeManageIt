@@ -124,7 +124,7 @@ workspace_keys workspace_members workspace_permissions workspace_storage workspa
 // and the change calendar's iCal feed). They are adopted on the first
 // start after they exist.
 const pendingTables = `quick_access quick_access_seeded quick_access_defaults change_ical_tokens
-obs_ingest_sources obs_saved_queries obs_saved_query_shares`
+obs_ingest_sources obs_saved_queries obs_saved_query_shares dashboard_playlists`
 
 // notAdopted are tenant-owned tables that do not get tenant_id in TN1,
 // and why.

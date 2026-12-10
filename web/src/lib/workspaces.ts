@@ -293,7 +293,8 @@ export const adminPages: Page[] = [
 // Other words people search for a page by. scripts/search-static.mjs reads
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
-  Dashboard: ["home", "widgets"],
+  Dashboard: ["home", "widgets", "kiosk", "tv mode"],
+  "Manage dashboards": ["playlists", "library panels", "folders"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
   "Query Library": [
     "saved queries",

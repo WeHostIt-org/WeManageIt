@@ -54,7 +54,11 @@ export type TimeSettings = {
   refreshIntervals?: string[];
   fiscalYearStartMonth?: number;
   nowDelay?: string;
+  // The dashboard's own quick ranges, shown beside the time picker.
+  quickRanges?: QuickRange[];
 };
+
+export type QuickRange = { display: string; from: string; to: string };
 
 export type VariableOption = {
   text: string;

@@ -156,7 +156,7 @@ INSERT INTO dashboard_versions(dashboard_id,version,data,message,created_by,crea
   'locked',locked,'compact',compact,'columns',12,'time','{}'::jsonb,'variables','[]'::jsonb,'annotations','[]'::jsonb,
   'links','[]'::jsonb,'tags','[]'::jsonb,'keepColours',false),'Saved before version history',created_by,updated_at FROM dashboards;`
 
-var migrations = []string{schema, observabilitySchema}
+var migrations = []string{schema, observabilitySchema, playlistSchema}
 
 func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -188,6 +188,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 // library panels and Grafana import have prefixes of their own so they do
 // not overlap the /api/dashboards/{id}/… routes.
 func (m *Module) Register(mux *http.ServeMux) {
+	m.registerPlaylists(mux)
 	mux.HandleFunc("GET /api/dashboards", m.list)
 	mux.HandleFunc("POST /api/dashboards", m.create)
 	mux.HandleFunc("GET /api/dashboards/{id}", m.read)

@@ -8105,6 +8105,86 @@
     "Status": 200
   },
   {
+    "Name": "listDashboardPlaylists",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists",
+    "Title": "List dashboard playlists",
+    "Note": "Every playlist; playing one shows only the dashboards the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDashboardPlaylist",
+    "Method": "POST",
+    "Path": "/api/dashboard-playlists",
+    "Title": "Create a dashboard playlist",
+    "Note": "Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDashboardPlaylist",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Read a dashboard playlist",
+    "Note": "By ID or uid.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDashboardPlaylist",
+    "Method": "PUT",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Change a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDashboardPlaylist",
+    "Method": "DELETE",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Delete a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "resolvePlaylistForPlaying",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}/dashboards",
+    "Title": "Resolve a playlist for playing",
+    "Note": "The playlist and its dashboards in order, only those the caller may read (checked in the query).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylistPlay",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listDashboardFolders",
     "Method": "GET",
     "Path": "/api/dashboard-folders",

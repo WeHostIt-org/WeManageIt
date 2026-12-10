@@ -29,7 +29,7 @@ If the dashboard was saved in another window while you were editing, saving fail
 
 ### Dashboard settings
 
-**Settings** opens the dashboard's settings, with tabs **General** (name, description, tags, folder, grid width, time options and **Keep original colours**), **Variables**, **Annotations**, **Links**, **Versions** (the last 50 saved versions: compare two, or restore one), **Permissions** (of the dashboard's folder) and **JSON Model**.
+**Settings** opens the dashboard's settings, with tabs **General** (name, description, tags, folder, grid width, time options and **Keep original colours**), **Look** (see [Theming](#theming)), **Variables**, **Annotations**, **Links**, **Versions** (the last 50 saved versions: compare two, or restore one), **Permissions** (of the dashboard's folder) and **JSON Model**.
 
 ## Widgets
 
@@ -54,13 +54,39 @@ A standalone app offers only the widgets whose data it runs: WeObserveIt has no 
 
 ### Observability panels
 
-Observability panels query [Observe](OBSERVABILITY.md)'s data sources, with Grafana's panel model: queries, transformations, field options, thresholds, value mappings and overrides. The panels are time series, stat, gauge, bar gauge, bar chart, table, heatmap, histogram, logs, traces, flame graph (a [profile](OBSERVABILITY.md#profiles) with its top table), node graph, geomap (an offline world map), state timeline, status history, text panel, alert list, pie chart, dashboard list, annotations list and news (an RSS or Atom feed). A **row** is a heading that collapses and holds the panels below it, and can repeat for each value of a variable. A panel WeManageIt cannot draw yet is kept as an **Unsupported panel**, with its original settings.
+Observability panels query [Observe](OBSERVABILITY.md)'s data sources, with Grafana's panel model: queries, transformations, field options, thresholds, value mappings and overrides. The panels are time series, stat, gauge, bar gauge, bar chart, table, heatmap, histogram, logs, traces, flame graph (a [profile](OBSERVABILITY.md#profiles) with its top table), node graph, geomap (an offline world map), state timeline, status history, text panel, alert list, pie chart, dashboard list, annotations list and news (an RSS or Atom feed), candlestick, XY chart, trend, canvas and custom (see [More panels](#more-panels)). A **row** is a heading that collapses and holds the panels below it, and can repeat for each value of a variable. A panel WeManageIt cannot draw yet is kept as an **Unsupported panel**, with its original settings.
 
 A panel's menu has **View (v)**, **Edit (e)**, **Inspect (i)** (its data, query and JSON) and **Share**. Above the dashboard are the time range (with quick ranges and **Zoom Out**), **Refresh every**, the dashboard's variables, ad hoc filters and annotation toggles. Every dashboard with observability panels has a **Deploys** annotation, on by default, that marks deploys on its charts and follows a `server`, `stack` or `container` variable ([Inventory and Observe](OBSERVABILITY.md#inventory-and-observe)). Colours from imported dashboards are mapped to WeManageIt's palette unless **Keep original colours** is on.
+
+**Annotations** (**Settings → Annotations**) follow Grafana's rules: a tag query shows annotations that have **all** its tags unless **Match any tag** is on, and **Panels** limits a query's annotations to the panels you list, or to every other panel. A region (an annotation with an end time) shows when any part of it falls in the time range. You see only annotations from environments you may read.
 
 **Queries and query options**: a panel's queries can read different data sources. **Add Expression** adds a query that computes on Core over the other queries' results, with the same types as alert rules: **Math** (`$A / $B * 100`), **Reduce** (one number per series: last, mean, min, max, sum, count), **Resample**, **Threshold** and **Classic condition**. Untick **Show this query** to use a query only as an expression's input; hidden queries that no expression reads do not run. Each query has its own **Time Shift** (such as `1d`), which runs it over an earlier range and draws it over the current one, its series marked "1d ago". The panel's **Query Options** add **Cache Timeout** (reuse the panel's results for up to an hour, never longer than the refresh interval) and **Compare With** (`1d`, `1w`): every shown query runs again over the earlier range and is drawn as a second, dashed series beside the current one, named with "(1d ago)". **Insert From Library** adds a query saved in the [Query Library](OBSERVABILITY.md#query-library).
 
 **Live updates**: choose **Refresh every** (5 s, 10 s, 15 s, 30 s or longer; an administrator can raise the shortest choice) and the panels update by themselves. Over a range that ends now (such as the last 6 hours), the dashboard keeps one connection open and receives only the newest points; otherwise, or if the connection cannot be made, it asks again every interval. Each panel says when it was last updated, and **Not Current** with the reason when an update failed, while it keeps showing the older data. **Pause Live Updates** stops them until you choose **Resume Live Updates**; they also stop while the tab is hidden. Screen readers hear when live updates start, pause or fail, not each update. See [Live data](OBSERVABILITY.md#live-data).
+
+### More panels
+
+- **Candlestick**: open, high, low and close per interval, with an optional volume pane. Rising intervals are hollow and falling ones filled, so direction never depends on colour; the tooltip says "rising" or "falling". Choose candles, OHLC bars, or close as a line.
+- **XY chart**: one numeric field against another. Series differ by marker shape (circle, square, triangle, diamond), named in the legend; a field can set the marker size.
+- **Trend**: like a time series, but along any increasing numeric field (such as distance or temperature) instead of time.
+- **Canvas**: text, live values, rectangles, ellipses, icons and links placed on a fixed area. Edit an element's position and size with number fields and move it in the list with **Up** and **Down**; there is no drag. The panel's data table lists every element and its value, for screen readers.
+- **Custom**: your own HTML, CSS and script, run in a sandboxed frame (`/panel-frame/v1`) that has no session, cannot reach the network or other pages, and gets only the panel's data. Each part holds up to 64 KiB. The script receives `panel.frames`, `panel.settings`, `panel.width`, `panel.height` and `panel.theme`, and may call `panel.summary(text)` to give screen readers a description.
+
+Panel options follow Grafana's for time series, stat, table, bar chart and gauge; [PANEL-OPTIONS.md](PANEL-OPTIONS.md) lists them, generated by `node scripts/panel-options.mjs`.
+
+### Action buttons
+
+An editor can add up to 10 **Action Buttons** to a panel (**Edit → Action Buttons**), each running an [Action](ACTIONS.md) on a target, with arguments that may use the dashboard's variables. Clicking one asks to confirm, naming the Action and its target; the run uses **your** rights (people who may not run Actions are told so) and is audited with the dashboard and panel it came from. Snapshots and public dashboards never include the buttons.
+
+### Theming
+
+**Look** holds the dashboard's own **series palette** (up to 12 colours, each needing 3:1 contrast against the panel), **custom units** (a prefix or suffix, a scale factor and steps such as 1000 k; no code; pick them in a field's Unit as "Custom: name"), and **quick ranges** shown beside the time picker. A panel can set its own **background**, **text** and **border** colours or a gradient (**Edit → Panel Colours**); a background and text pair below 4.5:1 contrast is refused, and with only a background set the text turns black or white, whichever reads better. **Transparent** removes the panel's background.
+
+### Kiosk mode and playlists
+
+Add `kiosk` to a dashboard's link (`#dashboard/<name>?kiosk`) to hide the menu, header and toolbar. **Exit Kiosk Mode**, or Escape, leaves it. To hide one control instead, add `_dash.hideTimePicker`, `_dash.hideVariables`, `_dash.hideLinks` or `_dash.hideRefresh`. `timezone=` sets the time zone for that link; each dashboard's own time zone is in **Settings → General**.
+
+**Manage Dashboards → Playlists** lists playlists: dashboards by uid or by tag, each shown for a set time (at least 10 seconds). **Play in Kiosk Mode** starts one. The playlist bar has **Previous**, **Pause**, **Next** and **Stop**; paused, it stays on the current dashboard. Each viewer sees only the dashboards they may open. Operators and administrators create and change playlists.
 
 ## Sharing
 
@@ -97,6 +123,9 @@ Core makes those reads **as you**, through the same API, permission checks and f
 | `GET /api/dashboards/{id}/versions`, `GET …/versions/{version}`, `POST …/versions/{version}/restore` | Saved versions. |
 | `GET /api/dashboards/{id}/export` | The dashboard as Grafana JSON. |
 | `/api/dashboard-folders…` | Folders, and `GET`, `PUT /api/dashboard-folders/{id}/permissions`. |
+| `GET`, `POST /api/dashboard-playlists`, `GET`, `PUT`, `DELETE …/{id}` | Playlists (operators and administrators change them). |
+| `GET /api/dashboard-playlists/{id}/dashboards` | A playlist's dashboards in order, only those you may open. |
+| `GET /panel-frame/v1` | The sandboxed frame custom panels run in (no session; strict Content Security Policy). |
 | `/api/dashboard-library-panels…` | Library panels, and `GET …/{uid}/connections` (the dashboards that use one). |
 | `POST /api/dashboard-import/grafana` | Import a Grafana dashboard. |
 | `/api/observe/snapshots…`, `/api/observe/reports…` | Snapshots and scheduled reports. |

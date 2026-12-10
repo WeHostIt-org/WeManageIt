@@ -1001,3 +1001,85 @@
   padding: 0 var(--space-6);
   font-size: var(--text-detail);
 }
+/* Kiosk mode (O19): the dashboard fills the screen; the exit button shows
+   on focus or hover so keyboard and pointer users can always leave. */
+body.dg-kiosk #app-navigation,
+body.dg-kiosk .topbar {
+  display: none;
+}
+.dg-kiosk-exit {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  z-index: 50;
+  opacity: 0.35;
+}
+.dg-kiosk-exit:hover,
+.dg-kiosk-exit:focus-visible {
+  opacity: 1;
+}
+.dg-playlist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  background: var(--panel-raised);
+  margin-block-end: 8px;
+}
+.dg-playlist-bar > span {
+  flex: 1 1 auto;
+  color: var(--text-detail);
+}
+.dg-playlist-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.dg-playlist-list > li,
+.dg-playlist-items > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  padding-block: 6px;
+  border-block-end: 1px solid var(--divider);
+}
+.dg-playlist-list > li > div {
+  flex: 1 1 200px;
+  display: grid;
+}
+.dg-quick-ranges select {
+  max-inline-size: 14rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dg-kiosk-exit {
+    transition: none;
+  }
+}
+.dg-palette-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.dg-palette-list > li,
+.dg-inline-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dg-swatch {
+  inline-size: 20px;
+  block-size: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--control-edge);
+}
+.dg-unit-row {
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--divider);
+}

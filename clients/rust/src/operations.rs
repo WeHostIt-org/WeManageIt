@@ -5750,6 +5750,64 @@ impl Client {
         self.call("POST", &crate::path("/api/dashboards/{id}/versions/{version}/restore", &[("id", id), ("version", version)]), &[], None).await
     }
 
+    /// List dashboard playlists.
+    ///
+    /// Every playlist; playing one shows only the dashboards the caller may read.
+    ///
+    /// `GET /api/dashboard-playlists` · requires any role.
+    pub async fn list_dashboard_playlists(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/dashboard-playlists", query, None).await
+    }
+
+    /// Create a dashboard playlist.
+    ///
+    /// Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.
+    ///
+    /// `POST /api/dashboard-playlists` · requires operator or administrator.
+    ///
+    /// Body schema: `DashboardPlaylistInput` in the OpenAPI contract.
+    pub async fn create_dashboard_playlist<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/dashboard-playlists", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a dashboard playlist.
+    ///
+    /// By ID or uid.
+    ///
+    /// `GET /api/dashboard-playlists/{id}` · requires any role.
+    pub async fn read_dashboard_playlist(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboard-playlists/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a dashboard playlist.
+    ///
+    /// Audited.
+    ///
+    /// `PUT /api/dashboard-playlists/{id}` · requires operator or administrator.
+    ///
+    /// Body schema: `DashboardPlaylistInput` in the OpenAPI contract.
+    pub async fn change_dashboard_playlist<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/dashboard-playlists/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a dashboard playlist.
+    ///
+    /// Audited.
+    ///
+    /// `DELETE /api/dashboard-playlists/{id}` · requires operator or administrator.
+    pub async fn delete_dashboard_playlist(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/dashboard-playlists/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Resolve a playlist for playing.
+    ///
+    /// The playlist and its dashboards in order, only those the caller may read (checked in the query).
+    ///
+    /// `GET /api/dashboard-playlists/{id}/dashboards` · requires any role.
+    pub async fn resolve_playlist_for_playing(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/dashboard-playlists/{id}/dashboards", &[("id", id)]), query, None).await
+    }
+
     /// List dashboard folders.
     ///
     /// Folders the caller can access, with access view, edit or admin.

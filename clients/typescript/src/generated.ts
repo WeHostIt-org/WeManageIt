@@ -27,7 +27,7 @@ export type ActionItem = { createdAt: string; doneAt: string | null; dueOn: stri
 export type ActionItemInput = { dueOn?: string | null; externalUrl?: string | null; ownerId?: string | null; priority?: string | null; state?: string | null; title?: string | null; version?: number; };
 export type ActionLanguage = { available: boolean; editor: string; evidence: ({ conditional: boolean; proves: string; test: string; })[] | null; id: string; inputs: boolean; kind: string; label: string; packages: string; reason: string; runs: string; sharedModules: boolean; typeChecks: boolean; version: string; workers: number; workflows: boolean; };
 export type ActionLock = { ecosystem: string; files: Record<string, string> | null; installer: string; key: string; packages: ({ from: string; name: string; version: string; })[] | null; resolvedAt: string; };
-export type ActionRun = { arguments?: Record<string, unknown> | null; version: number; };
+export type ActionRun = { arguments?: Record<string, unknown> | null; source?: string; version: number; };
 export type ActionRunResult = { result: unknown; test: boolean; version: number; };
 export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; test: boolean; version: number; };
 export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; workflow: string; };
@@ -282,6 +282,9 @@ export type DashboardLibraryConnections = { count: number; dashboards: ({ access
 export type DashboardLibraryPanel = { access: string; createdBy: string; folderId: string; model: unknown; name: string; type: string; uid: string; updatedAt: string; updatedBy: string; version: number; };
 export type DashboardLibraryPanelInput = { folderId?: string; model?: unknown; name: string; type: string; uid?: string; version?: number; };
 export type DashboardOrder = { ids: string[]; };
+export type DashboardPlaylist = { createdAt: string; id: string; interval: string; items: ({ type: string; value: string; })[] | null; name: string; uid: string; updatedAt: string; };
+export type DashboardPlaylistInput = { interval?: string; items: ({ type?: string; value?: string; })[] | null; name: string; };
+export type DashboardPlaylistPlay = { dashboards: Record<string, unknown>; playlist: Record<string, unknown>; };
 export type DashboardPreferences = { defaultDashboardId?: string; startPage?: string; };
 export type DashboardSummary = { access: string; columns: number; description: string; folderId: string; id: string; name: string; owner: string; ownerId: string; position: number; slug: string; tags: string[] | null; uid: string; updatedAt: string; version: number; widgets: number; };
 export type DashboardTemplate = { description: string; key: string; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; name: string; time: unknown; variables: unknown; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
@@ -4913,6 +4916,42 @@ export interface Operations {
    * `POST /api/dashboards/{id}/versions/{version}/restore` · requires any role.
    */
   restoreDashboardVersion(id: string, version: string): Promise<Dashboard>;
+  /**
+   * List dashboard playlists.
+   * Every playlist; playing one shows only the dashboards the caller may read.
+   * `GET /api/dashboard-playlists` · requires any role.
+   */
+  listDashboardPlaylists(query?: Query): Promise<DashboardPlaylist[]>;
+  /**
+   * Create a dashboard playlist.
+   * Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.
+   * `POST /api/dashboard-playlists` · requires operator or administrator.
+   */
+  createDashboardPlaylist(body: DashboardPlaylistInput): Promise<DashboardPlaylist>;
+  /**
+   * Read a dashboard playlist.
+   * By ID or uid.
+   * `GET /api/dashboard-playlists/{id}` · requires any role.
+   */
+  readDashboardPlaylist(id: string, query?: Query): Promise<DashboardPlaylist>;
+  /**
+   * Change a dashboard playlist.
+   * Audited.
+   * `PUT /api/dashboard-playlists/{id}` · requires operator or administrator.
+   */
+  changeDashboardPlaylist(id: string, body: DashboardPlaylistInput): Promise<DashboardPlaylist>;
+  /**
+   * Delete a dashboard playlist.
+   * Audited.
+   * `DELETE /api/dashboard-playlists/{id}` · requires operator or administrator.
+   */
+  deleteDashboardPlaylist(id: string): Promise<unknown>;
+  /**
+   * Resolve a playlist for playing.
+   * The playlist and its dashboards in order, only those the caller may read (checked in the query).
+   * `GET /api/dashboard-playlists/{id}/dashboards` · requires any role.
+   */
+  resolvePlaylistForPlaying(id: string, query?: Query): Promise<DashboardPlaylistPlay>;
   /**
    * List dashboard folders.
    * Folders the caller can access, with access view, edit or admin.
@@ -11876,6 +11915,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
+  changeDashboardPlaylist: ["PUT","/api/dashboard-playlists/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
@@ -12004,6 +12044,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createCorrelation: ["POST","/api/observe/correlations",[],true],
   createDashboard: ["POST","/api/dashboards",[],true],
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
+  createDashboardPlaylist: ["POST","/api/dashboard-playlists",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
@@ -12104,6 +12145,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteCustomFramework: ["DELETE","/api/compliance/frameworks/{id}",["id"],false],
   deleteDashboard: ["DELETE","/api/dashboards/{id}",["id"],false],
   deleteDashboardFolder: ["DELETE","/api/dashboard-folders/{id}",["id"],false],
+  deleteDashboardPlaylist: ["DELETE","/api/dashboard-playlists/{id}",["id"],false],
   deleteDataSource: ["DELETE","/api/observe/datasources/{uid}",["uid"],false],
   deleteDatabaseBackup: ["DELETE","/api/backups/{name}",["name"],false],
   deleteDependencySet: ["DELETE","/api/action-dependency-sets/{id}",["id"],false],
@@ -12351,6 +12393,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCostBudgets: ["GET","/api/costs/budgets",[],false],
   listCredentials: ["GET","/api/credentials",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
+  listDashboardPlaylists: ["GET","/api/dashboard-playlists",[],false],
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
   listDashboardTemplates: ["GET","/api/dashboards/templates",[],false],
   listDashboardWidgets: ["GET","/api/dashboards/widgets",[],false],
@@ -12782,6 +12825,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCredential: ["GET","/api/credentials/{id}",["id"],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
+  readDashboardPlaylist: ["GET","/api/dashboard-playlists/{id}",["id"],false],
   readDashboardSData: ["GET","/api/dashboards/{id}/data",["id"],false],
   readDashboardSummary: ["GET","/api/summary",[],false],
   readDashboardVersion: ["GET","/api/dashboards/{id}/versions/{version}",["id","version"],false],
@@ -13120,6 +13164,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   resolveConnectionResource: ["GET","/api/connection-resources/value",[],false],
   resolveIncident: ["POST","/api/incidents/{id}/resolve",["id"],true],
+  resolvePlaylistForPlaying: ["GET","/api/dashboard-playlists/{id}/dashboards",["id"],false],
   restartFlowRunFromStep: ["POST","/api/flow-runs/{job}/restart",["job"],true],
   restartOrScaleWorkload: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/{action}",["id","ns","kind","name","action"],true],
   restartSwarmService: ["POST","/api/swarms/{id}/services/{service}/restart",["id","service"],false],

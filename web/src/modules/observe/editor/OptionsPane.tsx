@@ -12,7 +12,7 @@ import {
 } from "./PanelExtras";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { paletteNames } from "../lib/palette";
-import { unitCategories } from "../lib/units";
+import { customUnitList, unitCategories } from "../lib/units";
 import { reducers } from "../lib/frames";
 import type {
   FieldConfig,
@@ -449,7 +449,10 @@ export function UnitPicker({
   onChange: (v: string | undefined) => void;
   label?: string;
 }) {
-  const known = unitCategories.some((c) => c.units.some((u) => u.id === value));
+  const own = customUnitList();
+  const known =
+    unitCategories.some((c) => c.units.some((u) => u.id === value)) ||
+    own.some((u) => "custom:" + u.id === value);
   const [custom, setCustom] = useState(!!value && !known);
   return (
     <Opt
@@ -472,6 +475,15 @@ export function UnitPicker({
               onChange={(e) => onChange(e.target.value || undefined)}
             >
               <option value="">Automatic</option>
+              {own.length > 0 && (
+                <optgroup label="This Dashboard">
+                  {own.map((u) => (
+                    <option key={u.id} value={"custom:" + u.id}>
+                      Custom: {u.name || u.id}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               {unitCategories.map((c) => (
                 <optgroup key={c.name} label={c.name}>
                   {c.units.map((u) => (

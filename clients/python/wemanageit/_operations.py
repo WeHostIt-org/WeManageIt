@@ -5523,6 +5523,62 @@ class Operations:
         """
         return self.call("POST", self._path("/api/dashboards/{id}/versions/{version}/restore", {"id": id, "version": version}), None, None)
 
+    def list_dashboard_playlists(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List dashboard playlists.
+
+        Every playlist; playing one shows only the dashboards the caller may read.
+
+        ``GET /api/dashboard-playlists`` · requires any role.
+        """
+        return self.call("GET", "/api/dashboard-playlists", query, None)
+
+    def create_dashboard_playlist(self, body: Any) -> Any:
+        """Create a dashboard playlist.
+
+        Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.
+
+        ``POST /api/dashboard-playlists`` · requires operator or administrator.
+        Body schema: ``DashboardPlaylistInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/dashboard-playlists", None, body)
+
+    def read_dashboard_playlist(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a dashboard playlist.
+
+        By ID or uid.
+
+        ``GET /api/dashboard-playlists/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/dashboard-playlists/{id}", {"id": id}), query, None)
+
+    def change_dashboard_playlist(self, id: str, body: Any) -> Any:
+        """Change a dashboard playlist.
+
+        Audited.
+
+        ``PUT /api/dashboard-playlists/{id}`` · requires operator or administrator.
+        Body schema: ``DashboardPlaylistInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/dashboard-playlists/{id}", {"id": id}), None, body)
+
+    def delete_dashboard_playlist(self, id: str) -> Any:
+        """Delete a dashboard playlist.
+
+        Audited.
+
+        ``DELETE /api/dashboard-playlists/{id}`` · requires operator or administrator.
+        """
+        return self.call("DELETE", self._path("/api/dashboard-playlists/{id}", {"id": id}), None, None)
+
+    def resolve_playlist_for_playing(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Resolve a playlist for playing.
+
+        The playlist and its dashboards in order, only those the caller may read (checked in the query).
+
+        ``GET /api/dashboard-playlists/{id}/dashboards`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/dashboard-playlists/{id}/dashboards", {"id": id}), query, None)
+
     def list_dashboard_folders(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List dashboard folders.
 

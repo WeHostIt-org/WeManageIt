@@ -507,8 +507,57 @@ const formats: Record<string, ValueFormatter> = {
 // getValueFormat returns the formatter for a unit id. Grafana's custom
 // forms work too: "suffix:<x>", "prefix:<x>", "si:<x>", "count:<x>",
 // "currency:<x>"; any other text becomes a suffix.
+// CustomUnit is a dashboard's own unit (look.units): a fixed prefix or
+// suffix, a scale factor and optional steps such as 1000 "k". Data only;
+// no code. Fields use it as "custom:<id>".
+export type CustomUnit = {
+  id: string;
+  name?: string;
+  prefix?: string;
+  suffix?: string;
+  factor?: number;
+  decimals?: number;
+  steps?: { factor: number; symbol: string }[];
+};
+
+let customUnits = new Map<string, CustomUnit>();
+
+// setCustomUnits registers the shown dashboard's units (null clears them).
+export function setCustomUnits(list: CustomUnit[] | null | undefined) {
+  customUnits = new Map((list ?? []).map((u) => [u.id, u]));
+}
+
+export const customUnitList = () => [...customUnits.values()];
+
+export function customFormat(u: CustomUnit): ValueFormatter {
+  const steps = [...(u.steps ?? [])]
+    .filter((s) => Number.isFinite(s.factor) && s.factor > 0)
+    .sort((a, b) => b.factor - a.factor);
+  return (value, decimals) => {
+    if (value === null || value === undefined || !Number.isFinite(value))
+      return { text: String(value ?? "") };
+    let v = value * (u.factor || 1),
+      symbol = "";
+    for (const s of steps)
+      if (Math.abs(v) >= s.factor) {
+        v /= s.factor;
+        symbol = s.symbol;
+        break;
+      }
+    return {
+      prefix: u.prefix || undefined,
+      text: toFixed(v, decimals ?? u.decimals),
+      suffix: symbol + (u.suffix ?? "") || undefined,
+    };
+  };
+}
+
 export function getValueFormat(id?: string | null): ValueFormatter {
   if (!id) return formats.none;
+  if (id.startsWith("custom:")) {
+    const u = customUnits.get(id.slice(7));
+    if (u) return customFormat(u);
+  }
   const f = formats[id];
   if (f) return f;
   const i = id.indexOf(":");
