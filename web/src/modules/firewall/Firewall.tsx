@@ -1,13 +1,12 @@
-// Firewall Management (docs/FIREWALL.md), phases FW1 and FW2: read-only. Overview
+// Firewall Management (docs/FIREWALL.md), phases FW1 to FW3: read-only. Overview
 // of every Server's firewall, blocked addresses merged across sources, a
-// Server's engines and rules, proxies (Pangolin and Traefik), Cloudflare and the settings. Live views are read again
-// every 1 to 5 seconds while the tab is visible and not paused.
+// Server's engines and rules, traffic, proxies (Pangolin and Traefik),
+// Cloudflare and the settings. Live views are read again every 1 to 5
+// seconds while the tab is visible and not paused.
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Pause, Play, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { api, message, type User } from "../../lib/api";
 import { useLive } from "../../lib/live";
-import { inBackground } from "../../lib/loading";
 import { Empty, ErrorBox, Field, SectionTitle } from "../../components/ui";
 import {
   Ago,
@@ -26,7 +25,6 @@ import {
   filterRules,
   freshness,
   hourBars,
-  intervals,
   ruleMatch,
   sourceLabel,
   sourceLabels,
@@ -41,14 +39,23 @@ import {
   type SettingsView,
 } from "./model";
 import { CloudflareTab, ProxyTab } from "./Proxy";
+import { TrafficTab } from "./Traffic";
+import { LiveBar, useLiveRead, useNow } from "./live";
 
 type TabId =
-  "overview" | "blocks" | "rules" | "proxy" | "cloudflare" | "settings";
+  | "overview"
+  | "blocks"
+  | "rules"
+  | "traffic"
+  | "proxy"
+  | "cloudflare"
+  | "settings";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
   return t === "blocks" ||
     t === "rules" ||
+    t === "traffic" ||
     t === "proxy" ||
     t === "cloudflare" ||
     t === "settings"
@@ -68,105 +75,6 @@ function setHash(tab: TabId, server = "") {
   if (server) q.set("server", server);
   const s = q.toString();
   history.replaceState(null, "", "#Firewall" + (s ? "?" + s : ""));
-}
-
-/** useTicker re-renders every second, so ages stay current. */
-function useNow() {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  return now;
-}
-
-/** useLiveRead calls read every interval seconds while the page is visible
- * and not paused. */
-function useLiveRead(read: () => unknown, seconds: number, paused: boolean) {
-  const latest = useRef(read);
-  latest.current = read;
-  useEffect(() => {
-    if (paused) return;
-    let running = false;
-    const t = setInterval(() => {
-      if (running || document.visibilityState !== "visible") return;
-      running = true;
-      Promise.resolve(inBackground(() => latest.current())).finally(() => {
-        running = false;
-      });
-    }, seconds * 1000);
-    return () => clearInterval(t);
-  }, [seconds, paused]);
-}
-
-/** LiveBar shows how fresh the view is, with Pause and the interval. */
-function LiveBar({
-  checkedAt,
-  reason,
-  on,
-  interval,
-  paused,
-  onInterval,
-  onPause,
-  onRefresh,
-  busy,
-}: {
-  checkedAt: string | null;
-  reason: string;
-  on: boolean;
-  interval: number;
-  paused: boolean;
-  onInterval: (n: number) => void;
-  onPause: () => void;
-  onRefresh?: () => void;
-  busy?: boolean;
-}) {
-  const now = useNow();
-  const f = freshness(checkedAt, now, 5, reason);
-  return (
-    <div className="toolbar" role="group" aria-label="Live updates">
-      <span aria-live="polite">
-        <Status tone={paused ? "neutral" : f.fresh ? "good" : "warn"}>
-          {paused ? "Paused. " + f.text : f.fresh ? f.text : "Stale. " + f.text}
-        </Status>
-      </span>
-      {on ? (
-        <>
-          <label className="inline-field">
-            Every{" "}
-            <select
-              value={interval}
-              onChange={(e) => onInterval(Number(e.target.value))}
-            >
-              {intervals.map((n) => (
-                <option key={n} value={n}>
-                  {n} s
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" onClick={onPause} aria-pressed={paused}>
-            {paused ? (
-              <>
-                <Play size={16} aria-hidden="true" /> Resume
-              </>
-            ) : (
-              <>
-                <Pause size={16} aria-hidden="true" /> Pause
-              </>
-            )}
-          </button>
-        </>
-      ) : (
-        <span className="help-text">Live reads are off in the settings.</span>
-      )}
-      {onRefresh && (
-        <button type="button" onClick={onRefresh} disabled={busy}>
-          <RefreshCw size={16} aria-hidden="true" /> Read Now
-        </button>
-      )}
-    </div>
-  );
 }
 
 function Events({ list, label }: { list: SecurityEvent[]; label: string }) {
@@ -968,8 +876,8 @@ function SettingsTab() {
             />
           </Field>
           <Field
-            label="Keep Proxy Counts (Days)"
-            hint="1 to 30. Per-minute request counts and top paths, agents and clients."
+            label="Keep Per-Minute Counts (Days)"
+            hint="1 to 30. Per-minute proxy counts, top paths, agents and clients, and per-minute traffic. Hourly traffic is kept as long as events."
           >
             <input
               type="number"
@@ -1097,7 +1005,7 @@ export default function FirewallPage({ user }: { user: User }) {
   );
   const choose = (t: string) => {
     setTab(t as TabId);
-    setHash(t as TabId, t === "rules" ? server : "");
+    setHash(t as TabId, t === "rules" || t === "traffic" ? server : "");
   };
   const onInterval = (n: number) => {
     storeInterval(n);
@@ -1107,6 +1015,7 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "overview", label: "Overview" },
     { id: "blocks", label: "Blocks" },
     { id: "rules", label: "Rules" },
+    { id: "traffic", label: "Traffic" },
     { id: "proxy", label: "Pangolin and Proxy" },
     ...(admin
       ? [
@@ -1130,7 +1039,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses, proxy refusals and Cloudflare events across your Servers. Read-only."
+        description="Host firewalls, blocked addresses, traffic, proxy refusals and Cloudflare events across your Servers. Read-only."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1173,6 +1082,19 @@ export default function FirewallPage({ user }: { user: User }) {
             onServer={(id) => {
               setServer(id);
               setHash("rules", id);
+            }}
+            interval={interval}
+            paused={paused}
+            onInterval={onInterval}
+            onPause={() => setPaused((p) => !p)}
+          />
+        )}
+        {tab === "traffic" && (
+          <TrafficTab
+            server={server}
+            onServer={(id) => {
+              setServer(id);
+              setHash("traffic", id);
             }}
             interval={interval}
             paused={paused}

@@ -361,6 +361,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "access log",
     "cloudflare",
     "waf",
+    "traffic",
+    "flows",
+    "netflow",
+    "conntrack",
+    "top talkers",
+    "egress",
+    "new destinations",
   ],
   CrowdSec: [
     "decisions",

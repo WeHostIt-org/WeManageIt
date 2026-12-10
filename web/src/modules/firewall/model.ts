@@ -58,6 +58,7 @@ export type Collect = {
   proxyPath: string;
   traffic: boolean;
   trafficSeconds: number;
+  trafficDns: boolean;
   version: number;
   updatedAt?: string;
   updatedBy?: string;
@@ -191,6 +192,39 @@ export function validProxyPath(p: string): boolean {
     !s.split("/").some((part) => part === "." || part === "..") &&
     !s.includes("//")
   );
+}
+
+/** collectChanges lists, in sentences, what saving next instead of before
+ * changes on a Server. */
+export function collectChanges(before: Collect, next: Collect): string[] {
+  const out: string[] = [];
+  if (next.proxyLog !== before.proxyLog)
+    out.push(
+      next.proxyLog
+        ? "Start reading the proxy access log"
+        : "Stop reading the proxy access log; counts already kept stay until they expire",
+    );
+  if (next.proxyPath.trim() !== before.proxyPath)
+    out.push(
+      next.proxyPath.trim()
+        ? `Read ${next.proxyPath.trim()} from its end`
+        : "Look in the usual places and at a running Traefik container",
+    );
+  if (next.traffic !== before.traffic)
+    out.push(
+      next.traffic
+        ? `Start sampling traffic every ${next.trafficSeconds} seconds`
+        : "Stop sampling traffic; records already kept stay until they expire",
+    );
+  else if (next.traffic && next.trafficSeconds !== before.trafficSeconds)
+    out.push(`Sample traffic every ${next.trafficSeconds} seconds`);
+  if (next.trafficDns !== before.trafficDns && (next.traffic || before.traffic))
+    out.push(
+      next.trafficDns
+        ? "Start noting names from DNS answers"
+        : "Stop noting names from DNS answers",
+    );
+  return out;
 }
 
 /** cloudflareStateText words a connection's state. */
@@ -374,6 +408,7 @@ export const sourceLabels: Record<string, string> = {
   cloudflare: "Cloudflare",
   traefik: "Traefik",
   ids: "Intrusion detection",
+  netflow: "Traffic",
 };
 export const sourceLabel = (id: string) => sourceLabels[id] ?? id;
 
@@ -510,6 +545,157 @@ export function hourBars(points: HourPoint[]) {
   };
 }
 
+/** FlowCount is traffic in both directions. */
+export type FlowCount = {
+  bytesIn: number;
+  bytesOut: number;
+  packetsIn: number;
+  packetsOut: number;
+  connections: number;
+};
+
+export type TrafficHost = {
+  environmentId: string;
+  name: string;
+  state: string;
+  message: string;
+  conntrack: string;
+  accounting: boolean;
+  sockets: boolean;
+  dns: string;
+  connections: number;
+  sampled: boolean;
+  tookMillis: number;
+  cpuMillis: number;
+  memoryBytes: number;
+  since: string | null;
+  checkedAt: string | null;
+  staleReason: string;
+  collect: Collect;
+  mayCollect: boolean;
+  totals: FlowCount;
+};
+
+export type TrafficRemote = FlowCount & {
+  address: string;
+  truncated: boolean;
+  names: string[];
+  geo?: string;
+  asn?: number;
+  asOrg?: string;
+  ports: number[];
+  servers: number;
+};
+
+export type TrafficKey = FlowCount & {
+  key: string;
+  server?: string;
+  proto?: string;
+  direction?: string;
+  remotes: number;
+};
+
+export type TrafficView = {
+  servers: TrafficHost[];
+  hours: number;
+  start: string;
+  end: string;
+  step: "minute" | "hour";
+  totals: FlowCount;
+  remotes: number;
+  series: (FlowCount & { at: string })[];
+  talkers: TrafficRemote[];
+  ports: TrafficKey[];
+  processes: TrafficKey[];
+  containers: TrafficKey[];
+  countries: TrafficKey[];
+  networks: TrafficKey[];
+  newDestinations: SecurityEvent[];
+  sampled: boolean;
+  live: LiveInfo;
+  geoip: boolean;
+  generatedAt: string;
+};
+
+export type TrafficFlowRecord = FlowCount & {
+  environmentId: string;
+  server: string;
+  direction: string;
+  proto: string;
+  remote: string;
+  truncated: boolean;
+  names: string[];
+  port?: number;
+  process?: string;
+  container?: string;
+  geo?: string;
+  asn?: number;
+  asOrg?: string;
+  first: string;
+  last: string;
+};
+
+/** trafficStateText words a Server's traffic sampler, never by colour
+ * alone. */
+export function trafficStateText(h: TrafficHost): { tone: Tone; text: string } {
+  switch (h.state) {
+    case "off":
+      return { tone: "neutral", text: "Not collected" };
+    case "ok":
+      return { tone: "good", text: "Sampling" };
+    case "unavailable":
+      return { tone: "warn", text: "Cannot be sampled" };
+    case "error":
+      return { tone: "bad", text: "Sample failed" };
+    case "unknown":
+      return { tone: "unknown", text: "Not sampled yet" };
+  }
+  return { tone: "neutral", text: h.state };
+}
+
+/** directionLabel words a flow's direction as seen from the Server. */
+export function directionLabel(d: string): string {
+  return (
+    {
+      out: "Outgoing",
+      in: "Incoming",
+      local: "Local",
+      forward: "Forwarded",
+    }[d] ?? d
+  );
+}
+
+/** trafficSources words what a sampler read. */
+export function trafficSources(h: TrafficHost): string {
+  const parts: string[] = [];
+  if (h.conntrack === "procfs") parts.push("Connection tracking");
+  else if (h.conntrack === "conntrack") parts.push("conntrack tool");
+  if (h.sockets) parts.push("sockets");
+  if (h.dns === "on") parts.push("DNS answers");
+  return parts.join(", ") || "-";
+}
+
+/** remoteLabel is an address with the names DNS answers gave it. */
+export function remoteLabel(r: {
+  address?: string;
+  remote?: string;
+  names: string[];
+}): string {
+  const a = r.address ?? r.remote ?? "";
+  return r.names.length ? `${r.names[0]} (${a})` : a;
+}
+
+/** scrubEnd is the end of a Traffic window moved back by `back` windows
+ * of `hours` from now. */
+export function scrubEnd(now: number, hours: number, back: number): string {
+  return new Date(now - back * hours * 3600_000).toISOString();
+}
+
+/** maxScrub is how many windows back the time scrubber reaches: two days
+ * of hours, 30 days, or four weeks (Core reads at most 31 days back). */
+export const maxScrub = (hours: number) =>
+  hours >= 168 ? 3 : hours >= 24 ? 29 : 47;
+
 /** eventAction words an event's action. */
 export function eventAction(action: string): string {
   return (
@@ -525,6 +711,7 @@ export function eventAction(action: string): string {
       auth_failed: "Sign-in refused",
       rate_limited: "Rate limited",
       challenge: "Challenged",
+      new_destination: "New destination",
     }[action] ?? action
   );
 }

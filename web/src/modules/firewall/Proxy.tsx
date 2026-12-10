@@ -17,6 +17,7 @@ import BarChart from "../../components/BarChart";
 import { HelpTip } from "../../components/HelpTip";
 import {
   cloudflareStateText,
+  collectChanges,
   eventAction,
   freshness,
   proxyStateText,
@@ -149,12 +150,12 @@ function Requests({ list, label }: { list: SecurityEvent[]; label: string }) {
 
 /** CollectDialog changes what is collected on a Server, after a preview of
  * the change. */
-function CollectDialog({
+export function CollectDialog({
   host,
   onClose,
   onSaved,
 }: {
-  host: ProxyHost;
+  host: { environmentId: string; name: string; collect: Collect };
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -162,19 +163,11 @@ function CollectDialog({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const pathOK = validProxyPath(c.proxyPath);
-  const changes: string[] = [];
-  if (c.proxyLog !== host.collect.proxyLog)
-    changes.push(
-      c.proxyLog
-        ? "Start reading the proxy access log"
-        : "Stop reading the proxy access log; counts already kept stay until they expire",
-    );
-  if (c.proxyPath.trim() !== host.collect.proxyPath)
-    changes.push(
-      c.proxyPath.trim()
-        ? `Read ${c.proxyPath.trim()} from its end`
-        : "Look in the usual places and at a running Traefik container",
-    );
+  const secondsOK =
+    Number.isInteger(c.trafficSeconds) &&
+    c.trafficSeconds >= 5 &&
+    c.trafficSeconds <= 60;
+  const changes = collectChanges(host.collect, c);
   async function save() {
     const ok = await confirmAction({
       title: `Change Collection on “${host.name}”?`,
@@ -224,6 +217,57 @@ function CollectDialog({
           onChange={(e) => setC({ ...c, proxyPath: e.target.value })}
         />
       </Field>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={c.traffic}
+          onChange={(e) => setC({ ...c, traffic: e.target.checked })}
+          aria-describedby="collect-traffic-help"
+        />{" "}
+        Sample Traffic
+      </label>
+      <p className="help-text" id="collect-traffic-help">
+        The agent reads the connection tracking and socket tables and sends
+        per-minute totals per address, port and process. No packet contents.
+      </p>
+      <Field
+        label="Sample Every (Seconds)"
+        hint="5 to 60. Every 5 seconds while someone watches the Traffic tab."
+        keepHint
+        error={secondsOK ? "" : "Use 5 to 60 seconds."}
+      >
+        <input
+          type="number"
+          min={5}
+          max={60}
+          value={c.trafficSeconds}
+          disabled={!c.traffic}
+          onChange={(e) =>
+            setC({ ...c, trafficSeconds: Number(e.target.value) })
+          }
+        />
+      </Field>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={c.trafficDns}
+          disabled={!c.traffic}
+          onChange={(e) => setC({ ...c, trafficDns: e.target.checked })}
+          aria-describedby="collect-dns-help"
+        />{" "}
+        Note Names From DNS Answers
+      </label>
+      <p className="help-text" id="collect-dns-help">
+        The agent watches DNS answers the Server receives and keeps only name
+        and address pairs. Needs CAP_NET_RAW.
+      </p>
+      {c.traffic && !host.collect.traffic && (
+        <p className="notice warning" role="note">
+          Sampling uses up to 250 ms of agent time per sample on the Server.
+          Addresses are personal data in some places; they are kept whole for
+          the full-address period, then truncated.
+        </p>
+      )}
       {changes.length > 0 && (
         <div className="notice" role="status">
           <strong>What Changes</strong>
@@ -241,7 +285,7 @@ function CollectDialog({
         <button
           type="button"
           className="primary"
-          disabled={busy || !pathOK || changes.length === 0}
+          disabled={busy || !pathOK || !secondsOK || changes.length === 0}
           onClick={() => void save()}
         >
           {busy ? "Saving…" : "Review and Save"}

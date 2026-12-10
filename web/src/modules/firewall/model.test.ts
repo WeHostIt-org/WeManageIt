@@ -1,5 +1,14 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  collectChanges,
+  directionLabel,
+  maxScrub,
+  remoteLabel,
+  scrubEnd,
+  trafficSources,
+  trafficStateText,
+  type Collect,
+  type TrafficHost,
   engineStateText,
   filterRules,
   freshness,
@@ -135,4 +144,60 @@ test("share is a whole percentage", () => {
   assert.equal(share(1, 0), "-");
   assert.equal(share(1, 400), "<1%");
   assert.equal(share(25, 100), "25%");
+});
+
+test("collectChanges lists traffic changes in sentences", () => {
+  const before: Collect = {
+    environmentId: "e1",
+    proxyLog: true,
+    proxyPath: "",
+    traffic: false,
+    trafficSeconds: 15,
+    trafficDns: false,
+    version: 1,
+  };
+  assert.deepEqual(collectChanges(before, before), []);
+  assert.deepEqual(collectChanges(before, { ...before, traffic: true }), [
+    "Start sampling traffic every 15 seconds",
+  ]);
+  const on = { ...before, traffic: true };
+  assert.deepEqual(
+    collectChanges(on, { ...on, trafficSeconds: 5, trafficDns: true }),
+    ["Sample traffic every 5 seconds", "Start noting names from DNS answers"],
+  );
+  assert.deepEqual(collectChanges(before, { ...before, trafficDns: true }), []);
+  assert.deepEqual(collectChanges(on, { ...on, traffic: false }), [
+    "Stop sampling traffic; records already kept stay until they expire",
+  ]);
+});
+
+test("traffic words state, direction, sources and remotes", () => {
+  const h = {
+    state: "ok",
+    conntrack: "procfs",
+    sockets: true,
+    dns: "on",
+  } as TrafficHost;
+  assert.deepEqual(trafficStateText(h), { tone: "good", text: "Sampling" });
+  assert.equal(trafficStateText({ ...h, state: "off" }).text, "Not collected");
+  assert.equal(trafficStateText({ ...h, state: "unavailable" }).tone, "warn");
+  assert.equal(trafficSources(h), "Connection tracking, sockets, DNS answers");
+  assert.equal(
+    trafficSources({ ...h, conntrack: "", sockets: false, dns: "" }),
+    "-",
+  );
+  assert.equal(directionLabel("out"), "Outgoing");
+  assert.equal(directionLabel("forward"), "Forwarded");
+  assert.equal(remoteLabel({ address: "192.0.2.1", names: [] }), "192.0.2.1");
+  assert.equal(
+    remoteLabel({ remote: "192.0.2.1", names: ["a.example"] }),
+    "a.example (192.0.2.1)",
+  );
+});
+
+test("the scrubber moves back whole windows within 31 days", () => {
+  const now = Date.parse("2026-12-10T12:00:00Z");
+  assert.equal(scrubEnd(now, 24, 2), "2026-12-08T12:00:00.000Z");
+  for (const h of [1, 24, 168])
+    assert.ok(maxScrub(h) * h <= 31 * 24, `hours ${h}`);
 });
