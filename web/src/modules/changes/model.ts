@@ -416,6 +416,57 @@ export function isChangeRefusal(
   );
 }
 
+// The iCal feed: a secret address per person that calendar apps subscribe
+// to (GET /api/changes/calendar.ics?token=…).
+export type ICalToken = {
+  id: string;
+  userId: string;
+  username: string;
+  hint: string;
+  createdAt: string;
+  createdBy: string;
+  lastUsedAt?: string;
+};
+export type ICalTokenStatus = {
+  active: boolean;
+  token?: ICalToken;
+  kinds: string[];
+  classes: string[];
+};
+export type ICalTokenCreated = ICalToken & { token: string; url: string };
+
+export const feedKinds: [string, string][] = [
+  ["freezes", "Freeze Windows"],
+  ["planned", "Planned Changes"],
+  ["windows", "Maintenance Windows"],
+  ["requests", "Change Requests"],
+  ["overrides", "Emergency Overrides"],
+];
+
+export type FeedFilter = {
+  kinds: string[];
+  classes: string[];
+  servers: string[];
+  stacks: string[];
+};
+
+// feedAddress adds a feed's filters to its address. Every kind, or none,
+// means all of them; no classes, Servers or Stacks means all.
+export function feedAddress(url: string, f: FeedFilter): string {
+  const q: [string, string[]][] = [
+    ["kinds", f.kinds.length === feedKinds.length ? [] : f.kinds],
+    ["classes", f.classes.length === classes.length ? [] : f.classes],
+    ["servers", f.servers],
+    ["stacks", f.stacks],
+  ];
+  let out = url;
+  for (const [name, values] of q) {
+    if (values.length)
+      out += `&${name}=${encodeURIComponent(values.join(","))}`;
+  }
+  return out;
+}
+
 // untilWords says when a freeze ends.
 export function untilWords(until?: string) {
   if (!until) return "";

@@ -113,6 +113,7 @@ wmi firewall findings --status open         # exposure findings
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
+- `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 
 ## Terminals
 

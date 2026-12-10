@@ -4442,6 +4442,110 @@
     "Status": 202
   },
   {
+    "Name": "listDatabases",
+    "Method": "GET",
+    "Path": "/api/databases",
+    "Title": "List databases",
+    "Note": "PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DatabaseInstance[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addDatabaseByAddress",
+    "Method": "POST",
+    "Path": "/api/databases",
+    "Title": "Add a database by address",
+    "Note": "engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.",
+    "Access": "admin",
+    "Input": "DatabaseInput",
+    "Output": "DatabaseSaved",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDatabasesSettings",
+    "Method": "GET",
+    "Path": "/api/databases/settings",
+    "Title": "Read Databases settings",
+    "Note": "backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DatabaseSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeDatabasesSettings",
+    "Method": "PUT",
+    "Path": "/api/databases/settings",
+    "Title": "Change Databases settings",
+    "Note": "Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.",
+    "Access": "admin",
+    "Input": "DatabaseSettings",
+    "Output": "DatabaseSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDatabase",
+    "Method": "GET",
+    "Path": "/api/databases/{id}",
+    "Title": "Read a database",
+    "Note": "Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DatabaseInstance",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDatabase",
+    "Method": "PUT",
+    "Path": "/api/databases/{id}",
+    "Title": "Change a database",
+    "Note": "Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.",
+    "Access": "admin",
+    "Input": "DatabaseInput",
+    "Output": "DatabaseSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeDatabase",
+    "Method": "DELETE",
+    "Path": "/api/databases/{id}",
+    "Title": "Remove a database",
+    "Note": "Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDatabaseSLatestSample",
+    "Method": "GET",
+    "Path": "/api/databases/{id}/sample",
+    "Title": "Read a database's latest sample",
+    "Note": "The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. A Valkey or Redis sample also has valkey: commands (INFO commandstats with the change per second), clients (CLIENT LIST, up to 200), slowLog (the 32 newest entries), latency (LATENCY LATEST), pubsub and replicas. Query text, Valkey command arguments, channel names and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked), arguments as ? (argsMasked), no channel names (namesHidden) and no client addresses (clientHidden, addrHidden). Serving them raw is audited as databases.query_text, without the text. Needs read on the database.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DatabaseSampleView",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listProxmoxClusters",
     "Method": "GET",
     "Path": "/api/proxmox",
@@ -15274,6 +15378,68 @@
     "Access": "admin",
     "Input": "ChangeAction",
     "Output": "ChangeAction",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readYourCalendarSubscription",
+    "Method": "GET",
+    "Path": "/api/changes/ical-token",
+    "Title": "Read your calendar subscription",
+    "Note": "Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ICalTokenStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeYourCalendarSubscription",
+    "Method": "POST",
+    "Path": "/api/changes/ical-token",
+    "Title": "Make your calendar subscription",
+    "Note": "Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ICalTokenCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeYourCalendarSubscription",
+    "Method": "POST",
+    "Path": "/api/changes/ical-token/revoke",
+    "Title": "Revoke your calendar subscription",
+    "Note": "The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCalendarSubscriptions",
+    "Method": "GET",
+    "Path": "/api/changes/ical-tokens",
+    "Title": "List calendar subscriptions",
+    "Note": "Every live iCal feed token: owner, hint, when it was made and last used.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ICalToken[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokeCalendarSubscription",
+    "Method": "POST",
+    "Path": "/api/changes/ical-tokens/{id}/revoke",
+    "Title": "Revoke a calendar subscription",
+    "Note": "Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
     "Params": [
       "id"
     ],

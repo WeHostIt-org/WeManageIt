@@ -24,6 +24,16 @@ import {
 } from "./shared";
 import { HelpTip } from "../../components/HelpTip";
 
+const weekDays = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
 export function Artifacts({
   data,
   admin,
@@ -424,6 +434,66 @@ export function AdvisoryData({
                 <option value="images">Every image on the Server</option>
               </select>
             </Field>
+            <Field
+              helpDoc="vulnerabilities"
+              label="Full Scan"
+              hint="Scans every reachable Server and its own packages. Servers take turns, and one scanned in the last six hours is skipped."
+            >
+              <select
+                value={settings.fullScan ?? "daily"}
+                onChange={(e) =>
+                  setSettings({
+                    ...settings,
+                    fullScan: e.target.value as Settings["fullScan"],
+                  })
+                }
+              >
+                <option value="off">Off</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+              </select>
+            </Field>
+            {settings.fullScan === "weekly" && (
+              <Field label="Full Scan Day">
+                <select
+                  value={settings.fullScanDay ?? 0}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      fullScanDay: Number(e.target.value),
+                    })
+                  }
+                >
+                  {weekDays.map((d, n) => (
+                    <option key={d} value={n}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {settings.fullScan !== "off" && (
+              <Field
+                label="Full Scan Time"
+                hint={`In the instance time zone, ${data.fullScan?.timeZone || "UTC"}.`}
+              >
+                <input
+                  type="time"
+                  value={settings.fullScanTime ?? "03:00"}
+                  onChange={(e) =>
+                    setSettings({ ...settings, fullScanTime: e.target.value })
+                  }
+                />
+              </Field>
+            )}
+            <dl className="finding-facts">
+              <dt>Last Full Scan</dt>
+              <dd>
+                {data.fullScan?.last ? date(data.fullScan.last) : "Never"}
+              </dd>
+              <dt>Next Full Scan</dt>
+              <dd>{data.fullScan?.next ? date(data.fullScan.next) : "Off"}</dd>
+            </dl>
             <Field
               helpDoc="vulnerabilities"
               label="Stale after (hours)"

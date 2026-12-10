@@ -3089,6 +3089,84 @@ impl Client {
         self.call("POST", &crate::path("/api/plugins/{id}/imports/{imp}/{importId}/apply", &[("id", id), ("imp", imp), ("importId", import_id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List databases.
+    ///
+    /// PostgreSQL, Valkey and Redis servers on the Databases page: Core's own (administrators only), those discovered in managed servers' containers (status found until a monitoring login is added, gone when the container is no longer there) and those added by address. People who are not administrators see the instances they have a read permission on (kind database). The login's password is never returned; hasLogin says whether one is saved.
+    ///
+    /// `GET /api/databases` · requires administrator.
+    pub async fn list_databases(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/databases", query, None).await
+    }
+
+    /// Add a database by address.
+    ///
+    /// engine is postgres, valkey or redis. host and port (5432 or 6379 by default) are dialled through the outbound guard; allowPrivate lets it reach private addresses. throughAgent with environmentId connects to that port on the server's loopback through its agent (started with -tunnel) instead. password is write-only and sealed. Administrators only, never through a permission. Audited as databases.add.
+    ///
+    /// `POST /api/databases` · requires administrator.
+    ///
+    /// Body schema: `DatabaseInput` in the OpenAPI contract.
+    pub async fn add_database_by_address<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/databases", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Databases settings.
+    ///
+    /// backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long. alertRules are the starter alert rules, each off until turned on, with their thresholds; they raise alerts of type database.
+    ///
+    /// `GET /api/databases/settings` · requires administrator.
+    pub async fn read_databases_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/databases/settings", query, None).await
+    }
+
+    /// Change Databases settings.
+    ///
+    /// Current revision required; a threshold of 0 keeps its value, and alertRules left out keep the rules. Administrators only. Audited as databases.settings.
+    ///
+    /// `PUT /api/databases/settings` · requires administrator.
+    ///
+    /// Body schema: `DatabaseSettings` in the OpenAPI contract.
+    pub async fn change_databases_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/databases/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a database.
+    ///
+    /// Needs read on the database (administrators for Core's own). Administrators also get setup: copy-ready commands that make a read-only monitoring login.
+    ///
+    /// `GET /api/databases/{id}` · requires administrator.
+    pub async fn read_database(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/databases/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a database.
+    ///
+    /// Current revision required. An empty password keeps the saved one and clearLogin removes the login. Core's own instances take only name and backgroundSeconds (null uses the default); a discovered one stays on its container's server. Administrators only, never through a permission. Audited as databases.update.
+    ///
+    /// `PUT /api/databases/{id}` · requires administrator.
+    ///
+    /// Body schema: `DatabaseInput` in the OpenAPI contract.
+    pub async fn change_database<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/databases/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a database.
+    ///
+    /// Removes an instance added by address, or a discovered one whose container is gone, from WeManageIt with its login; nothing changes on the database. 409 for Core's own and for discovered instances still there. Audited as databases.remove.
+    ///
+    /// `DELETE /api/databases/{id}` · requires administrator.
+    pub async fn remove_database(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/databases/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a database's latest sample.
+    ///
+    /// The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. A Valkey or Redis sample also has valkey: commands (INFO commandstats with the change per second), clients (CLIENT LIST, up to 200), slowLog (the 32 newest entries), latency (LATENCY LATEST), pubsub and replicas. Query text, Valkey command arguments, channel names and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked), arguments as ? (argsMasked), no channel names (namesHidden) and no client addresses (clientHidden, addrHidden). Serving them raw is audited as databases.query_text, without the text. Needs read on the database.
+    ///
+    /// `GET /api/databases/{id}/sample` · requires administrator.
+    pub async fn read_database_s_latest_sample(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/databases/{id}/sample", &[("id", id)]), query, None).await
+    }
+
     /// List Proxmox clusters.
     ///
     /// Clusters read with API tokens; token secrets are never returned. nodes and guests count the last discovery; error is why the last one failed.
@@ -11081,6 +11159,51 @@ impl Client {
     /// Body schema: `ChangeAction` in the OpenAPI contract.
     pub async fn say_whether_action_makes_changes<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/changes/actions/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your calendar subscription.
+    ///
+    /// Whether you have an iCal feed token, its last four characters (hint), when it was made and last used, and the kinds and classes a feed can be limited to. The token itself is never shown again.
+    ///
+    /// `GET /api/changes/ical-token` · requires any role.
+    pub async fn read_your_calendar_subscription(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/ical-token", query, None).await
+    }
+
+    /// Make your calendar subscription.
+    ///
+    /// Makes your iCal feed token and its address (url), shown once; WeManageIt keeps only a hash. Making one again revokes the old one (regenerate). Audited (change.ical_token.create or change.ical_token.regenerate). Treat the address as a secret: it can appear in calendar app and proxy logs.
+    ///
+    /// `POST /api/changes/ical-token` · requires any role.
+    pub async fn make_your_calendar_subscription(&self) -> Result<Value> {
+        self.call("POST", "/api/changes/ical-token", &[], None).await
+    }
+
+    /// Revoke your calendar subscription.
+    ///
+    /// The feed address stops working at once. 404 when you have none. Audited (change.ical_token.revoke).
+    ///
+    /// `POST /api/changes/ical-token/revoke` · requires any role.
+    pub async fn revoke_your_calendar_subscription(&self) -> Result<Value> {
+        self.call("POST", "/api/changes/ical-token/revoke", &[], None).await
+    }
+
+    /// List calendar subscriptions.
+    ///
+    /// Every live iCal feed token: owner, hint, when it was made and last used.
+    ///
+    /// `GET /api/changes/ical-tokens` · requires administrator.
+    pub async fn list_calendar_subscriptions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/ical-tokens", query, None).await
+    }
+
+    /// Revoke a calendar subscription.
+    ///
+    /// Administrators revoke anyone's iCal feed token. 404 when it is already revoked. Audited (change.ical_token.revoke).
+    ///
+    /// `POST /api/changes/ical-tokens/{id}/revoke` · requires administrator.
+    pub async fn revoke_calendar_subscription(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/changes/ical-tokens/{id}/revoke", &[("id", id)]), &[], None).await
     }
 
     /// List Flows.

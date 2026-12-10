@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -42,6 +43,7 @@ import (
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/crowdsec"
 	"wemanageit/internal/modules/dashboards"
+	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/modules/encryption"
@@ -104,6 +106,7 @@ import (
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
+	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/tenancy"
 	"wemanageit/internal/tracing"
 	"wemanageit/internal/version"
@@ -1957,7 +1960,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// executions in an edition that cannot show or change them.
 		queue.Gate = nil
 	}
+	changeModule.Base = actionModule.PublicURL
 	changeModule.Register(route("changes", private))
+	changeModule.RegisterFeed(route("changes", public))
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
 	// CrowdSec: decisions, alerts, bouncers, machines and hub read through
 	// agents and Local APIs, Ban and Unban behind the Block and Unblock
@@ -2261,6 +2266,50 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	terminalModule.SSH, terminalModule.StepUp = stepcaModule, a.Recent
 	lead("stepca", func(ctx context.Context) error { go stepcaModule.Run(ctx); return nil })
+	// Databases: live views of PostgreSQL and Valkey (docs/DATABASES.md).
+	// Discovery reads containers only in editions that manage them.
+	databaseModule, err := databases.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	if err = databaseModule.UseCoreValkey(migrationCtx, opts.Valkey); err != nil {
+		return nil, err
+	}
+	databaseModule.Tunnel, databaseModule.HasRight = agentModule.Tunnel, a.HasRight
+	// Postgres has no network counters: the database container's traffic
+	// comes from the container metrics agents send to Observe.
+	databaseModule.Traffic = func(ctx context.Context, env, container string) (float64, float64, bool, error) {
+		sel := `{wmi_environment=` + strconv.Quote(env) + `,name=` + strconv.Quote(container) + `}`
+		read := func(metric string) (float64, bool, error) {
+			list, err := obsModule.Vector(ctx, `sum(rate(`+metric+sel+`[2m]))`, time.Now())
+			if err != nil || len(list) == 0 {
+				return 0, false, err
+			}
+			return list[0].Value, true, nil
+		}
+		in, ok, err := read("container_network_receive_bytes_total")
+		if err != nil || !ok {
+			return 0, 0, false, err
+		}
+		out, ok, err := read("container_network_transmit_bytes_total")
+		return in, out, ok, err
+	}
+	if has("containers") {
+		databaseModule.Containers = containerModule.List
+	}
+	// History goes to Observe's metrics store through its write API, and
+	// the starter alert rules raise database alerts like any other.
+	databaseModule.History = func(ctx context.Context, env string, b ingest.Batch) error {
+		return obsModule.WriteOn(ctx, "databases", env, b)
+	}
+	databaseModule.Raise, databaseModule.Resolve, databaseModule.OpenAlerts = alertModule.Raise, alertModule.Resolve, alertModule.OpenKeys
+	// A starved pool or a stuck dispatcher links to Core's own database,
+	// where the edition has the Databases page.
+	if has("databases") {
+		healthModule.DatabaseLink = "#Databases?db=" + databases.CorePostgresID + "&tab=activity"
+	}
+	databaseModule.Register(route("databases", private))
+	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.

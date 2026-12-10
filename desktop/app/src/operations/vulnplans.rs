@@ -15,9 +15,10 @@ use crate::kube::{act, one, row, sec, t, table, Cx};
 
 pub const PLAN_STATUS: [(&str, &str); 5] =
     [("draft", "Draft"), ("pending", "Waiting for approval"), ("reviewed", "Approved"), ("rejected", "Rejected"), ("stale", "Out of date")];
-pub const RUN_LABELS: [(&str, &str); 7] = [
+pub const RUN_LABELS: [(&str, &str); 8] = [
     ("succeeded", "Succeeded"),
-    ("partial", "Partly succeeded"),
+    ("partial", "Partial"),
+    ("no-change", "No Change"),
     ("failed", "Failed"),
     ("cancelled", "Cancelled"),
     ("scheduled", "Scheduled"),
@@ -89,10 +90,60 @@ fn label(list: &[(&str, &str)], k: &str) -> String {
 pub fn run_tone(x: &str) -> i32 {
     match x {
         "succeeded" => 1,
-        "partial" | "running" => 2,
+        "partial" | "no-change" | "running" => 2,
         "failed" => 3,
         _ => 4,
     }
+}
+
+/// What a run achieved, from Core's summary: "X Of Y Findings Verified",
+/// why a No Change run changed nothing, and what waits on a person (as the
+/// browser's runSummary.ts).
+pub fn run_summary(r: &Value) -> (String, String, String) {
+    let sm = &r["summary"];
+    let verified = format!("{} Of {} Findings Verified", n(sm, "verified"), n(sm, "targeted"));
+    let plural = |k: usize, one: &str, many: &str| format!("{k} {}", if k == 1 { one } else { many });
+    let mut why = String::new();
+    if s(r, "status") == "no-change" {
+        let steps = list(r, "steps");
+        let count = |f: &dyn Fn(&Value) -> bool| steps.iter().filter(|x| f(x)).count();
+        let host = |x: &Value| ["upgrade-packages", "install-packages", "kernel-upgrade"].contains(&&*s(x, "action"));
+        let mut parts = vec![];
+        let manual = count(&|x| s(x, "status") == "manual");
+        if manual > 0 {
+            parts.push(format!("{} left to you", plural(manual, "step was", "steps were")));
+        }
+        let proposed = count(&|x| s(x, "status") == "proposed");
+        if proposed > 0 {
+            parts.push(format!("{} waiting to be merged", plural(proposed, "merge request is", "merge requests are")));
+        }
+        let images = count(&|x| s(x, "status") == "unchanged" && !host(x));
+        if images > 0 {
+            parts.push(format!("{} already up to date", plural(images, "image was", "images were")));
+        }
+        let hosts = count(&|x| s(x, "status") == "unchanged" && host(x));
+        if hosts > 0 {
+            parts.push(format!("{} the newest packages", plural(hosts, "Server already had", "Servers already had")));
+        }
+        let skipped = count(&|x| s(x, "status") == "skipped");
+        if skipped > 0 {
+            parts.push(format!("{} nothing to run", plural(skipped, "step had", "steps had")));
+        }
+        let excluded = count(&|x| s(x, "status") == "excluded");
+        if excluded > 0 {
+            parts.push(format!("{} excluded from the plan", plural(excluded, "step was", "steps were")));
+        }
+        why = if parts.is_empty() { "Nothing changed.".into() } else { format!("Nothing changed: {}.", parts.join(", ")) };
+    }
+    let mut needs = vec![];
+    let (manual, proposed) = (n(sm, "manual") as usize, n(sm, "proposed") as usize);
+    if manual > 0 {
+        needs.push(plural(manual, "step to do by hand", "steps to do by hand"));
+    }
+    if proposed > 0 {
+        needs.push(plural(proposed, "merge request to merge", "merge requests to merge"));
+    }
+    (verified, why, needs.join(", "))
 }
 
 fn step_tone(x: &str) -> i32 {
@@ -621,12 +672,23 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
     for r in &all {
         let rs = s(r, "status").into_owned();
         let at = [s(r, "startedAt"), s(r, "scheduledFor"), s(r, "createdAt")].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
-        let mut head: Vec<(String, i32)> = vec![(rs.clone(), form_tone(run_tone(&rs))), (format!("{}, {}", s(r, "requestedBy"), date(&at)), 0)];
+        let mut head: Vec<(String, i32)> = vec![(label(&RUN_LABELS, &rs), form_tone(run_tone(&rs)))];
+        let (verified, why, needs) = run_summary(r);
+        if !list(r, "steps").is_empty() {
+            head.push((verified, 1));
+        }
+        head.push((format!("{}, {}", s(r, "requestedBy"), date(&at)), 4));
         if !s(r, "override").is_empty() {
             head.push((format!(" · outside the windows: {}", s(r, "override")), 4));
         }
         let pieces: Vec<(&str, i32)> = head.iter().map(|x| (x.0.as_str(), x.1)).collect();
         fields.push(F::line("", &pieces));
+        if !why.is_empty() {
+            fields.push(F::line("", &[(&why, 0)]));
+        }
+        if !needs.is_empty() {
+            fields.push(F::line("", &[("Needs You", form_tone(2)), (&needs, 0)]));
+        }
         for st in list(r, "steps") {
             let ss = s(st, "status").into_owned();
             fields.push(F::line("", &[(&ss, form_tone(step_tone(&ss))), (&s(st, "target"), 1), (&format!("on {}", s(st, "environment")), 4)]));
@@ -656,10 +718,11 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
                 let res = if rb["attempted"].as_bool() == Some(true) { format!(" — {}", s(rb, "result")) } else { String::new() };
                 fields.push(F::line("", &[(&format!("Rollback: {}{res}", s(rb, "condition")), 4)]));
             }
+            // Always shown, zeros included; a step that never verified still
+            // has all its findings reported.
             let (res, rem) = (list(st, "resolved").len(), list(st, "remaining").len());
-            if res + rem > 0 {
-                fields.push(F::line("", &[(&format!("{res} verified, {rem} still reported"), 0)]));
-            }
+            let still = if res + rem > 0 { rem } else { list(st, "findings").len().saturating_sub(res) };
+            fields.push(F::line("", &[(&format!("{res} verified, {still} still reported"), 0)]));
         }
     }
     // Review footer.

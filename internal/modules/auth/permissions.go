@@ -108,6 +108,8 @@ var ResourceKinds = []ResourceKind{
 	{"swarm", "Docker Swarms", []string{"logs", "inspect"}, "swarms"},
 	{"uptime-monitor", "Uptime monitors", []string{}, "uptime_monitors"},
 	{"status-page", "Status pages", []string{}, "uptime_pages"},
+	// Databases on the Databases page: read opens an instance's live view.
+	{"database", "Databases", []string{}, "database_instances"},
 }
 
 func kindOf(name string) (ResourceKind, bool) {
@@ -217,6 +219,7 @@ var Rights = []Right{
 	{Name: "remediation.approve", Label: "Remediation approval", Separated: true, Description: "Review and run vulnerability remediation plans, cancel scheduled runs, and archive, restore or delete plans.",
 		match: []string{"PUT /api/vulnerabilities/plans/{id}/review", "PUT /api/vulnerabilities/plans/{id}/amendment", "* /api/vulnerabilities/plans/{id}/exclusions*", "POST /api/vulnerabilities/plans/{id}/runs", "DELETE /api/vulnerabilities/runs/{id}",
 			"POST /api/vulnerabilities/plans/archive", "POST /api/vulnerabilities/plans/restore", "DELETE /api/vulnerabilities/plans/{id}"}},
+	{Name: "databases.sensitive", Label: "Database sensitive data", Description: "See query text and client addresses unmasked on the Databases pages of the instances the person can read. Administrators always see them."},
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
 }

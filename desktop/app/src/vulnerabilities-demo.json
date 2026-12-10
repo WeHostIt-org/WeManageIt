@@ -1583,6 +1583,7 @@
    "startedAt": "ago:64800",
    "finishedAt": "ago:63000",
    "createdAt": "ago:64800",
+   "summary": {"targeted": 1, "verified": 1, "outcomes": {"succeeded": 1}, "failed": 0, "manual": 0, "proposed": 0, "needsYou": 0},
    "steps": [
     {
      "index": 0,

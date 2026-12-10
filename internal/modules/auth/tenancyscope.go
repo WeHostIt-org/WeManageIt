@@ -51,6 +51,7 @@ var rightScopes = map[string]Scope{
 	"recovery.export":      PlatformOnly, // database backups hold every tenant
 	"remediation.approve":  TenantSafe,
 	"auth.policy":          PlatformOnly,
+	"databases.sensitive":  TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
 }
 
 // ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.

@@ -237,7 +237,9 @@ func TestRemediationStaleInventory(t *testing.T) {
 	gotDeployed, gotRemoved := slices.Clone(deployed), slices.Clone(removed)
 	mu.Unlock()
 	slices.Sort(gotRemoved)
-	if state != "succeeded" || r.Status != "succeeded" {
+	// The rac image has no fix published yet, so not every finding is
+	// verified: partial, and the execution still succeeds.
+	if state != "succeeded" || r.Status != "partial" {
 		t.Fatalf("%s %s %+v\n%s", state, r.Status, r.Steps, output)
 	}
 	// Gone, with nothing running its image: not in use now, not a failure.

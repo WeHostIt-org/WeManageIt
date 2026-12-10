@@ -122,6 +122,7 @@ export const alertTypes: [string, string][] = [
   ["crowdsec_hub_updates", "CrowdSec hub updates available"],
   ["crowdsec_down", "CrowdSec stopped answering"],
   ["firewall_exposure", "Firewall exposure finding"],
+  ["database", "Database alert rule"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],

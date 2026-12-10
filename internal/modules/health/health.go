@@ -35,6 +35,9 @@ type Check struct {
 	Level  string `json:"level,omitempty"`
 	Detail string `json:"detail"`
 	Action string `json:"action,omitempty"`
+	// Link is an address in the app that shows more, such as the live view
+	// of Core's own database for a starved connection pool.
+	Link string `json:"link,omitempty"`
 	// Since is when the condition began, while it holds.
 	Since *time.Time `json:"since,omitempty"`
 }
@@ -47,10 +50,12 @@ type Condition struct {
 
 // OpenAlert is an open Instance health alert.
 type OpenAlert struct {
-	ID           int64     `json:"id"`
-	Level        string    `json:"level"`
-	Title        string    `json:"title"`
-	Message      string    `json:"message"`
+	ID      int64  `json:"id"`
+	Level   string `json:"level"`
+	Title   string `json:"title"`
+	Message string `json:"message"`
+	// Link is the check's Link, when it has one.
+	Link         string    `json:"link,omitempty"`
 	StartedAt    time.Time `json:"startedAt"`
 	Acknowledged bool      `json:"acknowledged"`
 	// AcknowledgedBy lists the administrators who acknowledged it.
@@ -80,7 +85,10 @@ type Module struct {
 	// the edition does not run; each is raised like the built-in checks
 	// while it is returned, and resolves once it is not.
 	Conditions func(ctx context.Context) []Condition
-	Now        func() time.Time
+	// DatabaseLink, when set, is the live view of Core's own database: the
+	// database pool and dispatcher checks link to it.
+	DatabaseLink string
+	Now          func() time.Time
 
 	mu       sync.Mutex
 	started  time.Time
@@ -123,7 +131,7 @@ func (m *Module) Run(ctx context.Context) {
 
 // failure is a check's outcome: ok, or a level with what is wrong.
 type failure struct {
-	key, title, level, detail, action string
+	key, title, level, detail, action, link string
 	// after is how long the condition must hold before it is raised.
 	after time.Duration
 }
@@ -143,8 +151,8 @@ func (m *Module) Evaluate(ctx context.Context) []Check {
 			found = append(found, *f)
 		}
 	}
-	add("health:database-pool", "Database connections", m.pool(now))
-	add("health:dispatcher", "Execution dispatcher", m.dispatcher(now))
+	add("health:database-pool", "Database connections", m.linked(m.pool(now)))
+	add("health:dispatcher", "Execution dispatcher", m.linked(m.dispatcher(now)))
 	add("health:disk", "Data volume", m.disk())
 	groups, tags, err := m.pools(ctx)
 	if err == nil {
@@ -190,17 +198,21 @@ func (m *Module) Evaluate(ctx context.Context) []Check {
 			checks = append(checks, Check{Key: key, Title: title, OK: true, Detail: "OK"})
 			continue
 		}
+		details := map[string]string{"check": key}
+		if f.link != "" {
+			details["link"] = f.link
+		}
 		start, ok := m.since[key]
 		if !ok {
 			start = now
 			m.since[key] = start
 		}
 		at := start
-		checks = append(checks, Check{Key: key, Title: title, Level: f.level, Detail: f.detail, Action: f.action, Since: &at})
+		checks = append(checks, Check{Key: key, Title: title, Level: f.level, Detail: f.detail, Action: f.action, Link: f.link, Since: &at})
 		// A second of slack keeps ticker jitter from costing a whole interval.
 		if now.Sub(start) >= f.after-time.Second && m.Raise != nil {
-			e := alerts.Event{Key: key, Type: alerts.InstanceHealth, Level: f.level, Title: title + ": " + f.detail, Message: f.action,
-				Details: map[string]string{"check": key, "since": start.UTC().Format(time.RFC3339)}}
+			details["since"] = start.UTC().Format(time.RFC3339)
+			e := alerts.Event{Key: key, Type: alerts.InstanceHealth, Level: f.level, Title: title + ": " + f.detail, Message: f.action, Details: details}
 			if m.Raise(ctx, e) == nil {
 				m.raised[key] = true
 			}
@@ -216,6 +228,15 @@ func label(tag string) string {
 		return "untagged"
 	}
 	return tag
+}
+
+// linked adds the live view of Core's own database to a failure, when
+// there is one.
+func (m *Module) linked(f *failure) *failure {
+	if f != nil {
+		f.link = m.DatabaseLink
+	}
+	return f
 }
 
 // pool fails when every pooled connection has been in use for a minute.
@@ -416,7 +437,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	m.mu.Unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := m.DB.Query(ctx, `SELECT a.id,a.level,a.title,a.message,a.started_at,
+	rows, err := m.DB.Query(ctx, `SELECT a.id,a.level,a.title,a.message,COALESCE(a.details->>'link',''),a.started_at,
  EXISTS(SELECT 1 FROM health_acks k WHERE k.alert_id=a.id AND k.user_id::text=$2),
  COALESCE((SELECT array_agg(u.username ORDER BY k.at) FROM health_acks k JOIN users u ON u.id=k.user_id WHERE k.alert_id=a.id),'{}')
  FROM alerts a WHERE a.type=$1 AND a.resolved_at IS NULL ORDER BY a.level='critical' DESC,a.started_at DESC LIMIT 50`, alerts.InstanceHealth, platform.CurrentUser(r).ID)
@@ -427,7 +448,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	for rows.Next() {
 		var a OpenAlert
-		if rows.Scan(&a.ID, &a.Level, &a.Title, &a.Message, &a.StartedAt, &a.Acknowledged, &a.AcknowledgedBy) == nil {
+		if rows.Scan(&a.ID, &a.Level, &a.Title, &a.Message, &a.Link, &a.StartedAt, &a.Acknowledged, &a.AcknowledgedBy) == nil {
 			out.Alerts = append(out.Alerts, a)
 		}
 	}
