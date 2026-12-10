@@ -90,7 +90,11 @@ var IndicatorTypes = []string{"ip", "host", "user", "server"}
 const (
 	maxCaseItems   = 2000
 	maxUploadBytes = 10 << 20
-	maxCasesListed = 500
+	// maxCaseUploadBytes is what all of a Case's uploaded files may hold.
+	maxCaseUploadBytes = 250 << 20
+	// maxRuleCasesPerDay is how many Cases one rule opens in a day.
+	maxRuleCasesPerDay = 100
+	maxCasesListed     = 500
 	maxNoteChars   = 20000
 )
 
@@ -697,6 +701,17 @@ func (m *Module) caseFromHit(ctx context.Context, tx pgx.Tx, r *ruleRun, h *hit,
 		}
 	}
 	if caseID == "" {
+		// A noisy rule (one Case per Server or per hit) stops opening Cases
+		// at a daily cap; its detections and alerts still record each hit.
+		var opened int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM sec_cases WHERE rule_id::text=$1 AND created_by='detections' AND created_at>$2`,
+			r.ID, now.Add(-24*time.Hour)).Scan(&opened); err != nil {
+			return err
+		}
+		if opened >= maxRuleCasesPerDay {
+			r.casesCapped = true
+			return nil
+		}
 		title := r.Name
 		if h.Server != "" {
 			title += " on " + h.Server

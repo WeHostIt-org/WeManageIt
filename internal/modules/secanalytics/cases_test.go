@@ -265,6 +265,30 @@ func TestCaseFromHit(t *testing.T) {
 	if got := c.list(c.admin, ""); len(got) != 2 {
 		t.Fatalf("%d cases after open", len(got))
 	}
+	// A rule opens at most maxRuleCasesPerDay Cases a day; past it hits are
+	// still detections, and the rule says why no Case opened.
+	if _, err := c.m.DB.Exec(c.ctx, `INSERT INTO sec_cases(id,title,summary,severity,status,assignee_id,environments,shared_with,tags,rule_id,auto_key,created_at,created_by,updated_at,updated_by)
+ SELECT gen_random_uuid(),'Filler','','low','closed','','{}'::uuid[],'{}','{}',$1::uuid,'',$2,'detections',$2,'detections' FROM generate_series(1,$3)`,
+		r.ID, c.now, maxRuleCasesPerDay); err != nil {
+		t.Fatal(err)
+	}
+	var before, detections int
+	_ = c.m.DB.QueryRow(c.ctx, `SELECT count(*) FROM sec_detections`).Scan(&before)
+	c.advance(time.Minute)
+	for i := 0; i < 3; i++ {
+		c.ingest("pangolin", c.failure(c.envA, "192.0.2.77", 0))
+	}
+	c.run()
+	var opened int
+	_ = c.m.DB.QueryRow(c.ctx, `SELECT count(*) FROM sec_cases WHERE title<>'Filler'`).Scan(&opened)
+	if opened != 2 {
+		t.Fatalf("%d Cases past the daily cap", opened)
+	}
+	var problem string
+	_ = c.m.DB.QueryRow(c.ctx, `SELECT (SELECT count(*) FROM sec_detections),last_error FROM sec_rules WHERE id::text=$1`, r.ID).Scan(&detections, &problem)
+	if detections <= before || !strings.Contains(problem, "Cases in the last day") {
+		t.Fatalf("past the cap: %d detections (was %d), problem %q", detections, before, problem)
+	}
 }
 
 // TestCaseEvidence copies records, masks credentials and truncates
@@ -421,6 +445,26 @@ func TestCaseUploads(t *testing.T) {
 	_ = c.m.DB.QueryRow(c.ctx, `SELECT count(*) FROM audit WHERE action='cases.upload.download'`).Scan(&n)
 	if n != 1 {
 		t.Fatalf("%d download audits", n)
+	}
+	// A Case's files hold at most 250 MB: a file past it is refused and
+	// forgotten, and a full Case takes none.
+	if _, err := c.m.DB.Exec(c.ctx, `UPDATE sec_case_items SET file_size=$2 WHERE case_id::text=$1 AND kind='upload' AND title='shot.png'`, cs.ID, maxCaseUploadBytes-100); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := upload(c.worker, "more.log", bytes.Repeat([]byte("b"), 200)); code != 413 {
+		t.Fatalf("past the Case's quota: %d", code)
+	}
+	if code, _ := upload(c.worker, "less.log", []byte("ok\n")); code != 200 {
+		t.Fatalf("within the Case's quota: %d", code)
+	}
+	if code, _ := upload(c.worker, "full.log", bytes.Repeat([]byte("c"), 200)); code != 413 {
+		t.Fatalf("a full Case: %d", code)
+	}
+	c.files.mu.Lock()
+	stored = len(c.files.files)
+	c.files.mu.Unlock()
+	if stored != 3 {
+		t.Fatalf("%d files kept, want 3", stored)
 	}
 }
 

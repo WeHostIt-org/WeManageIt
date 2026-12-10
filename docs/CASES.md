@@ -28,7 +28,8 @@ you are put on the Case's sharing list, so a Case you open without a Server stay
 
 A rule's **Case** option opens Cases from its hits: **Open a Case per Hit**, or **Add to the Open Case**, which adds
 each new hit to the rule's open Case for that Server and opens one when there is none. These Cases take the rule's
-severity and ATT&CK techniques and are opened by **Detections**.
+severity and ATT&CK techniques and are opened by **Detections**. A rule opens at most 100 Cases in a day; past that its
+hits are still recorded as detections and alerts, and the rule's last run says why no Case opened.
 
 ## The timeline
 
@@ -114,7 +115,7 @@ Closed Cases are removed after **Keep Closed Cases** days (365 by default, 30 to
 
 ## Files
 
-**Upload File** adds a file of up to 10 MB with an optional note: PDF, PNG, JPEG, GIF, packet captures (pcap,
+**Upload File** adds a file of up to 10 MB, up to 250 MB for all of a Case's files, with an optional note: PDF, PNG, JPEG, GIF, packet captures (pcap,
 pcapng), ZIP, gzip and text files such as logs, CSV and JSON. The type is checked from the contents, not the name;
 programs, scripts and HTML are refused. Files are stored encrypted in the binary data store (Core's disk or the S3
 repository [Flows](FLOWS.md) use) and are only ever downloaded, never shown or run in the browser.

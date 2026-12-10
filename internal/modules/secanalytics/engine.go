@@ -66,6 +66,9 @@ type ruleRun struct {
 	Rule
 	c   *compiled
 	sup []compiledSuppression
+	// casesCapped is set when a hit opened no Case because the rule had
+	// opened maxRuleCasesPerDay in the last day.
+	casesCapped bool
 }
 
 type compiledSuppression struct {
@@ -357,6 +360,9 @@ func (m *Module) runRule(ctx context.Context, s Settings, r *ruleRun, fresh, win
 			return n, "Recording a hit failed: " + err.Error()
 		}
 		n++
+	}
+	if r.casesCapped {
+		problem = strings.TrimSpace(problem + fmt.Sprintf(" The rule opened %d Cases in the last day; new hits open none until fewer were opened.", maxRuleCasesPerDay))
 	}
 	m.closeStale(ctx, r, now)
 	return n, problem

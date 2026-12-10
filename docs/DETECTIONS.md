@@ -147,7 +147,7 @@ other.
 
 A rule's **Case** option turns its hits into [security Cases](CASES.md#from-a-detection-rule): **No Case** (the default),
 **Open a Case per Hit**, or **Add to the Open Case**, which adds each new hit to the rule's open Case for that Server and
-opens one when there is none. From a hit's dialog, **Open Case** and **Add to Case** do the same by hand.
+opens one when there is none. A rule opens at most 100 Cases in a day. From a hit's dialog, **Open Case** and **Add to Case** do the same by hand.
 
 A rule records at most **Hits per Rule per Run** hits each run (100 by default), so a noisy rule cannot flood alerts;
 its last error says how many it left out.
