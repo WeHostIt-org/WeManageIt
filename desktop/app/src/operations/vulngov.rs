@@ -819,12 +819,8 @@ fn setting_fields() -> Vec<super::draft::Field> {
         field("/maxAgeHours", "Stale after (hours)", Kind::Number).hint("Results from an older advisory database are marked stale."),
         field("/autoRefresh", "Download the advisory database when it is due (off for offline installations)", Kind::Check),
         field("/dbRepository", "Database mirror", Kind::Text).hint("Optional registry repository, such as registry.example.org/mirror/trivy-db:2."),
-        field(
-            "/fullScan",
-            "Full Scan",
-            Kind::Select(vec![("off".into(), "Off".into()), ("daily".into(), "Daily".into()), ("weekly".into(), "Weekly".into())]),
-        )
-        .hint("Scans every reachable Server and its own packages. Servers take turns, and one scanned in the last six hours is skipped."),
+        field("/fullScan", "Full Scan", Kind::Select(vec![("off".into(), "Off".into()), ("daily".into(), "Daily".into()), ("weekly".into(), "Weekly".into())]))
+            .hint("Scans every reachable Server and its own packages. Servers take turns, and one scanned in the last six hours is skipped."),
         field("/fullScanTime", "Full Scan Time", Kind::Text).hint("HH:MM in the instance time zone, such as 03:00."),
         field("/fullScanDay", "Full Scan Day (weekly)", Kind::Number).hint("0 is Sunday, 6 is Saturday."),
     ]
