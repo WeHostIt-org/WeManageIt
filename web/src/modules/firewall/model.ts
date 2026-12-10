@@ -1081,7 +1081,13 @@ export function exposureGraph(
         id: pid,
         label: `${p.port}/${p.proto}`,
         kind: p.container || p.process || "Port",
-        badge: portStatusText(p.status),
+        // A short word fits the node; the table carries the full status.
+        badge:
+          p.status === "both"
+            ? "Expected"
+            : p.status === "declared"
+              ? "Not Seen"
+              : "Unexpected",
         outlined: p.status === "declared",
       });
       edge({

@@ -325,10 +325,10 @@ const exposure: ExposureView = {
 test("the exposure map says each port's status in words and leaves out loopback", () => {
   const g = exposureGraph(exposure);
   const port = (p: number) => g.nodes.find((n) => n.id === "port:e1:tcp/" + p);
-  assert.equal(port(22)?.badge, "Observed Only");
-  assert.equal(port(80)?.badge, "Declared Only");
+  assert.equal(port(22)?.badge, "Unexpected");
+  assert.equal(port(80)?.badge, "Not Seen");
   assert.equal(port(80)?.outlined, true);
-  assert.equal(port(8080)?.badge, "Declared and Observed");
+  assert.equal(port(8080)?.badge, "Expected");
   assert.equal(port(6379), undefined);
   assert.ok(
     g.edges.some(

@@ -166,7 +166,8 @@ The **Exposure** tab answers one question per Server: what can the internet reac
 
 The map draws the internet, DNS names (proxied through Cloudflare or DNS only), each Server's verified addresses, its
 ports and the process or container behind each port, and proxy routes to containers. Every port says in words whether
-it is **Declared and Observed**, **Observed Only** or **Declared Only**; colour only repeats it. The map works with
+it is **Declared and Observed**, **Observed Only** or **Declared Only** (on the map, shortened to **Expected**,
+**Unexpected** or **Not Seen**, and a declared port that is not seen is outlined); colour only repeats it. The map works with
 the keyboard (arrow keys move between nodes), and **Table** shows the same in rows: Server, port, bound to, process,
 observed, declared, status and the latest result from outside.
 
