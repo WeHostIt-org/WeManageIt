@@ -156,9 +156,11 @@ import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
 import QuickAccessMenu from "./components/QuickAccessMenu";
-import { useStarPage } from "./components/QuickAccessStar";
+import { usePinView, useStarPage } from "./components/QuickAccessStar";
 import {
   loadQuickAccess,
+  pinnedEntry,
+  quickAccess,
   setQuickAccess,
   type QuickAccessEntry,
 } from "./lib/quickaccess";
@@ -840,6 +842,13 @@ export default function App() {
             : detail.kind === "pod"
               ? detail.pod
               : undefined;
+  // Pin This View sits beside the star, and on resource pages, whenever
+  // the open page keeps a view in its link (lib/pinview.ts decides).
+  usePinView(
+    user && !wiki && !missing && page !== "Settings" && page !== "Plugin"
+      ? { detailName }
+      : null,
+  );
   // Page Not Found offers the person's start page: Overview, or their
   // dashboard when they chose it (Dashboard preferences).
   const [startPage, setStartPage] = useState<"Overview" | "Dashboard">(
@@ -2135,7 +2144,11 @@ export default function App() {
           isCurrent={(e: QuickAccessEntry) =>
             e.kind === "view"
               ? location.hash === e.href
-              : !detail && !wiki && pageSection(page) === e.pageKey
+              : // A pinned view of the page, when open, is the current one.
+                !detail &&
+                !wiki &&
+                pageSection(page) === e.pageKey &&
+                !pinnedEntry(quickAccess(), location.hash)
           }
         />
         <div className="nav-label">{areaTitle(navArea)}</div>

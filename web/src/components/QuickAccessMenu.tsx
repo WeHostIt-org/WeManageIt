@@ -18,6 +18,7 @@ import {
   Clock,
   GripVertical,
   Pencil,
+  Pin,
   Star,
   X,
 } from "lucide-react";
@@ -45,6 +46,18 @@ import {
 } from "../lib/sections";
 import { pageTitle } from "../lib/workspaces";
 import { keepTabWithin } from "./ConfirmDialog";
+
+/** EntryMark marks a pinned view with a pin icon and, for screen readers,
+ * the words "Pinned View", so its kind never rests on the icon alone. */
+function EntryMark({ entry }: { entry: QuickAccessEntry }) {
+  if (entry.kind !== "view") return null;
+  return (
+    <>
+      <Pin className="qa-pin" size={14} aria-hidden="true" />
+      <span className="sr-only">Pinned View: </span>
+    </>
+  );
+}
 
 export default function QuickAccessMenu({ userId }: { userId: string }) {
   const [open, setOpen] = useState(false);
@@ -341,12 +354,18 @@ export function QuickAccessPanel({
                           href={href}
                           onClick={() => onClose(false)}
                         >
-                          <span className="qa-title">{title}</span>
+                          <span className="qa-title">
+                            <EntryMark entry={e} />
+                            {title}
+                          </span>
                           {e.label && page && <small>{pageTitle(page)}</small>}
                         </a>
                       ) : (
                         <span className="qa-open">
-                          <span className="qa-title">{title}</span>
+                          <span className="qa-title">
+                            <EntryMark entry={e} />
+                            {title}
+                          </span>
                           <small className="qa-unavailable">Unavailable</small>
                         </span>
                       )}

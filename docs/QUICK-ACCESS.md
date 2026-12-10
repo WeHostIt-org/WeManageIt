@@ -13,13 +13,43 @@ Every workspace page has a star beside its title.
 
 The star is a toggle button. Screen readers read its action, for example **Add Servers to Quick Access**, and whether it is pressed, and announce the change when you use it. Whether a page is starred is shown by the shape of the star (filled or outline), not only by its colour.
 
-Settings, plugin pages and resource pages (one server, one container) have no star yet. Pinning a single view, such as an Explore query or one server, is planned.
+Settings, plugin pages and resource pages (one server, one container) have no star. To keep one server, one container or a query, pin the view instead.
+
+## Pin a view
+
+A pinned view keeps one particular view of a page: an Explore query, a saved dashboard, one server, one container or a filtered list. It appears in Quick Access like a favourite page, marked with a pin.
+
+1. Open the view, for example run a query in Explore.
+2. Select the pin button beside the page title (**Pin This View**).
+3. Check the suggested **Label**, for example **Explore: Core Latency** or the server's name, and change it if you like.
+4. Select **Pin View**.
+
+The pin fills in once the view is pinned. Select the filled pin to remove the view from Quick Access again. Screen readers read **Pin This View** or **Remove This View from Quick Access**, and whether it is pressed.
+
+A pinned view is the link you already have: WeManageIt keeps the address of the view as it was when you pinned it, and nothing else. Opening it later opens that address, so the view shows the data as it is then. Pinning never gives access: if you can no longer open the page, the pinned view shows as **Unavailable**.
+
+### Pages you can pin
+
+Pin This View shows only on pages that keep what they show in their address, and only once there is a particular view to keep:
+
+| Page | What is pinned |
+|---|---|
+| Explore | The queries, data source, time range and split, once a query has text |
+| Profiles | The chosen profile and its settings |
+| Alert Rules | One open alert rule |
+| Dashboards | One saved dashboard, with its variables |
+| Environments, Compose Stacks, Containers, Servers (SSH), Kubernetes | One server, stack, container, SSH server, workload or pod, on the tab you have open |
+| Inventory | One asset |
+| Monitors, Status Pages, Incidents, Runbooks | One monitor, status page, incident or Runbook |
+| Compose Stacks, Executions | The list with your filters, or the execution and log line you chose |
+
+Other pages show only the star, because they keep what they show inside the page rather than in its address (for example the filters of the Inventory and Containers lists), or open an item once from a link and then drop it (Flows, Apps and Scripts), or have their own way to keep a view (Search has **Saved Searches**).
 
 ## The Quick Access menu
 
 Select **Quick Access** in the header (the star button; on smaller screens only the icon shows). The menu lists:
 
-- **Your favourites**, grouped by workspace in the order the workspace menu uses, and within each workspace in your own order. A workspace with no favourites is left out.
+- **Your favourites**, grouped by workspace in the order the workspace menu uses, and within each workspace in your own order. A workspace with no favourites is left out. Pinned views are listed with their page's favourites and marked with a pin; screen readers read **Pinned View** before the name. A pinned server or container is listed under Infrastructure.
 - **Recent**: the pages and resources you opened last in this browser, the same list as **Continue Working** on the Overview. It shows five by default.
 
 Type in the search box to filter both lists by name, page or workspace.
@@ -48,7 +78,8 @@ Each workspace's sidebar starts with a **Favourites** block: your favourites in 
 
 - **Collapsed sidebar:** the block shows as icons, with a line under it before the page icons. Each icon's name shows as a tooltip and is its accessible name, for example **Servers, Favourite**.
 - **Phone:** the block sits at the top of the navigation drawer.
-- The favourite you are on is marked as the current page, as in the page list.
+- Pinned views show with a pin icon, and their accessible name says **Pinned View**.
+- The favourite you are on is marked as the current page, as in the page list. When a pinned view of the page is open, the pinned view is marked instead.
 
 To reorder or rename favourites, use the Quick Access menu; the block follows the same order.
 
@@ -85,6 +116,27 @@ Names are up to 80 characters on one line. Names and links must not contain API 
 - Favourites are personal preferences, like sections, so adding, renaming or removing one is not written to the audit trail. Changing the limit is, with the other workspace settings.
 - An administrator cannot read or change another person's favourites.
 
+### Default favourites
+
+Administrators can start people with favourites. Open **Security & Access → Identity & Access → Sections**; **Default Favourites** is under the section settings.
+
+1. Under **Applies To**, choose **Everyone (Instance Default)**, a group or one person, as for sections. The list shows the defaults already set for them.
+2. Choose a **Page**. To give a pinned view instead, paste its **Link**: the part of the address from `#`, for example `#observe/explore?…`. It must be a link inside WeManageIt.
+3. Optionally give it a **Label**.
+4. Select **Add Default**.
+
+How defaults reach people:
+
+- Each person receives each default **once**, the next time they open WeManageIt (or their Quick Access is read). It is added at the end of its workspace in their Quick Access.
+- A person can rename, move or remove a default like any favourite. **A default they removed is never added again**, even if you change other defaults.
+- If they already have that page or view, nothing is added twice.
+- If they are at their Quick Access limit, the default waits until they have room.
+- Everyone's defaults come first, then their groups', then their own.
+- Removing a default (the cross in its row) stops it reaching anyone new. People who already received it keep it.
+- Up to 50 defaults per target. Defaults never give access: a default for a page someone cannot open shows as **Unavailable** for them, and one in a section that is **Always Hidden** for them does not show.
+
+Adding and removing defaults is written to the audit trail as `settings.quick-access-defaults`, with the default and who it applies to.
+
 ## API
 
 Every route works only on the signed-in person's own favourites; there is no way to name another person. API keys work too.
@@ -98,12 +150,20 @@ Every route works only on the signed-in person's own favourites; there is no way
 | `DELETE /api/me/quick-access/items/{id}` | Removes it. |
 | `POST /api/me/quick-access/items/{id}/move` | Moves it to `position` (from 0) within its workspace. |
 
-Every route answers with the whole list.
+Every route answers with the whole list. Reading the list (or `GET /api/me`) first adds any [default favourites](#default-favourites) you have not received yet.
+
+Administrators manage default favourites with these routes, each answering with every default:
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/quick-access/defaults` | Every default, with `scope` (`instance`, `group` or `user`), `scopeId`, `scopeName`, and the entry: `kind`, `pageKey`, `href`, `label`, `position`. |
+| `POST /api/quick-access/defaults` | Adds one: `scope`, `scopeId` for a group or person, and an entry as for `POST /api/me/quick-access/items`. 404 for a group or person that does not exist, 409 when they already have it or have 50. |
+| `DELETE /api/quick-access/defaults/{id}` | Removes it. People who received it keep it. |
 
 A favourite has:
 
 - `id`
-- `kind`: `page`, or `view` for a pinned view (planned in the web app; the API accepts it already)
+- `kind`: `page`, or `view` for a pinned view. A view's `pageKey` is the page it belongs to (for one server, `infrastructure/environments`), so it is grouped with that workspace.
 - `pageKey`: the page's section, `workspace/page`, for example `observe/alert-rules`. It is the same key [Sections](SECTIONS.md) use, so a favourite follows its page when the page is renamed.
 - `href`: for a view only, a link inside WeManageIt. It must start with `#` or `/`. Absolute URLs, `//host` links, `javascript:` and other schemes, spaces, backslashes and query parameters named like secrets (`token`, `password`, `api_key` and similar) are refused.
 - `label`: your own name, empty for the page's title
@@ -123,6 +183,17 @@ wmi quick-access add observe/alert-rules --label "Rules"
 wmi quick-access move observe/alert-rules 0     # position within its workspace, from 0
 wmi quick-access remove observe/alert-rules     # or the entry's id
 wmi quick-access add --view "#observe/explore?q=up" --page observe/explore --label "Up"
+
+# Administrators: default favourites
+wmi quick-access defaults list
+wmi quick-access defaults add infrastructure/servers                 # for everyone
+wmi quick-access defaults add incidents/on-call --group <group-id>   # for a group
+wmi quick-access defaults add observe/explore --view "#observe/explore?q=up" --label "Up" --user <person-id>
+wmi quick-access defaults remove <id>
 ```
 
 `wmi qa` is short for `wmi quick-access`. See [Command-line client](CLI.md).
+
+## Desktop app
+
+The desktop app does not show Quick Access yet. Your favourites are kept on your account, so they will appear there once it does; pages the desktop opens from the web app show the star and Pin This View as in the browser.

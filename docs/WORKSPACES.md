@@ -162,7 +162,7 @@ See [API.md](API.md#automation-workspaces).
 ## Not covered yet
 
 - Durable workflow tasks started by runs that a workspace role raised (they need an administrator actor).
-- Recent and favourite items, and pinned sidebar entries.
+- Favourites for a single Flow, Script or App: their pages open an item once from a link and then drop it, so it cannot be pinned. Workspace pages can be starred, and appear in the sidebar's Favourites block; see [Quick Access](QUICK-ACCESS.md). Recently opened items are under Recent in the Quick Access menu.
 
 ## Verification
 

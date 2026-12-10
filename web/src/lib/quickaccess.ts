@@ -273,6 +273,19 @@ export const addPage = (page: Page) =>
     pageKey: pageSection(page),
   }).then(setQuickAccess);
 
+/** The pinned view with this link, when the person pinned it. */
+export const pinnedEntry = (l: QuickAccessList, href: string) =>
+  l.items.find((e) => e.kind === "view" && e.href === href);
+
+/** Pins a view: an in-app link with the page it belongs to and a label. */
+export const addView = (pageKey: string, href: string, label: string) =>
+  api<QuickAccessList>("/me/quick-access/items", "POST", {
+    kind: "view",
+    pageKey,
+    href,
+    label,
+  }).then(setQuickAccess);
+
 export const removeEntry = (id: string) =>
   api<QuickAccessList>(
     "/me/quick-access/items/" + encodeURIComponent(id),

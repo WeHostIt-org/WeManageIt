@@ -41,6 +41,7 @@ import { AccessControl, UserPrivileges } from "./IdentityPermissions";
 import { ServiceAccounts } from "./IdentityServices";
 import { ScimConnectors } from "./IdentitySCIM";
 import { SectionPolicies } from "../settings/Sections";
+import { QuickAccessDefaults } from "../settings/QuickAccessDefaults";
 import { HelpTip } from "../../components/HelpTip";
 type Provider = IdentityProvider;
 
@@ -377,12 +378,20 @@ export default function Identity() {
         )}
         {tab === "policy" && <SecurityPolicyPanel />}
         {tab === "sections" && (
-          <SectionPolicies
-            people={(users ?? []).map((u) => ({
-              id: u.id,
-              username: u.username,
-            }))}
-          />
+          <>
+            <SectionPolicies
+              people={(users ?? []).map((u) => ({
+                id: u.id,
+                username: u.username,
+              }))}
+            />
+            <QuickAccessDefaults
+              people={(users ?? []).map((u) => ({
+                id: u.id,
+                username: u.username,
+              }))}
+            />
+          </>
         )}
         {pluginTabs
           .filter((c) => tab === "plugin:" + c.plugin)
