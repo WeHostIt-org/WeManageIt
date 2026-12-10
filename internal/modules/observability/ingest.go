@@ -153,6 +153,21 @@ func (m *Module) remoteWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid remote write payload: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	// A gateway's StatsD or Graphite listener sends with a token of its
+	// own: the listener definition turns it on and off, and counts it.
+	if src := m.listenerSource(r.Context(), t); src != nil {
+		if !src.Enabled {
+			http.Error(w, "this listener is turned off", http.StatusForbidden)
+			return
+		}
+		var rep ingest.PushReport
+		rep.Accept(b)
+		p := pushRequest{token: t, source: src}
+		if m.storePush(w, r.Context(), p, src.Protocol, b, &rep) {
+			w.WriteHeader(http.StatusOK)
+		}
+		return
+	}
 	m.store(w, r, sender(t, "remote_write"), b)
 }
 
@@ -614,7 +629,18 @@ func (m *Module) ingestStats(w http.ResponseWriter, r *http.Request) {
 			bySource = append(bySource, s)
 		}
 	}
-	platform.JSON(w, 200, map[string]any{"counters": m.Stats(), "bySource": bySource})
+	// Push protocols: accepted and rejected by protocol since Core started.
+	protocolOf := map[string]string{}
+	if rows, err := m.DB.Query(r.Context(), `SELECT id::text, protocol FROM obs_ingest_sources`); err == nil {
+		for rows.Next() {
+			var id, p string
+			if rows.Scan(&id, &p) == nil {
+				protocolOf[id] = p
+			}
+		}
+		rows.Close()
+	}
+	platform.JSON(w, 200, map[string]any{"counters": m.Stats(), "bySource": bySource, "pushes": m.pushes.totals(protocolOf)})
 }
 
 var errDisabled = errors.New("observability is turned off")

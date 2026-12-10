@@ -125,6 +125,10 @@ type Module struct {
 	cache *queryCache
 	// streams counts open panel streams (stream.go).
 	streams streamCounter
+	// sources caches ingest source lookups, and pushes counts what push
+	// protocols accepted and rejected (sources.go, push.go).
+	sources sourceCache
+	pushes  pushCounters
 	// SessionCheck, when set, returns a check that fails once the session
 	// that made r has ended (signed out, expired or revoked), so a panel
 	// stream closes with it.
@@ -442,6 +446,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerDatasources(private)
 	m.registerQuery(private)
 	m.registerIngest(private, public)
+	m.registerSources(private)
+	m.registerPush(public)
 	m.registerCollectors(private, public)
 	m.registerProfiles(private, public)
 	m.registerRules(private)

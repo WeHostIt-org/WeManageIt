@@ -78,6 +78,15 @@ CREATE TABLE obs_migrations(id uuid PRIMARY KEY, source_url text NOT NULL, seale
 	// Profile Targets: Go pprof endpoints the Alloy Gateway scrapes.
 	`CREATE TABLE obs_profile_targets(id uuid PRIMARY KEY, service text NOT NULL, url text NOT NULL, environment_id uuid,
  enabled boolean NOT NULL DEFAULT true, created_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1)`,
+	// Ingest sources: push protocols beyond OTLP and remote write (Loki,
+	// InfluxDB, bulk, HTTP endpoints) and the gateway's StatsD and Graphite
+	// listener definitions, each bound to an ingest token.
+	`CREATE TABLE obs_ingest_sources(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, protocol text NOT NULL, slug text UNIQUE,
+ token_id uuid NOT NULL REFERENCES obs_ingest_tokens(id), enabled boolean NOT NULL DEFAULT true, config jsonb NOT NULL DEFAULT '{}',
+ relabel jsonb NOT NULL DEFAULT '[]', max_body_bytes integer NOT NULL DEFAULT 0, bytes_per_s integer NOT NULL DEFAULT 0,
+ signing_secret text NOT NULL DEFAULT '', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
+CREATE UNIQUE INDEX obs_ingest_sources_token ON obs_ingest_sources(token_id, protocol) WHERE protocol <> 'http';`,
 }
 
 // migrate applies the module's migrations.
