@@ -33,6 +33,8 @@ export type PanelQuery = {
   intervalMs?: number;
   timeFrom?: string;
   timeShift?: string;
+  cacheTimeout?: string;
+  compareTo?: string;
 };
 
 export type VarsPayload = Record<

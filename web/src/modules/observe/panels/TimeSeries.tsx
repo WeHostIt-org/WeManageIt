@@ -178,14 +178,21 @@ function buildModel(
       const last = reduceValues(field.values, ["lastNotNull"]).lastNotNull;
       color = proc(last).color;
     }
+    // A Compare With series (labelled "… ago") is drawn dashed unless the
+    // panel sets a line style; its name says which it is, not only its look.
+    const compared =
+      !!field.labels?.time_shift ||
+      / \(\S+ ago\)$/.test(String(field.config?.displayNameFromDS ?? ""));
     const dash: number[] =
-      custom.lineStyle?.fill === "dash"
-        ? (custom.lineStyle.dash ?? [10, 10])
-        : custom.lineStyle?.fill === "dot"
-          ? (custom.lineStyle.dash ?? [0, 10])
-          : custom.lineStyle?.fill === "solid"
-            ? []
-            : seriesDash(i);
+      compared && !custom.lineStyle?.fill
+        ? [8, 5]
+        : custom.lineStyle?.fill === "dash"
+          ? (custom.lineStyle.dash ?? [10, 10])
+          : custom.lineStyle?.fill === "dot"
+            ? (custom.lineStyle.dash ?? [0, 10])
+            : custom.lineStyle?.fill === "solid"
+              ? []
+              : seriesDash(i);
     const unit = field.config?.unit;
     const placement: string = custom.axisPlacement ?? "auto";
     const log =

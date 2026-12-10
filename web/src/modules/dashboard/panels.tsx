@@ -53,6 +53,8 @@ export type PanelConfig = {
   maxDataPoints?: number | null;
   timeFrom?: string | null;
   timeShift?: string | null;
+  cacheTimeout?: string | null;
+  compareTo?: string | null;
   repeat?: string;
   repeatDirection?: "h" | "v";
   maxPerRow?: number;
@@ -373,6 +375,10 @@ export type QueryInput = {
   defaultDatasource: string;
 };
 
+// isExpr tells a server-side expression from a data source query.
+const isExpr = (uid: string | undefined) =>
+  uid === "__expr__" || uid === "-100";
+
 // panelQuery builds one panel's entry in the batch.
 export function panelQuery(
   id: string,
@@ -385,12 +391,16 @@ export function panelQuery(
   const c = configOf(w);
   const panelDs = dsUID(c.datasource);
   const mixed = panelDs === "-- Mixed --";
-  const targets = (c.targets ?? [])
-    .filter((t) => !t.hide)
+  // Hidden queries are sent when an expression may read them; the server
+  // runs them only for that and does not return them.
+  const all = c.targets ?? [];
+  const hasExpr = all.some((t) => isExpr(dsUID(t.datasource)));
+  const targets = all
+    .filter((t) => hasExpr || !t.hide)
     .map((t) => {
       const own = dsUID(t.datasource);
       const uid =
-        own && (mixed || !panelDs || own === panelDs)
+        own && (mixed || !panelDs || own === panelDs || isExpr(own))
           ? own
           : panelDs && !mixed
             ? panelDs
@@ -418,6 +428,10 @@ export function panelQuery(
   const q: PanelQuery = { id, queries: targets, maxDataPoints, intervalMs };
   if (c.timeFrom) q.timeFrom = interpolate(String(c.timeFrom), scope);
   if (c.timeShift) q.timeShift = interpolate(String(c.timeShift), scope);
+  if (c.cacheTimeout)
+    q.cacheTimeout = interpolate(String(c.cacheTimeout), scope);
+  if (c.compareTo) q.compareTo = interpolate(String(c.compareTo), scope);
+  if (!targets.some((t) => !t.hide)) return null;
   return q;
 }
 
