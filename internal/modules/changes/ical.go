@@ -65,7 +65,7 @@ type vevent struct {
 	desc     []string
 	category string
 	status   string // CONFIRMED, TENTATIVE or CANCELLED
-	link     string // hash route, such as #change-calendar?tab=overrides
+	link     string // hash route, such as #Change%20calendar?tab=overrides
 }
 
 var classWords = map[string]string{Deploys: "Deploys", Updates: "Updates", Remediation: "Remediation", Restores: "Restores", Automation: "Automation", Runbooks: "Runbooks", Other: "Other"}
@@ -126,7 +126,7 @@ func (f feed) events(cal Calendar, freezes []Freeze) []vevent {
 				desc = append(desc, "Applies to automatic changes only")
 			}
 			ev := vevent{modified: fr.UpdatedAt, sequence: fr.Version, summary: "Change freeze: " + fr.Title + " (" + mode + ")", desc: desc,
-				category: "Change freeze", status: "CONFIRMED", link: "#change-calendar?tab=freezes"}
+				category: "Change freeze", status: "CONFIRMED", link: "#Change%20calendar?tab=freezes"}
 			if fr.Schedule.Strategy == "manual" {
 				// On until turned off: from when it was last saved to the
 				// end of the feed, so it does not move with every read.
@@ -194,7 +194,7 @@ func (f feed) events(cal Calendar, freezes []Freeze) []vevent {
 			}
 			out = append(out, vevent{uid: uid("request", r.ID), start: r.CreatedAt, end: end, modified: modified, sequence: requestSequence[r.State],
 				summary: fmt.Sprintf("Change request CHG-%d: %s", r.Number, state), desc: []string{"Class: " + classWord(r.Class), "State: " + state},
-				category: "Change request", status: status, link: "#change-calendar?tab=requests"})
+				category: "Change request", status: status, link: "#Change%20calendar?tab=requests"})
 		}
 	}
 	if f.has(KindOverrides) {
@@ -215,7 +215,7 @@ func (f feed) events(cal Calendar, freezes []Freeze) []vevent {
 			}
 			out = append(out, vevent{uid: uid("override", o.ID), start: o.StartsAt, end: end, modified: modified, sequence: seq,
 				summary: fmt.Sprintf("Emergency override OVR-%d (%s)", o.Number, state), desc: desc,
-				category: "Emergency override", status: "CONFIRMED", link: "#change-calendar?tab=overrides"})
+				category: "Emergency override", status: "CONFIRMED", link: "#Change%20calendar?tab=overrides"})
 		}
 	}
 	slices.SortStableFunc(out, func(a, b vevent) int {

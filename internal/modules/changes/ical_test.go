@@ -81,7 +81,7 @@ func TestFeedHasNoSecrets(t *testing.T) {
 		i := strings.Index(out, "SECRET")
 		t.Fatalf("free text reached the feed: %q", out[max(0, i-80):min(len(out), i+40)])
 	}
-	if !strings.Contains(out, "CHG-7") || !strings.Contains(out, "OVR-3") || !strings.Contains(out, "https://wmi.example.test/#change-calendar?tab=overrides") {
+	if !strings.Contains(out, "CHG-7") || !strings.Contains(out, "OVR-3") || !strings.Contains(out, "https://wmi.example.test/#Change%20calendar?tab=overrides") {
 		t.Fatalf("feed lacks references or links:\n%s", out)
 	}
 }

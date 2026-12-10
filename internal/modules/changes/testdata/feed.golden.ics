@@ -17,11 +17,11 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:freeze-2562d4212cf05d015f250952@wemanageit
@@ -32,11 +32,11 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:freeze-9f87cfefdde4e8784adcc529@wemanageit
@@ -47,11 +47,11 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:freeze-4c75baf424f0e4ed91c0c9d2@wemanageit
@@ -62,11 +62,11 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:override-fbfe405ca65f6275b98fdeb8@wemanageit
@@ -77,11 +77,11 @@ LAST-MODIFIED:20261204T203000Z
 SEQUENCE:1
 SUMMARY:Emergency override OVR-3 (Revoked)
 DESCRIPTION:State: Revoked\nLifts 1 freeze windows\nOpen in WeManageIt: htt
- ps://wmi.example.test/#change-calendar?tab=overrides
+ ps://wmi.example.test/#Change%20calendar?tab=overrides
 CATEGORIES:Emergency override
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=overrides
+URL:https://wmi.example.test/#Change%20calendar?tab=overrides
 END:VEVENT
 BEGIN:VEVENT
 UID:request-f1d11edf5c5cbe84bc60d6c5@wemanageit
@@ -92,11 +92,11 @@ LAST-MODIFIED:20261208T100500Z
 SEQUENCE:1
 SUMMARY:Change request CHG-7: Approved
 DESCRIPTION:Class: Deploys\nState: Approved\nOpen in WeManageIt: https://wm
- i.example.test/#change-calendar?tab=requests
+ i.example.test/#Change%20calendar?tab=requests
 CATEGORIES:Change request
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=requests
+URL:https://wmi.example.test/#Change%20calendar?tab=requests
 END:VEVENT
 BEGIN:VEVENT
 UID:window-0ccb4e2e0af750d4097730d9@wemanageit
@@ -150,11 +150,11 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:freeze-e467d8e18063a071e20cca6b@wemanageit
@@ -165,11 +165,11 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:freeze-57b210c3ff07f274b3a7fc52@wemanageit
@@ -180,11 +180,11 @@ LAST-MODIFIED:20261202T090000Z
 SEQUENCE:1
 SUMMARY:Change freeze: Holiday (Require Approval)
 DESCRIPTION:Mode: Require Approval\nHolds: Every change\nOpen in WeManageIt
- : https://wmi.example.test/#change-calendar?tab=freezes
+ : https://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 BEGIN:VEVENT
 UID:freeze-394ee0ea1c5043d32542af5d@wemanageit
@@ -195,10 +195,10 @@ LAST-MODIFIED:20261201T090000Z
 SEQUENCE:3
 SUMMARY:Change freeze: Year end\, payroll\; and \\ backups (Block)
 DESCRIPTION:Mode: Block\nHolds: Deploys\, Updates\nOpen in WeManageIt: http
- s://wmi.example.test/#change-calendar?tab=freezes
+ s://wmi.example.test/#Change%20calendar?tab=freezes
 CATEGORIES:Change freeze
 STATUS:CONFIRMED
 TRANSP:TRANSPARENT
-URL:https://wmi.example.test/#change-calendar?tab=freezes
+URL:https://wmi.example.test/#Change%20calendar?tab=freezes
 END:VEVENT
 END:VCALENDAR
