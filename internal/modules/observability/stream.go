@@ -333,7 +333,8 @@ func (m *Module) streamPanel(ctx context.Context, r *http.Request, req QueryRequ
 	refs := all[p.ID]
 	mu.Unlock()
 	span := pt.Sub(pf).Milliseconds()
-	whole := refs == nil
+	// Expressions, comparisons and shifted queries are read whole each time.
+	whole := refs == nil || p.needsWhole()
 	if !whole {
 		for _, s := range refs {
 			// Every query extends, over a range of the same length.
@@ -343,7 +344,7 @@ func (m *Module) streamPanel(ctx context.Context, r *http.Request, req QueryRequ
 		}
 	}
 	if whole {
-		res := m.runQueries(ctx, r, req, p.Queries, pf, pt, p.MaxDataPoints, p.IntervalMs)
+		res := m.runQueries(ctx, r, req, p.Queries, pf, pt, p.opts())
 		next := map[string]*refState{}
 		for _, raw := range p.Queries {
 			st := streamable(raw, p, pf, pt)
@@ -376,7 +377,7 @@ func (m *Module) streamPanel(ctx context.Context, r *http.Request, req QueryRequ
 			continue
 		}
 		raw := withStep(s.raw, s.step)
-		res := m.runQueries(ctx, r, req, []json.RawMessage{raw}, time.UnixMilli(start), time.UnixMilli(last), 1_000_000, s.step)
+		res := m.runQueries(ctx, r, req, []json.RawMessage{raw}, time.UnixMilli(start), time.UnixMilli(last), runOpts{maxPoints: 1_000_000, intervalMs: s.step})
 		rr, ok := res[refID]
 		if !ok {
 			continue
