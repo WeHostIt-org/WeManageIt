@@ -37,6 +37,10 @@ type Sample struct {
 	// standbys, I/O and statements. Only the newest sample of a history
 	// carries it.
 	Postgres *PostgresDetail `json:"postgres,omitempty"`
+	// Valkey is the live detail of a watched Valkey or Redis: commands,
+	// clients, slow log, latency, pub/sub and replicas. Only the newest
+	// sample of a history carries it.
+	Valkey *ValkeyDetail `json:"valkey,omitempty"`
 	// Traffic is the database container's network traffic from the
 	// agent's container metrics (Postgres has no network counters).
 	Traffic *Traffic `json:"traffic,omitempty"`
@@ -57,15 +61,28 @@ type Traffic struct {
 
 // summary is the sample without its live detail, for history.
 func (s Sample) summary() Sample {
-	s.Postgres = nil
+	s.Postgres, s.Valkey = nil, nil
 	return s
 }
 
+// hasDetail reports whether the sample carries the live detail of its
+// engine, or failed (a failure has nothing more to wait for).
+func (s Sample) hasDetail() bool {
+	return !s.OK || s.Postgres != nil || s.Valkey != nil
+}
+
 // forViewer is the sample as one viewer may see it: without the right to
-// sensitive data (or asking for it masked), query text is masked and
-// client addresses are left out. The shared sample is not changed.
+// sensitive data (or asking for it masked), query text and command
+// arguments are masked, and client addresses and channel names are left
+// out. The shared sample is not changed.
 func (s Sample) forViewer(rawQueries, addresses bool) Sample {
-	if s.Postgres == nil || (rawQueries && addresses) {
+	if rawQueries && addresses {
+		return s
+	}
+	if s.Valkey != nil {
+		s.Valkey = s.Valkey.forViewer(rawQueries, addresses)
+	}
+	if s.Postgres == nil {
 		return s
 	}
 	d := *s.Postgres

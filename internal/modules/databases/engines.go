@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -304,84 +303,4 @@ func pgDerived(s *Sample) {
 			}
 		}
 	}
-}
-
-type valkeyReader struct {
-	client *valkey.Client
-	engine string
-}
-
-func (v *valkeyReader) close() { _ = v.client.Close() }
-
-// Gauges and counters read from INFO.
-var (
-	valkeyGauges   = []string{"connected_clients", "blocked_clients", "used_memory", "maxmemory", "mem_fragmentation_ratio", "instantaneous_ops_per_sec", "instantaneous_input_kbps", "instantaneous_output_kbps"}
-	valkeyCounters = []string{"total_commands_processed", "total_net_input_bytes", "total_net_output_bytes", "keyspace_hits", "keyspace_misses", "evicted_keys", "expired_keys", "rejected_connections"}
-)
-
-func (v *valkeyReader) read(ctx context.Context, _ readOptions) (*Sample, error) {
-	raw, err := v.client.Monitor(ctx, "INFO")
-	if err != nil {
-		var refused valkey.Error
-		if errors.As(err, &refused) && strings.HasPrefix(string(refused), "NOPERM") {
-			return &Sample{Engine: v.engine, Missing: []Missing{{What: "INFO, which every reading needs", Grant: "ACL SETUSER <user> " + valkey.MonitorACL}}}, fmt.Errorf("the login may not run INFO: %w", err)
-		}
-		return nil, err
-	}
-	text, _ := raw.(string)
-	return valkeySample(v.engine, valkey.Info(text)), nil
-}
-
-// valkeySample reads an INFO reply.
-func valkeySample(engine string, info map[string]string) *Sample {
-	s := &Sample{Engine: engine, Gauges: map[string]float64{}, Info: map[string]string{}, counters: map[string]float64{}}
-	if ver := info["valkey_version"]; ver != "" {
-		s.Engine, s.Version = "valkey", ver
-	} else {
-		s.Version = info["redis_version"]
-	}
-	s.Role = info["role"]
-	s.UptimeSeconds, _ = strconv.ParseInt(info["uptime_in_seconds"], 10, 64)
-	for _, k := range valkeyGauges {
-		if f, err := strconv.ParseFloat(info[k], 64); err == nil {
-			s.Gauges[k] = f
-		}
-	}
-	for _, k := range valkeyCounters {
-		if f, err := strconv.ParseFloat(info[k], 64); err == nil {
-			s.counters[k] = f
-		}
-	}
-	keys, expires := 0.0, 0.0
-	for k, val := range info {
-		if !strings.HasPrefix(k, "db") {
-			continue
-		}
-		if _, err := strconv.Atoi(k[2:]); err != nil {
-			continue
-		}
-		for _, part := range strings.Split(val, ",") {
-			name, n, _ := strings.Cut(part, "=")
-			f, _ := strconv.ParseFloat(n, 64)
-			switch name {
-			case "keys":
-				keys += f
-			case "expires":
-				expires += f
-			}
-		}
-	}
-	s.Gauges["keys"] = keys
-	s.Gauges["keys_with_expiry"] = expires
-	for _, k := range []string{"maxmemory_policy", "aof_enabled"} {
-		if val, ok := info[k]; ok {
-			s.Info[k] = val
-		}
-	}
-	return s
-}
-
-// valkeyDerived adds the hit ratio over the interval.
-func valkeyDerived(s *Sample) {
-	s.Rates["hit_ratio"] = ratio(s.Rates["keyspace_hits"], s.Rates["keyspace_misses"])
 }

@@ -520,7 +520,7 @@ func (m *Module) sample(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var got *Sample
-	if n := len(history); n > 0 && time.Since(history[n-1].At) < defaultLive*time.Second && (history[n-1].Postgres != nil || history[n-1].Engine != "postgres" || !history[n-1].OK) {
+	if n := len(history); n > 0 && time.Since(history[n-1].At) < defaultLive*time.Second && history[n-1].hasDetail() {
 		got = &history[n-1]
 	} else {
 		select {
@@ -699,9 +699,10 @@ func (m *Module) sensitive(r *http.Request) bool {
 	return realAdmin(r) || (m.HasRight != nil && m.HasRight(r.Context(), platform.CurrentUser(r).ID, SensitiveRight))
 }
 
-// viewing decides whether a request gets raw query text and client
-// addresses: people who may see them get them unless they ask for them
-// masked (mask=1). Raw text of a Postgres is audited, once per request.
+// viewing decides whether a request gets raw query text, Valkey command
+// arguments and channel names, and client addresses: people who may see
+// them get them unless they ask for them masked (mask=1). Serving them raw
+// is audited (never the text), once per request.
 func (m *Module) viewing(r *http.Request, i Instance) (bool, error) {
 	mask := false
 	switch r.URL.Query().Get("mask") {
@@ -712,7 +713,7 @@ func (m *Module) viewing(r *http.Request, i Instance) (bool, error) {
 		return false, errors.New("Use mask=1 to mask query text and client addresses")
 	}
 	raw := !mask && m.sensitive(r)
-	if raw && i.Engine == "postgres" && m.DB != nil {
+	if raw && m.DB != nil {
 		platform.Audit(m.DB, r, "databases.query_text", i.ID, "success")
 	}
 	return raw, nil

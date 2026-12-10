@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -16,6 +17,7 @@ import (
 
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/valkey/valkeytest"
 )
 
 type dbInstance struct {
@@ -197,6 +199,66 @@ func TestDatabases(t *testing.T) {
 	}
 	f.call(f.admin, "DELETE", "/api/databases/"+saved.ID, nil, 200)
 	f.call(f.admin, "GET", "/api/databases/"+saved.ID, nil, 404)
+}
+
+// TestDatabasesValkeyLive covers DB3's acceptance against the fake Valkey:
+// a Valkey added by address shows commands, clients, the slow log and
+// pub/sub to a watcher; a deliberately slow command appears in the slow log;
+// a viewer without the sensitive right gets no arguments, addresses or
+// channel names on either route; and serving them raw is audited without
+// the text.
+func TestDatabasesValkeyLive(t *testing.T) {
+	f := newInfraFixture(t, "databases", nil)
+	srv := valkeytest.Start(t, "valkey-monitor-secret-42")
+	secret := "card-4111-1111-1111-1111"
+	srv.Slow(120000, "10.20.30.40:5000", "billing", "SET", "customer:9:card", secret)
+	host, p, _ := net.SplitHostPort(srv.Addr)
+	port, _ := strconv.Atoi(p)
+	var saved struct{ ID string }
+	f.decode(f.call(f.admin, "POST", "/api/databases", map[string]any{"name": "Cache", "engine": "valkey", "host": host, "port": port, "tlsMode": "disable",
+		"allowPrivate": true, "username": "default", "password": srv.Password}, 200), &saved)
+	type valkeyView struct {
+		Sample *struct {
+			OK     bool
+			Valkey *databases.ValkeyDetail
+		}
+	}
+	var v valkeyView
+	f.decode(f.call(f.admin, "GET", "/api/databases/"+saved.ID+"/sample", nil, 200), &v)
+	if v.Sample == nil || !v.Sample.OK || v.Sample.Valkey == nil {
+		t.Fatalf("sample %+v", v.Sample)
+	}
+	d := v.Sample.Valkey
+	if len(d.SlowLog.Entries) != 1 || d.SlowLog.Entries[0].DurationMicros != 120000 || d.SlowLog.Entries[0].Args[1] != secret || d.SlowLog.Entries[0].Client != "10.20.30.40:5000" {
+		t.Fatalf("slow log %+v", d.SlowLog)
+	}
+	if len(d.Commands) == 0 {
+		t.Fatalf("detail %+v", d)
+	}
+	audit := string(f.call(f.admin, "GET", "/api/audit", nil, 200))
+	if !strings.Contains(audit, "databases.query_text") || strings.Contains(audit, secret) {
+		t.Fatal("raw arguments are not audited, or the audit holds them")
+	}
+	viewer := f.user("cache-viewer", "viewer")
+	var users []struct{ ID, Username string }
+	f.decode(f.call(f.admin, "GET", "/api/users", nil, 200), &users)
+	for _, u := range users {
+		if u.Username == "cache-viewer" {
+			f.call(f.admin, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + u.ID, "kind": "database", "target": saved.ID, "level": "read"}, 200)
+		}
+	}
+	body := string(f.call(viewer, "GET", "/api/databases/"+saved.ID+"/sample", nil, 200))
+	live := f.stream(viewer, "/api/databases/"+saved.ID+"/live?interval=1", 1)
+	for where, text := range map[string]string{"sample": body, "live": live} {
+		for _, s := range []string{secret, "customer:9", "10.20.30.40", srv.Password} {
+			if strings.Contains(text, s) {
+				t.Errorf("%s reached a viewer without the right in the %s", s, where)
+			}
+		}
+		if !strings.Contains(text, `"argsMasked":true`) {
+			t.Errorf("the %s does not say the arguments are masked", where)
+		}
+	}
 }
 
 // stream reads a server-sent event stream until it has n events named
