@@ -334,10 +334,12 @@ func (s scanner) probe(ctx context.Context, j scanJob, timeout time.Duration, ba
 	if banners && !isTLS {
 		out.Banner = readBanner(conn, min(timeout, 2*time.Second))
 	}
-	conn.Close()
 	if withTLS && isTLS {
-		out.TLS = s.certificate(ctx, target, j.names, timeout)
+		// The handshake reuses this connection: one connection per port
+		// keeps the rate cap a cap on connections.
+		out.TLS = s.certificate(ctx, conn, j.names, timeout)
 	}
+	conn.Close()
 	return out, src
 }
 
@@ -387,22 +389,16 @@ func cleanBanner(b []byte) string {
 	return sb.String()
 }
 
-// certificate reads a TLS port's certificate with a handshake, sending the
-// first name, if any, as the server name; the chain is then checked against
-// the system's roots.
-func (s scanner) certificate(ctx context.Context, target string, names []string, timeout time.Duration) *agentprotocol.ScanTLS {
+// certificate reads a TLS port's certificate with a handshake on the
+// port's connection, sending the first name, if any, as the server name;
+// the chain is then checked against the system's roots.
+func (s scanner) certificate(ctx context.Context, raw net.Conn, names []string, timeout time.Duration) *agentprotocol.ScanTLS {
 	out := &agentprotocol.ScanTLS{}
 	if len(names) > 0 {
 		out.Name = names[0]
 	}
 	dctx, cancel := context.WithTimeout(ctx, timeout+2*time.Second)
 	defer cancel()
-	raw, err := s.dial(dctx, "tcp", target)
-	if err != nil {
-		out.Error = "The TLS connection failed"
-		return out
-	}
-	defer raw.Close()
 	if d, ok := dctx.Deadline(); ok {
 		_ = raw.SetDeadline(d)
 	}
@@ -433,7 +429,7 @@ func (s scanner) certificate(ctx context.Context, target string, names []string,
 	for _, c := range st.PeerCertificates[1:] {
 		inter.AddCert(c)
 	}
-	_, err = leaf.Verify(x509.VerifyOptions{Roots: s.roots, Intermediates: inter, DNSName: out.Name, CurrentTime: s.now()})
+	_, err := leaf.Verify(x509.VerifyOptions{Roots: s.roots, Intermediates: inter, DNSName: out.Name, CurrentTime: s.now()})
 	out.Trusted = err == nil
 	if err != nil {
 		out.Problem = clipText(firstLine(err.Error()), 200)

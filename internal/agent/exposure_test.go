@@ -127,6 +127,23 @@ func TestScanRefusesTargets(t *testing.T) {
 	}
 }
 
+// TestScanRefusesOtherSpellings: decimal, octal, hex and short IPv4
+// spellings, IPv4 in IPv6 forms other than the mapped one, ports out of
+// range and a name with a trailing dot never reach the dialler.
+func TestScanRefusesOtherSpellings(t *testing.T) {
+	f := &fakeNet{}
+	s := testScanner(f)
+	var targets []agentprotocol.ScanTarget
+	for _, a := range []string{"2130706433", "0x7f.0.0.1", "0177.0.0.1", "127.1", "100.24.0.010", "::127.0.0.1", "::ffff:0:127.0.0.1", "64:ff9b::a9fe:a9fe", "[100.24.0.10]", "100.24.0.10:22", "localhost.", " 10.0.0.1 "} {
+		targets = append(targets, agentprotocol.ScanTarget{Address: a, Ports: []int{22}})
+	}
+	targets = append(targets, agentprotocol.ScanTarget{Address: "100.24.0.11", Ports: []int{0, -1, 65536, 70000}})
+	res := s.run(context.Background(), agentprotocol.ExposureScanRequest{RatePerSecond: 20, Targets: targets})
+	if len(f.dialed) != 0 || res.Attempted != 0 || len(res.Refused) != len(targets) {
+		t.Fatalf("dialled %v, refused %+v", f.dialed, res.Refused)
+	}
+}
+
 func TestScanCaps(t *testing.T) {
 	s := testScanner(&fakeNet{})
 	many := make([]agentprotocol.ScanTarget, agentprotocol.MaxScanTargets+1)
@@ -220,6 +237,17 @@ func TestScanBannerAndCertificate(t *testing.T) {
 	c := byPort[443].TLS
 	if c == nil || c.Error != "" || c.Name != "example.com" || c.Trusted || c.Problem == "" || c.NotAfter.IsZero() {
 		t.Fatalf("certificate (self-signed, untrusted) %+v", c)
+	}
+	// The certificate is read on the port's own connection: one connection
+	// a port, so the rate cap holds for TLS ports too.
+	tlsDials := 0
+	for _, d := range f.dialed {
+		if d == "tcp 100.24.0.10:443" {
+			tlsDials++
+		}
+	}
+	if tlsDials != 1 {
+		t.Fatalf("port 443 dialled %d times", tlsDials)
 	}
 	// With the test server's authority as the roots, the name verifies.
 	roots := x509.NewCertPool()
