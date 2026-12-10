@@ -1,0 +1,53 @@
+# Query checks: each runs as a range query against Prometheus and against
+# WeManageIt over the same generated data (Generate in compare.go), and the
+# results must agree series by series and point by point. feature names a
+# row of features.yaml. tolerance is relative (default 1e-6).
+cases:
+  - id: raw-gauge
+    title: Raw gauge series
+    query: parity_temperature
+    feature: Prometheus
+  - id: arithmetic
+    title: Arithmetic on a series
+    query: parity_temperature * 2 + 1
+    feature: Prometheus
+  - id: rate
+    title: Counter rate, with a counter reset
+    query: rate(parity_requests_total[5m])
+    feature: Prometheus
+  - id: irate
+    title: Instant rate
+    query: irate(parity_requests_total[2m])
+    feature: Prometheus
+  - id: increase
+    title: Counter increase
+    query: increase(parity_requests_total[10m])
+    feature: Prometheus
+  - id: sum-by
+    title: Aggregation by a label
+    query: sum by (code) (rate(parity_requests_total[5m]))
+    feature: Prometheus
+  - id: error-ratio
+    title: Ratio of two aggregations
+    query: sum(rate(parity_requests_total{code="500"}[5m])) / sum(rate(parity_requests_total[5m]))
+    feature: Prometheus
+  - id: over-time
+    title: Average, minimum and maximum over time
+    query: avg_over_time(parity_temperature[10m]) + min_over_time(parity_temperature[10m]) - max_over_time(parity_temperature[10m])
+    feature: Prometheus
+  - id: delta
+    title: Gauge delta
+    query: delta(parity_temperature[10m])
+    feature: Prometheus
+  - id: histogram-quantile
+    title: Histogram quantile from classic buckets
+    query: histogram_quantile(0.9, sum by (le) (rate(parity_latency_seconds_bucket[5m])))
+    feature: Prometheus
+  - id: topk
+    title: Top series
+    query: topk(1, parity_temperature)
+    feature: Prometheus
+  - id: label-matchers
+    title: Regular expression and negative matchers
+    query: parity_requests_total{instance=~"a|b", code!="200"}
+    feature: Prometheus

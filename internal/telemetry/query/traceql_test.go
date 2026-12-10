@@ -7,15 +7,16 @@ import (
 
 	"wemanageit/internal/telemetry/model"
 	"wemanageit/internal/telemetry/pgstore"
+	"wemanageit/internal/telemetry/traceql"
 )
 
 func TestTraceQLScopesToInventory(t *testing.T) {
-	q, err := ParseTraceQL(`{ resource.wmi_environment = "e1" && resource.compose_project = "shop" && resource.service.name = "web" && .http.route = "/" }`)
+	q, err := traceql.Parse(`{ resource.wmi_environment = "e1" && resource.compose_project = "shop" && resource.service.name = "web" && span.http.route = "/" }`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var s pgstore.TraceSearch
-	q.Apply(&s)
+	ApplyHint(q.Hint(), &s)
 	if s.Environment != "e1" || s.Service != "web" || s.Resource["compose_project"] != "shop" || len(s.Resource) != 1 || s.Attrs["http.route"] != "/" {
 		t.Errorf("applied %+v", s)
 	}

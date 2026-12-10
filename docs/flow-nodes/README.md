@@ -75,6 +75,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Start Runbook | `wmi.runbook` | WeManageIt | Starts a Runbook run for people to work through. | [start-runbook.md](start-runbook.md) |
 | Check Change Calendar | `wmi.change.check` | WeManageIt | Sends each item to **allowed** or **blocked**, by the change calendar's decision. | [check-change-calendar.md](check-change-calendar.md) |
 | Query Observe | `wmi.observe.query` | WeManageIt | Queries Observe's metrics (PromQL) or logs (LogQL). | [query-observe.md](query-observe.md) |
+| Write to Observe | `wmi.observe.write` | WeManageIt | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | [write-observe.md](write-observe.md) |
 | Search Inventory | `wmi.inventory` | WeManageIt | Searches Inventory's assets, reads their relationships, or assesses an operation's impact. | [search-inventory.md](search-inventory.md) |
 | AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply, as text or JSON of a schema, within a token budget. | [ai-agent.md](ai-agent.md) |
 | Document Loader | `ai.documentLoader` | AI | Turns text, Markdown, HTML, JSON or CSV in each item into documents. | [document-loader.md](document-loader.md) |

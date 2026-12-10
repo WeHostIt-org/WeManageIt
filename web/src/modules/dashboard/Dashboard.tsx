@@ -104,6 +104,7 @@ import {
   rowOf,
   runsQueries,
   useAnnotations,
+  annotationsForPanel,
   useLibrary,
   useListItems,
   useObsData,
@@ -115,10 +116,19 @@ import {
 } from "./panels";
 import "../observe/editor/observe-editor.css";
 import { poll } from "../../lib/poll";
+import { clampRefresh, refreshMsOf, useLiveSettings } from "./live";
+import { LiveAnnouncer } from "./LiveStatus";
 import { currentEdition } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
+import PanelActions, { type PanelAction } from "./PanelActions";
+import { chromeOf, withoutKiosk } from "./chrome";
+import { setCustomUnits, type CustomUnit } from "../observe/lib/units";
+import { PlaylistBar } from "./Playlists";
+import { QuickRanges } from "./QuickRanges";
+import { panelStyle, setSeriesPalette } from "../observe/lib/palette";
 
 const PanelView = lazy(() => import("../observe/panels/PanelView"));
+
 const PanelEditor = lazy(() => import("../observe/editor/PanelEditor"));
 const Inspector = lazy(() => import("../observe/editor/Inspector"));
 const Import = lazy(() => import("./Import"));
@@ -329,7 +339,36 @@ function DashboardView({
     [settings, setSettings] = useState(false),
     [sharing, setSharing] = useState<{ panelId?: string } | null>(null),
     [annoOn, setAnnoOn] = useState<Record<string, boolean>>({}),
-    [sources, setSources] = useState<Datasource[]>([]);
+    [sources, setSources] = useState<Datasource[]>([]),
+    [paused, setPaused] = useState(false),
+    [manual, setManual] = useState(0),
+    [chrome, setChrome] = useState(() => chromeOf(hashParams()));
+  // Kiosk mode and hidden controls follow the link (Grafana's parameters).
+  useEffect(() => {
+    const follow = () => setChrome(chromeOf(hashParams()));
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, []);
+  useEffect(() => {
+    document.body.classList.toggle("dg-kiosk", chrome.kiosk);
+    if (!chrome.kiosk) return;
+    const leave = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (document.querySelector("[role=dialog],[role=alertdialog]")) return;
+      setHashParams(withoutKiosk(hashParams()));
+      setChrome(chromeOf(hashParams()));
+    };
+    window.addEventListener("keydown", leave);
+    return () => {
+      window.removeEventListener("keydown", leave);
+      document.body.classList.remove("dg-kiosk");
+    };
+  }, [chrome.kiosk]);
+  const liveSettings = useLiveSettings();
+  const effectiveRefresh = clampRefresh(
+    refresh,
+    liveSettings.minRefreshSeconds,
+  );
   const [wrap, width] = useWidth();
   const bp: Breakpoint = breakpointFor(width);
 
@@ -398,6 +437,20 @@ function DashboardView({
   }, [board?.id]);
 
   const shown = session?.draft ?? board;
+  // The dashboard's own series palette, while it is shown.
+  setSeriesPalette(
+    (shown?.look as { palette?: string[] } | undefined)?.palette ?? null,
+  );
+  setCustomUnits(
+    (shown?.look as { units?: CustomUnit[] } | undefined)?.units ?? null,
+  );
+  useEffect(
+    () => () => {
+      setSeriesPalette(null);
+      setCustomUnits(null);
+    },
+    [],
+  );
   const wide = shown?.columns === 24 ? 24 : 12;
   const cols = columns(bp, wide);
   const hasObs =
@@ -425,16 +478,6 @@ function DashboardView({
     set("viewPanel", viewPanel);
     setHashParams(p);
   }, [board, range, timezone, refresh, viewPanel]);
-
-  // Auto refresh, never more often than every 5 seconds, while visible.
-  useEffect(() => {
-    const ms = durationMs(refresh);
-    if (!Number.isFinite(ms) || ms <= 0) return;
-    return poll(
-      () => setTick((t) => t + 1),
-      Math.max(MIN_REFRESH_SECONDS * 1000, ms),
-    );
-  }, [refresh]);
 
   const timeOpts = {
     timezone,
@@ -547,12 +590,31 @@ function DashboardView({
     timezone,
     defaultDatasource: "",
   };
+  // Live updates: at the refresh interval (never below the instance's
+  // minimum), by one panel stream when the range ends now, else by
+  // polling; paused on request and while the page is hidden.
+  const refreshMs = paused ? 0 : refreshMsOf(effectiveRefresh);
   const obs = useObsData(
     panelQueries,
     queryInput,
     tick,
     variables.ready && !editPanel && !settings,
+    {
+      stream: liveSettings.streaming,
+      refreshMs,
+      range,
+      nonce: manual,
+    },
   );
+  // The tick still moves "now" for annotations and list panels; while the
+  // stream runs it is slower, as the stream keeps the panels current.
+  useEffect(() => {
+    if (!refreshMs) return;
+    return poll(
+      () => setTick((t) => t + 1),
+      obs.streaming ? Math.max(60000, refreshMs) : refreshMs,
+    );
+  }, [refreshMs, obs.streaming]);
   // Deploys are marked on every dashboard with Observe panels, scoped by
   // its Server, Stack or container variable.
   const charts = !!shown?.widgets.some((w) => w.type.startsWith("obs."));
@@ -1042,12 +1104,20 @@ function DashboardView({
             undefined
           }
           status={d?.status}
+          updatedAt={
+            effectiveRefresh && runsQueries(w.type) ? d?.at : undefined
+          }
+          stale={runsQueries(w.type) ? d?.stale : undefined}
           keepColours={shown?.keepColours}
           links={(c.links ?? []).map((l) => ({
             ...l,
             url: interpolate(l.url, scope, { format: "percentencode" }),
           }))}
-          annotations={annotations.annotations}
+          annotations={annotationsForPanel(
+            annotations.annotations,
+            annoQueries,
+            inst.copyOf ?? id,
+          )}
           vars={varMap}
           height={height}
           onChangeTimeRange={(r) =>
@@ -1120,6 +1190,9 @@ function DashboardView({
           className={
             "dg-widget framed obs" + (c.transparent ? " transparent" : "")
           }
+          style={panelStyle(
+            c.style as Parameters<typeof panelStyle>[0] | undefined,
+          )}
           aria-label={title}
           tabIndex={0}
           onKeyDown={(e) => panelKey(e, id, base)}
@@ -1150,6 +1223,19 @@ function DashboardView({
                   )}
                 </p>
               </details>
+            )}
+            {Array.isArray(c.actions) && board && (
+              <PanelActions
+                actions={c.actions as PanelAction[]}
+                dashboardId={board.id}
+                panelId={base}
+                panelTitle={title}
+                fill={(s) =>
+                  interpolate(s, scopeOf(vars, { repeat: inst.repeat }), {
+                    format: "text",
+                  })
+                }
+              />
             )}
             {actions.length > 0 && <RowMenu label={title} actions={actions} />}
           </header>
@@ -1294,22 +1380,41 @@ function DashboardView({
   const viewing = viewPanel && view.instances[viewPanel] ? viewPanel : null;
   const links = shown?.links ?? [];
   return (
-    <div className="workspace-page dg-page">
-      <nav className="dg-strip" aria-label="Your dashboards">
-        {list.map((d) => (
-          <a
-            key={d.id}
-            href={dashboardHash(d.slug)}
-            aria-current={d.id === board?.id ? "page" : undefined}
-          >
-            {d.name}
+    <div
+      className={
+        "workspace-page dg-page" + (chrome.kiosk ? " dg-page-kiosk" : "")
+      }
+    >
+      <PlaylistBar />
+      {chrome.kiosk && (
+        <button
+          type="button"
+          className="dg-kiosk-exit"
+          onClick={() => {
+            setHashParams(withoutKiosk(hashParams()));
+            setChrome(chromeOf(hashParams()));
+          }}
+        >
+          Exit Kiosk Mode (Escape)
+        </button>
+      )}
+      {!chrome.kiosk && (
+        <nav className="dg-strip" aria-label="Your dashboards">
+          {list.map((d) => (
+            <a
+              key={d.id}
+              href={dashboardHash(d.slug)}
+              aria-current={d.id === board?.id ? "page" : undefined}
+            >
+              {d.name}
+            </a>
+          ))}
+          <a className="dg-manage" href="#Manage dashboards">
+            Manage
           </a>
-        ))}
-        <a className="dg-manage" href="#Manage dashboards">
-          Manage
-        </a>
-      </nav>
-      {shown && (
+        </nav>
+      )}
+      {shown && !chrome.kiosk && (
         <ResourceHeader
           title={shown.name}
           kind={session ? "Editing" : undefined}
@@ -1422,23 +1527,32 @@ function DashboardView({
           }
         />
       )}
-      {shown && hasObs && (
+      {shown && hasObs && !chrome.kiosk && (
         <div
           className="dg-toolbar"
           role="toolbar"
           aria-label="Time, refresh and variables"
         >
           <div className="dg-toolbar-row">
-            <VariablesBar
-              vars={vars}
-              loading={variables.loading}
-              errors={variables.errors}
-              sources={sources}
-              onChange={variables.set}
-              onFilters={variables.setFilters}
-            />
+            {!chrome.hideVariables && (
+              <VariablesBar
+                vars={vars}
+                loading={variables.loading}
+                errors={variables.errors}
+                sources={sources}
+                onChange={variables.set}
+                onFilters={variables.setFilters}
+              />
+            )}
             <div className="dg-toolbar-time">
-              {!shown.time?.hidePicker && (
+              {!shown.time?.hidePicker && !chrome.hideTimePicker && (
+                <QuickRanges
+                  ranges={shown.time?.quickRanges}
+                  value={range}
+                  onChange={setRange}
+                />
+              )}
+              {!shown.time?.hidePicker && !chrome.hideTimePicker && (
                 <TimePicker
                   value={range}
                   timezone={timezone}
@@ -1450,17 +1564,33 @@ function DashboardView({
                   fiscalYearStartMonth={shown.time?.fiscalYearStartMonth}
                 />
               )}
-              <RefreshPicker
-                value={refresh}
-                choices={shown.time?.refreshIntervals?.filter(
-                  (c) => durationMs(c) >= MIN_REFRESH_SECONDS * 1000,
-                )}
-                onChange={setRefresh}
-                busy={obs.loading}
-                onRefresh={() => {
-                  setTick((t) => t + 1);
-                  reload();
-                }}
+              {!chrome.hideRefresh && (
+                <RefreshPicker
+                  value={refresh}
+                  choices={shown.time?.refreshIntervals?.filter(
+                    (c) => durationMs(c) >= MIN_REFRESH_SECONDS * 1000,
+                  )}
+                  minSeconds={liveSettings.minRefreshSeconds}
+                  onChange={(v) => {
+                    setRefresh(v);
+                    setPaused(false);
+                  }}
+                  busy={obs.loading}
+                  paused={paused}
+                  onPause={setPaused}
+                  streaming={obs.streaming}
+                  onRefresh={() => {
+                    setTick((t) => t + 1);
+                    setManual((n) => n + 1);
+                    reload();
+                  }}
+                />
+              )}
+              <LiveAnnouncer
+                refresh={effectiveRefresh}
+                paused={paused}
+                streaming={obs.streaming}
+                stale={Object.values(obs.data).some((d) => !!d.stale)}
               />
             </div>
           </div>
@@ -1476,7 +1606,7 @@ function DashboardView({
             onToggle={(n, on) => setAnnoOn((a) => ({ ...a, [n]: on }))}
             errors={annotations.errors}
           />
-          {links.length > 0 && (
+          {links.length > 0 && !chrome.hideLinks && (
             <DashboardLinks
               links={links}
               params={params}

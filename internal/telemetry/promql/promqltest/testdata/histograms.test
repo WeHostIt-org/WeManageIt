@@ -1,0 +1,38 @@
+# Classic histograms (le buckets) and the native histogram functions,
+# which need native histogram samples that WeManageIt does not store.
+load 5m
+  req_bucket{le="0.1"} 0+1x10
+  req_bucket{le="0.5"} 0+2x10
+  req_bucket{le="1"} 0+3x10
+  req_bucket{le="+Inf"} 0+4x10
+  req_count 0+4x10
+
+eval instant at 50m histogram_quantile(0.5, req_bucket)
+  {} 0.5
+
+eval instant at 50m histogram_quantile(0.9, req_bucket)
+  {} 1
+
+eval instant at 50m histogram_quantile(0.25, req_bucket)
+  {} 0.1
+
+eval instant at 50m histogram_quantile(0.5, sum by (le) (req_bucket))
+  {} 0.5
+
+eval instant at 50m histogram_quantile(0.5, req_bucket{le="0.1"})
+  {} NaN
+
+eval instant at 50m histogram_count(req_count)
+
+eval instant at 50m histogram_sum(req_count)
+
+eval instant at 50m histogram_avg(req_count)
+
+eval instant at 50m histogram_stddev(req_count)
+
+eval instant at 50m histogram_stdvar(req_count)
+
+eval instant at 50m histogram_fraction(0, 0.5, req_count)
+
+eval instant at 50m info(req_count)
+  req_count 40

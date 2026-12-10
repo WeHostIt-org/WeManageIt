@@ -576,6 +576,20 @@ async function runVariableQuery(
           ? interpolate(obj.match, scope)
           : undefined,
     });
+  // Graphite: tags(prefix), tag_values(tag) or a metric path whose
+  // matching nodes become the values (imported targets keep the path in
+  // target).
+  if (lang === "graphite") {
+    const path =
+      obj && typeof obj.target === "string"
+        ? interpolate(obj.target, scope)
+        : q;
+    if ((m = /^tags\(\s*(.*?)\s*\)$/.exec(path)))
+      return metadata(ds.uid, "tags", m[1] ? { q: m[1] } : {});
+    if ((m = /^tag_values\(\s*([^,)]+?)\s*(?:,.*)?\)$/s.exec(path)))
+      return metadata(ds.uid, "values", { label: m[1] });
+    return metadata(ds.uid, "find", { match: path || "*" });
+  }
   if (lang === "sql" || lang === "influxql") {
     const r = await postQuery({
       from: String(ctx.range.from),

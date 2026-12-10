@@ -113,7 +113,7 @@ uptime_assets uptime_beats uptime_docker_hosts uptime_domains uptime_imports upt
 uptime_maintenance uptime_monitor_tags uptime_monitors uptime_page_designs uptime_page_drafts uptime_page_groups
 uptime_page_monitors uptime_pages uptime_proxies uptime_state uptime_stats uptime_tags uptime_watchers user_notifications
 vuln_artifacts vuln_candidate_findings vuln_candidates vuln_changes vuln_coverage vuln_drafts vuln_events vuln_exceptions
-vuln_findings vuln_gate_decisions vuln_links vuln_plans vuln_reports vuln_runs vuln_scans webhook_deliveries webhook_tokens
+vuln_findings vuln_full_scans vuln_gate_decisions vuln_links vuln_plans vuln_reports vuln_runs vuln_scans webhook_deliveries webhook_tokens
 webhook_triggers website_draft_assets website_drafts website_extractions website_members website_previews website_releases
 website_reports website_sites webview_addresses webview_boards workflow_outputs workflow_runs workflow_tasks workspace_datatables
 workspace_error_handlers workspace_error_runs workspace_folders workspace_forks workspace_groups workspace_invitations
@@ -124,6 +124,7 @@ workspace_keys workspace_members workspace_permissions workspace_storage workspa
 // and the change calendar's iCal feed). They are adopted on the first
 // start after they exist.
 const pendingTables = `quick_access quick_access_seeded quick_access_defaults change_ical_tokens
+obs_ingest_sources obs_saved_queries obs_saved_query_shares dashboard_playlists obs_public_dashboards obs_time_intervals obs_notification_policies
 database_instances database_settings`
 
 // notAdopted are tenant-owned tables that do not get tenant_id in TN1,

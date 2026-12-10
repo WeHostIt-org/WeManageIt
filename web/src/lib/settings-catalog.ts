@@ -456,13 +456,32 @@ export const settingsCategories: SettingsCategory[] = [
         "prometheus",
       ]),
       card("telemetry", "Anonymous Telemetry", ["Collector", "usage"]),
+      card("dashboard-sharing", "Dashboard Sharing", [
+        "grafana.com",
+        "Grafana dashboard ID",
+        "Public dashboards",
+        "Public links",
+        "Server-side rendering",
+        "PNG",
+        "PDF",
+        "Renderer",
+      ]),
     ],
     elsewhere: [
       away(
         "Telemetry Storage",
         "Telemetry storage",
-        "Retention, engines and thresholds for metrics, logs and traces.",
-        ["retention", "engines"],
+        "Retention, engines, thresholds and live updates for metrics, logs and traces.",
+        [
+          "retention",
+          "engines",
+          "live updates",
+          "live data",
+          "refresh",
+          "collection interval",
+          "freshness",
+          "streaming",
+        ],
       ),
       away(
         "Service Logs",
@@ -603,6 +622,7 @@ const cardModules: Record<string, string> = {
   "agent-certificates": "stepca",
   "flow-binary": "flows",
   "flow-hosts": "flows",
+  "dashboard-sharing": "observability",
   search: "search",
   "search-results": "search",
 };
