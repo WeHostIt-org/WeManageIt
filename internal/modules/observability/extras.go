@@ -696,6 +696,12 @@ type MigDashboard struct {
 
 const migrationPurpose = "observability.migration"
 
+// migrationReadLimit bounds everything one migration reads from Grafana
+// (a variable for tests).
+var migrationReadLimit int64 = 256 << 20
+
+var errMigrationTooLarge = errors.New("the Grafana instance answered more than 256 MiB in all; the plan stops here")
+
 func (m *Module) planMigration(w http.ResponseWriter, r *http.Request) {
 	if !m.requireObsAdmin(w, r) {
 		return
@@ -732,7 +738,13 @@ func (m *Module) readGrafana(ctx context.Context, id, base, token string, allowP
 	defer cancel()
 	client := guard.Client(guard.Options{AllowPrivate: allowPrivate, Timeout: 30 * time.Second})
 	var plan MigrationPlan
+	// The whole read is bounded too, so an instance that answers every
+	// request in full cannot fill Core's memory or the plan's row.
+	left := migrationReadLimit
 	get := func(path string) (json.RawMessage, error) {
+		if left <= 0 {
+			return nil, errMigrationTooLarge
+		}
 		req, _ := http.NewRequestWithContext(ctx, "GET", base+path, nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		resp, err := client.Do(req)
@@ -740,10 +752,16 @@ func (m *Module) readGrafana(ctx context.Context, id, base, token string, allowP
 			return nil, errors.New(guard.Scrub(err.Error()))
 		}
 		defer resp.Body.Close()
-		b, err := guard.ReadLimited(resp.Body, 32<<20)
+		limit := min(32<<20, left)
+		b, err := guard.ReadLimited(resp.Body, limit)
 		if err != nil {
+			if limit == left && strings.HasPrefix(err.Error(), "response larger") {
+				left = 0
+				return nil, errMigrationTooLarge
+			}
 			return nil, err
 		}
+		left -= int64(len(b))
 		if resp.StatusCode != 200 {
 			return nil, fmt.Errorf("%s answered %d", path, resp.StatusCode)
 		}
@@ -796,8 +814,14 @@ func (m *Module) readGrafana(ctx context.Context, id, base, token string, allowP
 		if json.Unmarshal(b, &hits) != nil || len(hits) == 0 {
 			break
 		}
+		full := false
 		for _, h := range hits {
 			db, err := get("/api/dashboards/uid/" + url.PathEscape(h.UID))
+			if errors.Is(err, errMigrationTooLarge) {
+				note(err)
+				full = true
+				break
+			}
 			if err != nil {
 				note(err)
 				continue
@@ -808,7 +832,7 @@ func (m *Module) readGrafana(ctx context.Context, id, base, token string, allowP
 			_ = json.Unmarshal(db, &wrap)
 			plan.Dashboards = append(plan.Dashboards, MigDashboard{UID: h.UID, Title: h.Title, FolderUID: h.FolderUID, FolderName: h.FolderTitle, Dashboard: wrap.Dashboard})
 		}
-		if len(hits) < 500 {
+		if full || len(hits) < 500 {
 			break
 		}
 	}
