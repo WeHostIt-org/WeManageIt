@@ -27945,6 +27945,420 @@
           "ok": {
             "type": "boolean"
           },
+          "postgres": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "io": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "backendType": {
+                              "type": "string"
+                            },
+                            "context": {
+                              "type": "string"
+                            },
+                            "evictions": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "extends": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "hits": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "reads": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "writes": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "readsAllSessions": {
+                    "type": "boolean"
+                  },
+                  "receiver": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "replayDelaySeconds": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "replayLagBytes": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sessions": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "application": {
+                              "type": "string"
+                            },
+                            "backendType": {
+                              "type": "string"
+                            },
+                            "blockedBy": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "client": {
+                              "type": "string"
+                            },
+                            "clientHidden": {
+                              "type": "boolean"
+                            },
+                            "database": {
+                              "type": "string"
+                            },
+                            "flags": {
+                              "anyOf": [
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "pid": {
+                              "type": "integer"
+                            },
+                            "query": {
+                              "type": "string"
+                            },
+                            "queryMasked": {
+                              "type": "boolean"
+                            },
+                            "querySeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "stateSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "transactionSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "user": {
+                              "type": "string"
+                            },
+                            "waitEvent": {
+                              "type": "string"
+                            },
+                            "waitEventType": {
+                              "type": "string"
+                            },
+                            "waiting": {
+                              "type": "string"
+                            },
+                            "weManageIt": {
+                              "type": "boolean"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "sessionsTotal": {
+                    "type": "integer"
+                  },
+                  "standbys": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "application": {
+                              "type": "string"
+                            },
+                            "client": {
+                              "type": "string"
+                            },
+                            "clientHidden": {
+                              "type": "boolean"
+                            },
+                            "flushLagSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "lagBytes": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "pid": {
+                              "type": "integer"
+                            },
+                            "replayLagSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "syncState": {
+                              "type": "string"
+                            },
+                            "writeLagSeconds": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "statements": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "at": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "installed": {
+                            "type": "boolean"
+                          },
+                          "items": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "calls": {
+                                      "type": "number"
+                                    },
+                                    "callsPerSecond": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "database": {
+                                      "type": "string"
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "meanMs": {
+                                      "type": "number"
+                                    },
+                                    "query": {
+                                      "type": "string"
+                                    },
+                                    "queryMasked": {
+                                      "type": "boolean"
+                                    },
+                                    "rows": {
+                                      "type": "number"
+                                    },
+                                    "timeMsPerSecond": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "totalMs": {
+                                      "type": "number"
+                                    },
+                                    "user": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "problem": {
+                            "type": "string"
+                          },
+                          "setup": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "rates": {
             "anyOf": [
               {
@@ -27970,6 +28384,56 @@
           },
           "skipped": {
             "type": "integer"
+          },
+          "traffic": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "anyOf": [
+                      {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "container": {
+                    "type": "string"
+                  },
+                  "inBytesPerSecond": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "outBytesPerSecond": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "problem": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "uptimeSeconds": {
             "type": "integer"
@@ -28055,6 +28519,420 @@
                   "ok": {
                     "type": "boolean"
                   },
+                  "postgres": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "io": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "backendType": {
+                                      "type": "string"
+                                    },
+                                    "context": {
+                                      "type": "string"
+                                    },
+                                    "evictions": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "extends": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "hits": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "reads": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "writes": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "readsAllSessions": {
+                            "type": "boolean"
+                          },
+                          "receiver": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "replayDelaySeconds": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "replayLagBytes": {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "status": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sessions": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "application": {
+                                      "type": "string"
+                                    },
+                                    "backendType": {
+                                      "type": "string"
+                                    },
+                                    "blockedBy": {
+                                      "anyOf": [
+                                        {
+                                          "items": {
+                                            "type": "integer"
+                                          },
+                                          "type": "array"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "client": {
+                                      "type": "string"
+                                    },
+                                    "clientHidden": {
+                                      "type": "boolean"
+                                    },
+                                    "database": {
+                                      "type": "string"
+                                    },
+                                    "flags": {
+                                      "anyOf": [
+                                        {
+                                          "items": {
+                                            "type": "string"
+                                          },
+                                          "type": "array"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "pid": {
+                                      "type": "integer"
+                                    },
+                                    "query": {
+                                      "type": "string"
+                                    },
+                                    "queryMasked": {
+                                      "type": "boolean"
+                                    },
+                                    "querySeconds": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "stateSeconds": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "transactionSeconds": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "user": {
+                                      "type": "string"
+                                    },
+                                    "waitEvent": {
+                                      "type": "string"
+                                    },
+                                    "waitEventType": {
+                                      "type": "string"
+                                    },
+                                    "waiting": {
+                                      "type": "string"
+                                    },
+                                    "weManageIt": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sessionsTotal": {
+                            "type": "integer"
+                          },
+                          "standbys": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "application": {
+                                      "type": "string"
+                                    },
+                                    "client": {
+                                      "type": "string"
+                                    },
+                                    "clientHidden": {
+                                      "type": "boolean"
+                                    },
+                                    "flushLagSeconds": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "lagBytes": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "pid": {
+                                      "type": "integer"
+                                    },
+                                    "replayLagSeconds": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "state": {
+                                      "type": "string"
+                                    },
+                                    "syncState": {
+                                      "type": "string"
+                                    },
+                                    "writeLagSeconds": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "statements": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "at": {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  "installed": {
+                                    "type": "boolean"
+                                  },
+                                  "items": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "calls": {
+                                              "type": "number"
+                                            },
+                                            "callsPerSecond": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "database": {
+                                              "type": "string"
+                                            },
+                                            "id": {
+                                              "type": "string"
+                                            },
+                                            "meanMs": {
+                                              "type": "number"
+                                            },
+                                            "query": {
+                                              "type": "string"
+                                            },
+                                            "queryMasked": {
+                                              "type": "boolean"
+                                            },
+                                            "rows": {
+                                              "type": "number"
+                                            },
+                                            "timeMsPerSecond": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "number"
+                                                },
+                                                {
+                                                  "type": "null"
+                                                }
+                                              ]
+                                            },
+                                            "totalMs": {
+                                              "type": "number"
+                                            },
+                                            "user": {
+                                              "type": "string"
+                                            }
+                                          },
+                                          "type": "object"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "problem": {
+                                    "type": "string"
+                                  },
+                                  "setup": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "rates": {
                     "anyOf": [
                       {
@@ -28080,6 +28958,56 @@
                   },
                   "skipped": {
                     "type": "integer"
+                  },
+                  "traffic": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "at": {
+                            "anyOf": [
+                              {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "container": {
+                            "type": "string"
+                          },
+                          "inBytesPerSecond": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "outBytesPerSecond": {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "problem": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "uptimeSeconds": {
                     "type": "integer"
@@ -28117,6 +29045,12 @@
         "additionalProperties": false,
         "properties": {
           "backgroundSeconds": {
+            "type": "integer"
+          },
+          "idleTransactionSeconds": {
+            "type": "integer"
+          },
+          "longQuerySeconds": {
             "type": "integer"
           },
           "revision": {
@@ -188222,7 +189156,7 @@
     },
     "/api/databases/settings": {
       "get": {
-        "description": "backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default).",
+        "description": "backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long.",
         "operationId": "get_api_databases_settings",
         "parameters": [],
         "responses": {
@@ -188342,7 +189276,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Current revision required. Administrators only. Audited as databases.settings.",
+        "description": "Current revision required; a threshold of 0 keeps its value. Administrators only. Audited as databases.settings.",
         "operationId": "put_api_databases_settings",
         "parameters": [
           {
@@ -188907,7 +189841,7 @@
     },
     "/api/databases/{id}/live": {
       "get": {
-        "description": "Server-sent events: open ({interval, background, sensitive, history}: the recent samples) then sample (a DatabaseSample) at the chosen interval (interval=1 to 5 seconds, 5 by default), with keepalive comments, for up to 30 minutes; access is checked again while it runs. One sampler per instance serves every viewer. 429 when too many instances are watched at once. Needs read on the database.",
+        "description": "Server-sent events: open ({interval, background, sensitive, masked, longQuerySeconds, idleTransactionSeconds, history}: the recent samples; only the newest carries postgres) then sample (a DatabaseSample) at the chosen interval (interval=1 to 5 seconds, 5 by default), with keepalive comments, for up to 30 minutes; access is checked again while it runs. Query text and client addresses follow the same rules as /sample, mask=1 included. One sampler per instance serves every viewer. 429 when too many instances are watched at once. Needs read on the database.",
         "operationId": "get_api_databases_id_live",
         "parameters": [
           {
@@ -189039,7 +189973,7 @@
     },
     "/api/databases/{id}/sample": {
       "get": {
-        "description": "The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. Needs read on the database.",
+        "description": "The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. Query text and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked) and no client addresses (clientHidden). Raw text is audited as databases.query_text. Needs read on the database.",
         "operationId": "get_api_databases_id_sample",
         "parameters": [
           {

@@ -83,7 +83,7 @@ func TestValkeySampleUsesOnlyMonitoringCommands(t *testing.T) {
 	srv := valkeytest.Start(t, "monitor-secret-0123456789")
 	r := &valkeyReader{client: valkey.New(valkey.Options{Address: srv.Addr, Password: srv.Password, Name: monitorClientName}), engine: "redis"}
 	defer r.close()
-	s, err := r.read(context.Background())
+	s, err := r.read(context.Background(), readOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ type fakeReader struct {
 	closed atomic.Int32
 }
 
-func (f *fakeReader) read(ctx context.Context) (*Sample, error) {
+func (f *fakeReader) read(ctx context.Context, _ readOptions) (*Sample, error) {
 	n := f.reads.Add(1)
 	time.Sleep(time.Duration(f.delay.Load()))
 	if f.fail.Load() {
@@ -124,7 +124,7 @@ func (f *fakeReader) close() { f.closed.Add(1) }
 func testHub(f *fakeReader) *hub {
 	h := newHub(&Module{MaxFast: 1})
 	h.m.hub = h
-	h.opener = func(context.Context, string) (reader, string, error) { return f, "postgres", nil }
+	h.opener = func(context.Context, string) (reader, target, error) { return f, target{engine: "postgres"}, nil }
 	return h
 }
 

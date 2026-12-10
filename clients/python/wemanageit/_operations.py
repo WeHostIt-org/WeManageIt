@@ -2899,7 +2899,7 @@ class Operations:
     def read_databases_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Databases settings.
 
-        backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default).
+        backgroundSeconds is how often instances nobody is watching are sampled (5 to 300, 15 by default). longQuerySeconds and idleTransactionSeconds (1 to 86400, 60 by default) mark Postgres sessions running a query, or idle in a transaction, at least that long.
 
         ``GET /api/databases/settings`` · requires administrator.
         """
@@ -2908,7 +2908,7 @@ class Operations:
     def change_databases_settings(self, body: Any) -> Any:
         """Change Databases settings.
 
-        Current revision required. Administrators only. Audited as databases.settings.
+        Current revision required; a threshold of 0 keeps its value. Administrators only. Audited as databases.settings.
 
         ``PUT /api/databases/settings`` · requires administrator.
         Body schema: ``DatabaseSettings`` in the OpenAPI contract.
@@ -2946,7 +2946,7 @@ class Operations:
     def read_database_s_latest_sample(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a database's latest sample.
 
-        The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. Needs read on the database.
+        The newest sample, taken now (shared with everyone watching) when there is none from the last 5 seconds. stale is true when it failed or is older than three intervals: a failed sample carries error and no values. Rates are per second, computed by Core from counters; null marks the first sample or a counter reset. A Postgres sample also has postgres: sessions (pg_stat_activity, with blockedBy, waiting and threshold flags), standbys or receiver, io (pg_stat_io) and statements (pg_stat_statements, or why not and the setup steps), and traffic: the container's network bytes per second from Observe's container metrics, or problem. Query text and client addresses are raw only for administrators and holders of databases.sensitive, and not with mask=1; everyone else gets query text with literals masked and cut to 200 characters (queryMasked) and no client addresses (clientHidden). Raw text is audited as databases.query_text. Needs read on the database.
 
         ``GET /api/databases/{id}/sample`` · requires administrator.
         """

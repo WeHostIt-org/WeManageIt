@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -2159,6 +2160,24 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	databaseModule.Tunnel, databaseModule.HasRight = agentModule.Tunnel, a.HasRight
+	// Postgres has no network counters: the database container's traffic
+	// comes from the container metrics agents send to Observe.
+	databaseModule.Traffic = func(ctx context.Context, env, container string) (float64, float64, bool, error) {
+		sel := `{wmi_environment=` + strconv.Quote(env) + `,name=` + strconv.Quote(container) + `}`
+		read := func(metric string) (float64, bool, error) {
+			list, err := obsModule.Vector(ctx, `sum(rate(`+metric+sel+`[2m]))`, time.Now())
+			if err != nil || len(list) == 0 {
+				return 0, false, err
+			}
+			return list[0].Value, true, nil
+		}
+		in, ok, err := read("container_network_receive_bytes_total")
+		if err != nil || !ok {
+			return 0, 0, false, err
+		}
+		out, ok, err := read("container_network_transmit_bytes_total")
+		return in, out, ok, err
+	}
 	if has("containers") {
 		databaseModule.Containers = containerModule.List
 	}

@@ -18,6 +18,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,6 +42,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS database_instances_container ON database_insta
 CREATE TABLE IF NOT EXISTS database_settings(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
  background_seconds integer NOT NULL DEFAULT 15 CHECK(background_seconds BETWEEN 5 AND 300),revision integer NOT NULL DEFAULT 1,
  updated_by text NOT NULL DEFAULT '',updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE database_settings ADD COLUMN IF NOT EXISTS long_query_seconds integer NOT NULL DEFAULT 60 CHECK(long_query_seconds BETWEEN 1 AND 86400);
+ALTER TABLE database_settings ADD COLUMN IF NOT EXISTS idle_transaction_seconds integer NOT NULL DEFAULT 60 CHECK(idle_transaction_seconds BETWEEN 1 AND 86400);
 INSERT INTO database_settings(singleton) VALUES(true) ON CONFLICT DO NOTHING;`
 
 // Core's own instances have fixed IDs.
@@ -77,10 +80,21 @@ type Module struct {
 	HasRight func(ctx context.Context, userID, right string) bool
 	// Sockets re-checks live streams' access; platform.Live by default.
 	Sockets *platform.Registry
+	// Traffic reads a container's network bytes in and out per second from
+	// Observe's container metrics; ok is false when there are none. Nil
+	// leaves traffic not available.
+	Traffic func(ctx context.Context, environmentID, container string) (in, out float64, ok bool, err error)
 	// MaxFast caps the instances sampled fast at once on this Core.
 	MaxFast int
 	hub     *hub
+	limits  atomic.Pointer[Thresholds]
 }
+
+// Default thresholds, in seconds.
+const (
+	defaultLongQuery = 60
+	defaultIdleTx    = 60
+)
 
 // New prepares the tables and Core's own instances.
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
@@ -105,7 +119,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	}
 	m := &Module{DB: db, Vault: vault, MaxFast: 20}
 	m.hub = newHub(m)
-	return m, tx.Commit(ctx)
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	m.loadThresholds(ctx)
+	return m, nil
 }
 
 // UseCoreValkey records Core's own Valkey (server.go calls it once it
@@ -574,17 +592,22 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 type Settings struct {
 	// BackgroundSeconds is how often instances nobody watches are sampled
 	// (5 to 300; 15 by default).
-	BackgroundSeconds int        `json:"backgroundSeconds"`
-	Revision          int        `json:"revision"`
-	UpdatedBy         string     `json:"updatedBy"`
-	UpdatedAt         *time.Time `json:"updatedAt"`
+	BackgroundSeconds int `json:"backgroundSeconds"`
+	// LongQuerySeconds marks active queries running at least this long,
+	// IdleTransactionSeconds sessions idle in a transaction at least this
+	// long (1 to 86400; 60 by default). 0 in a change keeps the value.
+	LongQuerySeconds       int        `json:"longQuerySeconds"`
+	IdleTransactionSeconds int        `json:"idleTransactionSeconds"`
+	Revision               int        `json:"revision"`
+	UpdatedBy              string     `json:"updatedBy"`
+	UpdatedAt              *time.Time `json:"updatedAt"`
 }
 
 func (m *Module) settings(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }) (Settings, error) {
 	var s Settings
-	err := q.QueryRow(ctx, `SELECT background_seconds,revision,updated_by,updated_at FROM database_settings`).Scan(&s.BackgroundSeconds, &s.Revision, &s.UpdatedBy, &s.UpdatedAt)
+	err := q.QueryRow(ctx, `SELECT background_seconds,long_query_seconds,idle_transaction_seconds,revision,updated_by,updated_at FROM database_settings`).Scan(&s.BackgroundSeconds, &s.LongQuerySeconds, &s.IdleTransactionSeconds, &s.Revision, &s.UpdatedBy, &s.UpdatedAt)
 	return s, err
 }
 
@@ -612,6 +635,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Use a background interval from 5 seconds to 5 minutes")
 		return
 	}
+	if in.LongQuerySeconds < 0 || in.LongQuerySeconds > 86400 || in.IdleTransactionSeconds < 0 || in.IdleTransactionSeconds > 86400 {
+		platform.Error(w, 400, "Use thresholds from 1 second to 1 day")
+		return
+	}
 	ctx := r.Context()
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -624,18 +651,20 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the settings")
 		return
 	}
-	tag, err := tx.Exec(ctx, `UPDATE database_settings SET background_seconds=$2,revision=revision+1,updated_by=$3,updated_at=now() WHERE revision=$1`,
-		in.Revision, in.BackgroundSeconds, platform.CurrentUser(r).Username)
+	tag, err := tx.Exec(ctx, `UPDATE database_settings SET background_seconds=$2,long_query_seconds=COALESCE(NULLIF($4,0),long_query_seconds),
+ idle_transaction_seconds=COALESCE(NULLIF($5,0),idle_transaction_seconds),revision=revision+1,updated_by=$3,updated_at=now() WHERE revision=$1`,
+		in.Revision, in.BackgroundSeconds, platform.CurrentUser(r).Username, in.LongQuerySeconds, in.IdleTransactionSeconds)
 	if err == nil && tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload them")
 		return
 	}
 	after, err2 := m.settings(ctx, tx)
 	if err != nil || err2 != nil || platform.AuditTx(ctx, tx, r, "databases.settings", "databases", "success",
-		map[string]int{"backgroundSeconds": before.BackgroundSeconds}, map[string]int{"backgroundSeconds": after.BackgroundSeconds}) != nil || tx.Commit(ctx) != nil {
+		settingsAudit(before), settingsAudit(after)) != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the settings")
 		return
 	}
+	m.limits.Store(&Thresholds{LongQuery: time.Duration(after.LongQuerySeconds) * time.Second, IdleInTxLimit: time.Duration(after.IdleTransactionSeconds) * time.Second})
 	m.hub.changed("")
 	platform.JSON(w, 200, after)
 }
@@ -668,3 +697,17 @@ func quoteIdent(s string) string {
 
 // sealPurpose binds sealed login passwords to their instance row.
 const sealPurpose = "databases.login"
+
+func settingsAudit(s Settings) map[string]int {
+	return map[string]int{"backgroundSeconds": s.BackgroundSeconds, "longQuerySeconds": s.LongQuerySeconds, "idleTransactionSeconds": s.IdleTransactionSeconds}
+}
+
+// loadThresholds reads the thresholds from the settings; another Core's
+// change arrives with the next background sync.
+func (m *Module) loadThresholds(ctx context.Context) {
+	s, err := m.settings(ctx, m.DB)
+	if err != nil {
+		return
+	}
+	m.limits.Store(&Thresholds{LongQuery: time.Duration(s.LongQuerySeconds) * time.Second, IdleInTxLimit: time.Duration(s.IdleTransactionSeconds) * time.Second})
+}

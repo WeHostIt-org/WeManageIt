@@ -20,7 +20,7 @@ import (
 // reader takes one reading of an instance: gauges, counters and facts.
 // Rates are the sampler's.
 type reader interface {
-	read(ctx context.Context) (*Sample, error)
+	read(ctx context.Context, opt readOptions) (*Sample, error)
 	close()
 }
 
@@ -123,8 +123,10 @@ func pgPool(ctx context.Context, host string, port int, i Instance, password str
 type pgReader struct {
 	pool *pgxpool.Pool
 	// core is Core's own pool, which is never closed here.
-	core bool
-	user string
+	core  bool
+	user  string
+	state pgState
+	now   func() time.Time
 }
 
 func (p *pgReader) close() {
@@ -148,7 +150,7 @@ const pgDatabaseStats = `SELECT COALESCE(sum(xact_commit),0)::float8,COALESCE(su
  COALESCE(sum(tup_returned),0)::float8,COALESCE(sum(tup_fetched),0)::float8,COALESCE(sum(tup_inserted),0)::float8,COALESCE(sum(tup_updated),0)::float8,
  COALESCE(sum(tup_deleted),0)::float8,COALESCE(sum(deadlocks),0)::float8,COALESCE(sum(temp_bytes),0)::float8 FROM pg_stat_database`
 
-func (p *pgReader) read(ctx context.Context) (*Sample, error) {
+func (p *pgReader) read(ctx context.Context, opt readOptions) (*Sample, error) {
 	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
@@ -177,7 +179,7 @@ func (p *pgReader) read(ctx context.Context) (*Sample, error) {
 	s.Gauges["state_hidden"] = float64(hidden)
 	s.Info["user"] = user
 	if !readsAll {
-		s.Missing = append(s.Missing, Missing{What: "Other sessions' state, wait events and query text", Grant: "GRANT pg_monitor TO " + quoteIdent(user) + ";"})
+		s.Missing = append(s.Missing, Missing{What: "Other sessions' state, wait events and query text, and other users' statement text", Grant: "GRANT pg_monitor TO " + quoteIdent(user) + ";"})
 	}
 	v := make([]float64, 11)
 	if err = tx.QueryRow(ctx, pgDatabaseStats).Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9], &v[10]); err != nil {
@@ -186,7 +188,73 @@ func (p *pgReader) read(ctx context.Context) (*Sample, error) {
 	for i, k := range []string{"xact_commit", "xact_rollback", "blks_read", "blks_hit", "tup_returned", "tup_fetched", "tup_inserted", "tup_updated", "tup_deleted", "deadlocks", "temp_bytes"} {
 		s.counters[k] = v[i]
 	}
+	if err = p.readOverview(ctx, tx, s, readsAll, opt); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// readOverview reads the rest of the overview, then, while someone
+// watches, the detail.
+func (p *pgReader) readOverview(ctx context.Context, tx pgx.Tx, s *Sample, readsAll bool, opt readOptions) error {
+	now := time.Now
+	if p.now != nil {
+		now = p.now
+	}
+	var version, avWorkers, avMax int
+	var xidAge *float64
+	var freezeMax float64
+	if err := tx.QueryRow(ctx, pgOverview).Scan(&version, &avWorkers, &avMax, &xidAge, &freezeMax); err != nil {
+		return err
+	}
+	s.Gauges["autovacuum_workers"] = float64(avWorkers)
+	s.Gauges["autovacuum_max_workers"] = float64(avMax)
+	if xidAge != nil {
+		s.Gauges["xid_age"] = *xidAge
+	}
+	s.Gauges["autovacuum_freeze_max_age"] = freezeMax
+	// Transaction IDs wrap around after 2^31; Postgres stops accepting
+	// writes shortly before.
+	s.Gauges["xid_wraparound_limit"] = 1 << 31
+	if p.state.sizeAt.IsZero() || now().Sub(p.state.sizeAt) >= sizeEvery {
+		if err := tx.QueryRow(ctx, pgDatabaseSize).Scan(&p.state.size, &p.state.sizeAll); err != nil {
+			return err
+		}
+		p.state.sizeAt = now()
+	}
+	s.Gauges["database_size_bytes"] = p.state.size
+	if !p.state.sizeAll {
+		s.Info["database_size_partial"] = "true"
+	}
+	v := make([]float64, 8)
+	if err := tx.QueryRow(ctx, pgDatabaseMore).Scan(&v[0], &v[1]); err != nil {
+		return err
+	}
+	s.counters["conflicts"], s.counters["temp_files"] = v[0], v[1]
+	q := pgCheckpointerOld
+	if version >= 170000 {
+		q = pgCheckpointer17
+	}
+	if err := tx.QueryRow(ctx, q).Scan(&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7]); err != nil {
+		return err
+	}
+	for i, k := range []string{"checkpoints_timed", "checkpoints_requested", "checkpoint_write_ms", "checkpoint_sync_ms", "buffers_checkpoint", "buffers_clean", "maxwritten_clean", "buffers_alloc"} {
+		s.counters[k] = v[i]
+	}
+	if version >= 140000 {
+		if err := tx.QueryRow(ctx, pgWAL).Scan(&v[0], &v[1], &v[2]); err != nil {
+			return err
+		}
+		s.counters["wal_records"], s.counters["wal_fpi"], s.counters["wal_bytes"] = v[0], v[1], v[2]
+	}
+	if !opt.Detail {
+		return nil
+	}
+	if err := p.readDetail(ctx, tx, s, version, readsAll, opt); err != nil {
+		return err
+	}
+	s.Postgres.Statements = p.readStatements(ctx, tx, now(), version)
+	return nil
 }
 
 // pgDerived adds the rates that combine counters.
@@ -199,6 +267,15 @@ func pgDerived(s *Sample) {
 		s.Rates["transactions"] = nil
 	}
 	s.Rates["cache_hit_ratio"] = ratio(s.Rates["blks_hit"], s.Rates["blks_read"])
+	if s.Postgres != nil {
+		s.Postgres.IO = ioRows(s)
+	} else {
+		for k := range s.Rates {
+			if strings.HasPrefix(k, "io|") {
+				delete(s.Rates, k)
+			}
+		}
+	}
 }
 
 type valkeyReader struct {
@@ -214,7 +291,7 @@ var (
 	valkeyCounters = []string{"total_commands_processed", "total_net_input_bytes", "total_net_output_bytes", "keyspace_hits", "keyspace_misses", "evicted_keys", "expired_keys", "rejected_connections"}
 )
 
-func (v *valkeyReader) read(ctx context.Context) (*Sample, error) {
+func (v *valkeyReader) read(ctx context.Context, _ readOptions) (*Sample, error) {
 	raw, err := v.client.Monitor(ctx, "INFO")
 	if err != nil {
 		var refused valkey.Error

@@ -33,8 +33,72 @@ type Sample struct {
 	// Missing lists what the monitoring login may not read, with the grant
 	// that gives it.
 	Missing []Missing `json:"missing,omitempty"`
+	// Postgres is the live detail of a watched Postgres: sessions,
+	// standbys, I/O and statements. Only the newest sample of a history
+	// carries it.
+	Postgres *PostgresDetail `json:"postgres,omitempty"`
+	// Traffic is the database container's network traffic from the
+	// agent's container metrics (Postgres has no network counters).
+	Traffic *Traffic `json:"traffic,omitempty"`
 	// counters are the raw counters, kept for the next sample's rates.
 	counters map[string]float64
+}
+
+// Traffic is a database container's network bytes in and out per
+// second, from the container metrics agents send to Observe. Problem says
+// why it is not available.
+type Traffic struct {
+	Container         string     `json:"container,omitempty"`
+	InBytesPerSecond  *float64   `json:"inBytesPerSecond"`
+	OutBytesPerSecond *float64   `json:"outBytesPerSecond"`
+	At                *time.Time `json:"at,omitempty"`
+	Problem           string     `json:"problem,omitempty"`
+}
+
+// summary is the sample without its live detail, for history.
+func (s Sample) summary() Sample {
+	s.Postgres = nil
+	return s
+}
+
+// forViewer is the sample as one viewer may see it: without the right to
+// sensitive data (or asking for it masked), query text is masked and
+// client addresses are left out. The shared sample is not changed.
+func (s Sample) forViewer(rawQueries, addresses bool) Sample {
+	if s.Postgres == nil || (rawQueries && addresses) {
+		return s
+	}
+	d := *s.Postgres
+	d.Sessions = make([]Session, len(s.Postgres.Sessions))
+	for i, x := range s.Postgres.Sessions {
+		if !rawQueries && x.Query != "" {
+			x.Query, x.QueryMasked = maskQuery(x.Query), true
+		}
+		if !addresses && x.Client != "" {
+			x.Client, x.ClientHidden = "", true
+		}
+		d.Sessions[i] = x
+	}
+	d.Standbys = make([]Standby, len(s.Postgres.Standbys))
+	for i, x := range s.Postgres.Standbys {
+		if !addresses && x.Client != "" {
+			x.Client, x.ClientHidden = "", true
+		}
+		d.Standbys[i] = x
+	}
+	if st := s.Postgres.Statements; st != nil && !rawQueries {
+		c := *st
+		c.Items = make([]Statement, len(st.Items))
+		for i, x := range st.Items {
+			if x.Query != "" {
+				x.Query, x.QueryMasked = maskQuery(x.Query), true
+			}
+			c.Items[i] = x
+		}
+		d.Statements = &c
+	}
+	s.Postgres = &d
+	return s
 }
 
 // Missing is something the login lacks and the exact command that grants

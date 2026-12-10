@@ -41,7 +41,13 @@ type hub struct {
 	mu       sync.Mutex
 	samplers map[string]*sampler
 	now      func() time.Time
-	opener   func(ctx context.Context, id string) (reader, string, error)
+	opener   func(ctx context.Context, id string) (reader, target, error)
+}
+
+// target is what a sampler needs to know of its instance besides the
+// reader: its engine and, for traffic, its server and container.
+type target struct {
+	engine, environmentID, container string
 }
 
 func newHub(m *Module) *hub {
@@ -49,16 +55,16 @@ func newHub(m *Module) *hub {
 }
 
 // openReader connects to an instance; opener replaces it in tests.
-func (h *hub) openReader(ctx context.Context, id string) (reader, string, error) {
+func (h *hub) openReader(ctx context.Context, id string) (reader, target, error) {
 	if h.opener != nil {
 		return h.opener(ctx, id)
 	}
 	i, err := h.m.instance(ctx, id)
 	if err != nil {
-		return nil, "", errors.New("This database was removed")
+		return nil, target{}, errors.New("This database was removed")
 	}
 	r, err := h.m.open(ctx, i)
-	return r, i.Engine, err
+	return r, target{engine: i.Engine, environmentID: i.EnvironmentID, container: i.Container}, err
 }
 
 // watcher is one viewer of an instance.
@@ -85,6 +91,12 @@ type sampler struct {
 	// reading in flight, against the old one, is dropped.
 	restart bool
 	running bool
+
+	// tgt is the instance being read; traffic is its latest container
+	// traffic, read at most every trafficEvery.
+	tgt       target
+	traffic   *Traffic
+	trafficAt time.Time
 
 	persisted     time.Time
 	persistedErr  string
@@ -299,7 +311,7 @@ func (s *sampler) run() {
 		s.mu.Unlock()
 		start := s.h.now()
 		var sample Sample
-		r, sample = s.take(r, iv)
+		r, sample = s.take(r, iv, s.watched())
 		skipped := 0
 		next = start.Add(iv)
 		for end := s.h.now(); !next.After(end); next = next.Add(iv) {
@@ -311,7 +323,7 @@ func (s *sampler) run() {
 }
 
 // take reads once, opening the reader when needed.
-func (s *sampler) take(r reader, iv time.Duration) (reader, Sample) {
+func (s *sampler) take(r reader, iv time.Duration, detail bool) (reader, Sample) {
 	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
 	defer cancel()
 	start := s.h.now()
@@ -323,12 +335,21 @@ func (s *sampler) take(r reader, iv time.Duration) (reader, Sample) {
 	}
 	var err error
 	if r == nil {
-		if r, out.Engine, err = s.h.openReader(ctx, s.id); err != nil {
+		var tgt target
+		if r, tgt, err = s.h.openReader(ctx, s.id); err != nil {
 			r = nil
+			out.Engine = tgt.engine
 			return fail(err)
 		}
+		s.mu.Lock()
+		if s.tgt != tgt {
+			s.traffic, s.trafficAt = nil, time.Time{}
+		}
+		s.tgt = tgt
+		s.mu.Unlock()
+		out.Engine = tgt.engine
 	}
-	got, err := r.read(ctx)
+	got, err := r.read(ctx, readOptions{Detail: detail, Thresholds: s.h.m.thresholds()})
 	if err != nil {
 		// A connection in an unknown state is dropped; the next reading
 		// connects again.
@@ -347,10 +368,55 @@ func (s *sampler) take(r reader, iv time.Duration) (reader, Sample) {
 	got.Rates = rates(prev, got)
 	if got.Engine == "postgres" {
 		pgDerived(got)
+		got.Traffic = s.trafficNow(ctx, start)
 	} else {
 		valkeyDerived(got)
 	}
 	return r, *got
+}
+
+// watched reports whether someone watches now: only then does a reading
+// include the live detail (sessions, statements).
+func (s *sampler) watched() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.watchers) > 0
+}
+
+// trafficEvery spaces out traffic readings: agents send container metrics
+// every 15 seconds by default.
+const trafficEvery = 15 * time.Second
+
+// trafficNow is the instance's container traffic, read again when the
+// last reading is older than trafficEvery.
+func (s *sampler) trafficNow(ctx context.Context, now time.Time) *Traffic {
+	s.mu.Lock()
+	tgt, last, at := s.tgt, s.traffic, s.trafficAt
+	s.mu.Unlock()
+	if last != nil && now.Sub(at) < trafficEvery {
+		return last
+	}
+	t := &Traffic{Container: tgt.container}
+	switch {
+	case tgt.container == "" || tgt.environmentID == "":
+		t.Problem = "Not available: this database is not a container WeManageIt can see."
+	case s.h.m.Traffic == nil:
+		t.Problem = "Not available: container metrics are not collected in this edition."
+	default:
+		in, out, ok, err := s.h.m.Traffic(ctx, tgt.environmentID, tgt.container)
+		switch {
+		case err != nil:
+			t.Problem = "Not available: container metrics could not be read."
+		case !ok:
+			t.Problem = "Not available yet: no container metrics from this server. Turn on metrics for its agent in Observe."
+		default:
+			t.InBytesPerSecond, t.OutBytesPerSecond, t.At = &in, &out, &now
+		}
+	}
+	s.mu.Lock()
+	s.traffic, s.trafficAt = t, now
+	s.mu.Unlock()
+	return t
 }
 
 var userinfo = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*)://[^/@\s]+@`)
@@ -378,6 +444,11 @@ func (s *sampler) publish(sample Sample) {
 	if sample.OK {
 		c := sample
 		s.prev = &c
+	}
+	// Only the newest sample keeps its live detail: a viewer who joins
+	// gets the recent numbers and the current sessions, not old ones.
+	if n := len(s.history); n > 0 {
+		s.history[n-1] = s.history[n-1].summary()
 	}
 	s.history = append(s.history, sample)
 	if len(s.history) > historySize {
@@ -443,8 +514,13 @@ func (m *Module) sample(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer stop()
+	raw, err := m.viewing(r, i)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	var got *Sample
-	if n := len(history); n > 0 && time.Since(history[n-1].At) < defaultLive*time.Second {
+	if n := len(history); n > 0 && time.Since(history[n-1].At) < defaultLive*time.Second && (history[n-1].Postgres != nil || history[n-1].Engine != "postgres" || !history[n-1].OK) {
 		got = &history[n-1]
 	} else {
 		select {
@@ -459,6 +535,8 @@ func (m *Module) sample(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, SampleView{Stale: true})
 		return
 	}
+	view := got.forViewer(raw, raw)
+	got = &view
 	platform.JSON(w, 200, SampleView{Sample: got, Stale: !got.OK || time.Since(got.At) > 3*time.Duration(max(got.Interval, 1))*time.Second})
 }
 
@@ -468,9 +546,14 @@ type liveOpen struct {
 	// Background is the interval used while nobody watches.
 	Background int `json:"background"`
 	// Sensitive says whether this viewer may see query text and client
-	// addresses unmasked.
-	Sensitive bool     `json:"sensitive"`
-	History   []Sample `json:"history"`
+	// addresses unmasked; Masked that this stream masks them anyway
+	// (mask=1), or because the viewer may not.
+	Sensitive bool `json:"sensitive"`
+	Masked    bool `json:"masked"`
+	// Thresholds mark long queries and long idle transactions (seconds).
+	LongQuerySeconds       int      `json:"longQuerySeconds"`
+	IdleTransactionSeconds int      `json:"idleTransactionSeconds"`
+	History                []Sample `json:"history"`
 }
 
 // live streams samples as server-sent events: open (liveOpen), sample
@@ -510,7 +593,16 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	remove := sockets.Add(platform.LiveSocket{Kind: "database-live", UserID: u.ID, Grant: platform.LiveGrant(r), Close: func(string) { cancel() }})
 	defer remove()
-	sensitive := realAdmin(r) || (m.HasRight != nil && m.HasRight(r.Context(), u.ID, SensitiveRight))
+	sensitive := m.sensitive(r)
+	raw, err := m.viewing(r, i)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	for n := range history {
+		history[n] = history[n].forViewer(raw, raw)
+	}
+	th := m.thresholds()
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -518,14 +610,15 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(200)
 	send := func(event string, v any) bool {
 		_ = rc.SetWriteDeadline(time.Now().Add(time.Minute))
-		raw, _ := json.Marshal(v)
-		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, raw); err != nil {
+		body, _ := json.Marshal(v)
+		if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, body); err != nil {
 			return false
 		}
 		flusher.Flush()
 		return true
 	}
-	if !send("open", liveOpen{Interval: interval, Background: i.BackgroundUsed, Sensitive: sensitive, History: history}) {
+	if !send("open", liveOpen{Interval: interval, Background: i.BackgroundUsed, Sensitive: sensitive, Masked: !raw, History: history,
+		LongQuerySeconds: int(th.LongQuery / time.Second), IdleTransactionSeconds: int(th.IdleInTxLimit / time.Second)}) {
 		return
 	}
 	beat := time.NewTicker(keepalive)
@@ -541,7 +634,7 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 			}
 			flusher.Flush()
 		case s := <-wt.ch:
-			if !send("sample", s) {
+			if !send("sample", s.forViewer(raw, raw)) {
 				return
 			}
 		}
@@ -583,6 +676,7 @@ func (m *Module) Start(ctx context.Context) {
 
 // syncBackground gives every monitored instance its background interval.
 func (m *Module) syncBackground(ctx context.Context) {
+	m.loadThresholds(ctx)
 	list, err := m.instances(ctx, `WHERE NOT d.gone`)
 	if err != nil {
 		return
@@ -597,4 +691,38 @@ func (m *Module) syncBackground(ctx context.Context) {
 		}
 	}
 	m.hub.setBackground(want)
+}
+
+// sensitive reports whether the request may see query text and client
+// addresses unmasked: administrators, and people with the right.
+func (m *Module) sensitive(r *http.Request) bool {
+	return realAdmin(r) || (m.HasRight != nil && m.HasRight(r.Context(), platform.CurrentUser(r).ID, SensitiveRight))
+}
+
+// viewing decides whether a request gets raw query text and client
+// addresses: people who may see them get them unless they ask for them
+// masked (mask=1). Raw text of a Postgres is audited, once per request.
+func (m *Module) viewing(r *http.Request, i Instance) (bool, error) {
+	mask := false
+	switch r.URL.Query().Get("mask") {
+	case "", "0", "false":
+	case "1", "true":
+		mask = true
+	default:
+		return false, errors.New("Use mask=1 to mask query text and client addresses")
+	}
+	raw := !mask && m.sensitive(r)
+	if raw && i.Engine == "postgres" && m.DB != nil {
+		platform.Audit(m.DB, r, "databases.query_text", i.ID, "success")
+	}
+	return raw, nil
+}
+
+// thresholds are the configured long-query and idle-in-transaction
+// limits.
+func (m *Module) thresholds() Thresholds {
+	if t := m.limits.Load(); t != nil {
+		return *t
+	}
+	return Thresholds{LongQuery: time.Duration(defaultLongQuery) * time.Second, IdleInTxLimit: time.Duration(defaultIdleTx) * time.Second}
 }
