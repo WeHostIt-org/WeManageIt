@@ -31,6 +31,12 @@ import {
   PostgresStatements,
 } from "./PostgresLive";
 import {
+  ValkeyClients,
+  ValkeyCommands,
+  ValkeyOverview,
+  ValkeySlowLog,
+} from "./ValkeyLive";
+import {
   address,
   connectionUse,
   count,
@@ -43,6 +49,8 @@ import {
   percent,
   rate,
   remember,
+  databaseHash,
+  routeFromHash,
   statusText,
   uptime,
   type Engine,
@@ -58,7 +66,8 @@ type Server = { id: string; name: string; endpoint: string; kind?: string };
 export default function Databases({ admin }: { admin: boolean }) {
   const [items, setItems] = useState<Instance[] | null>(null),
     [error, setError] = useState(""),
-    [selected, setSelected] = useState(""),
+    // A link such as #Databases?db=<id>&tab=activity opens a database.
+    [selected, setSelected_] = useState(() => routeFromHash().db),
     [editing, setEditing] = useState<Instance | null | undefined>(undefined),
     [settingsOpen, setSettingsOpen] = useState(false);
   async function load() {
@@ -74,7 +83,19 @@ export default function Databases({ admin }: { admin: boolean }) {
   }
   useEffect(() => {
     void load();
+    const on = () => setSelected_(routeFromHash().db);
+    window.addEventListener("hashchange", on);
+    window.addEventListener("popstate", on);
+    return () => {
+      window.removeEventListener("hashchange", on);
+      window.removeEventListener("popstate", on);
+    };
   }, []);
+  const setSelected = (id: string) => {
+    const hash = databaseHash(id);
+    if (location.hash !== hash) history.pushState(null, "", hash);
+    setSelected_(id);
+  };
   const current = items?.find((i) => i.id === selected);
   const form =
     editing !== undefined ? (
@@ -259,7 +280,7 @@ function InstancePage({
     [detail, setDetail] = useState<Instance | null>(null),
     [error, setError] = useState(""),
     [mask, setMask] = useState(false),
-    [tab, setTab] = useState("overview"),
+    [tab, setTab] = useState(() => routeFromHash().tab || "overview"),
     // Paused keeps what was on screen when Pause was pressed; samples
     // keep arriving underneath.
     [paused, setPaused] = useState<Sample[] | null>(null),
@@ -525,6 +546,64 @@ function InstancePage({
                 />
               )}
               {tab === "statements" && <PostgresStatements sample={good} />}
+            </div>
+          )}
+        </Tabs>
+      ) : monitored ? (
+        <Tabs
+          label={`${i.name} views`}
+          active={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "overview", label: "Overview" },
+            { id: "commands", label: "Commands" },
+            {
+              id: "clients",
+              label: "Clients",
+              badge: good?.valkey
+                ? String(good.valkey.clientsTotal)
+                : undefined,
+            },
+            {
+              id: "slowlog",
+              label: "Slow Log",
+              badge: good?.valkey?.slowLog.length
+                ? String(good.valkey.slowLog.length)
+                : undefined,
+            },
+            { id: "connection", label: "Connection" },
+          ]}
+        >
+          {tab === "connection" ? (
+            connectionPanels
+          ) : !good ? (
+            <p className="muted">Waiting for the first sample.</p>
+          ) : (
+            <div
+              className={
+                fresh.label === "Live" || paused ? undefined : "db-stale"
+              }
+            >
+              {tab === "commands" ? (
+                <ValkeyCommands sample={good} />
+              ) : tab === "clients" ? (
+                <ValkeyClients
+                  sample={good}
+                  sensitive={!!open?.sensitive}
+                  masked={mask}
+                  onMask={(m) => {
+                    setPaused(null);
+                    setMask(m);
+                  }}
+                />
+              ) : tab === "slowlog" ? (
+                <ValkeySlowLog
+                  sample={good}
+                  sensitive={!!open?.sensitive && !mask}
+                />
+              ) : (
+                <ValkeyOverview sample={good} samples={samples} />
+              )}
             </div>
           )}
         </Tabs>

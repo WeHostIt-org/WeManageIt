@@ -52,7 +52,75 @@ export type Sample = {
   info?: Record<string, string>;
   missing?: Missing[];
   postgres?: PostgresDetail;
+  valkey?: ValkeyDetail;
   traffic?: Traffic;
+};
+
+export type ValkeyCommand = {
+  name: string;
+  calls: number;
+  usec: number;
+  usecPerCall: number;
+  rejectedCalls: number;
+  failedCalls: number;
+  callsPerSecond: number | null;
+  usecPerSecond: number | null;
+};
+
+export type ValkeyClient = {
+  id: string;
+  name: string;
+  addr?: string;
+  addrHidden?: boolean;
+  user?: string;
+  ageSeconds: number;
+  idleSeconds: number;
+  db: number;
+  command: string;
+  flags: string;
+  queryBuffer: number;
+  outputMemory: number;
+  totalMemory: number;
+  subscriptions: number;
+  weManageIt?: boolean;
+};
+
+export type SlowEntry = {
+  id: number;
+  at: string;
+  durationMicros: number;
+  command: string;
+  args: string[];
+  argsMasked?: boolean;
+  client?: string;
+  clientHidden?: boolean;
+  clientName?: string;
+};
+
+export type ValkeyDetail = {
+  commands: ValkeyCommand[];
+  clients: ValkeyClient[];
+  clientsTotal: number;
+  clientsProblem?: string;
+  slowLog: { entries: SlowEntry[]; length: number; problem?: string };
+  latency: { event: string; at: string; latestMs: number; maxMs: number }[];
+  latencyProblem?: string;
+  pubsub: {
+    channels: number;
+    patterns: number;
+    top: { channel: string; subscribers: number }[];
+    namesHidden?: boolean;
+    problem?: string;
+  };
+  replicas: {
+    name: string;
+    addr?: string;
+    addrHidden?: boolean;
+    state: string;
+    offset: number;
+    lagBytes: number | null;
+    lagSeconds: number | null;
+  }[];
 };
 
 export type Traffic = {
@@ -213,7 +281,9 @@ export function remember(samples: Sample[], next: Sample, max = 60) {
   let keep = out.length - 1;
   while (keep >= 0 && !out[keep].ok) keep--;
   return out.map((s, i) =>
-    i !== keep && s.postgres ? { ...s, postgres: undefined } : s,
+    i !== keep && (s.postgres || s.valkey)
+      ? { ...s, postgres: undefined, valkey: undefined }
+      : s,
   );
 }
 
@@ -486,3 +556,118 @@ export function series(
     return { at: s.at, value: v === undefined || v === null ? null : v };
   });
 }
+
+/** valkeyMemory is used memory against maxmemory for Valkey's overview:
+ * Filling from 70% and Nearly Full from 85%, earlier than the summary,
+ * because a full noeviction server refuses writes rather than evicting.
+ * No Limit says so in words. */
+export function valkeyMemory(used?: number, max?: number) {
+  if (used === undefined)
+    return { share: undefined, tone: "unknown" as Tone, text: unknown };
+  if (!max)
+    return {
+      share: undefined,
+      tone: "neutral" as Tone,
+      state: "No Limit",
+      text: unknown,
+    };
+  const share = used / max;
+  const text = `${percent(share)} of maxmemory`;
+  if (share >= 0.85)
+    return { share, tone: "bad" as Tone, state: "Nearly Full", text };
+  if (share >= 0.7)
+    return { share, tone: "warn" as Tone, state: "Filling", text };
+  return { share, tone: "good" as Tone, text };
+}
+
+/** persistence says, in words, how a Valkey keeps its data and whether
+ * the last save or write failed. */
+export function persistence(info: Record<string, string> = {}): {
+  text: string;
+  tone: Tone;
+  state?: string;
+} {
+  const aof = info.aof_enabled === "1";
+  const failed =
+    info.rdb_last_bgsave_status === "err" ||
+    (aof && info.aof_last_write_status === "err") ||
+    (aof && info.aof_last_bgrewrite_status === "err");
+  const text = aof ? "Append-only file and snapshots" : "Snapshots";
+  if (failed) return { text, tone: "bad", state: "Last Save Failed" };
+  return { text, tone: "good" };
+}
+
+export type CommandSort = "time" | "calls" | "perCall" | "rate";
+
+/** sortCommands orders commands, largest first; a missing rate sorts
+ * last. */
+export function sortCommands(items: ValkeyCommand[], by: CommandSort) {
+  const key = (c: ValkeyCommand) =>
+    by === "time"
+      ? c.usec
+      : by === "calls"
+        ? c.calls
+        : by === "perCall"
+          ? c.usecPerCall
+          : (c.callsPerSecond ?? -1);
+  return [...items].sort(
+    (a, b) => key(b) - key(a) || a.name.localeCompare(b.name),
+  );
+}
+
+export type ClientGroup = {
+  name: string;
+  weManageIt: boolean;
+  clients: ValkeyClient[];
+};
+
+/** groupClients groups connections by client name: WeManageIt's own
+ * first, then by name, unnamed last. */
+export function groupClients(list: ValkeyClient[]): ClientGroup[] {
+  const groups = new Map<string, ClientGroup>();
+  for (const c of list) {
+    const name = c.name || "No Client Name";
+    const g = groups.get(name) ?? {
+      name,
+      weManageIt: !!c.weManageIt,
+      clients: [],
+    };
+    g.clients.push(c);
+    groups.set(name, g);
+  }
+  const rank = (g: ClientGroup) =>
+    g.weManageIt ? 0 : g.name === "No Client Name" ? 2 : 1;
+  return [...groups.values()].sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+  );
+}
+
+/** micros shows microseconds as µs, ms or s. */
+export function micros(us: number | null | undefined) {
+  if (us === null || us === undefined || !Number.isFinite(us)) return "—";
+  if (us < 1000) return `${us.toFixed(us < 10 ? 1 : 0)} µs`;
+  return milliseconds(us / 1000);
+}
+
+/** kbps shows Valkey's instantaneous KB per second as bytes per second. */
+export const kbps = (k: number | undefined) =>
+  k === undefined ? "—" : byteRate(k * 1024);
+
+/** databaseHash is the link to a database's page (and a tab), or to the
+ * Databases list. */
+export function databaseHash(id: string, tab = "") {
+  if (!id) return "#Databases";
+  return `#Databases?db=${encodeURIComponent(id)}${tab ? "&tab=" + encodeURIComponent(tab) : ""}`;
+}
+
+/** routeFromHash reads the database and tab a link names. */
+export function routeFromHash(hash = location.hash) {
+  const [page, query = ""] = hash.slice(1).split("?");
+  if (decodeURIComponent(page) !== "Databases") return { db: "", tab: "" };
+  const q = new URLSearchParams(query);
+  return { db: q.get("db") ?? "", tab: q.get("tab") ?? "" };
+}
+
+/** Core's own instances have fixed IDs (internal/modules/databases). */
+export const corePostgresID = "00000000-0000-4000-8000-0000000000d1";
+export const coreValkeyID = "00000000-0000-4000-8000-0000000000d2";

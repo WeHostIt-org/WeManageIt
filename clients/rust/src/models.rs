@@ -13604,6 +13604,8 @@ pub struct DatabaseSample {
     pub traffic: ::std::option::Option<DatabaseSampleTraffic>,
     #[serde(rename = "uptimeSeconds")]
     pub uptime_seconds: i64,
+    #[serde(rename = "valkey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub valkey: ::std::option::Option<DatabaseSampleValkey>,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
 }
@@ -13791,6 +13793,175 @@ pub struct DatabaseSampleTraffic {
     pub problem: ::std::string::String,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkey {
+    #[serde(rename = "clients", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clients: ::std::option::Option<::std::vec::Vec<DatabaseSampleValkeyClientsItem>>,
+    #[serde(rename = "clientsProblem")]
+    pub clients_problem: ::std::string::String,
+    #[serde(rename = "clientsTotal")]
+    pub clients_total: i64,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::vec::Vec<DatabaseSampleValkeyCommandsItem>>,
+    #[serde(rename = "latency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub latency: ::std::option::Option<::std::vec::Vec<DatabaseSampleValkeyLatencyItem>>,
+    #[serde(rename = "latencyProblem")]
+    pub latency_problem: ::std::string::String,
+    #[serde(rename = "pubsub")]
+    pub pubsub: DatabaseSampleValkeyPubsub,
+    #[serde(rename = "replicas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub replicas: ::std::option::Option<::std::vec::Vec<DatabaseSampleValkeyReplicasItem>>,
+    #[serde(rename = "slowLog")]
+    pub slow_log: DatabaseSampleValkeySlowLog,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeyClientsItem {
+    #[serde(rename = "addr")]
+    pub addr: ::std::string::String,
+    #[serde(rename = "addrHidden")]
+    pub addr_hidden: bool,
+    #[serde(rename = "ageSeconds")]
+    pub age_seconds: i64,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "db")]
+    pub db: i64,
+    #[serde(rename = "flags")]
+    pub flags: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "idleSeconds")]
+    pub idle_seconds: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "outputMemory")]
+    pub output_memory: i64,
+    #[serde(rename = "queryBuffer")]
+    pub query_buffer: i64,
+    #[serde(rename = "subscriptions")]
+    pub subscriptions: i64,
+    #[serde(rename = "totalMemory")]
+    pub total_memory: i64,
+    #[serde(rename = "user")]
+    pub user: ::std::string::String,
+    #[serde(rename = "weManageIt")]
+    pub we_manage_it: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeyCommandsItem {
+    #[serde(rename = "calls")]
+    pub calls: f64,
+    #[serde(rename = "callsPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub calls_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "failedCalls")]
+    pub failed_calls: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rejectedCalls")]
+    pub rejected_calls: f64,
+    #[serde(rename = "usec")]
+    pub usec: f64,
+    #[serde(rename = "usecPerCall")]
+    pub usec_per_call: f64,
+    #[serde(rename = "usecPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub usec_per_second: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeyLatencyItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "event")]
+    pub event: ::std::string::String,
+    #[serde(rename = "latestMs")]
+    pub latest_ms: i64,
+    #[serde(rename = "maxMs")]
+    pub max_ms: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeyPubsub {
+    #[serde(rename = "channels")]
+    pub channels: i64,
+    #[serde(rename = "namesHidden")]
+    pub names_hidden: bool,
+    #[serde(rename = "patterns")]
+    pub patterns: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "top", skip_serializing_if = "::std::option::Option::is_none")]
+    pub top: ::std::option::Option<::std::vec::Vec<DatabaseSampleValkeyPubsubTopItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeyPubsubTopItem {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "subscribers")]
+    pub subscribers: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeyReplicasItem {
+    #[serde(rename = "addr")]
+    pub addr: ::std::string::String,
+    #[serde(rename = "addrHidden")]
+    pub addr_hidden: bool,
+    #[serde(rename = "lagBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lag_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "lagSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lag_seconds: ::std::option::Option<f64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "offset")]
+    pub offset: f64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeySlowLog {
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<DatabaseSampleValkeySlowLogEntriesItem>>,
+    #[serde(rename = "length")]
+    pub length: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleValkeySlowLogEntriesItem {
+    #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
+    pub args: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "argsMasked")]
+    pub args_masked: bool,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "clientHidden")]
+    pub client_hidden: bool,
+    #[serde(rename = "clientName")]
+    pub client_name: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "durationMicros")]
+    pub duration_micros: i64,
+    #[serde(rename = "id")]
+    pub id: i64,
+}
+
 /// `DatabaseSampleView` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -13834,6 +14005,8 @@ pub struct DatabaseSampleViewSample {
     pub traffic: ::std::option::Option<DatabaseSampleViewSampleTraffic>,
     #[serde(rename = "uptimeSeconds")]
     pub uptime_seconds: i64,
+    #[serde(rename = "valkey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub valkey: ::std::option::Option<DatabaseSampleViewSampleValkey>,
     #[serde(rename = "version")]
     pub version: ::std::string::String,
 }
@@ -14019,6 +14192,175 @@ pub struct DatabaseSampleViewSampleTraffic {
     pub out_bytes_per_second: ::std::option::Option<f64>,
     #[serde(rename = "problem")]
     pub problem: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkey {
+    #[serde(rename = "clients", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clients: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleValkeyClientsItem>>,
+    #[serde(rename = "clientsProblem")]
+    pub clients_problem: ::std::string::String,
+    #[serde(rename = "clientsTotal")]
+    pub clients_total: i64,
+    #[serde(rename = "commands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub commands: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleValkeyCommandsItem>>,
+    #[serde(rename = "latency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub latency: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleValkeyLatencyItem>>,
+    #[serde(rename = "latencyProblem")]
+    pub latency_problem: ::std::string::String,
+    #[serde(rename = "pubsub")]
+    pub pubsub: DatabaseSampleViewSampleValkeyPubsub,
+    #[serde(rename = "replicas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub replicas: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleValkeyReplicasItem>>,
+    #[serde(rename = "slowLog")]
+    pub slow_log: DatabaseSampleViewSampleValkeySlowLog,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeyClientsItem {
+    #[serde(rename = "addr")]
+    pub addr: ::std::string::String,
+    #[serde(rename = "addrHidden")]
+    pub addr_hidden: bool,
+    #[serde(rename = "ageSeconds")]
+    pub age_seconds: i64,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "db")]
+    pub db: i64,
+    #[serde(rename = "flags")]
+    pub flags: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "idleSeconds")]
+    pub idle_seconds: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "outputMemory")]
+    pub output_memory: i64,
+    #[serde(rename = "queryBuffer")]
+    pub query_buffer: i64,
+    #[serde(rename = "subscriptions")]
+    pub subscriptions: i64,
+    #[serde(rename = "totalMemory")]
+    pub total_memory: i64,
+    #[serde(rename = "user")]
+    pub user: ::std::string::String,
+    #[serde(rename = "weManageIt")]
+    pub we_manage_it: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeyCommandsItem {
+    #[serde(rename = "calls")]
+    pub calls: f64,
+    #[serde(rename = "callsPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub calls_per_second: ::std::option::Option<f64>,
+    #[serde(rename = "failedCalls")]
+    pub failed_calls: f64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rejectedCalls")]
+    pub rejected_calls: f64,
+    #[serde(rename = "usec")]
+    pub usec: f64,
+    #[serde(rename = "usecPerCall")]
+    pub usec_per_call: f64,
+    #[serde(rename = "usecPerSecond", skip_serializing_if = "::std::option::Option::is_none")]
+    pub usec_per_second: ::std::option::Option<f64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeyLatencyItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "event")]
+    pub event: ::std::string::String,
+    #[serde(rename = "latestMs")]
+    pub latest_ms: i64,
+    #[serde(rename = "maxMs")]
+    pub max_ms: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeyPubsub {
+    #[serde(rename = "channels")]
+    pub channels: i64,
+    #[serde(rename = "namesHidden")]
+    pub names_hidden: bool,
+    #[serde(rename = "patterns")]
+    pub patterns: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "top", skip_serializing_if = "::std::option::Option::is_none")]
+    pub top: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleValkeyPubsubTopItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeyPubsubTopItem {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "subscribers")]
+    pub subscribers: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeyReplicasItem {
+    #[serde(rename = "addr")]
+    pub addr: ::std::string::String,
+    #[serde(rename = "addrHidden")]
+    pub addr_hidden: bool,
+    #[serde(rename = "lagBytes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lag_bytes: ::std::option::Option<f64>,
+    #[serde(rename = "lagSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lag_seconds: ::std::option::Option<f64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "offset")]
+    pub offset: f64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeySlowLog {
+    #[serde(rename = "entries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub entries: ::std::option::Option<::std::vec::Vec<DatabaseSampleViewSampleValkeySlowLogEntriesItem>>,
+    #[serde(rename = "length")]
+    pub length: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DatabaseSampleViewSampleValkeySlowLogEntriesItem {
+    #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
+    pub args: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "argsMasked")]
+    pub args_masked: bool,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "clientHidden")]
+    pub client_hidden: bool,
+    #[serde(rename = "clientName")]
+    pub client_name: ::std::string::String,
+    #[serde(rename = "command")]
+    pub command: ::std::string::String,
+    #[serde(rename = "durationMicros")]
+    pub duration_micros: i64,
+    #[serde(rename = "id")]
+    pub id: i64,
 }
 
 /// `DatabaseSaved` in the OpenAPI contract.
@@ -26744,6 +27086,8 @@ pub struct InstanceHealthAlertsItem {
     pub id: i64,
     #[serde(rename = "level")]
     pub level: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
     #[serde(rename = "message")]
     pub message: ::std::string::String,
     #[serde(rename = "startedAt")]
@@ -26763,6 +27107,8 @@ pub struct InstanceHealthChecksItem {
     pub key: ::std::string::String,
     #[serde(rename = "level")]
     pub level: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
     #[serde(rename = "ok")]
     pub ok: bool,
     #[serde(rename = "since", skip_serializing_if = "::std::option::Option::is_none")]

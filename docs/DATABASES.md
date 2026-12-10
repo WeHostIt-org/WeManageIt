@@ -1,6 +1,6 @@
 # Databases
 
-**Infrastructure → Databases** shows PostgreSQL, Valkey and Redis servers live: connections, transactions, cache hits, memory, keys and more, refreshed every 1 to 5 seconds while you watch and in the background otherwise. For PostgreSQL it also lists every session, who blocks whom and the busiest statements. It only reads. Nothing on this page changes a database, and the logins it uses cannot change one either.
+**Infrastructure → Databases** shows PostgreSQL, Valkey and Redis servers live: connections, transactions, cache hits, memory, keys and more, refreshed every 1 to 5 seconds while you watch and in the background otherwise. For PostgreSQL it also lists every session, who blocks whom and the busiest statements; for Valkey and Redis, every command's statistics, the connected clients, the slow log, latency events and pub/sub. It only reads. Nothing on this page changes a database, and the logins it uses cannot change one either.
 
 The page is part of the full WeManageIt and of [WeObserveIt](WEOBSERVEIT.md).
 
@@ -73,7 +73,9 @@ Rates (per second) are worked out by Core from counters. The first sample, and t
 
 The summary for **PostgreSQL** shows connections against `max_connections` (Near Limit from 80%, Full from 95%), active and idle-in-transaction sessions, transactions per second, cache hit ratio, primary or standby, uptime and version. The tabs below it show the rest: see [PostgreSQL live view](#postgresql-live-view).
 
-**Valkey and Redis** show used memory against `maxmemory` with the eviction policy (Filling from 80%, Nearly Full from 90%, or No Limit), operations per second, network in and out, clients and blocked clients, keys, hit ratio, evicted keys and rejected connections, uptime and version.
+**Valkey and Redis** show used memory against `maxmemory` with the eviction policy (Filling from 80%, Nearly Full from 90%, or No Limit), operations per second, network in and out, clients and blocked clients, keys, hit ratio, evicted keys and rejected connections, uptime and version. The tabs below it show the rest: see [Valkey live view](#valkey-live-view).
+
+A link to a database opens it directly: `#Databases?db=<id>`, with `&tab=<tab>` for a tab (for example `activity` or `slowlog`).
 
 ## PostgreSQL live view
 
@@ -122,13 +124,53 @@ The database's address, login, background interval and, for administrators, the 
 ### What it costs the database
 
 While someone watches, each sample is one read-only transaction on one connection: a few catalog views, the session list (150 rows at most) and, every 10 seconds, `pg_stat_statements`. Database sizes are read every 30 seconds with a two second limit of their own; when that runs out, the page keeps the last size it read (or shows **Unknown**) and the rest of the sample is unaffected. With nobody watching, background samples read only the counters, not the session list or statements.
+
+## Valkey live view
+
+A monitored Valkey or Redis has five tabs under the summary. Like PostgreSQL's, they are part of the Databases page in [Sections](SECTIONS.md).
+
+### Overview
+
+| Panel | What it shows |
+|---|---|
+| **Memory** | Used memory against `maxmemory` (**Filling** from 70%, **Nearly Full** from 85%, earlier than the summary), the eviction policy, writes refused because memory is full (**Refusing Writes**), evicted keys (**Unexpected** on a `noeviction` server), fragmentation with resident memory, the peak, and a chart of the recent samples. With `noeviction`, a full server refuses writes rather than evicting, so a warning shows while it fills |
+| **Operations And Traffic** | Operations per second and network bytes in and out, as the server reports them (`instantaneous_ops_per_sec`, `instantaneous_input_kbps` and `instantaneous_output_kbps`), with the rate over the interval and the running totals, charted. Clients against `maxclients`, blocked clients (**Waiting**) and rejected connections (**Refusing Clients**) |
+| **Keys And Hits** | Keys and keys with an expiry across every database, the hit ratio over the interval, hits, misses and expired keys |
+| **Persistence** | Whether the server keeps an append-only file, the last snapshot, changes since then, whether a save runs now, and **Last Save Failed** when a snapshot or append-only write failed |
+| **Replication** | On a primary, each replica with its state, how far its offset is behind and its last contact. On a replica, the link to its primary (**Up** or **Down**), the last contact and how long the link has been down |
+| **Pub/Sub** | Channels and patterns, and the channels with the most subscribers (up to 50). WeManageIt uses pub/sub on its own Valkey for change signals between Cores |
+| **Latency** | `LATENCY LATEST`: each event with its latest and highest time. Empty while latency monitoring is off (`latency-monitor-threshold` 0, the default) |
+
+### Commands
+
+Every command from `INFO commandstats`: calls, calls per second (the change since the previous sample), total time, time per call, failed and rejected calls. **Sort By** chooses total time, calls, time per call or calls per second.
+
+### Clients
+
+`CLIENT LIST` (up to 200; the count says when there are more): ID, client name, address, last command, age, idle time, database, input and output buffers and subscriptions. **Group By Client Name** (on by default) puts WeManageIt's own connections (names starting with `wmi`, such as `wmi:public:core:a`) first. With more than 1,000 connections the list is not read, to keep each sample cheap, and the tab says so.
+
+### Slow Log
+
+The 32 newest `SLOWLOG` entries: the command and its arguments, how long it took, when, and the client's name and address, with how many entries the server keeps. The server logs commands slower than its `slowlog-log-slower-than` setting (10 milliseconds unless changed). The read-only login cannot read that setting, because reading settings also reveals the server's password.
+
+### Connection
+
+The address, login, background interval and, for administrators, the monitoring login setup.
+
+### What it costs the server
+
+Every sample runs `INFO all`. While someone watches it also runs `CLIENT LIST` (skipped past 1,000 connections), `SLOWLOG GET 32` and `SLOWLOG LEN`, `LATENCY LATEST`, and, when there are channels (up to 1,000), `PUBSUB CHANNELS` and `PUBSUB NUMSUB` for the first 50. None of them reads keys or blocks the server. `KEYS`, `SCAN`, `MONITOR`, `DEBUG` and `CONFIG` are never sent: Core checks each command against the monitoring list before sending it.
+
+When the login may not run one of these commands, that part says so, the rest is shown, and **Missing Permissions** gives the ACL line.
+
 ## Who sees what
 
 - Administrators see every database and make every change: adding, editing logins, removing and settings. Changes are refused through a raised (delegated) request.
 - Anyone else sees the databases they hold a read permission on, of the kind **Databases** (Identity & Access → Permissions, with Applies To one database, all, or a pattern). Core's own databases stay with administrators.
 - Query text and client addresses (of sessions and standbys) are sensitive: they can hold names, addresses and secrets. Administrators see them as they are. Anyone else sees query text with every value masked (strings, numbers and comments become `?`) and cut to 200 characters, marked **Values masked**, and client addresses as **Hidden**, unless they hold the right **Database sensitive data** (Identity & Access → Roles). Core masks before sending: the raw text never reaches their browser, the API or the live stream.
-- People who may see the raw text can tick **Mask Query Text And Addresses** on the Activity tab (`mask=1` in the API), for example while sharing their screen.
-- Every time raw query text is sent (a live view opened, a sample read), the audit trail records `databases.query_text` with the database, never the text itself. Query text is shown live only: it is never stored, logged or written to Observe.
+- On Valkey and Redis, slow log arguments hold key names and values, and channel names can hold people's names or IDs. Anyone without the right sees each argument as `?` (**Arguments masked**), no channel names (only the counts), and client and replica addresses as **Hidden**.
+- People who may see the raw text can tick **Mask Query Text And Addresses** on the Activity tab, or **Mask Arguments And Addresses** on the Clients tab (`mask=1` in the API), for example while sharing their screen.
+- Every time raw query text, arguments or addresses are sent (a live view opened, a sample read), the audit trail records `databases.query_text` with the database, never the text itself. They are shown live only: never stored, logged or written to Observe.
 
 Every change is in the audit trail as `databases.add`, `databases.update`, `databases.remove` and `databases.settings`, with whether a login is saved and never the password.
 
@@ -138,4 +180,4 @@ Each database is a **Database** asset in the [inventory](INVENTORY.md), running 
 
 ## API and CLI
 
-The routes are under `/api/databases` ([API](openapi.json)): list, add, read, change and remove, `/settings`, `/{id}/sample` for the newest sample, and `/{id}/live`, a server-sent event stream (`open`, then `sample` events). A PostgreSQL sample read while someone watches has `postgres` (`sessions`, `standbys` or `receiver`, `io` and `statements`) and `traffic`. Both routes take `mask=1`. The `wmi` command line has the same operations, generated from the API ([CLI](CLI.md#any-api-operation)). For example, `wmi call readDatabaseSLatestSample <id>` prints the newest sample with the current sessions as JSON, and `wmi call readDatabaseSLatestSample <id> -q mask=1` prints it masked.
+The routes are under `/api/databases` ([API](openapi.json)): list, add, read, change and remove, `/settings`, `/{id}/sample` for the newest sample, and `/{id}/live`, a server-sent event stream (`open`, then `sample` events). A PostgreSQL sample read while someone watches has `postgres` (`sessions`, `standbys` or `receiver`, `io` and `statements`) and `traffic`; a Valkey or Redis sample has `valkey` (`commands`, `clients`, `slowLog`, `latency`, `pubsub` and `replicas`). Both routes take `mask=1`. The `wmi` command line has the same operations, generated from the API ([CLI](CLI.md#any-api-operation)). For example, `wmi call readDatabaseSLatestSample <id>` prints the newest sample with the current sessions as JSON, and `wmi call readDatabaseSLatestSample <id> -q mask=1` prints it masked.

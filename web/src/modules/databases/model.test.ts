@@ -22,6 +22,15 @@ import {
   remember,
   statusText,
   type Sample,
+  valkeyMemory,
+  persistence,
+  sortCommands,
+  groupClients,
+  micros,
+  kbps,
+  databaseHash,
+  routeFromHash,
+  corePostgresID,
 } from "./model";
 
 const sample = (over: Partial<Sample>): Sample => ({
@@ -272,4 +281,124 @@ test("only the newest good sample keeps its sessions", () => {
   // A failed sample keeps the last good one's detail.
   list = remember(list, sample({ ok: false }));
   assert.ok(list[1].postgres);
+});
+
+test("Valkey memory warns well before full, in words", () => {
+  assert.equal(valkeyMemory(600, 1000).state, undefined);
+  assert.equal(valkeyMemory(700, 1000).state, "Filling");
+  assert.equal(valkeyMemory(850, 1000).state, "Nearly Full");
+  assert.equal(valkeyMemory(850, 1000).tone, "bad");
+  assert.equal(valkeyMemory(850, 0).state, "No Limit");
+  assert.equal(valkeyMemory(undefined, 1000).tone, "unknown");
+});
+
+test("persistence names a failed save", () => {
+  assert.equal(persistence({ aof_enabled: "0" }).text, "Snapshots");
+  assert.equal(
+    persistence({ aof_enabled: "1", aof_last_write_status: "err" }).state,
+    "Last Save Failed",
+  );
+  assert.equal(persistence({ rdb_last_bgsave_status: "ok" }).state, undefined);
+});
+
+test("commands sort by time, calls, time per call and rate", () => {
+  const c = (
+    name: string,
+    calls: number,
+    usec: number,
+    cps: number | null,
+  ) => ({
+    name,
+    calls,
+    usec,
+    usecPerCall: usec / calls,
+    rejectedCalls: 0,
+    failedCalls: 0,
+    callsPerSecond: cps,
+    usecPerSecond: null,
+  });
+  const list = [
+    c("get", 100, 300, 2),
+    c("set", 10, 900, null),
+    c("hgetall", 5, 500, 9),
+  ];
+  assert.deepEqual(
+    sortCommands(list, "time").map((x) => x.name),
+    ["set", "hgetall", "get"],
+  );
+  assert.deepEqual(
+    sortCommands(list, "calls").map((x) => x.name),
+    ["get", "set", "hgetall"],
+  );
+  assert.deepEqual(
+    sortCommands(list, "perCall").map((x) => x.name),
+    ["hgetall", "set", "get"],
+  );
+  assert.deepEqual(
+    sortCommands(list, "rate").map((x) => x.name),
+    ["hgetall", "get", "set"],
+  );
+});
+
+test("clients group by name with WeManageIt's own first", () => {
+  const c = (id: string, name: string, weManageIt = false) => ({
+    id,
+    name,
+    weManageIt,
+    ageSeconds: 1,
+    idleSeconds: 0,
+    db: 0,
+    command: "get",
+    flags: "N",
+    queryBuffer: 0,
+    outputMemory: 0,
+    totalMemory: 0,
+    subscriptions: 0,
+  });
+  const groups = groupClients([
+    c("1", ""),
+    c("2", "app"),
+    c("3", "wmi:public:core:a", true),
+    c("4", "app"),
+  ]);
+  assert.deepEqual(
+    groups.map((g) => [g.name, g.clients.length]),
+    [
+      ["wmi:public:core:a", 1],
+      ["app", 2],
+      ["No Client Name", 1],
+    ],
+  );
+});
+
+test("micros and kbps read in units people know", () => {
+  assert.equal(micros(5), "5.0 µs");
+  assert.equal(micros(25000), "25 ms");
+  assert.equal(micros(null), "—");
+  assert.equal(kbps(1), "1.0 KiB/s");
+  assert.equal(kbps(undefined), "—");
+});
+
+test("database links round-trip", () => {
+  assert.equal(databaseHash(""), "#Databases");
+  const h = databaseHash(corePostgresID, "activity");
+  assert.deepEqual(routeFromHash(h), { db: corePostgresID, tab: "activity" });
+  assert.deepEqual(routeFromHash("#Alerts?db=x"), { db: "", tab: "" });
+});
+
+test("only the newest sample keeps Valkey's live detail", () => {
+  const detail = {
+    commands: [],
+    clients: [],
+    clientsTotal: 0,
+    slowLog: { entries: [], length: 0 },
+    latency: [],
+    pubsub: { channels: 0, patterns: 0, top: [] },
+    replicas: [],
+  };
+  const a = sample({ engine: "valkey", valkey: detail });
+  const b = sample({ engine: "valkey", valkey: detail });
+  const kept = remember([a], b);
+  assert.equal(kept[0].valkey, undefined);
+  assert.ok(kept[1].valkey);
 });
