@@ -42,10 +42,10 @@ type fwOverview struct {
 	Recent  []fwEvent  `json:"recent"`
 }
 
-// firewall reads Firewall Management: status, blocks and watch. It changes
+// firewall reads Firewall Management: status, blocks, watch and traffic. It changes
 // nothing on any Server.
 func (c *CLI) firewall(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5]")
+	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -55,6 +55,7 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 	source := fs.String("source", "", "only this source")
 	server := fs.String("server", "", "only this Server (name or ID)")
 	interval := fs.Int("interval", 2, "seconds between reads, 1-5")
+	hours := fs.Int("hours", 1, "traffic period in hours: 1, 24 or 168")
 	rest, err := parse(fs, args[1:])
 	if err != nil {
 		return err
@@ -108,6 +109,8 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 			return errors.New("--interval is 1 to 5 seconds")
 		}
 		return c.watchFirewall(ctx, *server, time.Duration(*interval)*time.Second)
+	case "traffic":
+		return c.firewallTraffic(ctx, *server, *hours, *asJSON)
 	}
 	return usage
 }
@@ -207,4 +210,98 @@ func (c *CLI) watchFirewall(ctx context.Context, server string, interval time.Du
 		case <-time.After(interval):
 		}
 	}
+}
+
+type fwFlowCount struct {
+	BytesIn     int64 `json:"bytesIn"`
+	BytesOut    int64 `json:"bytesOut"`
+	Connections int64 `json:"connections"`
+}
+
+type fwTraffic struct {
+	Servers []struct {
+		EnvironmentID string      `json:"environmentId"`
+		Name          string      `json:"name"`
+		State         string      `json:"state"`
+		Message       string      `json:"message"`
+		StaleReason   string      `json:"staleReason"`
+		Totals        fwFlowCount `json:"totals"`
+	} `json:"servers"`
+	Totals  fwFlowCount `json:"totals"`
+	Remotes int         `json:"remotes"`
+	Talkers []struct {
+		fwFlowCount
+		Address string   `json:"address"`
+		Names   []string `json:"names"`
+		Geo     string   `json:"geo"`
+		Ports   []int    `json:"ports"`
+	} `json:"talkers"`
+}
+
+// firewallTraffic prints traffic over the last hours: totals per Server and
+// the top talkers. server is a name or ID.
+func (c *CLI) firewallTraffic(ctx context.Context, server string, hours int, asJSON bool) error {
+	if hours != 1 && hours != 24 && hours != 168 {
+		return errors.New("--hours is 1, 24 or 168")
+	}
+	q := url.Values{"hours": {strconv.Itoa(hours)}}
+	var v fwTraffic
+	if server != "" {
+		if err := c.api(ctx, "GET", "/api/firewall/traffic?"+q.Encode(), nil, &v); err != nil {
+			return err
+		}
+		env := ""
+		for _, s := range v.Servers {
+			if s.Name == server || s.EnvironmentID == server {
+				env = s.EnvironmentID
+			}
+		}
+		if env == "" {
+			return fmt.Errorf("no Server %q can be sampled", server)
+		}
+		q.Set("server", env)
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/traffic?"+q.Encode(), nil, &v); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(v)
+	}
+	rows := [][]string{}
+	for _, s := range v.Servers {
+		state := s.State
+		if s.State == "off" {
+			state = "not collected"
+		} else if s.Message != "" && s.State != "ok" {
+			state += ": " + s.Message
+		}
+		rows = append(rows, []string{s.Name, state, size(s.Totals.BytesIn), size(s.Totals.BytesOut)})
+	}
+	c.table("SERVER\tSTATE\tRECEIVED\tSENT", rows)
+	fmt.Fprintf(c.Stdout, "\n%s received, %s sent, %d new connections, %d remote addresses\n\n", size(v.Totals.BytesIn), size(v.Totals.BytesOut), v.Totals.Connections, v.Remotes)
+	rows = [][]string{}
+	for _, t := range v.Talkers {
+		ports := []string{}
+		for _, p := range t.Ports {
+			ports = append(ports, strconv.Itoa(p))
+		}
+		rows = append(rows, []string{t.Address, dash(strings.Join(t.Names, ",")), dash(t.Geo), dash(strings.Join(ports, ",")), size(t.BytesIn), size(t.BytesOut)})
+	}
+	c.table("REMOTE\tNAMES\tCOUNTRY\tPORTS\tRECEIVED\tSENT", rows)
+	return nil
+}
+
+// size words a byte count in binary units.
+func size(n int64) string {
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
+	f := float64(n)
+	i := 0
+	for f >= 1024 && i < len(units)-1 {
+		f /= 1024
+		i++
+	}
+	if i == 0 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f %s", f, units[i])
 }

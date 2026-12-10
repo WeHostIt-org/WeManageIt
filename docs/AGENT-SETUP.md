@@ -69,6 +69,8 @@ Differences from the systemd service:
 - [Firewall](FIREWALL.md) reads also need the host's network namespace (`network_mode: host`, and `pid: host` so the
   agent can confirm it) and the `NET_ADMIN` capability, which listing the nftables and iptables rulesets requires
   (`cap_add: [NET_ADMIN]`). The native agent running as root has both.
+- Firewall [traffic sampling](FIREWALL.md#traffic) needs the same, and byte counts need
+  `net.netfilter.nf_conntrack_acct=1` on the host. Noting names from DNS answers also needs `cap_add: [NET_RAW]`.
 - `-terminal` opens shells inside the agent container, not on the host. Use the systemd service for host shells.
 - Host Scripts (`-host-scripts`) are refused in a container, where they would run inside the agent's container. Use the systemd service.
 

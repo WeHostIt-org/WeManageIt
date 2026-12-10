@@ -4927,11 +4927,35 @@
     "Status": 200
   },
   {
+    "Name": "readTrafficView",
+    "Method": "GET",
+    "Path": "/api/firewall/traffic",
+    "Title": "Read the traffic view",
+    "Note": "Each Server's traffic sampler state, and over hours (1, 24 or 168) ending at end (RFC 3339, within 31 days; now when empty): totals, a per-minute or per-hour series, top talkers with DNS names, GeoIP and ports, top ports, processes, container egress, countries, networks and new destinations. server narrows to one Server, direction to out, in, local or forward. live=1 samples stale Servers again (max seconds, 1-5) while the window ends now. Only Servers the person may read. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallTraffic",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTrafficFlowRecords",
+    "Method": "GET",
+    "Path": "/api/firewall/traffic/flows",
+    "Title": "List traffic flow records",
+    "Note": "Flow records over the same window, largest first: q is an address or CIDR range, port, process and container narrow further, limit is 1-1000 (100). 403 when server names a Server the person may not read. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TrafficFlowRecord[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readWhatIsCollectedOnServer",
     "Method": "GET",
     "Path": "/api/environments/{id}/firewall/collect",
     "Title": "Read what is collected on a Server",
-    "Note": "Whether its proxy access log is read (on by default) and from which file, and whether traffic is collected (off by default) and how often.",
+    "Note": "Whether its proxy access log is read (on by default) and from which file, whether traffic is sampled (off by default), how often, and whether names are noted from DNS answers (trafficDns).",
     "Access": "user",
     "Input": "",
     "Output": "FirewallCollect",

@@ -3445,9 +3445,27 @@ impl Client {
         self.call("GET", "/api/firewall/proxy", query, None).await
     }
 
+    /// Read the traffic view.
+    ///
+    /// Each Server's traffic sampler state, and over hours (1, 24 or 168) ending at end (RFC 3339, within 31 days; now when empty): totals, a per-minute or per-hour series, top talkers with DNS names, GeoIP and ports, top ports, processes, container egress, countries, networks and new destinations. server narrows to one Server, direction to out, in, local or forward. live=1 samples stale Servers again (max seconds, 1-5) while the window ends now. Only Servers the person may read. Read-only.
+    ///
+    /// `GET /api/firewall/traffic` · requires any role.
+    pub async fn read_traffic_view(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/traffic", query, None).await
+    }
+
+    /// List traffic flow records.
+    ///
+    /// Flow records over the same window, largest first: q is an address or CIDR range, port, process and container narrow further, limit is 1-1000 (100). 403 when server names a Server the person may not read. Read-only.
+    ///
+    /// `GET /api/firewall/traffic/flows` · requires any role.
+    pub async fn list_traffic_flow_records(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/traffic/flows", query, None).await
+    }
+
     /// Read what is collected on a Server.
     ///
-    /// Whether its proxy access log is read (on by default) and from which file, and whether traffic is collected (off by default) and how often.
+    /// Whether its proxy access log is read (on by default) and from which file, whether traffic is sampled (off by default), how often, and whether names are noted from DNS answers (trafficDns).
     ///
     /// `GET /api/environments/{id}/firewall/collect` · requires any role.
     pub async fn read_what_is_collected_on_server(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {

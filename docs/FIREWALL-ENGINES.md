@@ -57,6 +57,26 @@ common log format with Traefik's trailing request count, router, backend URL and
 `internal/agent/testdata/firewall/` and it has fuzz tests. An older agent answers that it does not know the task, and
 the page says to upgrade it. The task is not one an unapproved Server may answer.
 
+### Traffic samples
+
+Core sends a `traffic-sample` task (`internal/agentprotocol/traffic.go`) with the most records it wants, whether to
+note DNS names and the Server's interval. The agent answers with per-minute flow records, names, the connections it
+tracks, what it left out, and what the sample cost (wall time, CPU time and memory kept). The agent enforces its own
+limits whatever Core asks: 2,000 records and 500 names per answer, 50,000 tracked connections, a 32 MiB table, a 250 ms
+budget and one sample every 4 seconds (a sooner request answers `too_soon`). The first sample only notes counters;
+later ones send what changed.
+
+- `internal/agent/traffic_parse.go` reads the connection tracking table in the format of `/proc/net/nf_conntrack` and
+  of `conntrack -L -o extended` (conntrack-tools): the first `src=`/`dst=`/`sport=`/`dport=` group is the
+  original direction, the second the reply, and `packets=`/`bytes=` appear when `nf_conntrack_acct` is on. It
+  reads the socket tables in the kernel's `/proc/net/tcp` format (hex address:port, state, inode).
+- `internal/agent/dns_parse.go` reads DNS answers as RFC 1035 describes them (header, question, answers, name
+  compression with a jump limit), A and AAAA records only.
+- `internal/agent/dnscapture_linux.go` opens a packet socket with a kernel filter that passes only UDP from port 53, so
+  no other packet reaches the agent.
+
+Fixtures are in `internal/agent/testdata/firewall/`, and both parsers have fuzz tests. `BenchmarkTrafficSample` samples
+a table of 20,000 connections.
 ## Adding an engine adapter
 
 1. Add the engine's ID to `internal/agentprotocol/firewall.go`.

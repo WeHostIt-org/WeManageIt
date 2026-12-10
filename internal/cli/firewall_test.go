@@ -69,3 +69,43 @@ func TestFirewallCommands(t *testing.T) {
 		t.Fatalf("watch:\n%s", out)
 	}
 }
+
+// TestFirewallTraffic prints totals per Server and the top talkers for one
+// Server named on the command line.
+func TestFirewallTraffic(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/api/firewall/traffic" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		if r.URL.Query().Get("hours") != "24" {
+			t.Errorf("hours %s", r.URL.RawQuery)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("server") == "" {
+			w.Write([]byte(`{"servers":[{"environmentId":"e1","name":"web-1","state":"ok"},{"environmentId":"e2","name":"db-1","state":"off"}]}`))
+			return
+		}
+		if r.URL.Query().Get("server") != "e1" {
+			t.Errorf("server %s", r.URL.RawQuery)
+		}
+		w.Write([]byte(`{"servers":[{"environmentId":"e1","name":"web-1","state":"ok","totals":{"bytesIn":2048,"bytesOut":10}},{"environmentId":"e2","name":"db-1","state":"off"}],"totals":{"bytesIn":2048,"bytesOut":10,"connections":3},"remotes":1,"talkers":[{"address":"93.184.216.34","names":["www.example.com"],"geo":"US","ports":[443],"bytesIn":2048,"bytesOut":10}]}`))
+	}))
+	defer srv.Close()
+	var out, errOut bytes.Buffer
+	c := &CLI{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Getenv: func(k string) string {
+		return map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test"}[k]
+	}}
+	if code := c.Run(context.Background(), []string{"firewall", "traffic", "--server", "web-1", "--hours", "24"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	s := out.String()
+	for _, want := range []string{"not collected", "2.0 KiB", "www.example.com", "443", "3 new connections"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q:\n%s", want, s)
+		}
+	}
+	out.Reset()
+	if code := c.Run(context.Background(), []string{"firewall", "traffic", "--hours", "2"}); code == 0 {
+		t.Fatal("accepted --hours 2")
+	}
+}

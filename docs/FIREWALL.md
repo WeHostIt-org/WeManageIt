@@ -3,7 +3,8 @@
 **Security & Access → Firewall** shows the host firewall of each of your agent-managed Servers: which engines run,
 which one is in control, the rules in their own words and in one common form, the addresses blocked across every
 source, and firewall events such as blocked connections. It also reads the access logs of Traefik and Pangolin in front
-of your services, and Cloudflare's security events for your zones.
+of your services, Cloudflare's security events for your zones, and, where you turn it on, which addresses, ports,
+processes and containers each Server talks to.
 
 This version only reads. WeManageIt changes nothing in any Server's firewall, proxy or Cloudflare zone: no rule is
 added, removed or reordered, and no address is blocked or unblocked from this page. Banning and unbanning stay on the
@@ -84,13 +85,63 @@ back. Each event is kept once, by its Ray ID. Cloudflare keeps these events for 
 
 **Read Now** reads a connection at once. A token Cloudflare refuses is shown as **Read failed** with the reason.
 
+## Traffic
+
+The **Traffic** tab shows who each Server talks to: totals and a per-minute or per-hour series, the remote addresses
+with the most traffic (with the names DNS gave them, their country and network, and their ports), the busiest ports,
+processes, container egress, countries and networks, new destinations, and a flow explorer you can narrow by address
+or range, port and process. Choose a period of an hour, 24 hours or 7 days, and move **Window Ends** back to see an
+earlier window. **Talks To** on a Server narrows the tab to that Server.
+
+Traffic is **off by default** on every Server. Turn it on per Server with **Collection** (on the **Traffic** or
+**Pangolin and Proxy** tab): **Sample Traffic**, **Sample Every** (5 to 60 seconds, 15 by default) and **Note Names
+From DNS Answers**. The same rules apply as for the access log: write access to the Server and the **Firewall Data
+Collection** right, a list of what changes, a check that no one else changed it meanwhile, and an audit entry.
+
+### How it is sampled
+
+Each sample, the agent reads, without a shell and with fixed arguments:
+
+- the kernel's connection tracking table (`/proc/net/nf_conntrack`, else `conntrack -L -o extended`), with byte and
+  packet counters when the kernel keeps them;
+- the socket tables (`/proc/net/tcp`, `tcp6`, `udp`, `udp6`) and, at most every 30 seconds, which process and
+  container own each socket (`/proc/<pid>/fd`, `comm` and `cgroup`);
+- Docker's container list, to name published ports' containers (`project/service` for Compose);
+- with **Note Names From DNS Answers**, the DNS answers the Server receives (UDP source port 53 only, filtered in the
+  kernel), keeping only name and address pairs. This needs `CAP_NET_RAW` and runs only on Linux.
+
+It sends per-minute totals per direction (outgoing, incoming, local or forwarded), protocol, remote address, port,
+process and container. Packet contents never leave the Server, and nothing is captured but DNS answers.
+
+The sampler has hard limits on the agent, whatever Core asks: at most 2,000 records and 500 names per sample, 50,000
+tracked connections, 32 MiB of connection table, 250 ms of work per sample (the rest of the table waits for the next
+one), and one sample every 4 seconds. DNS watching keeps at most 4,096 names, reads at most 200 answers a second, and
+stops by itself when Core has not asked for a while. When a sample hits a limit, the tab says totals may be low.
+
+Core samples each Server at its interval. While someone watches the Traffic tab with the window ending now, it samples
+every 5 seconds, and the tab shows how fresh it is, with **Pause** and **Resume**; it stops while the browser tab is
+hidden.
+
+Without byte counters (`net.netfilter.nf_conntrack_acct=0`, the default on many systems) the tab counts connections
+only and says so. Turn them on with `sysctl -w net.netfilter.nf_conntrack_acct=1`.
+
+### New destinations
+
+For the first day after sampling starts, the Server's destinations are learnt. After that, a network (/24 for IPv4,
+/48 for IPv6) and port a Server has not talked to before is a `new_destination` event from the `netflow` source, with
+the process or container that opened it; at most 50 per sample.
+
+### Metrics
+
+Traffic metrics use the prefix `wmi_netflow_` (`wmi_flow_` belongs to Automation Flows); see [Metrics](METRICS.md).
+
 ## How fresh it is
 
 Live views stay within 5 seconds of the Server:
 
-- While you look at **Overview** or a Server's **Rules**, the page asks again every 1, 2, 3 or 5 seconds (2 by default;
-  your choice is kept in this browser). Each time, Core reads a Server again when what it has is older than your
-  interval. **Pause** stops this; the page also stops while its browser tab is hidden.
+- While you look at **Overview**, a Server's **Rules** or **Traffic**, the page asks again every 1, 2, 3 or 5 seconds
+  (2 by default; your choice is kept in this browser). Each time, Core reads a Server again when what it has is older
+  than your interval (traffic: 5 seconds at the most, the agent's own limit being one sample every 4 seconds). **Pause** stops this; the page also stops while its browser tab is hidden.
 - Every Server is also read in the background every minute (a setting).
 - Each view shows **Updated N s ago**. Past 5 seconds it says **Stale** and why: not read yet, the agent is offline,
   the Server cannot be read, or live reads are off in the settings.
@@ -109,6 +160,7 @@ When a read fails, the last rules stay on the page, marked with the failure and 
   that does not answer is named above the list.
 - **Rules**: one Server at a time: its engines with their versions and default policies, its rules in evaluation order
   with counters and the native rule, the ports Docker publishes, conflicts, and its recent events.
+- **Traffic**: see [Traffic](#traffic) above.
 - **Pangolin and Proxy**: proxies read, requests, server errors, refused requests and the mean response time; each
   Server's proxy state, log and freshness, and **Collection**; requests per minute (last hour) or per hour (24 hours or
   7 days), answered and refused; routers with their rates, 5xx share and response time; top paths, user agents and
@@ -138,7 +190,7 @@ place by time). `before` takes the ID of the last event shown to read the next p
 CrowdSec's active decisions (left out: simulated ones and community blocklists) appear on **Blocks** and as `ban`
 events. Refused proxy requests are `traefik` or `pangolin` events (`denied`, `auth_failed`, `rate_limited`) with the
 host, method, path and status; Cloudflare's are `cloudflare` events (`block`, `challenge`, `rate_limited`, `allow`,
-`log`) with the rule that matched.
+`log`) with the rule that matched. New destinations are `netflow` events (`new_destination`).
 
 Each source has a budget of events per minute (6,000 by default); beyond it, events are sampled and each kept event
 counts for the ones left out. Each source can be turned off in the settings.
@@ -150,6 +202,9 @@ counts for the ones left out. Each source can be turned off in the settings.
 - Events are kept 90 days (a setting from 7 to 365).
 - Per-minute proxy counts and top paths, user agents and clients are kept 7 days (a setting from 1 to 30); refused
   client addresses there are never kept longer than full addresses.
+- Per-minute traffic is kept as long as per-minute proxy counts; hourly traffic as long as events. Remote addresses in
+  traffic are truncated like events after the full-address period, merging the records of a network, and names from
+  DNS answers are kept no longer than full addresses. Known destinations are kept by network only.
 - Searching for an address still finds truncated events in its network.
 
 ## GeoIP
@@ -171,9 +226,9 @@ download at another HTTPS address holding the same files; private and internal a
 | Keep Events | 90 days | 7–365 |
 | Keep Full Addresses | 30 days | 1–30 |
 | Events per Minute per Source | 6,000 | 100–100,000 |
-| Keep Proxy Counts | 7 days | 1–30 |
+| Keep Per-Minute Counts | 7 days | 1–30; per-minute proxy counts and traffic |
 | Read Cloudflare Every | 300 s | 60–3,600 s |
-| Event Sources | All on | Host firewall, Fail2ban, CrowdSec, Pangolin, Cloudflare, Traefik, intrusion detection. Turning off Traefik and Pangolin stops proxy reads; turning off Cloudflare keeps zone health but stops reading its events. |
+| Event Sources | All on | Host firewall, Fail2ban, CrowdSec, Pangolin, Cloudflare, Traefik, intrusion detection, traffic. Turning off traffic stops all sampling. Turning off Traefik and Pangolin stops proxy reads; turning off Cloudflare keeps zone health but stops reading its events. |
 | GeoIP | Off | |
 
 Saving needs the version you opened (another administrator's change in between is refused) and is audited, as is
@@ -181,7 +236,7 @@ Saving needs the version you opened (another administrator's change in between i
 
 ## Who sees what
 
-Overview, Blocks, Pangolin and Proxy, and events show only Servers you may read; a Server's rules need read access to
+Overview, Blocks, Traffic, Pangolin and Proxy, and events show only Servers you may read; a Server's rules need read access to
 it. Cloudflare events belong to no Server, so only administrators see them, on the Cloudflare tab and in the event
 list. Cloudflare connections and Settings are for administrators.
 
@@ -191,6 +246,7 @@ list. Cloudflare connections and Settings are for administrators.
 wmi firewall status            # every Server's firewall state
 wmi firewall blocks [address]  # blocked addresses, optionally in a range
 wmi firewall watch [--server NAME] [--interval 2]  # live, until Ctrl+C
+wmi firewall traffic [--server NAME] [--hours 24]  # traffic totals and top talkers
 ```
 
 `watch` follows every event source, refused proxy requests and Cloudflare events included.

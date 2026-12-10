@@ -156,6 +156,8 @@ Firewall (read-only):
                               Blocked addresses merged across sources
   firewall watch [--server NAME] [--interval 1-5]
                               Follow firewall events live until Ctrl+C
+  firewall traffic [--server NAME] [--hours 1|24|168] [--json]
+                              Traffic totals and top talkers
 
 Any API operation:
   ops [filter]                List operations available to API keys

@@ -35808,6 +35808,9 @@
           "traffic": {
             "type": "boolean"
           },
+          "trafficDns": {
+            "type": "boolean"
+          },
           "trafficSeconds": {
             "type": "integer"
           },
@@ -36488,6 +36491,9 @@
                           "type": "string"
                         },
                         "traffic": {
+                          "type": "boolean"
+                        },
+                        "trafficDns": {
                           "type": "boolean"
                         },
                         "trafficSeconds": {
@@ -37280,6 +37286,650 @@
           },
           "version": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "FirewallTraffic": {
+        "additionalProperties": false,
+        "properties": {
+          "containers": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "remotes": {
+                      "type": "integer"
+                    },
+                    "server": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "countries": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "remotes": {
+                      "type": "integer"
+                    },
+                    "server": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "geoip": {
+            "type": "boolean"
+          },
+          "hours": {
+            "type": "integer"
+          },
+          "live": {
+            "additionalProperties": false,
+            "properties": {
+              "backgroundSeconds": {
+                "type": "integer"
+              },
+              "maxAgeSeconds": {
+                "type": "integer"
+              },
+              "on": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "networks": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "remotes": {
+                      "type": "integer"
+                    },
+                    "server": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newDestinations": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "asOrg": {
+                      "type": "string"
+                    },
+                    "asn": {
+                      "type": "integer"
+                    },
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "confidence": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "dstIp": {
+                      "type": "string"
+                    },
+                    "environmentId": {
+                      "type": "string"
+                    },
+                    "geo": {
+                      "type": "string"
+                    },
+                    "host": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "integer"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "port": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "rule": {
+                      "type": "string"
+                    },
+                    "server": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "srcIp": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "userAgent": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ports": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "remotes": {
+                      "type": "integer"
+                    },
+                    "server": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "processes": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "remotes": {
+                      "type": "integer"
+                    },
+                    "server": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remotes": {
+            "type": "integer"
+          },
+          "sampled": {
+            "type": "boolean"
+          },
+          "series": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "servers": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "accounting": {
+                      "type": "boolean"
+                    },
+                    "checkedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "collect": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "environmentId": {
+                          "type": "string"
+                        },
+                        "proxyLog": {
+                          "type": "boolean"
+                        },
+                        "proxyPath": {
+                          "type": "string"
+                        },
+                        "traffic": {
+                          "type": "boolean"
+                        },
+                        "trafficDns": {
+                          "type": "boolean"
+                        },
+                        "trafficSeconds": {
+                          "type": "integer"
+                        },
+                        "updatedAt": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "updatedBy": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "conntrack": {
+                      "type": "string"
+                    },
+                    "cpuMillis": {
+                      "type": "integer"
+                    },
+                    "dns": {
+                      "type": "string"
+                    },
+                    "environmentId": {
+                      "type": "string"
+                    },
+                    "mayCollect": {
+                      "type": "boolean"
+                    },
+                    "memoryBytes": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "sampled": {
+                      "type": "boolean"
+                    },
+                    "since": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sockets": {
+                      "type": "boolean"
+                    },
+                    "staleReason": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "tookMillis": {
+                      "type": "integer"
+                    },
+                    "totals": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "bytesIn": {
+                          "type": "integer"
+                        },
+                        "bytesOut": {
+                          "type": "integer"
+                        },
+                        "connections": {
+                          "type": "integer"
+                        },
+                        "packetsIn": {
+                          "type": "integer"
+                        },
+                        "packetsOut": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "talkers": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "address": {
+                      "type": "string"
+                    },
+                    "asOrg": {
+                      "type": "string"
+                    },
+                    "asn": {
+                      "type": "integer"
+                    },
+                    "bytesIn": {
+                      "type": "integer"
+                    },
+                    "bytesOut": {
+                      "type": "integer"
+                    },
+                    "connections": {
+                      "type": "integer"
+                    },
+                    "geo": {
+                      "type": "string"
+                    },
+                    "names": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "packetsIn": {
+                      "type": "integer"
+                    },
+                    "packetsOut": {
+                      "type": "integer"
+                    },
+                    "ports": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "integer"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "servers": {
+                      "type": "integer"
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totals": {
+            "additionalProperties": false,
+            "properties": {
+              "bytesIn": {
+                "type": "integer"
+              },
+              "bytesOut": {
+                "type": "integer"
+              },
+              "connections": {
+                "type": "integer"
+              },
+              "packetsIn": {
+                "type": "integer"
+              },
+              "packetsOut": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
           }
         },
         "type": "object"
@@ -121607,6 +122257,84 @@
         ],
         "type": "object"
       },
+      "TrafficFlowRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "asOrg": {
+            "type": "string"
+          },
+          "asn": {
+            "type": "integer"
+          },
+          "bytesIn": {
+            "type": "integer"
+          },
+          "bytesOut": {
+            "type": "integer"
+          },
+          "connections": {
+            "type": "integer"
+          },
+          "container": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "environmentId": {
+            "type": "string"
+          },
+          "first": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "geo": {
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "packetsIn": {
+            "type": "integer"
+          },
+          "packetsOut": {
+            "type": "integer"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "process": {
+            "type": "string"
+          },
+          "proto": {
+            "type": "string"
+          },
+          "remote": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "TransferJob": {
         "additionalProperties": false,
         "properties": {
@@ -199048,7 +199776,7 @@
     },
     "/api/environments/{id}/firewall/collect": {
       "get": {
-        "description": "Whether its proxy access log is read (on by default) and from which file, and whether traffic is collected (off by default) and how often.",
+        "description": "Whether its proxy access log is read (on by default) and from which file, whether traffic is sampled (off by default), how often, and whether names are noted from DNS answers (trafficDns).",
         "operationId": "get_api_environments_id_firewall_collect",
         "parameters": [
           {
@@ -229653,6 +230381,253 @@
           "firewall"
         ],
         "x-access": "admin"
+      }
+    },
+    "/api/firewall/traffic": {
+      "get": {
+        "description": "Each Server's traffic sampler state, and over hours (1, 24 or 168) ending at end (RFC 3339, within 31 days; now when empty): totals, a per-minute or per-hour series, top talkers with DNS names, GeoIP and ports, top ports, processes, container egress, countries, networks and new destinations. server narrows to one Server, direction to out, in, local or forward. live=1 samples stale Servers again (max seconds, 1-5) while the window ends now. Only Servers the person may read. Read-only.",
+        "operationId": "get_api_firewall_traffic",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirewallTraffic"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read the traffic view",
+        "tags": [
+          "firewall"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/firewall/traffic/flows": {
+      "get": {
+        "description": "Flow records over the same window, largest first: q is an address or CIDR range, port, process and container narrow further, limit is 1-1000 (100). 403 when server names a Server the person may not read. Read-only.",
+        "operationId": "get_api_firewall_traffic_flows",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrafficFlowRecord"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "List traffic flow records",
+        "tags": [
+          "firewall"
+        ],
+        "x-access": "user"
       }
     },
     "/api/fleets/deployments": {

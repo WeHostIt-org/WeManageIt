@@ -21,7 +21,8 @@ import (
 )
 
 // CollectRight lets its holder choose, on Servers they may change, what
-// Firewall Management collects there: proxy access logs and traffic.
+// Firewall Management collects there: proxy access logs, traffic and the
+// names in DNS answers.
 const CollectRight = "firewall.collect"
 
 // Collect is a Server's collection choices (fw_collect). Proxy logs are on
@@ -34,10 +35,14 @@ type Collect struct {
 	ProxyPath string `json:"proxyPath"`
 	Traffic   bool   `json:"traffic"`
 	// TrafficSeconds is how often the agent samples connections (5–60).
-	TrafficSeconds int        `json:"trafficSeconds"`
-	Version        int        `json:"version"`
-	UpdatedAt      *time.Time `json:"updatedAt,omitempty"`
-	UpdatedBy      string     `json:"updatedBy,omitempty"`
+	TrafficSeconds int `json:"trafficSeconds"`
+	// TrafficDNS has the agent note the names in DNS answers the host
+	// receives, so addresses carry the names that were looked up. Off by
+	// default.
+	TrafficDNS bool       `json:"trafficDns"`
+	Version    int        `json:"version"`
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	UpdatedBy  string     `json:"updatedBy,omitempty"`
 }
 
 func defaultCollect(env string) Collect {
@@ -58,8 +63,8 @@ func (m *Module) readCollect(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, env string) (Collect, error) {
 	c := defaultCollect(env)
-	err := q.QueryRow(ctx, `SELECT proxy_log,proxy_path,traffic,traffic_seconds,version,updated_at,updated_by FROM fw_collect WHERE environment_id::text=$1`, env).
-		Scan(&c.ProxyLog, &c.ProxyPath, &c.Traffic, &c.TrafficSeconds, &c.Version, &c.UpdatedAt, &c.UpdatedBy)
+	err := q.QueryRow(ctx, `SELECT proxy_log,proxy_path,traffic,traffic_seconds,traffic_dns,version,updated_at,updated_by FROM fw_collect WHERE environment_id::text=$1`, env).
+		Scan(&c.ProxyLog, &c.ProxyPath, &c.Traffic, &c.TrafficSeconds, &c.TrafficDNS, &c.Version, &c.UpdatedAt, &c.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -131,10 +136,10 @@ func (m *Module) saveCollect(w http.ResponseWriter, r *http.Request) {
 	in.UpdatedBy = u.Username
 	now := m.now().UTC()
 	in.UpdatedAt = &now
-	if _, err = tx.Exec(ctx, `INSERT INTO fw_collect(environment_id,proxy_log,proxy_path,traffic,traffic_seconds,version,updated_at,updated_by) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)
+	if _, err = tx.Exec(ctx, `INSERT INTO fw_collect(environment_id,proxy_log,proxy_path,traffic,traffic_seconds,traffic_dns,version,updated_at,updated_by) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9)
  ON CONFLICT(environment_id) DO UPDATE SET proxy_log=EXCLUDED.proxy_log,proxy_path=EXCLUDED.proxy_path,traffic=EXCLUDED.traffic,traffic_seconds=EXCLUDED.traffic_seconds,
- version=EXCLUDED.version,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,
-		env, in.ProxyLog, in.ProxyPath, in.Traffic, in.TrafficSeconds, in.Version, now, in.UpdatedBy); err != nil {
+ traffic_dns=EXCLUDED.traffic_dns,version=EXCLUDED.version,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,
+		env, in.ProxyLog, in.ProxyPath, in.Traffic, in.TrafficSeconds, in.TrafficDNS, in.Version, now, in.UpdatedBy); err != nil {
 		platform.Error(w, 500, "Could not save")
 		return
 	}

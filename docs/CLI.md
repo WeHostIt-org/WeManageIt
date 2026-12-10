@@ -96,6 +96,7 @@ Firewalls (read-only; see [Firewall](FIREWALL.md#command-line)):
 wmi firewall status                         # each Server's firewall state and when it was read
 wmi firewall blocks 203.0.113.0/24          # blocked addresses in a range, across sources
 wmi firewall watch --server web-1 --interval 2   # new firewall events, live, until Ctrl+C
+wmi firewall traffic --server web-1 --hours 24  # traffic totals and top talkers
 ```
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).

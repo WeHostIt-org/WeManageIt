@@ -341,6 +341,8 @@ type eventFilter struct {
 	// next page starts after that event.
 	Before int64
 	Limit  int
+	// From and Until, when set, keep events of that time window.
+	From, Until *time.Time
 }
 
 func (m *Module) queryEvents(ctx context.Context, f eventFilter) ([]Event, error) {
@@ -361,8 +363,9 @@ func (m *Module) queryEvents(ctx context.Context, f eventFilter) ([]Event, error
  FROM sec_events s LEFT JOIN environments e ON e.id=s.environment_id
  WHERE (s.environment_id::text = ANY($1) OR ($2 AND s.environment_id IS NULL)) AND (cardinality($3::text[])=0 OR s.source=ANY($3)) AND ($4='' OR s.action=$4)
  AND ($5::cidr IS NULL OR s.src_ip <<= $5::cidr OR s.src_ip >>= $5::cidr)
- AND ($6=0 OR (s.at,s.id) < (SELECT b.at,b.id FROM sec_events b WHERE b.id=$6)) ORDER BY s.at DESC,s.id DESC LIMIT $7`,
-		f.Envs, f.All, sources, f.Action, prefix, f.Before, f.Limit)
+ AND ($6=0 OR (s.at,s.id) < (SELECT b.at,b.id FROM sec_events b WHERE b.id=$6))
+ AND ($8::timestamptz IS NULL OR s.at>=$8) AND ($9::timestamptz IS NULL OR s.at<=$9) ORDER BY s.at DESC,s.id DESC LIMIT $7`,
+		f.Envs, f.All, sources, f.Action, prefix, f.Before, f.Limit, f.From, f.Until)
 	if err != nil {
 		return nil, err
 	}

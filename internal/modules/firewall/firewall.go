@@ -94,11 +94,51 @@ CREATE TABLE fw_cloudflare_zones(
  PRIMARY KEY(connection_id, zone_id));
 INSERT INTO module_migrations VALUES('firewall',2);`
 
-// migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy}
+// schemaTraffic is FW3: the netflow event source, each Server's traffic
+// sampler state, flow records per minute and per hour, names from DNS
+// answers, and the networks each Server has talked to (for new
+// destinations).
+const schemaTraffic = `
+ALTER TABLE sec_events DROP CONSTRAINT IF EXISTS sec_events_source_check;
+ALTER TABLE sec_events ADD CONSTRAINT sec_events_source_check CHECK(source IN ('fail2ban','crowdsec','pangolin','cloudflare','traefik','host_fw','ids','netflow'));
+ALTER TABLE fw_collect ADD COLUMN traffic_dns boolean NOT NULL DEFAULT false;
+CREATE TABLE fw_traffic_hosts(
+ environment_id uuid PRIMARY KEY REFERENCES environments(id) ON DELETE CASCADE,
+ state text NOT NULL, message text NOT NULL DEFAULT '', conntrack text NOT NULL DEFAULT '', accounting boolean NOT NULL DEFAULT false,
+ sockets boolean NOT NULL DEFAULT false, dns text NOT NULL DEFAULT '', connections integer NOT NULL DEFAULT 0,
+ dropped integer NOT NULL DEFAULT 0, untracked integer NOT NULL DEFAULT 0, truncated boolean NOT NULL DEFAULT false, sampled_at timestamptz,
+ took_ms integer NOT NULL DEFAULT 0, cpu_ms integer NOT NULL DEFAULT 0, memory_bytes bigint NOT NULL DEFAULT 0,
+ since timestamptz, checked_at timestamptz NOT NULL, ok_at timestamptz);
+CREATE TABLE sec_flows(
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, at timestamptz NOT NULL,
+ direction text NOT NULL CHECK(direction IN ('out','in','local','forward')), proto text NOT NULL, remote inet NOT NULL, port integer NOT NULL DEFAULT 0,
+ process text NOT NULL DEFAULT '', container text NOT NULL DEFAULT '', ip_truncated boolean NOT NULL DEFAULT false,
+ bytes_in bigint NOT NULL DEFAULT 0, bytes_out bigint NOT NULL DEFAULT 0, packets_in bigint NOT NULL DEFAULT 0, packets_out bigint NOT NULL DEFAULT 0,
+ connections integer NOT NULL DEFAULT 0, geo text NOT NULL DEFAULT '', asn bigint, as_org text NOT NULL DEFAULT '',
+ PRIMARY KEY(environment_id, at, direction, proto, remote, port, process, container));
+CREATE INDEX sec_flows_at ON sec_flows(at);
+CREATE INDEX sec_flows_untruncated ON sec_flows(at) WHERE NOT ip_truncated;
+CREATE TABLE sec_flows_hourly(LIKE sec_flows INCLUDING DEFAULTS INCLUDING CONSTRAINTS,
+ PRIMARY KEY(environment_id, at, direction, proto, remote, port, process, container),
+ FOREIGN KEY(environment_id) REFERENCES environments(id) ON DELETE CASCADE);
+CREATE INDEX sec_flows_hourly_at ON sec_flows_hourly(at);
+CREATE INDEX sec_flows_hourly_untruncated ON sec_flows_hourly(at) WHERE NOT ip_truncated;
+CREATE TABLE sec_dns_names(
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, address inet NOT NULL, name text NOT NULL,
+ first_seen timestamptz NOT NULL, last_seen timestamptz NOT NULL, PRIMARY KEY(environment_id, address, name));
+CREATE INDEX sec_dns_names_seen ON sec_dns_names(last_seen);
+CREATE TABLE fw_flow_destinations(
+ environment_id uuid NOT NULL REFERENCES environments(id) ON DELETE CASCADE, network cidr NOT NULL, port integer NOT NULL, proto text NOT NULL,
+ first_seen timestamptz NOT NULL, last_seen timestamptz NOT NULL, PRIMARY KEY(environment_id, network, port, proto));
+CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
+INSERT INTO module_migrations VALUES('firewall',3);`
 
-// Sources are the event sources of the security event schema.
-var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids"}
+// migrations are the module's schema versions, in order.
+var migrations = []string{schema, schemaProxy, schemaTraffic}
+
+// Sources are the event sources of the security event schema. netflow is
+// FW3's traffic sampler (new destinations).
+var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow"}
 
 // Intervals and limits.
 const (
@@ -124,6 +164,8 @@ type Module struct {
 	HasRight func(ctx context.Context, userID, right string) bool
 	// ProxyLog reads a Server's proxy access log through its agent.
 	ProxyLog func(ctx context.Context, agent string, in agentprotocol.ProxyLogRequest) (agentprotocol.ProxyLog, error)
+	// Traffic samples a Server's connections through its agent.
+	Traffic func(ctx context.Context, agent string, in agentprotocol.TrafficRequest) (agentprotocol.TrafficSample, error)
 	// Vault seals Cloudflare API tokens.
 	Vault *platform.Vault
 	// CloudflareAPI is Cloudflare's API base; tests replace it, with
@@ -212,6 +254,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/firewall/cloudflare/connections/{id}", m.saveCloudflare)
 	mux.HandleFunc("DELETE /api/firewall/cloudflare/connections/{id}", m.removeCloudflare)
 	mux.HandleFunc("POST /api/firewall/cloudflare/connections/{id}/refresh", m.refreshCloudflare)
+	// FW3: traffic, read-only.
+	mux.HandleFunc("GET /api/firewall/traffic", m.trafficView)
+	mux.HandleFunc("GET /api/firewall/traffic/flows", m.trafficFlows)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table

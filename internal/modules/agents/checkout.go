@@ -234,6 +234,31 @@ func (m *Module) ProxyLog(ctx context.Context, id string, in agentprotocol.Proxy
 	return res, nil
 }
 
+// Traffic samples a server's connections through its agent, read-only:
+// what changed since the previous sample, as flow records.
+func (m *Module) Traffic(ctx context.Context, id string, in agentprotocol.TrafficRequest) (agentprotocol.TrafficSample, error) {
+	var res agentprotocol.TrafficSample
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.TrafficTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, ErrAgentPredatesTraffic
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// ErrAgentPredatesTraffic is an agent too old to sample traffic.
+var ErrAgentPredatesTraffic = errors.New("This Server's agent predates traffic sampling; upgrade it")
+
 // ErrAgentPredatesProxy is an agent too old to read proxy access logs.
 var ErrAgentPredatesProxy = errors.New("This Server's agent predates proxy log reads; upgrade it")
 

@@ -28,6 +28,19 @@ const eligible = `SELECT e.id::text,e.name,substr(e.endpoint,9) FROM environment
 func (m *Module) Run(ctx context.Context) {
 	tick := time.NewTicker(10 * time.Second)
 	defer tick.Stop()
+	// Traffic is sampled every 5 to 60 seconds, so it has its own loop.
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			m.readTrafficDue(ctx)
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+		}
+	}()
 	var daily time.Time
 	for {
 		m.readDue(ctx)
@@ -46,6 +59,14 @@ func (m *Module) Run(ctx context.Context) {
 				}
 				if err := m.pruneCounts(ctx, s); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Firewall: pruning proxy counts failed", "error", err)
+				}
+				if n, err := m.truncateTraffic(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: truncating old flow addresses failed", "error", err)
+				} else if n > 0 {
+					slog.InfoContext(ctx, "Firewall: truncated flow addresses older than the full-address period", "records", n)
+				}
+				if err := m.pruneTraffic(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning flow records failed", "error", err)
 				}
 				if s.GeoIP && m.geoDue(ctx) {
 					if err := m.refreshGeo(ctx, false); err != nil && ctx.Err() == nil {

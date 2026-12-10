@@ -17801,6 +17801,8 @@ pub struct FirewallCollect {
     pub proxy_path: ::std::option::Option<::std::string::String>,
     #[serde(rename = "traffic", skip_serializing_if = "::std::option::Option::is_none")]
     pub traffic: ::std::option::Option<bool>,
+    #[serde(rename = "trafficDns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub traffic_dns: ::std::option::Option<bool>,
     #[serde(rename = "trafficSeconds", skip_serializing_if = "::std::option::Option::is_none")]
     pub traffic_seconds: ::std::option::Option<i64>,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18223,6 +18225,8 @@ pub struct FirewallProxyServersItemCollect {
     pub proxy_path: ::std::string::String,
     #[serde(rename = "traffic")]
     pub traffic: bool,
+    #[serde(rename = "trafficDns")]
+    pub traffic_dns: bool,
     #[serde(rename = "trafficSeconds")]
     pub traffic_seconds: i64,
     #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -18616,6 +18620,379 @@ pub struct FirewallSettingsViewGeoipDatabasesItem {
     pub release: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+/// `FirewallTraffic` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTraffic {
+    #[serde(rename = "containers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub containers: ::std::option::Option<::std::vec::Vec<FirewallTrafficContainersItem>>,
+    #[serde(rename = "countries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub countries: ::std::option::Option<::std::vec::Vec<FirewallTrafficCountriesItem>>,
+    #[serde(rename = "end")]
+    pub end: ::std::string::String,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "geoip")]
+    pub geoip: bool,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "live")]
+    pub live: FirewallTrafficLive,
+    #[serde(rename = "networks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub networks: ::std::option::Option<::std::vec::Vec<FirewallTrafficNetworksItem>>,
+    #[serde(rename = "newDestinations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub new_destinations: ::std::option::Option<::std::vec::Vec<FirewallTrafficNewDestinationsItem>>,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<FirewallTrafficPortsItem>>,
+    #[serde(rename = "processes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub processes: ::std::option::Option<::std::vec::Vec<FirewallTrafficProcessesItem>>,
+    #[serde(rename = "remotes")]
+    pub remotes: i64,
+    #[serde(rename = "sampled")]
+    pub sampled: bool,
+    #[serde(rename = "series", skip_serializing_if = "::std::option::Option::is_none")]
+    pub series: ::std::option::Option<::std::vec::Vec<FirewallTrafficSeriesItem>>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<FirewallTrafficServersItem>>,
+    #[serde(rename = "start")]
+    pub start: ::std::string::String,
+    #[serde(rename = "step")]
+    pub step: ::std::string::String,
+    #[serde(rename = "talkers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub talkers: ::std::option::Option<::std::vec::Vec<FirewallTrafficTalkersItem>>,
+    #[serde(rename = "totals")]
+    pub totals: FirewallTrafficTotals,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficContainersItem {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "remotes")]
+    pub remotes: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficCountriesItem {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "remotes")]
+    pub remotes: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficLive {
+    #[serde(rename = "backgroundSeconds")]
+    pub background_seconds: i64,
+    #[serde(rename = "maxAgeSeconds")]
+    pub max_age_seconds: i64,
+    #[serde(rename = "on")]
+    pub on: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficNetworksItem {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "remotes")]
+    pub remotes: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficNewDestinationsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "asOrg")]
+    pub as_org: ::std::string::String,
+    #[serde(rename = "asn")]
+    pub asn: i64,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "confidence", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confidence: ::std::option::Option<i64>,
+    #[serde(rename = "dstIp")]
+    pub dst_ip: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "geo")]
+    pub geo: ::std::string::String,
+    #[serde(rename = "host")]
+    pub host: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "rule")]
+    pub rule: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "srcIp")]
+    pub src_ip: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: i64,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+    #[serde(rename = "userAgent")]
+    pub user_agent: ::std::string::String,
+    #[serde(rename = "weight")]
+    pub weight: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficPortsItem {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "remotes")]
+    pub remotes: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficProcessesItem {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "remotes")]
+    pub remotes: i64,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficSeriesItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficServersItem {
+    #[serde(rename = "accounting")]
+    pub accounting: bool,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "collect")]
+    pub collect: FirewallTrafficServersItemCollect,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "conntrack")]
+    pub conntrack: ::std::string::String,
+    #[serde(rename = "cpuMillis")]
+    pub cpu_millis: i64,
+    #[serde(rename = "dns")]
+    pub dns: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "mayCollect")]
+    pub may_collect: bool,
+    #[serde(rename = "memoryBytes")]
+    pub memory_bytes: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "sampled")]
+    pub sampled: bool,
+    #[serde(rename = "since", skip_serializing_if = "::std::option::Option::is_none")]
+    pub since: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sockets")]
+    pub sockets: bool,
+    #[serde(rename = "staleReason")]
+    pub stale_reason: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tookMillis")]
+    pub took_millis: i64,
+    #[serde(rename = "totals")]
+    pub totals: FirewallTrafficServersItemTotals,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficServersItemCollect {
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "proxyLog")]
+    pub proxy_log: bool,
+    #[serde(rename = "proxyPath")]
+    pub proxy_path: ::std::string::String,
+    #[serde(rename = "traffic")]
+    pub traffic: bool,
+    #[serde(rename = "trafficDns")]
+    pub traffic_dns: bool,
+    #[serde(rename = "trafficSeconds")]
+    pub traffic_seconds: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficServersItemTotals {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficTalkersItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "asOrg")]
+    pub as_org: ::std::string::String,
+    #[serde(rename = "asn")]
+    pub asn: i64,
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "geo")]
+    pub geo: ::std::string::String,
+    #[serde(rename = "names", skip_serializing_if = "::std::option::Option::is_none")]
+    pub names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FirewallTrafficTotals {
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
 }
 
 /// `FixCandidate` in the OpenAPI contract.
@@ -60661,6 +61038,52 @@ pub struct TokenTest {
 pub struct TokenTestInput {
     #[serde(rename = "token")]
     pub token: ::std::string::String,
+}
+
+/// `TrafficFlowRecord` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TrafficFlowRecord {
+    #[serde(rename = "asOrg")]
+    pub as_org: ::std::string::String,
+    #[serde(rename = "asn")]
+    pub asn: i64,
+    #[serde(rename = "bytesIn")]
+    pub bytes_in: i64,
+    #[serde(rename = "bytesOut")]
+    pub bytes_out: i64,
+    #[serde(rename = "connections")]
+    pub connections: i64,
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "direction")]
+    pub direction: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "first")]
+    pub first: ::std::string::String,
+    #[serde(rename = "geo")]
+    pub geo: ::std::string::String,
+    #[serde(rename = "last")]
+    pub last: ::std::string::String,
+    #[serde(rename = "names", skip_serializing_if = "::std::option::Option::is_none")]
+    pub names: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "packetsIn")]
+    pub packets_in: i64,
+    #[serde(rename = "packetsOut")]
+    pub packets_out: i64,
+    #[serde(rename = "port")]
+    pub port: i64,
+    #[serde(rename = "process")]
+    pub process: ::std::string::String,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "remote")]
+    pub remote: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
 }
 
 /// `TransferJob` in the OpenAPI contract.
