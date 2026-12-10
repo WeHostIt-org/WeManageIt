@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,6 +30,9 @@ type dbSession struct {
 	QueryMasked  bool
 	Flags        []string
 }
+
+// anyClient finds a session with a client address in a response.
+var anyClient = regexp.MustCompile(`"client":"[^"]`)
 
 type dbLive struct {
 	Sample *struct {
@@ -112,6 +116,14 @@ func TestDatabasesPostgresLiveView(t *testing.T) {
 	var holderPID, waiterPID int
 	_ = holder.QueryRow(f.ctx, `SELECT pg_backend_pid()`).Scan(&holderPID)
 	_ = waiter.QueryRow(f.ctx, `SELECT pg_backend_pid()`).Scan(&waiterPID)
+	// The waiter's address as the server sees it: 127.0.0.1 locally, the
+	// runner's address when the database is reached by hostname, and none
+	// over a Unix socket.
+	var waiterAddr string
+	if err := db.QueryRow(f.ctx, `SELECT COALESCE(host(client_addr)||':'||client_port,'') FROM pg_stat_activity WHERE pid=$1`, waiterPID).Scan(&waiterAddr); err != nil {
+		t.Fatal(err)
+	}
+	clientJSON := `"client":"` + waiterAddr + `"`
 	if _, err := holder.Exec(f.ctx, `BEGIN; LOCK TABLE `+table+` IN ACCESS EXCLUSIVE MODE`); err != nil {
 		t.Fatal(err)
 	}
@@ -152,13 +164,17 @@ func TestDatabasesPostgresLiveView(t *testing.T) {
 	if !strings.HasPrefix(h.State, "idle in transaction") || !slices.Contains(h.Flags, "idle-in-transaction") || !slices.Contains(w.Flags, "long-query") {
 		t.Fatalf("flags: holder %+v waiter %+v", h, w)
 	}
-	if !strings.Contains(adminBody, `"client":"127.0.0.1:`) || !adminView.Sample.Postgres.ReadsAllSessions {
-		t.Fatal("administrators see client addresses")
+	if w.Client != waiterAddr || w.ClientHidden || (waiterAddr != "" && !strings.Contains(adminBody, clientJSON)) || !adminView.Sample.Postgres.ReadsAllSessions {
+		t.Fatalf("administrators see client addresses: waiter %q, want %q", w.Client, waiterAddr)
 	}
 	if adminView.Sample.Traffic == nil || !strings.Contains(adminView.Sample.Traffic.Problem, "not a container") {
 		t.Fatalf("traffic %+v", adminView.Sample.Traffic)
 	}
-	if adminView.Sample.Gauges["database_size_bytes"] <= 0 || adminView.Sample.Gauges["xid_wraparound_limit"] != 1<<31 || len(adminView.Sample.Postgres.IO) == 0 {
+	// The size has a two second limit of its own: on a server with many
+	// databases it may run out, and then the size is left out (Unknown),
+	// never zero, while the rest of the sample stands.
+	size, sized := adminView.Sample.Gauges["database_size_bytes"]
+	if (sized && size <= 0) || adminView.Sample.Gauges["xid_wraparound_limit"] != 1<<31 || len(adminView.Sample.Postgres.IO) == 0 {
 		t.Fatalf("overview %+v", adminView.Sample.Gauges)
 	}
 	st := adminView.Sample.Postgres.Statements
@@ -171,7 +187,7 @@ func TestDatabasesPostgresLiveView(t *testing.T) {
 		t.Fatalf("statements without setup %+v", st)
 	}
 	// An administrator may ask for it masked.
-	if _, body := sample(f.admin, "?mask=1"); strings.Contains(body, secret) || strings.Contains(body, `"client":"127.0.0.1:`) {
+	if _, body := sample(f.admin, "?mask=1"); strings.Contains(body, secret) || (waiterAddr != "" && strings.Contains(body, waiterAddr)) {
 		t.Fatal("mask=1 is not masked")
 	}
 	f.call(f.admin, "GET", "/api/databases/"+saved.ID+"/sample?mask=maybe", nil, 400)
@@ -200,7 +216,7 @@ func TestDatabasesPostgresLiveView(t *testing.T) {
 	live := f.stream(viewer, "/api/databases/"+saved.ID+"/live?interval=1", 2)
 	for where, text := range map[string]string{"sample": viewerBody, "live": live, "list": string(f.call(viewer, "GET", "/api/databases", nil, 200)),
 		"detail": string(f.call(viewer, "GET", "/api/databases/"+saved.ID, nil, 200))} {
-		if strings.Contains(text, secret) || strings.Contains(text, `"client":"127.`) {
+		if strings.Contains(text, secret) || (waiterAddr != "" && strings.Contains(text, waiterAddr)) || anyClient.MatchString(text) {
 			t.Errorf("the viewer receives sensitive data in the %s", where)
 		}
 	}
