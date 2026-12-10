@@ -836,11 +836,12 @@ func (m *Module) managementProbes(ctx context.Context, r *http.Request, env stri
 			probes = append(probes, fwrules.Probe{Name: fmt.Sprintf("SSH on port %d from %s", port, src), Direction: fwrules.In, Proto: fwrules.TCP, Remote: src, Port: port})
 		}
 	}
-	if len(probes) > fwrules.MaxProbes {
-		probes = probes[:fwrules.MaxProbes]
-	}
 	return probes
 }
+
+// errTooManyPaths refuses a change whose management paths would not all be
+// checked: cutting the list short would leave SSH ports or networks out.
+var errTooManyPaths = fmt.Errorf("There are more management paths than the %d one change checks (management networks times SSH ports); remove management networks or SSH ports in the firewall settings", fwrules.MaxProbes)
 
 // changeError is a refusal with its status.
 type changeError struct {
@@ -960,6 +961,9 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 	p.Added, p.Removed = fwrules.Changed(p.Diff)
 	p.Unchanged = p.PreviousDigest == p.NextDigest
 	p.probes = m.managementProbes(ctx, r, env, s)
+	if len(p.probes) > fwrules.MaxProbes {
+		return p, refuse(409, errTooManyPaths.Error())
+	}
 	if p.next != nil {
 		blocked := map[int]string{}
 		for i, pr := range p.probes {
@@ -1006,14 +1010,21 @@ func (m *Module) prepare(ctx context.Context, r *http.Request, u platform.User, 
 		p.NeedsApproval = p.Broad
 	}
 	// Warnings that always show.
+	docker := containerHost(ctx, m, env)
 	if p.next != nil && p.next.InputPolicy == fwrules.Drop {
-		if containerHost(ctx, m, env) && !allowsContainers(*p.next) {
+		if docker && !allowsContainers(*p.next) {
 			p.Warnings = append(p.Warnings, "Docker runs on this Server: with incoming traffic dropped by default, containers cannot reach services on the host unless a rule allows docker0 and br-* (the templates do).")
 		}
 		p.Warnings = append(p.Warnings, "Incoming traffic no rule allows is dropped.")
 	}
+	if p.next != nil && docker {
+		// Published ports are DNAT-ed in prerouting and forwarded to the
+		// container: they never pass the input chain, so neither a default
+		// drop nor a drop rule here filters them.
+		p.Warnings = append(p.Warnings, "Docker runs on this Server: ports it publishes are forwarded to containers and do not pass these rules, so they stay reachable whatever the rules say. Bind them to 127.0.0.1 or filter them in Docker's DOCKER-USER chain.")
+	}
 	if controlling == agentprotocol.EngineUFW || controlling == agentprotocol.EngineFirewalld {
-		p.Warnings = append(p.Warnings, "This table works beside "+engineName(controlling)+": it can only narrow what "+engineName(controlling)+" allows. Ports Docker publishes are not filtered by it.")
+		p.Warnings = append(p.Warnings, "This table works beside "+engineName(controlling)+": it can only narrow what "+engineName(controlling)+" allows.")
 	}
 	if in.Kind == "remove" {
 		p.Warnings = append(p.Warnings, "Removing WeManageIt's table lets through everything it dropped.")
@@ -1118,7 +1129,7 @@ func (m *Module) requestChange(w http.ResponseWriter, r *http.Request) {
 		writeChangeError(w, err)
 		return
 	}
-	details := map[string]any{"server": p.Server, "kind": p.Kind, "ruleSet": p.RuleSetName, "version": p.RuleSetVersion, "previous": p.PreviousDigest, "next": p.NextDigest, "diff": p.Diff, "window": p.WindowSeconds}
+	details := map[string]any{"server": p.Server, "kind": p.Kind, "ruleSet": p.RuleSetName, "version": p.RuleSetVersion, "previous": p.PreviousDigest, "next": p.NextDigest, "diff": auditDiff(p.Diff), "window": p.WindowSeconds, "confirmMode": p.ConfirmMode}
 	if p.Blocked {
 		deny(409, "The change would block a management path; see the checks in the preview", details)
 		return
@@ -1306,11 +1317,36 @@ func (m *Module) loadChange(ctx context.Context, id string) (changeRow, error) {
 	return c, nil
 }
 
+// auditDiffLines bounds the diff an audit entry keeps: a change may have
+// up to about two thousand lines a side, and each step of it is audited.
+const auditDiffLines = 200
+
+// auditDiff is a change's diff for the audit trail: only added and removed
+// lines, each clipped, at most auditDiffLines of them and then a count of
+// the rest. The change itself keeps the whole diff.
+func auditDiff(d []fwrules.DiffLine) []fwrules.DiffLine {
+	out := []fwrules.DiffLine{}
+	more := 0
+	for _, l := range d {
+		switch {
+		case l.Op != "+" && l.Op != "-":
+		case len(out) >= auditDiffLines:
+			more++
+		default:
+			out = append(out, fwrules.DiffLine{Op: l.Op, Text: clip(l.Text, 400)})
+		}
+	}
+	if more > 0 {
+		out = append(out, fwrules.DiffLine{Op: "...", Text: fmt.Sprintf("%d more changed lines; the change keeps the whole diff", more)})
+	}
+	return out
+}
+
 func (m *Module) changeAudit(ctx context.Context, c changeRow, action, outcome string, details map[string]any) {
 	if details == nil {
 		details = map[string]any{}
 	}
-	details["server"], details["ruleSet"], details["version"], details["diff"] = c.Server, c.RuleSetName, c.RuleSetVersion, c.Diff
+	details["server"], details["ruleSet"], details["version"], details["diff"] = c.Server, c.RuleSetName, c.RuleSetVersion, auditDiff(c.Diff)
 	_ = platform.WriteAudit(context.WithoutCancel(ctx), m.DB, platform.AuditEntry{Actor: c.RequestedByName, ActorID: c.RequestedBy, Action: action, Resource: c.ID, Outcome: outcome, Details: details})
 }
 
@@ -1412,6 +1448,9 @@ func (m *Module) runChange(ctx context.Context, id string) error {
 	return nil
 }
 
+// errRulesOff refuses to keep a change once the kill switch is off.
+var errRulesOff = errors.New("Firewall rule changes were turned off, so the change is not kept; it is rolled back, by the agent when the window ends if it cannot be reached now")
+
 // confirmDelay is how long Core waits after a change before confirming it:
 // the confirmation then reaches the agent through a task sent after the
 // change took effect.
@@ -1447,6 +1486,16 @@ func (m *Module) confirmChange(ctx context.Context, id, by string) (bool, error)
 	}
 	if c.State != "confirming" {
 		return true, nil
+	}
+	// The kill switch also stops confirmations: a change whose rollback the
+	// switch could not reach, or that was still applying when it went off,
+	// must not be kept afterwards by Keep Rules or the automatic mode.
+	m.forgetSettings()
+	if s, err := m.Settings(ctx); err != nil || !s.RuleChanges {
+		if uerr := m.undo(ctx, id, "Stopped: firewall rule changes were turned off", firstNonEmpty(by, "Core")); uerr != nil {
+			return false, errRulesOff
+		}
+		return true, errRulesOff
 	}
 	t, err := m.targetOf(ctx, c.EnvironmentID)
 	if err != nil || m.Confirm == nil {
@@ -1494,7 +1543,10 @@ func (m *Module) keepChange(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This change is not waiting for confirmation")
 		return
 	}
-	if _, err := m.confirmChange(ctx, id, u.Username); err != nil {
+	if _, err := m.confirmChange(ctx, id, u.Username); errors.Is(err, errRulesOff) {
+		platform.Error(w, 409, err.Error())
+		return
+	} else if err != nil {
 		platform.Error(w, 502, "The agent could not be reached: "+printable(err.Error(), 200)+". Unless it is reached before the window ends, it restores the previous rules.")
 		return
 	}

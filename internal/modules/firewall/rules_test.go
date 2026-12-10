@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -459,6 +460,63 @@ func TestRuleChangeLockout(t *testing.T) {
 	}
 }
 
+// TestRuleChangeDockerWarning: on a Server running Docker, every preview
+// that applies rules says that ports Docker publishes are not filtered by
+// them, since a default deny would otherwise promise more than it keeps.
+func TestRuleChangeDockerWarning(t *testing.T) {
+	f := newRulesFixture(t)
+	f.enable()
+	f.createSet("Web", defaultDeny(t))
+	_, p, _ := f.preview(ChangeInput{})
+	for _, w := range p.Warnings {
+		if strings.Contains(w, "publishes") {
+			t.Fatalf("Docker warning without Docker: %v", p.Warnings)
+		}
+	}
+	f.state.Engines = append(f.state.Engines, agentprotocol.FirewallEngine{ID: agentprotocol.EngineDocker, State: agentprotocol.FirewallOK})
+	f.advance(time.Minute)
+	_, p, body := f.preview(ChangeInput{})
+	found := false
+	for _, w := range p.Warnings {
+		found = found || strings.Contains(w, "ports it publishes are forwarded to containers and do not pass these rules")
+	}
+	if !found {
+		t.Fatalf("no Docker warning: %s", body)
+	}
+}
+
+// TestRuleChangeTooManyPaths: management paths are never cut short; a
+// change with more than one check takes is refused, and the settings'
+// largest list fits.
+func TestRuleChangeTooManyPaths(t *testing.T) {
+	f := newRulesFixture(t)
+	f.enable()
+	f.setSettings(func(s *Settings) {
+		s.RuleApproval = "never"
+		s.SSHPorts = []int{22, 2201, 2202, 2203, 2204, 2205, 2206, 2207}
+		s.ManagementSources = nil
+		for i := 0; i < 32; i++ {
+			s.ManagementSources = append(s.ManagementSources, fmt.Sprintf("10.%d.0.0/16", i))
+		}
+	})
+	f.createSet("Open", fwrules.Ruleset{InputPolicy: fwrules.Accept, Rules: []fwrules.Rule{}})
+	if code, p, body := f.preview(ChangeInput{}); code != 200 || len(p.Checks) != 33*8+3 {
+		t.Fatalf("the largest settings: %d %d %s", code, len(p.Checks), body)
+	}
+	var socks []agentprotocol.ListeningSocket
+	for port := 3000; port < 3010; port++ {
+		socks = append(socks, agentprotocol.ListeningSocket{Proto: "tcp", Port: port, Process: "sshd"})
+	}
+	raw, _ := json.Marshal(socks)
+	if _, err := f.m.DB.Exec(f.ctx, `INSERT INTO fw_exposure_hosts(environment_id,state,sockets,checked_at) VALUES($1::uuid,'ok',$2,now())
+ ON CONFLICT(environment_id) DO UPDATE SET sockets=EXCLUDED.sockets`, f.env, raw); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, body := f.preview(ChangeInput{}); code != 409 || !strings.Contains(string(body), "management paths") {
+		t.Fatalf("cut short instead of refused: %d %s", code, body)
+	}
+}
+
 // probesFor are the probes a preview sent (kept unexported in the preview).
 func (p ChangePreview) probesFor(f *rulesFixture) []fwrules.Probe {
 	s, _ := f.m.Settings(f.ctx)
@@ -606,6 +664,29 @@ func TestRuleChangeKillSwitch(t *testing.T) {
 	if err := f.m.runChange(f.ctx, c.ID); err == nil || f.change(c.ID).State != "failed" {
 		t.Fatalf("%v %+v", err, f.change(c.ID))
 	}
+	// The switch went off while a change was in its window, and its rollback
+	// did not reach it (a race with the apply, or the agent offline then):
+	// neither Keep Rules nor the automatic mode keeps it afterwards.
+	for _, byHand := range []bool{true, false} {
+		f.setSettings(func(s *Settings) { s.RuleChanges = true })
+		_, p, _ = f.preview(ChangeInput{ConfirmMode: "manual"})
+		_, c, _ = f.request(p)
+		_ = f.m.runChange(f.ctx, c.ID)
+		if got := f.change(c.ID); got.State != "confirming" {
+			t.Fatalf("%+v", got)
+		}
+		f.setSettings(func(s *Settings) { s.RuleChanges = false })
+		if byHand {
+			if code, body := f.as(f.operator, "POST", "/api/firewall/changes/"+c.ID+"/keep", nil); code != 409 || !strings.Contains(string(body), "turned off") {
+				t.Fatalf("keep after the switch: %d %s", code, body)
+			}
+		} else if _, err := f.m.confirmChange(f.ctx, c.ID, ""); !errors.Is(err, errRulesOff) {
+			t.Fatalf("automatic confirmation after the switch: %v", err)
+		}
+		if got := f.change(c.ID); got.State != "rolled_back" || f.agent.confirmed == c.ID || f.agent.table != nil {
+			t.Fatalf("kept after the switch went off: %+v", got)
+		}
+	}
 }
 
 // TestRuleDriftAndAdopt: a table changed outside WeManageIt raises a drift
@@ -648,6 +729,40 @@ func TestRuleDriftAndAdopt(t *testing.T) {
 	_ = f.m.read(f.ctx, target{ID: f.env, Name: "web-1", Agent: "agent-1"})
 	if f.raised[key].Details["drift"] != DriftMissing {
 		t.Fatalf("%+v", f.raised[key])
+	}
+}
+
+// TestAuditDiff: the audit trail keeps only changed lines, clipped and
+// bounded, with a count of the rest; the largest rule set fits.
+func TestAuditDiff(t *testing.T) {
+	var rules []fwrules.Rule
+	var remotes []string
+	for i := 0; i < fwrules.MaxRemotes; i++ {
+		remotes = append(remotes, fmt.Sprintf("2001:db8:%x::/48", i))
+	}
+	for i := 0; i < fwrules.MaxRules; i++ {
+		rules = append(rules, fwrules.Rule{ID: fmt.Sprintf("r%d", i), Direction: fwrules.In, Action: fwrules.Drop, Remote: remotes})
+	}
+	big, err := fwrules.Normalize(fwrules.Ruleset{InputPolicy: fwrules.Accept, Rules: rules})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := fwrules.Diff("", fwrules.Listing(&big))
+	got := auditDiff(d)
+	if len(got) != auditDiffLines+1 || got[auditDiffLines].Op != "..." || !strings.Contains(got[auditDiffLines].Text, "more changed lines") {
+		t.Fatalf("%d lines, last %+v", len(got), got[len(got)-1])
+	}
+	for _, l := range got[:auditDiffLines] {
+		if l.Op != "+" || len(l.Text) > 400 {
+			t.Fatalf("%+v", l)
+		}
+	}
+	if raw, _ := json.Marshal(got); len(raw) > 128<<10 {
+		t.Fatalf("audit diff of %d bytes", len(raw))
+	}
+	small := auditDiff(fwrules.Diff("a\nb\n", "a\nc\n"))
+	if len(small) != 2 || small[0].Op != "-" || small[1].Op != "+" {
+		t.Fatalf("%+v", small)
 	}
 }
 

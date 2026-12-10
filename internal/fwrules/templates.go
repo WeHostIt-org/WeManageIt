@@ -14,12 +14,17 @@ type TemplateInfo struct {
 	NeedsPorts bool `json:"needsPorts"`
 }
 
+// dockerNote is what a default deny does not cover: ports Docker publishes
+// are forwarded to containers (DNAT in prerouting, then the forward hook),
+// so they never pass this table's input chain.
+const dockerNote = "Ports Docker publishes are forwarded to containers and are not filtered by these rules."
+
 // Templates are the starting points offered for a new rule set.
 var Templates = []TemplateInfo{
-	{ID: "default-deny", Name: "Default Deny Inbound", Description: "Drop incoming traffic no rule allows; allow SSH (from the management addresses when set), ping, IPv6 neighbour discovery and containers reaching the host."},
-	{ID: "ssh-admin", Name: "SSH From Management Addresses", Description: "Allow SSH from the management addresses and drop it from everywhere else; everything else is unchanged.", NeedsSources: true},
-	{ID: "game-server", Name: "Game Server Ports", Description: "Default deny inbound, with a TCP and UDP port range open to everyone, such as a game server's allocations.", NeedsPorts: true},
-	{ID: "pangolin-netbird", Name: "Pangolin and NetBird Only", Description: "Default deny inbound; allow web traffic (80 and 443), WireGuard (UDP 51820 and 21820), SSH from the management addresses, ping and containers."},
+	{ID: "default-deny", Name: "Default Deny Inbound", Description: "Drop incoming traffic to the host no rule allows; allow SSH on port 22 (from the management addresses when set), ping, IPv6 neighbour discovery and containers reaching the host. " + dockerNote},
+	{ID: "ssh-admin", Name: "SSH From Management Addresses", Description: "Allow SSH on port 22 from the management addresses and drop it from everywhere else; everything else is unchanged.", NeedsSources: true},
+	{ID: "game-server", Name: "Game Server Ports", Description: "Default deny inbound to the host, with a TCP and UDP port range open to everyone, such as a game server's allocations. " + dockerNote, NeedsPorts: true},
+	{ID: "pangolin-netbird", Name: "Pangolin and NetBird Ports", Description: "Default deny inbound to the host; allow web traffic (80 and 443), WireGuard (UDP 51820 and 21820), SSH on port 22 from the management addresses, ping and containers. " + dockerNote},
 }
 
 // Template builds a template's rule set. sources are the management

@@ -260,7 +260,10 @@ with loopback and established connections allowed; the output chain always allow
 must allow a packet for it to pass, this table can only narrow what the Server's other firewalls allow, never open
 what they drop. On a Server that UFW or firewalld controls, the table works beside them: their configuration is left
 alone. Docker's chains are never touched, and ports Docker publishes are forwarded traffic, which the table does not
-filter.
+filter: Docker rewrites their destination before the input hook and hands them to the forward hook, so neither a
+default drop nor a drop rule here reaches them, and a published port stays open whatever a rule set says. To close
+one, bind it to `127.0.0.1` in the Compose file or filter it in Docker's `DOCKER-USER` chain. The preview warns about
+this on every Server running Docker.
 
 ### Rule sets
 
@@ -273,12 +276,15 @@ rule are allowed. Saving a rule set changes nothing on any Server.
 
 Templates to start from:
 
-- **Default Deny Inbound**: incoming traffic no rule allows is dropped; SSH (from the management networks when set),
-  ping, IPv6 neighbour discovery and containers reaching the host are allowed.
-- **SSH From Management Addresses**: SSH from the management networks only; everything else unchanged.
+- **Default Deny Inbound**: incoming traffic to the host no rule allows is dropped; SSH on port 22 (from the
+  management networks when set), ping, IPv6 neighbour discovery and containers reaching the host are allowed.
+- **SSH From Management Addresses**: SSH on port 22 from the management networks only; everything else unchanged.
 - **Game Server Ports**: default deny inbound with a TCP and UDP port range open, such as a game server's allocations.
-- **Pangolin and NetBird Only**: default deny inbound; web (80 and 443), WireGuard (UDP 51820 and 21820), SSH from the
-  management networks, ping and containers.
+- **Pangolin and NetBird Ports**: default deny inbound; web (80 and 443), WireGuard (UDP 51820 and 21820), SSH on port 22
+  from the management networks, ping and containers.
+
+None of them filters ports Docker publishes (see above). They allow SSH on port 22 only: on a Server whose sshd listens
+on another port, add that port, or the change is refused because it would block SSH.
 
 A rule set bound to no Server can be archived. It is kept, not deleted.
 
@@ -313,11 +319,28 @@ The agent, not Core, protects the Server:
 3. Unless Core confirms the change within the window (120 seconds by default, 30 to 600), it restores the saved table
    by itself.
 
-With **Confirm** set to **Automatic**, Core confirms once the agent answers a request sent after the change, which
-proves the Server can still reach Core. With **By Hand**, you press **Keep Rules** within the window. **Roll Back Now**
-restores the previous table at once. When the change cuts the agent off, when Core never answers, or when the agent
-restarts during the window, the previous table comes back when the window ends. A saved table is checked again before
-it is restored; if it fails, or nft refuses it, the agent removes WeManageIt's table instead, which can only allow more.
+With **Confirm** set to **Automatic**, Core confirms once the agent answers a request sent after the change, and the
+agent keeps the change only after it also opens a new connection to Core (the request itself may travel over a
+connection opened before the change, which the table always lets through). That proves the agent still reaches Core,
+and nothing more: not that SSH works from where you are, nor that anyone else can reach the Server. Those are checked
+only against the rules, before the change. With **By Hand**, you press **Keep Rules** within the window, so you can
+first open a new SSH session to the Server and check it works. **Roll Back Now** restores the previous table at once.
+
+When the change cuts the agent off, when Core never answers, or when the agent restarts during the window (even
+without `-firewall-manage`), the previous table comes back when the window ends. The window is timed on the agent's
+monotonic clock, so setting the clock back does not stretch it. A saved table is checked again before it is restored;
+if it fails, or nft refuses it, the agent removes WeManageIt's table instead, which can only allow more. Turning
+**Rule Changes** off also stops confirmations: a change still in its window is rolled back, never kept.
+
+nftables tables live in memory: when the Server restarts, WeManageIt's table is gone (the Server shows **Missing**)
+until a rule set is applied again. If the Server restarts during the window, the agent restores the previous table when
+it starts.
+
+What the checks cannot see, and only the window protects against: SSH reached through a source address WeManageIt
+does not know (a VPN, a jump host, NAT other than your browser's address), sshd started by systemd socket activation on
+a port other than 22, IPv6 neighbour discovery from addresses other than link-local ones, a name for Core that
+resolves to other addresses later, and anything outside this table (other tables, Docker, the cloud provider's
+firewall).
 
 The request, approval, apply, confirmation and rollback are each audited with the difference.
 

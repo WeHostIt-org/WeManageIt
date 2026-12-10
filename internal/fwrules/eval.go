@@ -22,8 +22,10 @@ type Probe struct {
 	Established bool   `json:"established,omitempty"`
 }
 
-// MaxProbes is the most probes one check takes.
-const MaxProbes = 200
+// MaxProbes is the most probes one check takes: room for SSH on every
+// port Core keeps open from each of the most management networks the
+// settings allow.
+const MaxProbes = 512
 
 // Validate checks a probe's tokens; Name is free text and only kept
 // printable.

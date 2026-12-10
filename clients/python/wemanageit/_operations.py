@@ -3616,7 +3616,7 @@ class Operations:
     def list_firewall_rule_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List firewall rule templates.
 
-        Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Only, built with the management networks from the settings; from and to set the game server port range. problem says why one cannot be built yet.
+        Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Ports, built with the management networks from the settings (ports Docker publishes are forwarded to containers and not filtered by any of them); from and to set the game server port range. problem says why one cannot be built yet.
 
         ``GET /api/firewall/rule-templates`` · requires any role.
         """
@@ -3634,7 +3634,7 @@ class Operations:
     def preview_firewall_change(self, id: str, body: Any) -> Any:
         """Preview a firewall change.
 
-        Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, and no other change under way (409).
+        Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).
 
         ``POST /api/environments/{id}/firewall/changes/preview`` · requires any role.
         Body schema: ``FirewallChangeInput`` in the OpenAPI contract.
@@ -3644,7 +3644,7 @@ class Operations:
     def apply_firewall_change(self, id: str, body: Any) -> Any:
         """Apply a firewall change.
 
-        Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.
+        Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change and opens a new connection to Core, which proves the agent reaches Core and nothing about SSH or other paths into the Server; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.
 
         ``POST /api/environments/{id}/firewall/changes`` · requires any role.
         Body schema: ``FirewallChangeInput`` in the OpenAPI contract.
@@ -3682,7 +3682,7 @@ class Operations:
     def keep_firewall_change(self, id: str) -> Any:
         """Keep a firewall change.
 
-        Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached: it then restores the previous rules when the window ends. Audited.
+        Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached or cannot open a new connection to Core: it then restores the previous rules when the window ends. 409 when rule changes were turned off: the change is rolled back instead. Audited.
 
         ``POST /api/firewall/changes/{id}/keep`` · requires any role.
         """
