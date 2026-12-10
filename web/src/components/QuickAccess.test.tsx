@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../modules/observe/lib/testing";
-import { StarView } from "./QuickAccessStar";
+import { PinView, StarView } from "./QuickAccessStar";
+import { pinCandidate } from "../lib/pinview";
 import { QuickAccessPanel } from "./QuickAccessMenu";
 import {
   groupEntries,
@@ -146,4 +147,52 @@ test("the empty menu says how to add a page", () => {
   // Nothing to search yet; Close is still there.
   assert.doesNotMatch(out, /type="search"/);
   assert.match(out, /aria-label="Close Quick Access"/);
+});
+
+test("Pin This View is a toggle; its form has a labelled, editable label", () => {
+  const candidate = pinCandidate("#server/e1/overview", {
+    detailName: "Authentik Postgres",
+  })!;
+  const open = html(<PinView candidate={candidate} startOpen />);
+  assert.match(open, /aria-pressed="false"/);
+  assert.match(open, /aria-label="Pin This View"/);
+  assert.match(open, /aria-expanded="true"/);
+  assert.match(open, /role="dialog" aria-label="Pin This View"/);
+  assert.match(open, /<label for="[^"]+">Label<\/label><input id="[^"]+"/);
+  assert.match(open, /value="Authentik Postgres"/);
+  assert.match(open, />Pin View<\/button>/);
+  const pinned = html(
+    <PinView
+      candidate={candidate}
+      pinned={{
+        id: "v1",
+        kind: "view",
+        pageKey: candidate.pageKey,
+        href: candidate.href,
+        label: "Authentik Postgres",
+        position: 0,
+        createdAt: "2026-12-09T10:00:00Z",
+      }}
+    />,
+  );
+  assert.match(pinned, /aria-pressed="true"/);
+  assert.match(pinned, /aria-label="Remove This View from Quick Access"/);
+  assert.match(pinned, /fill="currentColor"/);
+  assert.doesNotMatch(pinned, /role="dialog"/);
+});
+
+test("a pinned view in the menu says so in words, not only with its pin", () => {
+  const out = panel({
+    items: [
+      {
+        ...entry("v", "observe/explore", 0, "Core Latency"),
+        kind: "view",
+        href: "#observe/explore?queries=%5B%7B%22expr%22%3A%22up%22%7D%5D",
+      },
+    ],
+    limit: 100,
+    recent: 5,
+  });
+  assert.match(out, /class="[^"]*\bqa-pin"/);
+  assert.match(out, /<span class="sr-only">Pinned View: <\/span>Core Latency/);
 });

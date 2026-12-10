@@ -132,7 +132,9 @@ The administrator pages that show every event (Notification Events, a route's tr
 
 ## Quick Access
 
-Pages you starred for [Quick Access](QUICK-ACCESS.md) follow one rule. Your own hiding never hides a favourite: a page you starred stays in the Quick Access menu after you hide its section. An administrator's **Always Hidden** always wins: the favourite does not show while its page or workspace is Always Hidden for you. It is kept, not deleted. Every new workspace page can be starred by its section name, so a page added to Sections can be starred too.
+Pages you starred for [Quick Access](QUICK-ACCESS.md) follow one rule. Your own hiding never hides a favourite: a page you starred stays in the Quick Access menu, the sidebar's Favourites block and search after you hide its section, while the page itself leaves the page list. An administrator's **Always Hidden** always wins: the favourite does not show while its page or workspace is Always Hidden for you. It is kept, not deleted. Every new workspace page can be starred by its section name, so a page added to Sections can be starred too. The same rule applies to pinned views, by the page they belong to.
+
+**Default Favourites**, under the section settings in Identity & Access, use the same **Applies To** (everyone, a group or a person) to give people favourites. See [Quick Access](QUICK-ACCESS.md#default-favourites).
 
 ## Security
 

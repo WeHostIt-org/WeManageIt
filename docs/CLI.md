@@ -78,6 +78,8 @@ wmi quick-access list
 wmi quick-access add observe/alert-rules --label "Rules"   # workspace/page
 wmi quick-access move observe/alert-rules 0                # position within its workspace
 wmi quick-access remove observe/alert-rules                # or the entry's id
+wmi quick-access defaults list                             # administrators: default favourites
+wmi quick-access defaults add incidents/on-call --group <group-id>
 ```
 
 Reports:

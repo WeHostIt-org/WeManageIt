@@ -59,6 +59,55 @@
     border-color: ButtonText;
   }
 }
+/* Pin This View: beside the star, filled when pinned, with a small form
+   under it for the label. */
+.page-pin-wrap {
+  position: relative;
+}
+.page-pin-form {
+  position: absolute;
+  top: calc(100% + var(--space-6));
+  left: 0;
+  z-index: 40;
+  display: grid;
+  gap: var(--space-8);
+  width: min(22rem, calc(100vw - 2rem));
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 400;
+  letter-spacing: 0;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 12px 32px rgb(0 0 0 / 0.24);
+}
+.page-pin-form label {
+  font-weight: 600;
+}
+.page-pin-form input {
+  border: 1px solid var(--control-edge);
+}
+.page-pin-form .help-text {
+  margin: 0;
+}
+.page-pin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+@media (max-width: 800px) {
+  .page-pin-form {
+    position: fixed;
+    top: auto;
+    left: var(--space-12);
+    right: var(--space-12);
+    bottom: var(--space-12);
+    width: auto;
+  }
+}
 /* A title and its star share a line. */
 .title-with-star {
   display: flex;
@@ -207,10 +256,23 @@ a.qa-open .qa-title {
 a.qa-open:hover .qa-title {
   text-decoration-thickness: 2px;
 }
+/* With Underline Links off (Accessibility), only hovering underlines. */
+:root[data-underline-links="false"] a.qa-open .qa-title {
+  text-decoration: none;
+}
+:root[data-underline-links="false"] a.qa-open:hover .qa-title {
+  text-decoration: underline;
+}
 .qa-title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* A pinned view's pin, before its name. */
+.qa-pin {
+  vertical-align: -2px;
+  margin-right: var(--space-4);
+  color: var(--secondary);
 }
 .qa-open small {
   color: var(--secondary);
@@ -299,4 +361,107 @@ a.qa-open:hover .qa-title {
   .qa-panel {
     animation: none;
   }
+}
+
+/* The Favourites block at the top of a workspace's sidebar. Its entries
+   are the sidebar's own buttons, so they look and behave like the page
+   list under them; colours come from the sidebar. */
+.sidebar .qa-side-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.sidebar .qa-side-entry {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+.sidebar .qa-side-entry > .qa-side-open {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sidebar .qa-side-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+.sidebar .qa-side-open .nav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sidebar .qa-side-sub {
+  font-size: var(--text-detail);
+  font-weight: 400;
+}
+/* Unavailable: dimmed icon with a cross on it, and the word itself, so
+   the state never rests on colour. The text keeps its contrast. */
+.sidebar .qa-side-entry.unavailable .qa-side-open {
+  cursor: not-allowed;
+}
+.sidebar .qa-side-entry.unavailable .qa-side-icon > svg:first-child {
+  opacity: 0.55;
+}
+.sidebar .qa-side-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  border-radius: 50%;
+  background: currentColor;
+  color: inherit;
+  stroke: var(--panel);
+  stroke-width: 3;
+}
+.sidebar .qa-side-entry.unavailable .qa-side-sub::before {
+  content: "⊘ ";
+}
+.sidebar .qa-side-remove {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
+@media (hover: hover) {
+  .sidebar .qa-side-remove:hover {
+    border-color: currentColor;
+  }
+}
+/* The Favourites block ends with a rule before the page list. */
+.sidebar .qa-side-nav {
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* Default Favourites, under Sections in Identity & Access. */
+.quick-defaults {
+  margin-top: var(--space-16);
+}
+.quick-default-link {
+  display: block;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.quick-default-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-12);
+  align-items: end;
+  margin-top: var(--space-16);
+}
+.quick-default-form .sections-actions {
+  margin: 0;
+}
+
+/* The palette marks Quick Access entries with a star (a pin for a view). */
+.palette .palette-fav {
+  color: var(--cyan);
 }

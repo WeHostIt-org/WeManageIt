@@ -987,6 +987,8 @@ export type PruneCount = { pruned: number; };
 export type Queue = { at: string; delay: ({ at: string; max: number; p50: number; p95: number; started: number; where: string; })[] | null; pools: ({ dedicated: string; kind: string; lost: number; name: string; oldestSeconds: number; paused: boolean; pending: number; running: number; slots: number; tags: string[] | null; workers: number; })[] | null; tags: ({ oldestSeconds: number; pending: number; tag: string; })[] | null; unserved: string[] | null; waiting: number; waitingSeconds: number; };
 export type QueueHistory = { bucketSeconds: number; delay: ({ at: string; max: number; p50: number; p95: number; started: number; where: string; })[] | null; from: string; pools: ({ name: string; points: ({ at: string; oldestSeconds: number; pending: number; running: number; slots: number; })[] | null; })[] | null; range: string; to: string; };
 export type QuickAccess = { items: ({ createdAt: string; hiddenByAdmin: boolean; href: string; id: string; kind: string; label: string; pageKey: string; position: number; })[] | null; limit: number; recent: number; };
+export type QuickAccessDefaultInput = { href?: string; kind: "page" | "view"; label?: string; pageKey: string; scope: string; scopeId?: string; };
+export type QuickAccessDefaults = { defaults: ({ createdAt: string; href: string; id: string; kind: string; label: string; pageKey: string; position: number; scope: string; scopeId: string; scopeName: string; })[] | null; };
 export type QuickAccessInput = { href?: string; id?: string; kind: "page" | "view"; label?: string; pageKey: string; };
 export type QuickAccessMove = { position: number; };
 export type QuickAccessRename = { label: string; };
@@ -1559,6 +1561,24 @@ export interface Operations {
    * `POST /api/me/quick-access/items/{id}/move` · requires any role.
    */
   moveQuickAccessEntry(id: string, body: QuickAccessMove): Promise<QuickAccess>;
+  /**
+   * List default favourites.
+   * The favourites administrators give everyone (scope instance), a group or one person (scope user), with the same Applies To as Sections: kind page or view, pageKey, href for a view, label and position within its target. Each person receives each default once, the next time their Quick Access is read; a default they remove is never added again (docs/QUICK-ACCESS.md).
+   * `GET /api/quick-access/defaults` · requires administrator.
+   */
+  listDefaultFavourites(query?: Query): Promise<QuickAccessDefaults>;
+  /**
+   * Add a default favourite.
+   * scope instance, group or user with scopeId, and an entry as for POST /api/me/quick-access/items (kind page or view, pageKey, href, label, with the same checks on links and secrets). At most 50 per target. 404 for a group or person that does not exist, 409 when the target already has it. Audited as settings.quick-access-defaults.
+   * `POST /api/quick-access/defaults` · requires administrator.
+   */
+  addDefaultFavourite(body: QuickAccessDefaultInput): Promise<QuickAccessDefaults>;
+  /**
+   * Remove a default favourite.
+   * Stops the default reaching anyone new. People who already received it keep their entry. Audited as settings.quick-access-defaults.
+   * `DELETE /api/quick-access/defaults/{id}` · requires administrator.
+   */
+  removeDefaultFavourite(id: string): Promise<QuickAccessDefaults>;
   /**
    * Reset a person's second factors.
    * Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
@@ -11602,6 +11622,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
+  addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
   addDockerSocketHost: ["POST","/api/uptime/docker-hosts",[],true],
   addExternalSubscriber: ["POST","/api/notify/subscribers",[],true],
   addExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/contact-methods",["id"],true],
@@ -12182,6 +12203,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDataSources: ["GET","/api/observe/datasources",[],false],
   listDataTableSchemas: ["GET","/api/workspaces/{id}/datatables/schema",["id"],false],
   listDatabaseBackups: ["GET","/api/backups",[],false],
+  listDefaultFavourites: ["GET","/api/quick-access/defaults",[],false],
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
@@ -12869,6 +12891,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
+  removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
   removeDockerNetwork: ["DELETE","/api/environments/{id}/networks/{network}",["id","network"],false],
   removeDockerVolume: ["DELETE","/api/environments/{id}/volumes/{volume}",["id","volume"],false],

@@ -289,6 +289,35 @@ impl Client {
         self.call("POST", &crate::path("/api/me/quick-access/items/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List default favourites.
+    ///
+    /// The favourites administrators give everyone (scope instance), a group or one person (scope user), with the same Applies To as Sections: kind page or view, pageKey, href for a view, label and position within its target. Each person receives each default once, the next time their Quick Access is read; a default they remove is never added again (docs/QUICK-ACCESS.md).
+    ///
+    /// `GET /api/quick-access/defaults` · requires administrator.
+    pub async fn list_default_favourites(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/quick-access/defaults", query, None).await
+    }
+
+    /// Add a default favourite.
+    ///
+    /// scope instance, group or user with scopeId, and an entry as for POST /api/me/quick-access/items (kind page or view, pageKey, href, label, with the same checks on links and secrets). At most 50 per target. 404 for a group or person that does not exist, 409 when the target already has it. Audited as settings.quick-access-defaults.
+    ///
+    /// `POST /api/quick-access/defaults` · requires administrator.
+    ///
+    /// Body schema: `QuickAccessDefaultInput` in the OpenAPI contract.
+    pub async fn add_default_favourite<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/quick-access/defaults", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a default favourite.
+    ///
+    /// Stops the default reaching anyone new. People who already received it keep their entry. Audited as settings.quick-access-defaults.
+    ///
+    /// `DELETE /api/quick-access/defaults/{id}` · requires administrator.
+    pub async fn remove_default_favourite(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/quick-access/defaults/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// Reset a person's second factors.
     ///
     /// Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.

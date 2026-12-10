@@ -148,6 +148,48 @@ export function groupEntries(
   return [...groups.values()];
 }
 
+/** areaFavourites is one workspace's Favourites block in the sidebar: the
+ * entries groupEntries shows (so the same Sections rule, entryShown,
+ * decides), in the person's order; none when the workspace has none. */
+export function areaFavourites(
+  list: QuickAccessList,
+  view: SectionView,
+  offered: readonly Page[],
+  area: WorkspaceArea,
+): QuickAccessGroup["entries"] {
+  return (
+    groupEntries(list, view, offered).find((g) => g.area === area)?.entries ??
+    []
+  );
+}
+
+/** paletteFavourites are the favourites the Ctrl+K palette lists ahead of
+ * every other result: shown by the same rule, ones that open, matching
+ * term (all of them when term is empty), in workspace order. */
+export function paletteFavourites(
+  list: QuickAccessList,
+  view: SectionView,
+  offered: readonly Page[],
+  term = "",
+): QuickAccessEntry[] {
+  return groupEntries(list, view, offered, term).flatMap((g) =>
+    g.entries.filter((x) => x.available).map((x) => x.entry),
+  );
+}
+
+/** What an entry is, for its accessible name: a pinned view says so in
+ * words, not only with its pin icon. */
+export const entryKind = (e: QuickAccessEntry) =>
+  e.kind === "view" ? "Pinned View" : "Favourite";
+
+/** openHref follows an in-app link: a fragment changes the route, a path
+ * loads that page of the app. Anything else is ignored. */
+export function openHref(href: string | undefined) {
+  if (!safeHref(href)) return;
+  if (href.startsWith("#")) location.hash = href;
+  else location.assign(href);
+}
+
 /** reorder moves the entry one place up (-1) or down (+1) among its
  * workspace's entries, and returns the new list in the order a full save
  * (PUT /me/quick-access) takes, or null when it cannot move that way. */
@@ -229,6 +271,19 @@ export const addPage = (page: Page) =>
   api<QuickAccessList>("/me/quick-access/items", "POST", {
     kind: "page",
     pageKey: pageSection(page),
+  }).then(setQuickAccess);
+
+/** The pinned view with this link, when the person pinned it. */
+export const pinnedEntry = (l: QuickAccessList, href: string) =>
+  l.items.find((e) => e.kind === "view" && e.href === href);
+
+/** Pins a view: an in-app link with the page it belongs to and a label. */
+export const addView = (pageKey: string, href: string, label: string) =>
+  api<QuickAccessList>("/me/quick-access/items", "POST", {
+    kind: "view",
+    pageKey,
+    href,
+    label,
   }).then(setQuickAccess);
 
 export const removeEntry = (id: string) =>
