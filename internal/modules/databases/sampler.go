@@ -536,12 +536,23 @@ func (m *Module) sample(w http.ResponseWriter, r *http.Request) {
 	if n := len(history); n > 0 && time.Since(history[n-1].At) < defaultLive*time.Second && history[n-1].hasDetail() {
 		got = &history[n-1]
 	} else {
-		select {
-		case s := <-wt.ch:
-			got = &s
-		case <-time.After(readTimeout + 2*time.Second):
-		case <-r.Context().Done():
-			return
+		// A background reading already running when this viewer joined
+		// has no live detail: wait for the next one, which has. The
+		// deadline allows that reading and the next to run their course.
+		deadline := time.After(2*readTimeout + 2*time.Second)
+	wait:
+		for {
+			select {
+			case s := <-wt.ch:
+				got = &s
+				if s.hasDetail() {
+					break wait
+				}
+			case <-deadline:
+				break wait
+			case <-r.Context().Done():
+				return
+			}
 		}
 	}
 	if got == nil {
