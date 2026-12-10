@@ -3,7 +3,8 @@
     "FEATURE-CHECKLIST.md",
     "VERIFICATION.md",
     "AUTOMATION-DESIGN-PLAN.md",
-    "SECURITY-SCAN.md"
+    "SECURITY-SCAN.md",
+    "TENANCY.md"
   ],
   "sections": [
     {
