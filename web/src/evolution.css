@@ -3517,3 +3517,22 @@ input[type="file"]::file-selector-button {
     flex-wrap: wrap;
   }
 }
+
+/* Databases page (docs/DATABASES.md). */
+.db-freshness {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.db-interval {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+/* Stale values stay readable; the Stale status says why they are dimmed. */
+.db-stale .metric-strip {
+  opacity: 0.72;
+}
