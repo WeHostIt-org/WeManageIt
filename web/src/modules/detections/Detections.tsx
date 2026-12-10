@@ -277,22 +277,24 @@ function OverviewTab({
               `; the last run took ${data.engine.tookMs} ms`}
             .
           </p>
-          <ul className="plain-list">
+          <dl className="facts">
             {data.engine.sources.map((s) => (
-              <li key={s.name}>
-                <strong>{sourceLabel(s.name)}</strong>:{" "}
-                {s.available ? (
-                  <Status tone="good">Available</Status>
-                ) : (
-                  <Status tone="warn">Not Available</Status>
-                )}
-                {s.note && <div className="muted">{s.note}</div>}
-              </li>
+              <div key={s.name}>
+                <dt>{sourceLabel(s.name)}</dt>
+                <dd>
+                  {s.available ? (
+                    <Status tone="good">Available</Status>
+                  ) : (
+                    <Status tone="warn">Not Available</Status>
+                  )}
+                  {s.note && <div className="muted">{s.note}</div>}
+                </dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </Panel>
       </div>
-      <Panel title="Latest Hits" flush>
+      <Panel title="Latest Hits" flush={data.recent.length > 0}>
         {data.recent.length ? (
           <HitsTable list={data.recent} label="Latest hits" onOpen={onHit} />
         ) : (
@@ -495,44 +497,54 @@ function HitDialog({
     <Modal title={d.ruleName} onClose={onClose} wide>
       <ErrorBox error={error} stay />
       <dl className="facts">
-        <dt>Severity</dt>
-        <dd>
-          <Severity s={d.severity} />
-        </dd>
-        <dt>Server</dt>
-        <dd>{d.server || "No Server (administrators only)"}</dd>
-        <dt>Group</dt>
-        <dd>
-          <code>{groupText(d.group) || "-"}</code>
-        </dd>
-        <dt>Matches</dt>
-        <dd>
-          {d.count}, from <Ago at={d.firstAt} /> to <Ago at={d.lastAt} />
-        </dd>
-        <dt>State</dt>
-        <dd>
-          {d.open ? (
-            <Status tone="warn">Open</Status>
-          ) : (
-            <Status tone="unknown">Closed</Status>
-          )}
-          {d.falsePositive && (
-            <>
-              {" "}
-              <Status tone="neutral">False Positive</Status>
-              {d.falsePositiveBy && (
-                <span className="muted"> marked by {d.falsePositiveBy}</span>
-              )}
-            </>
-          )}
-        </dd>
+        <div>
+          <dt>Severity</dt>
+          <dd>
+            <Severity s={d.severity} />
+          </dd>
+        </div>
+        <div>
+          <dt>Server</dt>
+          <dd>{d.server || "No Server (administrators only)"}</dd>
+        </div>
+        <div>
+          <dt>Group</dt>
+          <dd>
+            <code>{groupText(d.group) || "-"}</code>
+          </dd>
+        </div>
+        <div>
+          <dt>Matches</dt>
+          <dd>
+            {d.count}, from <Ago at={d.firstAt} /> to <Ago at={d.lastAt} />
+          </dd>
+        </div>
+        <div>
+          <dt>State</dt>
+          <dd>
+            {d.open ? (
+              <Status tone="warn">Open</Status>
+            ) : (
+              <Status tone="unknown">Closed</Status>
+            )}
+            {d.falsePositive && (
+              <>
+                {" "}
+                <Status tone="neutral">False Positive</Status>
+                {d.falsePositiveBy && (
+                  <span className="muted"> marked by {d.falsePositiveBy}</span>
+                )}
+              </>
+            )}
+          </dd>
+        </div>
         {d.mitre.length > 0 && (
-          <>
+          <div>
             <dt>MITRE ATT&amp;CK</dt>
             <dd>
               <Mitre list={d.mitre} />
             </dd>
-          </>
+          </div>
         )}
       </dl>
       {d.truncated && (
@@ -1598,7 +1610,7 @@ function SettingsTab() {
           events: see the firewall settings.
         </p>
       </Panel>
-      <div className="toolbar">
+      <div className="form-actions">
         <button type="submit" className="primary" disabled={busy}>
           Save Settings
         </button>
