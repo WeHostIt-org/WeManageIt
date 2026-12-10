@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PageStar } from "../../components/QuickAccessStar";
 import { api, message, type Environment, type User } from "../../lib/api";
 import { ErrorBox } from "../../components/ui";
 import { tabKeys, TabStrip } from "../../components/workspace";
@@ -100,6 +101,7 @@ export default function AppTemplates({
         <div className="resource-identity">
           <div className="resource-title">
             <h1 id="app-templates-page">App Templates</h1>
+            <PageStar />
           </div>
           <HelpTip doc="templates" className="resource-meta">
             {admin

@@ -217,6 +217,64 @@ class Operations:
         """
         return self.call("PUT", "/api/me/sections", None, body)
 
+    def read_your_quick_access(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your Quick Access.
+
+        Your favourite pages (docs/QUICK-ACCESS.md), workspace by workspace in your order: kind page or view, pageKey (the page's section, workspace/page such as observe/alert-rules), href (a view's in-app link), label (your own name, empty for the page's title), position within its workspace, and hiddenByAdmin when an administrator set the page or its workspace to Always Hidden for you (kept, not shown). Also limit, the most entries you may keep, and recent, how many recently opened pages the menu lists. Also in GET /api/me as quickAccess. Only ever your own entries.
+
+        ``GET /api/me/quick-access`` · requires any role.
+        """
+        return self.call("GET", "/api/me/quick-access", query, None)
+
+    def save_your_quick_access(self, body: Any) -> Any:
+        """Save your Quick Access.
+
+        Replaces the whole list in the order given (the order within each workspace is kept), so one call reorders it. items name existing entries by id to keep them; entries not listed are removed. recent 0–20 sets the Recent list's length. 400 for an invalid entry (see POST /api/me/quick-access/items), 409 for a duplicate or more entries than limit.
+
+        ``PUT /api/me/quick-access`` · requires any role.
+        Body schema: ``QuickAccessSave`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/me/quick-access", None, body)
+
+    def add_to_your_quick_access(self, body: Any) -> Any:
+        """Add to your Quick Access.
+
+        Adds an entry at the end of its workspace. kind page with pageKey (workspace/page in a workspace this server has), or kind view with pageKey and href: an in-app link starting with # or / only; absolute URLs, //host links, javascript: and other schemes, spaces and query parameters named like secrets are refused. label up to 80 characters; labels and links holding API keys or tokens are refused. 409 when it is already there or you have limit entries. A favourite is a shortcut, never a permission.
+
+        ``POST /api/me/quick-access/items`` · requires any role.
+        Body schema: ``QuickAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/me/quick-access/items", None, body)
+
+    def rename_quick_access_entry(self, id: str, body: Any) -> Any:
+        """Rename a Quick Access entry.
+
+        label up to 80 characters on one line; empty shows the page's title again. 404 for an entry that is not yours.
+
+        ``PUT /api/me/quick-access/items/{id}`` · requires any role.
+        Body schema: ``QuickAccessRename`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/me/quick-access/items/{id}", {"id": id}), None, body)
+
+    def remove_quick_access_entry(self, id: str) -> Any:
+        """Remove a Quick Access entry.
+
+        Removes it from your Quick Access only; the page is untouched. 404 for an entry that is not yours.
+
+        ``DELETE /api/me/quick-access/items/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/me/quick-access/items/{id}", {"id": id}), None, None)
+
+    def move_quick_access_entry(self, id: str, body: Any) -> Any:
+        """Move a Quick Access entry.
+
+        Places the entry at position (from 0) among the entries of its workspace; positions past either end go to that end. 404 for an entry that is not yours.
+
+        ``POST /api/me/quick-access/items/{id}/move`` · requires any role.
+        Body schema: ``QuickAccessMove`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/me/quick-access/items/{id}/move", {"id": id}), None, body)
+
     def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
         """Reset a person's second factors.
 
@@ -12072,7 +12130,7 @@ class Operations:
     def save_workspace_settings(self, body: Any) -> Any:
         """Save workspace settings.
 
-        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
+        refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100.
 
         ``PUT /api/settings`` · requires administrator.
         Body schema: ``Settings`` in the OpenAPI contract.

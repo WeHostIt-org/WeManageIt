@@ -227,6 +227,68 @@ impl Client {
         self.call("PUT", "/api/me/sections", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read your Quick Access.
+    ///
+    /// Your favourite pages (docs/QUICK-ACCESS.md), workspace by workspace in your order: kind page or view, pageKey (the page's section, workspace/page such as observe/alert-rules), href (a view's in-app link), label (your own name, empty for the page's title), position within its workspace, and hiddenByAdmin when an administrator set the page or its workspace to Always Hidden for you (kept, not shown). Also limit, the most entries you may keep, and recent, how many recently opened pages the menu lists. Also in GET /api/me as quickAccess. Only ever your own entries.
+    ///
+    /// `GET /api/me/quick-access` · requires any role.
+    pub async fn read_your_quick_access(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/me/quick-access", query, None).await
+    }
+
+    /// Save your Quick Access.
+    ///
+    /// Replaces the whole list in the order given (the order within each workspace is kept), so one call reorders it. items name existing entries by id to keep them; entries not listed are removed. recent 0–20 sets the Recent list's length. 400 for an invalid entry (see POST /api/me/quick-access/items), 409 for a duplicate or more entries than limit.
+    ///
+    /// `PUT /api/me/quick-access` · requires any role.
+    ///
+    /// Body schema: `QuickAccessSave` in the OpenAPI contract.
+    pub async fn save_your_quick_access<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/me/quick-access", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add to your Quick Access.
+    ///
+    /// Adds an entry at the end of its workspace. kind page with pageKey (workspace/page in a workspace this server has), or kind view with pageKey and href: an in-app link starting with # or / only; absolute URLs, //host links, javascript: and other schemes, spaces and query parameters named like secrets are refused. label up to 80 characters; labels and links holding API keys or tokens are refused. 409 when it is already there or you have limit entries. A favourite is a shortcut, never a permission.
+    ///
+    /// `POST /api/me/quick-access/items` · requires any role.
+    ///
+    /// Body schema: `QuickAccessInput` in the OpenAPI contract.
+    pub async fn add_to_your_quick_access<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/me/quick-access/items", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rename a Quick Access entry.
+    ///
+    /// label up to 80 characters on one line; empty shows the page's title again. 404 for an entry that is not yours.
+    ///
+    /// `PUT /api/me/quick-access/items/{id}` · requires any role.
+    ///
+    /// Body schema: `QuickAccessRename` in the OpenAPI contract.
+    pub async fn rename_quick_access_entry<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/me/quick-access/items/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a Quick Access entry.
+    ///
+    /// Removes it from your Quick Access only; the page is untouched. 404 for an entry that is not yours.
+    ///
+    /// `DELETE /api/me/quick-access/items/{id}` · requires any role.
+    pub async fn remove_quick_access_entry(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/me/quick-access/items/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Move a Quick Access entry.
+    ///
+    /// Places the entry at position (from 0) among the entries of its workspace; positions past either end go to that end. 404 for an entry that is not yours.
+    ///
+    /// `POST /api/me/quick-access/items/{id}/move` · requires any role.
+    ///
+    /// Body schema: `QuickAccessMove` in the OpenAPI contract.
+    pub async fn move_quick_access_entry<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/me/quick-access/items/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Reset a person's second factors.
     ///
     /// Removes another person's authenticator, passkeys and recovery codes and signs them out everywhere. Needs a sign-in within five minutes and a reason (5–500 characters), recorded in the audit log; 400 for your own account.
@@ -12584,7 +12646,7 @@ impl Client {
 
     /// Save workspace settings.
     ///
-    /// refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values.
+    /// refreshSeconds 5–300. logsRole and inspectRole (viewer, operator or admin) choose who reads logs and inspections; maskEnvironment stops administrators from revealing environment values. quickAccessLimit 10–1000 is the most Quick Access entries one person may keep; 0 or absent is 100.
     ///
     /// `PUT /api/settings` · requires administrator.
     ///

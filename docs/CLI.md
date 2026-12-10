@@ -71,6 +71,15 @@ wmi repositories restore offsite --server storage-01 --target /restore --path /s
 wmi repositories keys offsite --server storage-01
 ```
 
+Your [Quick Access](QUICK-ACCESS.md#command-line) favourites (`wmi qa` for short):
+
+```sh
+wmi quick-access list
+wmi quick-access add observe/alert-rules --label "Rules"   # workspace/page
+wmi quick-access move observe/alert-rules 0                # position within its workspace
+wmi quick-access remove observe/alert-rules                # or the entry's id
+```
+
 Reports:
 
 ```sh

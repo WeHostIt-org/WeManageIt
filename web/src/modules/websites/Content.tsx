@@ -1,4 +1,5 @@
 import { Button } from "../../components/Button";
+import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import {
   createContext,
@@ -526,7 +527,10 @@ function ContentHeader({
   return (
     <div className="section-title content-title">
       <div>
-        <h1>Content</h1>
+        <div className="title-with-star">
+          <h1>Content</h1>
+          <PageStar />
+        </div>
         <p>{meta ?? `The content files of ${site.name}.`}</p>
       </div>
       {actions && <div className="button-row">{actions}</div>}
