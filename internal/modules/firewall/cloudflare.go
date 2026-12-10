@@ -352,12 +352,27 @@ func (m *Module) openCloudflare(ctx context.Context, id string) (cfConn, error) 
 }
 
 // readCloudflare reads one connection: its zones, their security level and
-// their new security events.
+// their new security events. When a read of the same connection is already
+// running (the first read after adding it, or the background poll), it waits
+// for that read to finish instead of returning at once, so a caller such as
+// Refresh never sees the connection half-read: zones written but its state
+// not yet recorded.
 func (m *Module) readCloudflare(ctx context.Context, id string) error {
-	if _, busy := m.reading.LoadOrStore("cf:"+id, true); busy {
+	done := make(chan struct{})
+	if running, busy := m.reading.LoadOrStore("cf:"+id, done); busy {
+		if ch, ok := running.(chan struct{}); ok {
+			select {
+			case <-ch:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 		return nil
 	}
-	defer m.reading.Delete("cf:" + id)
+	defer func() {
+		m.reading.Delete("cf:" + id)
+		close(done)
+	}()
 	s, err := m.Settings(ctx)
 	if err != nil {
 		return err
