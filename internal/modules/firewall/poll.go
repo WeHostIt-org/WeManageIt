@@ -41,7 +41,7 @@ func (m *Module) Run(ctx context.Context) {
 			}
 		}
 	}()
-	var daily time.Time
+	var daily, minute time.Time
 	for {
 		m.readDue(ctx)
 		m.readProxyDue(ctx)
@@ -51,6 +51,12 @@ func (m *Module) Run(ctx context.Context) {
 		m.reopenExpired(ctx)
 		m.failStaleScans(ctx)
 		m.settleChanges(ctx)
+		m.syncFeedsDue(ctx)
+		m.matchThreats(ctx)
+		if m.now().Sub(minute) >= time.Minute {
+			m.resolveThreats(ctx)
+			minute = m.now()
+		}
 		if m.now().Sub(daily) > time.Hour {
 			if s, err := m.Settings(ctx); err == nil {
 				if n, err := m.truncateOld(ctx, s); err != nil && ctx.Err() == nil {

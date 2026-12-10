@@ -361,6 +361,59 @@ waiting for approval are refused with a message saying so. See [Agent Setup](AGE
 The **Firewall Rule Changes** right lets someone who is not an administrator manage rule sets and apply changes on
 Servers they may run things on.
 
+## Threat Intel
+
+**Threat Intel** (a tab) keeps lists of addresses known for attacks, called feeds, and shows which of those addresses
+your Servers, proxies and Cloudflare zones have seen. A feed never bans anything by itself.
+
+### Feeds
+
+Administrators add feeds with **Add Feed**:
+
+| Feed | Where from | Default action | Confidence | Synced every |
+| --- | --- | --- | --- | --- |
+| Spamhaus DROP | `drop_v4.json` and `drop_v6.json` from spamhaus.org | Block | 95 | 12 hours |
+| Tor Exit Nodes | The Tor Project's bulk exit list | Alert | 50 | 1 hour |
+| AbuseIPDB Blocklist | AbuseIPDB's blocklist (confidence 90 and above), with your own API key | Block | 90 | 24 hours |
+| Your Own Feed | Any HTTPS address serving one address or range per line, or JSON lines with a `cidr` or `ip` field, optionally with a bearer token | Alert | 70 | 6 hours |
+| Your Own List | Up to 1,000 addresses and ranges kept in WeManageIt, each with a note and an optional end date | Block | 80 | |
+
+Each feed has:
+
+- **Action**: **Alert** raises a **Firewall Threat Intel Match** alert when one of its addresses is seen; **Block** lets
+  [active response rules](#active-response) use the feed (it raises no match alert itself).
+- **Confidence**, 1 to 100: how sure you are that what it lists is hostile. Rules can ask for a minimum.
+- **Sync Every**, 60 to 10,080 minutes. Providers limit how often their lists may be downloaded: Spamhaus asks for at
+  most once an hour, and AbuseIPDB's free plan allows a few downloads a day.
+- **Entries Expire**, 1 to 720 hours: an entry not seen again in a successful sync stops counting after this long, so a
+  feed that cannot be downloaded fades out instead of matching forever.
+
+A feed is turned off until you turn it on. **Sync Now** downloads it at once. Downloads go over HTTPS only, at most
+16 MiB, and never to private or internal addresses. With a token (AbuseIPDB's key, or your own feed's bearer token),
+redirects are refused, so the token reaches only the address you gave. Tokens are stored encrypted, never shown again,
+never written to the audit trail or the logs.
+
+At most 100,000 entries are kept per feed. Entries that do not read, ranges wider than a /8 (IPv4) or /16 (IPv6), and
+private, shared, loopback, link-local and multicast ranges are skipped and counted, so a feed listing `10.0.0.0/8` or
+`0.0.0.0/0` cannot match your own networks.
+
+Commercial feeds such as CrowdSec's CTI are not offered here: their terms need checking per installation. Use **Your
+Own Feed** for one you are licensed to use.
+
+### Matches
+
+Every 10 seconds, new security events and each finished minute of [traffic](#traffic) are compared with the live
+entries of the feeds turned on. A match keeps the address, the feed and the narrowest range that listed it, the
+Servers and sources it was seen on, the number of hits, and when it was first and last seen. Matching starts when the
+first feed is turned on; older events are not matched.
+
+**Look Up** on the tab shows which feeds list an address now.
+
+### Alerts
+
+An alerting feed with a match raises one **Firewall Threat Intel Match** alert (warning), counting the addresses it
+matched in the last hour. It resolves after an hour without a match. See [Alerts](ALERTS.md).
+
 ## How fresh it is
 
 Live views stay within 5 seconds of the Server:
@@ -395,6 +448,8 @@ When a read fails, the last rules stay on the page, marked with the failure and 
 - **Exposure**: see [Exposure](#exposure) above: findings, the map and its table, expected ports and external scans.
 - **Rule Sets**: see [Rule Sets and Changes](#rule-sets-and-changes) above: rule sets, the Servers they are bound to and
   recent changes.
+- **Threat Intel**: see [Threat Intel](#threat-intel) above: feeds, their state and entries, recent matches and
+  **Look Up**.
 - **Cloudflare** (administrators): connections and their zones with status, plan and security level; blocked,
   challenged and rate-limited requests and their hourly trend over 24 hours; top rules, countries, hosts, paths and
   sources; the latest events.
@@ -434,6 +489,8 @@ counts for the ones left out. Each source can be turned off in the settings.
 - Per-minute traffic is kept as long as per-minute proxy counts; hourly traffic as long as events. Remote addresses in
   traffic are truncated like events after the full-address period, merging the records of a network, and names from
   DNS answers are kept no longer than full addresses. Known destinations are kept by network only.
+- Threat intel matches are truncated like events after the full-address period, merging the matches of a network,
+  and kept as long as events.
 - Searching for an address still finds truncated events in its network.
 
 ## GeoIP
@@ -489,6 +546,10 @@ Exposure shows Servers you may read, their findings and their scans (a scan only
 covers and its vantage point). DNS records pointing at no Server of yours are for administrators only.
 
 Rule sets list only the bound Servers you may read; changes are listed only for Servers you may read.
+
+Everyone signed in sees the threat intel feeds, without their addresses, and may look an address up. Matches are shown
+only when seen on Servers you may read; a match seen only in Cloudflare events is for administrators. Adding, changing,
+syncing and removing feeds is for administrators.
 
 ## Command line
 

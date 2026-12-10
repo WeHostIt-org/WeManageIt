@@ -137,7 +137,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -215,6 +215,9 @@ type Module struct {
 	Confirm       func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
 	Rollback      func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
 	AgentApproved func(ctx context.Context, agent string) bool
+
+	// FW6, threat intel. FeedFetch downloads a feed; tests replace it.
+	FeedFetch func(ctx context.Context, url string, header http.Header) ([]byte, error)
 
 	mu       sync.Mutex
 	blocks   []BlockSource
@@ -323,6 +326,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/firewall/changes/{id}", m.getChange)
 	mux.HandleFunc("POST /api/firewall/changes/{id}/keep", m.keepChange)
 	mux.HandleFunc("POST /api/firewall/changes/{id}/rollback", m.rollbackChange)
+	// FW6: threat intel feeds and their matches.
+	mux.HandleFunc("GET /api/firewall/threat-intel", m.threatView)
+	mux.HandleFunc("GET /api/firewall/threat-intel/lookup", m.lookupAddress)
+	mux.HandleFunc("POST /api/firewall/threat-intel/feeds", m.createFeed)
+	mux.HandleFunc("PUT /api/firewall/threat-intel/feeds/{id}", m.saveFeed)
+	mux.HandleFunc("DELETE /api/firewall/threat-intel/feeds/{id}", m.removeFeed)
+	mux.HandleFunc("GET /api/firewall/threat-intel/feeds/{id}/entries", m.feedEntries)
+	mux.HandleFunc("POST /api/firewall/threat-intel/feeds/{id}/sync", m.syncFeedNow)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
