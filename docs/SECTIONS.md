@@ -130,6 +130,10 @@ Core leaves your hidden sections out of what it sums up for you, with the same r
 
 The administrator pages that show every event (Notification Events, a route's trace) and direct links are unchanged.
 
+## Quick Access
+
+Pages you starred for [Quick Access](QUICK-ACCESS.md) follow one rule. Your own hiding never hides a favourite: a page you starred stays in the Quick Access menu after you hide its section. An administrator's **Always Hidden** always wins: the favourite does not show while its page or workspace is Always Hidden for you. It is kept, not deleted. Every new workspace page can be starred by its section name, so a page added to Sections can be starred too.
+
 ## Security
 
 Hiding a section is a preference, not a security boundary:

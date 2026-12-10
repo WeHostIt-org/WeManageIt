@@ -77,7 +77,7 @@ This table covers the core routes. Every route, with its role, parameters and re
 | POST /jobs/{id}/cancel | Admin | Cancel pending work or request cancellation of running work; 409 if terminal |
 | GET, PUT /jobs/settings | Admin | concurrency (1–32), timeoutMinutes (1–1440), retentionDays and problemRetentionDays (0–3650; 0 keeps runs forever), coreTags, paused |
 | GET /settings | Any user | Workspace settings |
-| PUT /settings | Admin | instanceName (up to 80 characters), refreshSeconds (5–300), allowContainerRemoval, logsRole and inspectRole (viewer, operator or admin), maskEnvironment |
+| PUT /settings | Admin | instanceName (up to 80 characters), refreshSeconds (5–300), allowContainerRemoval, logsRole and inspectRole (viewer, operator or admin), maskEnvironment, quickAccessLimit (10–1000; 0 is 100) |
 | GET /audit | Admin | Activity history, newest first: 200 per page (`limit` 1–500), `before` cursor and filters; see [AUDIT.md](AUDIT.md) |
 
 Container creation/replacement, Compose and image-pull responses are asynchronous: HTTP 202 means accepted, not completed. Poll the returned job at `/api/jobs/{id}`. Its state is pending, running, succeeded, failed, or cancelled. A failed job with interrupted=true requires review before retrying. Duplicate active jobs for the same resource return 409. Clients must not blindly retry a submission after a network failure; inspect execution history first.
