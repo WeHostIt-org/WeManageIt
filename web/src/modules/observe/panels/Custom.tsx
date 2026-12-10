@@ -97,6 +97,8 @@ export default function CustomPanel(props: PanelProps) {
         width,
         height: h,
         theme: theme(),
+        // The panel's own text colour, so text reads on its background.
+        textColor: getComputedStyle(ref.current).color,
         timeZone: timeZone ?? "",
       },
       "*",

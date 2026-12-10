@@ -39,6 +39,7 @@ const panelFrame = `<!doctype html>
     if(ev.source!==parent)return;var m=ev.data;if(!m||m.type!=="render")return;
     api.frames=m.frames||[];api.options=m.options||{};api.width=m.width|0;api.height=m.height|0;api.theme=m.theme||"light";api.timeZone=m.timeZone||"";
     document.documentElement.dataset.theme=api.theme;
+    var tc=String(m.textColor||"");if(/^(#[0-9a-fA-F]{3,8}|rgba?\([0-9., %]+\))$/.test(tc))document.body.style.color=tc;
     var code=String(m.html||"")+"\u0000"+String(m.css||"")+"\u0000"+String(m.script||"");
     try{
       if(code!==last){last=code;renderers=[];css.textContent=String(m.css||"");root.innerHTML=String(m.html||"");
