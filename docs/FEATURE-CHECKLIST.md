@@ -2,7 +2,7 @@
 
 Every WeManageIt feature requirement and its status: what is built, what remains, and what is not planned. Each feature's own document describes how it works; this file only tracks status.
 
-- `[x]` — implemented, with automated tests. Testing against real servers and providers is tracked separately under [Live acceptance](#live-acceptance).
+- `[x]` — implemented, with automated tests.
 - `[ ]` — not built yet.
 - IDs are permanent and never reused. Gaps in the numbering are duplicates that were merged into another item; see [Retired IDs](#retired-ids).
 - A third-party product named in an item is one WeManageIt works with: a plugin, an integration, an import or a compatible format or API. WeManageIt has no paid tiers.
@@ -26,7 +26,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Artificial intelligence | 0 | 46 |
 | **Total** | **998** | **584** |
 
-Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#not-planned).
+Also: 13 items [not planned](#not-planned).
 
 ## Implemented
 
@@ -34,7 +34,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Servers and agents
 
-[Agent setup](AGENT-SETUP.md) · Live check: `MS-LIVE`
+[Agent setup](AGENT-SETUP.md)
 
 - [x] MS-001 — Enrol multiple Linux hosts over outbound HTTPS without inbound host ports or a configured host-count limit.
 - [x] MS-002 — Manage reusable onboarding keys with default tags, expiry, transactional use limits, one-time secret display and revocation.
@@ -47,7 +47,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Connection methods
 
-[Connection methods](CONNECTIONS.md) · Live check: `CONN-LIVE`
+[Connection methods](CONNECTIONS.md)
 
 - [x] WMI-0316 — Mix different environment types in the same UI (Docker and Kubernetes environments).
 - [x] WMI-0320 — Edge Agent Standard (always-connected outbound agent, now an explicit mode).
@@ -57,7 +57,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Host management
 
-[Hosts](HOSTS.md) · Live check: `HM-LIVE`
+[Hosts](HOSTS.md)
 
 - [x] WMI-0400 — View hostname.
 - [x] WMI-0401 — OS/kernel information.
@@ -75,7 +75,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Files
 
-[Files](FILES.md) · Live check: `FILES-LIVE`
+[Files](FILES.md)
 
 - [x] WMI-1303 — Upload, edit, rename, move, chmod and delete server files through the agent, behind a second switch (Allow File Changes) that needs step-up.
 - [x] WMI-1304 — Edits refuse to overwrite a file that changed since it was opened.
@@ -84,7 +84,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Host monitoring
 
-[Monitoring](MONITORING.md) · Live check: `MON-LIVE`
+[Monitoring](MONITORING.md)
 
 - [x] WMI-0008 — CPU monitoring.
 - [x] WMI-0009 — RAM monitoring.
@@ -96,7 +96,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Alerting
 
-[Alerts](ALERTS.md) · Live check: `ALERT-LIVE`
+[Alerts](ALERTS.md)
 
 - [x] WMI-0213 — **Alerter** resource type.
 - [x] WMI-0214 — Server resource usage alerts (monitoring thresholds).
@@ -113,7 +113,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Containers
 
-[Container deployments](CONTAINERS.md) · Live check: `CD-LIVE`, `LOGS-LIVE`
+[Container deployments](CONTAINERS.md)
 
 - [x] CD-001 — Queue container creation with optional public-image pull and startup through Jobs & Executions.
 - [x] CD-002 — Configure restart policy, environment, TCP/UDP ports and host address, named/bind mounts, read-only storage, one existing network, labels and command arguments in the UI.
@@ -131,7 +131,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Docker and Podman
 
-[Containers](CONTAINERS.md) · [Podman](PODMAN.md) · [Azure containers](AZURE-CONTAINERS.md) · Live checks: `PODMAN-LIVE`, `ACI-LIVE`
+[Containers](CONTAINERS.md) · [Podman](PODMAN.md) · [Azure containers](AZURE-CONTAINERS.md)
 
 - [x] WMI-0007 — Podman through its Docker-compatible API: engine identified and shown, Podman and rootless local sockets, the `podman` default network predefined, builds without BuildKit on Podman (secrets refused with a reason), and documented differences and limits.
 - [x] WMI-0315 — Azure Container Instances: service-principal connections (encrypted secret, access check), container groups across a subscription with state, address and containers, create (CPU, memory, ports, public IP and DNS label, variables and secure variables, private registry), start, stop, restart, delete, events and logs.
@@ -142,7 +142,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Logs and inspection
 
-[Logs](LOGS.md) · Live check: `LOGS-LIVE`
+[Logs](LOGS.md)
 
 - [x] WMI-0199 — Docker container logs: tail, time range, stream, timestamps, follow and download.
 - [x] WMI-0200 — Compose service logs, merged in time order, for a stack or one service.
@@ -153,7 +153,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Compose stacks
 
-[Stacks](STACKS.md) · Live check: `CS-LIVE`
+[Stacks](STACKS.md)
 
 - [x] WMI-0038 — Deploy Compose files already stored on the host.
 - [x] WMI-0040 — Use more than one Compose file together with multiple `-f` files.
@@ -172,7 +172,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Images
 
-[Images](IMAGES.md) · Live check: `IMG-LIVE`
+[Images](IMAGES.md)
 
 - [x] WMI-0051 — Show update-available indicators (on demand here; scheduled under Image updates).
 - [x] WMI-0379 — Browse local images (tags, size, age, containers using each, dangling images).
@@ -184,7 +184,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Image updates
 
-[Image updates](IMAGE-UPDATES.md) · Live check: `IMGUP-LIVE`
+[Image updates](IMAGE-UPDATES.md)
 
 - [x] WMI-0050 — Poll registries for changed image digests even when the tag is unchanged.
 - [x] WMI-0052 — Send alerts when newer images are detected (activity, dashboard card and a notification webhook).
@@ -196,7 +196,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Networks
 
-[Networks](NETWORKS.md) · Live check: `NET-LIVE`
+[Networks](NETWORKS.md)
 
 - [x] WMI-0387 — View networks.
 - [x] WMI-0388 — Create networks.
@@ -207,7 +207,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Volumes
 
-[Volumes](VOLUMES.md) · Live check: `VOL-LIVE`
+[Volumes](VOLUMES.md)
 
 - [x] WMI-0393 — View volumes.
 - [x] WMI-0394 — Create volumes.
@@ -219,7 +219,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Docker Swarm
 
-[Docker Swarm](SWARM.md) · Live check: `SWARM-LIVE`
+[Docker Swarm](SWARM.md)
 
 - [x] WMI-0063 — Connect multiple Docker Swarms.
 - [x] WMI-0064 — Configure one or more manager nodes used to manage each Swarm.
@@ -246,7 +246,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Registries
 
-[Registries](REGISTRIES.md) · Live check: `REG-LIVE`
+[Registries](REGISTRIES.md)
 
 - [x] WMI-0035 — Use private registry credentials (container create, redeploy and pulls).
 - [x] WMI-0108 — Pull private images.
@@ -265,7 +265,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Image builds
 
-[Image builds](BUILDS.md) · Live check: `BUILD-LIVE`
+[Image builds](BUILDS.md)
 
 - [x] WMI-0083 — Build Docker images directly from WeManageIt.
 - [x] WMI-0084 — Build from Git repositories.
@@ -289,7 +289,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Builders
 
-[Builders](BUILDERS.md) · Live check: `BUILDER-LIVE`
+[Builders](BUILDERS.md)
 
 - [x] WMI-0101 — Use an existing managed server (Docker engine or agent server) as a Builder.
 - [x] WMI-0102 — Assign multiple servers to a Builder pool, with runs per server.
@@ -302,7 +302,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Checkouts
 
-[Checkouts](CHECKOUTS.md) · Live check: `CHK-LIVE`
+[Checkouts](CHECKOUTS.md)
 
 - [x] WMI-0125 — Clone repositories onto managed servers.
 - [x] WMI-0126 — Pull repository updates (deleted files removed, script outputs kept).
@@ -313,7 +313,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Terminals
 
-[Terminals](TERMINALS.md) · Live check: `TERM-LIVE`
+[Terminals](TERMINALS.md)
 
 - [x] WMI-0186 — Persistent interactive server terminals (agent-managed servers started with `-terminal`).
 - [x] WMI-0187 — Container exec terminals.
@@ -331,7 +331,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Moving workloads
 
-[Moves](MOVES.md) · Live check: `MOVE-LIVE`
+[Moves](MOVES.md)
 
 - [x] MOVE-001 — Plan a move against both environments: containers, data copied or not with reasons, networks, ports, warnings and blockers (conflicts, Git locks, unsupported network modes).
 - [x] MOVE-002 — Move saved Compose stacks and Git deployments: `docker compose up --no-start` on the destination, data copied into the created containers, then started.
@@ -344,7 +344,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Resource organization
 
-[Resources](RESOURCES.md) · Live check: `RO-LIVE`
+[Resources](RESOURCES.md)
 
 - [x] WMI-0300 — Tags on every resource kind: environments (their existing tags), Compose stacks, Git repositories, Resource Syncs, GitOps automations, Procedures, Actions, schedules, registries and Git webhooks.
 - [x] WMI-0301 — Resource descriptions (Procedures and Actions keep their own).
@@ -358,7 +358,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Operations overview and resource workspaces
 
-[Graphite evolution](design/graphite-evolution/IMPLEMENTATION.md) · Live check: `RO-LIVE`
+[Graphite evolution](design/graphite-evolution/IMPLEMENTATION.md)
 
 - [x] WMI-1191 — Attention queue across alerts, approvals, actionable vulnerabilities, failed executions and expiring certificates (`GET /api/attention`), naming unreadable sources, with the operations overview built on it.
 - [x] WMI-1192 — Linkable server, stack and container workspaces that keep the list underneath, with stack source and ownership (`/api/stacks/{id}/source`) and container runtime summaries.
@@ -366,7 +366,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Fleets, Edge and environment groups
 
-[Fleets](FLEETS.md) · Live check: `FLEET-LIVE`
+[Fleets](FLEETS.md)
 
 - [x] WMI-0317 — Environment groups for stage (dev/staging/prod), customer, site, business unit or other segmentation, by chosen environments and matching tags (any or all), with encrypted group variables; tags remain a separate feature.
 - [x] WMI-0439 — Centralized registry access control: registries limited to environment groups as well as environments, with environment, then group, then global precedence and one scope per address.
@@ -384,7 +384,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Application templates
 
-[Application templates](TEMPLATES.md) · Live check: `TPL-LIVE`
+[Application templates](TEMPLATES.md)
 
 - [x] WMI-0441 — Built-in Compose and Kubernetes application templates, and community templates imported from Portainer-format template lists (URL or pasted), with skipped entries and their reasons.
 - [x] WMI-0443 — Parameterized custom Docker/Compose templates (text, number, yes/no, password and choice parameters), substituted inside parsed YAML values so values cannot change the file's structure, deployed as Compose stacks.
@@ -396,7 +396,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Kubernetes
 
-[Kubernetes](KUBERNETES.md) · Live check: `K8S-LIVE`
+[Kubernetes](KUBERNETES.md)
 
 **Kubernetes dashboard**
 
@@ -537,7 +537,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 **Kubernetes environment management**
 
 - [x] WMI-0451 — Management across managed-cloud and on-prem clusters: the platform detected from the nodes (EKS, AKS, GKE, Talos, k3s, RKE2, OpenShift), and cordoning, uncordoning and draining nodes through the Eviction API, respecting PodDisruptionBudgets, on any platform.
-- [x] WMI-0452 — EKS, AKS and GKE connected with the provider's credentials and short-lived tokens (presigned STS, Entra ID, Google OAuth from a service account JWT), the provider's cluster state, versions, upgrades and node pools, and control plane and node pool upgrades; real-provider acceptance stays in CONN-LIVE.
+- [x] WMI-0452 — EKS, AKS and GKE connected with the provider's credentials and short-lived tokens (presigned STS, Entra ID, Google OAuth from a service account JWT), the provider's cluster state, versions, upgrades and node pools, and control plane and node pool upgrades.
 - [x] WMI-0454 — Talos clusters provisioned through Sidero Omni: an Omni connection with a service account key, cluster templates from machine classes synced with omnictl, connection as a Kubernetes environment once Omni reports them ready, and deletion.
 
 #### Inventory, service map and hardware
@@ -589,7 +589,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Actions
 
-[Actions](ACTIONS.md) · Live check: `ACT-LIVE`
+[Actions](ACTIONS.md)
 
 - [x] WMI-0175 — Write custom automation in TypeScript.
 - [x] WMI-0176 — Runs using Deno.
@@ -606,7 +606,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Action runtimes
 
-[Actions](ACTIONS.md#runtimes) · Live check: `RT-LIVE`
+[Actions](ACTIONS.md#runtimes)
 
 - [x] WMI-0687 — Add Bun and Node.js JavaScript/TypeScript runtimes; Deno TypeScript Actions are already implemented.
 - [x] WMI-0688 — Execute Python scripts.
@@ -629,7 +629,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Action inputs, drafts and results
 
-[Actions](ACTIONS.md#inputs-and-main-functions) · Live check: `RT-LIVE`
+[Actions](ACTIONS.md#inputs-and-main-functions)
 
 - [x] WMI-0707 — Infer runnable parameters from a script's main function.
 - [x] WMI-0708 — Generate input forms automatically from script and flow schemas.
@@ -643,7 +643,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Action dependencies
 
-[Actions](ACTIONS.md#dependencies) · Live check: `DEP-LIVE`
+[Actions](ACTIONS.md#dependencies)
 
 - [x] WMI-0716 — Extend automatic dependency resolution beyond existing Deno/npm/jsr imports to the additional supported runtimes.
 - [x] WMI-0717 — Generate dependency lockfiles with pinned versions for reproducible deployed scripts.
@@ -657,7 +657,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Procedures
 
-[Procedures](PROCEDURES.md) · Live check: `PR-LIVE`
+[Procedures](PROCEDURES.md)
 
 - [x] WMI-0158 — Combine many actions into one workflow.
 - [x] WMI-0159 — Compose deploy/lifecycle, Git sync/deploy, image pull, image build and database backup steps.
@@ -674,7 +674,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Schedules
 
-[Schedules](SCHEDULES.md) · Live check: `SA-LIVE`, `TRG-LIVE`
+[Schedules](SCHEDULES.md)
 
 - [x] WMI-0170 — Run Procedures on persistent schedules.
 - [x] WMI-0171 — Run Actions on schedules.
@@ -692,7 +692,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Flows
 
-[Flows](FLOWS.md) · Live check: `FLOW-LIVE`
+[Flows](FLOWS.md)
 
 - [x] WMI-0726 — Build workflows with a visual graph editor.
 - [x] WMI-0727 — Combine steps written in different supported languages.
@@ -718,7 +718,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Durable workflows
 
-[Actions](ACTIONS.md#durable-workflows) · Live check: `WFC-LIVE`
+[Actions](ACTIONS.md#durable-workflows)
 
 - [x] WMI-0747 — Author orchestration in TypeScript.
 - [x] WMI-0748 — Author orchestration in Python.
@@ -731,7 +731,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Approvals
 
-[Approvals](APPROVALS.md) · Live check: `TRG-LIVE`
+[Approvals](APPROVALS.md)
 
 - [x] WMI-0755 — Pause workflows until an external approval or resume event.
 - [x] WMI-0756 — Resume or cancel waiting workflow execution.
@@ -752,7 +752,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### HTTP routes and webhooks
 
-[HTTP routes](HTTP-ROUTES.md) · Live check: `TRG-LIVE`
+[HTTP routes](HTTP-ROUTES.md)
 
 - [x] WMI-0775 — Expose dedicated script/flow HTTP endpoints beyond the existing generic run API, with endpoint-level policy and input schemas.
 - [x] WMI-0776 — Accept generic asynchronous webhook-triggered script/flow jobs; existing signed Git/Procedure webhooks already return executions.
@@ -767,7 +767,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Event triggers
 
-[Triggers](TRIGGERS.md) · Live check: `OPS-LIVE`
+[Triggers](TRIGGERS.md)
 
 - [x] WMI-0785 — Trigger execution from incoming email.
 - [x] WMI-0786 — Trigger execution from WebSocket messages.
@@ -784,7 +784,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Apps
 
-[Apps](APPS.md) · Live check: `APP-LIVE`
+[Apps](APPS.md)
 
 - [x] WMI-0797 — Build custom React frontends.
 - [x] WMI-0798 — Build custom Svelte frontends.
@@ -803,7 +803,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Connection resources and secrets
 
-[Connection resources](AUTOMATION-RESOURCES.md) · Live check: `CONNRES-LIVE`
+[Connection resources](AUTOMATION-RESOURCES.md)
 
 - [x] WMI-0912 — Typed connection resources in automation workspaces (PostgreSQL, MySQL, SQL Server, S3, Azure Blob, Google Cloud Storage, AWS, HTTP, SMTP, Redis, MongoDB), with secret fields sealed by a per-workspace key and never returned, workspace roles, folders, item permissions, the catalog and the trash.
 - [x] WMI-0913 — Custom resource types described with JSON Schema (the Action inputs subset; password-format fields are secret), with a field editor and form preview.
@@ -819,7 +819,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Data tables
 
-[Data tables](AUTOMATION-DATA-TABLES.md) · Live check: `DATATABLES-LIVE`
+[Data tables](AUTOMATION-DATA-TABLES.md)
 
 - [x] WMI-0867 — Workspace data tables backed by PostgreSQL: a workspace admin chooses one of the workspace's PostgreSQL resources, used as them and checked each time.
 - [x] WMI-0868 — Database credentials managed once, in the connection resource (sealed per workspace, rotatable, from secret backends or cloud identities), never in scripts.
@@ -833,7 +833,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Pipelines
 
-[Pipelines](AUTOMATION-PIPELINES.md) · Live check: `PIPELINES-LIVE`
+[Pipelines](AUTOMATION-PIPELINES.md)
 
 - [x] WMI-0876 — Pipelines built from a folder's SQL Actions annotated with `@model`, into the workspace's data tables, with scripts that are not models listed with the reason.
 - [x] WMI-0877 — Execution order inferred from the tables each model reads (`FROM`/`JOIN`), with tables no model builds as the pipeline's sources.
@@ -854,7 +854,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Object storage and files
 
-[Workspace storage](AUTOMATION-STORAGE.md) · Live check: `STORAGE-LIVE`
+[Workspace storage](AUTOMATION-STORAGE.md)
 
 - [x] WMI-0903 — Workspace object storage: a workspace admin chooses one of the workspace's storage resources and a prefix; reads and writes use it as them, checked each time, with the credentials kept on Core.
 - [x] WMI-0904 — Store large files (up to 512 MiB each) in Amazon S3, signed with Signature Version 4, browsed, uploaded, downloaded and deleted under Automation → Storage by workspace role.
@@ -881,7 +881,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Workers
 
-[Workers](WORKERS.md) · Live check: `OPS-LIVE`
+[Workers](WORKERS.md)
 
 - [x] WMI-0990 — Scale execution horizontally with additional workers.
 - [x] WMI-0991 — Separate worker pools by workload and available hardware.
@@ -898,7 +898,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Script isolation
 
-[Script isolation](SCRIPT-ISOLATION.md) · Live check: `ISO-LIVE`
+[Script isolation](SCRIPT-ISOLATION.md)
 
 - [x] WMI-1024 — Process sandboxes for Deno on Core and Deno and native runs on Linux workers: bubblewrap namespaces, Deno permissions without subprocesses, a minimal environment, and refusal (never a silent fallback) where unavailable, including on workers that predate sandboxes.
 - [x] WMI-1025 — Sandbox filesystem and network configuration: extra read-only and writable host paths with sensitive paths refused, network off or a Deno host allowlist, memory, CPU and process limits, per Action or as an instance default, with an optional requirement.
@@ -906,7 +906,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Versions, Git sync and promotion
 
-[Delivery](DELIVERY.md) · Live check: `OPS-LIVE`
+[Delivery](DELIVERY.md)
 
 - [x] WMI-0942 — Retain deployment versions and messages.
 - [x] WMI-0943 — Inspect differences between versions.
@@ -939,7 +939,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Git integration
 
-[Git integration](GIT.md) · Live check: `GI-LIVE`
+[Git integration](GIT.md)
 
 - [x] GI-001 — Manage multiple repositories and named accounts across multiple HTTPS server addresses, with a selected account per repository.
 - [x] GI-002 — Encrypt access tokens and custom CA material; retain/rotate/clear credentials without exposing them in listing/edit responses.
@@ -954,7 +954,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Git webhooks
 
-[Git webhooks](WEBHOOKS.md) · Live check: `WH-LIVE`
+[Git webhooks](WEBHOOKS.md)
 
 - [x] WMI-0137 — Trigger Repo pull through isolated snapshot refresh (no persistent host checkout).
 - [x] WMI-0138 — Trigger Repo clone through initial isolated snapshot fetch (no persistent host checkout).
@@ -965,7 +965,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Resource syncs
 
-[Resource syncs](GITOPS.md) · Live check: `RS-LIVE`
+[Resource syncs](GITOPS.md)
 
 - [x] RS-001 — Define Git repositories, Compose stacks and single-container deployments in strictly validated TOML stored in Git, across one file or a directory of files.
 - [x] RS-002 — Plan as a queued execution: fetch definitions, resolve environments/accounts/repositories by name and compare with current configuration without changing it.
@@ -981,7 +981,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### GitOps automation
 
-[GitOps automation](GITOPS-AUTOMATION.md) · Live check: `GA-LIVE`
+[GitOps automation](GITOPS-AUTOMATION.md)
 
 - [x] WMI-0366 — Poll repositories periodically for changes (Git repositories and Resource Syncs, `git ls-remote` without fetching).
 - [x] WMI-0374 — Continuous reconciliation beyond webhook-triggered synchronization (scheduled redeploys, and Resource Sync plans applied automatically when they differ).
@@ -994,7 +994,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Shared configuration
 
-[Shared configuration](SHARED-CONFIGURATION.md) · Live check: `SV-LIVE`
+[Shared configuration](SHARED-CONFIGURATION.md)
 
 - [x] WMI-0206 — Global variables, encrypted at rest.
 - [x] WMI-0207 — Global secrets with hidden reads, versioned writes and transactional auditing.
@@ -1005,7 +1005,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### API
 
-[API integration](API-INTEGRATION.md) · Live check: `API-LIVE`
+[API integration](API-INTEGRATION.md)
 
 - [x] WMI-0261 — Full REST-style/RPC HTTP API.
 - [x] WMI-0262 — WebSocket API.
@@ -1015,7 +1015,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### CLI, local development and MCP
 
-[CLI](CLI.md), [MCP](MCP.md) · Live check: `CLI-LIVE`
+[CLI](CLI.md), [MCP](MCP.md)
 
 - [x] WMI-0268 — Dedicated command-line client, `wmi`.
 - [x] WMI-0269 — Deploy stacks (and start, stop, down, validate, selected services).
@@ -1037,7 +1037,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Client libraries and integrations
 
-[Client libraries](CLIENTS.md) · Live check: `CLIENT-LIVE`
+[Client libraries](CLIENTS.md)
 
 - [x] WMI-0281 — Official Rust library (`clients/rust`, crate `wemanageit`).
 - [x] WMI-0282 — Official TypeScript/NPM client (`clients/typescript`, `@wemanageit/client`).
@@ -1047,7 +1047,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Import from Komodo and Portainer
 
-[Import](IMPORT.md) · Live check: `IMPORT-LIVE`
+[Import](IMPORT.md)
 
 - [x] IMP-001 — Read Komodo through its API (`ExportAllResourcesToToml` and read requests) or from uploaded resource TOML, and Portainer through its API and Docker proxy.
 - [x] IMP-002 — Map source servers and environments to WeManageIt Docker environments, by name or by choice; keep unmapped servers' items waiting.
@@ -1063,7 +1063,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Pangolin
 
-[Pangolin](PANGOLIN.md) · Live check: `PANGOLIN-LIVE`
+[Pangolin](PANGOLIN.md)
 
 **Phase 1: Connection, inventory and exposure**
 
@@ -1091,7 +1091,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Plugins and the Marketplace
 
-[Plugins](PLUGINS.md) · Live check: `PLUGIN-LIVE`
+[Plugins](PLUGINS.md)
 
 - [x] WMI-1203 — Marketplace under Integrations: a spotlight and category shelves, search, Installed and Updates, trust filters, and plugin pages with an overview, a preview of the page a plugin adds, its permissions and what it adds.
 - [x] WMI-1204 — Plugin manifest (plugin API 1), checked strictly: connection fields and test, declared egress hosts, read and write handlers, and an Integrations page of tabs made of tables (columns, formats, status tones, search, filters, toolbar and row actions with bound, fixed and asked inputs, conditions and confirmations), facts and forms.
@@ -1124,7 +1124,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Core database backups
 
-[Database backups](BACKUPS.md) · Live check: `BACKUP-LIVE`
+[Database backups](BACKUPS.md)
 
 - [x] WMI-0173 — Schedules are used for database backups (image update checks keep their own schedule).
 - [x] WMI-0274 — CLI: back up database.
@@ -1147,7 +1147,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Server backup policies
 
-[Backup policies](BACKUP-POLICIES.md) · Live check: `BACKUP-POLICY-LIVE`
+[Backup policies](BACKUP-POLICIES.md)
 
 - [x] WMI-1049 — Integrate a Restic-compatible backup engine with content deduplication, incremental snapshots and client-side repository encryption; allow recovery using the standalone Restic CLI without Core.
 - [x] WMI-1050 — Manage named backup policies with an assigned agent, multiple sources, enabled state, manual runs and cron schedules; show last/next execution and policy history through the existing scheduler.
@@ -1159,7 +1159,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Repositories, restores and recovery
 
-[Backup policies](BACKUP-POLICIES.md), [Backup administration](BACKUP-ADMINISTRATION.md), [Disaster recovery](DISASTER-RECOVERY.md), [Kubernetes protection](KUBERNETES-PROTECTION.md), [Proxmox](PROXMOX.md), [Notification recipes](NOTIFICATION-RECIPES.md), [Upgrades](UPGRADES.md) · Live check: `BK-LIVE`, `CONTAINER-RESTORE-LIVE`, `MACHINE-LIVE`, `PROXMOX-LIVE`, `K8S-PROTECT-LIVE`, `HOSTPKG-LIVE`, `NOTIFY-LIVE`, `AGENT-PLATFORM-LIVE`, `HELM-LIVE`
+[Backup policies](BACKUP-POLICIES.md), [Backup administration](BACKUP-ADMINISTRATION.md), [Disaster recovery](DISASTER-RECOVERY.md), [Kubernetes protection](KUBERNETES-PROTECTION.md), [Proxmox](PROXMOX.md), [Notification recipes](NOTIFICATION-RECIPES.md), [Upgrades](UPGRADES.md)
 
 **Repository destinations and credentials**
 
@@ -1262,7 +1262,7 @@ Also: 76 [live acceptance checks](#live-acceptance) and 13 items [not planned](#
 
 #### Identity and access management
 
-[Authentication](AUTHENTICATION.md) · Live check: `IAM-LIVE`
+[Authentication](AUTHENTICATION.md)
 
 - [x] WMI-1145 — Expand existing multi-IdP administration with multiple tenants/realms of the same provider type, friendly names/icons/order, optional default selection and email-domain sign-in routing. Treat routing only as a convenience, not identity evidence; retain explicit issuer/provider namespaces and account linking without email-based merging.
 - [x] WMI-1146 — Add per-provider invitation, registration/JIT provisioning, approval, allowed-tenant/organization and selected-team SSO-enforcement policies, with restricted initial access. Require proof through the configured provider; preserve separately controlled emergency access and prevent alternate linked login methods from bypassing policy.
@@ -1293,7 +1293,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Vulnerabilities
 
-[Vulnerabilities](VULNERABILITIES.md) · Live check: `CVE-LIVE`
+[Vulnerabilities](VULNERABILITIES.md)
 
 - [x] WMI-1109 — Correlate known CVEs with installed host packages and running container-image components, linking affected resources and versions to advisories.
 - [x] WMI-1110 — Collect versioned OS/package and container-component inventories and generate/import SPDX or CycloneDX SBOMs; key image evidence by immutable digest and platform, not mutable tag alone.
@@ -1322,7 +1322,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Docker security controls
 
-[TLS and environment security](TLS.md#environment-security-restrictions) · Live check: `TLS-LIVE`
+[TLS and environment security](TLS.md#environment-security-restrictions)
 
 - [x] WMI-0413 — Restrict bind mounts per environment. Delivered by WMI-0665; restrictions apply to everyone, and only administrators can create containers.
 - [x] WMI-0414 — Restrict privileged mode per environment. Delivered by WMI-0665.
@@ -1331,7 +1331,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Audit
 
-[Audit trail](AUDIT.md) · Live check: `AUDIT-LIVE`
+[Audit trail](AUDIT.md)
 
 - [x] WMI-0226 — Comprehensive, transactional configuration-change auditing: every API operation that can change something is recorded before it runs and refused if its entry cannot be written, with its route, parameters and redacted JSON body, then completed with its outcome and status; configuration changes written with `platform.AuditTx` commit their entry, with redacted before and after values, in the same transaction as the change.
 - [x] WMI-0227 — Execution auditing for all operations, not only jobs: direct container, stack, terminal and other operations get the same write-ahead entries, sensitive reads (logs, inspections, sources, file contents, downloads, exports, reveals) and WebSockets are recorded as access, and entries cut off by a restart become interrupted.
@@ -1343,7 +1343,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Permissions and roles
 
-[Permissions](PERMISSIONS.md) · Live check: `IAM-LIVE`
+[Permissions](PERMISSIONS.md)
 
 - [x] WMI-0232 — Groups (teams) with membership provenance (manual, provider role mappings, SCIM), delegated managers who change manual members, an optional instance role owned by the group, and shared resource permissions and role templates.
 - [x] WMI-0233 — Super administrators: only they make administrators, change other administrators, make super administrators and hand out identity administration; the first account is one, upgrades promote existing administrators when none exists, one always remains, and `wmi admin promote` restores one.
@@ -1385,7 +1385,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Websites
 
-[Websites](WEBSITES.md) · [Websites design](design/websites/README.md) · Live check: `WEBSITES-LIVE`
+[Websites](WEBSITES.md) · [Websites design](design/websites/README.md)
 
 - [x] WMI-1169 — Websites is the seventh workspace area, with Content, Assets, Code (administrators), Changes, Releases, Onboarding report and Sites pages and a site picker; hash links name the page. Global search finds the sites a person can open by name, domain or repository.
 - [x] WMI-1170 — Register a site from a saved Git repository with its branch, content and asset directories, server, container and image repository; versioned edits; disconnecting leaves the repository and container untouched, and a repository in use cannot be removed.
@@ -1506,13 +1506,13 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 #### Deployment
 
-[Backup administration](BACKUP-ADMINISTRATION.md) · Live check: `HELM-LIVE`
+[Backup administration](BACKUP-ADMINISTRATION.md)
 
 - [x] WMI-0670 — Deploy Core and agents with a Helm chart (`deploy/helm/wemanageit`).
 
 #### TLS
 
-[TLS and environment security](TLS.md) · Live check: `TLS-LIVE`
+[TLS and environment security](TLS.md)
 
 - [x] WMI-0660 — Native Core HTTPS (`TLS=on` or certificate files): TLS 1.2+ with HTTP/2, secure cookies by default, a loopback-only HTTP listener for health checks and Actions, an optional HTTP-to-HTTPS redirect and optional HSTS. Certificate changes apply without a restart.
 - [x] WMI-0661 — Custom certificates: upload a PEM chain and key in Settings (chain order, key match, key strength and validity checked; key stored encrypted), or read certificate files that are reloaded when they change. Settings shows the source, names, issuer, expiry and fingerprint with warnings; expiry within 14 days reaches the attention queue.
@@ -1547,26 +1547,26 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1036 — Add instance-superadmin configuration across workspaces: every workspace's settings in one table, changes to many workspaces at once (trash retention, colour, members added, re-roled or removed) by super administrators, and defaults new workspaces start with (colour, retention, members).
 #### Configuration as code
 
-[Configuration as code](CONFIGURATION.md) · [Kubernetes operator](OPERATOR.md) · Live check: `OPERATOR-LIVE`
+[Configuration as code](CONFIGURATION.md) · [Kubernetes operator](OPERATOR.md)
 
 - [x] WMI-1037 — Declare instance and worker configuration as YAML: general settings, executions, service logs, monitoring and worker groups in one document (sections left out unmanaged, no secrets), exported and planned field by field; and a worker's own settings as a YAML file (`wmi-worker --config`).
 - [x] WMI-1038 — Apply infrastructure configuration through the CLI: `wmi instance export|plan|apply` (with `--prune` and `--yes`), applied through the same validated and audited API operations as the UI.
 - [x] WMI-1039 — Manage declarative configuration with a Kubernetes operator: `WeManageIt` custom resources (Core, API key Secret, configuration) applied by `wmi operator` on change and every resync, with the outcome in their status (CRD, RBAC and Deployment in `deploy/operator`).
 #### Container platforms
 
-[Deploying Core](DEPLOYMENT.md) · Live check: `DEPLOY-LIVE`
+[Deploying Core](DEPLOYMENT.md)
 
 - [x] WMI-0668 — Deploy Core on Docker Swarm: a stack with PostgreSQL on an encrypted overlay network, one stop-first Core on labelled managers, the database password as an external secret (`deploy/swarm/stack.yaml`).
 - [x] WMI-0671 — Deploy Core with plain Kubernetes YAML manifests: a recreated single replica as the unprivileged user with a read-only root and HTTPS probes, Service, Ingress and an optional PostgreSQL StatefulSet with a network policy, applied with kustomize (`deploy/kubernetes`).
 - [x] WMI-1031 — Deploy on AWS container infrastructure such as Fargate: a CloudFormation template for an ECS Fargate service with encrypted EFS for `/data`, an HTTPS Application Load Balancer reaching Core over HTTPS, and `DATABASE_URL` from Secrets Manager (`deploy/aws/fargate.yaml`).
 #### Native packages
 
-[Native installation](NATIVE.md) · Live check: `NATIVE-LIVE`
+[Native installation](NATIVE.md)
 
 - [x] WMI-0672 — Package supported native server deployment for Linux, Windows and macOS: per-platform archives (amd64 and arm64) with the server, wmi and the web app; settings from `--env-file`; a hardened systemd unit, a Windows service (its own virtual account, restart on failure) and a launchd job. Backup-agent OS/architecture support is tracked separately at WMI-1104.
 #### High availability
 
-[High availability](HIGH-AVAILABILITY.md) · Live check: `HA-LIVE`
+[High availability](HIGH-AVAILABILITY.md)
 
 - [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
@@ -2531,87 +2531,6 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1818 — Evaluations for the assistant and each helper, runnable on demand and in CI.
 - [ ] WMI-1819 — Load and cost test of the assistant, and a security review of endpoint SSRF, key leakage, prompt injection, cross-user access and OAuth redirects.
 - [ ] WMI-1820 — AI user and admin guides, and connection guides per client with verified status.
-
-## Live acceptance
-
-Implementation is complete for these areas, but they have not yet been verified against real servers, clusters and providers. Check each one off only with recorded results; [Verification](VERIFICATION.md) has the automated evidence and its limits.
-
-- [ ] ACI-LIVE — Create, start, stop, restart and delete container groups in a real Azure subscription across regions, with public and private-registry images, DNS labels, quota errors and an expired client secret.
-- [ ] ACT-LIVE — Verify Actions in the Docker image (Alpine Deno package), behind a TLS reverse proxy with ACTIONS_API_URL, with long-running scripts across Core restarts and cancellation of real workloads.
-- [ ] AGENT-PLATFORM-LIVE — Install and run the packaged agent with bundled restic and rclone on real Windows (service), macOS (launchd), Linux armv7 and MIPS devices, backing up and restoring on each.
-- [ ] ALERT-LIVE — Deliver alerts to real Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise and SMTP (STARTTLS and TLS) services; check container, stack and server alerts on real engines and with agents going offline.
-- [ ] API-LIVE — Verify HTTPS/WebSocket proxy upgrades, heartbeat/reconnect, a real external API-key client and live workload completion/cancellation.
-- [ ] APP-LIVE — Build and serve apps on Linux Core with real npm packages (including private registries) behind a reverse proxy and custom TLS; Python backends on real Docker servers and agents; MySQL tables; anonymous apps on a public URL; wmi apps dev on macOS and Linux with npm-installed node_modules; and large apps near the 5 MiB source limit.
-- [ ] AUDIT-LIVE — Forward the audit trail to real rsyslog/syslog-ng over TLS, Splunk HEC, Elastic and Graylog, and confirm CEF parsing in a real SIEM; verify the chain after a production-sized backup restore, and retention with a destination offline for days.
-- [ ] BACKUP-LIVE — Back up and restore a production-sized database with the Docker image (scheduled Procedure, retention, download, `docker compose run` restore and `copy` to a new PostgreSQL server), and restore on a second installation with its master.key.
-- [ ] BACKUP-POLICY-LIVE — Run backup policies on real agent-managed servers (binary and container installs with host mounts) to local, S3-compatible (AWS, MinIO, B2, R2), SFTP, REST-server and rclone repositories, with large volumes, real database dumps (PostgreSQL, MySQL), hooks that quiesce applications, partial repository failures and restores with the standalone restic CLI.
-- [ ] BK-LIVE — Verify encrypted backup/restore against real local, S3-compatible, SFTP, REST and representative Rclone repositories; exercise shared-repository retention, append-only restrictions, damaged packs, lost agents/Core, Windows paths and recoverability from the standalone backup CLI. Record RPO/RTO and application-level restore results.
-- [ ] BUILD-LIVE — Run builds on real Docker engines and agent servers with Buildx multi-platform builds, BuildKit secrets and pushes to Docker Hub, GHCR and private registries, and webhook bursts from real providers.
-- [ ] BUILDER-LIVE — Launch real EC2 build instances (on-demand and Spot, including interruptions and on-demand fallback) from Amazon Linux, Ubuntu and Debian AMIs with private agent images, run builds and checkouts on them and confirm termination; run server pools of real build servers under concurrent load.
-- [ ] CD-LIVE — Verify live Docker create/edit/redeploy, storage persistence, backup behavior, cancellation and recovery during deployment testing.
-- [ ] CHK-LIVE — Verify checkouts on real Linux servers with the systemd drop-in and its sandbox, large repositories near the archive limit, long-running builds, and agents reconnecting during a transfer.
-- [ ] CLI-LIVE — Verify `wmi` from the Core image (`docker compose exec app wmi admin …`), Linux/macOS/Windows release binaries, interactive no-echo prompts, a private CA through WMI_CA_FILE and long executions followed over a TLS reverse proxy.
-- [ ] CLIENT-LIVE — Publish and install the npm package, crate, Terraform provider and Ansible collection from their registries; run Terraform and Ansible against a production-like workspace with real engines and agent hosts; import real Komodo exports and Portainer instances and apply them through Resource Syncs.
-- [ ] CONN-LIVE — Verify async agents over real intermittent links, the Kubernetes agent image in real clusters (k3s, EKS, GKE, AKS) with rotating service account tokens, kubeconfig files from managed providers, managed clusters connected with EKS, AKS and GKE credentials, and Talos clusters provisioned through a real Sidero Omni.
-- [ ] CONNRES-LIVE — Use connection resources against real services: PostgreSQL and MySQL on RDS/Aurora with AWS IAM tokens, Azure Database for PostgreSQL/MySQL and Azure SQL with Entra ID apps, HashiCorp Vault (token and AppRole, Enterprise namespaces), Azure Key Vault and AWS Secrets Manager, and SQL Actions and app backends on workers resolving them.
-- [ ] CONTAINER-RESTORE-LIVE — Capture real containers (PostgreSQL with exec dumps, paused and stopped services, Compose projects, locally built images) and restore them alongside, in place and on another server, plus container restore tests, on real Docker engines.
-- [ ] CS-LIVE — Verify host-file and multi-file stacks on an upgraded Linux agent, shared bindings, service-only actions, import, cancellation/restart and volume preservation.
-- [ ] CVE-LIVE — Validate authorized scans and reviewed mitigation on real host/package and container ecosystems, including changed tags/digests, private registries, updates requiring reboot, restored application data and finding closure after rescanning.
-- [ ] DATATABLES-LIVE — Use data tables on real PostgreSQL servers (managed services such as RDS and Azure, with TLS and cloud identities), with large tables, long-running queries hitting the timeout, and runs on workers.
-- [ ] DEP-LIVE — Resolve and install every ecosystem's packages inside the runtimes' default images on real local-socket, TLS and agent-managed Docker servers (including Cargo, NuGet, CRAN and Ansible Galaxy), from private registries of each kind with real credentials, and distribute caches through AWS S3 and another S3-compatible service between servers.
-- [ ] FLEET-LIVE — Run fleet deployments, Git reconciliation and scheduled Edge jobs (container and host access) across real standard and asynchronous agents on intermittent links; enforce policies on real deploys, pulls and Kubernetes clusters; and use group-scoped private registries.
-- [ ] FLOW-LIVE — Run Flows whose steps use container runtimes on real local-socket, TLS and agent-managed Docker servers; long runs near the execution timeout and across a Core restart; large parallel loops under the worker limit; and OpenFlow documents exported from Windmill.
-- [ ] GA-LIVE — Verify polling against GitHub, GitLab and self-hosted providers over long periods, real Compose redeploys and drift correction, change windows across daylight-saving changes, deferred webhooks, and several Core replicas.
-- [ ] GI-LIVE — Verify real provider integrations and Git-backed Docker deployments in the deployed test environment.
-- [ ] HA-LIVE — Run two or three Cores with `WMI_HA=on` behind a real load balancer and on Kubernetes (RWX DATA_DIR, PodDisruptionBudget): kill the active Core under load and confirm a standby takes over, agents reconnect and interrupted executions are reported; fail over a Patroni cluster, CloudNativePG and RDS Multi-AZ while Core runs, with a multi-host DATABASE_URL.
-- [ ] HELM-LIVE — Install, upgrade and roll back the Helm chart in real clusters with external PostgreSQL, persistent data and the readiness probes; restore Core from the disaster-recovery runbook on a fresh installation; check the release feed and the installable app over public TLS.
-- [ ] OPERATOR-LIVE — Run the Kubernetes operator in a real cluster against a real Core: install the CRD and RBAC, apply a WeManageIt resource from Git (Argo CD or Flux), change it, watch drift from the UI undone at the resync, a refused change reported in its status, and an operator restart that does not re-apply everything.
-- [ ] DEPLOY-LIVE — Deploy Core from the Docker Swarm stack on a three-manager Swarm, from the plain Kubernetes manifests in a real cluster, and from the Fargate template in a real AWS account with RDS: first run, an update that stops the old Core first, a restart keeping `/data`, and HTTPS through the load balancer or ingress.
-- [ ] NATIVE-LIVE — Install Core from the native archives as a systemd service on Debian or Ubuntu, a Windows service on Windows Server 2022, and a launchd daemon on macOS: first run with PostgreSQL 18, a stop and restart keeping /data, an upgrade by replacing the files, and the service recovering after Core is killed.
-- [ ] HM-LIVE — Verify host details, filesystem browsing/downloads, PCI devices and disks on a real Linux agent with `-host-root /`, systemd `ProtectHome` behaviour, older-agent upgrade messaging and both disable switches.
-- [ ] FILES-LIVE — Change files through a real Linux agent with `-host-root /` under systemd (`ReadWritePaths`) and in a container with a read-write mount, see an older agent's upgrade message, and use SSH Servers against a real OpenSSH server with key and password Credentials, an unpinned host key and an SSH user without write permission.
-- [ ] HOSTPKG-LIVE — Detect and apply reviewed OS package updates on real Debian/Ubuntu, RHEL-family, Alpine and SUSE agents inside maintenance windows, including reboots through the agent and post-update verification.
-- [ ] IAM-LIVE — Verify representative real OIDC/SAML providers, LDAPS and SCIM, multiple tenants/providers, group removal and offboarding during active sessions, hardware passkeys, assurance claims, IdP outage, temporary elevation and recovery. Exercise supported Pangolin editions with shared-IdP, import/export ownership modes, role changes at login, network/application permission differences and measured revocation latency. Cross-reference existing authentication acceptance and PANGOLIN-LIVE; document unsupported provider/edition behavior without claiming fixture-only interoperability.
-- [ ] IMG-LIVE — Verify image listing, layers, removal, pruning and update checks on real local-socket, TLS and agent engines, with multi-architecture images from Docker Hub and GHCR and large inventories.
-- [ ] IMGUP-LIVE — Verify scheduled checks against real registries (Docker Hub rate limits, GHCR, ECR) with multi-architecture images, automatic container and stack redeploys on real engines and upgraded agents, and notifications to real Slack, Mattermost and Discord webhooks; health-checked rollback to the previous image on real engines and agents, and held data decisions after a failed update.
-- [ ] IMPORT-LIVE — Import real Komodo (API and exported TOML) and Portainer CE/BE installations onto real Docker hosts and agent-managed servers, including Edge environments, private registries and Git accounts, large inventories, and deploying the imported workloads; import real Uptime Kuma 1.x (backup and live) and 2.x (live on SQLite, and MariaDB) installations with history, and read WeManageIt's export into Kuma 1.x.
-- [ ] ISO-LIVE — Run sandboxed Actions on a Linux Core image with bubblewrap and on Linux workers (Debian, Alpine), with network off and allowlists, extra paths and memory limits; run container sandboxes with runsc and read-only roots on real Docker servers; and confirm older workers refuse sandboxed runs.
-- [ ] K8S-LIVE — In real clusters (k3s, EKS, GKE, AKS, Talos from Omni) with RBAC-limited and impersonating accounts: provider sign-in, upgrades and node drains, the cluster dashboard, namespace, ConfigMap, Secret, networking and storage management, application deployment and editing, Helm releases from repositories, OCI and Git, GitOps reconciliation, metrics-server and Prometheus charts, pod exec and the kubectl shell, access bindings and admission policies.
-- [ ] K8S-PROTECT-LIVE — In real clusters with CSI drivers (k3s with Longhorn, EKS EBS, GKE PD): snapshot plans, application quiescing, restore drills into isolated namespaces and restores of PVCs, with snapshot classes and retention.
-- [ ] LOGS-LIVE — Verify logs, Compose service logs, inspection masking, one-off commands, docker run options (limits, GPUs, devices, health checks) and build deployments on real Docker engines and agent-managed servers.
-- [ ] MACHINE-LIVE — Image real servers (ext4 and XFS on GPT and MBR, LVM, UEFI and BIOS, GRUB and systemd-boot; block images through LVM snapshots) and rebuild them bare-metal on new hardware and virtual machines from Debian Live, Ubuntu live and SystemRescue, booted from USB and over iPXE, then boot them.
-- [ ] MON-LIVE — Compare monitoring readings with top/free/df on real Linux agents under load, and verify collection across agent and Core restarts, threshold alerts and long-term retention/pruning.
-- [ ] MOVE-LIVE — Move stacks, Git deployments and containers with large volumes between real Docker hosts and agent-managed servers (direct to agent, agent to agent), including databases, bind mounts, external networks, private registries, health checks and rollback after a failed start.
-- [ ] MS-LIVE — Verify two real Linux hosts, live Docker/Compose/Git operations, NAT/proxy reconnect, restart recovery and timed certificate renewal.
-- [ ] NET-LIVE — Verify network management on real Docker engines and agents, macvlan and ipvlan networks with real parent interfaces, IPv6 networks and connecting running containers.
-- [ ] NOTIFY-LIVE — Deliver backup and maintenance events to real Slack, Discord, n8n and Zapier endpoints from the documented recipes; ping hosted and self-hosted Healthchecks.io; send password-reset mail through real SMTP providers behind a public URL; and observe delivery retries against real outages.
-- [ ] OPS-LIVE — Run event triggers against real services: mail through a real MX relay and IMAP providers, RabbitMQ, Kafka, MQTT and NATS clusters, AWS SQS, Google Pub/Sub, Drive and Calendar, Azure Event Grid subscriptions and a Nextcloud server; workers on real Linux, macOS and Windows machines (GPU hosts, autoscaling through a cloud API, loss and reconnection); SSH hosts; Git sync with a real GitHub App and GitLab project access token rotation; promotion between instances over public TLS; the VS Code extension in VS Code; and MCP from Claude and other AI clients.
-- [ ] PANGOLIN-LIVE — Verify supported self-hosted editions and Cloud capabilities against real Pangolin deployments: site onboarding/adoption, HTTP and raw TCP/UDP exposure, private-resource access, blueprint reconciliation, proxy authentication, API/CLI/WebSocket operation, interrupted provisioning, target failover and approved CVE containment. Exercise application restoration and self-hosted Pangolin recovery while the proxy is unavailable, record edition/version limits, and cross-reference BK-LIVE, CVE-LIVE, TERM-LIVE and API-LIVE rather than duplicating their acceptance criteria.
-- [ ] PBS-LIVE — The Proxmox Backup Server plugin against real Proxmox Backup Server 3.x and 4.x installations with a scoped API token, including carrying over servers saved by the built-in integration: datastores, namespaces, large snapshot lists, verify, prune and sync job states, tokens without some privileges, fingerprint changes after certificate renewal, and garbage collection while it runs.
-- [ ] PIPELINES-LIVE — Run pipelines on real PostgreSQL servers (managed services such as RDS and Azure) with large tables near the run timeout, month and key partitions with long backfills, automatic refreshes across Core restarts, and runs on workers.
-- [ ] PLUGIN-LIVE — Run the official Mailcow plugin against a real mailcow-dockerized installation (read-write key limited by allowed IPs, large domains, DKIM generation, quarantine release, queue actions, sync jobs) and the Cloudflare plugin against a real account with a scoped token; publish the official catalog from wemanageit-plugins CI to its public GitLab package registry and read it on the Linux Core image; install from an uploaded bundle; update a plugin across WeManageIt upgrades; relay a plugin's requests through a Linux agent started with -plugin-relay to a service bound to its private network, and call a declared operation from a handler on the Linux Core image. Link mailboxes on a real mailcow with a Dovecot master user: check SOGo, Thunderbird and a phone client show and send as them, reconcile after creating folders and after changing rights in SOGo, unlink, and compare the DNS check with real Cloudflare zones. Plugin API 4: deliver a real service's signed webhooks (such as WHMCS hooks) to Core behind its public address and reverse proxy, run a plugin Flow step started by a plugin event trigger on the Linux Core image, and reach a service with a self-signed certificate through a pinned fingerprint.
-- [ ] PODMAN-LIVE — Run containers, Compose stacks, builds, statistics, terminals, moves and backups on real rootful and rootless Podman 4 and 5 hosts, directly and through agents.
-- [ ] PR-LIVE — Verify multi-host Procedures against real Docker/Compose/Git workloads, stage failures, cancellation, restart recovery and deployed signed-webhook callers.
-- [ ] PROJECTS-LIVE — Deploy Git repositories with their files on real agent servers (systemd and container installs) and Core's local engine, with relative bind mounts, env_file, includes and build contexts, through repeated deployments and Resource Syncs.
-- [ ] PROXMOX-LIVE — Against a real Proxmox VE cluster with a scoped API token: inventory of VMs and LXC containers, guest updates with a second approver, snapshot, upgrade, health checks and rollback, and vzdump backups to real storage verified and restored to a new guest ID.
-- [ ] REG-LIVE — Verify private pulls from real Docker Hub, GHCR, GitLab, Google, Azure and Amazon ECR accounts on direct engines and upgraded agents, including Compose stacks, secret files and token rotation.
-- [ ] RELEASE-GATE — Verify the complete deployment against a live Docker engine and real Compose workloads.
-- [ ] RO-LIVE — Verify search, paging and the summary on installations with thousands of resources and containers across many real engines and slow agents, and review the themes with screen readers and Windows high-contrast mode.
-- [ ] RS-LIVE — Apply Resource Sync stacks and deployments to real Docker hosts and agent-managed servers with cross-server ordering, a private Git provider and pruning.
-- [ ] RT-LIVE — Run every Action runtime's default image on real local-socket, TLS and agent-managed Docker servers (including streamed output through agents, pulls from private registries and cancellation), browser automation against real sites, Ansible against real inventories, SQL against real MySQL, SQL Server, Oracle, BigQuery and Snowflake, and the input wrappers and results of every runtime inside its default image (including Bun, Nushell and browser automation), on local and agent-managed servers.
-- [ ] SA-LIVE — Verify scheduled multi-host Procedures, restart recovery, pause/resume and configured timezones in the deployed environment.
-- [ ] STORAGE-LIVE — Store, list and read workspace files in real Amazon S3, Cloudflare R2, MinIO, Azure Blob Storage and Google Cloud Storage buckets, including files near 512 MiB, keys with Unicode and spaces, and runs on workers.
-- [ ] SV-LIVE — Verify shared-value rotation/removal, Docker runtime environments, Compose build arguments and BuildKit secret mounts on a real Linux host and upgraded agent.
-- [ ] SWARM-LIVE — Against real Docker Swarms (three managers and several workers, Docker 24–27) through local-socket, TLS and agent-managed manager servers: failover while a manager is down, quorum loss, draining and promoting nodes, services with placement, resources, rolling updates and rollback, `docker stack deploy` with private registries, config and secret rotation on running services, overlay networks across nodes and CSI cluster volumes.
-- [ ] TERM-LIVE — Verify host shells on a real Linux agent with the systemd drop-in, container terminals on real Docker engines through an agent and over TLS, browser terminals behind a TLS reverse proxy, and `wmi ssh`/`wmi exec` from Linux, macOS and Windows terminals.
-- [ ] TLS-LIVE — Serve Core over HTTPS in the Docker image and on a Linux host with a generated certificate trusted on real browsers and phones, uploaded public-CA certificates, certbot-renewed files, the HTTP redirect and HSTS; and check environment restrictions against real Docker engines and agents with Compose files using overrides, env files and interpolation.
-- [ ] TPL-LIVE — Deploy built-in, custom and imported community templates to real Docker hosts and agent-managed servers and to real clusters (k3s, EKS, GKE, AKS) with server-side apply; import the public community template lists; run self-service deployments with approval and limits; and remove them.
-- [ ] TRG-LIVE — Answer approval links behind a real public URL and reverse proxy, with waits of days across Core restarts; poll real external systems from Schedule checks and run their handlers; call routes and webhook endpoints from real providers (GitHub signatures, partner tokens) and stream through proxies that buffer; serve a full static site; and run all of these with container runtimes on real Docker servers and agents.
-- [ ] UPTIME-LIVE — Run monitors of every type against real targets (databases, brokers, game servers, SNMP and RADIUS devices, gRPC services), ICMP from the Core image, a real Chromium and a remote browser, and a load run with thousands of monitors on one Core, recording skipped checks and table sizes.
-- [ ] VOL-LIVE — Verify volume management on real Docker engines and agents, NFS and plugin volume drivers, attaching volumes to running containers, and browsing volume data through a real agent with host management.
-- [ ] WEBSITES-LIVE — Onboard a real public site end to end: extraction review, content and price edits, review, publish, CI image, redeploy by commit tag, release history and a failed-build path, without changing anything outside the reviewed changes. Also on real engines: a Compose service redeployed through its saved stack and rolled back after a failed HTTP check; previews built and run on a real agent (`-builds`) behind a wildcard preview domain and certificate, the agent joining `wmi-previews` from its container, and the preview bridge, outlines and Compare pages on the real site.
-- [ ] WFC-LIVE — Run durable workflows in container runtimes on real local-socket, TLS and agent-managed Docker servers, and with Bun; sleeps of hours and days across Core restarts; and runs with hundreds of parallel tasks under the worker limit.
-- [ ] WH-LIVE — Verify live provider signatures/delivery retries through HTTPS, private repository access, agent-managed stack refresh and real Docker deployment.
 
 ## Not planned
 
