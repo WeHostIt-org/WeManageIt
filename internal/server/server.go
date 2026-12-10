@@ -2130,8 +2130,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out
 	}
 	obsModule.Dashboard = dashboardModule.Read
-	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
-		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
+	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, folder string, keep bool) (string, []grafana.PanelReport, error) {
+		// Migrated dashboards keep their folder: found by title, made when missing.
+		folderID, err := dashboardModule.FolderByTitle(ctx, r, folder)
+		if err != nil {
+			return "", nil, err
+		}
+		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, folderID, keep)
 	}
 	obsModule.ReachOf = func(ctx context.Context, userID string) (platform.Reach, platform.User, error) {
 		var u platform.User
