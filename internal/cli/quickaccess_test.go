@@ -73,4 +73,24 @@ func TestQuickAccessCommands(t *testing.T) {
 	if code, _, _ = run("quick-access"); code != 2 {
 		t.Fatalf("no command %d", code)
 	}
+
+	// The administrator's defaults: everyone's, a group's or a person's.
+	calls = nil
+	if code, _, _ = run("quick-access", "defaults", "add", "observe/explore", "--group", "g1", "--label", "Explore"); code != 0 || calls[0] != `POST /api/quick-access/defaults {"kind":"page","label":"Explore","pageKey":"observe/explore","scope":"group","scopeId":"g1"}` {
+		t.Fatalf("defaults add %d %v", code, calls)
+	}
+	calls = nil
+	if code, _, _ = run("quick-access", "defaults", "add", "observe/explore", "--view", "#observe/explore?q=up"); code != 0 || !strings.Contains(calls[0], `"kind":"view"`) || !strings.Contains(calls[0], `"scope":"instance"`) {
+		t.Fatalf("defaults add view %d %v", code, calls)
+	}
+	calls = nil
+	if code, _, _ = run("quick-access", "defaults", "remove", "d1"); code != 0 || calls[0] != "DELETE /api/quick-access/defaults/d1 " {
+		t.Fatalf("defaults remove %d %v", code, calls)
+	}
+	if code, out, _ = run("quick-access", "defaults", "list"); code != 0 || !strings.Contains(out, "No default favourites") {
+		t.Fatalf("defaults list %d %s", code, out)
+	}
+	if code, _, _ = run("quick-access", "defaults", "add", "observe/explore", "--group", "g", "--user", "u"); code != 2 {
+		t.Fatalf("group and user %d", code)
+	}
 }

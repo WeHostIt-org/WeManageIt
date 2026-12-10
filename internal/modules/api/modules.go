@@ -186,6 +186,7 @@ var moduleRules = map[string]string{
 	"/api/service-logs":                           "servicelogs",
 	"/api/settings":                               "settings",
 	"/api/sections":                               "settings",
+	"/api/quick-access":                           "settings",
 	"/api/shared-values":                          "stacks",
 	"/api/share-users":                            "fileshare",
 	"/api/ssh-logins":                             "stepca",

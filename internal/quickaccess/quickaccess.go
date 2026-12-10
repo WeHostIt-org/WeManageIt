@@ -1,5 +1,6 @@
 // Package quickaccess holds each person's Quick Access favourites: the
-// pages (and, later, saved views) they starred, in their own order. An entry
+// pages they starred and the views they pinned, in their own order, and
+// the administrator's default favourites (defaults.go). An entry
 // names a page by its stable Sections key (workspace/page, such as
 // observe/alert-rules; web/src/lib/sections.ts makes the keys from the web's
 // page registry), never by its link, so it follows the page when the page is
@@ -8,7 +9,8 @@
 // A favourite is a shortcut, not a permission: it never grants access, and
 // an entry whose page is gone or no longer open to the person is shown as
 // unavailable, never deleted for them. Like Sections, these are personal
-// preferences, so changes are not audited.
+// preferences, so changes are not audited; the administrator's defaults
+// are, like section policies.
 package quickaccess
 
 import (
@@ -39,6 +41,13 @@ CREATE TABLE IF NOT EXISTS quick_access(id uuid PRIMARY KEY DEFAULT gen_random_u
 CREATE UNIQUE INDEX IF NOT EXISTS quick_access_page ON quick_access(user_id,page_key) WHERE kind='page';
 CREATE UNIQUE INDEX IF NOT EXISTS quick_access_view ON quick_access(user_id,href) WHERE kind='view';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS quick_access_recent integer NOT NULL DEFAULT 5;
+CREATE TABLE IF NOT EXISTS quick_access_defaults(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),scope text NOT NULL CHECK(scope IN ('instance','group','user')),
+ scope_id text NOT NULL DEFAULT '',kind text NOT NULL CHECK(kind IN ('page','view')),page_key text NOT NULL CHECK(page_key ~ '^[a-z0-9-]{1,60}/[a-z0-9-]{1,60}$'),
+ href text NOT NULL DEFAULT '',label text NOT NULL DEFAULT '',position integer NOT NULL DEFAULT 0,created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS quick_access_defaults_page ON quick_access_defaults(scope,scope_id,page_key) WHERE kind='page';
+CREATE UNIQUE INDEX IF NOT EXISTS quick_access_defaults_view ON quick_access_defaults(scope,scope_id,href) WHERE kind='view';
+CREATE TABLE IF NOT EXISTS quick_access_seeded(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,default_id uuid NOT NULL,
+ seeded_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,default_id));
 `
 
 // The kinds of entry.

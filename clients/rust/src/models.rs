@@ -49018,6 +49018,57 @@ pub struct QuickAccess {
     pub recent: i64,
 }
 
+/// `QuickAccessDefaultInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessDefaultInput {
+    #[serde(rename = "href", skip_serializing_if = "::std::option::Option::is_none")]
+    pub href: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label", skip_serializing_if = "::std::option::Option::is_none")]
+    pub label: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "scopeId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scope_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `QuickAccessDefaults` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessDefaults {
+    #[serde(rename = "defaults", skip_serializing_if = "::std::option::Option::is_none")]
+    pub defaults: ::std::option::Option<::std::vec::Vec<QuickAccessDefaultsDefaultsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuickAccessDefaultsDefaultsItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "href")]
+    pub href: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "pageKey")]
+    pub page_key: ::std::string::String,
+    #[serde(rename = "position")]
+    pub position: i64,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "scopeId")]
+    pub scope_id: ::std::string::String,
+    #[serde(rename = "scopeName")]
+    pub scope_name: ::std::string::String,
+}
+
 /// `QuickAccessInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

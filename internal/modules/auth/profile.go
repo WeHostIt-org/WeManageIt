@@ -67,7 +67,10 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 		me.Sections = &e
 	}
 	if me.Kind != "share" {
-		if q, err := quickaccess.Load(r.Context(), m.DB, u.ID, quickaccess.InstanceLimit(r.Context(), m.DB)); err == nil {
+		limit := quickaccess.InstanceLimit(r.Context(), m.DB)
+		// Default favourites the person has not received yet arrive first.
+		quickaccess.SeedQuietly(r.Context(), m.DB, u.ID, limit)
+		if q, err := quickaccess.Load(r.Context(), m.DB, u.ID, limit); err == nil {
 			me.QuickAccess = &q
 		}
 	}

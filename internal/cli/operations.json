@@ -381,6 +381,44 @@
     "Status": 200
   },
   {
+    "Name": "listDefaultFavourites",
+    "Method": "GET",
+    "Path": "/api/quick-access/defaults",
+    "Title": "List default favourites",
+    "Note": "The favourites administrators give everyone (scope instance), a group or one person (scope user), with the same Applies To as Sections: kind page or view, pageKey, href for a view, label and position within its target. Each person receives each default once, the next time their Quick Access is read; a default they remove is never added again (docs/QUICK-ACCESS.md).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "QuickAccessDefaults",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addDefaultFavourite",
+    "Method": "POST",
+    "Path": "/api/quick-access/defaults",
+    "Title": "Add a default favourite",
+    "Note": "scope instance, group or user with scopeId, and an entry as for POST /api/me/quick-access/items (kind page or view, pageKey, href, label, with the same checks on links and secrets). At most 50 per target. 404 for a group or person that does not exist, 409 when the target already has it. Audited as settings.quick-access-defaults.",
+    "Access": "admin",
+    "Input": "QuickAccessDefaultInput",
+    "Output": "QuickAccessDefaults",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "removeDefaultFavourite",
+    "Method": "DELETE",
+    "Path": "/api/quick-access/defaults/{id}",
+    "Title": "Remove a default favourite",
+    "Note": "Stops the default reaching anyone new. People who already received it keep their entry. Audited as settings.quick-access-defaults.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "QuickAccessDefaults",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "resetPersonSSecondFactors",
     "Method": "POST",
     "Path": "/api/users/{id}/mfa/reset",

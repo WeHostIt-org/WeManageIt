@@ -275,6 +275,34 @@ class Operations:
         """
         return self.call("POST", self._path("/api/me/quick-access/items/{id}/move", {"id": id}), None, body)
 
+    def list_default_favourites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List default favourites.
+
+        The favourites administrators give everyone (scope instance), a group or one person (scope user), with the same Applies To as Sections: kind page or view, pageKey, href for a view, label and position within its target. Each person receives each default once, the next time their Quick Access is read; a default they remove is never added again (docs/QUICK-ACCESS.md).
+
+        ``GET /api/quick-access/defaults`` · requires administrator.
+        """
+        return self.call("GET", "/api/quick-access/defaults", query, None)
+
+    def add_default_favourite(self, body: Any) -> Any:
+        """Add a default favourite.
+
+        scope instance, group or user with scopeId, and an entry as for POST /api/me/quick-access/items (kind page or view, pageKey, href, label, with the same checks on links and secrets). At most 50 per target. 404 for a group or person that does not exist, 409 when the target already has it. Audited as settings.quick-access-defaults.
+
+        ``POST /api/quick-access/defaults`` · requires administrator.
+        Body schema: ``QuickAccessDefaultInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/quick-access/defaults", None, body)
+
+    def remove_default_favourite(self, id: str) -> Any:
+        """Remove a default favourite.
+
+        Stops the default reaching anyone new. People who already received it keep their entry. Audited as settings.quick-access-defaults.
+
+        ``DELETE /api/quick-access/defaults/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/quick-access/defaults/{id}", {"id": id}), None, None)
+
     def reset_person_s_second_factors(self, id: str, body: Any) -> Any:
         """Reset a person's second factors.
 
