@@ -430,6 +430,31 @@ func TestRightsMatchTheCatalog(t *testing.T) {
 	if separatedRight("DELETE", "/api/backup-snapshots/{id}") != "backup.delete" || separatedRight("GET", "/api/backup-snapshots") != "" {
 		t.Fatal("separated")
 	}
+	// Tenant billing (TN7) is its own separated right: tenants.manage does
+	// not reach it, it does not reach tenant administration, and the public
+	// signal route needs no right at all (its signature is the proof).
+	for op, want := range map[string]string{
+		"GET /api/tenancy/billing":                "tenants.billing",
+		"PUT /api/tenancy/billing":                "tenants.billing",
+		"POST /api/tenancy/billing/secret":        "tenants.billing",
+		"GET /api/tenancy/billing/links":          "tenants.billing",
+		"GET /api/tenancy/billing/usage":          "tenants.billing",
+		"GET /api/tenants/{id}/billing":           "tenants.billing",
+		"PUT /api/tenants/{id}/billing":           "tenants.billing",
+		"POST /api/tenants/{id}/billing/override": "tenants.billing",
+		"POST /api/tenancy/billing/signal":        "",
+		"POST /api/tenants/{id}/suspend":          "tenants.manage",
+		"POST /api/tenants/{id}/resume":           "tenants.manage",
+		"PUT /api/tenants/{id}":                   "tenants.manage",
+		"PUT /api/tenants/{id}/quota":             "tenants.quotas",
+		"GET /api/tenancy/usage/daily":            "tenants.quotas",
+		"GET /api/tenant/billing":                 "",
+	} {
+		method, path, _ := strings.Cut(op, " ")
+		if got := separatedRight(method, path); got != want {
+			t.Errorf("%s needs %q, want %q", op, got, want)
+		}
+	}
 	d, _ := rightOf("deployment.operate")
 	if !d.matches("POST", "/api/stacks/{id}/{action}") || d.matches("GET", "/api/environments/{id}/host/files/content") || d.matches("GET", "/api/environments/{id}/containers/{container}/definition") || d.matches("PUT", "/api/stacks/{id}") {
 		t.Fatal("deployment.operate")
