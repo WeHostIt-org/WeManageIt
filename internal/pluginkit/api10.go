@@ -1,6 +1,8 @@
 package pluginkit
 
 import (
+	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -45,6 +47,44 @@ func (m *Manifest) AuthForRequest(host, path string, values map[string]string) (
 		return -1, nil
 	}
 	return best, &m.Connection.Auth[best]
+}
+
+// CredentialPath is the path AuthForRequest matches for a request to u: the
+// path as it is sent. A path a server may read differently than Core does
+// (an encoded slash or backslash, a dot segment, an empty segment) matches
+// no entry with a path, so a credential for one part of an API is never
+// added to a request that might reach another part.
+func CredentialPath(u *url.URL) string {
+	p := u.EscapedPath()
+	if p == "" {
+		return "/"
+	}
+	lower := strings.ToLower(p)
+	if strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c") || strings.Contains(lower, "%2e") ||
+		strings.Contains(p, "\\") || strings.Contains(p, "//") || cleanPath(p) != p {
+		return ""
+	}
+	return p
+}
+
+// CheckAuthScheme refuses to add an entry's credential to a request whose
+// scheme is not the one the credential is for: the scheme of the address
+// an administrator typed for an entry on a url field's host, https for a
+// fixed host. So a credential never leaves over plain http unless the
+// administrator typed an http address.
+func (m *Manifest) CheckAuthScheme(a *Auth, scheme string, values map[string]string) error {
+	want := "https"
+	if strings.HasPrefix(a.Host, "{") {
+		u, err := url.Parse(strings.TrimSpace(values[strings.Trim(a.Host, "{}")]))
+		if err != nil {
+			return fmt.Errorf("The connection's address is not valid")
+		}
+		want = strings.ToLower(u.Scheme)
+	}
+	if !strings.EqualFold(scheme, want) {
+		return fmt.Errorf("Core adds this connection's credential only to %s requests", want)
+	}
+	return nil
 }
 
 // cleanPath is a request path with dot segments resolved, so /api/client/../

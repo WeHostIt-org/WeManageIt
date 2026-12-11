@@ -88674,6 +88674,44 @@
                                       }
                                     ]
                                   },
+                                  "audit": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "bulk": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "arg": {
+                                            "type": "string"
+                                          },
+                                          "max": {
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "change": {
+                                    "type": "boolean"
+                                  },
+                                  "enabledBy": {
+                                    "type": "string"
+                                  },
                                   "export": {
                                     "type": "string"
                                   },
@@ -88684,6 +88722,9 @@
                                     "type": "string"
                                   },
                                   "mode": {
+                                    "type": "string"
+                                  },
+                                  "right": {
                                     "type": "string"
                                   },
                                   "stepUp": {
@@ -89879,6 +89920,31 @@
                         },
                         "publisher": {
                           "type": "string"
+                        },
+                        "rights": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "schedules": {
                           "anyOf": [
@@ -92266,6 +92332,44 @@
                                       }
                                     ]
                                   },
+                                  "audit": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "bulk": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "arg": {
+                                            "type": "string"
+                                          },
+                                          "max": {
+                                            "type": "integer"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "change": {
+                                    "type": "boolean"
+                                  },
+                                  "enabledBy": {
+                                    "type": "string"
+                                  },
                                   "export": {
                                     "type": "string"
                                   },
@@ -92276,6 +92380,9 @@
                                     "type": "string"
                                   },
                                   "mode": {
+                                    "type": "string"
+                                  },
+                                  "right": {
                                     "type": "string"
                                   },
                                   "stepUp": {
@@ -93471,6 +93578,31 @@
                         },
                         "publisher": {
                           "type": "string"
+                        },
+                        "rights": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "schedules": {
                           "anyOf": [
@@ -111749,6 +111881,44 @@
                             }
                           ]
                         },
+                        "audit": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bulk": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "arg": {
+                                  "type": "string"
+                                },
+                                "max": {
+                                  "type": "integer"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "change": {
+                          "type": "boolean"
+                        },
+                        "enabledBy": {
+                          "type": "string"
+                        },
                         "export": {
                           "type": "string"
                         },
@@ -111759,6 +111929,9 @@
                           "type": "string"
                         },
                         "mode": {
+                          "type": "string"
+                        },
+                        "right": {
                           "type": "string"
                         },
                         "stepUp": {
@@ -112954,6 +113127,31 @@
               },
               "publisher": {
                 "type": "string"
+              },
+              "rights": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "description": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "schedules": {
                 "anyOf": [
@@ -116535,6 +116733,44 @@
                             }
                           ]
                         },
+                        "audit": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bulk": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "arg": {
+                                  "type": "string"
+                                },
+                                "max": {
+                                  "type": "integer"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "change": {
+                          "type": "boolean"
+                        },
+                        "enabledBy": {
+                          "type": "string"
+                        },
                         "export": {
                           "type": "string"
                         },
@@ -116545,6 +116781,9 @@
                           "type": "string"
                         },
                         "mode": {
+                          "type": "string"
+                        },
+                        "right": {
                           "type": "string"
                         },
                         "stepUp": {
@@ -117740,6 +117979,31 @@
               },
               "publisher": {
                 "type": "string"
+              },
+              "rights": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "description": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "schedules": {
                 "anyOf": [

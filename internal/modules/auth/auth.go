@@ -57,21 +57,24 @@ type Module struct {
 	// ExtraLevel adds a level another module grants on one resource, such
 	// as read on a Kubernetes cluster for people given access to it there.
 	// It counts for requests and lists but not for ResourceLevel.
-	ExtraLevel  func(ctx context.Context, userID, kind, id string) (level int, specific []string)
-	accessMu    sync.Mutex
-	accessAt    time.Time
-	accessVal   AccessSettings
-	opsOnce     sync.Once
-	opsList     []Operation
-	jwks        keyCache
-	policyMu    sync.Mutex
-	policyAt    time.Time
-	policyVal   SecurityPolicy
-	limits      limiter
-	proxyMu     sync.Mutex
-	proxyAt     time.Time
-	proxyWarned atomic.Bool
-	oidcCache   providerCache
+	ExtraLevel func(ctx context.Context, userID, kind, id string) (level int, specific []string)
+	// PluginRights lists the rights installed plugins declare (plugin API
+	// 11), for the catalog and so role templates name only declared ones.
+	PluginRights func(ctx context.Context) []Right
+	accessMu     sync.Mutex
+	accessAt     time.Time
+	accessVal    AccessSettings
+	opsOnce      sync.Once
+	opsList      []Operation
+	jwks         keyCache
+	policyMu     sync.Mutex
+	policyAt     time.Time
+	policyVal    SecurityPolicy
+	limits       limiter
+	proxyMu      sync.Mutex
+	proxyAt      time.Time
+	proxyWarned  atomic.Bool
+	oidcCache    providerCache
 	// background tracks work finished after answering, such as reset mail.
 	background sync.WaitGroup
 	// tenantGate and tenantSignIn are the tenancy module's (see
