@@ -211,6 +211,29 @@ func TestTenancyQuotas(t *testing.T) {
 	if !warned {
 		t.Fatalf("health conditions %+v", conditions)
 	}
+	// Health also says when a limit is not enforced because its trigger
+	// is missing or disabled, instead of Core going on silently.
+	quotaWarned := func() bool {
+		for _, c := range f.app.Health.Conditions(ctx) {
+			if c.Key == "health:tenancy-quotas" && strings.Contains(c.Detail, "API Keys") {
+				return true
+			}
+		}
+		return false
+	}
+	if quotaWarned() {
+		t.Fatal("quota warning with every trigger enabled")
+	}
+	if _, err := db.Exec(ctx, `ALTER TABLE auth_api_keys DISABLE TRIGGER wmi_quota_api_keys`); err != nil {
+		t.Fatal(err)
+	}
+	warnedQuota := quotaWarned()
+	if _, err := db.Exec(ctx, `ALTER TABLE auth_api_keys ENABLE TRIGGER wmi_quota_api_keys`); err != nil {
+		t.Fatal(err)
+	}
+	if !warnedQuota {
+		t.Fatal("no Health warning for a disabled quota trigger")
+	}
 
 	// Plans and quotas are platform staff's only.
 	f.expect(ann, "GET", quotaPath, nil, nil, 404, "")

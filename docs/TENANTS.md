@@ -112,11 +112,11 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 | API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
 
-Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused.
+Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused. If WeManageIt could not put a limit in place in its database (for example while the database was busy at start), **Instance Health** warns until a restart does.
 
 To set them, open **Security & access → Tenants**:
 
-- **Plans**: create a plan, or open one to change it. Tenants on a plan get its new limits at once, and their Activity records it. Archive a plan to stop offering it; plans are never deleted.
+- **Plans**: create a plan, or open one to change it. Tenants on a plan get its new limits at once, and their Activity records it. Archive a plan to stop offering it: tenants already on it keep it and its limits until you give them another. Plans are never deleted.
 - **Usage**: the tenants using most of each quantity, with their limits.
 - A tenant's **Quota** tab: its plan, its own limits and its use. **Change Plan and Limits** needs a recent sign-in, and both trails record it.
 

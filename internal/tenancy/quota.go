@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -388,6 +389,41 @@ func installTrigger(ctx context.Context, db *pgxpool.Pool, k Kind, schema, fp st
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// QuotaWarning is the Health warning for limits the database does not
+// enforce: while some tenant has a plan or limits, an enforced kind whose
+// trigger is missing (it could not be installed at start, for example on a
+// busy table) or disabled refuses nothing. ok is false when there is
+// nothing to warn about.
+func (m *Module) QuotaWarning(ctx context.Context) (detail, action string, ok bool) {
+	if m == nil || m.DB == nil {
+		return "", "", false
+	}
+	var limited bool
+	if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM tenant_quotas q JOIN tenants t ON t.id=q.tenant_id WHERE t.status<>'archived')`).Scan(&limited); err != nil || !limited {
+		return "", "", false
+	}
+	rows, err := m.DB.Query(ctx, `SELECT t.tgname::text FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid
+ WHERE c.relnamespace=current_schema()::regnamespace AND t.tgname LIKE 'wmi\_quota\_%' AND t.tgenabled<>'D'`)
+	if err != nil {
+		return "", "", false
+	}
+	installed, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return "", "", false
+	}
+	var missing []string
+	for _, k := range Kinds {
+		if k.Enforced && m.kinds[k.Key] && !slices.Contains(installed, "wmi_quota_"+k.Key) {
+			missing = append(missing, k.Label)
+		}
+	}
+	if len(missing) == 0 {
+		return "", "", false
+	}
+	return "Tenant limits of " + strings.Join(missing, ", ") + " are not enforced: their database triggers are missing or disabled, so new ones past a limit are not refused.",
+		"Restart Core when the database is less busy: it installs the triggers when it starts and logs why it could not. Never disable the triggers named wmi_quota_* (docs/TENANCY.md, \"Where quotas are enforced\").", true
 }
 
 // refuseQuota answers a quota's refusal on a route the QuotaRefusals

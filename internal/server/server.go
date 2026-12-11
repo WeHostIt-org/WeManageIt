@@ -2327,6 +2327,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		if detail, action, ok := tenancyModule.AppRoleWarning(ctx); ok {
 			out = append(out, health.Condition{Key: "health:tenancy-app-role", Title: "Tenant Pages Unavailable", Level: "warning", Detail: detail, Action: action})
 		}
+		// Limits whose database trigger is missing or disabled (TN4).
+		if detail, action, ok := tenancyModule.QuotaWarning(ctx); ok {
+			out = append(out, health.Condition{Key: "health:tenancy-quotas", Title: "Tenant Limits Not Enforced", Level: "warning", Detail: detail, Action: action})
+		}
 		return out
 	}
 	if !opts.HighAvailability {
