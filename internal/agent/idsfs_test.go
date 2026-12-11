@@ -198,3 +198,19 @@ func TestIDSRuleFilesNoLinks(t *testing.T) {
 		t.Fatal("wrote through a linked rule directory")
 	}
 }
+
+// TestSuricataModeOfAny: a second, inline Suricata on the host makes the
+// host inline, whichever container is found first.
+func TestSuricataModeOfAny(t *testing.T) {
+	list := []idsContainer{
+		{ID: "a", Image: "jasonish/suricata:8.0.8", State: "running", Command: "/docker-entrypoint.sh -i eth0"},
+		{ID: "b", Image: "jasonish/suricata:8.0.8", State: "running", Command: "/docker-entrypoint.sh -q 0"},
+	}
+	if ct, _ := engineOf(list, agentprotocol.IDSSuricata); ct.ID != "a" || suricataModeOf(list) != agentprotocol.IDSModeInline {
+		t.Fatalf("mode %s", suricataModeOf(list))
+	}
+	list[1].State = "exited"
+	if suricataModeOf(list) != agentprotocol.IDSModeIDS {
+		t.Fatal("a stopped inline container counted")
+	}
+}

@@ -183,10 +183,16 @@ func (e hostIDS) WriteRules(b []byte) error {
 	return d.writeFile(path.Base(idsrules.RulesFile), b, 0o644)
 }
 
-// container finds the running Suricata add-on container.
+// container finds the running Suricata add-on container, with the mode
+// of every Suricata container on the host (suricataModeOf).
 func (e hostIDS) container(ctx context.Context) (idsContainer, error) {
+	ct, _, err := e.containerMode(ctx)
+	return ct, err
+}
+
+func (e hostIDS) containerMode(ctx context.Context) (idsContainer, string, error) {
 	if e.c.docker == nil {
-		return idsContainer{}, errors.New("Docker is not available to the agent")
+		return idsContainer{}, "", errors.New("Docker is not available to the agent")
 	}
 	var list []struct {
 		ID      string `json:"Id"`
@@ -196,7 +202,7 @@ func (e hostIDS) container(ctx context.Context) (idsContainer, error) {
 		Command string
 	}
 	if err := e.c.dockerJSON(ctx, "GET", "/containers/json?all=1", nil, &list); err != nil {
-		return idsContainer{}, err
+		return idsContainer{}, "", err
 	}
 	var all []idsContainer
 	for _, ct := range list {
@@ -208,9 +214,9 @@ func (e hostIDS) container(ctx context.Context) (idsContainer, error) {
 	}
 	ct, ok := engineOf(all, agentprotocol.IDSSuricata)
 	if !ok {
-		return ct, errors.New("No Suricata add-on runs on this Server")
+		return ct, "", errors.New("No Suricata add-on runs on this Server")
 	}
-	return ct, nil
+	return ct, suricataModeOf(all), nil
 }
 
 func (e hostIDS) exec(ctx context.Context, name string) (string, error) {
@@ -260,11 +266,11 @@ func (e hostIDS) Reload(ctx context.Context) error {
 
 func (e hostIDS) Health(ctx context.Context) (agentprotocol.IDSEngine, error) {
 	h := agentprotocol.IDSEngine{Engine: agentprotocol.IDSSuricata, State: agentprotocol.IDSAbsent}
-	ct, err := e.container(ctx)
+	ct, mode, err := e.containerMode(ctx)
 	if err != nil {
 		return h, err
 	}
-	h.Container, h.Image, h.Mode, h.Interface = printableAgent(ct.Name, 120), printableAgent(ct.Image, 200), suricataMode(ct.Command), suricataInterface(ct.Command)
+	h.Container, h.Image, h.Mode, h.Interface = printableAgent(ct.Name, 120), printableAgent(ct.Image, 200), mode, suricataInterface(ct.Command)
 	h.State = agentprotocol.IDSStopped
 	if ct.State != "running" {
 		return h, nil

@@ -123,6 +123,18 @@ func suricataMode(command string) string {
 	return agentprotocol.IDSModeIDS
 }
 
+// suricataModeOf is inline when any running Suricata container on the host
+// is inline: a second, inline Suricata reading the same rule files must not
+// pass the check because the first one found watches passively.
+func suricataModeOf(list []idsContainer) string {
+	for _, ct := range list {
+		if imageIs(ct.Image, agentprotocol.IDSSuricata) && ct.State == "running" && suricataMode(ct.Command) == agentprotocol.IDSModeInline {
+			return agentprotocol.IDSModeInline
+		}
+	}
+	return agentprotocol.IDSModeIDS
+}
+
 // suricataInterface is the interface on a Suricata command line.
 func suricataInterface(command string) string {
 	f := strings.Fields(command)
@@ -164,7 +176,10 @@ func readIDS(ctx context.Context, h idsSources, in agentprotocol.IDSReadRequest)
 				e.State = agentprotocol.IDSRunning
 			}
 			if engine == agentprotocol.IDSSuricata {
-				e.Mode, e.Interface = suricataMode(ct.Command), suricataInterface(ct.Command)
+				e.Mode, e.Interface = suricataModeOf(list), suricataInterface(ct.Command)
+				if ct.State != "running" {
+					e.Mode = suricataMode(ct.Command)
+				}
 			}
 		}
 		dir := agentprotocol.IDSSuricataLogDir
