@@ -1,5 +1,5 @@
 {
-  "version": 7,
+  "version": 8,
   "addons": [
     "victoriametrics",
     "victorialogs",
@@ -8,6 +8,7 @@
     "alloy-gateway",
     "alloy-profiler",
     "pyroscope",
+    "renderer",
     "ntfy",
     "apprise",
     "garage",
@@ -18,6 +19,8 @@
     "meilisearch",
     "valkey",
     "openbao",
-    "step-ca"
+    "step-ca",
+    "suricata",
+    "zeek"
   ]
 }

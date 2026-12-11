@@ -1,0 +1,25 @@
+services:
+  zeek:
+    image: zeek/zeek:9.0.2@sha256:3e411089767bdcb3c5e6c07c1326d8bbad95a7a5515c7fc345ca48373ca66366
+    restart: unless-stopped
+    # JSON logs, rotated hourly into rotated/ where the agent finds them.
+    working_dir: /var/log/zeek
+    command:
+      - zeek
+      - -C
+      - -i
+      - af_packet::${INTERFACE}
+      - local
+      - LogAscii::use_json=T
+      - Log::default_rotation_interval=1hr
+      - Log::default_rotation_dir=rotated
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - /var/log/wmi-zeek:/var/log/zeek

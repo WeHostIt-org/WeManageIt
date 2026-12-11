@@ -115,12 +115,28 @@ export const alertTypes: [string, string][] = [
   ["observability_report", "Scheduled dashboard report"],
   ["secret_backend", "OpenBao sealed or unreachable"],
   ["fail2ban", "Fail2ban ban spike or stopped"],
+  ["crowdsec_decision_spike", "CrowdSec decision spike"],
+  ["crowdsec_protected_banned", "CrowdSec banned a protected address"],
+  ["crowdsec_lapi_unreachable", "CrowdSec Local API unreachable"],
+  ["crowdsec_bouncer_stale", "CrowdSec bouncer not pulling"],
+  ["crowdsec_machine_stale", "CrowdSec machine heartbeat stopped"],
+  ["crowdsec_hub_updates", "CrowdSec hub updates available"],
+  ["crowdsec_down", "CrowdSec stopped answering"],
+  ["firewall_exposure", "Firewall exposure finding"],
+  ["firewall_drift", "Firewall rules drifted"],
+  ["firewall_threat_match", "Firewall threat intel match"],
+  ["firewall_ids", "Firewall intrusion detection alert"],
+  ["firewall_response", "Firewall active response problem"],
   ["database", "Database alert rule"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],
   ["run_blocked", "Unreviewed run blocked"],
   ["notify_source", "Notification source rejecting requests"],
+  ["security_detection", "Detection rule hit"],
+  ["security_case_overdue", "Security Case overdue"],
+  ["security_secret_leak", "Secret seen in logs"],
+  ["security_report", "Security report"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -448,6 +464,16 @@ function AlertsView({
                           >
                             Resolve
                           </button>
+                        )}
+                        {/^(security_detection|fail2ban|crowdsec_)/.test(
+                          a.type,
+                        ) && (
+                          <a
+                            className="button"
+                            href={`#Cases?from=alert&id=${a.id}`}
+                          >
+                            Open Case
+                          </a>
                         )}
                       </td>
                     </tr>

@@ -43,14 +43,22 @@ type Stage interface{ String() string }
 
 // LineFilter keeps or drops lines by text. Values are alternatives (or).
 type LineFilter struct {
-	Op     string // |= != |~ !~
+	Op     string // |= != |~ !~ |> !>
 	Values []string
-	res    []*regexp.Regexp
+	// IP is set for |= ip("…") and != ip("…"): Values hold the ranges.
+	IP   bool
+	res  []*regexp.Regexp
+	pats []*pattern
+	nets []ipRange
 }
 
 func (f *LineFilter) String() string {
 	var parts []string
 	for _, v := range f.Values {
+		if f.IP {
+			parts = append(parts, "ip("+strconv.Quote(v)+")")
+			continue
+		}
 		parts = append(parts, strconv.Quote(v))
 	}
 	return f.Op + " " + strings.Join(parts, " or ")
@@ -60,15 +68,42 @@ func (f *LineFilter) String() string {
 type Parser struct {
 	Kind  string // json, logfmt, regexp, pattern, unpack
 	Param string
+	// Extract lists the labels json and logfmt take (label="path"), when
+	// only some are wanted.
+	Extract []Extraction
+	// Flags are logfmt's --strict and --keep-empty.
+	Flags []string
 	re    *regexp.Regexp
 	pat   *pattern
+}
+
+// Extraction is one label a parser extracts, from a path (json) or a key
+// (logfmt); Path "" means the label's own name.
+type Extraction struct {
+	Label, Path string
+	path        []string
 }
 
 func (p *Parser) String() string {
 	if p.Param != "" {
 		return "| " + p.Kind + " " + strconv.Quote(p.Param)
 	}
-	return "| " + p.Kind
+	s := "| " + p.Kind
+	for _, f := range p.Flags {
+		s += " " + f
+	}
+	var ex []string
+	for _, e := range p.Extract {
+		if e.Path == "" {
+			ex = append(ex, e.Label)
+		} else {
+			ex = append(ex, e.Label+"="+strconv.Quote(e.Path))
+		}
+	}
+	if len(ex) > 0 {
+		s += " " + strings.Join(ex, ", ")
+	}
+	return s
 }
 
 // LabelFilter tests extracted or stream labels. Either a single comparison
@@ -78,8 +113,9 @@ type LabelFilter struct {
 	Op    string // = != =~ !~ > >= < <= ==
 	Value string
 	num   float64
-	kind  string // string, number, duration, bytes
+	kind  string // string, number, duration, bytes, ip
 	re    *regexp.Regexp
+	ipnet ipRange
 	And   []*LabelFilter
 	Or    []*LabelFilter
 }
@@ -101,8 +137,11 @@ func (f *LabelFilter) expr() string {
 		}
 		return "(" + strings.Join(p, " or ") + ")"
 	}
-	if f.kind == "string" {
+	switch f.kind {
+	case "string":
 		return f.Name + f.Op + strconv.Quote(f.Value)
+	case "ip":
+		return f.Name + f.Op + "ip(" + strconv.Quote(f.Value) + ")"
 	}
 	return f.Name + f.Op + f.Value
 }
@@ -404,17 +443,51 @@ func (p *parser) logExpr() (*LogExpr, error) {
 	for {
 		p.space()
 		switch {
-		case p.peekStr("|="), p.peekStr("|~"), p.peekStr("!="), p.peekStr("!~"):
+		case p.peekStr("|="), p.peekStr("|~"), p.peekStr("!="), p.peekStr("!~"), p.peekStr("|>"), p.peekStr("!>"):
 			op := p.in[p.pos : p.pos+2]
 			p.pos += 2
 			f := &LineFilter{Op: op}
 			for {
 				p.space()
-				v, err := p.str()
-				if err != nil {
-					return nil, err
+				if (op == "|=" || op == "!=") && p.peekStr("ip(") {
+					p.pos += 3
+					p.space()
+					v, err := p.str()
+					if err != nil {
+						return nil, err
+					}
+					r, err := parseIPRange(v)
+					if err != nil {
+						return nil, p.errf("%v", err)
+					}
+					p.space()
+					if !p.peekStr(")") {
+						return nil, p.errf("expected ) after ip(…)")
+					}
+					p.pos++
+					if len(f.Values) > 0 && !f.IP {
+						return nil, p.errf("ip() cannot be mixed with text in one line filter")
+					}
+					f.IP = true
+					f.Values = append(f.Values, v)
+					f.nets = append(f.nets, r)
+				} else {
+					if f.IP {
+						return nil, p.errf("ip() cannot be mixed with text in one line filter")
+					}
+					v, err := p.str()
+					if err != nil {
+						return nil, err
+					}
+					f.Values = append(f.Values, v)
+					if op == "|>" || op == "!>" {
+						pt, err := compileLinePattern(v)
+						if err != nil {
+							return nil, p.errf("%v", err)
+						}
+						f.pats = append(f.pats, pt)
+					}
 				}
-				f.Values = append(f.Values, v)
 				save := p.pos
 				p.space()
 				if p.peekStr("or ") || p.peekStr("or\t") {
@@ -453,12 +526,62 @@ func (p *parser) stage() (Stage, error) {
 	word := p.ident()
 	switch word {
 	case "json", "logfmt", "unpack":
-		// Parameters (json a="x") are not supported; skip flags like --strict.
-		p.space()
-		if p.peekStr("--") {
-			p.ident()
+		ps := &Parser{Kind: word}
+		for {
+			p.space()
+			if !p.peekStr("--") {
+				break
+			}
+			p.pos += 2
+			flag := "--" + p.ident()
+			if word != "logfmt" || (flag != "--strict" && flag != "--keep-empty") {
+				return nil, p.errf("unknown flag %s for %s", flag, word)
+			}
+			ps.Flags = append(ps.Flags, flag)
 		}
-		return &Parser{Kind: word}, nil
+		if word == "unpack" {
+			return ps, nil
+		}
+		// Optional extractions: label, or label="path" (json) / "key" (logfmt).
+		for {
+			save := p.pos
+			p.space()
+			name := p.ident()
+			if name == "" || strings.Contains(name, ".") {
+				p.pos = save
+				break
+			}
+			p.space()
+			ex := Extraction{Label: name}
+			if p.peekStr("=") && !p.peekStr("==") {
+				p.pos++
+				p.space()
+				v, err := p.str()
+				if err != nil {
+					return nil, err
+				}
+				ex.Path = v
+			} else if p.peekStr("=") || p.peekStr("!") || p.peekStr(">") || p.peekStr("<") {
+				// Not an extraction: a label filter written without a pipe.
+				p.pos = save
+				break
+			}
+			if word == "json" {
+				path, err := parseJSONPath(ex.Path, ex.Label)
+				if err != nil {
+					return nil, p.errf("%v", err)
+				}
+				ex.path = path
+			}
+			ps.Extract = append(ps.Extract, ex)
+			p.space()
+			if p.peekStr(",") {
+				p.pos++
+				continue
+			}
+			break
+		}
+		return ps, nil
 	case "regexp":
 		p.space()
 		v, err := p.str()
@@ -663,6 +786,28 @@ func (p *parser) labelFilterOne() (*LabelFilter, error) {
 	p.pos += len(op)
 	p.space()
 	f := &LabelFilter{Name: name, Op: op}
+	if p.peekStr("ip(") {
+		if op != "=" && op != "!=" {
+			return nil, p.errf("ip() works with = and != only")
+		}
+		p.pos += 3
+		p.space()
+		v, err := p.str()
+		if err != nil {
+			return nil, err
+		}
+		r, err := parseIPRange(v)
+		if err != nil {
+			return nil, p.errf("%v", err)
+		}
+		p.space()
+		if !p.peekStr(")") {
+			return nil, p.errf("expected ) after ip(…)")
+		}
+		p.pos++
+		f.Value, f.kind, f.ipnet = v, "ip", r
+		return f, nil
+	}
 	if p.peekStr(`"`) || p.peekStr("`") {
 		v, err := p.str()
 		if err != nil {

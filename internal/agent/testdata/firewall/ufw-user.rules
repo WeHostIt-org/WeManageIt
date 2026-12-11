@@ -1,0 +1,35 @@
+*filter
+:ufw-user-input - [0:0]
+:ufw-user-output - [0:0]
+:ufw-user-forward - [0:0]
+:ufw-before-logging-input - [0:0]
+:ufw-user-limit - [0:0]
+:ufw-user-limit-accept - [0:0]
+### RULES ###
+
+### tuple ### allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p tcp --dport 22 -j ACCEPT
+
+### tuple ### allow tcp 443 0.0.0.0/0 any 0.0.0.0/0 WWW%20Secure - in
+-A ufw-user-input -p tcp --dport 443 -j ACCEPT -m comment --comment 'dapp_WWW%20Secure'
+
+### tuple ### deny any any 0.0.0.0/0 any 203.0.113.5 in
+-A ufw-user-input -s 203.0.113.5 -j DROP
+
+### tuple ### limit tcp 2222 0.0.0.0/0 any 0.0.0.0/0 in_eth0 comment=6261636b757020737368
+-A ufw-user-input -i eth0 -p tcp --dport 2222 -m conntrack --ctstate NEW -m recent --set
+-A ufw-user-input -i eth0 -p tcp --dport 2222 -m conntrack --ctstate NEW -m recent --update --seconds 30 --hitcount 6 -j ufw-user-limit
+-A ufw-user-input -i eth0 -p tcp --dport 2222 -j ufw-user-limit-accept
+
+### tuple ### deny_log tcp 3306 0.0.0.0/0 any 0.0.0.0/0 out
+-A ufw-user-output -p tcp --dport 3306 -j ufw-user-logging-output
+-A ufw-user-output -p tcp --dport 3306 -j DROP
+
+### tuple ### route:allow tcp 8080 10.0.0.5 any 0.0.0.0/0 in_eth0!out_docker0
+-A ufw-user-forward -i eth0 -o docker0 -p tcp -d 10.0.0.5 --dport 8080 -j ACCEPT
+
+### tuple ### allow udp 60000:61000 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p udp -m multiport --dports 60000:61000 -j ACCEPT
+
+### END RULES ###
+COMMIT

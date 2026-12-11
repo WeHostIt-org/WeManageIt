@@ -73,7 +73,9 @@ func (f *fakeIssuer) Issue(_ context.Context, id string, csr []byte) (*x509.Cert
 	return c, []*x509.Certificate{f.inter}, nil
 }
 
-func (f *fakeIssuer) Revoked(_ context.Context, serials []string) { f.revoked = append(f.revoked, serials...) }
+func (f *fakeIssuer) Revoked(_ context.Context, serials []string) {
+	f.revoked = append(f.revoked, serials...)
+}
 
 func issuerOf(t *testing.T, m *Module, identity agentprotocol.Identity) string {
 	t.Helper()

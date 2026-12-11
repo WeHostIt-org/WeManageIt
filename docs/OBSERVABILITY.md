@@ -15,12 +15,15 @@ Each Observe page has its own link, `#observe/<name>`. Explore keeps its queries
 | **Profiles** | `#observe/profiles` | Flame graphs of where services spend CPU and memory, a timeline to narrow the range, and **Diff** between two ranges, with the Pyroscope Core add-on ([Profiles](#profiles)) |
 | **Alert Rules** | `#observe/rules` | Alerting and recording rules by folder and group, with their state, health and last evaluation ([Alerting](#alerting)) |
 | **Silences** | `#observe/silences` | Silences that keep matching alerts from notifying |
+| **Notification Policies** | `#observe/policies` | The tree that sends each firing alert to chosen Alerters by its labels, and the **Time Intervals** that mute a policy or say when it is active ([Notification policies](#notification-policies)) |
 | **SLOs** | `#observe/slos` | Service level objectives, what they achieved and the error budget left |
 | **Data Sources** | `#observe/datasources` | The sources Explore, dashboards and rules read, with their health ([Data sources](#data-sources)) |
 | **Ingestion** | `#observe/ingestion` | Administrators: tabs **Agents**, **Collectors**, **OTLP and Remote Write**, **Tokens**, **Scrape Jobs**, **Profiles** and **Stats** ([Ingestion](#ingestion), [Collectors](#collectors), [Profiles](#profiles)) |
 | **Telemetry Storage** | `#observe/storage` | Administrators: thresholds, the engine per signal, installed storage add-ons and retention ([What WeManageIt stores](#what-wemanageit-stores)) |
 | **Correlations** | `#observe/correlations` | Administrators: links from a field in one source's results to a query on another ([Correlations](#correlations)) |
+| **Grafana Migration** | `#observe/migration` | Administrators: read a Grafana instance and bring its dashboards, contact points, notification policies and mute timings over ([Coming from Grafana](#coming-from-grafana)) |
 | **Snapshots** | `#observe/snapshots` | Dashboard snapshots you made (every snapshot, for administrators), and **Open a snapshot link** ([Snapshots](#snapshots)) |
+| **Query Library** | `#observe/queries` | Queries you saved and queries shared with you, to open in Explore, edit, share and delete ([Query Library](#query-library)) |
 
 Every browser page has **Open in Explore**, which carries its query over.
 
@@ -60,13 +63,55 @@ Rights ([Permissions](PERMISSIONS.md)): **Observability administration** (`obser
 
 ## Explore
 
-Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel.
+Pick a data source, write a query (or build one: PromQL has a builder, LogQL a label browser, traces search by service, span, duration and status), and run it with Shift+Enter. Logs show a volume chart and the lines, with **Live Tail**; traces open as a waterfall. The **Patterns** tab beside the log lines groups the newest 5,000 lines of the query into patterns: lines that differ only in their variable parts (numbers, IDs, addresses, durations) share one, written with `<_>` for each variable part, such as `GET <_> took <_> status=<_>`. Each pattern shows how many lines it has, their share, their usual level and the newest line; **Show Only** and **Hide** add a pattern line filter (`|> "…"` or `!> "…"`) to the query. **Split** compares two queries on the same time range. **Query History** keeps your queries 14 days (starred entries until you remove them). **Add to Dashboard** saves the query as a panel. **Refresh every** runs the queries again on an interval while the time range ends now ([Live data](#live-data)).
 
 **Exemplars** (in the PromQL options of a range query) draws the exemplars stored with the series, from OpenTelemetry or remote write, as diamonds on the time series panel; choosing one opens its trace (`trace_id` label). The same data is served at `/api/prom/api/v1/query_exemplars` for Grafana. With an external metrics store, exemplars are not shown.
 
 **Related**: when a result names a Server, Stack or container through its labels, Explore offers it. A row of **Related** buttons under the run controls lists the objects the results name; a log line's details and a span's details have a **Related** button. Each opens a dialog with the object's page, its **Logs**, **Metrics** and **Traces** in Explore over the same time range, and its recent deploys. The charts in Explore mark the deploys of the objects the results name.
 
-WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations, binary operators with vector matching, subqueries, `histogram_quantile`, date and label functions). Anything outside it fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. LogQL covers stream selectors, line filters, `json`, `logfmt`, `regexp`, `pattern`, label filters, `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Traces accept a trace ID or a simple TraceQL filter such as `{ resource.service.name = "web" && duration > 500ms }`; `resource.wmi_environment` matches the sending Server and other `resource.<attribute>` conditions match the span's resource.
+WeManageIt's PromQL covers what dashboards use (selectors, range functions, aggregations including `limitk` and `limit_ratio`, binary operators with vector matching, subqueries, `histogram_quantile`, `double_exponential_smoothing` (also as `holt_winters`), `sort_by_label`, `mad_over_time`, `ts_of_max_over_time` and the other `ts_of_*` functions, date and label functions). Anything outside it (native histogram functions and `info()`) fails with an error that names the feature; with VictoriaMetrics as the metrics store, those queries pass through. [PromQL Conformance](PROMQL-CONFORMANCE.md) lists every conformance case and its outcome, by function. LogQL covers stream selectors, line filters (including pattern filters `|> "<_> status=500 <_>"` and `!>`, and `|= ip("10.0.0.0/8")` for addresses in a prefix or `from-to` range), `json` and `logfmt` (all fields, or only the ones you name: `| json path="request.path", level` or `| logfmt --strict who="user"`), `regexp`, `pattern`, label filters (also `client = ip("192.168.0.0/16")`), `line_format`, `label_format`, `drop`, `keep`, `unwrap` and metric queries. Templates in `line_format` and `label_format` read `.label`, `__line__` and `__timestamp__`, and offer `ToUpper`, `ToLower`, `TrimSpace`, `title`, `default`, `replace`, `trunc`, `substr`, `trimPrefix`, `trimSuffix`, `trimAll`, `alignLeft`, `alignRight`, `regexReplaceAll`, `regexReplaceAllLiteral`, `printf`, `date`, `unixEpoch`, `unixEpochMillis` and `unixEpochNanos`, as calls (`{{ printf "%s %s" .a .b }}`) or after a pipe (`{{ .msg | trunc 40 }}`). Traces accept a trace ID or a TraceQL query:
+
+- A span filter `{ … }` holds conditions joined by `&&`, `||` and `!`, with parentheses. Conditions compare `name`, `status` (`ok`, `error`, `unset`), `duration`, `kind` (`server`, `client`, `producer`, `consumer`, `internal`), `statusMessage`, the trace's `traceDuration`, `rootName` and `rootServiceName`, and attributes: `span.<name>` for the span's, `resource.<name>` for its resource's, `.<name>` for either. Operators are `=`, `!=`, `>`, `>=`, `<`, `<=`, `=~` and `!~`; `= nil` finds spans without the attribute. `resource.wmi_environment` matches the sending Server.
+- Span filters combine: `&&` (both found in the trace), `||` (either), `>>` (descendants), `>` (children), `<<` (ancestors), `<` (parents) and `~` (siblings). `{ resource.service.name = "web" } >> { status = error }` finds traces where an error happens below the web service.
+- A pipeline follows with `|`: `count()`, `avg()`, `min()`, `max()` and `sum()` compared with a number or duration, `by(attribute)` to group, and further `{ … }` filters. `{ kind = client } | by(resource.service.name) | count() > 10`.
+
+The store first narrows the search with the conditions it can index (service, span name, errors, duration and exact attribute values); when the query needs more, Core reads the spans of up to 500 candidate traces (200,000 spans at most) and evaluates the query over each. Negated structural operators, `select()` and TraceQL metrics are not supported; Tempo data sources run full TraceQL.
+
+### Writing queries
+
+The code editors for PromQL, LogQL and TraceQL check the query on the server half a second after you stop typing: a problem is underlined where it is, and the line under the editor says what it is and at which character. Dashboard variables such as `$job` or `${__interval}` are accepted. Hovering a function shows its signature and what it does, and completion lists the same help. **Format Query** rewrites a PromQL or LogQL query in its standard layout (a query with a problem is not changed).
+
+Each language also has a visual **Builder** that writes the query as you go, and keeps its fields with the query so it reopens as it was (editing the code by hand leaves the builder):
+
+- **SQL** (PostgreSQL, MySQL, Microsoft SQL Server, SQLite and ClickHouse): a table, columns with an optional aggregation and alias, filters, group by, a time column with a time bucket (`$__timeGroupAlias` and `$__timeFilter`, or the panel interval), order and a limit. Names are quoted the way the database expects, and SQL Server limits with `TOP`.
+- **LogQL**: stream labels, any number of line filters (contains, regular expression or pattern, and their opposites), a parser (`json`, `logfmt`, `pattern` or `regexp`) with label filters after it, a line format, and a metric (lines or bytes, per second or in total) summed by labels.
+- **TraceQL**: conditions on span fields and attributes joined by all (`&&`) or any (`||`).
+
+## Query Library
+
+**Save to Library** in Explore keeps the queries of a pane with a title, a description and tags. **Observe → Query Library** lists the queries you saved and those shared with you, with search, a tag filter and **Show** (all, saved by me, shared with me). **Open in Explore** runs one again; **Insert From Library** in Explore and in a panel's editor adds a saved query there (in a panel, onto free query letters; from another data source it replaces the panel's queries and keeps its expressions).
+
+Only you see a saved query until you **Share** it with people or groups, each with **View** (run and copy it) or **Edit** (also change it). Only the owner and administrators delete a query or change who it is shared with; administrators see every saved query. Each person keeps up to 1,000. Saving over a query someone else changed in the meantime is refused, so reload and save again. Creating, changing, deleting and sharing are written to the audit log.
+
+## Live data
+
+Dashboards and Explore can update by themselves: choose **Refresh every** (5 s at the fastest) and pause with **Pause Live Updates**. How fresh the data is depends on two things: how often it is collected, and how soon Core can read what arrives.
+
+- **Collection interval.** Agents collect each Server's metrics, and scrape jobs read their targets, every **15 seconds** by default. Set the default under **Observe → Telemetry Storage → Live Updates** (5 to 300 seconds), or per Server (**Ingestion → Agents**, Metrics Interval) and per scrape job (Interval); 0 follows the default. An agent sends what it collected as often as it collects, every 5 to 10 seconds. With a 5 s interval, a new sample reaches a panel within about 5 to 10 seconds.
+- **Readable on arrival.** Core reads what it accepted before writing it to the database, so a sample is readable as soon as it arrives. A standby Core reads it after the next write, within 5 seconds.
+- **Shared reads.** Panels that ask the same question at the same moment (the same source, query, step, time range and access) share one read, and a result is reused for at most a fifth of the shorter of the panel's step and its refresh interval (1 to 15 seconds). A 5 s refresh therefore never shows a result more than 1 second older than it asked for. People who may read different Servers never share a result.
+- **Panel streams.** A dashboard refreshing over a range that ends now opens one stream for all its panels. Core runs the panels on the refresh interval and sends only the newest points of each time series query on WeManageIt metrics (reading the last 30 seconds again, so late data is corrected); other queries are sent whole. Each run applies your current access; a stream closes when you sign out or lose access, after 30 minutes (the page opens a new one), and when the tab is hidden. At most 4 streams are open per person. Administrators can turn streams off under **Live Updates**, and dashboards then ask again every interval.
+
+Measured in WeManageIt's tests on a development machine: a sample was readable 3 to 10 ms after Core accepted it from an agent, a scrape job, OTLP or remote write, and refreshing a 60-panel dashboard (the same three queries repeated, as a viewer of one Server) took 41 ms at the median and 90 ms at the 95th percentile. Your figures depend on the database and how much data a panel reads.
+
+Faster collection writes more samples. Every active series writes one sample per interval:
+
+| Active series | Every 60 s | Every 15 s (default) | Every 10 s | Every 5 s |
+|---|---|---|---|---|
+| 5 000 | 83 a second | 333 a second | 500 a second | 1 000 a second |
+| 50 000 | 833 a second | 3 333 a second | 5 000 a second | 10 000 a second |
+
+Postgres is comfortable up to about 5 000 samples a second ([Bigger installations](#bigger-installations)). **Telemetry Storage → Live Data** shows this for your own series, how fresh each ingest path is (the typical and slowest time from a sample's timestamp to its arrival), and how many panel reads were shared.
 
 ## Inventory and Observe
 
@@ -88,12 +133,19 @@ The tab shows the last hour (change it with the time picker); it refreshes every
 
 ## Data sources
 
-Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, alerts, monitors, the service map and more as tables) and **events** (annotations from alerts, jobs, deploys and incidents). With **Add a Data Source** you can add Prometheus, VictoriaMetrics, Loki, InfluxDB (InfluxQL or SQL), PostgreSQL, MySQL, Elasticsearch or OpenSearch, CloudWatch, Zabbix 7, JSON over HTTP, Jaeger and Tempo. **Test** checks a source and shows its health.
+Built in: **WeManageIt metrics**, **logs**, **traces**, **inventory** (servers, alerts, monitors, the service map and more as tables) and **events** (annotations from alerts, jobs, deploys and incidents). With **Add a Data Source** you can add Prometheus, VictoriaMetrics, Loki, Graphite, InfluxDB (InfluxQL or SQL), PostgreSQL, MySQL, Microsoft SQL Server, ClickHouse, Elasticsearch or OpenSearch, CloudWatch, Azure Monitor, Google Cloud Monitoring, Zabbix 7, JSON over HTTP, CSV files, SQLite databases, Google Sheets, Jaeger, Zipkin and Tempo. **Test** checks a source and shows its health.
 
 - Credentials are sealed and never shown again; changing them, allowing private network addresses or routing through an agent asks you to confirm your sign-in.
 - Every connection goes through Core's outbound guard: cloud metadata addresses are never reachable, private addresses only when allowed for that source, and a redirect from a public address to a private one is refused.
 - SQL sources run read-only transactions with a timeout and a row limit; use a read-only database user as well.
 - A source can use a plugin connection's credential (Zabbix, AWS) when the plugin offers it, so the secret is entered once.
+- **Microsoft SQL Server** runs each query in a transaction that is always rolled back, with a 30 second lock timeout; named instances are not supported, so give the instance's port. **ClickHouse** is reached over its HTTP interface and runs queries with `readonly=2`, a 30 second limit and the row limit; turn on **Server enforces read-only** when the user is already read-only on the server, which then gets no query settings. Both take the same macros as PostgreSQL and MySQL, and ClickHouse also takes its own (`$__timeFilter_ms`, `$__dateFilter`, `$__fromTime`, `$__toTime`, `$__interval_s` and others).
+- **Graphite** reads metric paths, tag queries and render functions; a variable can list the nodes under a path (`servers.*`), tags (`tags()`) or a tag's values (`tag_values(region)`), and a multi-value variable becomes a `{a,b}` glob. Graphite has no annotations here.
+- **Azure Monitor** signs in with an app registration's client secret (give it Monitoring Reader, and Log Analytics Reader for logs) and answers metrics of a resource, Log Analytics (KQL, with `$__timeFilter()`) and Resource Graph queries, in Azure's public, China or US Government cloud. **Google Cloud Monitoring** signs in with a service account key (Monitoring Viewer) and answers metric queries (metric type, filters, aligner, reducer and group by) and PromQL; MQL, which Google has deprecated, and SLO queries are not supported.
+- **Zipkin** finds traces by ID or by service, span name, tags and duration. **Zabbix** also shows text and log items as a table (newest first, with an optional regular expression filter).
+- **CSV files** and **SQLite databases** are read from an address or from a File Sharing share. A share is read through the grants of the person who added the data source: their grant must allow downloads, every read is recorded in the share's Activity, and a revoked grant stops the source. The file is kept for a minute by default (**Keep for**), and may be up to 64 MiB. SQLite runs SQL on a private, read-only copy: only reading statements are allowed (no `ATTACH`, `PRAGMA` or changes). CSV columns are typed from their values (numbers, true or false, times, text), or by a schema in the query.
+- **Google Sheets** reads a range (the first sheet by default) as a table, with an API key for spreadsheets shared with anyone who has the link, or a service account key for spreadsheets shared with the service account. Answers are kept for five minutes by default to stay within Google's quota.
+- CSV over HTTP from an API that also needs JSON handling still fits **JSON over HTTP**, which reads CSV bodies too; the CSV file source is the simpler choice for a plain file.
 - **Connect through** a server sends the source's requests from that server's agent, for sources on that server's private network. The agent must run with `-plugin-relay`. Core still refuses cloud metadata addresses, URLs with credentials in them and request bodies over 2 MiB, and the agent applies its own rules to what it dials.
 
 ## Ingestion
@@ -114,7 +166,36 @@ Create ingest tokens under **Observe → Ingestion → Tokens** (shown once). A 
 - **Target relabelling** runs Prometheus `relabel_configs` on each target before it is scraped, by Core or by an agent. Rules see `__address__`, `__scheme__`, `__metrics_path__`, `__param_<name>` and the discovery labels: `__meta_docker_container_id`, `__meta_docker_container_name`, `__meta_docker_container_label_<label>` (unsafe characters as `_`), `__meta_docker_network_name`, `__meta_docker_network_ip`, `__meta_docker_port_private` and `__meta_docker_port_public`. Labels starting with `__` are dropped afterwards; `instance` defaults to the address. A target left without an address is skipped. **Metric relabelling** then runs on the scraped series.
 - Agents scrape at most 100 targets per job. Agents older than this release scrape only plain `host:port` targets; a target whose scheme, path or parameters were changed by discovery or relabelling needs an updated agent.
 
-**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. **Stats** shows active series by source.
+**Agents** sets log collection per server: warnings and errors (the default), everything, or nothing; file sources must be under directories you allow, secrets in log lines are masked before they leave the server, and some paths (`/etc/shadow`, SSH keys, WeManageIt's state) are never readable. Lines that reach Core another way, such as OTLP, syslog or an ingestion token, can be masked as they arrive with **Mask Secrets as Logs Arrive** in [Secret Scanning](SECRET-SCANNING.md#masking-at-ingest), which is off by default. **Stats** shows active series by source and, since Core started, the requests, accepted, rejected and dropped counts for each push protocol.
+
+### Push sources
+
+Senders that do not speak OTLP or remote write push to these addresses with an ingest token. They work with any token straight away, using each protocol's defaults. **Observe → Ingestion → Push Sources** lists the addresses, and **New Source** binds one protocol to one token with its own mapping, relabelling and limits, a **Preview** of what a sample would store, and a copy-ready client snippet.
+
+| Protocol | Address | Clients |
+|---|---|---|
+| Loki push | `POST /loki/api/v1/push` (JSON, gzip; or protobuf, snappy) | Promtail, Grafana Alloy `loki.write`, Fluent Bit, Vector, the Docker logging driver |
+| InfluxDB line protocol | `POST /ingest/influx/api/v2/write`, `POST /ingest/influx/write` (InfluxDB 1), with `precision` | Telegraf, scripts |
+| Elasticsearch bulk | `POST /ingest/elastic/_bulk`, `/ingest/elastic/{index}/_bulk` | Fluent Bit `es`, scripts |
+| HTTP endpoint | `POST /ingest/v1/http/{path}` (JSON, NDJSON, CSV or form) | webhooks, scripts |
+| StatsD and DogStatsD | the Alloy Gateway, UDP and TCP 8125 | application libraries |
+| Graphite plaintext | the Alloy Gateway, TCP 2003 | carbon relays, scripts |
+
+How each protocol is stored:
+
+- **Loki**: each stream's labels become log labels; structured metadata becomes attributes (`trace_id` and `span_id` link to traces). The level comes from a `level` label, or is found in the line (`level=error`, `"level":"warn"`, `ERROR`); otherwise it is `unknown`. Valid streams are kept; if some entries are bad, the answer is 400 with the first reasons, as Loki does.
+- **InfluxDB**: each numeric field becomes a metric named `measurement_field`, tags become labels. Fields are gauges unless they match the source's **Counters** patterns. String fields, and boolean fields unless **Store Booleans as 1 and 0** is on, are left out and counted. The organisation, bucket and database parameters are ignored; the token decides where data goes. `/ingest/influx/ping` and `/health` answer so clients start.
+- **Elasticsearch bulk**: `index` and `create` actions are stored as log lines (`message`, `log.level`, `@timestamp`), the index as the `index` label, `host.name` and `service.name` as labels. Other actions are refused per item; the answer has the usual `items` list.
+- **HTTP endpoint**: a source's mapping reads the body. Records come from a path such as `$.items[*]`, the time from a path (RFC 3339 or Unix seconds to nanoseconds), labels from paths, and either metrics (a name and a value path) or a log line (a path, or text with `{{path}}` placeholders). Templates cover JSON metrics, NDJSON logs, CSV metrics and build webhooks. The sender can send the token as a bearer token, as `X-Gitlab-Token`, or sign the body with the source's signing secret (`X-Hub-Signature-256` over the body exactly as sent, checked before anything else; sealed and never shown again). **Send or Upload** maps a pasted body or a CSV file and stores it once.
+- **StatsD and Graphite** arrive at the [Alloy Gateway](#collectors), which turns them into metrics every flush interval and sends them to Core with the listener's own token. Counters, gauges, timers and histograms are kept (timers as the percentiles you choose); StatsD sets are not stored. Templates such as `servers.*.cpu.* cpu server=$1 core=$2` give dotted names labels; without a template, dots become `_`. Tags (`|#name:value`) become labels. The pickle protocol is not accepted.
+
+Every response says how many entries were accepted and rejected, with the line and reason for the first 50 rejections. The table shows the same counts per source since Core started, the last rejections and when the token last sent data.
+
+**Security.** All push addresses need an ingest token: `Authorization: Bearer`, `Token` (InfluxDB 2), or basic authentication with the token as the password or user name. The token fixes the server, workspace and series limit; the labels `wmi_environment`, `wmi_tenant`, `wmi_source` and `wmi_agent` are set by Core whatever the payload says (`wmi_source` is the protocol, or `http:<path>`). `X-Scope-OrgID` is ignored. A source can lower the largest body (16 MiB at most) and set bytes per second; a token's own limits still apply. StatsD and Graphite have no authentication of their own, so a listener's data must belong to a server, a listener starts **Off** (Core refuses its data until it is turned on), and its ports should be reachable only from your network. Removing a source revokes its listener tokens.
+
+### Write from automation
+
+`POST /api/observe/write` writes metrics and log lines from a script, an Action (**Write telemetry**) or the **Write to Observe** Flow node. It takes `environmentId` and up to 1,000 `metrics` (`name`, `value`, `labels`, `time`, `type` gauge or counter) and 1,000 `logs` (`body`, `level`, `labels`, `time`). It needs the right to change that server (or administrator rights without one), and the data is labelled `wmi_source="automation"` with that server.
 
 ## Collectors
 
@@ -126,11 +207,12 @@ The agent already collects each Server's metrics, container metrics and logs. A 
 - **Each sender keeps its own token.** The gateway forwards every sender's `Authorization` header to Core, which checks the token again and labels the data with that token's server and workspace. A sender without a valid token is refused by Core.
 - **Its own token** is issued at install and is used only for the gateway's own data: syslog lines and its own metrics, labelled `collector="<name>"`. It shows on the Tokens tab as managed by WeManageIt, and it is revoked when you uninstall the gateway.
 - **OTLP over gRPC at Core's address.** Core accepts OTLP/gRPC calls on its own address (HTTPS, or HTTP/2 without TLS when `TLS=off`). It checks the token, then passes the call to a running gateway on the gateway's private address. With the default listen address, 127.0.0.1, that works when the gateway runs on Core's server; choose the server's private address otherwise. Without a running gateway, gRPC calls are refused as unavailable.
+- **StatsD and Graphite listeners.** Define a listener under **Push Sources** (templates, flush interval, timer percentiles), then name it in the gateway's **StatsD Listener** or **Graphite Listener** setting when you install it. StatsD listens on UDP and TCP (8125 by default); Graphite runs in a small companion container on TCP (2003 by default). Each listener gets its own token, copied from the source token's server, workspace, rate and expiry; it sends only to remote write, stops when the source's token is revoked or expires, and is revoked when you uninstall the gateway. Changing a listener's templates takes effect at the next install.
 - **Limits.** The gateway's container is limited to 512 MB and 1 CPU by default (settings at install); the memory limiter refuses data at 75 % of that, and senders retry. It runs with a read-only file system, no Linux capabilities, and no Docker socket.
 
 **Collectors** (Observe → Ingestion) lists each gateway with its state, server, version, whether it runs the configuration WeManageIt wrote, memory against its limit, when its token was last used, and per signal what it received, refused and failed to send over the last five minutes. These figures come from the gateway's own metrics.
 
-To change a gateway's settings today, uninstall it and install it again; updating add-ons in place is planned. A gateway installed before profiling was added does not collect Core's profiles or Profile Targets: **Observe → Ingestion → Profiles** says so, and reinstalling it fixes that. Span metrics and tail sampling follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
+To change a gateway's settings, use **Change Settings** on its installation under **Add-ons → Alloy Gateway**: WeManageIt writes its configuration again, redeploys the same stack in place and replaces its tokens ([Add-ons](ADDONS.md#changing-settings-in-place)). A gateway installed before profiling was added does not collect Core's profiles or Profile Targets: **Observe → Ingestion → Profiles** says so, and **Change Settings** with nothing changed fixes that. Span metrics and tail sampling follow the plan in [design/observability-workspace.md](design/observability-workspace.md).
 
 ## Profiles
 
@@ -154,6 +236,56 @@ Core labels every profile with the token's Server and workspace (`wmi_environmen
 
 Alert rules query any source that supports it, combine results with expressions (math, reduce, resample, threshold and Grafana's classic conditions), and fire after a pending period. **Preview** in the rule editor shows the instances the rule would produce now. A firing rule raises an ordinary WeManageIt alert (type `observability_rule`, **Observe alert rule** in Alerters), so Alerters deliver it and incident rules can route it by label (`label.<name>` in the alert's details). **Silences** keep matching instances from notifying; rules can also be muted during [maintenance windows](STATUS.md#maintenance) from **Status → Maintenance**. Recording rules write their results back as metrics. Prometheus rule files and Grafana alerting provisioning files import under **Alert Rules → Import**.
 
+### Notification policies
+
+Without a policy tree, a firing alert goes to every Alerter that matches it. **Notification Policies** routes alerts the way Grafana and Alertmanager do instead:
+
+- Every alert enters the **Default Policy**. It goes down to the first child policy whose matchers it meets (`team="db"`, `severity=~"critical|page"`, `env!="prod"`), then to that child's children, and the deepest policy that takes it delivers it.
+- A policy with **Continue to the next matching policy** lets the next matching sibling take the alert too, so one alert can reach several Alerters.
+- A policy without Alerters uses its parent's. A Default Policy without Alerters leaves alerts that reach it to every matching Alerter.
+- **Muted During** holds a policy back during the chosen time intervals; **Active Only During** holds it back outside them. When every policy that takes an alert is held back, the alert waits, shown as silenced, and is raised when the time interval ends if it is still firing.
+- **Test Routing** shows where an alert with the labels you type would go now.
+
+**Time Intervals** name times in Alertmanager's format: times of day (`09:00-17:00`), weekdays (`monday:friday`), days of the month (`1:7`, `-1` for the last day), months, years and a time zone; every field given must match. A time interval used by a policy cannot be deleted or renamed until the policies stop using it. Policies and time intervals that came from provisioning files are read-only here.
+
+Operators and administrators, and people with the **Alerting and SLOs** right, change policies and time intervals; everyone who reads alert rules sees them. API: `GET` and `PUT /api/observe/policies` (the whole tree, with its `version`), `POST /api/observe/policies/test`, and `GET`, `POST`, `PUT` and `DELETE /api/observe/time-intervals`.
+
+### Provisioning as code
+
+A provisioning bundle declares alert rules, time intervals and the notification policy tree in one YAML or JSON file:
+
+```yaml
+apiVersion: observe.wemanageit/v1
+timeIntervals:
+  - name: Weekends
+    time_intervals:
+      - weekdays: ["saturday", "sunday"]
+policies:                       # the Default Policy and its children
+  receivers: ["<Alerter ID>"]
+  routes:
+    - matchers: [{label: team, op: "=", value: db}]
+      receivers: ["<Alerter ID>"]
+      mute_time_intervals: [Weekends]
+rules:                          # Prometheus rule files or Grafana alerting files
+  - format: prometheus          # or grafana
+    folderId: ""                # the dashboard folder the groups go in
+    content: |
+      groups:
+        - name: api
+          rules:
+            - alert: HighLoad
+              expr: load > 5
+              for: 5m
+```
+
+Every bundle has a **source**. What a bundle makes shows **Provisioned from** its source and is read-only on pages and in the API. Applying the same bundle again changes nothing, and items the bundle no longer lists are removed. A bundle cannot take over an item of the same name that was made by hand or by another source; any such conflict stops the apply before anything changes.
+
+- **Files:** set `OBSERVE_PROVISIONING_DIR` to a folder on the Core host. Core applies each `.yaml`, `.yml` and `.json` file there at start and every five minutes, with the source `file:<file name>`. Problems are written to Core's log.
+- **Git:** keep the bundle in a repository and let its pipeline, or a GitOps automation, call `POST /api/observe/provisioning/apply` with an administrator's API key and a source such as `git:infra/observe`. `POST /api/observe/provisioning/plan` takes the same body and lists the changes without making them, for a merge request check.
+- **Declarative YAML:** the same bundle is the declarative form; `wmi` calls the same two endpoints.
+
+Dashboards and folders marked as provisioned are read-only too, but bundles do not hold dashboards or data sources: import dashboards with **Manage Dashboards → Import**, and add data sources on **Data Sources**.
+
 **SLOs** take a good/total ratio or a threshold over any metric, a target and a window of 7 to 30 days; WeManageIt generates the recording rules and multi-window burn-rate alerts and reports the error budget.
 
 ## Correlations
@@ -168,9 +300,15 @@ A snapshot freezes a dashboard with the data its panels showed, for every signed
 
 ## Coming from Grafana
 
-- **Import a dashboard:** **Manage Dashboards → Import**, paste the JSON or give a grafana.com dashboard ID (when an administrator has allowed fetching from grafana.com), map its data sources, read the per-panel report, and import. Agents use node_exporter metric names, so Node Exporter dashboards work with WeManageIt's own metrics. See [Dashboards](DASHBOARDS.md#grafana-dashboards).
-- **Migrate an instance:** the API reads folders, dashboards, data sources (enter their secrets again; Grafana never returns them), library panels, alert rules and contact points with a Grafana service account token: `POST /api/observe/migrations/grafana` with the Grafana URL and token (Observability administration, with sign-in confirmation) reads a plan, `GET /api/observe/migrations/{id}` shows it, and `POST /api/observe/migrations/{id}/apply` carries it out. Contact points become Alerters; notification policies are listed for you to recreate as incident rules. There is no page for this yet.
+- **Import a dashboard:** **Manage Dashboards → Import**, paste the JSON or give a grafana.com dashboard ID (when an administrator has turned on **Allow importing dashboards from grafana.com** under **Settings → Observability → Dashboard Sharing**), map its data sources, read the per-panel report, and import. Agents use node_exporter metric names, so Node Exporter dashboards work with WeManageIt's own metrics. See [Dashboards](DASHBOARDS.md#grafana-dashboards).
+- **Migrate an instance:** administrators open **Grafana Migration** (`#observe/migration`), give the Grafana address and a service account token, and choose **Read Grafana**. Core seals the token and reads folders, dashboards, data sources, library panels, alert rules, contact points, notification policies and mute timings; nothing changes yet. It reads at most 32 MiB per request and 256 MiB in all, and the plan says where it stopped. **Open** a migration to see what Grafana holds and what could not be read, map each Grafana data source to one of yours (enter secrets on Data Sources; Grafana never returns them), choose what to bring over (panel colours, contact points as Alerters, notification policies and mute timings) and **Apply Migration**. Mute timings become [time intervals](#notification-policies) and the policy tree becomes this instance's tree, with contact points matched to Alerters by name; the tree is applied only when there is none yet, and grouping and group timings are left to incident rules. Dashboards keep their Grafana folder: each goes into the top-level folder of the same name, which is made when there is none (Grafana's General folder means no folder). The result lists what was not migrated. Applying twice imports the dashboards twice. Alert rules import under **Alert Rules → Import** with the Grafana format. API: `GET /api/observe/migrations`, `POST /api/observe/migrations/grafana`, `GET /api/observe/migrations/{id}` and `POST /api/observe/migrations/{id}/apply`, with sign-in confirmation.
 - **Keep Grafana while you move:** WeManageIt answers Prometheus (`/api/prom/api/v1/…`) and Loki (`/api/loki/loki/api/v1/…`) query APIs with an API key, scoped to its owner, so an existing Grafana can read from it.
+
+## Grafana parity
+
+[Grafana Feature Parity](GRAFANA-PARITY.md) lists Grafana's features area by area with how WeManageIt covers each: Match, Partial, Defer or Skip, with the reason. It is generated from `internal/parity/features.yaml` (`go run ./cmd/parity -write docs/GRAFANA-PARITY.md`), and a unit test fails when the two differ.
+
+The same report lists **query checks**: PromQL queries (rates with a counter reset, aggregations, ratios, functions over time, a histogram quantile and more) that must give the same answer from WeManageIt as from Prometheus. `go run ./cmd/parity compare` writes the same generated series to a Prometheus started with `--web.enable-remote-write-receiver` and to Core, runs each query over the same range on both and compares them series by series and point by point. It reaches Core with its first-run setup token (`-setup-token-file`, on a fresh instance) or an API token and a metrics ingest token (`-api-token-file` and `-ingest-token-file`), and writes `results.json` and `results.md`. It is run by hand; no pipeline runs it.
 
 ## Desktop app
 

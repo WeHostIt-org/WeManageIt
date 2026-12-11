@@ -35,11 +35,13 @@ export const timePresets: { label: string; from: string; to?: string }[] = [
   { label: "This fiscal year so far", from: "now/fy", to: "now" },
 ];
 
-// Refresh choices; the minimum is 5 seconds.
+// Refresh choices; the minimum is 5 seconds, and an administrator may raise
+// it (Telemetry Storage, Live Data).
 export const refreshChoices = [
   "",
   "5s",
   "10s",
+  "15s",
   "30s",
   "1m",
   "5m",

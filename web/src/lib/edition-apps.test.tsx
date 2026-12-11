@@ -61,6 +61,7 @@ test("a Server's page in WeMonitorIt keeps only the overview", () => {
     "host",
     "observe",
     "fail2ban",
+    "crowdsec",
     "cost",
   ];
   assert.deepEqual(

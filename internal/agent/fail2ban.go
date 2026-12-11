@@ -53,9 +53,12 @@ func (c *capped) Write(p []byte) (int, error) {
 }
 
 // fail2banHostBinary reports whether the host has fail2ban-client.
-func fail2banHostBinary(root string) bool {
-	for _, dir := range []string{"usr/bin", "usr/local/bin", "usr/sbin", "bin", "sbin"} {
-		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), "fail2ban-client")); err == nil && !st.IsDir() {
+func fail2banHostBinary(root string) bool { return hostBinary(root, "fail2ban-client") }
+
+// hostBinary reports whether the host has a program in its usual places.
+func hostBinary(root, name string) bool {
+	for _, dir := range []string{"usr/bin", "usr/local/bin", "usr/sbin", "bin", "sbin", "usr/local/sbin"} {
+		if st, err := os.Stat(filepath.Join(root, filepath.FromSlash(dir), name)); err == nil && !st.IsDir() {
 			return true
 		}
 	}
@@ -67,9 +70,19 @@ func fail2banHostBinary(root string) bool {
 // fail2ban. mode is "host" or "container:<name>"; a nil runner with state
 // and message says why there is none.
 func (c *Client) fail2banRunner(ctx context.Context) (run f2bRun, mode, state, message string) {
-	if root := c.config.HostRoot; root != "" && fail2banHostBinary(root) {
+	return c.toolRunner(ctx, "fail2ban-client", "fail2ban", "Fail2ban", fail2banMaxOutput)
+}
+
+// toolRunner finds where a security tool runs, for the fixed commands
+// Fail2ban and CrowdSec are read and changed with: on the host
+// (-host-root) when it has binary, else in the first running container
+// whose image name contains image. Output is capped at max bytes. mode is
+// "host" or "container:<name>"; a nil runner with state and message says
+// why there is none.
+func (c *Client) toolRunner(ctx context.Context, binary, image, product string, max int) (run f2bRun, mode, state, message string) {
+	if root := c.config.HostRoot; root != "" && hostBinary(root, binary) {
 		return func(ctx context.Context, args ...string) (string, int, error) {
-			argv := append([]string{"fail2ban-client"}, args...)
+			argv := append([]string{binary}, args...)
 			if root != "/" {
 				argv = append([]string{"chroot", root}, argv...)
 			}
@@ -86,7 +99,7 @@ func (c *Client) fail2banRunner(ctx context.Context) (run f2bRun, mode, state, m
 				base = os.Environ()
 			}
 			cmd.Env = append(base, "LANG=C", "LC_ALL=C")
-			out := &capped{max: fail2banMaxOutput}
+			out := &capped{max: max}
 			cmd.Stdout, cmd.Stderr = out, out
 			cmd.WaitDelay = 5 * time.Second
 			err := cmd.Run()
@@ -108,7 +121,7 @@ func (c *Client) fail2banRunner(ctx context.Context) (run f2bRun, mode, state, m
 		}
 		if err := c.dockerJSON(ctx, "GET", "/containers/json", nil, &list); err == nil {
 			for _, ct := range list {
-				if !strings.Contains(strings.ToLower(ct.Image), "fail2ban") {
+				if !strings.Contains(strings.ToLower(ct.Image), image) {
 					continue
 				}
 				id, name := ct.ID, ct.ID
@@ -121,17 +134,17 @@ func (c *Client) fail2banRunner(ctx context.Context) (run f2bRun, mode, state, m
 				return func(ctx context.Context, args ...string) (string, int, error) {
 					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 					defer cancel()
-					out := &capped{max: fail2banMaxOutput}
-					code, err := c.dockerExec(ctx, id, append([]string{"fail2ban-client"}, args...), []string{"LANG=C", "LC_ALL=C"}, out)
+					out := &capped{max: max}
+					code, err := c.dockerExec(ctx, id, append([]string{binary}, args...), []string{"LANG=C", "LC_ALL=C"}, out)
 					return out.buf.String(), code, err
 				}, "container:" + name, "", ""
 			}
 		}
 	}
 	if c.config.HostRoot == "" {
-		return nil, "", agentprotocol.Fail2banUnavailable, "Start the agent with -host-root to read Fail2ban on the host"
+		return nil, "", agentprotocol.Fail2banUnavailable, "Start the agent with -host-root to read " + product + " on the host"
 	}
-	return nil, "", agentprotocol.Fail2banNotInstalled, "Fail2ban is not installed on this Server"
+	return nil, "", agentprotocol.Fail2banNotInstalled, product + " is not installed on this Server"
 }
 
 // fail2banLocation is the host's time zone, which fail2ban-client prints

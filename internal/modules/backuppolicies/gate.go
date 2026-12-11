@@ -272,10 +272,14 @@ func (m *Module) Gate(ctx context.Context, environmentID, kind, target string) (
 		judge(&c, keys)
 		res.Resources = append(res.Resources, c)
 	case "container", "stack":
-		if m.Inventory == nil {
+		inventory := m.LiveInventory
+		if inventory == nil {
+			inventory = m.Inventory
+		}
+		if inventory == nil {
 			return res, errors.New("Container inventory is unavailable")
 		}
-		containers, volumes, err := m.Inventory(ctx, environmentID)
+		containers, volumes, err := inventory(ctx, environmentID)
 		if err != nil {
 			return res, fmt.Errorf("Could not list the server's containers: %v", err)
 		}

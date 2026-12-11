@@ -1,0 +1,25 @@
+# Written for WeManageIt's tests in the Sigma format (not copied from
+# SigmaHQ): Linux keywords with a list of alternatives.
+title: Suspicious SSH Daemon Messages
+id: 7c1f4f9e-1d0e-4b52-9c43-2f1a1f0d6a01
+status: test
+description: Messages sshd writes when someone probes it.
+references:
+  - https://man.openbsd.org/sshd
+author: WeManageIt tests
+date: 2026-12-10
+tags:
+  - attack.initial_access
+  - attack.t1190
+logsource:
+  product: linux
+  service: sshd
+detection:
+  keywords:
+    - 'unexpected internal error'
+    - 'unknown or unsupported key type'
+    - 'Corrupted MAC on input'
+  condition: keywords
+falsepositives:
+  - Clients with broken key exchange
+level: medium

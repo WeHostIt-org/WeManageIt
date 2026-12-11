@@ -150,6 +150,36 @@ Terminals (Ctrl+] detaches and leaves the session running):
   terminals list
   terminals attach|rm <terminal>
 
+Firewall (read-only):
+  firewall status [--json]    Every Server's firewall state and freshness
+  firewall blocks [address|range] [--source S] [--json]
+                              Blocked addresses merged across sources
+  firewall watch [--server NAME] [--interval 1-5]
+                              Follow firewall events live until Ctrl+C
+  firewall traffic [--server NAME] [--hours 1|24|168] [--json]
+                              Traffic totals and top talkers
+  firewall exposure [--server NAME] [--json]
+                              Verified addresses and ports, declared against observed
+  firewall findings [--server NAME] [--status S] [--json]
+                              Exposure findings (active by default)
+
+Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
+  security overview [--json]  Rule counts, hits in 24 hours and the latest hits
+  security hits [--rule ID] [--severity S] [--server ID] [--status S] [--limit N] [--json]
+                              Detection hits, newest first
+  security hit ID [--json]    One hit with its group and samples
+  security rules [--json]     Detection rules with their state and hits
+  security cases [--status S] [--severity S] [--search TEXT] [--limit N] [--json]
+                              Cases you can open (open ones by default)
+  security case ID|NUMBER [--json]
+                              One Case
+  security coverage [--json]  ATT&CK techniques and the rules covering them
+  security secrets [--status S] [--kind K] [--server ID] [--json]
+                              Secret findings, masked (open ones by default)
+  security digest [--days 7|30] [--format json|md|csv]
+                              The security digest (Markdown by default)
+  security retention [--json] How long each kind of data is kept (administrators)
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -258,6 +288,10 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":
 		err = c.reports(ctx, args[1:])
+	case "firewall":
+		err = c.firewall(ctx, args[1:])
+	case "security":
+		err = c.security(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
 	case "backup-policies", "backup-policy":
@@ -620,9 +654,29 @@ func (c *CLI) table(header string, rows [][]string) {
 	w := tabwriter.NewWriter(c.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, header)
 	for _, r := range rows {
-		fmt.Fprintln(w, strings.Join(r, "\t"))
+		cells := make([]string, len(r))
+		for i, c := range r {
+			cells[i] = termSafe(c)
+		}
+		fmt.Fprintln(w, strings.Join(cells, "\t"))
 	}
 	w.Flush()
+}
+
+// termSafe keeps a table cell from steering the terminal: what servers,
+// logs and attackers wrote (rule names, hosts, titles) loses control and
+// bidirectional formatting characters, and tabs and line breaks become
+// spaces so columns stay put.
+func termSafe(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == '\t' || r == '\n' || r == '\r':
+			return ' '
+		case r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0), r >= 0x200b && r <= 0x200f, r >= 0x202a && r <= 0x202e, r >= 0x2066 && r <= 0x2069, r == 0xfeff:
+			return -1
+		}
+		return r
+	}, s)
 }
 
 func (c *CLI) printJSON(v any) error {

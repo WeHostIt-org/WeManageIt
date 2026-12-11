@@ -79,6 +79,58 @@ func TestProvisionGateway(t *testing.T) {
 	}
 }
 
+// An in-place update gives the gateway new tokens; the old ones keep
+// working for the grace (the running gateway holds them until the redeploy)
+// and then stop, even when the redeploy never happens. The new ones work
+// throughout.
+func TestCollectorSupersededGrace(t *testing.T) {
+	m, _ := testModule(t)
+	ctx := context.Background()
+	m.CoreURL = func(context.Context) string { return "https://wmi.example.com/" }
+	m.CoreCA = func(context.Context) string { return "" }
+	old, installOld, _, err := m.ProvisionGateway(ctx, "gw", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installOld(ctx, "dep-9")
+	other, installOther, _, err := m.ProvisionGateway(ctx, "gw2", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	installOther(ctx, "dep-10")
+	// The update: new tokens made, old ones superseded, new ones bound.
+	fresh, installFresh, _, err := m.ProvisionGateway(ctx, "gw", map[string]string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.CollectorSuperseded(ctx, "dep-9")
+	installFresh(ctx, "dep-9")
+	for name, tok := range map[string]string{"old": old["WMI_INGEST_TOKEN"], "new": fresh["WMI_INGEST_TOKEN"], "other": other["WMI_INGEST_TOKEN"]} {
+		if _, err := m.lookupToken(ctx, tok); err != nil {
+			t.Fatalf("%s token refused during the grace: %v", name, err)
+		}
+	}
+	var oldExp, freshExp, otherExp *time.Time
+	_ = m.DB.QueryRow(ctx, `SELECT expires_at FROM obs_ingest_tokens WHERE prefix=$1`, old["WMI_INGEST_TOKEN"][:len(tokenPrefix)+4]).Scan(&oldExp)
+	_ = m.DB.QueryRow(ctx, `SELECT expires_at FROM obs_ingest_tokens WHERE prefix=$1`, fresh["WMI_INGEST_TOKEN"][:len(tokenPrefix)+4]).Scan(&freshExp)
+	_ = m.DB.QueryRow(ctx, `SELECT expires_at FROM obs_ingest_tokens WHERE prefix=$1`, other["WMI_INGEST_TOKEN"][:len(tokenPrefix)+4]).Scan(&otherExp)
+	if oldExp == nil || time.Until(*oldExp) > SupersededGrace || time.Until(*oldExp) < SupersededGrace-time.Minute {
+		t.Fatalf("old token expires at %v, want within %v", oldExp, SupersededGrace)
+	}
+	if freshExp != nil || otherExp != nil {
+		t.Fatalf("new or unrelated token got an expiry: %v %v", freshExp, otherExp)
+	}
+	// After the grace the old token stops, and a second update does not
+	// lengthen an expiry already set.
+	if _, err := m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET expires_at=now()-interval '1 second' WHERE expires_at IS NOT NULL`); err != nil {
+		t.Fatal(err)
+	}
+	m.CollectorSuperseded(ctx, "dep-9")
+	if _, err := m.lookupToken(ctx, old["WMI_INGEST_TOKEN"]); err == nil {
+		t.Fatal("old token still works after the grace")
+	}
+}
+
 func TestGRPCThroughCore(t *testing.T) {
 	m, _ := testModule(t)
 	ctx := context.Background()

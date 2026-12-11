@@ -24,6 +24,8 @@ import {
   Megaphone,
   MonitorSmartphone,
   ScanSearch,
+  Crosshair,
+  KeyRound,
   LockKeyhole,
   Globe,
   FileText,
@@ -52,6 +54,10 @@ import {
   ShieldAlert,
   PackageSearch,
   ShieldBan,
+  BrickWall,
+  Radar,
+  FileCheck2,
+  FolderSearch,
   Menu,
   X,
   Code2,
@@ -60,6 +66,7 @@ import {
   Zap,
   PackageOpen,
   Waypoints,
+  BookMarked,
   Flame,
   Plug,
   Archive,
@@ -99,6 +106,8 @@ import {
   Search as SearchIcon,
   Telescope,
   BellOff,
+  Route,
+  FileInput,
   Target,
   Database,
   Inbox,
@@ -465,6 +474,20 @@ const Vulnerabilities = lazy(
 const Software = lazy(() => import("./modules/software/Software"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
+const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
+const DetectionsPage = lazy(() => import("./modules/detections/Detections"));
+const FileIntegrityPage = lazy(() => import("./modules/fim/FileIntegrity"));
+const CasesPage = lazy(() => import("./modules/cases/Cases"));
+const AssessmentsPage = lazy(() => import("./modules/assessments/Assessments"));
+const HuntPage = lazy(() => import("./modules/hunt/Hunt"));
+const SecretScanningPage = lazy(
+  () => import("./modules/secretscan/SecretScanning"),
+);
+const SecurityReportsPage = lazy(
+  () => import("./modules/secreports/SecurityReports"),
+);
+const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
+const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
 const Import = lazy(() => import("./modules/imports/Import"));
 const Alerts = lazy(() => import("./modules/alerts/Alerts"));
@@ -519,6 +542,12 @@ const ObserveTraces = lazy(() => import("./modules/observe/pages/Traces"));
 const ObserveProfiles = lazy(() => import("./modules/observe/pages/Profiles"));
 const ObserveRules = lazy(() => import("./modules/observe/pages/AlertRules"));
 const ObserveSilences = lazy(() => import("./modules/observe/pages/Silences"));
+const ObserveMigration = lazy(
+  () => import("./modules/observe/pages/GrafanaMigration"),
+);
+const ObservePolicies = lazy(
+  () => import("./modules/observe/pages/NotificationPolicies"),
+);
 const ObserveSLOs = lazy(() => import("./modules/observe/pages/SLOs"));
 const ObserveSources = lazy(
   () => import("./modules/observe/pages/DataSources"),
@@ -534,6 +563,9 @@ const ObserveCorrelations = lazy(
 );
 const ObserveSnapshots = lazy(
   () => import("./modules/observe/pages/Snapshots"),
+);
+const ObserveQueryLibrary = lazy(
+  () => import("./modules/observe/pages/QueryLibrary"),
 );
 // bootRead reads a start-up endpoint within 10 seconds, returning its
 // status on failure so a signed-out answer is told apart from an outage.
@@ -1957,6 +1989,16 @@ export default function App() {
     ["Software", PackageSearch],
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
+    ["Firewall", BrickWall],
+    ["Detections", Radar],
+    ["File Integrity", FileCheck2],
+    ["Cases", FolderSearch],
+    ["Assessments", ClipboardCheck],
+    ["Hunt", Crosshair],
+    ["Secret Scanning", KeyRound],
+    ["Security Reports", ScrollText],
+    ["CrowdSec", ShieldBan],
+    ["Intrusion protection", ShieldCheck],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -2070,8 +2112,10 @@ export default function App() {
     ["Logs browser", ScrollText],
     ["Traces", Waypoints],
     ["Profiles", Flame],
+    ["Query Library", BookMarked],
     ["Alert rules", BellRing],
     ["Silences", BellOff],
+    ["Notification policies", Route],
     ["SLOs", Target],
     ["Data sources", Database],
     ...(admin
@@ -2079,6 +2123,7 @@ export default function App() {
           ["Ingestion", Inbox],
           ["Telemetry storage", HardDrive],
           ["Correlations", Link2],
+          ["Grafana migration", FileInput],
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
@@ -3150,6 +3195,18 @@ export default function App() {
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
                 {page === "Tenants" && <Tenants />}
+                {page === "Firewall" && <FirewallPage user={user} />}
+                {page === "Detections" && <DetectionsPage user={user} />}
+                {page === "File Integrity" && <FileIntegrityPage user={user} />}
+                {page === "Cases" && <CasesPage user={user} />}
+                {page === "Assessments" && <AssessmentsPage user={user} />}
+                {page === "Hunt" && <HuntPage user={user} />}
+                {page === "Secret Scanning" && (
+                  <SecretScanningPage user={user} />
+                )}
+                {page === "Security Reports" && (
+                  <SecurityReportsPage user={user} />
+                )}
                 {page === "Fail2ban" && (
                   <Fail2banPage
                     user={user}
@@ -3161,6 +3218,21 @@ export default function App() {
                       })
                     }
                   />
+                )}
+                {page === "CrowdSec" && (
+                  <CrowdSecPage
+                    user={user}
+                    onOpenServer={(id) =>
+                      openDetail({
+                        kind: "server",
+                        environment: id,
+                        tab: "crowdsec",
+                      })
+                    }
+                  />
+                )}
+                {page === "Intrusion protection" && (
+                  <IntrusionPage user={user} />
                 )}
                 {page === "Vulnerabilities" && (
                   <Vulnerabilities
@@ -3214,8 +3286,17 @@ export default function App() {
                     {page === "Logs browser" && <ObserveLogs user={user} />}
                     {page === "Traces" && <ObserveTraces user={user} />}
                     {page === "Profiles" && <ObserveProfiles user={user} />}
+                    {page === "Query Library" && (
+                      <ObserveQueryLibrary user={user} />
+                    )}
                     {page === "Alert rules" && <ObserveRules user={user} />}
                     {page === "Silences" && <ObserveSilences user={user} />}
+                    {page === "Grafana migration" && admin && (
+                      <ObserveMigration user={user} />
+                    )}
+                    {page === "Notification policies" && (
+                      <ObservePolicies user={user} />
+                    )}
                     {page === "SLOs" && <ObserveSLOs user={user} />}
                     {page === "Data sources" && (
                       <ObserveSources user={user} environments={environments} />

@@ -65,10 +65,12 @@ function ArcGauge({
     formattedValueToString(
       getValueFormat(item.field.config?.unit)(v, item.field.config?.decimals),
     );
-  const valueSize = Math.max(
-    11,
-    Math.min(r * 0.55, (r * 1.6) / Math.max(2, valueText(d).length * 0.55)),
-  );
+  const valueSize =
+    Number(options.text?.valueSize) ||
+    Math.max(
+      11,
+      Math.min(r * 0.55, (r * 1.6) / Math.max(2, valueText(d).length * 0.55)),
+    );
   return (
     <div className="obs-gauge-item" style={{ width: w, height: h }}>
       <svg
@@ -172,7 +174,10 @@ function ArcGauge({
         </text>
       </svg>
       {showName && (
-        <div className="obs-gauge-name">
+        <div
+          className="obs-gauge-name"
+          style={{ fontSize: Number(options.text?.titleSize) || undefined }}
+        >
           <StateIcon d={d} />
           {item.name}
         </div>
@@ -252,11 +257,20 @@ export default function GaugePanel(props: PanelProps) {
   const { cols, rows } = meter
     ? { cols: 1, rows: items.length }
     : gridFor(items.length, width, height, options.orientation);
-  const w = Math.floor(width / cols) - 6,
-    h = Math.floor(height / Math.max(1, rows)) - 6;
+  // sizing "manual": each gauge is at least minVizWidth by minVizHeight,
+  // and the panel scrolls when they do not fit.
+  const manual = options.sizing === "manual";
+  const w = Math.max(
+      Math.floor(width / cols) - 6,
+      manual ? Number(options.minVizWidth) || 0 : 0,
+    ),
+    h = Math.max(
+      Math.floor(height / Math.max(1, rows)) - 6,
+      manual ? Number(options.minVizHeight) || 0 : 0,
+    );
   const showName =
     items.length > 1 ||
-    options.text?.titleSize !== undefined ||
+    Number(options.text?.titleSize) > 0 ||
     !!options.showName;
   return (
     <PanelFigure
@@ -269,7 +283,11 @@ export default function GaugePanel(props: PanelProps) {
     >
       {items.length ? (
         <div
-          className={meter ? "obs-meter-list" : "obs-gauge-grid"}
+          className={
+            (meter ? "obs-meter-list" : "obs-gauge-grid") +
+            (manual ? " obs-scroll" : "")
+          }
+          tabIndex={manual ? 0 : undefined}
           style={
             meter ? undefined : { gridTemplateColumns: `repeat(${cols}, 1fr)` }
           }

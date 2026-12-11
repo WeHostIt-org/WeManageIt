@@ -41,6 +41,7 @@ import (
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/costs"
 	"wemanageit/internal/modules/credentials"
+	"wemanageit/internal/modules/crowdsec"
 	"wemanageit/internal/modules/dashboards"
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
@@ -50,6 +51,7 @@ import (
 	"wemanageit/internal/modules/fail2ban"
 	"wemanageit/internal/modules/files"
 	"wemanageit/internal/modules/fileshare"
+	"wemanageit/internal/modules/firewall"
 	"wemanageit/internal/modules/fleets"
 	"wemanageit/internal/modules/flows"
 	gitmodule "wemanageit/internal/modules/git"
@@ -81,6 +83,7 @@ import (
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
+	"wemanageit/internal/modules/secanalytics"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -1001,6 +1004,18 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		volumes, err := containerModule.VolumeList(ctx, id)
 		return list, volumes, err
 	}
+	// The backup gate decides whether an update may go ahead, so it reads
+	// the engine now: the state cache may still hold a list taken before
+	// the container was created (another module, such as Databases or the
+	// Firewall, may have read it moments earlier).
+	policyModule.LiveInventory = func(ctx context.Context, id string) ([]map[string]any, []map[string]any, error) {
+		list, err := containerModule.ListLive(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		volumes, err := containerModule.VolumeListLive(ctx, id)
+		return list, volumes, err
+	}
 	policyModule.Register(route("backuppolicies", private))
 	// Remediation runs act through the modules that own each change.
 	vulnModule.Redeploy = func(ctx context.Context, env environments.Environment, t vulnerabilities.Target, pull bool, out io.Writer) error {
@@ -1612,6 +1627,72 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind(fail2ban.ApprovalKind, approvals.Kind{Resolved: fail2banModule.ApprovalResolved})
 	fail2banModule.Register(route("fail2ban", private))
 	lead("fail2ban", func(ctx context.Context) error { go fail2banModule.Run(ctx); return nil })
+	// Firewall Management (FW1, read-only): host firewalls read through
+	// agents, security events, merged blocks and GeoIP. The Fail2ban
+	// module's bans and history are sources where the edition runs it; so
+	// are CrowdSec's decisions, registered below with the CrowdSec module.
+	firewallModule, err := firewall.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	firewallModule.State, firewallModule.CanRead = agentModule.FirewallState, a.CanRead
+	firewallModule.ProxyLog, firewallModule.HasRight, firewallModule.Vault = agentModule.ProxyLog, a.HasRight, vault
+	firewallModule.Traffic = agentModule.Traffic
+	// FW4, Exposure: listening ports and interface addresses through the
+	// agents, the address each agent connects from (ownership proof),
+	// containers' Traefik labels, Pangolin routes from plugins, and the
+	// external scan behind the Exposure Scans right, a recent sign-in,
+	// Approvals and the change calendar (wired below with it).
+	firewallModule.Listen, firewallModule.Scan = agentModule.ExposureListen, agentModule.ExposureScan
+	firewallModule.Peers = func(ctx context.Context, window time.Duration) (map[string]firewall.PeerAddress, error) {
+		list, err := agentModule.PeerAddresses(ctx, window)
+		out := map[string]firewall.PeerAddress{}
+		for id, p := range list {
+			out[id] = firewall.PeerAddress{Address: p.Address, Seen: p.Seen}
+		}
+		return out, err
+	}
+	firewallModule.Containers = containerModule.List
+	firewallModule.Ingress = func(ctx context.Context) (map[string]firewall.IngressRoute, error) {
+		workloads, _, err := pluginModule.Exposure(ctx)
+		out := map[string]firewall.IngressRoute{}
+		for k, in := range workloads {
+			out[k] = firewall.IngressRoute{Level: in.Level, Detail: in.Detail, Source: in.Source}
+		}
+		return out, err
+	}
+	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
+	firewallModule.CanWrite = a.CanWrite
+	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
+	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})
+	// FW5: changes to WeManageIt's own firewall table, through the agent.
+	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
+	firewallModule.AgentApproved = agentModule.Approved
+	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
+	// FW7: intrusion detection logs read through the agents, and Suricata
+	// rule changes on the same guarded path as FW5.
+	firewallModule.IDSRead = agentModule.IDSRead
+	firewallModule.IDSApply, firewallModule.IDSConfirm, firewallModule.IDSRollback = agentModule.IDSApply, agentModule.IDSConfirm, agentModule.IDSRollback
+	approvalModule.RegisterKind(firewall.IDSApprovalKind, approvals.Kind{Permit: firewallModule.IDSApprovalPermit, Resolved: firewallModule.IDSApprovalResolved})
+	// FW6: active response bans only through CrowdSec's and Fail2ban's own
+	// guarded paths (registered below where the edition runs them) and
+	// Cloudflare changes, run as the person who enforced the rule.
+	firewallModule.ActiveUser, firewallModule.PublicURL = a.ActiveUser, actionModule.PublicURL
+	firewallModule.NeverBan = fail2banModule.NeverBan
+	approvalModule.RegisterKind(firewall.ResponseApprovalKind, approvals.Kind{Permit: firewallModule.ResponseApprovalPermit, Resolved: firewallModule.ResponseApprovalResolved})
+	approvalModule.RegisterKind(firewall.CloudflareApprovalKind, approvals.Kind{Permit: firewallModule.CloudflareApprovalPermit, Resolved: firewallModule.CloudflareApprovalResolved})
+	if has("firewall") {
+		metricsModule.Registry.Collect(firewallModule.Samples)
+		metricsModule.Registry.Collect(firewallModule.TrafficSamples)
+	}
+	if has("fail2ban") {
+		firewallModule.AddBlockSource(firewall.Fail2banBlocks(db))
+		firewallModule.AddEventSource(firewall.Fail2banEvents(db))
+		firewallModule.AddBanner(firewall.Fail2banBanner(fail2banModule, db))
+	}
+	firewallModule.Register(route("firewall", private))
+	lead("firewall", func(ctx context.Context) error { go firewallModule.Run(ctx); return nil })
 	incidentModule.PrepareRun = func(ctx context.Context, kind, id string, args map[string]any) (incidents.Starter, error) {
 		prepare := actionModule.PrepareScheduled
 		if kind == "flow" {
@@ -1669,6 +1750,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// runs and image updates found are events (executions and Flow events
 	// are recorded in wireFlowNodes).
 	notifyModule.Flows = flowModule
+	// FW8: a scheduled firewall report finished; counts only.
+	firewallModule.Notify = func(ctx context.Context, n firewall.ReportNotice) {
+		notifyModule.FirewallReport(ctx, n.RunID, n.ScheduleID, n.Schedule, n.Kind, n.Title, n.Summary, n.Link)
+	}
 	if policyModule != nil {
 		policyModule.Finished = func(ctx context.Context, p backuppolicies.Policy, runID, status, message string) {
 			notifyModule.BackupEnded(ctx, p.ID, p.Name, p.Server, runID, status, message)
@@ -1822,7 +1907,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(route("mcp", private))
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall")}).Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
@@ -1915,6 +2000,69 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	changeModule.Register(route("changes", private))
 	changeModule.RegisterFeed(route("changes", public))
 	lead("changes", func(ctx context.Context) error { go changeModule.Start(ctx); return nil })
+	// CrowdSec: decisions, alerts, bouncers, machines and hub read through
+	// agents and Local APIs, Ban and Unban behind the Block and Unblock
+	// Addresses right and Approvals, reviewed changes, alerts, metrics,
+	// inventory, and the Intrusion Protection overview with Fail2ban. It
+	// shares Fail2ban's Never Ban list; hub updates ask the change calendar.
+	crowdsecModule, err := crowdsec.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	crowdsecModule.Status, crowdsecModule.Act, crowdsecModule.Relay = agentModule.CrowdSecStatus, agentModule.CrowdSecAction, agentModule.Relay
+	crowdsecModule.OpenApproval, crowdsecModule.Raise, crowdsecModule.Resolve = approvalModule.Open, alertModule.Raise, alertModule.Resolve
+	crowdsecModule.CanRead, crowdsecModule.CanExecute, crowdsecModule.HasRight, crowdsecModule.StepUp = a.CanRead, a.CanExecute, a.HasRight, a.Recent
+	crowdsecModule.PublicURL = actionModule.PublicURL
+	crowdsecModule.NeverBan, crowdsecModule.SaveNeverBan = fail2banModule.NeverBan, fail2banModule.SaveNeverBan
+	crowdsecModule.Fail2ban, crowdsecModule.HostManagement = has("fail2ban"), has("hosts")
+	if has("changes") {
+		crowdsecModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: "manual"})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
+	crowdsecModule.Plugins = func(ctx context.Context) []string {
+		list, err := pluginModule.Plugins(ctx)
+		if err != nil {
+			return nil
+		}
+		var out []string
+		for _, p := range list {
+			if name := p.Manifest.Name; strings.Contains(strings.ToLower(p.ID+" "+name), "crowdsec") {
+				if name == "" {
+					name = p.ID
+				}
+				out = append(out, name)
+			}
+		}
+		return out
+	}
+	approvalModule.RegisterKind(crowdsec.ApprovalKind, approvals.Kind{Resolved: crowdsecModule.ApprovalResolved})
+	// Firewall Exposure's external scans ask the change calendar too.
+	if has("changes") {
+		firewallModule.ChangeGate = crowdsecModule.ChangeGate
+	}
+	crowdsecModule.Register(route("crowdsec", private))
+	lead("crowdsec", func(ctx context.Context) error { go crowdsecModule.Run(ctx); return nil })
+	if has("crowdsec") {
+		metricsModule.Registry.Collect(crowdsecModule.Samples)
+		inventoryModule.AddSource(crowdsecModule.InventorySource())
+		// Firewall Management reads CrowdSec's decisions as blocks and ban
+		// events through DecisionService, read-only.
+		cs := firewall.CrowdSecSource(crowdsecModule)
+		firewallModule.AddBlockSource(cs)
+		firewallModule.AddEventSource(cs)
+		// Active response bans and the push to Cloudflare go through
+		// CrowdSec's guarded decision path.
+		firewallModule.AddBanner(firewall.CrowdSecBanner(crowdsecModule, db))
+		firewallModule.SetCrowdSec(crowdsecModule)
+	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
 	// them; the active Core serves the streams, as standbys forward them.
@@ -1964,6 +2112,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
+	// Panel streams close when their session ends or their access goes.
+	obsModule.SessionCheck, obsModule.Sockets = a.SessionAlive, live
 	toAlert := func(e observability.Event) alerts.Event {
 		files := make([]alerts.Attachment, len(e.Attachments))
 		for i, f := range e.Attachments {
@@ -1989,6 +2139,75 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	// Security analytics: detection rules over the firewall's event store,
+	// traffic, the audit trail and (where Observe runs) Observe's logs.
+	// A hit raises an alert; nothing here bans or blocks (docs/DETECTIONS.md).
+	secAnalytics, err := secanalytics.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
+	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
+	// The secret scanner's fingerprint key is sealed with the master key.
+	secAnalytics.Vault = vault
+	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
+	secAnalytics.FIMScan = agentModule.FIMScan
+	// Cases (docs/CASES.md) keep uploads in the binary data store Flows
+	// use, under an owner of their own, and link to Incidents as the person
+	// may see them.
+	secAnalytics.Files = caseFiles{flowModule}
+	// Configuration assessment (docs/ASSESSMENTS.md) runs Compliance's
+	// assessment packs through the agent's read-only facts and ranks
+	// Servers with Vulnerabilities' counts (as the reader may see them) and
+	// the firewall's exposure findings. Where the Compliance pages are not
+	// served (WeSecureIt), its waivers still expire on time from here.
+	secAnalytics.Assess = complianceModule
+	secAnalytics.VulnCounts = func(ctx context.Context, u platform.User, envs []string) (map[string]secanalytics.VulnCounts, error) {
+		in, err := vulnModule.ServerCounts(ctx, u, envs)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]secanalytics.VulnCounts, len(in))
+		for id, c := range in {
+			out[id] = secanalytics.VulnCounts(c)
+		}
+		return out, nil
+	}
+	if !has("compliance") {
+		secAnalytics.ExpireWaivers = complianceModule.ExpireWaivers
+	}
+	if has("incidents") {
+		secAnalytics.ReadIncident = func(r *http.Request, ref string) (secanalytics.IncidentRef, bool) {
+			i, _, ok := incidentModule.ReadIncident(r, ref)
+			if !ok {
+				return secanalytics.IncidentRef{}, false
+			}
+			return secanalytics.IncidentRef{ID: i.ID, Number: i.Number, Title: i.Title, State: i.State}, true
+		}
+	}
+	if has("observability") {
+		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
+		// Security analytics' secret scanner may mask secrets in log
+		// lines before Observe stores them (off by default).
+		obsModule.MaskLogs = secAnalytics.MaskLog
+	}
+	// Security reports go to the Alerters like Vulnerabilities' weekly
+	// report, and include its burn-down as the reader may see it.
+	secAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.SecurityReport, Level: "info", Title: title, Message: message})
+	}
+	if has("vulnerabilities") {
+		secAnalytics.BurnDown = func(ctx context.Context, u platform.User, envs []string, from, to time.Time) (secanalytics.VulnBurnDown, bool, error) {
+			b, ok, err := vulnModule.BurnDown(ctx, u, envs, from, to)
+			out := secanalytics.VulnBurnDown{Days: make([]secanalytics.VulnBurnDay, 0, len(b.Days)), Opened: b.Opened, Fixed: b.Fixed, OpenAtStart: b.OpenAtStart, OpenNow: b.OpenNow}
+			for _, d := range b.Days {
+				out.Days = append(out.Days, secanalytics.VulnBurnDay(d))
+			}
+			return out, ok, err
+		}
+	}
+	secAnalytics.Register(route("secanalytics", private))
+	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),
@@ -2012,6 +2231,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
+	// CSV and SQLite data sources can read a file of a share, through the
+	// grants of the account that added them.
+	if fileshareModule != nil {
+		obsModule.ShareRead = fileshareModule.ReadFor
+	}
 	// Container scrape discovery reads the Server's live container list,
 	// where the edition serves containers.
 	if has("containers") {
@@ -2100,6 +2324,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		},
 	}
 	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
+	addonModule.Superseded = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorSuperseded, "alloy-profiler": obsModule.CollectorSuperseded}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
 		if !has("addons") {
@@ -2115,9 +2340,28 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
+	obsModule.Renderers = func(ctx context.Context) []observability.RendererState {
+		if !has("addons") {
+			return nil
+		}
+		list, err := addonModule.Renderers(ctx)
+		if err != nil {
+			return nil
+		}
+		out := []observability.RendererState{}
+		for _, r := range list {
+			out = append(out, observability.RendererState{URL: r.URL, Status: r.Status})
+		}
+		return out
+	}
 	obsModule.Dashboard = dashboardModule.Read
-	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
-		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
+	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, folder string, keep bool) (string, []grafana.PanelReport, error) {
+		// Migrated dashboards keep their folder: found by title, made when missing.
+		folderID, err := dashboardModule.FolderByTitle(ctx, r, folder)
+		if err != nil {
+			return "", nil, err
+		}
+		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, folderID, keep)
 	}
 	obsModule.ReachOf = func(ctx context.Context, userID string) (platform.Reach, platform.User, error) {
 		var u platform.User
@@ -2126,6 +2370,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
 		return a.Reach(req, "read"), u, nil
+	}
+	obsModule.ReachAt = func(ctx context.Context, userID, level string) (platform.Reach, platform.User, error) {
+		var u platform.User
+		if err := db.QueryRow(ctx, `SELECT id::text, username, role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, u, err
+		}
+		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
+		return a.Reach(req, level), u, nil
 	}
 	obsModule.Register(route("observability", private), route("observability", public))
 	lead("observability", obsModule.Start)
@@ -2240,6 +2492,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	public.HandleFunc("GET /api/maintenance", func(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]bool{"active": false})
 	})
+	// Custom panels' sandbox frame: a fixed document, no session or data.
+	public.HandleFunc("GET /panel-frame/v1", dashboards.PanelFrame)
+	// A public dashboard: its own page without the app shell, under a
+	// strict policy, served only for a live link (publicdash.go).
+	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
+	// A render job's page, for the Renderer add-on's browser only (render.go).
+	public.HandleFunc("GET /render/jobs/{id}", obsModule.RenderPage(filepath.Join(webDir, "public-dashboard.html")))
 	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {

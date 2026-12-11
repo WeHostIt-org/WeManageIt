@@ -37,7 +37,31 @@ type Plan struct {
 	// Profiles scrapes Core's own pprof endpoints and the Profile Targets
 	// Core lists, and sends the profiles with the collector's own token.
 	Profiles bool
+	// StatsD and Graphite are the gateway's listeners; nil is off. StatsD
+	// (with DogStatsD tags) is received by Alloy itself, Graphite plaintext
+	// by the add-on's Graphite receiver container. Each is read every
+	// FlushSeconds and sent to Core's remote-write endpoint with the
+	// listener's own token (WMI_STATSD_TOKEN, WMI_GRAPHITE_TOKEN), so its
+	// data lands on the server or workspace the listener is bound to.
+	StatsD   *Listener
+	Graphite *Listener
 }
+
+// Listener is a StatsD or Graphite listener in the gateway.
+type Listener struct {
+	FlushSeconds int
+}
+
+// Listener ports inside the gateway's containers, and where the mapping
+// files Core renders are mounted.
+const (
+	StatsDPort       = 9125
+	GraphitePort     = 9109
+	GraphiteWebAddr  = "graphite:9108"
+	StatsDMapping    = "/etc/alloy/statsd-mapping.yml"
+	GraphiteMapping  = "/etc/graphite/mapping.yml"
+	defaultFlushSecs = 15
+)
 
 // Fixed ports the collector listens on. In the add-on, Compose publishes
 // them on the ports an administrator chose.
@@ -64,8 +88,13 @@ func (p Plan) Check() error {
 		return errors.New("the name has characters a configuration cannot hold")
 	case p.Syslog != "" && p.Syslog != "rfc5424" && p.Syslog != "rfc3164":
 		return errors.New("syslog must be rfc5424 or rfc3164")
-	case len(p.Signals) == 0 && p.Syslog == "" && !p.SelfMetrics && !p.Profiles:
+	case len(p.Signals) == 0 && p.Syslog == "" && !p.SelfMetrics && !p.Profiles && p.StatsD == nil && p.Graphite == nil:
 		return errors.New("choose at least one signal")
+	}
+	for _, l := range []*Listener{p.StatsD, p.Graphite} {
+		if l != nil && l.FlushSeconds != 0 && (l.FlushSeconds < 5 || l.FlushSeconds > 300) {
+			return errors.New("a listener's flush interval is 5 to 300 seconds")
+		}
 	}
 	for _, s := range p.Signals {
 		if !slices.Contains(allSignals, s) {
@@ -274,10 +303,68 @@ func Alloy(p Plan) (string, error) {
 		w.line("}")
 		w.line("}")
 	}
+	if p.StatsD != nil {
+		w.line("")
+		w.line("// StatsD and DogStatsD, mapped by the listener's templates.")
+		w.line(`prometheus.exporter.statsd "listener" {`)
+		w.line("listen_udp           = %s", q("0.0.0.0:"+strconv.Itoa(StatsDPort)))
+		w.line("listen_tcp           = %s", q("0.0.0.0:"+strconv.Itoa(StatsDPort)))
+		w.line("mapping_config_path  = %s", q(StatsDMapping))
+		w.line("parse_dogstatsd_tags = true")
+		w.line("}")
+		w.listenerPipeline(p, "statsd", "prometheus.exporter.statsd.listener.targets", p.StatsD, "WMI_STATSD_TOKEN")
+	}
+	if p.Graphite != nil {
+		w.line("")
+		w.line("// Graphite plaintext, received by the graphite container and mapped by the listener's templates.")
+		w.listenerPipeline(p, "graphite", `[{"__address__" = `+q(GraphiteWebAddr)+`}]`, p.Graphite, "WMI_GRAPHITE_TOKEN")
+	}
 	if p.Profiles {
 		w.gatewayProfiles(p)
 	}
 	return w.b.String(), nil
+}
+
+// listenerPipeline reads a listener's metrics every flush interval, drops
+// the receiver's own runtime metrics, and sends the rest with the
+// listener's token.
+func (w *alloyWriter) listenerPipeline(p Plan, name, targets string, l *Listener, tokenEnv string) {
+	flush := l.FlushSeconds
+	if flush == 0 {
+		flush = defaultFlushSecs
+	}
+	w.line("")
+	w.line(`prometheus.scrape %s {`, q(name))
+	w.line("targets         = %s", targets)
+	w.line("forward_to      = [prometheus.relabel.%s.receiver]", name)
+	w.line("scrape_interval = %s", q(strconv.Itoa(flush)+"s"))
+	w.line("job_name        = %s", q(name))
+	w.line("}")
+	w.line("")
+	w.line(`prometheus.relabel %s {`, q(name))
+	w.line("forward_to = [prometheus.remote_write.%s.receiver]", name)
+	w.line("rule {")
+	w.line(`source_labels = ["__name__"]`)
+	w.line(`regex         = "(go|process|promhttp)_.*"`)
+	w.line(`action        = "drop"`)
+	w.line("}")
+	w.line("rule {")
+	w.line(`regex  = "instance"`)
+	w.line(`action = "labeldrop"`)
+	w.line("}")
+	w.line("}")
+	w.line("")
+	w.line(`prometheus.remote_write %s {`, q(name))
+	w.line("endpoint {")
+	w.line("url          = %s", q(p.base()+"/ingest/v1/write"))
+	w.line("bearer_token = sys.env(%s)", q(tokenEnv))
+	if p.CA {
+		w.line("tls_config {")
+		w.line(`ca_pem = sys.env("WMI_CORE_CA")`)
+		w.line("}")
+	}
+	w.line("}")
+	w.line("}")
 }
 
 // OTel renders the plan as OpenTelemetry Collector (contrib) YAML. The

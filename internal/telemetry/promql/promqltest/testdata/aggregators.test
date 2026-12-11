@@ -1,0 +1,117 @@
+# Aggregation operators. Written in Prometheus' promqltest format; the
+# values were worked out by hand from the series below.
+load 5m
+  http_requests{job="api-server", instance="0", group="production"}	0+10x10
+  http_requests{job="api-server", instance="1", group="production"}	0+20x10
+  http_requests{job="api-server", instance="0", group="canary"}		0+30x10
+  http_requests{job="api-server", instance="1", group="canary"}		0+40x10
+  http_requests{job="app-server", instance="0", group="production"}	0+50x10
+  http_requests{job="app-server", instance="1", group="production"}	0+60x10
+  http_requests{job="app-server", instance="0", group="canary"}		0+70x10
+  http_requests{job="app-server", instance="1", group="canary"}		0+80x10
+
+eval instant at 50m SUM BY (group) (http_requests{job="api-server"})
+  {group="canary"} 700
+  {group="production"} 300
+
+eval instant at 50m sum by (group) (http_requests{job="api-server"})
+  {group="canary"} 700
+  {group="production"} 300
+
+eval instant at 50m sum(http_requests{job="api-server"}) by (group)
+  {group="canary"} 700
+  {group="production"} 300
+
+eval instant at 50m avg by (group) (http_requests{job="api-server"})
+  {group="canary"} 350
+  {group="production"} 150
+
+eval instant at 50m count by (group) (http_requests{job="api-server"})
+  {group="canary"} 2
+  {group="production"} 2
+
+eval instant at 50m sum without (instance) (http_requests{job="api-server"})
+  {group="canary", job="api-server"} 700
+  {group="production", job="api-server"} 300
+
+eval instant at 50m avg without (instance, group) (http_requests)
+  {job="api-server"} 250
+  {job="app-server"} 650
+
+eval instant at 50m sum(http_requests)
+  {} 3600
+
+eval instant at 50m sum by (nonexistent) (http_requests)
+  {} 3600
+
+eval instant at 50m min by (job) (http_requests)
+  {job="api-server"} 100
+  {job="app-server"} 500
+
+eval instant at 50m max by (job) (http_requests)
+  {job="api-server"} 400
+  {job="app-server"} 800
+
+eval instant at 50m group by (job) (http_requests)
+  {job="api-server"} 1
+  {job="app-server"} 1
+
+eval instant at 50m stddev(http_requests)
+  {} 229.128784747792
+
+eval instant at 50m stdvar(http_requests)
+  {} 52500
+
+eval instant at 50m stdvar by (job) (http_requests)
+  {job="api-server"} 12500
+  {job="app-server"} 12500
+
+eval_ordered instant at 50m topk(3, http_requests)
+  http_requests{group="canary", instance="1", job="app-server"} 800
+  http_requests{group="canary", instance="0", job="app-server"} 700
+  http_requests{group="production", instance="1", job="app-server"} 600
+
+eval_ordered instant at 50m bottomk(2, http_requests)
+  http_requests{group="production", instance="0", job="api-server"} 100
+  http_requests{group="production", instance="1", job="api-server"} 200
+
+eval instant at 50m topk by (group) (1, http_requests)
+  http_requests{group="canary", instance="1", job="app-server"} 800
+  http_requests{group="production", instance="1", job="app-server"} 600
+
+eval instant at 50m quantile(0.5, http_requests)
+  {} 450
+
+eval instant at 50m quantile by (job) (0.9, http_requests)
+  {job="api-server"} 370
+  {job="app-server"} 770
+
+eval instant at 50m count_values("value", http_requests{job="api-server"})
+  {value="100"} 1
+  {value="200"} 1
+  {value="300"} 1
+  {value="400"} 1
+
+eval instant at 50m count_values by (group) ("v", http_requests{job="app-server"})
+  {group="production", v="500"} 1
+  {group="production", v="600"} 1
+  {group="canary", v="700"} 1
+  {group="canary", v="800"} 1
+
+eval instant at 50m count(limitk(2, http_requests))
+  {} 2
+
+eval instant at 50m count(limitk by (group) (1, http_requests))
+  {} 2
+
+eval instant at 50m count(limit_ratio(1, http_requests))
+  {} 8
+
+eval instant at 50m count(limit_ratio(0.5, http_requests) or limit_ratio(-0.5, http_requests))
+  {} 8
+
+eval_fail instant at 50m sum(http_requests[5m])
+
+eval_fail instant at 50m topk(http_requests)
+
+eval_fail instant at 50m count_values("invalid label", http_requests)

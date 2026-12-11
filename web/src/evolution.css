@@ -231,6 +231,18 @@ td {
   gap: var(--gap);
   align-items: start;
 }
+/* Small panels side by side, as many as fit, one column on a phone
+   (Firewall: an address's counts by source, action, rule and port). */
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.panel-grid > * {
+  margin-block: 0;
+  min-width: 0;
+}
 .rpanel {
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -2544,11 +2556,20 @@ a.button {
     .workspace-columns,
     .table-wrap,
     .card-grid,
+    .panel-grid,
     .empty,
     form,
     .settings-grid
   )
-  + :is(.panel, .rpanel, .workspace-columns, .table-wrap, .card-grid, .empty) {
+  + :is(
+    .panel,
+    .rpanel,
+    .workspace-columns,
+    .table-wrap,
+    .card-grid,
+    .panel-grid,
+    .empty
+  ) {
   margin-top: var(--gap);
 }
 /* A stat-tile strip ends on its rule; what follows keeps the page gap
@@ -3366,6 +3387,10 @@ input[type="file"]::file-selector-button {
     display: block;
     white-space: normal;
   }
+  /* A caption in a block table would shrink to its longest word. */
+  table[data-cards] > caption {
+    display: block;
+  }
   table[data-cards] > thead {
     display: block;
   }
@@ -3455,13 +3480,19 @@ input[type="file"]::file-selector-button {
     background: none;
     text-align: left;
     overflow-wrap: anywhere;
+    /* The cell grows to hold its label when the label wraps to more lines
+       than the value (Security Level over a one-word value at 390px), so
+       labels never run into the next cell's. */
+    display: flow-root;
   }
+  /* The label floats in the cell's left padding: 35% of the card's width,
+     written as a share of the cell's narrower content box. Its margin box is
+     narrower than nothing, so the value's lines keep their full width. */
   table[data-cards] > tbody > tr > :is(td, th)::before {
     content: attr(data-label) / "";
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 35%;
+    float: left;
+    width: calc(53.846% + var(--space-12) * 0.53846);
+    margin-left: calc(-53.846% - var(--space-12) * 1.53846);
     color: var(--muted);
     font-size: var(--text-detail);
     font-weight: 600;

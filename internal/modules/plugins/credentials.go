@@ -121,9 +121,11 @@ func (m *Module) egressContext(ctx context.Context, plugin, conn string, login b
 }
 
 // named says whether a host is one the connection's own addresses name
-// (which may be on a private network), rather than a fixed manifest host.
+// and that may be on a private network (PrivateURLs: unless its url
+// field's private switch is off, API 10), rather than a fixed manifest
+// host.
 func (e *egressFor) named(host string) bool {
-	for _, v := range e.Plugin.Manifest.NamedURLs(e.Values) {
+	for _, v := range e.Plugin.Manifest.PrivateURLs(e.Values) {
 		if strings.EqualFold(pluginkit.URLHost(v), host) {
 			return true
 		}
@@ -158,7 +160,7 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 	if e.Plugin.Manifest.API < 6 {
 		return false, nil
 	}
-	i, a := e.Plugin.Manifest.AuthFor(req.URL.Host, e.Values)
+	i, a := e.Plugin.Manifest.AuthForRequest(req.URL.Host, req.URL.Path, e.Values)
 	if a == nil {
 		// A session whose login named its API's base address (B2) covers
 		// that host too.

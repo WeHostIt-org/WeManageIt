@@ -1,0 +1,85 @@
+{
+  "name": "CrowdSec",
+  "description": "Active decisions, alerts and bouncers across your Servers and Local APIs",
+  "widgets": [
+    {
+      "id": "decisions",
+      "type": "obs.stat",
+      "title": "Active Decisions",
+      "config": {
+        "datasource": {"uid": "wmi-metrics", "type": "prometheus"},
+        "description": "CrowdSec decisions in force now, community blocklists included.",
+        "targets": [{"refId": "A", "expr": "sum(max without(instance) (wmi_crowdsec_active_decisions))", "instant": true}],
+        "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+        "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "value", "graphMode": "none", "textMode": "value"}
+      }
+    },
+    {
+      "id": "alerts",
+      "type": "obs.stat",
+      "title": "Alerts in 24 Hours",
+      "config": {
+        "datasource": {"uid": "wmi-metrics", "type": "prometheus"},
+        "description": "Scenarios that fired in the last 24 hours.",
+        "targets": [{"refId": "A", "expr": "sum(max without(instance) (wmi_crowdsec_alerts_24h))", "instant": true}],
+        "fieldConfig": {"defaults": {"unit": "short", "decimals": 0}, "overrides": []},
+        "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "value", "graphMode": "none", "textMode": "value"}
+      }
+    },
+    {
+      "id": "lag",
+      "type": "obs.stat",
+      "title": "Longest Bouncer Lag",
+      "config": {
+        "datasource": {"uid": "wmi-metrics", "type": "prometheus"},
+        "description": "The longest time since a bouncer last pulled decisions. A bouncer that stops pulling stops enforcing.",
+        "targets": [{"refId": "A", "expr": "max(wmi_crowdsec_bouncer_lag_seconds)", "instant": true}],
+        "fieldConfig": {"defaults": {"unit": "s", "decimals": 0}, "overrides": []},
+        "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "colorMode": "value", "graphMode": "none", "textMode": "value"}
+      }
+    },
+    {
+      "id": "by-origin",
+      "type": "obs.timeseries",
+      "title": "Decisions by Origin",
+      "config": {
+        "datasource": {"uid": "wmi-metrics", "type": "prometheus"},
+        "description": "Active decisions over time, by where they came from.",
+        "targets": [{"refId": "A", "expr": "sum by (origin) (max without(instance) (wmi_crowdsec_active_decisions))", "legendFormat": "{{origin}}"}],
+        "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}
+      }
+    },
+    {
+      "id": "by-source",
+      "type": "obs.timeseries",
+      "title": "Alerts by Server or Local API",
+      "config": {
+        "datasource": {"uid": "wmi-metrics", "type": "prometheus"},
+        "description": "Alerts in the last 24 hours, per Server or Local API.",
+        "targets": [{"refId": "A", "expr": "sum by (source) (max without(instance) (wmi_crowdsec_alerts_24h))", "legendFormat": "{{source}}"}],
+        "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}
+      }
+    },
+    {
+      "id": "scenarios",
+      "type": "obs.timeseries",
+      "title": "Top Scenarios",
+      "config": {
+        "datasource": {"uid": "wmi-metrics", "type": "prometheus"},
+        "description": "Active decisions by scenario, community blocklists left out.",
+        "targets": [{"refId": "A", "expr": "topk(10, max without(instance) (wmi_crowdsec_decisions_by_scenario))", "legendFormat": "{{scenario}}"}],
+        "fieldConfig": {"defaults": {"unit": "short"}, "overrides": []}
+      }
+    }
+  ],
+  "layouts": {
+    "lg": [
+      {"i": "decisions", "x": 0, "y": 0, "w": 4, "h": 4},
+      {"i": "alerts", "x": 4, "y": 0, "w": 4, "h": 4},
+      {"i": "lag", "x": 8, "y": 0, "w": 4, "h": 4},
+      {"i": "by-origin", "x": 0, "y": 4, "w": 6, "h": 8},
+      {"i": "by-source", "x": 6, "y": 4, "w": 6, "h": 8},
+      {"i": "scenarios", "x": 0, "y": 12, "w": 12, "h": 8}
+    ]
+  }
+}
