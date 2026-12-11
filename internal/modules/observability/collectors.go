@@ -20,6 +20,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/telemetry/collector"
+	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
 	"wemanageit/internal/telemetry/promql"
 	"wemanageit/internal/telemetry/query"
@@ -99,7 +100,14 @@ func (m *Module) ProvisionGateway(ctx context.Context, name string, values map[s
 	if syslog == "off" {
 		syslog = ""
 	}
-	cfg, err := collector.Alloy(collector.Plan{Name: name, Core: core, CA: ca != "", Signals: []string{"metrics", "logs", "traces"}, Passthrough: true, Syslog: syslog, SelfMetrics: true, Profiles: true})
+	plan := collector.Plan{Name: name, Core: core, CA: ca != "", Signals: []string{"metrics", "logs", "traces"}, Passthrough: true, Syslog: syslog, SelfMetrics: true, Profiles: true}
+	// StatsD and Graphite listeners, each from its definition (Ingestion ›
+	// Push Sources), with a token of its own in the definition's scope.
+	listeners, err := m.gatewayListeners(ctx, name, values, &plan)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	cfg, err := collector.Alloy(plan)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -111,21 +119,130 @@ func (m *Module) ProvisionGateway(ctx context.Context, name string, values map[s
 	labels, _ := json.Marshal(map[string]string{gatewayLabel: name})
 	if _, err := m.DB.Exec(ctx, `INSERT INTO obs_ingest_tokens(id,name,digest,prefix,signals,fixed_labels,created_by,managed_by) VALUES($1,$2,$3,$4,$5,$6,'WeManageIt','addon:')`,
 		id, "Alloy Gateway "+name, d, tok[:len(tokenPrefix)+4], []string{"metrics", "logs", "profiles", signalPprof}, labels); err != nil {
+		listeners.failed(ctx)
 		return nil, nil, nil, errors.New("The gateway's ingest token could not be created")
 	}
 	installed := func(ctx context.Context, deployment string) {
 		_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET managed_by=$2 WHERE id=$1`, id, "addon:"+deployment)
+		listeners.installed(ctx, deployment)
 		m.gateways.reset()
 	}
 	failed := func(ctx context.Context) {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM obs_ingest_tokens WHERE id=$1`, id)
+		listeners.failed(ctx)
 	}
-	return map[string]string{"ALLOY_CONFIG": cfg, "WMI_INGEST_TOKEN": tok, "CORE_CA": ca}, installed, failed, nil
+	out := map[string]string{"ALLOY_CONFIG": cfg, "WMI_INGEST_TOKEN": tok, "CORE_CA": ca}
+	for k, v := range listeners.values {
+		out[k] = v
+	}
+	return out, installed, failed, nil
+}
+
+// gatewayListeners holds what a gateway's listeners add at install.
+type gatewayListeners struct {
+	values map[string]string
+	tokens []string // token IDs, managed_by "listener:<source>@" until installed
+	m      *Module
+}
+
+func (g *gatewayListeners) installed(ctx context.Context, deployment string) {
+	for _, id := range g.tokens {
+		_, _ = g.m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET managed_by=managed_by||$2 WHERE id=$1`, id, deployment)
+	}
+}
+
+func (g *gatewayListeners) failed(ctx context.Context) {
+	for _, id := range g.tokens {
+		_, _ = g.m.DB.Exec(ctx, `DELETE FROM obs_ingest_tokens WHERE id=$1`, id)
+	}
+}
+
+// gatewayListeners resolves the gateway's StatsD and Graphite settings
+// (STATSD_LISTENER, GRAPHITE_LISTENER: a listener definition's name, empty
+// for off) into the plan, mapping files and tokens. A listener's token
+// copies its definition's token scope (server or workspace, fixed labels,
+// series limit), so the gateway never holds a token people created.
+func (m *Module) gatewayListeners(ctx context.Context, gateway string, values map[string]string, plan *collector.Plan) (*gatewayListeners, error) {
+	g := &gatewayListeners{m: m, values: map[string]string{
+		"STATSD_MAPPING": ingest.MappingYAML(nil, ingest.DefaultQuantiles, true), "GRAPHITE_MAPPING": ingest.MappingYAML(nil, nil, false),
+		// Off: the Graphite receiver listens only inside its container.
+		"GRAPHITE_LISTEN": "127.0.0.1:" + strconv.Itoa(collector.GraphitePort), "WMI_STATSD_TOKEN": "", "WMI_GRAPHITE_TOKEN": "",
+	}}
+	for _, protocol := range []string{"statsd", "graphite"} {
+		want := strings.TrimSpace(values[listenerParam(protocol)])
+		if want == "" {
+			continue
+		}
+		src, err := scanSource(m.DB.QueryRow(ctx, `SELECT `+sourceColumns+` FROM obs_ingest_sources s LEFT JOIN obs_ingest_tokens t ON t.id=s.token_id WHERE s.protocol=$1 AND lower(s.name)=lower($2)`, protocol, want))
+		if err != nil {
+			g.failed(ctx)
+			return nil, errors.New("No " + strings.ToUpper(protocol[:1]) + protocol[1:] + " listener is named " + strconv.Quote(want) + " (Observe › Ingestion › Push Sources)")
+		}
+		scope, err := m.tokenByID(ctx, src.TokenID)
+		if err != nil {
+			g.failed(ctx)
+			return nil, errors.New("The token of listener " + strconv.Quote(src.Name) + " was revoked or has expired")
+		}
+		tok, d := newToken()
+		id := uuid.NewString()
+		labels, _ := json.Marshal(scope.FixedLabels)
+		// The copy keeps the definition token's rate and expiry too, so it is
+		// never broader than that token.
+		if _, err := m.DB.Exec(ctx, `INSERT INTO obs_ingest_tokens(id,name,digest,prefix,signals,environment_id,workspace_id,fixed_labels,series_limit,bytes_per_s,expires_at,created_by,managed_by)
+			VALUES($1,$2,$3,$4,$5,nullif($6,'')::uuid,nullif($7,'')::uuid,$8,$9,$10,$11,'WeManageIt',$12)`,
+			id, "Alloy Gateway "+gateway+" "+protocol, d, tok[:len(tokenPrefix)+4], []string{"metrics"}, scope.EnvironmentID, scope.WorkspaceID, labels, scope.SeriesLimit,
+			scope.BytesPerS, scope.ExpiresAt, "listener:"+src.ID+"@"); err != nil {
+			g.failed(ctx)
+			return nil, errors.New("The listener's ingest token could not be created")
+		}
+		g.tokens = append(g.tokens, id)
+		l := &collector.Listener{FlushSeconds: src.Config.FlushSeconds}
+		if protocol == "statsd" {
+			q := src.Config.Quantiles
+			if len(q) == 0 {
+				q = ingest.DefaultQuantiles
+			}
+			plan.StatsD = l
+			g.values["STATSD_MAPPING"] = ingest.MappingYAML(src.Config.Templates, q, true)
+			g.values["WMI_STATSD_TOKEN"] = tok
+		} else {
+			plan.Graphite = l
+			g.values["GRAPHITE_MAPPING"] = ingest.MappingYAML(src.Config.Templates, nil, false)
+			g.values["GRAPHITE_LISTEN"] = ":" + strconv.Itoa(collector.GraphitePort)
+			g.values["WMI_GRAPHITE_TOKEN"] = tok
+		}
+	}
+	for _, k := range []string{"STATSD_MAPPING", "GRAPHITE_MAPPING"} {
+		if len(g.values[k]) > maxProvided {
+			g.failed(ctx)
+			return nil, errors.New("A listener's templates are too long for the gateway")
+		}
+	}
+	return g, nil
+}
+
+// SupersededGrace is how long a collector's old tokens keep working after
+// an in-place update made new ones: long enough for the redeploy to put the
+// new ones in place, never longer.
+const SupersededGrace = 15 * time.Minute
+
+// CollectorSuperseded is CollectorRemoved for an in-place update: the
+// tokens the running collector holds expire after SupersededGrace instead
+// of at once, so it keeps sending until the redeploy replaces it, and they
+// stop then even if the redeploy fails. Call it before the new tokens are
+// bound to the deployment.
+func (m *Module) CollectorSuperseded(ctx context.Context, deployment string) {
+	grace := time.Now().Add(SupersededGrace)
+	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET expires_at=LEAST(coalesce(expires_at,$2),$2) WHERE managed_by=$1 AND revoked_at IS NULL`, "addon:"+deployment, grace)
+	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET expires_at=LEAST(coalesce(expires_at,$2),$2) WHERE managed_by LIKE 'listener:%@' || $1 AND revoked_at IS NULL`, deployment, grace)
+	m.tokens.forget()
+	m.gateways.reset()
 }
 
 // CollectorRemoved revokes the token of a removed collector.
 func (m *Module) CollectorRemoved(ctx context.Context, deployment string) {
 	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET revoked_at=now() WHERE managed_by=$1 AND revoked_at IS NULL`, "addon:"+deployment)
+	_, _ = m.DB.Exec(ctx, `UPDATE obs_ingest_tokens SET revoked_at=now() WHERE managed_by LIKE 'listener:%@' || $1 AND revoked_at IS NULL`, deployment)
 	m.tokens.forget()
 	m.gateways.reset()
 	m.publishNow("/observe/profiles")
@@ -197,7 +314,8 @@ func (m *Module) listCollectors(w http.ResponseWriter, r *http.Request) {
 		prefix string
 		seen   *time.Time
 	}{}
-	rows, err := m.DB.Query(ctx, `SELECT managed_by, prefix, last_used_at FROM obs_ingest_tokens WHERE managed_by LIKE 'addon:_%' AND revoked_at IS NULL`)
+	rows, err := m.DB.Query(ctx, `SELECT managed_by, prefix, last_used_at FROM obs_ingest_tokens WHERE managed_by LIKE 'addon:_%' AND revoked_at IS NULL
+		AND (expires_at IS NULL OR expires_at > now()) ORDER BY created_at`) // the newest token wins during an update's grace
 	if err == nil {
 		for rows.Next() {
 			var by, prefix string

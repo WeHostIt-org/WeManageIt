@@ -104,6 +104,39 @@ const (
 	// address banned (critical) or Fail2ban no longer answering, each open
 	// until it clears (details jail, bans, baseline).
 	Fail2ban = "fail2ban"
+	// The CrowdSec types, each open until it clears: a spike of new
+	// decisions on a Server or Local API (warning, critical at four times
+	// the threshold); a protected address banned (critical); a CrowdSec
+	// connection's Local API not answering (warning); bouncers that stopped
+	// pulling decisions, so are not enforcing (warning); machines whose
+	// heartbeat stopped (warning); hub updates available (info); CrowdSec
+	// no longer answering on a Server where it answered (warning).
+	CrowdSecDecisionSpike   = "crowdsec_decision_spike"
+	CrowdSecProtectedBanned = "crowdsec_protected_banned"
+	CrowdSecLAPIUnreachable = "crowdsec_lapi_unreachable"
+	CrowdSecBouncerStale    = "crowdsec_bouncer_stale"
+	CrowdSecMachineStale    = "crowdsec_machine_stale"
+	CrowdSecHubUpdates      = "crowdsec_hub_updates"
+	CrowdSecDown            = "crowdsec_down"
+	// FirewallExposure is a Firewall Exposure finding that is open: an
+	// unexpected open port, a service exposed outside the proxy, a
+	// certificate expiring or DNS revealing the origin (critical for high
+	// findings, warning for medium; key firewall-exposure:<finding>). It is
+	// resolved when the finding is resolved, acknowledged or suppressed.
+	FirewallExposure = "firewall_exposure"
+	// FirewallDrift is WeManageIt's firewall table on a Server differing from
+	// what was last applied, or gone (warning, key firewall-drift:<server>,
+	// detail drift). Applying the rule set again or adopting what is there
+	// resolves it.
+	FirewallDrift = "firewall_drift"
+	// FirewallThreatMatch is an address an alerting threat intel feed lists
+	// seen in security events or traffic (warning, key
+	// firewall-threat:<feed>). It is resolved after an hour without a match.
+	FirewallThreatMatch = "firewall_threat_match"
+	// FirewallResponse is an active response rule that could not act: a
+	// ban failed, the rule reached its hourly cap, or its owner lost the
+	// right (warning, key firewall-response:<rule>).
+	FirewallResponse = "firewall_response"
 	// ChangeFreeze is a change freeze window that started (info, open while
 	// it is on) or an emergency override of one (warning, open until it
 	// ends or is revoked).
@@ -136,7 +169,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, FirewallThreatMatch, FirewallResponse, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

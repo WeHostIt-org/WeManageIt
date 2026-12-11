@@ -30,8 +30,8 @@ func init() {
 	for _, s := range strings.Fields(`
 admin administrator agent api app apps app-api app-files approve assets auth chat cdn dav default desktop docs
 files files-api files-tunnel fonts form health healthz help hooks icons images info ingest invite
-latest list livez login logout mail manifest mcp metrics null oauth otlp platform private public
-readyz redirect register root run-links schemas scim settings setup signin signout signup smtp static
+latest list livez login logout loki mail manifest mcp metrics null oauth otlp panel-frame platform private public
+readyz redirect register render root run-links schemas scim settings setup signin signout signup smtp static
 status support sw system tenant tenants token undefined users webmail wemanageit wmi worker-api ws www
 __wmi localhost operator owner security staff superuser sysadmin`) {
 		reservedSlugs[s] = true

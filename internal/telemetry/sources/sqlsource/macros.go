@@ -1,7 +1,7 @@
 // Package sqlsource holds what the SQL data source kinds (PostgreSQL,
-// MySQL / MariaDB) share: Grafana's time macros for each dialect, the
-// single statement check, the row limit and the conversion of rows to
-// table and time series frames.
+// MySQL / MariaDB, Microsoft SQL Server, ClickHouse, SQLite) share:
+// Grafana's time macros for each dialect, the single statement check, the
+// row limit and the conversion of rows to table and time series frames.
 package sqlsource
 
 import (
@@ -18,11 +18,21 @@ type Dialect int
 const (
 	Postgres Dialect = iota
 	MySQL
+	MSSQL
+	ClickHouse
+	SQLite
 )
 
 func (d Dialect) String() string {
-	if d == MySQL {
+	switch d {
+	case MySQL:
 		return "mysql"
+	case MSSQL:
+		return "mssql"
+	case ClickHouse:
+		return "clickhouse"
+	case SQLite:
+		return "sqlite"
 	}
 	return "postgres"
 }
@@ -219,7 +229,26 @@ func (e *expander) macro(name string, args []string, hasArgs bool) (string, erro
 		if err := e.need(name, args, 1, 1); err != nil {
 			return "", err
 		}
+		switch mc.Dialect {
+		case ClickHouse:
+			return fmt.Sprintf("%s >= %s AND %s <= %s", args[0], e.timeLiteral(from), args[0], e.timeLiteral(to)), nil
+		case SQLite:
+			// datetime() reads ISO text and normalizes it, so text in either
+			// "T" or space form compares correctly.
+			return fmt.Sprintf("datetime(%s) BETWEEN %s AND %s", args[0], e.timeLiteral(from), e.timeLiteral(to)), nil
+		}
 		return fmt.Sprintf("%s BETWEEN %s AND %s", args[0], e.timeLiteral(from), e.timeLiteral(to)), nil
+	case "timeFilter_ms", "dateFilter", "fromTime", "toTime", "fromTime_ms", "toTime_ms", "timeInterval", "timeInterval_ms", "interval_s", "dateTimeFilter":
+		if mc.Dialect != ClickHouse {
+			return "", fmt.Errorf("unknown macro $__%s", name)
+		}
+		return e.clickhouse(name, args)
+	case "unixEpochGroupSeconds":
+		// The SQLite plugin's form: $__unixEpochGroupSeconds(col, seconds).
+		if err := e.need(name, args, 2, 3); err != nil {
+			return "", err
+		}
+		return e.macro("unixEpochGroup", args, true)
 	case "unixEpochFilter":
 		if err := e.need(name, args, 1, 1); err != nil {
 			return "", err
@@ -251,17 +280,30 @@ func (e *expander) macro(name string, args []string, hasArgs bool) (string, erro
 		switch {
 		case epoch && mc.Dialect == MySQL:
 			out = fmt.Sprintf("%s DIV %d * %d", col, secs, secs)
+		case epoch && mc.Dialect == MSSQL:
+			out = fmt.Sprintf("FLOOR(%s/%d)*%d", col, secs, secs)
+		case epoch && mc.Dialect == ClickHouse:
+			out = fmt.Sprintf("intDiv(%s, %d) * %d", col, secs, secs)
+		case epoch && mc.Dialect == SQLite:
+			out = fmt.Sprintf("(CAST(%s AS INTEGER) / %d) * %d", col, secs, secs)
 		case epoch:
 			out = fmt.Sprintf("floor(%s/%d)*%d", col, secs, secs)
 		case mc.Dialect == MySQL:
 			out = fmt.Sprintf("UNIX_TIMESTAMP(%s) DIV %d * %d", col, secs, secs)
+		case mc.Dialect == MSSQL:
+			out = fmt.Sprintf("FLOOR(DATEDIFF_BIG(second, '1970-01-01', %s)/%d)*%d", col, secs, secs)
+		case mc.Dialect == ClickHouse:
+			out = fmt.Sprintf("intDiv(toUInt32(%s), %d) * %d", col, secs, secs)
+		case mc.Dialect == SQLite:
+			out = fmt.Sprintf("(CAST(strftime('%%s', %s) AS INTEGER) / %d) * %d", col, secs, secs)
 		default:
 			out = fmt.Sprintf("floor(extract(epoch from %s)/%d)*%d", col, secs, secs)
 		}
 		if strings.HasSuffix(name, "Alias") {
-			if mc.Dialect == MySQL {
+			switch mc.Dialect {
+			case MySQL, MSSQL, ClickHouse:
 				out += " AS time"
-			} else {
+			default:
 				out += ` AS "time"`
 			}
 		}
@@ -270,9 +312,62 @@ func (e *expander) macro(name string, args []string, hasArgs bool) (string, erro
 	return "", fmt.Errorf("unknown macro $__%s", name)
 }
 
+// clickhouse expands the macros of ClickHouse's own Grafana plugin.
+func (e *expander) clickhouse(name string, args []string) (string, error) {
+	from, to := e.mc.From.UTC(), e.mc.To.UTC()
+	secs := int64(math.Round(e.mc.Interval.Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+	ms := func(t time.Time) string {
+		return "fromUnixTimestamp64Milli(" + strconv.FormatInt(t.UnixMilli(), 10) + ")"
+	}
+	switch name {
+	case "fromTime", "toTime", "fromTime_ms", "toTime_ms", "interval_s":
+		if err := e.need(name, args, 0, 0); err != nil {
+			return "", err
+		}
+	default:
+		if err := e.need(name, args, 1, 1); err != nil {
+			return "", err
+		}
+	}
+	switch name {
+	case "fromTime":
+		return e.timeLiteral(from), nil
+	case "toTime":
+		return e.timeLiteral(to), nil
+	case "fromTime_ms":
+		return ms(from), nil
+	case "toTime_ms":
+		return ms(to), nil
+	case "interval_s":
+		return strconv.FormatInt(secs, 10), nil
+	case "timeFilter_ms":
+		return fmt.Sprintf("%s >= %s AND %s <= %s", args[0], ms(from), args[0], ms(to)), nil
+	case "dateFilter":
+		return fmt.Sprintf("%s >= toDate('%s') AND %s <= toDate('%s')", args[0], from.Format("2006-01-02"), args[0], to.Format("2006-01-02")), nil
+	case "dateTimeFilter":
+		return fmt.Sprintf("(%s >= toDate('%s') AND %s <= toDate('%s')) AND (%s >= %s AND %s <= %s)", args[0], from.Format("2006-01-02"), args[0], to.Format("2006-01-02"),
+			args[0], e.timeLiteral(from), args[0], e.timeLiteral(to)), nil
+	case "timeInterval":
+		return fmt.Sprintf("toStartOfInterval(toDateTime(%s), INTERVAL %d second)", args[0], secs), nil
+	case "timeInterval_ms":
+		return fmt.Sprintf("toStartOfInterval(toDateTime64(%s, 3), INTERVAL %d millisecond)", args[0], max(1, e.mc.Interval.Milliseconds())), nil
+	}
+	return "", fmt.Errorf("unknown macro $__%s", name)
+}
+
 func (e *expander) timeLiteral(t time.Time) string {
-	if e.mc.Dialect == MySQL {
+	switch e.mc.Dialect {
+	case MySQL:
 		return "FROM_UNIXTIME(" + strconv.FormatInt(t.Unix(), 10) + ")"
+	case ClickHouse:
+		return "toDateTime(" + strconv.FormatInt(t.Unix(), 10) + ")"
+	case SQLite:
+		return "'" + t.UTC().Format("2006-01-02 15:04:05") + "'"
+	case MSSQL:
+		return "'" + t.UTC().Format("2006-01-02T15:04:05.000Z") + "'"
 	}
 	return "'" + t.UTC().Format(time.RFC3339Nano) + "'"
 }

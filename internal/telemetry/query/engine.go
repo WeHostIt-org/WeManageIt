@@ -496,7 +496,7 @@ func (h *tailHub) publish(lines []model.LogLine) {
 			if !promql.MatchLabels(s.le.Matchers, l.Labels) {
 				continue
 			}
-			ent := &logql.Entry{Line: l.Body, Labels: l.Labels.Map()}
+			ent := &logql.Entry{T: l.T, Line: l.Body, Labels: l.Labels.Map()}
 			if !s.le.Process(ent) {
 				continue
 			}

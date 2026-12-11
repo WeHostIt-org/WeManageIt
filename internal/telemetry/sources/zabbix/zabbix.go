@@ -203,6 +203,10 @@ type Target struct {
 	Options     struct {
 		UseTrends string `json:"useTrends"`
 	} `json:"options"`
+	// TextFilter keeps text values matching a regular expression (text
+	// mode); with UseCaptureGroups the first group replaces the value.
+	TextFilter       string `json:"textFilter"`
+	UseCaptureGroups bool   `json:"useCaptureGroups"`
 }
 
 type selector string
@@ -233,6 +237,8 @@ func (t Target) mode() (string, error) {
 				continue
 			case "problems", "5":
 				return "problems", nil
+			case "text", "2":
+				return "text", nil
 			default:
 				return "", fmt.Errorf("the mode %q is not supported", m)
 			}
@@ -242,6 +248,8 @@ func (t Target) mode() (string, error) {
 				continue
 			case 5:
 				return "problems", nil
+			case 2:
+				return "text", nil
 			default:
 				return "", fmt.Errorf("the mode %v is not supported", m)
 			}
@@ -508,9 +516,12 @@ func (s *Source) query(ctx context.Context, req sources.Request, q sources.Query
 		return nil, fmt.Errorf("query %s: %w", refID, err)
 	}
 	var fs []model.Frame
-	if mode == "problems" {
+	switch mode {
+	case "problems":
 		fs, err = s.problems(ctx, req, refID, t)
-	} else {
+	case "text":
+		fs, err = s.text(ctx, req, refID, t)
+	default:
 		fs, err = s.metrics(ctx, req, refID, t)
 	}
 	if err != nil {
@@ -624,6 +635,98 @@ func (s *Source) metrics(ctx context.Context, req sources.Request, refID string,
 		}})
 	}
 	return frames, nil
+}
+
+// textLimit is the most text values one query reads.
+const textLimit = 5000
+
+// text lists the values of character, log and text items (Zabbix value
+// types 1, 2 and 4) in the range, newest first: log lines and string
+// states such as a service's status.
+func (s *Source) text(ctx context.Context, req sources.Request, refID string, t Target) ([]model.Frame, error) {
+	cols := []string{"Time", "Host", "Item", "Value"}
+	types := []model.FieldType{model.FieldTime, model.FieldString, model.FieldString, model.FieldString}
+	var filter *regexp.Regexp
+	if f := strings.TrimSpace(t.TextFilter); f != "" {
+		re, err := regexp.Compile(f)
+		if err != nil {
+			return nil, fmt.Errorf("the text filter is not a valid regular expression: %v", err)
+		}
+		filter = re
+	}
+	sel, all, err := s.items(ctx, t, false)
+	if err != nil {
+		return nil, err
+	}
+	var items []item
+	for _, it := range all {
+		if it.ValueType == "1" || it.ValueType == "2" || it.ValueType == "4" {
+			items = append(items, it)
+		}
+	}
+	empty := model.TableFrame(refID, cols, types, nil)
+	if sel.none || len(items) == 0 {
+		return []model.Frame{empty}, nil
+	}
+	if len(items) > MaxItems {
+		return nil, fmt.Errorf("the selectors match %d items, more than %d: narrow the host group, host, tag or item", len(items), MaxItems)
+	}
+	byID := map[string]item{}
+	byType := map[string][]string{}
+	for _, it := range items {
+		byID[it.ItemID] = it
+		byType[it.ValueType] = append(byType[it.ValueType], it.ItemID)
+	}
+	vts := make([]string, 0, len(byType))
+	for vt := range byType {
+		vts = append(vts, vt)
+	}
+	sort.Strings(vts)
+	var rows [][]any
+	truncated := false
+	for _, vt := range vts {
+		n, _ := strconv.Atoi(vt)
+		var hist []struct {
+			ItemID string `json:"itemid"`
+			Clock  string `json:"clock"`
+			NS     string `json:"ns"`
+			Value  string `json:"value"`
+		}
+		params := map[string]any{"output": "extend", "history": n, "itemids": byType[vt], "time_from": req.From.Unix(), "time_till": req.To.Unix(),
+			"sortfield": "clock", "sortorder": "DESC", "limit": textLimit + 1}
+		if err := s.call(ctx, "history.get", params, &hist); err != nil {
+			return nil, err
+		}
+		if len(hist) > textLimit {
+			hist, truncated = hist[:textLimit], true
+		}
+		for _, h := range hist {
+			v := h.Value
+			if filter != nil {
+				m := filter.FindStringSubmatch(v)
+				if m == nil {
+					continue
+				}
+				if t.UseCaptureGroups && len(m) > 1 {
+					v = m[1]
+				}
+			}
+			sec, _ := strconv.ParseInt(h.Clock, 10, 64)
+			ns, _ := strconv.ParseInt(h.NS, 10, 64)
+			it := byID[h.ItemID]
+			rows = append(rows, []any{sec*1000 + ns/int64(time.Millisecond), sel.hosts[it.HostID].display(), it.Name, v})
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i][0].(int64) > rows[j][0].(int64) })
+	if len(rows) > textLimit {
+		rows, truncated = rows[:textLimit], true
+	}
+	f := model.TableFrame(refID, cols, types, rows)
+	f.Meta.ExecutedQuery = "history (text)"
+	if truncated {
+		f.Meta.Notices = append(f.Meta.Notices, model.Notice{Severity: "warning", Text: fmt.Sprintf("Only the newest %d values are shown. Narrow the items or the time range.", textLimit)})
+	}
+	return []model.Frame{f}, nil
 }
 
 func numCell(s string) any {

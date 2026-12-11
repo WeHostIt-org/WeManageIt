@@ -180,8 +180,13 @@ func TestTenancyUpgrade(t *testing.T) {
 		t.Fatalf("rollback left %d tenant_id columns (%v)", columns, err)
 	}
 	before := contents(t, db)
+	// The upgrade runs inside New, before the leader's background work
+	// starts. That work (inventory collection, exchange rates, cost
+	// rollups) writes on its own timer, so it is stopped before the rows
+	// are compared, as for the restart that found the noisy tables above;
+	// otherwise the result depends on how long the comparison takes.
 	app := startCore(t, db)
-	defer app.Close()
+	app.Close()
 	after := contents(t, db)
 	for _, name := range changed(before, after) {
 		if !noisy[name] {

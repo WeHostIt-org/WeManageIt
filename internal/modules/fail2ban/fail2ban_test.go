@@ -457,3 +457,41 @@ func TestBanUnban(t *testing.T) {
 		t.Fatalf("addresses %v", addrs)
 	}
 }
+
+// TestBanService: other modules (Firewall's active response) ban only
+// through the same checks as the HTTP API: role, protected addresses, the
+// jail, approvals and the audit log. It asks for no step-up itself.
+func TestBanService(t *testing.T) {
+	f := newFixture(t)
+	f.setStatus(agentprotocol.Fail2banStatus{State: "ok", Jails: []agentprotocol.Fail2banJail{jail("sshd", 0)}})
+	f.m.pollDue(f.ctx)
+	stepUps := 0
+	f.m.StepUp = func(http.ResponseWriter, *http.Request) bool { stepUps++; return false }
+	var svc BanService = f.m
+	viewer := platform.User{ID: platform.ID(), Username: "vera", Role: "viewer"}
+	operator := platform.User{ID: platform.ID(), Username: "olga", Role: "operator"}
+	if _, err := svc.AddBan(f.ctx, viewer, "", ActionInput{Address: "198.51.100.9", Jail: "sshd", Servers: []string{f.env}}); err == nil {
+		t.Fatal("a viewer banned")
+	}
+	s, _ := f.m.Settings(f.ctx)
+	s.Protected = []string{"203.0.113.0/30"}
+	if w := f.call("admin", "PUT", "/api/fail2ban/settings", s); w.Code != 200 {
+		t.Fatalf("settings %s", w.Body)
+	}
+	f.advance(time.Second)
+	if _, err := svc.AddBan(f.ctx, operator, "", ActionInput{Address: "203.0.113.1", Jail: "sshd", Servers: []string{f.env}}); err == nil || !strings.Contains(err.Error(), "protected") {
+		t.Fatalf("protected address banned: %v", err)
+	}
+	req, err := svc.AddBan(f.ctx, operator, "", ActionInput{Address: "198.51.100.9", Jail: "sshd", Servers: []string{f.env}})
+	if err != nil || req.State != "queued" || len(f.launched) != 1 || stepUps != 0 {
+		t.Fatalf("ban %+v %v %d", req, err, stepUps)
+	}
+	if _, err := svc.RemoveBan(f.ctx, operator, "", ActionInput{Address: "198.51.100.9", Jail: "sshd", Servers: []string{f.env}}); err != nil {
+		t.Fatal(err)
+	}
+	var audited int
+	_ = f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM audit WHERE action IN ('fail2ban.ban','fail2ban.unban') AND resource IN ('198.51.100.9','203.0.113.1')`).Scan(&audited)
+	if audited < 3 {
+		t.Fatalf("audited %d", audited)
+	}
+}

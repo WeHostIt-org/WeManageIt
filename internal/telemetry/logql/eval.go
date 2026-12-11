@@ -98,7 +98,7 @@ func (en *Engine) SelectLogs(ctx context.Context, st Store, le *LogExpr, from, t
 		res.Bytes += page.Bytes
 		next := page.Cursor
 		for i, l := range page.Lines {
-			e := &Entry{Line: l.Body, Labels: l.Labels.Map()}
+			e := &Entry{T: l.T, Line: l.Body, Labels: l.Labels.Map()}
 			if !le.Process(e) {
 				continue
 			}
@@ -212,7 +212,7 @@ func (en *Engine) rangeSeries(ctx context.Context, st Store, ra *RangeAgg, steps
 			return nil, scanned, fmt.Errorf("the metric query read more than %d log lines; narrow the selector or the range", budget)
 		}
 		for _, l := range page.Lines {
-			e := &Entry{Line: l.Body, Labels: l.Labels.Map()}
+			e := &Entry{T: l.T, Line: l.Body, Labels: l.Labels.Map()}
 			if !ra.Log.Process(e) {
 				continue
 			}

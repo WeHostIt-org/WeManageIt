@@ -126,7 +126,7 @@ var widgetTypes = map[string]string{
 	"logs": "obs.logs", "traces": "obs.traces", "flamegraph": "obs.flamegraph", "nodeGraph": "obs.nodegraph", "geomap": "obs.geomap",
 	"state-timeline": "obs.statetimeline", "status-history": "obs.statushistory", "text": "obs.text",
 	"alertlist": "obs.alertlist", "piechart": "obs.piechart", "dashlist": "obs.dashlist", "annolist": "obs.annolist",
-	"xychart": "obs.timeseries", "trend": "obs.timeseries", "news": "feed",
+	"xychart": "obs.xychart", "trend": "obs.trend", "candlestick": "obs.candlestick", "canvas": "obs.canvas", "news": "feed",
 }
 
 // grafanaTypes is the reverse, for export.
@@ -136,6 +136,7 @@ var grafanaTypes = map[string]string{
 	"obs.logs": "logs", "obs.traces": "traces", "obs.flamegraph": "flamegraph", "obs.nodegraph": "nodeGraph", "obs.geomap": "geomap",
 	"obs.statetimeline": "state-timeline", "obs.statushistory": "status-history", "obs.text": "text",
 	"obs.alertlist": "alertlist", "obs.piechart": "piechart", "obs.dashlist": "dashlist", "obs.annolist": "annolist",
+	"obs.xychart": "xychart", "obs.trend": "trend", "obs.candlestick": "candlestick", "obs.canvas": "canvas",
 	"feed": "news",
 }
 
@@ -146,8 +147,6 @@ const (
 )
 
 var deferredReasons = map[string]string{
-	"canvas":         "Canvas panels aren't supported yet. The original is kept.",
-	"candlestick":    "Candlestick panels aren't supported yet. The original is kept.",
 	"datagrid":       "Datagrid panels aren't supported: they edit data in the browser. The original is kept.",
 	"welcome":        "The Welcome panel has no WeManageIt equivalent. The original is kept.",
 	"gettingstarted": "The Getting started panel has no WeManageIt equivalent. The original is kept.",
@@ -401,8 +400,10 @@ func (c *converter) addPanel(p *Panel) string {
 		return id
 	}
 	switch ptype {
-	case "xychart", "trend":
-		notes = append(notes, fmt.Sprintf("%s panels are shown as a time series with a numeric x field.", map[string]string{"xychart": "XY chart", "trend": "Trend"}[ptype]))
+	case "canvas":
+		if n := canvasUnsupported(fields); n > 0 {
+			notes = append(notes, fmt.Sprintf("%d canvas elements of kinds WeManageIt does not draw were kept as text boxes.", n))
+		}
 	case "news":
 		notes = append(notes, "The News panel became a Feed widget.")
 		fields["url"] = str(asMap(fields["options"])["feedUrl"])
@@ -637,4 +638,31 @@ func PlanImport(raw []byte, datasources, constants map[string]string, opts Conve
 	res.Report.Warnings = append(append([]string(nil), warnings...), res.Report.Warnings...)
 	plan.Result = res
 	return plan, nil
+}
+
+// CanvasKinds are the canvas element kinds WeManageIt draws; others are
+// drawn as text boxes that name their kind.
+var CanvasKinds = map[string]bool{"text": true, "metric-value": true, "rectangle": true, "ellipse": true,
+	"triangle": true, "icon": true, "button": true, "server": true}
+
+// canvasUnsupported counts canvas elements of kinds WeManageIt does not draw.
+func canvasUnsupported(fields map[string]any) int {
+	root := asMap(asMap(fields["options"])["root"])
+	n := 0
+	var walk func(list []any)
+	walk = func(list []any) {
+		for _, e := range list {
+			el := asMap(e)
+			if el == nil {
+				continue
+			}
+			if t := str(el["type"]); t == "frame" {
+				walk(asList(el["elements"]))
+			} else if !CanvasKinds[t] {
+				n++
+			}
+		}
+	}
+	walk(asList(root["elements"]))
+	return n
 }

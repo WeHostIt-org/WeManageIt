@@ -1,0 +1,74 @@
+/* The public dashboard page: a plain page without the app shell. Panels
+   keep their column and width on wide screens and stack on narrow ones. */
+.pd-page {
+  max-width: 120rem;
+  margin: 0 auto;
+  padding: var(--space-16) var(--space-20);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+.pd-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.pd-header h1 {
+  margin: 0;
+}
+.pd-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-10);
+}
+.pd-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.pd-status {
+  margin: 0;
+}
+.pd-error {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inset);
+  padding: var(--space-10) var(--space-14);
+  margin: 0;
+}
+.pd-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--pd-columns, 12), minmax(0, 1fr));
+  gap: var(--gap);
+}
+.pd-panel {
+  grid-column: var(--pd-x) / span var(--pd-w);
+  min-width: 0;
+}
+.pd-hidden {
+  padding: var(--space-14);
+}
+.pd-row {
+  margin: 0;
+  padding: var(--space-8) var(--space-14);
+}
+.pd-missing {
+  max-width: 40rem;
+  padding-top: var(--space-24, 2rem);
+}
+.pd-render .pd-header {
+  padding-bottom: 0;
+}
+@media (max-width: 60rem) {
+  .pd-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pd-panel {
+    grid-column: auto;
+  }
+  .pd-page {
+    padding: var(--space-12);
+  }
+}

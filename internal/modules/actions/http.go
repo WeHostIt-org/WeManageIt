@@ -433,6 +433,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 // run snapshots the current script so later edits never change an accepted run.
+// runSource is where a run was started from: a dashboard panel.
+var runSource = regexp.MustCompile(`^dashboard:[A-Za-z0-9_-]{1,64}/panel:[A-Za-z0-9_.-]{1,64}$`)
+
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -449,6 +452,14 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if in.Version != a.Version {
 		platform.Error(w, 409, "This Action changed since you opened it. Reload it before running.")
 		return
+	}
+	if in.Source != "" {
+		if !runSource.MatchString(in.Source) {
+			platform.Error(w, 400, "source is dashboard:<id>/panel:<id>")
+			return
+		}
+		// A dashboard panel's Action button: record which panel asked.
+		platform.Audit(m.DB, r, "action.run.panel", a.ID+" "+in.Source, "requested")
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
 	if err == nil && onHosts(a.Runtime, a.Settings) {

@@ -48,6 +48,7 @@ import { PermissionTable, folderPath } from "./DashboardSettings";
 import { registryId } from "./panels";
 import { panelTypes } from "../observe/panels/registry";
 import { HelpTip } from "../../components/HelpTip";
+import { Playlists } from "./Playlists";
 
 // Manage lists a person's dashboards and the folders they may see:
 // create (blank, from a template, as a copy or by importing Grafana JSON),
@@ -270,6 +271,7 @@ export default function Manage() {
         tabs={[
           { id: "dashboards", label: "Dashboards" },
           { id: "library", label: "Library Panels" },
+          { id: "playlists", label: "Playlists" },
         ]}
       >
         {tab === "dashboards" && (
@@ -481,6 +483,7 @@ export default function Manage() {
           </div>
         )}
         {tab === "library" && <Library folders={folders} />}
+        {tab === "playlists" && <Playlists />}
       </Tabs>
       {/* A standalone app has no Overview: it always opens on its own home. */}
       {prefs && pageServed(currentEdition(), "Overview") && (

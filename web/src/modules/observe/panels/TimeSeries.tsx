@@ -17,7 +17,9 @@ import {
   type Frame,
 } from "../lib/frames";
 import {
+  colourModeRamp,
   cssColour,
+  rampColour,
   resolveColour,
   seriesColour,
   seriesDash,
@@ -74,6 +76,12 @@ type Model = {
     softMax?: number;
     label?: string;
     percent?: boolean;
+    symlog?: number;
+    centeredZero?: boolean;
+    axisColour?: string;
+    axisWidth?: number;
+    grid?: boolean;
+    border?: boolean;
   }[];
   frame?: Frame;
 };
@@ -157,10 +165,39 @@ function buildModel(
     }
   }
   if (!frame) return { xs: [], isTime, series: [], scales: [] };
-  const xField = isTime
+  let xField = isTime
     ? frame.fields.find((f) => f.type === "time")!
     : frame.fields[0];
-  const xs = xField.values.map((v) => (typeof v === "number" ? v : Number(v)));
+  let xs = xField.values.map((v) => (typeof v === "number" ? v : Number(v)));
+  // insertNulls: a gap wider than the threshold breaks the line there.
+  const gap = Math.max(
+    0,
+    ...frame.fields.map((f) =>
+      typeof f.config?.custom?.insertNulls === "number"
+        ? f.config.custom.insertNulls
+        : 0,
+    ),
+  );
+  if (gap > 0 && xs.length > 1) {
+    const order: number[] = [];
+    xs.forEach((x, i) => {
+      if (i && x - xs[i - 1] > gap) order.push(-1);
+      order.push(i);
+    });
+    if (order.length > xs.length) {
+      const oldXs = xs;
+      xs = order.map((i, k) => (i >= 0 ? oldXs[i] : oldXs[order[k - 1]] + gap));
+      const oldX = xField;
+      frame = {
+        ...frame,
+        fields: frame.fields.map((f) =>
+          f === oldX
+            ? (xField = { ...f, values: xs })
+            : { ...f, values: order.map((i) => (i >= 0 ? f.values[i] : null)) },
+        ),
+      };
+    }
+  }
   const series: SeriesModel[] = [];
   const scales: Model["scales"] = [];
   let i = 0;
@@ -177,23 +214,51 @@ function buildModel(
     else if (mode === "thresholds") {
       const last = reduceValues(field.values, ["lastNotNull"]).lastNotNull;
       color = proc(last).color;
+    } else if (colourModeRamp(mode)) {
+      // Continuous schemes colour each series by one of its values
+      // (color.seriesBy), placed in the field's range.
+      const by = field.config?.color?.seriesBy ?? "last";
+      const r = reduceValues(field.values, ["lastNotNull", "min", "max"]);
+      const v = by === "min" ? r.min : by === "max" ? r.max : r.lastNotNull;
+      const lo = field.state?.range?.min ?? r.min,
+        hi = field.state?.range?.max ?? r.max;
+      if (
+        typeof v === "number" &&
+        typeof lo === "number" &&
+        typeof hi === "number"
+      )
+        color = rampColour(
+          colourModeRamp(mode)!,
+          hi > lo ? (v - lo) / (hi - lo) : 0.5,
+        );
     }
+    // A Compare With series (labelled "… ago") is drawn dashed unless the
+    // panel sets a line style; its name says which it is, not only its look.
+    const compared =
+      !!field.labels?.time_shift ||
+      / \(\S+ ago\)$/.test(String(field.config?.displayNameFromDS ?? ""));
     const dash: number[] =
-      custom.lineStyle?.fill === "dash"
-        ? (custom.lineStyle.dash ?? [10, 10])
-        : custom.lineStyle?.fill === "dot"
-          ? (custom.lineStyle.dash ?? [0, 10])
-          : custom.lineStyle?.fill === "solid"
-            ? []
-            : seriesDash(i);
+      compared && !custom.lineStyle?.fill
+        ? [8, 5]
+        : custom.lineStyle?.fill === "dash"
+          ? (custom.lineStyle.dash ?? [10, 10])
+          : custom.lineStyle?.fill === "dot"
+            ? (custom.lineStyle.dash ?? [0, 10])
+            : custom.lineStyle?.fill === "solid"
+              ? []
+              : seriesDash(i);
     const unit = field.config?.unit;
     const placement: string = custom.axisPlacement ?? "auto";
     const log =
       custom.scaleDistribution?.type === "log"
         ? (custom.scaleDistribution.log ?? 2)
         : undefined;
+    const symlog =
+      custom.scaleDistribution?.type === "symlog"
+        ? (custom.scaleDistribution.linearThreshold ?? 1)
+        : undefined;
     const percent = custom.stacking?.mode === "percent";
-    const scaleKey = `y:${percent ? "percent" : (unit ?? "")}:${placement === "right" ? "r" : placement === "hidden" ? "h" : ""}:${log ?? ""}`;
+    const scaleKey = `y:${percent ? "percent" : (unit ?? "")}:${placement === "right" ? "r" : placement === "hidden" ? "h" : ""}:${log ?? ""}:${symlog ?? ""}`;
     let scale = scales.find((s) => s.key === scaleKey);
     if (!scale) {
       const side: "left" | "right" | "hidden" =
@@ -218,6 +283,12 @@ function buildModel(
         softMax: custom.axisSoftMax,
         label: custom.axisLabel,
         percent,
+        symlog,
+        centeredZero: !!custom.axisCenteredZero,
+        axisColour: custom.axisColorMode === "series" ? color : undefined,
+        axisWidth: custom.axisWidth,
+        grid: custom.axisGridShow,
+        border: !!custom.axisBorderShow,
       };
       scales.push(scale);
     }
@@ -267,6 +338,49 @@ function buildModel(
   return { xs, isTime, series, scales, frame };
 }
 
+// gradientFill: "opacity" and "hue" fade the fill from the line down to
+// clear; "scheme" uses the same fade (the colour comes from the scheme).
+export function gradientFill(
+  mode: string | undefined,
+  colour: string,
+  opacity: number,
+): uPlot.Series["fill"] {
+  if (!mode || mode === "none") return withAlpha(colour, opacity);
+  return (u: uPlot) => {
+    const { top, height } = u.bbox;
+    const g = u.ctx.createLinearGradient(0, top, 0, top + height);
+    g.addColorStop(0, withAlpha(colour, Math.min(1, opacity * 1.5)));
+    g.addColorStop(1, withAlpha(colour, 0));
+    return g;
+  };
+}
+
+// drawSymbol draws one point marker of Grafana's pointSymbol shapes.
+export function drawSymbol(
+  ctx: CanvasRenderingContext2D,
+  symbol: string,
+  x: number,
+  y: number,
+  r: number,
+) {
+  ctx.beginPath();
+  if (symbol === "square") ctx.rect(x - r, y - r, 2 * r, 2 * r);
+  else if (symbol === "triangle") {
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y + r);
+    ctx.lineTo(x - r, y + r);
+    ctx.closePath();
+  } else if (symbol === "diamond") {
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+  } else ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+}
+
 function pathsFor(custom: Record<string, any>) {
   const p = uPlot.paths;
   const style = custom.drawStyle ?? "line";
@@ -283,6 +397,13 @@ function pathsFor(custom: Record<string, any>) {
   return p.linear!();
 }
 
+// panelZone reads Grafana's panel timezone option (a list, first wins);
+// empty or "dashboard" means the dashboard's zone.
+export function panelZone(tz: unknown): string | undefined {
+  const z = Array.isArray(tz) ? tz.find((x) => typeof x === "string" && x) : tz;
+  return typeof z === "string" && z && z !== "dashboard" ? z : undefined;
+}
+
 export default function TimeSeriesPanel(props: PanelProps) {
   const {
     frames,
@@ -290,13 +411,14 @@ export default function TimeSeriesPanel(props: PanelProps) {
     width,
     height,
     timeRange,
-    timeZone,
     title,
     onChangeTimeRange,
     keepColours,
     annotations,
     onOpenTrace,
   } = props;
+  // options.timezone (Grafana's panel time zone) wins over the dashboard's.
+  const timeZone = panelZone(options.timezone) ?? props.timeZone;
   const themeV = useThemeVersion();
   const model = useMemo(
     () => buildModel(frames, keepColours, timeZone),
@@ -365,8 +487,9 @@ export default function TimeSeriesPanel(props: PanelProps) {
     for (const s of model.scales) {
       const withEx = s.key === model.scales[0]?.key && exLo <= exHi;
       scales[s.key] = {
-        distr: s.log ? 3 : 1,
+        distr: s.log ? 3 : s.symlog ? 4 : 1,
         log: (s.log ?? 10) as uPlot.Scale.LogBase,
+        asinh: s.symlog,
         range: (_u, rmin, rmax) => {
           const dmin = withEx
               ? Math.min(Number.isFinite(rmin) ? rmin : exLo, exLo)
@@ -410,6 +533,12 @@ export default function TimeSeriesPanel(props: PanelProps) {
             hi = hi + 1;
           }
           const pad = (hi - lo) * 0.05;
+          if (s.centeredZero) {
+            const m = Math.max(Math.abs(lo), Math.abs(hi)) * 1.05;
+            return [-m, m] as uPlot.Range.MinMax;
+          }
+          if (s.symlog)
+            return uPlot.rangeAsinh(lo, hi, 10, true) as uPlot.Range.MinMax;
           return [
             s.min ?? (lo === 0 ? 0 : lo - pad),
             s.max ?? hi + pad,
@@ -424,10 +553,17 @@ export default function TimeSeriesPanel(props: PanelProps) {
             values: unitValues(s.unit, s.decimals),
             label: s.label,
             grid: {
-              show: s === model.scales.find((x) => x.side !== "hidden"),
+              show:
+                s.grid !== false &&
+                s === model.scales.find((x) => x.side !== "hidden"),
               stroke: theme.grid,
               width: 1,
             },
+            ...(s.axisColour ? { stroke: resolveColour(s.axisColour) } : {}),
+            ...(s.axisWidth ? { size: s.axisWidth } : {}),
+            ...(s.border
+              ? { border: { show: true, stroke: theme.text, width: 1 } }
+              : {}),
           }),
         );
     }
@@ -445,31 +581,59 @@ export default function TimeSeriesPanel(props: PanelProps) {
           : null;
       const prev = stackKey ? prevInGroup.get(stackKey) : undefined;
       if (stackKey) prevInGroup.set(stackKey, i + 1);
-      const fill = fillOpacity > 0 ? withAlpha(stroke, fillOpacity) : undefined;
+      const line = s.custom.lineColor
+        ? resolveColour(cssColour(s.custom.lineColor, keepColours))
+        : stroke;
+      const fillBase = s.custom.fillColor
+        ? resolveColour(cssColour(s.custom.fillColor, keepColours))
+        : stroke;
+      const fill: uPlot.Series["fill"] | undefined =
+        fillOpacity > 0
+          ? gradientFill(s.custom.gradientMode, fillBase, fillOpacity)
+          : undefined;
       if (prev !== undefined && fill)
         bands.push({ series: [i + 1, prev], fill });
+      // fillBelowTo: fill the space down to another series instead of zero.
+      const below = s.custom.fillBelowTo
+        ? model.series.findIndex(
+            (o) =>
+              o !== s &&
+              (o.label === s.custom.fillBelowTo ||
+                o.field.name === s.custom.fillBelowTo),
+          )
+        : -1;
+      if (below >= 0 && fill && prev === undefined)
+        bands.push({ series: [i + 1, below + 1], fill });
       const showPoints = s.custom.showPoints ?? "auto";
+      const symbol: string = s.custom.pointSymbol ?? "circle";
+      const pointFill = s.custom.pointColor
+        ? resolveColour(cssColour(s.custom.pointColor, keepColours))
+        : s.dash.length
+          ? theme.panel
+          : line;
       series.push({
         label: s.label,
         scale: s.scale,
-        stroke,
+        stroke: line,
         width:
           s.custom.drawStyle === "points" ? 0 : (s.custom.lineWidth ?? 1.5),
         dash: s.dash.length ? s.dash : undefined,
-        fill: prev === undefined ? fill : undefined,
+        fill: prev === undefined && below < 0 ? fill : undefined,
         paths: pathsFor(s.custom),
         spanGaps: !!s.custom.spanNulls,
         show: !hidden.has(s.key),
         points: {
           show:
-            s.custom.drawStyle === "points" || showPoints === "always"
-              ? true
-              : showPoints === "never"
-                ? false
-                : undefined,
+            symbol !== "circle"
+              ? false
+              : s.custom.drawStyle === "points" || showPoints === "always"
+                ? true
+                : showPoints === "never"
+                  ? false
+                  : undefined,
           size: s.custom.pointSize ?? 5,
-          stroke,
-          fill: s.dash.length ? theme.panel : stroke,
+          stroke: line,
+          fill: pointFill,
         },
       });
     });
@@ -562,6 +726,49 @@ export default function TimeSeriesPanel(props: PanelProps) {
       }
       ctx.restore();
     };
+    // Point symbols other than circles are drawn here, at every point.
+    const drawSymbols = (u: uPlot) => {
+      const r0 = uPlot.pxRatio || 1;
+      model.series.forEach((s, k) => {
+        const symbol: string = s.custom.pointSymbol ?? "circle";
+        if (symbol === "circle" || hidden.has(s.key)) return;
+        const pts = s.custom.showPoints ?? "auto";
+        if (s.custom.drawStyle !== "points") {
+          if (pts === "never") return;
+          if (pts === "auto" && model.xs.length > u.bbox.width / r0 / 8) return;
+        }
+        const col = resolveColour(
+          cssColour(
+            s.custom.pointColor ?? s.custom.lineColor,
+            keepColours,
+            s.color,
+          ),
+        );
+        const { ctx } = u;
+        const { left, top, width: w, height: h } = u.bbox;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(left, top, w, h);
+        ctx.clip();
+        ctx.fillStyle = col;
+        ctx.strokeStyle = theme.panel;
+        ctx.lineWidth = r0;
+        const r = ((s.custom.pointSize ?? 5) / 2) * r0;
+        const ys = u.data[k + 1] as (number | null)[];
+        for (let j = 0; j < ys.length; j++) {
+          const v = ys[j];
+          if (v === null || v === undefined) continue;
+          drawSymbol(
+            ctx,
+            symbol,
+            u.valToPos(model.xs[j], "x", true),
+            u.valToPos(v, s.scale, true),
+            r,
+          );
+        }
+        ctx.restore();
+      });
+    };
     // Exemplars as small diamonds on the first value axis.
     const exemplarScale = model.scales[0]?.key;
     const drawExemplars = (u: uPlot) => {
@@ -614,7 +821,12 @@ export default function TimeSeriesPanel(props: PanelProps) {
       focus: { alpha: 0.4 },
       hooks: {
         drawAxes: [(u) => drawThresholds(u, true)],
-        draw: [(u) => drawThresholds(u, false), drawAnnotations, drawExemplars],
+        draw: [
+          (u) => drawThresholds(u, false),
+          drawSymbols,
+          drawAnnotations,
+          drawExemplars,
+        ],
         setCursor: [
           (u) => {
             const idx = u.cursor.idx;
@@ -762,7 +974,8 @@ export default function TimeSeriesPanel(props: PanelProps) {
     const idx = cursor.idx;
     let rows = model.series
       .map((s, i) => ({ s, i }))
-      .filter(({ s }) => !hidden.has(s.key) && !s.custom.hideFrom?.tooltip);
+      .filter(({ s }) => !hidden.has(s.key) && !s.custom.hideFrom?.tooltip)
+      .filter(({ s }) => !options.tooltip?.hideZeros || s.values[idx] !== 0);
     if (tooltipMode === "single") {
       const u = plotRef.current;
       let best: { s: SeriesModel; i: number } | null = null,
@@ -796,6 +1009,9 @@ export default function TimeSeriesPanel(props: PanelProps) {
           left: flip ? undefined : left + 12,
           right: flip ? chartW - left + 12 : undefined,
           top: Math.max(0, (box?.box.top ?? 0) + cursor.top - 10),
+          maxWidth: options.tooltip?.maxWidth || undefined,
+          maxHeight: options.tooltip?.maxHeight || undefined,
+          overflowY: options.tooltip?.maxHeight ? "auto" : undefined,
         }}
       >
         <div className="obs-tooltip-head">{fmtX(model.xs[idx])}</div>

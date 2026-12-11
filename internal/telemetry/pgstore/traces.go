@@ -150,6 +150,40 @@ func (s *Store) Trace(ctx context.Context, sc TraceScope, traceID string, from, 
 	return out, rows.Err()
 }
 
+// TracesSpans returns the spans of several traces visible in scope, by trace
+// ID, reading at most max spans in all.
+func (s *Store) TracesSpans(ctx context.Context, sc TraceScope, traceIDs []string, from, to int64, max int) (map[string][]model.Span, error) {
+	out := map[string][]model.Span{}
+	if len(traceIDs) == 0 {
+		return out, nil
+	}
+	args := []any{traceIDs, from, to}
+	q := `SELECT trace_id, span_id, parent_span_id, service, name, kind, start_ns, duration_ns, status, status_message, attrs, resource, environment_id
+		FROM obs_spans WHERE trace_id = ANY($1) AND start_ns BETWEEN $2 AND $3 AND ` + sc.clause(&args, "environment_id") + ` ORDER BY trace_id, start_ns LIMIT ` + fmt.Sprint(max)
+	rows, err := s.DB.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sp model.Span
+		var kind, status int16
+		var attrs, res []byte
+		var env string
+		if err := rows.Scan(&sp.TraceID, &sp.SpanID, &sp.ParentSpanID, &sp.Service, &sp.Name, &kind, &sp.Start, &sp.Duration, &status, &sp.StatusText, &attrs, &res, &env); err != nil {
+			return nil, err
+		}
+		if env != "" {
+			sp.Labels = model.Labels{{Name: model.Environment, Value: env}}
+		}
+		sp.Kind, sp.Status = int(kind), int(status)
+		_ = json.Unmarshal(attrs, &sp.Attrs)
+		_ = json.Unmarshal(res, &sp.Resource)
+		out[sp.TraceID] = append(out[sp.TraceID], sp)
+	}
+	return out, rows.Err()
+}
+
 // TraceSummary is one search result.
 type TraceSummary struct {
 	TraceID     string   `json:"traceId"`

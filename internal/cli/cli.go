@@ -150,6 +150,19 @@ Terminals (Ctrl+] detaches and leaves the session running):
   terminals list
   terminals attach|rm <terminal>
 
+Firewall (read-only):
+  firewall status [--json]    Every Server's firewall state and freshness
+  firewall blocks [address|range] [--source S] [--json]
+                              Blocked addresses merged across sources
+  firewall watch [--server NAME] [--interval 1-5]
+                              Follow firewall events live until Ctrl+C
+  firewall traffic [--server NAME] [--hours 1|24|168] [--json]
+                              Traffic totals and top talkers
+  firewall exposure [--server NAME] [--json]
+                              Verified addresses and ports, declared against observed
+  firewall findings [--server NAME] [--status S] [--json]
+                              Exposure findings (active by default)
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -258,6 +271,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":
 		err = c.reports(ctx, args[1:])
+	case "firewall":
+		err = c.firewall(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
 	case "backup-policies", "backup-policy":

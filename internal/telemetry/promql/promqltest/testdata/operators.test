@@ -1,0 +1,157 @@
+# Binary operators, vector matching and set operators.
+load 5m
+  http_requests{job="api-server", instance="0", group="production"}	0+10x10
+  http_requests{job="api-server", instance="1", group="production"}	0+20x10
+  http_requests{job="api-server", instance="0", group="canary"}		0+30x10
+  http_requests{job="api-server", instance="1", group="canary"}		0+40x10
+  http_requests{job="app-server", instance="0", group="production"}	0+50x10
+  http_requests{job="app-server", instance="1", group="production"}	0+60x10
+  http_requests{job="app-server", instance="0", group="canary"}		0+70x10
+  http_requests{job="app-server", instance="1", group="canary"}		0+80x10
+  vector_matching_a{l="x"} 0+1x100
+  vector_matching_a{l="y"} 0+2x50
+  vector_matching_b{l="x"} 0+4x25
+
+eval instant at 50m SUM(http_requests) BY (job) - COUNT(http_requests) BY (job)
+  {job="api-server"} 996
+  {job="app-server"} 2596
+
+eval instant at 50m 2 - SUM(http_requests) BY (job)
+  {job="api-server"} -998
+  {job="app-server"} -2598
+
+eval instant at 50m -http_requests{job="api-server",instance="0",group="production"}
+  {group="production", instance="0", job="api-server"} -100
+
+eval instant at 50m +http_requests{job="api-server",instance="0",group="production"}
+  http_requests{group="production", instance="0", job="api-server"} 100
+
+eval instant at 50m 1000 / SUM(http_requests) BY (job)
+  {job="api-server"} 1
+  {job="app-server"} 0.38461538461538464
+
+eval instant at 50m SUM(http_requests) BY (job) % 3
+  {job="api-server"} 1
+  {job="app-server"} 2
+
+eval instant at 50m SUM(http_requests) BY (job) ^ 2
+  {job="api-server"} 1000000
+  {job="app-server"} 6760000
+
+eval instant at 50m http_requests{group="canary"} and http_requests{instance="0"}
+  http_requests{group="canary", instance="0", job="api-server"} 300
+  http_requests{group="canary", instance="0", job="app-server"} 700
+
+eval instant at 50m http_requests{group="canary"} or http_requests{group="production"}
+  http_requests{group="production", instance="0", job="api-server"} 100
+  http_requests{group="production", instance="1", job="api-server"} 200
+  http_requests{group="canary", instance="0", job="api-server"} 300
+  http_requests{group="canary", instance="1", job="api-server"} 400
+  http_requests{group="production", instance="0", job="app-server"} 500
+  http_requests{group="production", instance="1", job="app-server"} 600
+  http_requests{group="canary", instance="0", job="app-server"} 700
+  http_requests{group="canary", instance="1", job="app-server"} 800
+
+eval instant at 50m http_requests{group="canary"} unless http_requests{instance="0"}
+  http_requests{group="canary", instance="1", job="api-server"} 400
+  http_requests{group="canary", instance="1", job="app-server"} 800
+
+eval instant at 50m http_requests{group="canary"} unless on(job) http_requests{instance="0"}
+
+eval instant at 50m http_requests{group="canary"} unless ignoring(group, instance) http_requests{instance="0"}
+
+eval instant at 50m http_requests{group="canary"} and on(instance) http_requests{job="api-server", group="production", instance="1"}
+  http_requests{group="canary", instance="1", job="api-server"} 400
+  http_requests{group="canary", instance="1", job="app-server"} 800
+
+eval instant at 50m http_requests > 500
+  http_requests{group="production", instance="1", job="app-server"} 600
+  http_requests{group="canary", instance="0", job="app-server"} 700
+  http_requests{group="canary", instance="1", job="app-server"} 800
+
+eval instant at 50m http_requests{job="api-server"} > bool 250
+  {group="production", instance="0", job="api-server"} 0
+  {group="production", instance="1", job="api-server"} 0
+  {group="canary", instance="0", job="api-server"} 1
+  {group="canary", instance="1", job="api-server"} 1
+
+eval instant at 50m SUM(http_requests) BY (job) > 1000
+  {job="app-server"} 2600
+
+eval instant at 50m 1000 < SUM(http_requests) BY (job)
+  {job="app-server"} 2600
+
+eval instant at 50m vector_matching_a - on(l) vector_matching_b
+  {l="x"} -30
+
+eval instant at 50m vector_matching_a + on(l) group_left vector_matching_b
+  {l="x"} 50
+
+eval instant at 50m vector_matching_a{l="x"} != on() vector_matching_b
+  {} 10
+
+eval_fail instant at 50m vector_matching_a / ignoring(l) vector_matching_b{l="x"}
+
+eval instant at 0m 2 * 3 + 4
+  10
+
+eval instant at 0m 1 + 2/(3*1)
+  1.6666666666666667
+
+eval instant at 0m 2 ^ 3 ^ 2
+  512
+
+eval instant at 0m -2 ^ 2
+  -4
+
+eval instant at 0m 10 % 3
+  1
+
+eval instant at 0m 1 / 0
+  +Inf
+
+eval instant at 0m -1 / 0
+  -Inf
+
+eval instant at 0m 0 / 0
+  NaN
+
+eval instant at 0m 1 == bool 1
+  1
+
+eval instant at 0m 2 > bool 3
+  0
+
+eval instant at 0m vector(1) atan2 vector(1)
+  {} 0.7853981633974483
+
+eval_fail instant at 0m 1 == 1
+
+eval_fail instant at 0m 1 and 1
+
+clear
+
+load 5m
+  node_cpu{instance="a", mode="idle"} 3x10
+  node_cpu{instance="a", mode="user"} 1x10
+  node_cpu{instance="b", mode="idle"} 4x10
+  node_meta{instance="a", owner="ann"} 1x10
+  node_meta{instance="b", owner="bob"} 1x10
+
+eval instant at 10m node_cpu * on(instance) group_left(owner) node_meta
+  {instance="a", mode="idle", owner="ann"} 3
+  {instance="a", mode="user", owner="ann"} 1
+  {instance="b", mode="idle", owner="bob"} 4
+
+eval instant at 10m node_meta * on(instance) group_right(owner) node_cpu
+  {instance="a", mode="idle", owner="ann"} 3
+  {instance="a", mode="user", owner="ann"} 1
+  {instance="b", mode="idle", owner="bob"} 4
+
+eval instant at 10m sum by (instance) (node_cpu) / on(instance) group_left count by (instance) (node_cpu)
+  {instance="a"} 2
+  {instance="b"} 4
+
+eval_fail instant at 10m node_cpu * on(instance) node_meta
+
+eval_fail instant at 10m node_cpu + on(instance) group_left(instance) node_meta
