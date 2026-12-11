@@ -24,21 +24,13 @@ type Function struct {
 
 // unsupportedFunctions name what is outside the subset.
 var unsupportedFunctions = map[string]string{
-	"holt_winters":                 "deprecated smoothing",
-	"double_exponential_smoothing": "experimental",
-	"histogram_count":              "native histograms",
-	"histogram_sum":                "native histograms",
-	"histogram_avg":                "native histograms",
-	"histogram_fraction":           "native histograms",
-	"histogram_stddev":             "native histograms",
-	"histogram_stdvar":             "native histograms",
-	"info":                         "experimental",
-	"sort_by_label":                "experimental",
-	"sort_by_label_desc":           "experimental",
-	"mad_over_time":                "experimental",
-	"ts_of_max_over_time":          "experimental",
-	"ts_of_min_over_time":          "experimental",
-	"ts_of_last_over_time":         "experimental",
+	"histogram_count":    "native histograms",
+	"histogram_sum":      "native histograms",
+	"histogram_avg":      "native histograms",
+	"histogram_fraction": "native histograms",
+	"histogram_stddev":   "native histograms",
+	"histogram_stdvar":   "native histograms",
+	"info":               "experimental",
 }
 
 var functions = map[string]*Function{}
@@ -302,8 +294,11 @@ func init() {
 	// Range functions.
 	rangeFn := func(name string, keepName bool, f func(s []model.Sample, start, end int64, args []float64) (float64, bool), scalars ...ValueType) {
 		args := append(append([]ValueType{}, scalars...), TypeMatrix)
-		if name == "predict_linear" {
+		switch name {
+		case "predict_linear":
 			args = []ValueType{TypeMatrix, TypeScalar}
+		case "double_exponential_smoothing", "holt_winters":
+			args = []ValueType{TypeMatrix, TypeScalar, TypeScalar}
 		}
 		agg := rangeAggs[name]
 		register(&Function{Name: name, Args: args, Return: TypeVector, call: func(ev *evaluator, a []Expr) (*value, error) {
@@ -492,6 +487,144 @@ func init() {
 		}
 		return quantile(args[0], vs), true
 	}, TypeScalar)
+	over("mad_over_time", func(v []float64) float64 {
+		med := quantile(0.5, v)
+		dev := make([]float64, len(v))
+		for i, x := range v {
+			dev[i] = math.Abs(x - med)
+		}
+		return quantile(0.5, dev)
+	})
+	// ts_of_*_over_time answer the time (in seconds) of the latest sample
+	// with the largest or smallest value, or of the last sample.
+	tsOf := func(name string, better func(a, b float64) bool) {
+		rangeFn(name, false, func(s []model.Sample, _, _ int64, _ []float64) (float64, bool) {
+			j := 0
+			for i := 1; i < len(s); i++ {
+				if better(s[i].V, s[j].V) || s[i].V == s[j].V || math.IsNaN(s[j].V) {
+					j = i
+				}
+			}
+			return float64(s[j].T) / 1000, true
+		})
+	}
+	tsOf("ts_of_max_over_time", func(a, b float64) bool { return a > b })
+	tsOf("ts_of_min_over_time", func(a, b float64) bool { return a < b })
+	rangeFn("ts_of_last_over_time", false, func(s []model.Sample, _, _ int64, _ []float64) (float64, bool) {
+		return float64(s[len(s)-1].T) / 1000, true
+	})
+	// double_exponential_smoothing (holt_winters before Prometheus 3)
+	// smooths a gauge with a smoothing and a trend factor, each in (0, 1).
+	for _, name := range []string{"double_exponential_smoothing", "holt_winters"} {
+		rangeFn(name, false, func(s []model.Sample, _, _ int64, args []float64) (float64, bool) {
+			if len(s) < 2 {
+				return 0, false
+			}
+			sf, tf := args[0], args[1]
+			var s0, s1, b float64
+			s1, b = s[0].V, s[1].V-s[0].V
+			for i := 1; i < len(s); i++ {
+				x := sf * s[i].V
+				if i > 1 {
+					b = tf*(s1-s0) + (1-tf)*b
+				}
+				y := (1 - sf) * (s1 + b)
+				s0, s1 = s1, x+y
+			}
+			return s1, true
+		})
+		inner := functions[name].call
+		fname := name
+		functions[name].call = func(ev *evaluator, a []Expr) (*value, error) {
+			for k, what := range []string{"smoothing factor", "trend factor"} {
+				v, err := ev.eval(a[k+1])
+				if err != nil {
+					return nil, err
+				}
+				for _, f := range v.scalar {
+					if !(f > 0 && f < 1) {
+						return nil, fmt.Errorf("invalid %s in %s(): it must be between 0 and 1, got %v", what, fname, f)
+					}
+				}
+			}
+			return inner(ev, a)
+		}
+	}
+	for _, desc := range []bool{false, true} {
+		name := "sort_by_label"
+		if desc {
+			name += "_desc"
+		}
+		register(&Function{Name: name, Args: []ValueType{TypeVector, TypeString}, Variadic: true, Return: TypeVector,
+			call: func(ev *evaluator, a []Expr) (*value, error) {
+				v, err := ev.eval(a[0])
+				if err != nil {
+					return nil, err
+				}
+				var names []string
+				for _, x := range a[1:] {
+					names = append(names, strArg(x))
+				}
+				sort.SliceStable(v.vecs, func(i, j int) bool {
+					li, lj := v.vecs[i].labels, v.vecs[j].labels
+					for _, n := range names {
+						if c := naturalCompare(li.Get(n), lj.Get(n)); c != 0 {
+							return (c < 0) != desc
+						}
+					}
+					return (li.Key() < lj.Key()) != desc
+				})
+				v.ordered = true
+				return v, nil
+			}})
+	}
+}
+
+// naturalCompare orders strings with their digit runs compared as numbers
+// (a2 before a10).
+func naturalCompare(a, b string) int {
+	i, j := 0, 0
+	for i < len(a) && j < len(b) {
+		ca, cb := a[i], b[j]
+		if isDigit(ca) && isDigit(cb) {
+			si, sj := i, j
+			for i < len(a) && isDigit(a[i]) {
+				i++
+			}
+			for j < len(b) && isDigit(b[j]) {
+				j++
+			}
+			na, nb := strings.TrimLeft(a[si:i], "0"), strings.TrimLeft(b[sj:j], "0")
+			if len(na) != len(nb) {
+				if len(na) < len(nb) {
+					return -1
+				}
+				return 1
+			}
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+			continue
+		}
+		if ca != cb {
+			if ca < cb {
+				return -1
+			}
+			return 1
+		}
+		i++
+		j++
+	}
+	switch {
+	case len(a)-i < len(b)-j:
+		return -1
+	case len(a)-i > len(b)-j:
+		return 1
+	}
+	return 0
 }
 
 func strArg(e Expr) string {

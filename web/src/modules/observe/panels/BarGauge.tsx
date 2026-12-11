@@ -121,14 +121,22 @@ function Bar({
       style={vertical ? { width: thickness } : { minHeight: thickness }}
     >
       {namePlacement !== "hidden" && (
-        <div className="obs-bargauge-name">{item.name}</div>
+        <div
+          className="obs-bargauge-name"
+          style={{ fontSize: Number(options.text?.titleSize) || undefined }}
+        >
+          {item.name}
+        </div>
       )}
       <div className="obs-bargauge-row">
         {fill}
         {valueMode !== "hidden" && (
           <div
             className="obs-bargauge-value"
-            style={valueMode === "color" ? { color: d.color } : undefined}
+            style={{
+              color: valueMode === "color" ? d.color : undefined,
+              fontSize: Number(options.text?.valueSize) || undefined,
+            }}
           >
             {valueText(d)}
             {d.threshold &&
@@ -167,11 +175,19 @@ export default function BarGaugePanel(props: PanelProps) {
       items.length > 1 &&
       items.length <= 12);
   const n = Math.max(1, items.length);
+  // sizing "manual": bars keep at least minVizWidth / minVizHeight and the
+  // list scrolls; "auto" fits them to the panel.
+  const manual = options.sizing === "manual";
   const thickness = vertical
-    ? Math.max(28, Math.floor(width / n) - 8)
+    ? Math.max(
+        28,
+        Math.floor(width / n) - 8,
+        manual ? Number(options.minVizWidth) || 0 : 0,
+      )
     : Math.max(
         24,
         Math.min(options.maxVizHeight ?? 300, Math.floor(height / n) - 6),
+        manual ? Number(options.minVizHeight) || 0 : 0,
       );
   const length = vertical ? height - 60 : width - 160;
   return (
@@ -184,7 +200,14 @@ export default function BarGaugePanel(props: PanelProps) {
       className="obs-bargauge"
     >
       {items.length ? (
-        <div className={"obs-bargauge-list" + (vertical ? " vertical" : "")}>
+        <div
+          className={
+            "obs-bargauge-list" +
+            (vertical ? " vertical" : "") +
+            (manual ? " obs-scroll" : "")
+          }
+          tabIndex={manual ? 0 : undefined}
+        >
           {items.map((it) => (
             <Bar
               key={it.key}

@@ -712,11 +712,39 @@ type Annotation struct {
 	CreatedBy     string   `json:"createdBy"`
 }
 
-// annotationsIn reads native annotations in a range, scoped.
+// AnnotationFilter narrows an annotation read the way Grafana's API does:
+// tags must all match unless MatchAny, an optional panel, and a limit.
+type AnnotationFilter struct {
+	Tags     []string
+	MatchAny bool
+	PanelID  string
+	Limit    int
+}
+
+// annotationsIn reads native annotations in a range, scoped. A region
+// (time to timeEnd) is returned when any part of it overlaps the range.
 func (m *Module) annotationsIn(ctx context.Context, from, to int64, dashboard string, tags []string, scope promql.Scope) ([]Annotation, error) {
+	return m.annotationsFiltered(ctx, from, to, dashboard, AnnotationFilter{Tags: tags, MatchAny: true}, scope)
+}
+
+func (m *Module) annotationsFiltered(ctx context.Context, from, to int64, dashboard string, f AnnotationFilter, scope promql.Scope) ([]Annotation, error) {
+	if f.Limit <= 0 || f.Limit > 2000 {
+		f.Limit = 2000
+	}
+	if f.Tags == nil {
+		f.Tags = []string{}
+	}
+	envs := scope.Environments
+	if envs == nil {
+		envs = []string{}
+	}
+	// The viewer's environments are checked in the query, before the limit.
 	rows, err := m.DB.Query(ctx, `SELECT id, coalesce(dashboard_id::text,''), panel_id, time_ms, time_end_ms, tags, text, coalesce(environment_id::text,''), created_by
 		FROM obs_annotations WHERE time_ms <= $2 AND coalesce(time_end_ms, time_ms) >= $1 AND ($3='' OR dashboard_id::text=$3 OR dashboard_id IS NULL)
-		AND (cardinality($4::text[])=0 OR tags && $4) ORDER BY time_ms DESC LIMIT 2000`, from, to, dashboard, tags)
+		AND (cardinality($4::text[])=0 OR (CASE WHEN $5 THEN tags && $4 ELSE tags @> $4 END))
+		AND ($6='' OR panel_id=$6 OR panel_id='' OR panel_id IS NULL)
+		AND ($7 OR environment_id IS NULL OR environment_id::text = ANY($8::text[]))
+		ORDER BY time_ms DESC LIMIT $9`, from, to, dashboard, f.Tags, f.MatchAny, f.PanelID, scope.All, envs, f.Limit)
 	if err != nil {
 		return nil, err
 	}

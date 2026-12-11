@@ -156,7 +156,14 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- client.Run(runCtx) }()
-	defer func() {
+	// shutdown stops the agent and waits until Run returns, which is after
+	// every task it started has finished.
+	running := true
+	shutdown := func() {
+		if !running {
+			return
+		}
+		running = false
 		stop()
 		select {
 		case err := <-done:
@@ -166,7 +173,8 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 		case <-time.After(3 * time.Second):
 			t.Error("agent did not shut down")
 		}
-	}()
+	}
+	defer shutdown()
 	engine, err := containers.NewEngine(ctx, environments.Environment{Endpoint: "agent://" + client.identity.ID}, nil, core)
 	if err != nil {
 		t.Fatal(err)
@@ -263,6 +271,11 @@ func TestOutboundAgentEngineAndIdentityPersistence(t *testing.T) {
 	if client.identity.TaskKey != core.TaskKey() || !client.signedTasks {
 		t.Fatalf("task key %q, signed tasks %v", client.identity.TaskKey, client.signedTasks)
 	}
+	// New sets what every request tells Core about the agent (its install,
+	// restrictions and options) for the whole process, as an agent starts
+	// once; the running agent may still be sending a task's result, so it
+	// stops first.
+	shutdown()
 	if reloaded, err = New(config); err != nil || !reloaded.signedTasks || reloaded.identity.TaskKey != core.TaskKey() {
 		t.Fatalf("signed-task state not persisted: %v", err)
 	}

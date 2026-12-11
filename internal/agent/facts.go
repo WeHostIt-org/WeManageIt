@@ -31,13 +31,17 @@ import (
 // SSH keys to fingerprints, configuration through the audit redaction.
 
 // factFamilies is the vocabulary, in a stable order.
-var factFamilies = []string{"os", "sysctl", "files", "sshd", "logindefs", "mounts", "modules", "units", "packages", "users", "groups", "sudoers", "ports", "firewall", "docker", "time", "keys"}
+var factFamilies = []string{"os", "sysctl", "files", "sshd", "logindefs", "mounts", "modules", "units", "packages", "users", "groups", "sudoers", "ports", "firewall", "docker", "time", "keys", "audit"}
 
 // factFiles are the only paths "files" reports on (stat only, never read).
 var factFiles = []string{"/etc/passwd", "/etc/shadow", "/etc/group", "/etc/gshadow", "/etc/ssh/sshd_config", "/etc/crontab", "/etc/cron.d", "/etc/cron.daily",
 	"/etc/cron.hourly", "/etc/cron.weekly", "/etc/cron.monthly", "/etc/sudoers", "/etc/docker/daemon.json", "/var/run/docker.sock", "/run/docker.sock",
 	"/etc/default/docker", "/etc/hosts.allow", "/etc/hosts.deny", "/boot/grub/grub.cfg", "/boot/grub2/grub.cfg", "/etc/issue", "/etc/motd",
-	"/sys/module/apparmor/parameters/enabled", "/sys/fs/selinux/enforce"}
+	"/sys/module/apparmor/parameters/enabled", "/sys/fs/selinux/enforce",
+	// Configuration assessment (docs/ASSESSMENTS.md): stat only, so a host
+	// private key is never opened.
+	"/etc/sudoers.d", "/etc/ssh/ssh_host_rsa_key", "/etc/ssh/ssh_host_ecdsa_key", "/etc/ssh/ssh_host_ed25519_key", "/etc/cron.allow", "/etc/at.allow",
+	"/etc/audit", "/etc/audit/auditd.conf", "/etc/audit/rules.d"}
 
 // factSysctls are the kernel parameters "sysctl" reads.
 var factSysctls = []string{"net.ipv4.ip_forward", "net.ipv6.conf.all.forwarding", "net.ipv4.conf.all.accept_redirects", "net.ipv4.conf.default.accept_redirects",
@@ -280,6 +284,8 @@ func (c *Client) collect(ctx context.Context, family string) (any, error) {
 			return nil, err
 		}
 		return c.keyFacts(), nil
+	case "audit":
+		return c.auditFacts()
 	}
 	return nil, errors.New("unknown fact family")
 }

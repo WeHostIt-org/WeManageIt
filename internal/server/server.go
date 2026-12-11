@@ -83,6 +83,7 @@ import (
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
+	"wemanageit/internal/modules/secanalytics"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -2107,6 +2108,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	obsModule.API = Security(a.Protect(recorded))
 	obsModule.Recent = a.Recent
+	// Panel streams close when their session ends or their access goes.
+	obsModule.SessionCheck, obsModule.Sockets = a.SessionAlive, live
 	toAlert := func(e observability.Event) alerts.Event {
 		files := make([]alerts.Attachment, len(e.Attachments))
 		for i, f := range e.Attachments {
@@ -2132,6 +2135,75 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	// Security analytics: detection rules over the firewall's event store,
+	// traffic, the audit trail and (where Observe runs) Observe's logs.
+	// A hit raises an alert; nothing here bans or blocks (docs/DETECTIONS.md).
+	secAnalytics, err := secanalytics.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
+	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
+	// The secret scanner's fingerprint key is sealed with the master key.
+	secAnalytics.Vault = vault
+	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
+	secAnalytics.FIMScan = agentModule.FIMScan
+	// Cases (docs/CASES.md) keep uploads in the binary data store Flows
+	// use, under an owner of their own, and link to Incidents as the person
+	// may see them.
+	secAnalytics.Files = caseFiles{flowModule}
+	// Configuration assessment (docs/ASSESSMENTS.md) runs Compliance's
+	// assessment packs through the agent's read-only facts and ranks
+	// Servers with Vulnerabilities' counts (as the reader may see them) and
+	// the firewall's exposure findings. Where the Compliance pages are not
+	// served (WeSecureIt), its waivers still expire on time from here.
+	secAnalytics.Assess = complianceModule
+	secAnalytics.VulnCounts = func(ctx context.Context, u platform.User, envs []string) (map[string]secanalytics.VulnCounts, error) {
+		in, err := vulnModule.ServerCounts(ctx, u, envs)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]secanalytics.VulnCounts, len(in))
+		for id, c := range in {
+			out[id] = secanalytics.VulnCounts(c)
+		}
+		return out, nil
+	}
+	if !has("compliance") {
+		secAnalytics.ExpireWaivers = complianceModule.ExpireWaivers
+	}
+	if has("incidents") {
+		secAnalytics.ReadIncident = func(r *http.Request, ref string) (secanalytics.IncidentRef, bool) {
+			i, _, ok := incidentModule.ReadIncident(r, ref)
+			if !ok {
+				return secanalytics.IncidentRef{}, false
+			}
+			return secanalytics.IncidentRef{ID: i.ID, Number: i.Number, Title: i.Title, State: i.State}, true
+		}
+	}
+	if has("observability") {
+		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
+		// Security analytics' secret scanner may mask secrets in log
+		// lines before Observe stores them (off by default).
+		obsModule.MaskLogs = secAnalytics.MaskLog
+	}
+	// Security reports go to the Alerters like Vulnerabilities' weekly
+	// report, and include its burn-down as the reader may see it.
+	secAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.SecurityReport, Level: "info", Title: title, Message: message})
+	}
+	if has("vulnerabilities") {
+		secAnalytics.BurnDown = func(ctx context.Context, u platform.User, envs []string, from, to time.Time) (secanalytics.VulnBurnDown, bool, error) {
+			b, ok, err := vulnModule.BurnDown(ctx, u, envs, from, to)
+			out := secanalytics.VulnBurnDown{Days: make([]secanalytics.VulnBurnDay, 0, len(b.Days)), Opened: b.Opened, Fixed: b.Fixed, OpenAtStart: b.OpenAtStart, OpenNow: b.OpenNow}
+			for _, d := range b.Days {
+				out.Days = append(out.Days, secanalytics.VulnBurnDay(d))
+			}
+			return out, ok, err
+		}
+	}
+	secAnalytics.Register(route("secanalytics", private))
+	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),
@@ -2155,6 +2227,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Data sources marked "reach through agent" go out as the agent's
 	// "http" task (the agent needs -plugin-relay), after Core's guard checks.
 	obsModule.AgentHTTP = observability.AgentHTTPVia(agentModule.Relay)
+	// CSV and SQLite data sources can read a file of a share, through the
+	// grants of the account that added them.
+	if fileshareModule != nil {
+		obsModule.ShareRead = fileshareModule.ReadFor
+	}
 	// Container scrape discovery reads the Server's live container list,
 	// where the edition serves containers.
 	if has("containers") {
@@ -2243,6 +2320,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		},
 	}
 	addonModule.Removed = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorRemoved, "alloy-profiler": obsModule.CollectorRemoved}
+	addonModule.Superseded = map[string]func(context.Context, string){"alloy-gateway": obsModule.CollectorSuperseded, "alloy-profiler": obsModule.CollectorSuperseded}
 	addonModule.StepUp = a.Recent
 	obsModule.Profilers = func(ctx context.Context) []observability.ProfilerState {
 		if !has("addons") {
@@ -2258,9 +2336,28 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out
 	}
+	obsModule.Renderers = func(ctx context.Context) []observability.RendererState {
+		if !has("addons") {
+			return nil
+		}
+		list, err := addonModule.Renderers(ctx)
+		if err != nil {
+			return nil
+		}
+		out := []observability.RendererState{}
+		for _, r := range list {
+			out = append(out, observability.RendererState{URL: r.URL, Status: r.Status})
+		}
+		return out
+	}
 	obsModule.Dashboard = dashboardModule.Read
-	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, _ string, keep bool) (string, []grafana.PanelReport, error) {
-		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, "", keep)
+	obsModule.ImportDashboard = func(ctx context.Context, r *http.Request, raw json.RawMessage, inputs map[string]string, folder string, keep bool) (string, []grafana.PanelReport, error) {
+		// Migrated dashboards keep their folder: found by title, made when missing.
+		folderID, err := dashboardModule.FolderByTitle(ctx, r, folder)
+		if err != nil {
+			return "", nil, err
+		}
+		return dashboardModule.ImportGrafana(ctx, r, raw, inputs, folderID, keep)
 	}
 	obsModule.ReachOf = func(ctx context.Context, userID string) (platform.Reach, platform.User, error) {
 		var u platform.User
@@ -2269,6 +2366,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
 		return a.Reach(req, "read"), u, nil
+	}
+	obsModule.ReachAt = func(ctx context.Context, userID, level string) (platform.Reach, platform.User, error) {
+		var u platform.User
+		if err := db.QueryRow(ctx, `SELECT id::text, username, role FROM users WHERE id::text=$1 AND status='active'`, userID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+			return nil, u, err
+		}
+		req, _ := http.NewRequestWithContext(platform.WithUser(ctx, u), "GET", "/", nil)
+		return a.Reach(req, level), u, nil
 	}
 	obsModule.Register(route("observability", private), route("observability", public))
 	lead("observability", obsModule.Start)
@@ -2383,6 +2488,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	public.HandleFunc("GET /api/maintenance", func(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, map[string]bool{"active": false})
 	})
+	// Custom panels' sandbox frame: a fixed document, no session or data.
+	public.HandleFunc("GET /panel-frame/v1", dashboards.PanelFrame)
+	// A public dashboard: its own page without the app shell, under a
+	// strict policy, served only for a live link (publicdash.go).
+	public.HandleFunc("GET /public/dashboards/{key}", obsModule.PublicPage(filepath.Join(webDir, "public-dashboard.html")))
+	// A render job's page, for the Renderer add-on's browser only (render.go).
+	public.HandleFunc("GET /render/jobs/{id}", obsModule.RenderPage(filepath.Join(webDir, "public-dashboard.html")))
 	public.HandleFunc("/", webFiles(webDir))
 	// Requests are counted by the route that answers them.
 	pattern := func(r *http.Request) string {

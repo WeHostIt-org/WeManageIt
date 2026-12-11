@@ -6245,6 +6245,922 @@
     "Status": 200
   },
   {
+    "Name": "readDetectionsOverview",
+    "Method": "GET",
+    "Path": "/api/detections",
+    "Title": "Read the Detections overview",
+    "Note": "Rules by state, hits in 24 hours by severity and per hour, open hits, false positives in 7 days, the rules with most hits, the latest hits and the engine's last run with each source's availability. Counts and hits are of Servers the reader may read; hits tied to no Server (audit trail, Cloudflare) are for administrators. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionsOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDetectionHits",
+    "Method": "GET",
+    "Path": "/api/detections/hits",
+    "Title": "List detection hits",
+    "Note": "Latest first, 100 by default and at most 500 (limit). rule, severity, server and status (open, closed or false_positive) narrow it; before (an id) pages. Only hits of Servers the reader may read; hits tied to no Server are for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Detection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDetectionHit",
+    "Method": "GET",
+    "Path": "/api/detections/hits/{id}",
+    "Title": "Read a detection hit",
+    "Note": "With up to five sample records. Addresses older than the firewall's full-address period are truncated (/24 or /48). 404 outside the reader's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Detection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markHitAsFalsePositive",
+    "Method": "POST",
+    "Path": "/api/detections/hits/{id}/false-positive",
+    "Title": "Mark a hit as a false positive",
+    "Note": "Marks or unmarks it, with a note of up to 500 characters. Needs the Detection Rules right (detections.manage) or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionFalsePositive",
+    "Output": "Detection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDetectionRules",
+    "Method": "GET",
+    "Path": "/api/detections/rules",
+    "Title": "List detection rules",
+    "Note": "Every rule with its state (draft, enabled, tuned, disabled), MITRE ATT\u0026CK techniques from its tags, last run, last error and hit counts in the reader's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDetectionRule",
+    "Method": "POST",
+    "Path": "/api/detections/rules",
+    "Title": "Create a detection rule",
+    "Note": "A condition in the detection language (parsed and bounded: 4 KiB, depth 32, 16 patterns; never passed to SQL) over events, flows, audit or logs, as a match, threshold or new value rule. Needs the Detection Rules right or administrator; rules over the audit trail need an administrator. Body at most 128 KiB. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleInput",
+    "Output": "DetectionRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDetectionRule",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}",
+    "Title": "Read a detection rule",
+    "Note": "With its imported Sigma YAML, when it came from Sigma.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDetectionRule",
+    "Method": "PUT",
+    "Path": "/api/detections/rules/{id}",
+    "Title": "Change a detection rule",
+    "Note": "Saves a new version; current version required (409). A changed definition closes the rule's open hits and forgets what a new value rule learnt. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleInput",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "enableDisableOrDraftRule",
+    "Method": "POST",
+    "Path": "/api/detections/rules/{id}/status",
+    "Title": "Enable, disable or draft a rule",
+    "Note": "status is draft, enabled or disabled; current version required (409). Leaving enabled closes the rule's open hits and resolves their alerts. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleStatus",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRuleSVersions",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}/versions",
+    "Title": "List a rule's versions",
+    "Note": "Latest first, at most 100.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRuleVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRuleSSuppressions",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}/suppressions",
+    "Title": "List a rule's suppressions",
+    "Note": "Active and ended, with how many matches each kept out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionSuppression[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suppressSomeOfRuleSMatches",
+    "Method": "POST",
+    "Path": "/api/detections/rules/{id}/suppressions",
+    "Title": "Suppress some of a rule's matches",
+    "Note": "A condition in the detection language over the rule's source, a reason and 1-2,160 hours. Matching records are kept out of the rule until it expires or is ended. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionSuppressionInput",
+    "Output": "DetectionSuppression",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "endSuppression",
+    "Method": "POST",
+    "Path": "/api/detections/suppressions/{id}/end",
+    "Title": "End a suppression",
+    "Note": "Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "testRuleAgainstLastHours",
+    "Method": "POST",
+    "Path": "/api/detections/test",
+    "Title": "Test a rule against the last hours",
+    "Note": "Runs a definition over the last 1-168 hours (24 by default) of the reader's Servers, at most 200,000 records and 20 seconds: thresholds in consecutive windows, new values after learning from the first quarter. With ruleId, the rule's active suppressions apply. Changes nothing.",
+    "Access": "user",
+    "Input": "DetectionTestInput",
+    "Output": "DetectionTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertSigmaRule",
+    "Method": "POST",
+    "Path": "/api/detections/sigma",
+    "Title": "Convert a Sigma rule",
+    "Note": "Converts Sigma YAML (at most 64 KiB) to a draft rule with its attribution and the warnings of the conversion, or refuses with the reason (such as process creation or correlation rules). Saves nothing. Needs the Detection Rules right or administrator.",
+    "Access": "user",
+    "Input": "DetectionSigmaInput",
+    "Output": "DetectionSigmaResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFieldsRulesCanUse",
+    "Method": "GET",
+    "Path": "/api/detections/fields",
+    "Title": "List the fields rules can use",
+    "Note": "Each source's fields with their types and whether the source is served here (logs need Observe).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionSourceFields[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readMITREATTCKCoverage",
+    "Method": "GET",
+    "Path": "/api/detections/coverage",
+    "Title": "Read MITRE ATT\u0026CK coverage",
+    "Note": "The ATT\u0026CK tactics and techniques that apply to Linux Servers, containers and WeManageIt, each covered (an enabled or tuned rule names it), drafted (rules name it, none enabled) or a gap, with its rules and their hits in the last 30 days on the Servers the reader may read. Sub-techniques count toward their technique; techniques rules name outside the catalogue are under other.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionCoverage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDetectionSettings",
+    "Method": "GET",
+    "Path": "/api/detections/settings",
+    "Title": "Read the detection settings",
+    "Note": "Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDetectionSettings",
+    "Method": "PUT",
+    "Path": "/api/detections/settings",
+    "Title": "Save the detection settings",
+    "Note": "Current version required (409). Turning the engine off stops every rule. Audited.",
+    "Access": "admin",
+    "Input": "DetectionSettings",
+    "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityAnalyticsRetention",
+    "Method": "GET",
+    "Path": "/api/detections/retention",
+    "Title": "Read the security analytics retention",
+    "Note": "How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityRetentionView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecurityAnalyticsRetention",
+    "Method": "PUT",
+    "Path": "/api/detections/retention",
+    "Title": "Save the security analytics retention",
+    "Note": "detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.",
+    "Access": "admin",
+    "Input": "SecurityRetentionSettings",
+    "Output": "SecurityRetentionView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileIntegrityOverview",
+    "Method": "GET",
+    "Path": "/api/fim",
+    "Title": "Read the File Integrity overview",
+    "Note": "Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFileChanges",
+    "Method": "GET",
+    "Path": "/api/fim/changes",
+    "Title": "List file changes",
+    "Note": "Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileIntegritySettings",
+    "Method": "GET",
+    "Path": "/api/fim/settings",
+    "Title": "Read the file integrity settings",
+    "Note": "The kill switch (stopped) and how many Servers are scanned at once (1-8).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FIMSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFileIntegritySettings",
+    "Method": "PUT",
+    "Path": "/api/fim/settings",
+    "Title": "Save the file integrity settings",
+    "Note": "Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.",
+    "Access": "admin",
+    "Input": "FIMSettings",
+    "Output": "FIMSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatIsWatchedOnServer",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Read what is watched on a Server",
+    "Note": "Needs read access to the Server. Off by default; the defaults watch /etc, local binaries, SSH keys, /opt, /srv and cron.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhatIsWatchedOnServer",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Choose what is watched on a Server",
+    "Note": "Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.",
+    "Access": "user",
+    "Input": "FIMConfig",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scanServerSFilesNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fim/scan",
+    "Title": "Scan a Server's files now",
+    "Note": "Same right as choosing what is watched. Runs in the background; refused (409) while the kill switch is on, while a scan of the Server runs, when monitoring is off for it or its agent is not reachable. Read-only on the Server. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMScanStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listServerSFileBaseline",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fim/baseline",
+    "Title": "List a Server's file baseline",
+    "Note": "By path, 200 by default and at most 500 (limit), after a path (after) and below a prefix (prefix). Needs read access to the Server. Metadata and hashes only; files that may hold secrets have no hash.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMBaselineEntry[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAssessmentsOverview",
+    "Method": "GET",
+    "Path": "/api/assessments",
+    "Title": "Read the Assessments overview",
+    "Note": "Each Server the reader may read, with whether configuration assessment is on, its packs, how often it runs, its last run (state, score, passed, failed, waived, checks in error, failing critical and high checks) and whether one runs now; the packs on offer; the kill switch; and what the reader may do. Servers is [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rankServersByRisk",
+    "Method": "GET",
+    "Path": "/api/assessments/risk",
+    "Title": "Rank Servers by risk",
+    "Note": "The Servers the reader may read, most at risk first: configuration assessment results, open vulnerability findings (only for Servers the reader may see in Vulnerabilities) and open exposure findings, with a rank from 0 to 100, a level (act-now, soon, watch, unknown) and the reasons. [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ServerRisk[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAssessmentSettings",
+    "Method": "GET",
+    "Path": "/api/assessments/settings",
+    "Title": "Read the assessment settings",
+    "Note": "The kill switch (stopped) and how many Servers are assessed at once (1-8).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AssessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAssessmentSettings",
+    "Method": "PUT",
+    "Path": "/api/assessments/settings",
+    "Title": "Save the assessment settings",
+    "Note": "Current version required (409). stopped stops every assessment, scheduled or started by hand, until it is cleared. Audited (assessment.settings).",
+    "Access": "admin",
+    "Input": "AssessSettings",
+    "Output": "AssessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askForExceptionToAssessmentChecks",
+    "Method": "POST",
+    "Path": "/api/assessments/exceptions",
+    "Title": "Ask for an exception to assessment checks",
+    "Note": "A Compliance waiver of up to 50 pack checks on one Server the reader may read: reason, kind (accept, compensating or false-positive), owner and expiry, under the Compliance waiver rules (high and critical ones wait for an approval). Needs an operator, the Security Analysis right (security.analyze) or an administrator. Audited (assessment.exception and compliance.waiver.request).",
+    "Access": "user",
+    "Input": "AssessmentExceptionInput",
+    "Output": "ComplianceWaiver",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readServerSAssessmentChoices",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/assessment",
+    "Title": "Read a Server's assessment choices",
+    "Note": "Needs read access to the Server. Off by default; no packs chosen means every pack, every 24 hours.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseServerSAssessment",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/assessment",
+    "Title": "Choose a Server's assessment",
+    "Note": "Needs write access to the Server and the Configuration Assessment right (assessments.run) or administrator, and host management through the agent to turn it on (409). Packs come from the overview; everyHours is 1-168. Current version required (409). Audited (assessment.configure) with before and after.",
+    "Access": "user",
+    "Input": "AssessConfig",
+    "Output": "AssessConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "assessServerNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/assessment/run",
+    "Title": "Assess a Server now",
+    "Note": "Same right as choosing the assessment. Runs in the background through the agent's read-only facts; refused (409) while the kill switch is on, while an assessment of the Server runs, or when assessment is off for the Server. Audited (assessment.run).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMScanStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readServerSAssessmentResults",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/assessment/results",
+    "Title": "Read a Server's assessment results",
+    "Note": "Needs read access to the Server. Each chosen pack's last attempt and the checks of its last finished scan (status, severity, evidence with secret values masked, advice on fixing it, its Compliance finding and any waiver), and up to 90 days of daily scores. Advice only: nothing on the Server is changed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessResults",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "runHunt",
+    "Method": "POST",
+    "Path": "/api/hunt/run",
+    "Title": "Run a hunt",
+    "Note": "A condition in the rules' language over one source (events, flows, logs, fim; audit for administrators) in the last 1-168 hours, on the Servers the reader may read (one with server). Reads up to 200,000 records per period within 20 seconds (504 past it); lists up to 500 matches (limit, 200 by default, newest first, credentials in free text masked); counts matches in 24 slices and, with compare, the period before; counts the 10 most common values of up to 3 fields (facets). Four hunts run at once per Core and two per person (429 past either). logs need Observe (409).",
+    "Access": "user",
+    "Input": "HuntRun",
+    "Output": "HuntResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportHunt",
+    "Method": "POST",
+    "Path": "/api/hunt/export",
+    "Title": "Export a hunt",
+    "Note": "format=csv (default) or json: up to 10,000 matches of the hunt, newest first, as the reader may see them, credentials in free text masked and CSV cells that could be read as formulas quoted. Same limits as running it. Written as it is made and cut at 32 MiB. Audited (hunt.export).",
+    "Access": "user",
+    "Input": "HuntRun",
+    "Output": "HuntExport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedHunts2",
+    "Method": "GET",
+    "Path": "/api/hunt/queries",
+    "Title": "List saved hunts",
+    "Note": "The reader's own queries and those shared with everyone; queries over the audit trail only for administrators. A shared query runs over each reader's own Servers. [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "HuntQuery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveHunt2",
+    "Method": "POST",
+    "Path": "/api/hunt/queries",
+    "Title": "Save a hunt",
+    "Note": "name, source and a condition that compiles; hours 1-168 and up to 3 facets. Sharing (shared) needs the Detection Rules right (detections.manage) or an administrator. At most 200 per person (409). Audited (hunt.query.create).",
+    "Access": "user",
+    "Input": "HuntQueryInput",
+    "Output": "HuntQuery",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSavedHunt2",
+    "Method": "PUT",
+    "Path": "/api/hunt/queries/{id}",
+    "Title": "Change a saved hunt",
+    "Note": "Its owner or an administrator. Current version required (409). Keeping it shared needs no right; sharing it does. Audited (hunt.query.save).",
+    "Access": "user",
+    "Input": "HuntQueryInput",
+    "Output": "HuntQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedHunt",
+    "Method": "DELETE",
+    "Path": "/api/hunt/queries/{id}",
+    "Title": "Delete a saved hunt",
+    "Note": "Its owner or an administrator. Audited (hunt.query.delete) with the query.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readSecretScanningOverview",
+    "Method": "GET",
+    "Path": "/api/secret-scanning",
+    "Title": "Read the Secret Scanning overview",
+    "Note": "Whether the scanner and masking at ingest are on, whether Observe keeps logs here, counts of findings (open, new in 24 hours, resolved, false positives, open per kind) on the Servers the reader may read (findings of no Server for administrators), the kinds detected, how the last scan went and what the reader may do.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecretFindings",
+    "Method": "GET",
+    "Path": "/api/secret-scanning/findings",
+    "Title": "List secret findings",
+    "Note": "Newest sighting first, 100 by default and at most 500 (limit); before (a finding id) pages. status (open by default, resolved, false_positive, all), kind and server narrow it. Only Servers the reader may read. Never the secret: its kind, where it came from, when and how often, and the line with every secret masked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "markSecretFinding",
+    "Method": "POST",
+    "Path": "/api/secret-scanning/findings/{id}/status",
+    "Title": "Mark a secret finding",
+    "Note": "open, resolved (the secret was rotated) or false_positive, with a note of up to 500 characters (credentials in it masked). Needs an operator, the Detection Rules or Security Analysis right, or an administrator, read access to the finding's Server (404 otherwise) and write access to it (403 otherwise; findings of no Server need an administrator). Resolves its alert. A resolved secret seen again opens again. Audited (secrets.finding.status).",
+    "Access": "user",
+    "Input": "SecretStatusInput",
+    "Output": "SecretFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretScanningSettings",
+    "Method": "GET",
+    "Path": "/api/secret-scanning/settings",
+    "Title": "Read the secret scanning settings",
+    "Note": "Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecretScanningSettings",
+    "Method": "PUT",
+    "Path": "/api/secret-scanning/settings",
+    "Title": "Save the secret scanning settings",
+    "Note": "alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.",
+    "Access": "admin",
+    "Input": "SecretSettings",
+    "Output": "SecretSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityDigest",
+    "Method": "GET",
+    "Path": "/api/security-reports/digest",
+    "Title": "Read the security digest",
+    "Note": "days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecurityDigest",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendSecurityDigest",
+    "Method": "POST",
+    "Path": "/api/security-reports/send",
+    "Title": "Send the security digest",
+    "Note": "Builds the digest over every Server for days 7 (default) or 30 and sends it to the Alerters as a security_report alert (info). One send a minute (429). Recorded under deliveries and audited (security.report.send).",
+    "Access": "admin",
+    "Input": "SecurityReportSend",
+    "Output": "SecurityReportSent",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSentSecurityReports",
+    "Method": "GET",
+    "Path": "/api/security-reports/deliveries",
+    "Title": "List sent security reports",
+    "Note": "The last 100 reports sent to the Alerters, by hand or on schedule, with a one-line summary (counts of every Server). [] when there are none.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityReportDelivery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityReportSchedule",
+    "Method": "GET",
+    "Path": "/api/security-reports/settings",
+    "Title": "Read the security report schedule",
+    "Note": "Whether the weekly digest is sent (off by default), and on which day (0 Sunday to 6) and hour in which time zone (Monday 08:00 UTC by default).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityReportSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecurityReportSchedule",
+    "Method": "PUT",
+    "Path": "/api/security-reports/settings",
+    "Title": "Save the security report schedule",
+    "Note": "Current version required (409). Audited (security.report.settings).",
+    "Access": "admin",
+    "Input": "SecurityReportSettings",
+    "Output": "SecurityReportSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecurityCases",
+    "Method": "GET",
+    "Path": "/api/cases",
+    "Title": "List security Cases",
+    "Note": "Newest first, open ones before closed, 100 by default and at most 500 (limit); before (a number) pages. status (open, all, new, investigating, contained, closed), severity, assignee (me, none or a person's ID) and q (title, summary or CASE-number) narrow it. Only Cases the reader may see: administrators all; others those assigned or shared to them, and those tied to Servers that they may read every one of. Cases tied to no Server are for administrators unless assigned or shared.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Case[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "openSecurityCase",
+    "Method": "POST",
+    "Path": "/api/cases",
+    "Title": "Open a security Case",
+    "Note": "Needs the Security cases right (cases.work) or an administrator. detection and alert add a hit or an alert the opener may read as the first evidence; indicators add addresses, hosts, users or Servers. The opener (unless an administrator) is put on the sharing list. Audited (cases.create).",
+    "Access": "user",
+    "Input": "CaseInput",
+    "Output": "Case",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readCaseSettings",
+    "Method": "GET",
+    "Path": "/api/cases/settings",
+    "Title": "Read the Case settings",
+    "Note": "Whether ban actions are offered on Cases (off by default), how long closed Cases are kept and the response and resolution targets per severity.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CaseSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveCaseSettings",
+    "Method": "PUT",
+    "Path": "/api/cases/settings",
+    "Title": "Save the Case settings",
+    "Note": "Current version required (409). Closed Cases are kept 30-3,650 days; targets are 0-8,760 hours (0 is none). Audited (cases.settings).",
+    "Access": "admin",
+    "Input": "CaseSettings",
+    "Output": "CaseSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPeopleCaseMayBeAssignedOrSharedTo",
+    "Method": "GET",
+    "Path": "/api/cases/people",
+    "Title": "List people a Case may be assigned or shared to",
+    "Note": "Active people, by name. Empty unless the reader holds the Security cases right or is an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CasePerson[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchStoredRecordsToAddToCase",
+    "Method": "POST",
+    "Path": "/api/cases/evidence/search",
+    "Title": "Search stored records to add to a Case",
+    "Note": "Read-only. Searches security events, traffic, file changes, logs (where Observe runs) or, for administrators, the audit trail, over the last 1-168 hours of the Servers the reader may read (or one of them), with an optional condition in the detection rules' language. At most 20,000 records are read and 200 returned, latest first; more says the read was cut. Credentials in free text are masked.",
+    "Access": "user",
+    "Input": "EvidenceSearch",
+    "Output": "EvidenceResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCase",
+    "Method": "GET",
+    "Path": "/api/cases/{id}",
+    "Title": "Read a Case",
+    "Note": "By ID or number (12 or CASE-12), with its timeline (items, oldest first). 404 when the reader may not see it. A linked Incident shows only when the reader may open it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCase",
+    "Method": "PATCH",
+    "Path": "/api/cases/{id}",
+    "Title": "Change a Case",
+    "Note": "Needs the Security cases right, the Case's assignment or an administrator. Current version required (409). Closing needs a closure (resolved, false_positive, benign, duplicate, other). Leaving New records the response time; changing the severity moves the targets. Each change is on the timeline and audited (cases.update). 204 when the change took the Case out of the reader's sight.",
+    "Access": "user",
+    "Input": "CaseUpdate",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addToCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/items",
+    "Title": "Add to a Case",
+    "Note": "A hit, alert or stored record the reader may read (copied, with credentials in free text masked), an indicator, a note, a task or a link (https or an in-app page). At most 2,000 entries per Case; a closed Case takes only notes. Copied addresses follow the firewall's full-address period. Audited (cases.item.add).",
+    "Access": "user",
+    "Input": "CaseItemInput",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markCaseTaskDoneOrNot",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/items/{item}/done",
+    "Title": "Mark a Case task done or not",
+    "Note": "Same right as changing the Case. Audited (cases.task).",
+    "Access": "user",
+    "Input": "CaseTaskDone",
+    "Output": "Case",
+    "Params": [
+      "id",
+      "item"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadFileToCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/uploads",
+    "Title": "Upload a file to a Case",
+    "Note": "Multipart form data: the file in the field file (at most 10 MB) and an optional note. Accepted: PDF, PNG, JPEG, GIF, packet captures, ZIP, gzip and text files, checked by their contents; programs and scripts are refused. Stored encrypted in the binary data store. Audited (cases.upload).",
+    "Access": "user",
+    "Input": "CaseUpload",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFileOfCase",
+    "Method": "GET",
+    "Path": "/api/cases/{id}/uploads/{item}",
+    "Title": "Download a file of a Case",
+    "Note": "Needs read access to the Case. Always a download (application/octet-stream, attachment, sandboxed), never shown or run in the browser. Audited (cases.upload.download).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "id",
+      "item"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "shareCase",
+    "Method": "PUT",
+    "Path": "/api/cases/{id}/sharing",
+    "Title": "Share a Case",
+    "Note": "Replaces the people the Case is shared with (at most 50 active people). Sharing shows them the whole Case, evidence included. Same right as changing the Case. Audited (cases.share).",
+    "Access": "user",
+    "Input": "CaseSharing",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mergeCaseIntoAnother",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/merge",
+    "Title": "Merge a Case into another",
+    "Note": "Moves this Case's evidence, notes, tasks and files into the open Case named by into (ID or number), adds its Servers, shares and tags there, and closes this one as a duplicate. Needs the right to change both. Returns the Case merged into. Audited (cases.merge).",
+    "Access": "user",
+    "Input": "CaseMerge",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "linkIncidentToCase",
+    "Method": "PUT",
+    "Path": "/api/cases/{id}/incident",
+    "Title": "Link an Incident to a Case",
+    "Note": "incident is an Incident's ID or number (INC-7) the reader may open; empty unlinks. Not where the edition has no Incidents. Audited (cases.incident).",
+    "Access": "user",
+    "Input": "CaseIncidentLink",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordResponseOnCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/responses",
+    "Title": "Record a response on a Case",
+    "Note": "Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).",
+    "Access": "user",
+    "Input": "CaseResponseInput",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportCase",
+    "Method": "GET",
+    "Path": "/api/cases/{id}/export",
+    "Title": "Export a Case",
+    "Note": "format=pdf (default) or json: the Case and its timeline as the reader sees it; uploads are listed, not included. Needs read access to the Case. Audited (cases.export).",
+    "Access": "user",
+    "Input": "",
+    "Output": "CaseExport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readServerSFirewall",
     "Method": "GET",
     "Path": "/api/environments/{id}/firewall",
@@ -9785,6 +10701,86 @@
     "Status": 200
   },
   {
+    "Name": "listDashboardPlaylists",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists",
+    "Title": "List dashboard playlists",
+    "Note": "Every playlist; playing one shows only the dashboards the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDashboardPlaylist",
+    "Method": "POST",
+    "Path": "/api/dashboard-playlists",
+    "Title": "Create a dashboard playlist",
+    "Note": "Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDashboardPlaylist",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Read a dashboard playlist",
+    "Note": "By ID or uid.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDashboardPlaylist",
+    "Method": "PUT",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Change a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDashboardPlaylist",
+    "Method": "DELETE",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Delete a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "resolvePlaylistForPlaying",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}/dashboards",
+    "Title": "Resolve a playlist for playing",
+    "Note": "The playlist and its dashboards in order, only those the caller may read (checked in the query).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylistPlay",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listDashboardFolders",
     "Method": "GET",
     "Path": "/api/dashboard-folders",
@@ -10181,6 +11177,118 @@
     "Status": 200
   },
   {
+    "Name": "readNotificationPolicyTree",
+    "Method": "GET",
+    "Path": "/api/observe/policies",
+    "Title": "Read the notification policy tree",
+    "Note": "The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replaceNotificationPolicyTree",
+    "Method": "PUT",
+    "Path": "/api/observe/policies",
+    "Title": "Replace the notification policy tree",
+    "Note": "Send the version you read; a stale version gets 409. Provisioned trees are read-only.",
+    "Access": "operator",
+    "Input": "ObservePolicyTree",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testWhereAlertWouldGo",
+    "Method": "POST",
+    "Path": "/api/observe/policies/test",
+    "Title": "Test where an alert would go",
+    "Note": "The policies that take an alert with these labels at the given time, and whether time intervals hold it back.",
+    "Access": "user",
+    "Input": "ObservePolicyTest",
+    "Output": "ObservePolicyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTimeIntervals",
+    "Method": "GET",
+    "Path": "/api/observe/time-intervals",
+    "Title": "List time intervals",
+    "Note": "Named times in Alertmanager format, with how many policies use each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveTimeInterval[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createTimeInterval",
+    "Method": "POST",
+    "Path": "/api/observe/time-intervals",
+    "Title": "Create a time interval",
+    "Note": "Name and intervals: times, weekdays, days_of_month, months, years and location.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateTimeInterval",
+    "Method": "PUT",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Update a time interval",
+    "Note": "Send the version you read. A time interval used by policies keeps its name.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteTimeInterval",
+    "Method": "DELETE",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Delete a time interval",
+    "Note": "Refused while policies use it.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "planProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/plan",
+    "Title": "Plan a provisioning bundle",
+    "Note": "Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/apply",
+    "Title": "Apply a provisioning bundle",
+    "Note": "Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listSLOs",
     "Method": "GET",
     "Path": "/api/observe/slos",
@@ -10369,10 +11477,22 @@
     "Method": "POST",
     "Path": "/api/observe/query",
     "Title": "Run observability queries",
-    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.",
+    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.",
     "Access": "user",
     "Input": "ObserveQueryRequest",
     "Output": "ObserveQueryResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "streamLivePanels",
+    "Method": "POST",
+    "Path": "/api/observe/stream",
+    "Title": "Stream live panels",
+    "Note": "Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.",
+    "Access": "user",
+    "Input": "ObserveQueryRequest",
+    "Output": "ObserveEvents",
     "Params": [],
     "Status": 200
   },
@@ -10399,6 +11519,124 @@
     "Output": "ObserveFrames",
     "Params": [
       "traceId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkQuery",
+    "Method": "POST",
+    "Path": "/api/observe/editor/check",
+    "Title": "Check a query",
+    "Note": "Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.",
+    "Access": "user",
+    "Input": "ObserveEditorCheckInput",
+    "Output": "ObserveEditorCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listQueryFunctions",
+    "Method": "GET",
+    "Path": "/api/observe/editor/functions",
+    "Title": "List query functions",
+    "Note": "language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveEditorFunction[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQueries",
+    "Method": "GET",
+    "Path": "/api/observe/queries",
+    "Title": "List saved queries",
+    "Note": "The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveQuery",
+    "Method": "POST",
+    "Path": "/api/observe/queries",
+    "Title": "Save a query",
+    "Note": "Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "getSavedQuery",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Get a saved query",
+    "Note": "Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateSavedQuery",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Update a saved query",
+    "Note": "Owner, an edit share or an administrator. Current version required (409 when it changed).",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedQuery",
+    "Method": "DELETE",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Delete a saved query",
+    "Note": "Owner or an administrator; its shares go with it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQuerySShares",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "List a saved query's shares",
+    "Note": "Owner or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceSavedQuerySShares",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "Replace a saved query's shares",
+    "Note": "Owner or an administrator. Each share is user:\u003cid\u003e or group:\u003cid\u003e, to view or (canEdit) to edit; at most 100.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryShares",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },
@@ -10577,7 +11815,7 @@
     "Method": "PUT",
     "Path": "/api/observe/settings",
     "Title": "Update observability settings",
-    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.",
+    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.",
     "Access": "admin",
     "Input": "ObserveSettings",
     "Output": "ObserveSettings",
@@ -10589,7 +11827,7 @@
     "Method": "GET",
     "Path": "/api/observe/storage",
     "Title": "Read telemetry storage",
-    "Note": "Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.",
+    "Note": "Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveStorage",
@@ -10665,10 +11903,100 @@
     "Method": "GET",
     "Path": "/api/observe/ingest/stats",
     "Title": "Read ingestion statistics",
-    "Note": "Samples, lines and spans written and dropped, and active series by sender.",
+    "Note": "Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveIngestStats",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIngestSources",
+    "Method": "GET",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "List ingest sources",
+    "Note": "Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveIngestSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "Add an ingest source",
+    "Note": "protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/\u003cslug\u003e) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "ObserveIngestSourceCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateIngestSource",
+    "Method": "PUT",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Update an ingest source",
+    "Note": "Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeIngestSource",
+    "Method": "DELETE",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Remove an ingest source",
+    "Note": "The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/preview",
+    "Title": "Preview an ingest source",
+    "Note": "Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.",
+    "Access": "admin",
+    "Input": "ObserveIngestPreviewInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestDataToIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/{id}/test",
+    "Title": "Send test data to an ingest source",
+    "Note": "Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestTestInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "writeTelemetry",
+    "Method": "POST",
+    "Path": "/api/observe/write",
+    "Title": "Write telemetry",
+    "Note": "For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.",
+    "Access": "user",
+    "Input": "ObserveWriteInput",
+    "Output": "ObserveIngestReport",
     "Params": [],
     "Status": 200
   },
@@ -10853,7 +12181,7 @@
     "Method": "GET",
     "Path": "/api/observe/agent-logs",
     "Title": "List agent log collection",
-    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.",
+    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveAgentLogs[]",
@@ -10879,7 +12207,7 @@
     "Method": "GET",
     "Path": "/api/observe/scrape-jobs",
     "Title": "List scrape jobs",
-    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result.",
+    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveScrapeJob[]",
@@ -10993,6 +12321,68 @@
     "Status": 200
   },
   {
+    "Name": "listPublicDashboardLinks",
+    "Method": "GET",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "List public dashboard links",
+    "Note": "Whether public dashboards are on (enabled) and links: with dashboard=\u003cid\u003e, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePublicLinks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "Make a public dashboard link",
+    "Note": "403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=\u0026var-\u003cname\u003e=.",
+    "Access": "user",
+    "Input": "ObservePublicLinkInput",
+    "Output": "ObservePublicLinkCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRenderingStatus",
+    "Method": "GET",
+    "Path": "/api/observe/render/status",
+    "Title": "Read rendering status",
+    "Note": "installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveRenderStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "drawDashboardOrPanelAsPNGOrPDF",
+    "Method": "POST",
+    "Path": "/api/observe/render",
+    "Title": "Draw a dashboard or panel as PNG or PDF",
+    "Note": "Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.",
+    "Access": "user",
+    "Input": "ObserveRenderInput",
+    "Output": "ObserveRendered",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards/{id}/revoke",
+    "Title": "Revoke a public dashboard link",
+    "Note": "Its creator, the dashboard's administrators or an administrator; it stops at once.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listScheduledReports",
     "Method": "GET",
     "Path": "/api/observe/reports",
@@ -11059,6 +12449,18 @@
     "Status": 200
   },
   {
+    "Name": "listGrafanaMigrations",
+    "Method": "GET",
+    "Path": "/api/observe/migrations",
+    "Title": "List Grafana migrations",
+    "Note": "The last 50 migrations, newest first, with their source and state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveMigrationSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "startMigrationFromGrafana",
     "Method": "POST",
     "Path": "/api/observe/migrations/grafana",
@@ -11089,7 +12491,7 @@
     "Method": "POST",
     "Path": "/api/observe/migrations/{id}/apply",
     "Title": "Apply a migration",
-    "Note": "Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.",
+    "Note": "Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.",
     "Access": "admin",
     "Input": "ObserveMigrationApply",
     "Output": "ObserveAny",
@@ -15350,6 +16752,21 @@
     "Status": 200
   },
   {
+    "Name": "updateCoreAddOnInPlace",
+    "Method": "PUT",
+    "Path": "/api/addons/{id}/installations/{installation}",
+    "Title": "Update a Core add-on in place",
+    "Note": "Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.",
+    "Access": "admin",
+    "Input": "AddonUpdateInput",
+    "Output": "AddonUninstall",
+    "Params": [
+      "id",
+      "installation"
+    ],
+    "Status": 202
+  },
+  {
     "Name": "uninstallCoreAddOn",
     "Method": "DELETE",
     "Path": "/api/addons/{id}/installations/{installation}",
@@ -19034,7 +20451,7 @@
     "Method": "POST",
     "Path": "/api/mcp",
     "Title": "Model Context Protocol",
-    "Note": "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.",
+    "Note": "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.",
     "Access": "admin",
     "Input": "MCPMessage",
     "Output": "MCPMessage",

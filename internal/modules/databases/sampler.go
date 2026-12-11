@@ -30,6 +30,8 @@ const (
 	// persistEvery is how often a sampler records its state in the
 	// database when nothing changed.
 	persistEvery = time.Minute
+	// persistTimeout limits that write; it runs before the next reading.
+	persistTimeout = 3 * time.Second
 )
 
 // ErrBusy is returned when too many instances are sampled fast at once.
@@ -87,6 +89,9 @@ type sampler struct {
 	prev       *Sample // the last successful reading, with its counters
 	wake       chan struct{}
 	reload     bool
+	// hurry is set when a viewer joins without a recent sample with live
+	// detail: the next reading starts at once instead of at the next tick.
+	hurry bool
 	// restart is set when the instance's address or login changed: the
 	// reading in flight, against the old one, is dropped.
 	restart bool
@@ -117,14 +122,22 @@ func (s *sampler) poke() {
 }
 
 // get returns the instance's sampler, making it (and starting its loop)
-// when there is none.
-func (h *hub) get(id string) *sampler {
+// when there is none. setup runs on the sampler, under its lock, before
+// the loop can look at it: a loop started for a viewer or a background
+// interval that is not there yet would find no work and retire at once,
+// leaving the viewer with a sampler that never reads.
+func (h *hub) get(id string, setup func(s *sampler)) *sampler {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s, ok := h.samplers[id]
 	if !ok {
 		s = &sampler{h: h, id: id, watchers: map[*watcher]struct{}{}, wake: make(chan struct{}, 1)}
 		h.samplers[id] = s
+	}
+	if setup != nil {
+		s.mu.Lock()
+		setup(s)
+		s.mu.Unlock()
 	}
 	if !s.running {
 		s.running = true
@@ -166,12 +179,19 @@ func (h *hub) watch(id string, interval time.Duration) (*watcher, []Sample, func
 	if !watched && h.m.MaxFast > 0 && h.fastCount() >= h.m.MaxFast {
 		return nil, nil, nil, ErrBusy
 	}
-	s := h.get(id)
 	w := &watcher{interval: interval, ch: make(chan Sample, 4)}
-	s.mu.Lock()
-	s.watchers[w] = struct{}{}
-	history := append([]Sample(nil), s.history...)
-	s.mu.Unlock()
+	var history []Sample
+	s := h.get(id, func(s *sampler) {
+		s.watchers[w] = struct{}{}
+		history = append([]Sample(nil), s.history...)
+		// A viewer without a recent sample with live detail is read for at
+		// once: waiting for the next tick of a slower schedule (the
+		// background interval, or one kept after the last viewer left)
+		// would leave it without sessions for up to that interval.
+		if n := len(history); n == 0 || !history[n-1].hasDetail() || h.now().Sub(history[n-1].At) >= interval {
+			s.hurry = true
+		}
+	})
 	s.poke()
 	stop := func() {
 		s.mu.Lock()
@@ -209,11 +229,11 @@ func (h *hub) changed(id string) {
 // samples in the background; the others lose theirs.
 func (h *hub) setBackground(intervals map[string]time.Duration) {
 	for id, iv := range intervals {
-		s := h.get(id)
-		s.mu.Lock()
-		changed := s.background != iv
-		s.background = iv
-		s.mu.Unlock()
+		changed := false
+		s := h.get(id, func(s *sampler) {
+			changed = s.background != iv
+			s.background = iv
+		})
 		if changed {
 			s.poke()
 		}
@@ -307,7 +327,7 @@ func (s *sampler) run() {
 				// A changed address, login or setting is read at once,
 				// not at the next tick of the old schedule.
 				s.mu.Lock()
-				if s.reload {
+				if s.reload || s.hurry {
 					next = time.Time{}
 				}
 				s.mu.Unlock()
@@ -319,7 +339,7 @@ func (s *sampler) run() {
 			r.close()
 			r = nil
 		}
-		s.reload, s.restart = false, false
+		s.reload, s.restart, s.hurry = false, false, false
 		s.mu.Unlock()
 		start := s.h.now()
 		var sample Sample
@@ -487,7 +507,7 @@ func (s *sampler) publish(sample Sample) {
 		}
 	}
 	if persist && s.h.m.DB != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), persistTimeout)
 		defer cancel()
 		if sample.OK {
 			_, _ = s.h.m.DB.Exec(ctx, `UPDATE database_instances SET last_sample_at=$2,last_error='',version=$3,role=$4 WHERE id::text=$1`, s.id, sample.At, sample.Version, sample.Role)
@@ -537,9 +557,10 @@ func (m *Module) sample(w http.ResponseWriter, r *http.Request) {
 		got = &history[n-1]
 	} else {
 		// A background reading already running when this viewer joined
-		// has no live detail: wait for the next one, which has. The
-		// deadline allows that reading and the next to run their course.
-		deadline := time.After(2*readTimeout + 2*time.Second)
+		// has no live detail: wait for the next one, which has (it starts
+		// at once, see watch). The deadline allows that reading, its
+		// record write and the next reading to run their course.
+		deadline := time.After(2*readTimeout + persistTimeout + 2*time.Second)
 	wait:
 		for {
 			select {

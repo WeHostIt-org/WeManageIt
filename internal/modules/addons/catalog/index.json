@@ -8,6 +8,7 @@
     "alloy-gateway",
     "alloy-profiler",
     "pyroscope",
+    "renderer",
     "ntfy",
     "apprise",
     "garage",

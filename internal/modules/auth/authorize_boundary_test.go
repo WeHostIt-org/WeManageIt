@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -85,6 +86,31 @@ func TestRightsCheckTheServersTheyName(t *testing.T) {
 	p.grant(t, "user:"+wID, "server", prod, "write")
 	p.call(t, "POST", "/api/backup-policies", map[string]any{"environmentId": prod}, writer, 200)
 	p.call(t, "POST", "/api/backup-policies", map[string]any{"environmentId": prod, "hooks": hooks}, writer, 403)
+}
+
+// CanWrite is the Server check handlers make for routes a right reaches:
+// roles mode by role, resource mode by a write (not execute) permission.
+func TestCanWrite(t *testing.T) {
+	p := newPermFixture(t)
+	ctx := context.Background()
+	vID, _ := p.addUser(t, "wyn", "viewer")
+	oID, _ := p.addUser(t, "oli", "operator")
+	prod, dev := p.servers["prod-1"], p.servers["dev-1"]
+	if p.m.CanWrite(ctx, vID, prod) || !p.m.CanWrite(ctx, oID, prod) {
+		t.Fatal("roles mode: operators write, viewers do not")
+	}
+	p.settings(t, func(s *AccessSettings) { s.Mode = "resources" })
+	if p.m.CanWrite(ctx, oID, prod) {
+		t.Fatal("resource mode: an operator without a permission writes")
+	}
+	p.grant(t, "user:"+vID, "server", dev, "execute")
+	p.grant(t, "user:"+vID, "server", prod, "write")
+	if !p.m.CanWrite(ctx, vID, prod) || p.m.CanWrite(ctx, vID, dev) {
+		t.Fatal("resource mode: write on prod only")
+	}
+	if p.m.CanWrite(ctx, platform.ID(), prod) {
+		t.Fatal("an unknown person writes")
+	}
 }
 
 func TestJSONBodyFoldsKeys(t *testing.T) {

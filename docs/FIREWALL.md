@@ -112,6 +112,9 @@ the addresses administrators and operators signed in from in the last day, and C
 Nothing in Investigate, Logs, Reports, Alerts, the command line or the MCP tools can change a Server or an outside
 service. **Block in Cloudflare** on an address page opens the same guarded Cloudflare dialog as the Cloudflare tab.
 
+[Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
+long as, and with addresses truncated like, the events.
+
 ## What Is Read
 
 The agent reads, on the host:

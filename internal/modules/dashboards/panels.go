@@ -25,7 +25,7 @@ const maxTargets = 26
 // panelKeys are the top-level panel settings every panel may hold.
 var panelKeys = []string{"datasource", "targets", "transformations", "fieldConfig", "options", "interval", "maxDataPoints",
 	"timeFrom", "timeShift", "repeat", "repeatDirection", "maxPerRow", "links", "libraryPanel", "library", "description",
-	"transparent", "hideTimeOverride", "cacheTimeout", "queryCachingTTL"}
+	"transparent", "hideTimeOverride", "cacheTimeout", "queryCachingTTL", "compareTo", "actions", "style"}
 
 var (
 	refIDPattern  = regexp.MustCompile(`^[^\x00-\x1f]{1,64}$`)
@@ -59,6 +59,11 @@ var panelTypes = []panelType{
 	{"obs.dashlist", "Dashboard list", "Dashboards by search, tag or folder", 4, 8},
 	{"obs.annolist", "Annotations list", "Annotations on this or other dashboards", 4, 8},
 	{"obs.news", "News", "Items from an RSS or Atom feed", 4, 8},
+	{"obs.candlestick", "Candlestick", "Open, high, low and close per interval, with volume", 6, 8},
+	{"obs.xychart", "XY chart", "Points or lines of one numeric field against another", 6, 8},
+	{"obs.trend", "Trend", "Series over a numeric x field that only grows, such as distance or count", 6, 8},
+	{"obs.canvas", "Canvas", "Text, values, shapes and links placed freely and bound to data", 6, 8},
+	{"obs.custom", "Custom panel", "Your own visualization, run in a sandbox with the panel's data", 6, 8},
 	{"obs.row", "Row", "A heading row that collapses and holds the panels below it", 12, 1},
 	{"obs.placeholder", "Unsupported panel", "A panel that can't be drawn here yet, with the original kept", 4, 4},
 }
@@ -75,6 +80,10 @@ func init() {
 			s.check = checkPlaceholder
 		case "obs.news":
 			s.check = checkPanelWith("url")
+		case "obs.custom":
+			s.check = checkCustom
+		case "obs.canvas":
+			s.check = checkCanvas
 		default:
 			s.check = checkPanelWith()
 		}
@@ -152,12 +161,18 @@ func checkPanelWith(extra ...string) func(c config) error {
 			}
 		}
 		if err := checkAll(ignore(c.text("interval", 64)), ignore(c.text("timeFrom", 64)), ignore(c.text("timeShift", 64)),
-			ignore(c.text("repeat", 64)), ignore(c.choice("repeatDirection", "h", "v")), ignore(c.number("maxPerRow", 1, 48, 4)),
+			ignore(c.text("cacheTimeout", 64)), ignore(c.text("compareTo", 64)), ignore(c.text("repeat", 64)), ignore(c.choice("repeatDirection", "h", "v")), ignore(c.number("maxPerRow", 1, 48, 4)),
 			ignore(c.number("maxDataPoints", 0, 100000, 0)), ignore(c.text("description", 4000)), c.flag("transparent"),
 			c.flag("hideTimeOverride")); err != nil {
 			return err
 		}
 		if _, err := libraryRef(c); err != nil {
+			return err
+		}
+		if err := checkActions(c["actions"]); err != nil {
+			return err
+		}
+		if err := checkStyle(c["style"]); err != nil {
 			return err
 		}
 		if u, err := c.text("url", 2000); err != nil {

@@ -1200,6 +1200,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.FIMScanTask:
+		// Read-only: metadata and hashes of files below allowed paths, never
+		// their contents (internal/agent/fim.go).
+		var body []byte
+		if body, err = json.Marshal(c.fimScan(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case agentprotocol.FirewallApplyTask, agentprotocol.FirewallConfirmTask, agentprotocol.FirewallRollbackTask:
 		// Changes to WeManageIt's own nftables table only, with -firewall-
 		// manage, the agent's own checks and its automatic rollback

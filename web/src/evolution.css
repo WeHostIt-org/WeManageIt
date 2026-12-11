@@ -3387,6 +3387,10 @@ input[type="file"]::file-selector-button {
     display: block;
     white-space: normal;
   }
+  /* A caption in a block table would shrink to its longest word. */
+  table[data-cards] > caption {
+    display: block;
+  }
   table[data-cards] > thead {
     display: block;
   }

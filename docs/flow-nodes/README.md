@@ -53,6 +53,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Compress | `core.compress` | Files | Puts items' files in ZIP archives, or gzips each file. | [compress.md](compress.md) |
 | Decompress | `core.decompress` | Files | Unpacks ZIP, gzip, tar and tar.gz archives into files. | [decompress.md](decompress.md) |
 | SFTP | `core.sftp` | Files | Lists, downloads, uploads, deletes and renames files on a host over SFTP, with an SSH Credential. | [sftp.md](sftp.md) |
+| Secret Scan | `core.secretScan` | Files | Looks for passwords, keys and tokens in items' files, such as a repository's, and outputs where they are, never the secret. | [secret-scan.md](secret-scan.md) |
 | HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
 | Database | `core.database` | Core | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource: a query with bound parameters, or a select, insert, update, upsert or delete. | [database.md](database.md) |
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |
@@ -75,6 +76,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Start Runbook | `wmi.runbook` | WeManageIt | Starts a Runbook run for people to work through. | [start-runbook.md](start-runbook.md) |
 | Check Change Calendar | `wmi.change.check` | WeManageIt | Sends each item to **allowed** or **blocked**, by the change calendar's decision. | [check-change-calendar.md](check-change-calendar.md) |
 | Query Observe | `wmi.observe.query` | WeManageIt | Queries Observe's metrics (PromQL) or logs (LogQL). | [query-observe.md](query-observe.md) |
+| Write to Observe | `wmi.observe.write` | WeManageIt | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | [write-observe.md](write-observe.md) |
 | Search Inventory | `wmi.inventory` | WeManageIt | Searches Inventory's assets, reads their relationships, or assesses an operation's impact. | [search-inventory.md](search-inventory.md) |
 | AI Agent | `ai.agent` | AI | Runs a model with tools (the nodes on its Tools handle), memory and a streamed reply, as text or JSON of a schema, within a token budget. | [ai-agent.md](ai-agent.md) |
 | Document Loader | `ai.documentLoader` | AI | Turns text, Markdown, HTML, JSON or CSV in each item into documents. | [document-loader.md](document-loader.md) |
