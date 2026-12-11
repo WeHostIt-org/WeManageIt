@@ -24,8 +24,11 @@ import (
 
 // Version is the policy version. Agents report the version they enforce
 // (agentprotocol.Tenancy); Core sends tenant tasks only to agents that
-// report at least this one.
-const Version = 1
+// report at least this one. Version 2 (TN5 part four review) adds the
+// CPU, process, health check, published port, replica, label and Compose
+// environment checks, so an agent that enforces only version 1 receives no
+// tenant work.
+const Version = 2
 
 // Label marks every object Core creates for a tenant on a node with the
 // tenant's ID. It is set by Core, never taken from the tenant, and the
@@ -33,8 +36,20 @@ const Version = 1
 const Label = "io.wemanageit.tenant"
 
 // reservedLabels are label prefixes a tenant may not set: WeManageIt's own,
-// and Docker's and Compose's, which group objects into projects and stacks.
-var reservedLabels = []string{"io.wemanageit.", "wemanageit.", "com.docker.", "com.wemanageit.", "org.opencontainers.wemanageit"}
+// and Docker's and Compose's, which group objects into projects and stacks;
+// and those of tools a platform commonly runs on a node that act on any
+// container's labels there: reverse proxies, which would route a hostname
+// of the platform's or another tenant's to the tenant's container (Traefik,
+// Caddy Docker Proxy, SWAG, nginx-proxy), and schedulers and updaters that
+// would run jobs or start, stop and replace containers on its say (Ofelia,
+// Watchtower, Sablier). A tool that reads other labels must be told on the
+// node to ignore containers carrying Label (docs/TENANCY.md).
+var reservedLabels = []string{"io.wemanageit.", "wemanageit.", "com.docker.", "com.wemanageit.", "org.opencontainers.wemanageit",
+	"traefik.", "caddy", "swag", "com.github.nginx-proxy.", "com.github.jrcs.letsencrypt_nginx_proxy_companion.",
+	"ofelia.", "com.centurylinklabs.watchtower.", "sablier."}
+
+// reservedWhat names the reserved labels in a refusal.
+const reservedWhat = "reserved labels (io.wemanageit., com.docker., traefik., caddy and the like)"
 
 // Prefix is the start of every name Core gives a tenant's objects on a
 // node: "t<tenant>-". The dash ends the number, so tenant 2's prefix is
@@ -309,6 +324,29 @@ func parsePorts(spec, proto string) ([]HostPort, error) {
 		out = append(out, HostPort{Port: p, Proto: proto})
 	}
 	return out, nil
+}
+
+// MaxHostPorts is the most host ports one container, or one Compose file
+// with its replicas, may publish, the ports Docker chooses included: Docker
+// runs a forwarding process per published port and address family on the
+// node, which every tenant shares.
+const MaxHostPorts = 100
+
+// rangeSize is how many ports a container port or range ("80",
+// "8000-8010", "80/tcp") names; one when it cannot be read, which Docker
+// then refuses itself.
+func rangeSize(spec string) int {
+	spec, _, _ = strings.Cut(strings.TrimSpace(spec), "/")
+	lo, hi, ok := strings.Cut(spec, "-")
+	if !ok {
+		return 1
+	}
+	a, err1 := strconv.Atoi(lo)
+	b, err2 := strconv.Atoi(hi)
+	if err1 != nil || err2 != nil || b < a {
+		return 1
+	}
+	return b - a + 1
 }
 
 // anyHost reports a host address that publishes on every interface, the

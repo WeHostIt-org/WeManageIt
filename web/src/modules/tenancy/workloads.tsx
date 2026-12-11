@@ -3,11 +3,34 @@
 // offered to the tenant, only its own containers, only their lines, and no
 // host facts.
 import { useEffect, useState, type FormEvent } from "react";
-import { RefreshCw, Search } from "lucide-react";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
+import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
-import { Empty, ErrorBox, Field, TableWrap } from "../../components/ui";
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  StateIcon,
+  TableWrap,
+} from "../../components/ui";
 import { Status, type Tone } from "../../components/workspace";
+
+/** WorkResult is what a write on a container or Stack answers. */
+export type WorkResult = {
+  id?: string;
+  version?: number;
+  deployed: boolean;
+  error?: string;
+  output?: string;
+  removedVolumes: string[];
+  keptVolumes: string[];
+};
+
+/** shortName is a container's name without the tenant's prefix, which is
+ * what the tenant typed and types again to remove it. */
+export const shortName = (name: string) => name.replace(/^t\d+-/, "");
 
 export type TenantServer = {
   id: string;
@@ -66,8 +89,10 @@ const ports = (c: TenantContainer) =>
     .join(", ") || "None";
 
 /** ServersPanel lists the servers offered to the tenant and, for the one
- * chosen, the tenant's own containers there. */
-export function ServersPanel() {
+ * chosen, the tenant's own containers there. canWrite shows the actions
+ * (Operators and up, not suspended, not support access); the server checks
+ * the same itself. */
+export function ServersPanel({ canWrite = false }: { canWrite?: boolean }) {
   const [servers, setServers] = useState<TenantServer[] | null>(null),
     [error, setError] = useState(""),
     [chosen, setChosen] = useState("");
@@ -136,6 +161,7 @@ export function ServersPanel() {
             <ContainerList
               key={chosen}
               server={servers.find((s) => s.id === chosen)!}
+              canWrite={canWrite}
             />
           )}
         </>
@@ -144,18 +170,26 @@ export function ServersPanel() {
   );
 }
 
-function ContainerList({ server }: { server: TenantServer }) {
+const actionLabels = { start: "Start", stop: "Stop", restart: "Restart" };
+
+function ContainerList({
+  server,
+  canWrite,
+}: {
+  server: TenantServer;
+  canWrite: boolean;
+}) {
   const [list, setList] = useState<TenantContainer[] | null>(null),
     [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false),
+    [creating, setCreating] = useState(false),
+    [removing, setRemoving] = useState<TenantContainer | null>(null);
+  const base = `/tenant/servers/${encodeURIComponent(server.id)}/containers`;
   async function load() {
     setBusy(true);
     try {
-      setList(
-        await api<TenantContainer[]>(
-          `/tenant/servers/${encodeURIComponent(server.id)}/containers`,
-        ),
-      );
+      setList(await api<TenantContainer[]>(base));
       setError("");
     } catch (e) {
       setError(message(e));
@@ -166,15 +200,44 @@ function ContainerList({ server }: { server: TenantServer }) {
   useEffect(() => {
     void load();
   }, []);
+  async function act(c: TenantContainer, action: keyof typeof actionLabels) {
+    setBusy(true);
+    setNotice("");
+    try {
+      await api(`${base}/${encodeURIComponent(c.id)}/${action}`, "POST");
+      setNotice(`${actionLabels[action]}: ${shortName(c.name)} done.`);
+      await load();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
   return (
     <div className="tenancy-panel" aria-labelledby="containers-title">
       <div className="tenancy-panel-head">
         <h3 id="containers-title">Your Containers on {server.name}</h3>
-        <button type="button" disabled={busy} onClick={() => void load()}>
-          <RefreshCw size={15} aria-hidden="true" /> Refresh
-        </button>
+        <div className="tenancy-row-actions">
+          {canWrite && (
+            <button
+              type="button"
+              className="primary"
+              disabled={!server.ready}
+              onClick={() => setCreating(true)}
+            >
+              <Plus size={15} aria-hidden="true" /> New Container
+            </button>
+          )}
+          <button type="button" disabled={busy} onClick={() => void load()}>
+            <RefreshCw size={15} aria-hidden="true" /> Refresh
+          </button>
+        </div>
       </div>
       <ErrorBox error={error} />
+      {notice && (
+        <p className="help-text" role="status">
+          {notice}
+        </p>
+      )}
       {!list ? (
         !error && <p aria-busy="true">Loading…</p>
       ) : list.length === 0 ? (
@@ -192,6 +255,7 @@ function ContainerList({ server }: { server: TenantServer }) {
                 <th scope="col">Project</th>
                 <th scope="col">Ports</th>
                 <th scope="col">Created</th>
+                {canWrite && <th scope="col">Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -213,13 +277,337 @@ function ContainerList({ server }: { server: TenantServer }) {
                   </td>
                   <td className="mono">{ports(c)}</td>
                   <td>{formatDateTime(new Date(c.created * 1000))}</td>
+                  {canWrite && (
+                    <td>
+                      <div className="tenancy-row-actions">
+                        {(c.state === "running"
+                          ? (["stop", "restart"] as const)
+                          : (["start"] as const)
+                        ).map((a) => (
+                          <button
+                            key={a}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void act(c, a)}
+                          >
+                            {actionLabels[a]}
+                            <span className="sr-only"> {c.name}</span>
+                          </button>
+                        ))}
+                        {!c.project && (
+                          <button
+                            type="button"
+                            className="danger"
+                            disabled={busy}
+                            onClick={() => setRemoving(c)}
+                          >
+                            Remove<span className="sr-only"> {c.name}</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
           </table>
         </TableWrap>
       )}
+      {canWrite && list && list.some((c) => c.project) && (
+        <p className="help-text">
+          Containers of a Stack are removed with their Stack, on the Stacks tab.
+        </p>
+      )}
+      {creating && (
+        <ContainerDialog
+          base={base}
+          server={server}
+          onClose={() => setCreating(false)}
+          onDone={(name) => {
+            setCreating(false);
+            setNotice(`Created and started ${name}.`);
+            void load();
+          }}
+        />
+      )}
+      {removing && (
+        <RemoveDialog
+          kind="Container"
+          name={shortName(removing.name)}
+          path={`${base}/${encodeURIComponent(removing.id)}`}
+          onClose={() => setRemoving(null)}
+          onDone={(r) => {
+            setRemoving(null);
+            setNotice(removedNotice(shortName(removing.name), r));
+            void load();
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/** removedNotice says what a removal took away and what it kept. */
+export function removedNotice(name: string, r: WorkResult) {
+  let s = `Removed ${name}.`;
+  if (r.removedVolumes.length > 0)
+    s += ` Removed volumes: ${r.removedVolumes.join(", ")}.`;
+  if (r.keptVolumes.length > 0)
+    s += ` Kept volumes still in use: ${r.keptVolumes.join(", ")}.`;
+  return s;
+}
+
+/** RemoveDialog removes a container or a Stack once its name is typed. */
+export function RemoveDialog({
+  kind,
+  name,
+  path,
+  onClose,
+  onDone,
+}: {
+  kind: "Container" | "Stack";
+  name: string;
+  path: string;
+  onClose: () => void;
+  onDone: (r: WorkResult) => void;
+}) {
+  const errs = useFormErrors();
+  const [busy, setBusy] = useState(false),
+    [typed, setTyped] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    try {
+      onDone(
+        await api<WorkResult>(path, "DELETE", {
+          confirm: typed,
+          volumes: f.get("volumes") === "on",
+        }),
+      );
+    } catch (err) {
+      errs.fail(err, { confirm: ["name to confirm"] });
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Remove ${kind} “${name}”?`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <div className="tenancy-banner state-surface state-bad">
+          <StateIcon state="bad" />
+          <span>
+            {kind === "Stack"
+              ? "This takes its containers and networks down and forgets the Stack. It cannot be undone."
+              : "This stops and removes the container. It cannot be undone."}{" "}
+            With its volumes, their data is gone for good too; only your
+            tenant&apos;s named volumes are removed, and one another container
+            still uses is kept.
+          </span>
+        </div>
+        <ErrorBox error={errs.error} stay />
+        <label className="check">
+          <input type="checkbox" name="volumes" /> Also Remove Its Volumes
+        </label>
+        <Field label={`Type ${name} to confirm`} {...errs.field("confirm")}>
+          <input
+            name="confirm"
+            required
+            autoComplete="off"
+            className="mono"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="danger" disabled={busy || typed !== name}>
+            Remove {kind}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** splitList reads "a, b" or one item per line. */
+const splitList = (v: FormDataEntryValue | null) =>
+  String(v ?? "")
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/** ContainerDialog creates and starts a container from an image already on
+ * the server. Limits are required; the server checks everything again. */
+function ContainerDialog({
+  base,
+  server,
+  onClose,
+  onDone,
+}: {
+  base: string;
+  server: TenantServer;
+  onClose: () => void;
+  onDone: (name: string) => void;
+}) {
+  const errs = useFormErrors();
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const ports = splitList(f.get("ports")).map((p) => {
+      const [host, rest = ""] = p.split(":");
+      const [container, proto = "tcp"] = rest.split("/");
+      return { host: Number(host), container: Number(container), proto };
+    });
+    const volumes = splitList(f.get("volumes")).map((v) => {
+      const [name, target = "", mode] = v.split(":");
+      return { name, target, readOnly: mode === "ro" };
+    });
+    const command = String(f.get("command") ?? "").trim();
+    setBusy(true);
+    try {
+      await api(base, "POST", {
+        name: f.get("name"),
+        image: f.get("image"),
+        memoryMb: Number(f.get("memory")),
+        cpus: Number(f.get("cpus")),
+        pids: Number(f.get("pids")),
+        ports,
+        env: String(f.get("env") ?? "")
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        command: command ? command.split(/\s+/) : [],
+        restart: f.get("restart"),
+        network: f.get("network"),
+        volumes,
+      });
+      onDone(String(f.get("name")));
+    } catch (err) {
+      errs.fail(err, {
+        name: ["name"],
+        image: ["image"],
+        memory: ["memory"],
+        cpus: ["cpu"],
+        pids: ["process"],
+        ports: ["port"],
+        volumes: ["volume"],
+        network: ["network"],
+        env: ["environment"],
+      });
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`New Container on ${server.name}`} onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBox error={errs.error} stay />
+        <Field label="Name" {...errs.field("name")}>
+          <input
+            name="name"
+            required
+            maxLength={40}
+            pattern="[a-z0-9][a-z0-9_.\-]*"
+            autoComplete="off"
+            className="mono"
+          />
+        </Field>
+        <Field label="Image" {...errs.field("image")}>
+          <input
+            name="image"
+            required
+            maxLength={255}
+            placeholder="nginx:1.27"
+            className="mono"
+          />
+        </Field>
+        <p className="help-text">
+          Use an image already on the server; images are not downloaded for
+          tenants.
+        </p>
+        <div className="form-grid">
+          <Field label="Memory (MiB)" {...errs.field("memory")}>
+            <input
+              name="memory"
+              type="number"
+              min={6}
+              required
+              defaultValue={256}
+            />
+          </Field>
+          <Field label="CPUs" {...errs.field("cpus")}>
+            <input
+              name="cpus"
+              type="number"
+              min={0.01}
+              step={0.01}
+              required
+              defaultValue={0.5}
+            />
+          </Field>
+          <Field label="Processes" {...errs.field("pids")}>
+            <input
+              name="pids"
+              type="number"
+              min={1}
+              required
+              defaultValue={100}
+            />
+          </Field>
+        </div>
+        <Field label="Published Ports (optional)" {...errs.field("ports")}>
+          <input
+            name="ports"
+            placeholder="8080:80, 8443:443"
+            className="mono"
+          />
+        </Field>
+        <p className="help-text">
+          Server port, then container port. Server ports start at 1024.
+        </p>
+        <Field label="Volumes (optional)" {...errs.field("volumes")}>
+          <input name="volumes" placeholder="data:/data" className="mono" />
+        </Field>
+        <p className="help-text">
+          Named volumes and where they appear in the container; add :ro for
+          read-only. Missing ones are made for your tenant.
+        </p>
+        <Field label="Environment (optional)" {...errs.field("env")}>
+          <textarea
+            name="env"
+            rows={3}
+            className="mono"
+            placeholder="KEY=value"
+          />
+        </Field>
+        <Field label="Command (optional)">
+          <input name="command" className="mono" />
+        </Field>
+        <div className="form-grid">
+          <Field label="Restart">
+            <select name="restart" defaultValue="unless-stopped">
+              <option value="no">Never</option>
+              <option value="on-failure">On Failure</option>
+              <option value="unless-stopped">Unless Stopped</option>
+              <option value="always">Always</option>
+            </select>
+          </Field>
+          <Field label="Network (optional)" {...errs.field("network")}>
+            <input name="network" placeholder="default" className="mono" />
+          </Field>
+        </div>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            Create Container
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

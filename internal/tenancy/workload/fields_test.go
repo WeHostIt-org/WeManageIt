@@ -40,6 +40,7 @@ var engineAPI = map[string][]string{
 	"tmpfsOptions":  {"SizeBytes", "Mode", "Options"},
 	"logConfig":     {"Type", "Config"},
 	"restart":       {"Name", "MaximumRetryCount"},
+	"healthcheck":   {"Test", "Interval", "Timeout", "Retries", "StartPeriod", "StartInterval"},
 	"portBinding":   {"HostIp", "HostPort"},
 	"network": {"Name", "CheckDuplicate", "Driver", "Scope", "Internal", "Attachable", "Ingress", "ConfigOnly", "ConfigFrom",
 		"IPAM", "EnableIPv4", "EnableIPv6", "Options", "Labels"},
@@ -51,7 +52,7 @@ var engineAPI = map[string][]string{
 var policyTables = map[string]map[string]rule{
 	"container": containerFields, "hostconfig": hostConfigFields, "networking": networkingFields, "endpoint": endpointFields,
 	"endpointIPAM": endpointIPAMFields, "mount": mountFields, "volumeOptions": volumeOptionFields, "tmpfsOptions": tmpfsOptionFields,
-	"logConfig": logConfigFields, "restart": restartFields, "portBinding": portBindingFields, "network": networkFields,
+	"logConfig": logConfigFields, "restart": restartFields, "healthcheck": healthcheckFields, "portBinding": portBindingFields, "network": networkFields,
 	"ipam": ipamFields, "volume": volumeFields, "connect": connectFields,
 }
 

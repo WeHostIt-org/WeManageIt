@@ -13,6 +13,7 @@ import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
 import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
 import { OwnUsagePanel } from "./quotas";
 import { LogsPanel, ServersPanel } from "./workloads";
+import { StacksPanel } from "./stacks";
 import {
   roleLabel,
   statusLabels,
@@ -145,6 +146,7 @@ export function TenantSwitcher({ me }: { me: TenancyMe }) {
 const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "overview", label: "Overview" },
   { id: "servers", label: "Servers" },
+  { id: "stacks", label: "Stacks" },
   { id: "logs", label: "Logs" },
   { id: "notifications", label: "Notifications" },
   { id: "members", label: "Members" },
@@ -176,6 +178,13 @@ export function TenantShell({
     !current.support && (current.role === "owner" || current.role === "admin");
   const suspended = current.status === "suspended";
   const readOnly = suspended || !!current.support;
+  // Writing on containers and Stacks needs Operator or more (the server
+  // checks the same).
+  const operate =
+    !readOnly &&
+    (current.role === "owner" ||
+      current.role === "admin" ||
+      current.role === "operator");
   const loadView = () =>
     api<TenantView>("/tenant")
       .then(setView)
@@ -281,7 +290,8 @@ export function TenantShell({
               />
             </section>
           )}
-          {active === "servers" && <ServersPanel />}
+          {active === "servers" && <ServersPanel canWrite={operate} />}
+          {active === "stacks" && <StacksPanel canWrite={operate} />}
           {active === "logs" && <LogsPanel />}
           {active === "notifications" && (
             <NotificationsPanel readOnly={readOnly} />

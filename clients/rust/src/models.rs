@@ -71230,6 +71230,58 @@ pub struct TenantContainer {
     pub status: ::std::string::String,
 }
 
+/// `TenantContainerInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantContainerInput {
+    #[serde(rename = "command", skip_serializing_if = "::std::option::Option::is_none")]
+    pub command: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "cpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cpus: ::std::option::Option<f64>,
+    #[serde(rename = "engine", skip_serializing_if = "::std::option::Option::is_none")]
+    pub engine: ::std::option::Option<::serde_json::Value>,
+    #[serde(rename = "env", skip_serializing_if = "::std::option::Option::is_none")]
+    pub env: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "image", skip_serializing_if = "::std::option::Option::is_none")]
+    pub image: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "memoryMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub memory_mb: ::std::option::Option<i64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pids: ::std::option::Option<i64>,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<TenantContainerInputPortsItem>>,
+    #[serde(rename = "restart", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restart: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub volumes: ::std::option::Option<::std::vec::Vec<TenantContainerInputVolumesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantContainerInputPortsItem {
+    #[serde(rename = "container", skip_serializing_if = "::std::option::Option::is_none")]
+    pub container: ::std::option::Option<i64>,
+    #[serde(rename = "host", skip_serializing_if = "::std::option::Option::is_none")]
+    pub host: ::std::option::Option<i64>,
+    #[serde(rename = "proto", skip_serializing_if = "::std::option::Option::is_none")]
+    pub proto: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantContainerInputVolumesItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "readOnly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_only: ::std::option::Option<bool>,
+    #[serde(rename = "target", skip_serializing_if = "::std::option::Option::is_none")]
+    pub target: ::std::option::Option<::std::string::String>,
+}
+
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct TenantContainerPortsItem {
@@ -71963,6 +72015,16 @@ pub struct TenantRecordUsage {
     pub pending_invitations: i64,
 }
 
+/// `TenantRemoveInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantRemoveInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+    #[serde(rename = "volumes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub volumes: ::std::option::Option<bool>,
+}
+
 /// `TenantRoleInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -72020,6 +72082,42 @@ pub struct TenantServer {
     pub online: bool,
     #[serde(rename = "ready")]
     pub ready: bool,
+}
+
+/// `TenantStack` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantStack {
+    #[serde(rename = "definition")]
+    pub definition: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "serverName")]
+    pub server_name: ::std::string::String,
+    #[serde(rename = "services", skip_serializing_if = "::std::option::Option::is_none")]
+    pub services: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "updated")]
+    pub updated: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantStackInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantStackInput {
+    #[serde(rename = "definition")]
+    pub definition: ::std::string::String,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "serverId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
 }
 
 /// `TenantSupportGrant` in the OpenAPI contract.
@@ -72106,6 +72204,8 @@ pub struct TenantUsageOverviewKindsItem {
     pub key: ::std::string::String,
     #[serde(rename = "label")]
     pub label: ::std::string::String,
+    #[serde(rename = "perServer")]
+    pub per_server: bool,
     #[serde(rename = "period")]
     pub period: ::std::string::String,
     #[serde(rename = "unit")]
@@ -72183,6 +72283,26 @@ pub struct TenantViewTenantSupport {
     pub id: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+}
+
+/// `TenantWorkResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantWorkResult {
+    #[serde(rename = "deployed")]
+    pub deployed: bool,
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keptVolumes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kept_volumes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "output")]
+    pub output: ::std::string::String,
+    #[serde(rename = "removedVolumes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_volumes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `TerminalCommand` in the OpenAPI contract.

@@ -122,6 +122,18 @@ var opened = []Opened{
 			{"GET /api/tenant/servers/{id}/containers", "viewer"},
 			{"GET /api/tenant/logs", "viewer"},
 			{"GET /api/tenant/metrics", "viewer"},
+			// TN5 part four: the tenant's own inline Compose Stacks, and
+			// writes on its own containers and Stacks, through the workload
+			// policy (workloads.go). Writes need a Tenant Operator.
+			{"POST /api/tenant/servers/{id}/containers", "operator"},
+			{"POST /api/tenant/servers/{id}/containers/{container}/{action}", "operator"},
+			{"DELETE /api/tenant/servers/{id}/containers/{container}", "operator"},
+			{"GET /api/tenant/stacks", "viewer"},
+			{"POST /api/tenant/stacks", "operator"},
+			{"GET /api/tenant/stacks/{id}", "viewer"},
+			{"PUT /api/tenant/stacks/{id}", "operator"},
+			{"POST /api/tenant/stacks/{id}/{action}", "operator"},
+			{"DELETE /api/tenant/stacks/{id}", "operator"},
 		},
 	},
 	{
@@ -166,20 +178,29 @@ var opened = []Opened{
 // tenantSections maps the tenancy module's own routes to the section
 // that shows them, so withholding a section closes its routes too.
 var tenantSections = map[string]string{
-	"GET /api/tenant/members":                     "tenant/members",
-	"PUT /api/tenant/members/{user}":              "tenant/members",
-	"DELETE /api/tenant/members/{user}":           "tenant/members",
-	"GET /api/tenant/invitations":                 "tenant/invitations",
-	"POST /api/tenant/invitations":                "tenant/invitations",
-	"DELETE /api/tenant/invitations/{invitation}": "tenant/invitations",
-	"GET /api/tenant/activity":                    "tenant/activity",
-	"GET /api/tenant/policy":                      "tenant/policy",
-	"PUT /api/tenant/policy":                      "tenant/policy",
-	"GET /api/tenant/usage":                       "tenant/usage",
-	"GET /api/tenant/servers":                     "tenant/servers",
-	"GET /api/tenant/servers/{id}/containers":     "tenant/servers",
-	"GET /api/tenant/logs":                        "tenant/logs",
-	"GET /api/tenant/metrics":                     "tenant/logs",
+	"GET /api/tenant/members":                                       "tenant/members",
+	"PUT /api/tenant/members/{user}":                                "tenant/members",
+	"DELETE /api/tenant/members/{user}":                             "tenant/members",
+	"GET /api/tenant/invitations":                                   "tenant/invitations",
+	"POST /api/tenant/invitations":                                  "tenant/invitations",
+	"DELETE /api/tenant/invitations/{invitation}":                   "tenant/invitations",
+	"GET /api/tenant/activity":                                      "tenant/activity",
+	"GET /api/tenant/policy":                                        "tenant/policy",
+	"PUT /api/tenant/policy":                                        "tenant/policy",
+	"GET /api/tenant/usage":                                         "tenant/usage",
+	"GET /api/tenant/servers":                                       "tenant/servers",
+	"GET /api/tenant/servers/{id}/containers":                       "tenant/servers",
+	"GET /api/tenant/logs":                                          "tenant/logs",
+	"GET /api/tenant/metrics":                                       "tenant/logs",
+	"POST /api/tenant/servers/{id}/containers":                      "tenant/servers",
+	"POST /api/tenant/servers/{id}/containers/{container}/{action}": "tenant/servers",
+	"DELETE /api/tenant/servers/{id}/containers/{container}":        "tenant/servers",
+	"GET /api/tenant/stacks":                                        "tenant/stacks",
+	"POST /api/tenant/stacks":                                       "tenant/stacks",
+	"GET /api/tenant/stacks/{id}":                                   "tenant/stacks",
+	"PUT /api/tenant/stacks/{id}":                                   "tenant/stacks",
+	"POST /api/tenant/stacks/{id}/{action}":                         "tenant/stacks",
+	"DELETE /api/tenant/stacks/{id}":                                "tenant/stacks",
 }
 
 // OpenedModules lists the modules open inside tenants.

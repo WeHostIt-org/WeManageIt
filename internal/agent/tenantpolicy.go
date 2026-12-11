@@ -22,6 +22,25 @@ import (
 // another tenant or of the platform publishes. List requests are filtered
 // to the tenant's label again here.
 
+// tenantConcurrent is how many tenant tasks, of all tenants together, run
+// at once on this agent. They have their own slots, so tenant work never
+// holds the operation slots the platform's work needs.
+const tenantConcurrent = 3
+
+// errTenantBusy refuses a tenant task while tenantConcurrent run.
+var errTenantBusy = errors.New("This server is busy with other tenant work. Try again shortly.")
+
+// tenantSlot takes one of the tenant slots, or reports false while
+// tenantConcurrent tenant tasks run.
+func (c *Client) tenantSlot() (release func(), ok bool) {
+	select {
+	case c.tenantSlots <- struct{}{}:
+		return func() { <-c.tenantSlots }, true
+	default:
+		return nil, false
+	}
+}
+
 // errNotTenant is the one answer for an object that does not exist and
 // one that is not the tenant's, so a tenant learns nothing of the other.
 var errNotTenant = errors.New("No such container, network or volume")

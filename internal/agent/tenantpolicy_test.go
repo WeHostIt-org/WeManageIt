@@ -251,3 +251,26 @@ func TestTenantTaskAllowed(t *testing.T) {
 		t.Fatal("an agent without a task key accepted tenant work")
 	}
 }
+
+// TestTenantSlots: tenant tasks of all tenants together run at most
+// tenantConcurrent at once, in slots of their own, so a tenant's long
+// Compose runs never hold the operation slots the platform's work needs;
+// the next tenant task is refused until one ends.
+func TestTenantSlots(t *testing.T) {
+	c := &Client{tenantSlots: make(chan struct{}, tenantConcurrent)}
+	var releases []func()
+	for i := 0; i < tenantConcurrent; i++ {
+		release, ok := c.tenantSlot()
+		if !ok {
+			t.Fatalf("tenant slot %d refused", i+1)
+		}
+		releases = append(releases, release)
+	}
+	if _, ok := c.tenantSlot(); ok {
+		t.Fatal("a tenant task ran beyond the tenant slots")
+	}
+	releases[0]()
+	if _, ok := c.tenantSlot(); !ok {
+		t.Fatal("a freed tenant slot was not reused")
+	}
+}

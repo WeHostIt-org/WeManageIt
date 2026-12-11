@@ -42,6 +42,30 @@ func dockerPath(raw string) ([]string, url.Values, error) {
 	return parts, q, nil
 }
 
+// minAPI is the oldest Docker API version a tenant request may name. Docker
+// reads a request in the version its path names, and older versions change
+// defaults the policy relies on (before 1.41 a container joins the host's
+// cgroup namespace on cgroup v1 nodes when it names none). Core names no
+// version, so Docker uses its own; the agent refuses an older one.
+const minAPI = "1.44"
+
+// recentAPI reports a path that names no API version, or minAPI or later.
+func recentAPI(raw string) bool {
+	loc := apiVersion.FindStringIndex(raw)
+	if loc == nil {
+		return true
+	}
+	v := strings.Trim(raw[:loc[1]], "/v")
+	major, minor, _ := strings.Cut(v, ".")
+	ma, err1 := strconv.Atoi(major)
+	mi, err2 := strconv.Atoi(minor)
+	if minor == "" {
+		mi, err2 = 0, nil
+	}
+	wantMa, wantMi := 1, 44
+	return err1 == nil && err2 == nil && (ma > wantMa || ma == wantMa && mi >= wantMi)
+}
+
 // objectRef is a container, network or volume ID or name in a path.
 var objectRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
@@ -128,7 +152,7 @@ func labelBody(tenant int64, raw []byte, field string) ([]byte, error) {
 	}
 	for k := range labels {
 		if reservedLabel(k) {
-			return nil, refuse("reserved labels (io.wemanageit., com.docker. and the like)")
+			return nil, refuse(reservedWhat)
 		}
 	}
 	labels[Label] = strconv.FormatInt(tenant, 10)
@@ -143,6 +167,9 @@ func checkDocker(tenant int64, task agentprotocol.Task) (Need, error) {
 		return Need{}, err
 	}
 	need := Need{Tenant: tenant}
+	if !recentAPI(task.Path) {
+		return need, refuse("Docker API versions before " + minAPI)
+	}
 	for k := range task.Header {
 		switch strings.ToLower(k) {
 		case "content-type":
@@ -316,7 +343,7 @@ func checkLabels(tenant int64, v any) error {
 			continue
 		}
 		if reservedLabel(k) {
-			return refuse("reserved labels")
+			return refuse(reservedWhat)
 		}
 		if _, ok := x.(string); !ok {
 			return refuse("labels that are not text")
@@ -431,6 +458,7 @@ var (
 	tmpfsOptionFields  = map[string]rule{"SizeBytes": allowed, "Mode": allowed, "Options": zeroOnly}
 	logConfigFields    = map[string]rule{"Type": allowed, "Config": allowed}
 	restartFields      = map[string]rule{"Name": allowed, "MaximumRetryCount": allowed}
+	healthcheckFields  = map[string]rule{"Test": allowed, "Interval": allowed, "Timeout": allowed, "Retries": allowed, "StartPeriod": allowed, "StartInterval": allowed}
 	portBindingFields  = map[string]rule{"HostIp": allowed, "HostPort": allowed}
 	networkFields      = map[string]rule{
 		"Name": allowed, "Labels": allowed, "Driver": allowed, "Internal": allowed, "Attachable": allowed,
@@ -441,6 +469,15 @@ var (
 	volumeFields  = map[string]rule{"Name": allowed, "Labels": allowed, "Driver": allowed, "DriverOpts": zeroOnly, "ClusterVolumeSpec": zeroOnly}
 	connectFields = map[string]rule{"Container": allowed, "EndpointConfig": allowed, "Force": allowed}
 )
+
+// MaxPids is the highest process limit of one tenant container: process
+// IDs are numbered across the whole node, so one container must not be
+// able to take them all.
+const MaxPids = 100000
+
+// MinHealthInterval is the shortest health check interval a tenant may set,
+// in nanoseconds (Docker's own floor is a millisecond).
+const MinHealthInterval = 1e9
 
 // checkContainer checks a container create body and returns the host ports
 // it publishes.
@@ -454,6 +491,20 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	}
 	if img, _ := c["Image"].(string); strings.TrimSpace(img) == "" {
 		return nil, refuse("containers without an image")
+	}
+	// A health check runs through the node's Docker daemon on each
+	// interval, so a tight one loads the daemon every tenant shares.
+	hc, err := object(c["Healthcheck"])
+	if err != nil {
+		return nil, err
+	}
+	if err := fields(hc, healthcheckFields, "health check"); err != nil {
+		return nil, err
+	}
+	for _, k := range []string{"Interval", "StartInterval"} {
+		if v := num(hc[k]); v < 0 || (v > 0 && v < MinHealthInterval) {
+			return nil, refuse("health checks more often than once a second")
+		}
 	}
 	if err := checkLabels(tenant, c["Labels"]); err != nil {
 		return nil, err
@@ -584,17 +635,31 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if swap := num(h["MemorySwap"]); swap < 0 || (swap > 0 && swap < num(h["Memory"])) {
 		return nil, refuse("unlimited swap")
 	}
-	if num(h["NanoCpus"]) <= 0 && (num(h["CpuQuota"]) <= 0 || num(h["CpuPeriod"]) <= 0) {
+	// The CPU limit is NanoCpus, or a positive CpuQuota over a positive
+	// CpuPeriod, never both: Docker applies CpuQuota and CpuPeriod after
+	// NanoCpus and checks only positive ones against it, so "CpuQuota": -1
+	// next to NanoCpus would lift the limit the caps count.
+	nano, quota, period := num(h["NanoCpus"]), num(h["CpuQuota"]), num(h["CpuPeriod"])
+	for _, k := range []string{"NanoCpus", "CpuQuota", "CpuPeriod", "CpuShares", "MemoryReservation", "ShmSize"} {
+		if num(h[k]) < 0 {
+			return nil, refuse("negative resource settings")
+		}
+	}
+	if nano > 0 && (quota != 0 || period != 0) {
+		return nil, refuse("a CPU limit set twice (NanoCpus with CpuQuota or CpuPeriod)")
+	}
+	if nano <= 0 && (quota <= 0 || period <= 0) {
 		return nil, refuse("containers without a CPU limit")
 	}
-	if num(h["PidsLimit"]) <= 0 {
-		return nil, refuse("containers without a process limit")
+	if p := num(h["PidsLimit"]); p <= 0 || p > MaxPids {
+		return nil, refuse("containers without a process limit up to " + strconv.Itoa(MaxPids))
 	}
 	// Published ports.
 	if pa, _ := h["PublishAllPorts"].(bool); pa {
 		return nil, refuse("publishing every port")
 	}
 	var ports []HostPort
+	published := 0
 	if pb, ok := h["PortBindings"].(map[string]any); ok {
 		for spec, v := range pb {
 			_, proto, _ := strings.Cut(spec, "/")
@@ -619,10 +684,18 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 					return nil, err
 				}
 				ports = append(ports, p...)
+				published += len(p)
+				if strings.TrimSpace(hp) == "" {
+					// A port Docker chooses, one for each container port.
+					published += rangeSize(spec)
+				}
 			}
 		}
 	} else if !zero(h["PortBindings"]) {
 		return nil, refuse("an unreadable container configuration")
+	}
+	if published > MaxHostPorts {
+		return nil, refuse("publishing more than " + strconv.Itoa(MaxHostPorts) + " host ports at once")
 	}
 	return ports, nil
 }
@@ -674,7 +747,7 @@ func checkMount(tenant int64, m map[string]any) error {
 	} else {
 		for k := range l {
 			if reservedLabel(k) {
-				return refuse("reserved labels (io.wemanageit., com.docker. and the like)")
+				return refuse(reservedWhat)
 			}
 		}
 	}
@@ -861,7 +934,7 @@ func Pin(task agentprotocol.Task, ids map[Object]string) (agentprotocol.Task, er
 func ImageLabels(body []byte, labels map[string]string, ref string) ([]byte, error) {
 	for k := range labels {
 		if reservedLabel(k) {
-			return nil, refuse("images that carry reserved labels (io.wemanageit., com.docker. and the like)")
+			return nil, refuse("images that carry " + reservedWhat)
 		}
 	}
 	var c map[string]any

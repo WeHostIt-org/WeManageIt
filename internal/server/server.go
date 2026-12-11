@@ -2687,6 +2687,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
 		return agentModule.TenantContainers(ctx, id)
 	}
+	// A tenant's writes on its own containers and Stacks reach agents only
+	// through the agents module's gate, as the tenant (TN5).
+	tenancyModule.TenantDocker = agentModule.TenantDocker
+	tenancyModule.TenantCompose = agentModule.TenantCompose
+	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
+	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
+		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
+		if err != nil {
+			return errors.New("Could not check the change calendar. Try again shortly.")
+		}
+		if d.Outcome == changes.Allow || d.Outcome == changes.Warn {
+			return nil
+		}
+		return errors.New("Changes on this server are paused by your provider right now. Try again later.")
+	}
 	tenancyModule.Logs, tenancyModule.Metrics = obsModule.TenantLogs, obsModule.TenantMetrics
 	// A live stream inside a tenant closes when its person's standing there
 	// changes (re-checked with the other live sockets).

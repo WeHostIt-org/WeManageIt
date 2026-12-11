@@ -82,6 +82,30 @@ export const quotaKinds: QuotaKind[] = [
     period: "minute",
     enforced: true,
   },
+  {
+    key: "containers",
+    label: "Containers per Server",
+    unit: "count",
+    period: "",
+    enforced: true,
+    perServer: true,
+  },
+  {
+    key: "container_memory",
+    label: "Container Memory per Server",
+    unit: "bytes",
+    period: "",
+    enforced: true,
+    perServer: true,
+  },
+  {
+    key: "container_cpus",
+    label: "Container CPUs per Server",
+    unit: "millicpus",
+    period: "",
+    enforced: true,
+    perServer: true,
+  },
 ];
 
 const labelOf = (key: string) =>
@@ -90,7 +114,9 @@ const labelOf = (key: string) =>
 /** amount writes a figure in its unit. */
 export function amount(unit: string, n: number | null | undefined) {
   if (n === null || n === undefined) return "No limit";
-  return unit === "bytes" ? bytes(n) : n.toLocaleString();
+  if (unit === "bytes") return bytes(n);
+  if (unit === "millicpus") return `${(n / 1000).toLocaleString()} CPUs`;
+  return n.toLocaleString();
 }
 
 const stateText: Record<Meter["state"], string> = {
@@ -304,10 +330,15 @@ function LimitInputs({
   disabled?: boolean;
 }) {
   const num = (v: string) => (v.trim() === "" ? null : Number(v));
-  const unit = kind.unit === "bytes" ? " (bytes)" : "";
+  const unit =
+    kind.unit === "bytes"
+      ? " (bytes)"
+      : kind.unit === "millicpus"
+        ? " (thousandths of a CPU)"
+        : "";
   return (
     <div className="quota-inputs">
-      {kind.period !== "minute" && (
+      {kind.period !== "minute" && !kind.perServer && (
         <Field label={"Warning At" + unit}>
           <input
             type="number"

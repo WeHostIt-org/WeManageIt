@@ -186,7 +186,7 @@ func (m *Module) notices(ctx context.Context, used map[tenant.ID]map[string]int6
 	}
 	for _, t := range all {
 		for _, k := range Kinds {
-			if skip[k.Key] || !m.has(k.Key) {
+			if skip[k.Key] || !m.has(k.Key) || k.PerServer {
 				continue
 			}
 			key := t.id.String() + "/" + k.Key
