@@ -70,6 +70,16 @@ func (f *fakeDocker) RoundTrip(r *http.Request) (*http.Response, error) {
 	case "/images/claims/json":
 		return answer(200, map[string]any{"Id": "sha256:" + idOther, "Config": map[string]any{"Labels": map[string]string{"com.docker.compose.project": "t8-app"}}})
 	case "/containers/json":
+		if f := r.URL.Query().Get("filters"); strings.Contains(f, "com.docker.compose.project=") {
+			switch {
+			case strings.Contains(f, "=t7-app\""):
+				return answer(200, []any{map[string]any{"Names": []string{"/t7-app-web-1"}, "Labels": labels("7")}})
+			case strings.Contains(f, "=t7-squat\""):
+				// A project the platform named like the tenant's.
+				return answer(200, []any{map[string]any{"Names": []string{"/t7-squat-web-1"}, "Labels": map[string]string{}}})
+			}
+			return answer(200, []any{})
+		}
 		return answer(200, []any{
 			map[string]any{"Labels": labels("8"), "Ports": []any{map[string]any{"PublicPort": 8080, "Type": "tcp"}}},
 			map[string]any{"Labels": map[string]string{}, "Ports": []any{map[string]any{"PublicPort": 9000, "Type": "tcp"}}},
@@ -85,6 +95,14 @@ var (
 	idNet    = strings.Repeat("c", 64)
 	idOther  = strings.Repeat("d", 64)
 )
+
+func mustPrepare(t *testing.T, def string) string {
+	out, err := workload.PrepareCompose(7, def)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
 
 func tenantClient(t *testing.T) (*Client, *fakeDocker) {
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
@@ -143,6 +161,7 @@ func TestTenantTaskRefused(t *testing.T) {
 		"artifact":              {Kind: "docker", Method: "GET", Path: "/containers/mine/json", Artifact: true, ArtifactSHA256: "00"},
 		"malformed tenant":      {Kind: "docker", Method: "GET", Path: "/containers/mine/json", Tenant: "07"},
 		"platform as tenant":    {Kind: "docker", Method: "GET", Path: "/containers/mine/json", Tenant: "1"},
+		"platform's project":    {Kind: "compose", Action: "down", Project: "t7-squat", Definition: mustPrepare(t, "services:\n  web:\n    image: a\n    mem_limit: 1g\n    cpus: 1\n    pids_limit: 9\n")},
 		"label without name":    {Kind: "docker", Method: "POST", Path: "/containers/gift/stop"},
 		"name without label":    {Kind: "docker", Method: "POST", Path: "/containers/squat/stop"},
 		"no full id":            {Kind: "docker", Method: "POST", Path: "/containers/short/stop"},

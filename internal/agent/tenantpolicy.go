@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"regexp"
@@ -70,6 +71,9 @@ func (c *Client) tenantTask(ctx context.Context, task agentprotocol.Task) (agent
 		if err := tenantCompose.CheckComposeProject(tenantServer, task.Project, []string{task.Definition}, map[string]string{}); err != nil {
 			return task, err
 		}
+		if err := c.tenantProjectOwned(ctx, need.Tenant, task.Project); err != nil {
+			return task, err
+		}
 	}
 	if len(need.Ports) > 0 {
 		taken, err := c.othersPorts(ctx, need.Tenant)
@@ -117,6 +121,32 @@ func (c *Client) tenantOwns(ctx context.Context, tenant int64, o workload.Object
 		return "", errNotTenant
 	}
 	return v.ID, nil
+}
+
+// tenantProjectOwned checks that every container Compose counts in
+// project (by its project label) is the tenant's, so a Compose task of the
+// tenant's never stops, removes or reuses a container the platform made
+// under a name that looks like the tenant's.
+func (c *Client) tenantProjectOwned(ctx context.Context, tenant int64, project string) error {
+	filters, _ := json.Marshal(map[string][]string{"label": {"com.docker.compose.project=" + project}})
+	var list []struct {
+		Names  []string
+		Labels map[string]string
+	}
+	if err := c.dockerJSON(ctx, "GET", "/containers/json?all=1&filters="+url.QueryEscape(string(filters)), nil, &list); err != nil {
+		return errors.New("Could not check the Compose project on this server")
+	}
+	own := strconv.FormatInt(tenant, 10)
+	for _, ct := range list {
+		name := ""
+		if len(ct.Names) > 0 {
+			name = ct.Names[0]
+		}
+		if ct.Labels[workload.Label] != own || !workload.Owns(tenant, name) {
+			return &workload.Refused{What: "a Compose project with containers outside the tenant"}
+		}
+	}
+	return nil
 }
 
 // fullID reports an ID Docker returned in full: 64 hex digits for
