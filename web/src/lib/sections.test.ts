@@ -40,6 +40,8 @@ test("the sections Core maps notifications to exist", () => {
     "security-access/vulnerabilities",
     "security-access/compliance",
     "security-access/fail2ban",
+    "security-access/crowdsec",
+    "security-access/intrusion-protection",
     "backup-recovery/backups",
     "status/monitors",
     "incidents/incidents",

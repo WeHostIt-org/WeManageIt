@@ -237,6 +237,7 @@ These modules have their own documentation; their routes, roles and fields are i
 | `/api/backup-repositories`, `/api/backup-snapshots`, `/api/backup-recovery`, `/api/backup-restores` and other `/api/backup-*` | [Backup administration](BACKUP-ADMINISTRATION.md) |
 | `/api/mcp` | [MCP server](MCP.md) |
 | `/api/fail2ban` | [Fail2ban](FAIL2BAN.md): jails, banned addresses, ban and unban requests, settings |
+| `/api/crowdsec`, `/api/intrusion` | [CrowdSec](CROWDSEC.md): decisions, alerts, connections, ban and unban requests, settings; Intrusion Protection and the Never Ban list |
 | `/api/costs` | [Cost](COST.md) |
 | `/api/changes` | [Change Calendar](CHANGE-CALENDAR.md): freeze windows, overrides, change requests and the ledger |
 | `/api/runbooks` | [Runbooks](RUNBOOKS.md) |

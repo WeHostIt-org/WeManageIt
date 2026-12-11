@@ -110,12 +110,20 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	if !ok {
 		options = nil
 	}
+	// Where it connected from, when it reached Core's own TLS directly
+	// (Firewall Exposure's ownership proof); behind a proxy it is not kept.
+	transport := Transport(r)
+	var peer *string
+	if p, ok := peerAddress(r, transport); ok {
+		peer = &p
+	}
 	_, err = m.DB.Exec(r.Context(), `UPDATE agents SET last_seen=now(),version=CASE WHEN $2<>'' THEN $2 ELSE version END,platform=CASE WHEN $3<>'' THEN $3 ELSE platform END,
  container=CASE WHEN $4<>'' THEN $4 ELSE container END,image=CASE WHEN $4<>'' THEN $5 ELSE image END,transport=$6,
  mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
  install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END,
- docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END WHERE id=$1 AND NOT revoked`,
-		id, agentVersion, platform, container, image, Transport(r), trust, install, note, restricted, options)
+ docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END,
+ peer_address=CASE WHEN $12::text IS NOT NULL THEN $12::inet ELSE peer_address END,peer_seen=CASE WHEN $12::text IS NOT NULL THEN now() ELSE peer_seen END WHERE id=$1 AND NOT revoked`,
+		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer)
 	if err != nil {
 		return "", invalid
 	}
@@ -543,11 +551,12 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 
 // readOnlyTask reports whether a task only reads from the server, which a
 // server waiting for approval may still answer: Docker and Kubernetes
-// reads, usage samples, host information, package checks and Fail2ban
-// status. Nothing carrying credentials or changing the server qualifies.
+// reads, usage samples, host information, package checks, Fail2ban and
+// CrowdSec status, and the host firewall's state. Nothing carrying
+// credentials or changing the server qualifies.
 func readOnlyTask(t agentprotocol.Task) bool {
 	switch t.Kind {
-	case "stats", "os-check", agentprotocol.Fail2banStatusTask:
+	case "stats", "os-check", agentprotocol.Fail2banStatusTask, agentprotocol.CrowdSecStatusTask, agentprotocol.FirewallStateTask:
 		return true
 	case "host":
 		return !hostinfo.IsChange(t.Action)

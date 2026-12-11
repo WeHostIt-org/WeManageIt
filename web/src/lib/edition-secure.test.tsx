@@ -33,6 +33,7 @@ const secureIt = editionFromStatus({
     "containers",
     "encryption",
     "environments",
+    "firewall",
     "health",
     "jobs",
     "live",
@@ -66,6 +67,7 @@ test("WeSecureIt opens on Vulnerabilities and keeps the pages fixes need", () =>
     "Environments",
     "Procedures",
     "Schedules",
+    "Firewall",
   ])
     assert.ok(pageServed(secureIt, p), p);
   for (const p of [
@@ -78,6 +80,7 @@ test("WeSecureIt opens on Vulnerabilities and keeps the pages fixes need", () =>
     "Marketplace",
     "Fleets",
     "Monitors",
+    "Fail2ban",
   ])
     assert.ok(!pageServed(secureIt, p), p);
   assert.ok(/vulnerability/.test(editionRuns(secureIt)));

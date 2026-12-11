@@ -3351,6 +3351,608 @@ class Operations:
         """
         return self.call("POST", self._path("/api/environments/{id}/fail2ban/unban", {"id": id}), None, body)
 
+    def read_fleet_s_firewalls(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the fleet's firewalls.
+
+        Servers whose firewall is read (agent Servers with host management on, only those the caller may read): state, controlling engine, engines, rule counts, conflicts and when each was read, with blocked and allowed events per hour over 24 hours, top blocked sources and ports, recent events and the merged blocked-address count. live=1 reads again, in the background, every shown Server whose data is older than max seconds (1-5, default 5) unless live reads are off in the settings. Read-only: nothing changes on any Server.
+
+        ``GET /api/firewall`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall", query, None)
+
+    def list_blocked_addresses_across_sources(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List blocked addresses across sources.
+
+        Addresses and ranges blocked by the host firewall's own drop and reject rules and sets, Fail2ban bans and any other registered source (such as CrowdSec decisions), merged per address with every Server and source blocking it, most widely blocked first, at most 2,000. q narrows to an address or range; source to one source. Each source's state says whether it answered.
+
+        ``GET /api/firewall/blocks`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/blocks", query, None)
+
+    def read_pangolin_and_proxy_view(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Pangolin and proxy view.
+
+        Each Server's proxy access log state and collection choices, request counts by outcome over hours (1, 24 or 168), a per-minute or per-hour series, routers with their rates, the most frequent paths, user agents and refused clients, 5xx and refused sign-in spikes, and the latest refused requests. server narrows to one Server. live=1 reads stale proxies again (max seconds, 1-5). Read-only.
+
+        ``GET /api/firewall/proxy`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/proxy", query, None)
+
+    def read_traffic_view(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the traffic view.
+
+        Each Server's traffic sampler state, and over hours (1, 24 or 168) ending at end (RFC 3339, within 31 days; now when empty): totals, a per-minute or per-hour series, top talkers with DNS names, GeoIP and ports, top ports, processes, container egress, countries, networks and new destinations. server narrows to one Server, direction to out, in, local or forward. live=1 samples stale Servers again (max seconds, 1-5) while the window ends now. Only Servers the person may read. Read-only.
+
+        ``GET /api/firewall/traffic`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/traffic", query, None)
+
+    def list_traffic_flow_records(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List traffic flow records.
+
+        Flow records over the same window, largest first: q is an address or CIDR range, port, process and container narrow further, limit is 1-1000 (100). 403 when server names a Server the person may not read. Read-only.
+
+        ``GET /api/firewall/traffic/flows`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/traffic/flows", query, None)
+
+    def read_what_is_collected_on_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what is collected on a Server.
+
+        Whether its proxy access log is read (on by default) and from which file, whether traffic is sampled (off by default), how often, and whether names are noted from DNS answers (trafficDns).
+
+        ``GET /api/environments/{id}/firewall/collect`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall/collect", {"id": id}), query, None)
+
+    def choose_what_is_collected_on_server(self, id: str, body: Any) -> Any:
+        """Choose what is collected on a Server.
+
+        Needs write access to the Server and the Firewall Data Collection right (firewall.collect) or administrator. proxyPath is empty or a file below /var/log, /opt or /srv ending in .log or .json; trafficSeconds is 5-60. Current version required (409 when it changed). Audited. Changes nothing in any firewall.
+
+        ``PUT /api/environments/{id}/firewall/collect`` · requires any role.
+        Body schema: ``FirewallCollect`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/firewall/collect", {"id": id}), None, body)
+
+    def read_cloudflare_view(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cloudflare view.
+
+        Connections with their zones (status, plan, security level), Cloudflare security events by action and per hour over 24 hours, top rules, countries, hosts, paths and sources, and the latest events. Read-only.
+
+        ``GET /api/firewall/cloudflare`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/cloudflare", query, None)
+
+    def list_cloudflare_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Cloudflare connections.
+
+        Connections and their zones. Tokens are never returned.
+
+        ``GET /api/firewall/cloudflare/connections`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/cloudflare/connections", query, None)
+
+    def add_cloudflare_connection(self, body: Any) -> Any:
+        """Add a Cloudflare connection.
+
+        name and token (Zone Read and Analytics Read). The token is sealed and never shown again or audited. Reads it at once in the background.
+
+        ``POST /api/firewall/cloudflare/connections`` · requires administrator.
+        Body schema: ``CloudflareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/cloudflare/connections", None, body)
+
+    def change_cloudflare_connection(self, id: str, body: Any) -> Any:
+        """Change a Cloudflare connection.
+
+        Rename it, or give a new token (empty keeps the saved one). Current revision required (409). Audited without the token.
+
+        ``PUT /api/firewall/cloudflare/connections/{id}`` · requires administrator.
+        Body schema: ``CloudflareInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/cloudflare/connections/{id}", {"id": id}), None, body)
+
+    def remove_cloudflare_connection(self, id: str) -> Any:
+        """Remove a Cloudflare connection.
+
+        Forgets the connection, its token and zones; events already read stay until retention removes them. Audited.
+
+        ``DELETE /api/firewall/cloudflare/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/firewall/cloudflare/connections/{id}", {"id": id}), None, None)
+
+    def read_cloudflare_connection_now(self, id: str) -> Any:
+        """Read a Cloudflare connection now.
+
+        Reads its zones, their security level and new security events. Changes nothing in Cloudflare.
+
+        ``POST /api/firewall/cloudflare/connections/{id}/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/firewall/cloudflare/connections/{id}/refresh", {"id": id}), None, None)
+
+    def list_cloudflare_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Cloudflare changes.
+
+        Whether Cloudflare Changes are on, the access rules and Under Attack periods WeManageIt made with their state and end date, and the last 100 changes asked for with each zone's outcome.
+
+        ``GET /api/firewall/cloudflare/changes`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/cloudflare/changes", query, None)
+
+    def allow_or_stop_changes_on_cloudflare_connection(self, id: str, body: Any) -> Any:
+        """Allow or stop changes on a Cloudflare connection.
+
+        Allow Changes: turning it on needs the connection's name typed back and a recent sign-in. Turning it off refuses changes waiting on the connection and stops pushing CrowdSec's bans; rules already made end with their end date. Audited.
+
+        ``PUT /api/firewall/cloudflare/connections/{id}/writes`` · requires administrator.
+        Body schema: ``FirewallWritesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/cloudflare/connections/{id}/writes", {"id": id}), None, body)
+
+    def preview_cloudflare_change(self, body: Any) -> Any:
+        """Preview a Cloudflare change.
+
+        What a change would do: block (an address or a range Cloudflare takes, on zones, block or managed_challenge, 1 to 720 hours), unblock (rules WeManageIt made), under_attack (zones, up to the setting's hours), restore, sync_on (push CrowdSec's bans) or sync_off; whether it needs approval, the digest and what to type back. Needs Cloudflare Changes on and Allow Changes on the connection for changes that block more (409). Protected addresses are refused (400). Changes nothing.
+
+        ``POST /api/firewall/cloudflare/changes/preview`` · requires administrator.
+        Body schema: ``FirewallCloudflareActionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/cloudflare/changes/preview", None, body)
+
+    def make_cloudflare_change(self, body: Any) -> Any:
+        """Make a Cloudflare change.
+
+        Starts a previewed change: digest must match a fresh preview (409) and confirm must be what the preview names. Needs a recent sign-in, the change calendar (kind firewall.cloudflare.change) and, for changes that block more unless the policy says never, an approval by another administrator (state approval). Every access rule carries WeManageIt's note and end date and is removed only while that note is unchanged; Under Attack mode is restored only while it is still on. Each zone's outcome is audited; the token never is.
+
+        ``POST /api/firewall/cloudflare/changes`` · requires administrator.
+        Body schema: ``FirewallCloudflareActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/firewall/cloudflare/changes", None, body)
+
+    def read_exposure_map(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the exposure map.
+
+        Each Server the caller may read: its public addresses Core verified as its own and how (connection or interface), its ports declared against observed (listening, published by Docker, open from outside; expected, proxy entry) with a status in words, Traefik routers, Pangolin routes and expected ports; Cloudflare A and AAAA records pointing at those addresses (records pointing at no Server only for administrators), open and high finding counts, and whether external scans are on. Changes nothing.
+
+        ``GET /api/firewall/exposure`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/exposure", query, None)
+
+    def list_exposure_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List exposure findings.
+
+        Findings on Servers the caller may read, most severe first: unexpected_port, outside_proxy, cert_expiring or dns_origin, with status (open, acknowledged, suppressed, resolved), owner, until and note. status (active, open, acknowledged, suppressed, resolved), kind and server narrow them. Viewer rights are applied in the query. 403 for a Server the caller may not read.
+
+        ``GET /api/firewall/exposure/findings`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/exposure/findings", query, None)
+
+    def acknowledge_suppress_assign_or_reopen_finding(self, id: str, body: Any) -> Any:
+        """Acknowledge, suppress, assign or reopen a finding.
+
+        Needs the Exposure Review right (firewall.exposure) or administrator, and execute access to the Server. status is open, acknowledged or suppressed; suppressing needs until, at most 365 days ahead; acknowledging may set until; the finding opens again when until passes. ownerId is an active person or empty. Current version required (409). A resolved finding cannot be changed; it opens again if seen again. Audited.
+
+        ``PUT /api/firewall/exposure/findings/{id}`` · requires any role.
+        Body schema: ``ExposureFindingInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/exposure/findings/{id}", {"id": id}), None, body)
+
+    def read_server_s_expected_ports(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's expected ports.
+
+        The ports people declared this Server is expected to expose (tcp or udp, with a note).
+
+        ``GET /api/environments/{id}/firewall/expected`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall/expected", {"id": id}), query, None)
+
+    def declare_server_s_expected_ports(self, id: str, body: Any) -> Any:
+        """Declare a Server's expected ports.
+
+        Needs the Exposure Review right (firewall.exposure) or administrator, and write access to the Server. At most 500 ports; notes up to 200 characters. Current version required (409). Findings are evaluated again at once. Audited. Changes nothing in any firewall.
+
+        ``PUT /api/environments/{id}/firewall/expected`` · requires any role.
+        Body schema: ``ExpectedPorts`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/environments/{id}/firewall/expected", {"id": id}), None, body)
+
+    def read_server_s_listening_ports_now(self, id: str) -> Any:
+        """Read a Server's listening ports now.
+
+        Reads the Server's listening sockets and interface addresses through its agent when the last read is older than 5 seconds. 409 while live reads are off or host management is off. Read-only.
+
+        ``POST /api/environments/{id}/firewall/exposure/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/exposure/refresh", {"id": id}), None, None)
+
+    def list_external_scans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List external scans.
+
+        The last 100 scans whose vantage point and every target the caller may read (applied in the query), newest first.
+
+        ``GET /api/firewall/exposure/scans`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/exposure/scans", query, None)
+
+    def read_external_scan(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an external scan.
+
+        A scan with every address and port it tried: open, closed or filtered, the first line a service sent, and the certificate read on TLS ports. 404 when the caller may not read all its Servers.
+
+        ``GET /api/firewall/exposure/scans/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/exposure/scans/{id}", {"id": id}), query, None)
+
+    def preview_external_scan(self, body: Any) -> Any:
+        """Preview an external scan.
+
+        What a scan would do, without starting it: the verified public addresses of each Server with their proof, ports and TLS names, what is refused and why, the port count, whether it is broad and needs approval, notes about the vantage point, and a digest. profile is common, observed or custom (ports, at most 1,024). Needs scans on, the External Exposure Scans right (firewall.scan) or administrator, and execute access to every Server and the vantage point. A typed address or name is never a target.
+
+        ``POST /api/firewall/exposure/scans/preview`` · requires any role.
+        Body schema: ``ExposureScanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/exposure/scans/preview", None, body)
+
+    def start_external_scan(self, body: Any) -> Any:
+        """Start an external scan.
+
+        Starts a previewed scan: digest must match the preview (409 when anything changed) and confirm must list every target address and only those. Needs a recent sign-in, the change calendar's consent (kind firewall.exposure.scan) and, when the policy asks, an approval (state approval). One scan runs at a time (409). The vantage point's agent scans one Server at a time with ownership checked again before each, at most 20 connections a second and 8 at once. Every step is audited.
+
+        ``POST /api/firewall/exposure/scans`` · requires any role.
+        Body schema: ``ExposureScanInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/firewall/exposure/scans", None, body)
+
+    def stop_external_scan(self, id: str) -> Any:
+        """Stop an external scan.
+
+        Stops a waiting or running scan (closing its approval); the agent stops within about 5 seconds. Needs the External Exposure Scans right, administrator, or to have started it. 409 when it already finished. Audited.
+
+        ``POST /api/firewall/exposure/scans/{id}/stop`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/exposure/scans/{id}/stop", {"id": id}), None, None)
+
+    def list_firewall_rule_sets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall rule sets.
+
+        Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.
+
+        ``GET /api/firewall/rulesets`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/rulesets", query, None)
+
+    def create_firewall_rule_set(self, body: Any) -> Any:
+        """Create a firewall rule set.
+
+        Needs the Firewall Rule Changes right (firewall.rules) or administrator, and execute access to every Server in servers (agent-managed, host management on). Every token is validated: rule IDs, directions, actions, protocols, ports, addresses and networks, interfaces and comments; at most 500 rules. A Server has one rule set; binding moves it. Changes nothing on any Server. Audited.
+
+        ``POST /api/firewall/rulesets`` · requires any role.
+        Body schema: ``FirewallRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/rulesets", None, body)
+
+    def change_firewall_rule_set(self, id: str, body: Any) -> Any:
+        """Change a firewall rule set.
+
+        As creating, with the current version (409 when it changed); execute access is needed to every Server bound before or after. Changes nothing on any Server until a change is applied. Audited with the rules before and after.
+
+        ``PUT /api/firewall/rulesets/{id}`` · requires any role.
+        Body schema: ``FirewallRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/rulesets/{id}", {"id": id}), None, body)
+
+    def archive_firewall_rule_set(self, id: str) -> Any:
+        """Archive a firewall rule set.
+
+        Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+
+        ``POST /api/firewall/rulesets/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/rulesets/{id}/archive", {"id": id}), None, None)
+
+    def list_firewall_rule_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall rule templates.
+
+        Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Ports, built with the management networks from the settings (ports Docker publishes are forwarded to containers and not filtered by any of them); from and to set the game server port range. problem says why one cannot be built yet.
+
+        ``GET /api/firewall/rule-templates`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/rule-templates", query, None)
+
+    def read_server_s_managed_firewall_rules(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's managed firewall rules.
+
+        The rule set bound to the Server, what WeManageIt's table on it holds (from the agent's last read), drift (in_sync, not_applied, drifted, missing, unmanaged, none, unknown, changing), whether the agent may change it and why not, the change under way and the last 20 changes. Viewer rights apply.
+
+        ``GET /api/environments/{id}/firewall/managed`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall/managed", {"id": id}), query, None)
+
+    def preview_firewall_change(self, id: str, body: Any) -> Any:
+        """Preview a firewall change.
+
+        Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).
+
+        ``POST /api/environments/{id}/firewall/changes/preview`` · requires any role.
+        Body schema: ``FirewallChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/changes/preview", {"id": id}), None, body)
+
+    def apply_firewall_change(self, id: str, body: Any) -> Any:
+        """Apply a firewall change.
+
+        Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change and opens a new connection to Core, which proves the agent reaches Core and nothing about SSH or other paths into the Server; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.
+
+        ``POST /api/environments/{id}/firewall/changes`` · requires any role.
+        Body schema: ``FirewallChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/changes", {"id": id}), None, body)
+
+    def adopt_server_s_managed_firewall_rules(self, id: str) -> Any:
+        """Adopt a Server's managed firewall rules.
+
+        Makes what WeManageIt's table on the Server holds the declared rule set: the bound rule set when only this Server uses it, otherwise a new rule set bound to it. Changes nothing on the Server. Needs the Firewall Rule Changes right and execute access. Audited.
+
+        ``POST /api/environments/{id}/firewall/adopt`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/adopt", {"id": id}), None, None)
+
+    def list_firewall_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall changes.
+
+        The last 100 changes on Servers the caller may read, newest first; server narrows them (403 for a Server the caller may not read).
+
+        ``GET /api/firewall/changes`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/changes", query, None)
+
+    def read_firewall_change(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a firewall change.
+
+        A change with its diff, checks, state, window and who asked and answered. 404 when the caller may not read its Server.
+
+        ``GET /api/firewall/changes/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/changes/{id}", {"id": id}), query, None)
+
+    def keep_firewall_change(self, id: str) -> Any:
+        """Keep a firewall change.
+
+        Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached or cannot open a new connection to Core: it then restores the previous rules when the window ends. 409 when rule changes were turned off: the change is rolled back instead. Audited.
+
+        ``POST /api/firewall/changes/{id}/keep`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/changes/{id}/keep", {"id": id}), None, None)
+
+    def roll_back_firewall_change(self, id: str) -> Any:
+        """Roll back a firewall change.
+
+        Cancels a change waiting for approval or to run, or asks the agent to restore the previous rules of a change in its window. 409 when it already finished. Audited.
+
+        ``POST /api/firewall/changes/{id}/rollback`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/changes/{id}/rollback", {"id": id}), None, None)
+
+    def read_threat_intel(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read threat intel.
+
+        Feeds with their kind, action, confidence, state, entry count and last sync (URLs and the catalog only for administrators; a token is never returned, only whether one is kept), and recent matches seen on Servers the caller may read (filtered in Core; matches seen only in Cloudflare events for administrators). Changes nothing.
+
+        ``GET /api/firewall/threat-intel`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/threat-intel", query, None)
+
+    def look_up_address_in_threat_intel(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Look up an address in threat intel.
+
+        Which enabled feeds list the address (query address) now, with the listed range, its note and the feed's action and confidence. 400 for anything but one address. Changes nothing.
+
+        ``GET /api/firewall/threat-intel/lookup`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/threat-intel/lookup", query, None)
+
+    def add_threat_intel_feed(self, body: Any) -> Any:
+        """Add a threat intel feed.
+
+        Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.
+
+        ``POST /api/firewall/threat-intel/feeds`` · requires administrator.
+        Body schema: ``FirewallFeedInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/threat-intel/feeds", None, body)
+
+    def change_threat_intel_feed(self, id: str, body: Any) -> Any:
+        """Change a threat intel feed.
+
+        As adding, with the current version (409 when it changed). An empty token keeps the one kept. Audited without the token.
+
+        ``PUT /api/firewall/threat-intel/feeds/{id}`` · requires administrator.
+        Body schema: ``FirewallFeedInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/threat-intel/feeds/{id}", {"id": id}), None, body)
+
+    def remove_threat_intel_feed(self, id: str) -> Any:
+        """Remove a threat intel feed.
+
+        Forgets the feed, its entries and matches. An active response rule that named it then matches nothing through it. Audited.
+
+        ``DELETE /api/firewall/threat-intel/feeds/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/firewall/threat-intel/feeds/{id}", {"id": id}), None, None)
+
+    def list_threat_intel_feed_s_entries(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a threat intel feed's entries.
+
+        The feed (its URL only for administrators) and its live entries, at most 1,000, with more when there are others (q narrows to a range or address).
+
+        ``GET /api/firewall/threat-intel/feeds/{id}/entries`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/threat-intel/feeds/{id}/entries", {"id": id}), query, None)
+
+    def sync_threat_intel_feed_now(self, id: str) -> Any:
+        """Sync a threat intel feed now.
+
+        Downloads the feed at once and answers its state (HTTPS only, at most 16 MiB and 100,000 entries, private addresses refused). Audited.
+
+        ``POST /api/firewall/threat-intel/feeds/{id}/sync`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/firewall/threat-intel/feeds/{id}/sync", {"id": id}), None, None)
+
+    def read_active_response(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read active response.
+
+        Whether active response is on, the rules and the last 200 responses (rule narrows to one rule, q to an address or range), shown when the caller may read every Server the rule bans on (rules on Cloudflare zones or Local API connections only for administrators). Changes nothing.
+
+        ``GET /api/firewall/response`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/response", query, None)
+
+    def create_active_response_rule(self, body: Any) -> Any:
+        """Create an active response rule.
+
+        Needs the Firewall Active Response right (firewall.response) or administrator and execute access to every Server named; Cloudflare zones and Local API connections need an administrator. A new rule is in Dry Run and bans nothing. Audited.
+
+        ``POST /api/firewall/response/rules`` · requires any role.
+        Body schema: ``FirewallResponseRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/response/rules", None, body)
+
+    def preview_unsaved_active_response_rule(self, body: Any) -> Any:
+        """Preview an unsaved active response rule.
+
+        The addresses the condition holds for now (protected ones marked), where each engine would ban, and warnings, such as what a host ban does not cover for ports Docker publishes. Changes nothing.
+
+        ``POST /api/firewall/response/rules/preview`` · requires any role.
+        Body schema: ``FirewallResponseRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/response/rules/preview", None, body)
+
+    def change_active_response_rule(self, id: str, body: Any) -> Any:
+        """Change an active response rule.
+
+        As creating, with the current version (409 when it changed). Refused while the rule enforces or waits for approval (409): return it to Dry Run first. Audited with the rule before and after.
+
+        ``PUT /api/firewall/response/rules/{id}`` · requires any role.
+        Body schema: ``FirewallResponseRuleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/response/rules/{id}", {"id": id}), None, body)
+
+    def preview_active_response_rule(self, id: str) -> Any:
+        """Preview an active response rule.
+
+        As previewing an unsaved rule, with the digest and the name to type back to enforce it.
+
+        ``POST /api/firewall/response/rules/{id}/preview`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/preview", {"id": id}), None, None)
+
+    def enforce_active_response_rule(self, id: str, body: Any) -> Any:
+        """Enforce an active response rule.
+
+        Needs Active Response on in the settings, the preview's digest (409 when the rule changed), the rule's name typed back, a recent sign-in, the change calendar (kind firewall.response.enforce) and, unless the policy says never, an approval by someone else with the right (state approval). The caller owns the rule's bans: each goes through CrowdSec's or Fail2ban's own guarded path, or a Cloudflare access rule, as them, with their rights checked again each time. Audited.
+
+        ``POST /api/firewall/response/rules/{id}/enforce`` · requires any role.
+        Body schema: ``FirewallEnforceInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/enforce", {"id": id}), None, body)
+
+    def return_active_response_rule_to_dry_run(self, id: str) -> Any:
+        """Return an active response rule to Dry Run.
+
+        Stops a rule enforcing or waiting for approval (the approval is closed); bans already made end with their duration. Audited.
+
+        ``POST /api/firewall/response/rules/{id}/dry-run`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/dry-run", {"id": id}), None, None)
+
+    def archive_active_response_rule(self, id: str) -> Any:
+        """Archive an active response rule.
+
+        Retires a rule in Dry Run (409 otherwise); it is kept, not deleted. Audited.
+
+        ``POST /api/firewall/response/rules/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/response/rules/{id}/archive", {"id": id}), None, None)
+
+    def undo_active_response_ban(self, id: str, body: Any) -> Any:
+        """Undo an active response ban.
+
+        Lifts a ban in force through each engine as the caller, after confirm repeats the address (400 otherwise). Needs the right and execute access to the rule's Servers. Audited.
+
+        ``POST /api/firewall/response/{id}/undo`` · requires any role.
+        Body schema: ``FirewallUndoInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/firewall/response/{id}/undo", {"id": id}), None, body)
+
+    def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List security events.
+
+        Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.
+
+        ``GET /api/firewall/events`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/events", query, None)
+
+    def list_firewall_engines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall engines.
+
+        Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.
+
+        ``GET /api/firewall/engines`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/engines", query, None)
+
+    def read_firewall_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the firewall settings.
+
+        Live reads, the background interval, log reading, event and full-address retention, each source's write budget and switch, GeoIP and its mirror, and the stored GeoIP databases.
+
+        ``GET /api/firewall/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/settings", query, None)
+
+    def save_firewall_settings(self, body: Any) -> Any:
+        """Save the firewall settings.
+
+        Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.
+
+        ``PUT /api/firewall/settings`` · requires administrator.
+        Body schema: ``FirewallSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/firewall/settings", None, body)
+
+    def download_geo_i_p_databases_now(self) -> Any:
+        """Download the GeoIP databases now.
+
+        Downloads DB-IP's free country and ASN databases (CC BY 4.0) from download.db-ip.com or the mirror over HTTPS and keeps them. Needs GeoIP on. Audited.
+
+        ``POST /api/firewall/geoip/update`` · requires administrator.
+        """
+        return self.call("POST", "/api/firewall/geoip/update", None, None)
+
+    def read_server_s_firewall(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's firewall.
+
+        Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.
+
+        ``GET /api/environments/{id}/firewall`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall", {"id": id}), query, None)
+
+    def read_server_s_firewall_now(self, id: str) -> Any:
+        """Read a Server's firewall now.
+
+        Runs read-only commands (nft -j list ruleset, iptables-save, firewall-cmd --list-all-zones) and reads UFW's files through the agent, and keeps the result. Changes nothing on the Server. Needs host management on and an agent that shares the host's network namespace.
+
+        ``POST /api/environments/{id}/firewall/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/refresh", {"id": id}), None, None)
+
     def read_fleet_s_fail_2ban(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the fleet's Fail2ban.
 
@@ -3418,6 +4020,228 @@ class Operations:
         Body schema: ``Fail2banSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/fail2ban/settings", None, body)
+
+    def read_server_s_crowd_sec(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Server's CrowdSec.
+
+        Active decisions (at most 5,000; more is set beyond), alerts of the last 24 hours, bouncers and machines with whether they went stale, hub items, allowlists, decision counts and the latest requests, as last read through the agent with read-only cscli commands. state is unknown before the first read, then ok, not_installed, not_running, unavailable or error; lapi reports whether the Local API runs there.
+
+        ``GET /api/environments/{id}/crowdsec`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec", {"id": id}), query, None)
+
+    def list_server_s_crowd_sec_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a Server's CrowdSec history.
+
+        Newest first: decisions CrowdSec added (kind decision) and that ended, and bans and unbans made from WeManageIt (with who). Community blocklists are left out. limit (default 200, at most 1,000), before (an event id) pages; q filters to an address or text in the scenario. Addresses older than 30 days are kept as their network (truncated).
+
+        ``GET /api/environments/{id}/crowdsec/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/crowdsec/events", {"id": id}), query, None)
+
+    def read_server_s_crowd_sec_now(self, id: str) -> Any:
+        """Read a Server's CrowdSec now.
+
+        Runs read-only cscli commands through the agent and keeps the result. Needs the agent's -host-root, or CrowdSec in a container.
+
+        ``POST /api/environments/{id}/crowdsec/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/refresh", {"id": id}), None, None)
+
+    def ban_address_with_crowd_sec(self, id: str, body: Any) -> Any:
+        """Ban an address with CrowdSec.
+
+        Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+
+        ``POST /api/environments/{id}/crowdsec/ban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/ban", {"id": id}), None, body)
+
+    def unban_address_with_crowd_sec(self, id: str, body: Any) -> Any:
+        """Unban an address with CrowdSec.
+
+        Deletes the decisions on value on this Server, or the one decision decisionId. Same right, confirmation, approvals and audit as Ban.
+
+        ``POST /api/environments/{id}/crowdsec/unban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/unban", {"id": id}), None, body)
+
+    def ask_for_crowd_sec_change(self, id: str, body: Any) -> Any:
+        """Ask for a CrowdSec change.
+
+        Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+
+        ``POST /api/environments/{id}/crowdsec/changes`` · requires administrator.
+        Body schema: ``CrowdSecChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/changes", {"id": id}), None, body)
+
+    def add_crowd_sec_bouncer(self, id: str, body: Any) -> Any:
+        """Add a CrowdSec bouncer.
+
+        Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+
+        ``POST /api/environments/{id}/crowdsec/bouncers`` · requires administrator.
+        Body schema: ``CrowdSecBouncerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/crowdsec/bouncers", {"id": id}), None, body)
+
+    def read_fleet_s_crowd_sec(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the fleet's CrowdSec.
+
+        Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.
+
+        ``GET /api/crowdsec`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec", query, None)
+
+    def list_active_crowd_sec_decisions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List active CrowdSec decisions.
+
+        Newest first, at most limit (default 1,000, at most 5,000). q is an address (decisions on it or a range holding it), a range (decisions inside it) or text in the scenario; source (env:<id> or lapi:<id>), type, origin and scope match exactly.
+
+        ``GET /api/crowdsec/decisions`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/decisions", query, None)
+
+    def list_crowd_sec_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec alerts.
+
+        Newest first, over hours (default 24). source narrows to a Server or connection; q to an address, scenario, country or network; before (Unix seconds) and limit page.
+
+        ``GET /api/crowdsec/alerts`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/alerts", query, None)
+
+    def list_crowd_sec_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec requests.
+
+        Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.
+
+        ``GET /api/crowdsec/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/requests", query, None)
+
+    def ban_address_in_several_places(self, body: Any) -> Any:
+        """Ban an address in several places.
+
+        Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+
+        ``POST /api/crowdsec/ban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/crowdsec/ban", None, body)
+
+    def unban_address_in_several_places(self, body: Any) -> Any:
+        """Unban an address in several places.
+
+        Deletes the decisions on value on servers and connections, or everywhere a decision on it is held without either.
+
+        ``POST /api/crowdsec/unban`` · requires operator or administrator.
+        Body schema: ``CrowdSecActionInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/crowdsec/unban", None, body)
+
+    def list_crowd_sec_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List CrowdSec connections.
+
+        Local APIs read for the fleet's decisions, with their state; never their credentials.
+
+        ``GET /api/crowdsec/connections`` · requires any role.
+        """
+        return self.call("GET", "/api/crowdsec/connections", query, None)
+
+    def add_crowd_sec_connection(self, body: Any) -> Any:
+        """Add a CrowdSec connection.
+
+        A Local API address with a bouncer API key (decisions, read-only) or a machine login (decisions, alerts, Ban and Unban), reached directly through the outbound guard or through relayServer's agent. The credential is sealed and never returned, logged or audited.
+
+        ``POST /api/crowdsec/connections`` · requires administrator.
+        Body schema: ``CrowdSecConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/crowdsec/connections", None, body)
+
+    def change_crowd_sec_connection(self, id: str, body: Any) -> Any:
+        """Change a CrowdSec connection.
+
+        Current revision required. An empty secret keeps the one saved, unless the address or login changes. Audited.
+
+        ``PUT /api/crowdsec/connections/{id}`` · requires administrator.
+        Body schema: ``CrowdSecConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/crowdsec/connections/{id}", {"id": id}), None, body)
+
+    def remove_crowd_sec_connection(self, id: str) -> Any:
+        """Remove a CrowdSec connection.
+
+        Removes the connection and what was read through it. Audited.
+
+        ``DELETE /api/crowdsec/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/crowdsec/connections/{id}", {"id": id}), None, None)
+
+    def test_crowd_sec_connection(self, id: str) -> Any:
+        """Test a CrowdSec connection.
+
+        Reads the Local API once without keeping anything. Audited.
+
+        ``POST /api/crowdsec/connections/{id}/test`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/crowdsec/connections/{id}/test", {"id": id}), None, None)
+
+    def read_crowd_sec_connection_now(self, id: str) -> Any:
+        """Read a CrowdSec connection now.
+
+        Reads the Local API and keeps the result.
+
+        ``POST /api/crowdsec/connections/{id}/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/crowdsec/connections/{id}/refresh", {"id": id}), None, None)
+
+    def read_crowd_sec_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the CrowdSec settings.
+
+        How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+
+        ``GET /api/crowdsec/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/crowdsec/settings", query, None)
+
+    def save_crowd_sec_settings(self, body: Any) -> Any:
+        """Save the CrowdSec settings.
+
+        Current version required. Audited.
+
+        ``PUT /api/crowdsec/settings`` · requires administrator.
+        Body schema: ``CrowdSecSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/crowdsec/settings", None, body)
+
+    def read_intrusion_protection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Intrusion Protection.
+
+        Addresses and ranges Fail2ban and CrowdSec block across the Servers the caller may read (community blocklists left out), blocked by both first, at most 1,000; the Never Ban list both share, with its version; and recent history of both.
+
+        ``GET /api/intrusion`` · requires any role.
+        """
+        return self.call("GET", "/api/intrusion", query, None)
+
+    def save_never_ban_list(self, body: Any) -> Any:
+        """Save the Never Ban list.
+
+        Addresses and ranges Fail2ban and CrowdSec never ban. Current version required. Audited.
+
+        ``PUT /api/intrusion/never-ban`` · requires administrator.
+        Body schema: ``NeverBanInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/intrusion/never-ban", None, body)
 
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.
