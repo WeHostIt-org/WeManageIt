@@ -38907,6 +38907,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub permissions: ::std::option::Option<MarketplaceInstalledItemManifestPermissions>,
     #[serde(rename = "publisher")]
     pub publisher: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestRightsItem>>,
     #[serde(rename = "schedules", skip_serializing_if = "::std::option::Option::is_none")]
     pub schedules: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestSchedulesItem>>,
     #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
@@ -39872,6 +39874,14 @@ pub struct MarketplaceInstalledItemManifestEventsItemFieldsItem {
 pub struct MarketplaceInstalledItemManifestHandlersValue {
     #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval: ::std::option::Option<MarketplaceInstalledItemManifestHandlersValueApproval>,
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bulk: ::std::option::Option<MarketplaceInstalledItemManifestHandlersValueBulk>,
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "export")]
     pub export: ::std::string::String,
     #[serde(rename = "file")]
@@ -39880,6 +39890,8 @@ pub struct MarketplaceInstalledItemManifestHandlersValue {
     pub label: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "stepUp")]
     pub step_up: bool,
     #[serde(rename = "timeout")]
@@ -39897,6 +39909,15 @@ pub struct MarketplaceInstalledItemManifestHandlersValueApproval {
     pub expires: ::std::string::String,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestHandlersValueBulk {
+    #[serde(rename = "arg")]
+    pub arg: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -40402,6 +40423,17 @@ pub struct MarketplaceInstalledItemManifestPermissions {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestRightsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestSchedulesItem {
     #[serde(rename = "every")]
     pub every: ::std::string::String,
@@ -40526,6 +40558,8 @@ pub struct MarketplaceOffersItemManifest {
     pub permissions: ::std::option::Option<MarketplaceOffersItemManifestPermissions>,
     #[serde(rename = "publisher")]
     pub publisher: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestRightsItem>>,
     #[serde(rename = "schedules", skip_serializing_if = "::std::option::Option::is_none")]
     pub schedules: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestSchedulesItem>>,
     #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
@@ -41491,6 +41525,14 @@ pub struct MarketplaceOffersItemManifestEventsItemFieldsItem {
 pub struct MarketplaceOffersItemManifestHandlersValue {
     #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval: ::std::option::Option<MarketplaceOffersItemManifestHandlersValueApproval>,
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bulk: ::std::option::Option<MarketplaceOffersItemManifestHandlersValueBulk>,
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "export")]
     pub export: ::std::string::String,
     #[serde(rename = "file")]
@@ -41499,6 +41541,8 @@ pub struct MarketplaceOffersItemManifestHandlersValue {
     pub label: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "stepUp")]
     pub step_up: bool,
     #[serde(rename = "timeout")]
@@ -41516,6 +41560,15 @@ pub struct MarketplaceOffersItemManifestHandlersValueApproval {
     pub expires: ::std::string::String,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestHandlersValueBulk {
+    #[serde(rename = "arg")]
+    pub arg: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -42017,6 +42070,17 @@ pub struct MarketplaceOffersItemManifestPageTabsItemSectionsItemToolbarItem {
 pub struct MarketplaceOffersItemManifestPermissions {
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestRightsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -50522,6 +50586,8 @@ pub struct PluginManifest {
     pub permissions: ::std::option::Option<PluginManifestPermissions>,
     #[serde(rename = "publisher")]
     pub publisher: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<PluginManifestRightsItem>>,
     #[serde(rename = "schedules", skip_serializing_if = "::std::option::Option::is_none")]
     pub schedules: ::std::option::Option<::std::vec::Vec<PluginManifestSchedulesItem>>,
     #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
@@ -51487,6 +51553,14 @@ pub struct PluginManifestEventsItemFieldsItem {
 pub struct PluginManifestHandlersValue {
     #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval: ::std::option::Option<PluginManifestHandlersValueApproval>,
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bulk: ::std::option::Option<PluginManifestHandlersValueBulk>,
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "export")]
     pub export: ::std::string::String,
     #[serde(rename = "file")]
@@ -51495,6 +51569,8 @@ pub struct PluginManifestHandlersValue {
     pub label: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "stepUp")]
     pub step_up: bool,
     #[serde(rename = "timeout")]
@@ -51512,6 +51588,15 @@ pub struct PluginManifestHandlersValueApproval {
     pub expires: ::std::string::String,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestHandlersValueBulk {
+    #[serde(rename = "arg")]
+    pub arg: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -52017,6 +52102,17 @@ pub struct PluginManifestPermissions {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestRightsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestSchedulesItem {
     #[serde(rename = "every")]
     pub every: ::std::string::String,
@@ -52427,6 +52523,8 @@ pub struct PluginUploadManifest {
     pub permissions: ::std::option::Option<PluginUploadManifestPermissions>,
     #[serde(rename = "publisher")]
     pub publisher: ::std::string::String,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::vec::Vec<PluginUploadManifestRightsItem>>,
     #[serde(rename = "schedules", skip_serializing_if = "::std::option::Option::is_none")]
     pub schedules: ::std::option::Option<::std::vec::Vec<PluginUploadManifestSchedulesItem>>,
     #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
@@ -53392,6 +53490,14 @@ pub struct PluginUploadManifestEventsItemFieldsItem {
 pub struct PluginUploadManifestHandlersValue {
     #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval: ::std::option::Option<PluginUploadManifestHandlersValueApproval>,
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "bulk", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bulk: ::std::option::Option<PluginUploadManifestHandlersValueBulk>,
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "export")]
     pub export: ::std::string::String,
     #[serde(rename = "file")]
@@ -53400,6 +53506,8 @@ pub struct PluginUploadManifestHandlersValue {
     pub label: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "stepUp")]
     pub step_up: bool,
     #[serde(rename = "timeout")]
@@ -53417,6 +53525,15 @@ pub struct PluginUploadManifestHandlersValueApproval {
     pub expires: ::std::string::String,
     #[serde(rename = "when")]
     pub when: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestHandlersValueBulk {
+    #[serde(rename = "arg")]
+    pub arg: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53918,6 +54035,17 @@ pub struct PluginUploadManifestPageTabsItemSectionsItemToolbarItem {
 pub struct PluginUploadManifestPermissions {
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestRightsItem {
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
