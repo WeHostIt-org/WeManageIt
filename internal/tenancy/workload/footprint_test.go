@@ -39,12 +39,25 @@ func TestFootprint(t *testing.T) {
 			t.Errorf("memory %q = %d %v", in, got, err)
 		}
 	}
-	for _, bad := range []string{"0", "-1", "x", "5000"} {
+	for _, bad := range []string{"0", "-1", "x", "5000", "NaN", "Inf"} {
 		if _, err := ParseCPUs(bad); err == nil {
 			t.Errorf("cpus %q read", bad)
 		}
 	}
 	if _, err := ComposeFootprint("services:\n  a:\n    image: a\n    mem_limit: 1m\n    cpus: 1\n    scale: 5000\n"); err == nil {
 		t.Fatal("5000 replicas read")
+	}
+}
+
+// TestComposeNetworks: the networks a Compose file makes Compose create.
+func TestComposeNetworks(t *testing.T) {
+	def := "services:\n  a:\n    image: a\n  b:\n    image: b\n    networks: [back, front]\n  c:\n    image: c\n    networks: {front: {aliases: [x]}}\n" +
+		"  d:\n    image: d\n    network_mode: none\nnetworks:\n  back: {}\n  front: {}\n  unused: {}\n"
+	got := ComposeNetworks(def)
+	if len(got) != 3 || got[0] != "default" || got[1] != "back" || got[2] != "front" {
+		t.Fatalf("networks %v", got)
+	}
+	if got := ComposeNetworks("services:\n  a:\n    image: a\n    network_mode: none\n"); len(got) != 0 {
+		t.Fatalf("no networks %v", got)
 	}
 }

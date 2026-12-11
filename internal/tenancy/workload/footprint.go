@@ -115,6 +115,48 @@ func ComposeFootprint(definition string) (Footprint, error) {
 	return out, nil
 }
 
+// ComposeNetworks lists the networks a Compose file's services use, which
+// are the ones Compose creates for it: those a service names, and
+// "default" for each service that names none (unless its network mode is
+// none). nil when it cannot be read.
+func ComposeNetworks(definition string) []string {
+	doc, err := parseCompose(definition)
+	if err != nil {
+		return nil
+	}
+	svcs, _ := pairs(get(doc, "services"), "services")
+	seen := map[string]bool{}
+	out := []string{}
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	for _, s := range svcs {
+		n := s[1]
+		if mode, _ := scalar(get(n, "network_mode")); mode == "none" {
+			continue
+		}
+		var names []string
+		if nets := get(n, "networks"); nets != nil && nets.Kind == yaml.SequenceNode {
+			names, _ = texts(nets)
+		} else if nets != nil {
+			ps, _ := pairs(nets, "networks")
+			for _, p := range ps {
+				names = append(names, p[0].Value)
+			}
+		}
+		if len(names) == 0 {
+			names = []string{"default"}
+		}
+		for _, name := range names {
+			add(name)
+		}
+	}
+	return out
+}
+
 // ComposeServices lists the services a Compose file declares, in its
 // order; nil when it cannot be read.
 func ComposeServices(definition string) []string {
@@ -160,7 +202,7 @@ func ParseMemory(s string) (int64, error) {
 // ParseCPUs reads a Compose CPU limit ("0.5", "2") into thousandths.
 func ParseCPUs(s string) (int64, error) {
 	f, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
-	if err != nil || f <= 0 || f > 4096 {
+	if err != nil || math.IsNaN(f) || f <= 0 || f > 4096 {
 		return 0, refuse("a CPU limit WeManageIt cannot read (write it as 0.5 or 2)")
 	}
 	return int64(math.Ceil(f * 1000)), nil

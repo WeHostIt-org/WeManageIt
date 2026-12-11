@@ -169,11 +169,13 @@ func platformRead(task agentprotocol.Task) bool {
 	return task.Tenant == "" && task.Kind == "docker" && task.Method == "GET"
 }
 
-// onlyPortChecks fails unless every task is a platform read: nothing of the
-// tenant's reached the agent.
+// onlyPortChecks fails unless every task is a platform read, or a read of
+// the tenant's own lists (the network count Core checks before a Stack's
+// deploy is refused for a taken port): no change of the tenant's reached
+// the agent.
 func onlyPortChecks(t interface{ Fatalf(string, ...any) }, what string, tasks []agentprotocol.Task) {
 	for _, task := range tasks {
-		if !platformRead(task) {
+		if !platformRead(task) && !(task.Kind == "docker" && task.Method == "GET" && task.Tenant != "") {
 			t.Fatalf("%s: a task reached the agent: %+v", what, task)
 		}
 	}
@@ -711,6 +713,42 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	if got := f.expect(ann, "GET", "/api/tenant/usage", nil, nil, 200, ""); strings.Contains(string(got), "container_memory") {
 		t.Fatalf("per-server caps on the usage page: %s", got)
 	}
+
+	// Networks: at most eight of alpha's on the server, since every bridge
+	// takes a subnet from the daemon's shared address pools. alpha has its
+	// default network; seven more fit, and the ninth is refused with
+	// nothing created.
+	for i := 1; i <= 7; i++ {
+		f.expect(ann, "POST", base, map[string]any{"name": fmt.Sprintf("net%d", i), "image": "busybox:1.36", "memoryMb": 8, "cpus": 0.01, "pids": 1, "network": fmt.Sprintf("n%d", i)}, nil, 201, "")
+	}
+	before = agent.recorded()
+	f.expect(ann, "POST", base, map[string]any{"name": "net8", "image": "busybox:1.36", "memoryMb": 8, "cpus": 0.01, "pids": 1, "network": "n8"}, nil, 400, "Not allowed inside a tenant: more than 8 networks on one server (remove a Stack or a network first)")
+	f.expect(ann, "POST", "/api/tenant/stacks", map[string]any{"serverId": server, "name": "wide", "definition": svc("")}, nil, 400, "Not allowed inside a tenant: more than 8 networks on one server (remove a Stack or a network first)")
+	for _, task := range agent.since(before) {
+		if task.Method != "GET" {
+			t.Fatalf("a refused network reached the agent: %s %s", task.Method, task.Path)
+		}
+	}
+
+	// A freeze on the server blocks every tenant write there with 423, and
+	// nothing reaches the agent; archiving the freeze lifts it.
+	now := time.Now().UTC()
+	var freeze struct{ ID string }
+	f.decode(f.expect(f.admin, "POST", "/api/changes/freezes", map[string]any{"title": "Tenant freeze", "mode": "block",
+		"schedule": map[string]any{"strategy": "single", "active": true, "starts": now.Add(-time.Hour), "ends": now.Add(time.Hour)},
+		"scope":    map[string]any{"servers": []string{server}}}, nil, 201, ""), &freeze)
+	before = agent.recorded()
+	f.expect(ann, "POST", base, map[string]any{"name": "frozen", "image": "busybox:1.36", "memoryMb": 8, "cpus": 0.01, "pids": 1}, nil, 423, "Changes on this server are paused by your provider right now. Try again later.")
+	f.expect(otto, "POST", "/api/tenant/stacks/"+created.ID+"/deploy", nil, nil, 423, "Changes on this server are paused by your provider right now. Try again later.")
+	f.expect(otto, "POST", base+"/"+made.ID+"/stop", nil, nil, 423, "Changes on this server are paused by your provider right now. Try again later.")
+	f.expect(ann, "DELETE", "/api/tenant/stacks/"+created.ID, map[string]any{"confirm": "shop"}, nil, 423, "Changes on this server are paused by your provider right now. Try again later.")
+	for _, task := range agent.since(before) {
+		if task.Method != "GET" {
+			t.Fatalf("a frozen write reached the agent: %s %s", task.Method, task.Path)
+		}
+	}
+	f.expect(f.admin, "POST", "/api/changes/freezes/"+freeze.ID+"/archive", nil, nil, 200, "")
+	f.expect(otto, "POST", base+"/"+made.ID+"/start", nil, nil, 200, "")
 
 	// Suspended: reads go on, writes are refused, nothing reaches the agent.
 	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/suspend", alphaID), map[string]string{"reason": "Invoice overdue"}, nil, 200, "")

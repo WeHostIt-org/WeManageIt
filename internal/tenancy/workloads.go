@@ -455,6 +455,10 @@ func (m *Module) CreateStack(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 423, err.Error())
 		return
 	}
+	if err := m.withinNetworks(ctx, a.Tenant, in.ServerID, project, in.Definition); err != nil {
+		work(w, err)
+		return
+	}
 	release, err := m.withinCaps(ctx, a.Tenant, in.ServerID, need, project)
 	if err != nil {
 		work(w, err)
@@ -535,6 +539,10 @@ func (m *Module) UpdateStack(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 423, err.Error())
 		return
 	}
+	if err := m.withinNetworks(ctx, a.Tenant, s.ServerID, project, in.Definition); err != nil {
+		work(w, err)
+		return
+	}
 	release, err := m.withinCaps(ctx, a.Tenant, s.ServerID, need, project)
 	if err != nil {
 		work(w, err)
@@ -593,6 +601,10 @@ func (m *Module) StackAction(w http.ResponseWriter, r *http.Request) {
 	if action == "deploy" {
 		need, err := prepareStack(a.Tenant, s.Definition)
 		if err != nil {
+			work(w, err)
+			return
+		}
+		if err := m.withinNetworks(ctx, a.Tenant, s.ServerID, project, s.Definition); err != nil {
 			work(w, err)
 			return
 		}
@@ -1030,22 +1042,74 @@ func imageOf(raw []byte) string {
 	return c.Image
 }
 
+// maxNetworks is the most networks a tenant has on one server. Each bridge
+// network takes a subnet from the Docker daemon's address pools, which the
+// node's tenants and the platform share (a default daemon has about 30), so
+// one tenant must not be able to take them all.
+const maxNetworks = 8
+
+// ownNetworks lists the names of tenant t's networks on server.
+func (m *Module) ownNetworks(ctx context.Context, t tenant.ID, server string) ([]string, error) {
+	var list []struct {
+		Name   string
+		Labels map[string]string
+	}
+	if _, err := m.docker(ctx, t, server, "GET", "/networks", nil, &list); err != nil {
+		return nil, err
+	}
+	out := []string{}
+	for _, n := range list {
+		if workload.OwnerOf(n.Labels[workload.Label], n.Name) == int64(t) {
+			out = append(out, n.Name)
+		}
+	}
+	return out, nil
+}
+
+// tooManyNetworks is the refusal of a change that would pass maxNetworks.
+func tooManyNetworks() error {
+	return &workload.Refused{What: "more than " + strconv.Itoa(maxNetworks) + " networks on one server (remove a Stack or a network first)"}
+}
+
+// withinNetworks checks that deploying Compose project with definition
+// keeps tenant t within maxNetworks on server: its other networks, and the
+// ones the file uses (Compose names them project_name).
+func (m *Module) withinNetworks(ctx context.Context, t tenant.ID, server, project, definition string) error {
+	have, err := m.ownNetworks(ctx, t, server)
+	if err != nil {
+		return err
+	}
+	count := len(workload.ComposeNetworks(definition))
+	for _, n := range have {
+		if !strings.HasPrefix(n, project+"_") {
+			count++
+		}
+	}
+	if count > maxNetworks {
+		return tooManyNetworks()
+	}
+	return nil
+}
+
 // ensure makes tenant t's network (a bridge) or volume (local) called
 // short on server when it does not exist yet.
 func (m *Module) ensure(ctx context.Context, t tenant.ID, server, kind, short string) error {
 	full := workload.Prefix(int64(t)) + short
 	switch kind {
 	case "network":
-		var list []struct{ Name string }
-		if _, err := m.docker(ctx, t, server, "GET", "/networks", nil, &list); err != nil {
+		have, err := m.ownNetworks(ctx, t, server)
+		if err != nil {
 			return err
 		}
-		for _, n := range list {
-			if n.Name == full {
+		for _, n := range have {
+			if n == full {
 				return nil
 			}
 		}
-		_, err := m.docker(ctx, t, server, "POST", "/networks/create", map[string]any{"Name": short, "Driver": "bridge"}, nil)
+		if len(have) >= maxNetworks {
+			return tooManyNetworks()
+		}
+		_, err = m.docker(ctx, t, server, "POST", "/networks/create", map[string]any{"Name": short, "Driver": "bridge"}, nil)
 		return err
 	default:
 		var list struct{ Volumes []struct{ Name string } }
