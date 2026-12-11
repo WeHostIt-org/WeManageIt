@@ -90,7 +90,7 @@ export type Detail = {
 };
 
 export type View = {
-  type: "table" | "facts" | "form" | "view" | "chart";
+  type: "table" | "facts" | "form" | "view" | "chart" | "console";
   title?: string;
   source?: string;
   args?: Record<string, unknown>;
@@ -122,6 +122,8 @@ export type View = {
   danger?: boolean;
   confirm?: string;
   requires?: string;
+  // API 12: the declared console a console section shows.
+  console?: string;
 };
 
 // Tab is one tab of a plugin's page; requires names a capability (API 5).
@@ -165,6 +167,20 @@ export type Source = {
   webhook?: { handler: string; verify: string; header?: string } | null;
 };
 
+// NodeOperation is a Flow node's operation (API 7) with its API 12 guards
+// and its own approval.
+export type NodeOperation = {
+  id: string;
+  title?: string;
+  action?: string;
+  handler?: string;
+  request?: { method?: string } | null;
+  right?: string;
+  enabledBy?: string;
+  change?: boolean;
+  approval?: unknown;
+};
+
 export type Manifest = {
   id: string;
   name: string;
@@ -183,7 +199,17 @@ export type Manifest = {
   // icon (an .svg in the bundle or lucide:<name>) and Flow Builder nodes
   // (plugin API 7).
   icon?: string;
-  nodes?: { id: string; title: string; description?: string }[] | null;
+  nodes?:
+    | {
+        id: string;
+        title: string;
+        description?: string;
+        trigger?: { webhook?: unknown } | null;
+        operations?: NodeOperation[] | null;
+      }[]
+    | null;
+  // Credential types (API 7) and the hosts each is sent to.
+  credentials?: { id: string; hosts?: string[] | null }[] | null;
   connection: { fields: Field[] | null; test?: string; multiple?: boolean };
   egress: string[] | null;
   permissions?: { operations?: string[] | null } | null;
@@ -198,7 +224,7 @@ export type Manifest = {
     {
       file: string;
       export: string;
-      mode: "read" | "write" | "job";
+      mode: "read" | "write" | "job" | "node";
       label?: string;
       timeout?: number;
       stepUp?: boolean;
@@ -229,6 +255,25 @@ export type Manifest = {
   // API 4: events and their sources.
   events?: PluginEvent[] | null;
   sources?: Source[] | null;
+  // API 12: live consoles Core relays; input is who may type a line.
+  consoles?: PluginConsoleDecl[] | null;
+};
+
+export type PluginConsoleDecl = {
+  id: string;
+  label: string;
+  open: string;
+  right: string;
+  enabledBy: string;
+  // Ports its socket may use on hosts other than the connection's own.
+  ports?: number[] | null;
+  input?: {
+    right: string;
+    enabledBy: string;
+    max?: number;
+    perMinute?: number;
+    change?: boolean;
+  };
 };
 
 export type Contributes = {

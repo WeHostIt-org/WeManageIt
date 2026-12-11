@@ -34,7 +34,7 @@ import (
 // (see api10.go); version 11 adds guarded actions: plugin rights, a switch
 // per action, the Change Calendar, audited inputs and capped lists (see
 // api11.go).
-const API = 11
+const API = 12
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -97,6 +97,9 @@ type Manifest struct {
 	// Rights are the plugin's own rights, which its handlers may require
 	// (API 11, api11.go).
 	Rights []PluginRight `json:"rights,omitempty"`
+	// Consoles are live consoles Core relays to the browser (API 12,
+	// api12.go).
+	Consoles []Console `json:"consoles,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -252,6 +255,8 @@ type View struct {
 	// Detail opens one row of a table in a drawer drawn from sections
 	// bound to the row (API 4).
 	Detail *Detail `json:"detail,omitempty"`
+	// Console names a declared console a console section shows (API 12).
+	Console string `json:"console,omitempty"`
 	// API 5: a table paged by its source; a form's starting values from a
 	// read handler, and its danger and confirm; the capability flag, or
 	// !flag, a section needs.
@@ -559,8 +564,12 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			handler(w, v.Source, "read")
 			fields(w+" filter", v.Filters)
 			m.chartProblems(w, v, bad)
+		case "console":
+			if _, ok := m.ConsoleOf(v.Console); !ok || m.API < 12 {
+				bad("%s: a console section names a declared console (api 12)", w)
+			}
 		default:
-			bad("%s: type must be table, facts, form, view or chart", w)
+			bad("%s: type must be table, facts, form, view, chart or console", w)
 		}
 	}
 	if m.Page != nil {
@@ -601,6 +610,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.areaProblems(bad)
 	m.api10Problems(conn, bad)
 	m.api11Problems(conn, bad)
+	m.api12Problems(conn, bad)
 	sort.Strings(out)
 	return out
 }

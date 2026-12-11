@@ -248,6 +248,12 @@ type Operation struct {
 	Batch         *Batch    `json:"batch,omitempty"`
 	Approval      *Approval `json:"approval,omitempty"`
 	WorkspaceRole string    `json:"workspaceRole,omitempty"`
+	// Right, EnabledBy and Change guard an infra handler operation as API
+	// 11 guards a handler, checked for the run's owner (API 12,
+	// api12nodes.go).
+	Right     string `json:"right,omitempty"`
+	EnabledBy string `json:"enabledBy,omitempty"`
+	Change    bool   `json:"change,omitempty"`
 }
 
 // Batch limits a declarative operation's request rate.
@@ -625,8 +631,21 @@ func (m *Manifest) nodeProblems(w string, n Node, creds map[string]CredentialTyp
 		if o.WorkspaceRole != "" && !contains(WorkspaceRoles, o.WorkspaceRole) {
 			bad("%s: workspaceRole is operator or admin", ow)
 		}
-		if o.Approval != nil && m.DefaultAction(o) == "read" {
-			bad("%s: approval is for write and infra operations", ow)
+		if a := o.Approval; a != nil {
+			if m.DefaultAction(o) == "read" {
+				bad("%s: approval is for write and infra operations", ow)
+			}
+			// A Flow asks the approvers the operation names, never whoever
+			// started the run; a when handler is for a page's calls.
+			if a.Approvers != "admins" && a.Approvers != "workspace-admins" && !(strings.HasPrefix(a.Approvers, "group:") && len(a.Approvers) > 6 && len(a.Approvers) <= 86) {
+				bad("%s: approval approvers are admins, workspace-admins or group:<name>", ow)
+			}
+			if a.When != "" {
+				bad("%s: an operation's approval has no when; every run is approved", ow)
+			}
+			if d, err := time.ParseDuration(a.Expires); a.Expires != "" && (err != nil || d < 5*time.Minute || d > 30*24*time.Hour) {
+				bad("%s: approval expires is a duration from 5m to 720h", ow)
+			}
 		}
 		if b := o.Batch; b != nil {
 			if b.Size < 0 || b.Size > 16 {

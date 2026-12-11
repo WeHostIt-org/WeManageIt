@@ -374,6 +374,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.RegisterPublic(route("plugins", public))
 	pluginModule.Host.StepUp = a.Recent
+	pluginModule.Host.Session, pluginModule.Host.SessionAlive = auth.SessionOf, a.SessionAlive
 	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
 		_, _, err := env.Get(ctx, id)
 		return err
@@ -2034,7 +2035,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.HoldsRight = a.UserHoldsRight
 	pluginModule.Host.ChangeGate = func(context.Context, platform.User, string, string, []string) error { return nil }
 	if has("changes") {
-		pluginModule.Host.ChangeGate = crowdsecModule.ChangeGate
+		// The origin is the call's: a person's on a page, an automation's
+		// for a Flow's guarded node operation, so a freeze on automatic
+		// changes holds the latter.
+		pluginModule.Host.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: platform.ChangeOrigin(ctx)})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
 	}
 	a.PluginRights = func(ctx context.Context) []auth.Right {
 		var out []auth.Right

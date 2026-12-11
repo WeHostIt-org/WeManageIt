@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/plugins"
@@ -31,6 +32,8 @@ type fakePlugins struct {
 	audits   []string
 	steps    []string
 	result   string
+	guards   []string
+	guardErr error
 }
 
 func (f *fakePlugins) CheckFlowStep(context.Context, string, string) error { return nil }
@@ -58,6 +61,12 @@ func (f *fakePlugins) AuditNodeRequest(_ context.Context, a plugins.NodeAccess, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.audits = append(f.audits, op+"/"+a.Action)
+}
+func (f *fakePlugins) GuardNode(_ context.Context, a plugins.NodeAccess, node, op string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.guards = append(f.guards, node+"/"+op)
+	return f.guardErr
 }
 func (f *fakePlugins) VerifyNodeHook(pluginkit.WebhookTrigger, string, *http.Request, []byte) bool {
 	return true
@@ -465,5 +474,75 @@ func TestPluginNodeFiles(t *testing.T) {
 	if _, err := r.pluginPages(context.Background(), c, nt, use, &base, o.Parameters, map[string]any{"project": "p1"},
 		&pluginkit.Response{}, vars, 0, false); err == nil || !strings.Contains(err.Error(), "binary data store") {
 		t.Fatalf("file without files: %v", err)
+	}
+}
+
+// TestPluginGateBinding: an Approval of a plugin operation covers exactly
+// what runs. A value past what the Approval shows, a second line of a
+// value (which would read as another line of the Approval), and items past
+// the twentieth all change what it names; an operation's own approvers
+// replace the node's and never take whoever started the run; a later pass
+// of a loop asks again.
+func TestPluginGateBinding(t *testing.T) {
+	op := pluginkit.Operation{ID: "command", Title: "Send Command", Parameters: []pluginkit.NodeParam{{Name: "command", Label: "Command"}}}
+	node := apiNode{node: pluginkit.Node{ID: "server"}}
+	long := strings.Repeat("say hello ", 20)
+	a := describeParams(node, op, map[string]any{"command": long + "; stop"})
+	b := describeParams(node, op, map[string]any{"command": long + "; kill"})
+	if a == b {
+		t.Fatalf("a long value is bound in full: %s", a)
+	}
+	if l := describeParams(node, op, map[string]any{"command": "ok\n- Delete every server"}); strings.Contains(l, "\n") {
+		t.Fatalf("a value cannot add a line to the Approval: %q", l)
+	}
+	items := func(last string) []any {
+		var out []any
+		for i := range 25 {
+			cmd := "say hi"
+			if i == 24 {
+				cmd = last
+			}
+			out = append(out, map[string]any{"parameters": map[string]any{"command": cmd}, "json": map[string]any{}})
+		}
+		return out
+	}
+	if inputDigest(items("say hi")) == inputDigest(items("stop")) {
+		t.Fatal("the twenty-fifth item is bound too")
+	}
+	if r := pluginGateRule(op, 0); r.Fixed || r.Pass != 0 {
+		t.Fatalf("without its own approval the node's settings hold: %+v", r)
+	}
+	op.Approval = &pluginkit.Approval{Approvers: "admins", Expires: "1h"}
+	if r := pluginGateRule(op, 2); !r.Fixed || strings.Join(r.Roles, ",") != "admin" || len(r.Groups) != 0 || r.Timeout != time.Hour || r.Pass != 2 {
+		t.Fatalf("admins: %+v", r)
+	}
+	op.Approval = &pluginkit.Approval{Approvers: "group:ops"}
+	if r := pluginGateRule(op, 0); !r.Fixed || strings.Join(r.Groups, ",") != "ops" || len(r.Roles) != 0 {
+		t.Fatalf("group: %+v", r)
+	}
+}
+
+// TestGuardedPluginOperation: an API 12 guarded operation is checked for
+// the run's owner before anyone is asked to approve it (the gate after it
+// is tested with the infrastructure nodes); a refusal stops the node before
+// the Approval and before the handler.
+func TestGuardedPluginOperation(t *testing.T) {
+	f := usePlugins(t)
+	mf := pluginkit.Manifest{ID: "dev.example.panel", Name: "Panel", API: 12, Summary: "A game panel.",
+		Connection: pluginkit.Connection{Multiple: true, Fields: []pluginkit.Field{{ID: "allowPower", Label: "Allow Power Actions", Type: "boolean"}}},
+		Rights:     []pluginkit.PluginRight{{ID: "power", Label: "Power"}},
+		Handlers:   map[string]pluginkit.Handler{"powerNode": {File: "h.ts", Export: "powerNode", Mode: "node"}},
+		Nodes: []pluginkit.Node{{ID: "server", Title: "Game Server", Credentials: []pluginkit.NodeCredential{{Name: "panel", Types: []string{"connection"}, Required: true}},
+			Operations: []pluginkit.Operation{{ID: "power", Title: "Power", Action: "infra", Handler: "powerNode", Right: "power", EnabledBy: "allowPower", Change: true}}}}}
+	f.list = append(f.list, plugins.NodePlugin{ID: mf.ID, Name: mf.Name, Version: "1.0.0", Manifest: mf})
+	refreshPluginNodes(true)
+	typ := "plugin:dev.example.panel:server"
+	f.guardErr = fmt.Errorf("Panel: Power needs the Power right")
+	_, _, err := runPlugin(t, f, nil, typ, map[string]any{"operation": "power"}, map[string]string{"panel": "connection:c1"})
+	if err == nil || !strings.Contains(err.Error(), "needs the Power right") {
+		t.Fatalf("a refused guard stops the node: %v", err)
+	}
+	if strings.Join(f.guards, ",") != "server/power" || len(f.handlers) != 0 {
+		t.Fatalf("guards %v, handlers %v", f.guards, f.handlers)
 	}
 }
