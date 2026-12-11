@@ -213,6 +213,21 @@ func TestEchoedKeyStaysOut(t *testing.T) {
 	}
 }
 
+// TestStaleCatalogRefuses: a price read more than a day ago is not used.
+func TestStaleCatalogRefuses(t *testing.T) {
+	c := newChanges(t, false)
+	c.advance(25 * time.Hour)
+	if code, _ := c.create("stale-1", "cx22"); code != 409 {
+		t.Fatal("a create priced from a stale catalog was accepted:", code)
+	}
+	if err := c.m.syncConnection(c.ctx, c.conn.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := c.create("stale-1", "cx22"); code != 202 {
+		t.Fatal("a fresh catalog was refused:", code)
+	}
+}
+
 // TestCalendarWhenRun: a freeze that begins while a change waits for its
 // approval stops it when it runs; nothing is sent.
 func TestCalendarWhenRun(t *testing.T) {

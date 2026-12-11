@@ -40,6 +40,9 @@ const (
 	// create answer never came before it calls the outcome unknown. It
 	// never creates the server again.
 	recoveryWindow = 15 * time.Minute
+	// catalogMaxAge is the oldest catalog a create's price is taken from;
+	// the catalog is read every 6 hours.
+	catalogMaxAge = 24 * time.Hour
 )
 
 // schemaV2 is CP2: operations (each create's ID is its idempotency key,
@@ -187,6 +190,11 @@ func (m *Module) checkRails(ctx context.Context, tx pgx.Tx, c Connection, typ, l
 	price, vcpus, memoryMB, known := m.priceOf(ctx, tx, c.ID, typ, location)
 	if !known {
 		return 0, 0, 0, railError{"The price of " + typ + " at " + location + " is not known; read the catalog again"}
+	}
+	// A price read long ago may no longer be the provider's.
+	var readAt time.Time
+	if err := tx.QueryRow(ctx, `SELECT read_at FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind='type' AND item=$2`, c.ID, typ).Scan(&readAt); err != nil || m.now().Sub(readAt) > catalogMaxAge {
+		return 0, 0, 0, railError{"The catalog's prices were last read more than a day ago; read the catalog again"}
 	}
 	if vcpus > c.MaxVCPUs || memoryMB > c.MaxMemoryGB*1024 {
 		return 0, 0, 0, railError{fmt.Sprintf("%s is larger than the connection allows (%d vCPU, %d GB)", typ, c.MaxVCPUs, c.MaxMemoryGB)}
