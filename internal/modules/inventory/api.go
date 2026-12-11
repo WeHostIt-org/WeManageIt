@@ -898,6 +898,7 @@ var CoreKinds = []KindInfo{
 	{Kind: "proxmox-cluster", Label: "Proxmox cluster", Category: "compute", Icon: "cluster"},
 	{Kind: "proxmox-node", Label: "Proxmox node", Category: "compute", Icon: "server", Hardware: true},
 	{Kind: "proxmox-guest", Label: "Proxmox guest", Category: "compute", Icon: "vm"},
+	{Kind: "cloud-server", Label: "Cloud server", Category: "compute", Icon: "vm"},
 	{Kind: "fleet", Label: "Fleet", Category: "compute", Icon: "group"},
 	{Kind: "stack", Label: "Compose stack", Category: "workload", Icon: "stack"},
 	{Kind: "stack-service", Label: "Stack service", Category: "workload", Icon: "service"},

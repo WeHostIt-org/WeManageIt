@@ -8790,6 +8790,512 @@ pub struct ClientError {
     pub user_agent: ::std::option::Option<::std::string::String>,
 }
 
+/// `CloudCatalog` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudCatalog {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "images", skip_serializing_if = "::std::option::Option::is_none")]
+    pub images: ::std::option::Option<::std::vec::Vec<CloudCatalogImagesItem>>,
+    #[serde(rename = "locations", skip_serializing_if = "::std::option::Option::is_none")]
+    pub locations: ::std::option::Option<::std::vec::Vec<CloudCatalogLocationsItem>>,
+    #[serde(rename = "readAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "types", skip_serializing_if = "::std::option::Option::is_none")]
+    pub types: ::std::option::Option<::std::vec::Vec<CloudCatalogTypesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudCatalogImagesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudCatalogLocationsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudCatalogTypesItem {
+    #[serde(rename = "allowed")]
+    pub allowed: bool,
+    #[serde(rename = "deprecated")]
+    pub deprecated: bool,
+    #[serde(rename = "diskGb")]
+    pub disk_gb: i64,
+    #[serde(rename = "hourly")]
+    pub hourly: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "memoryMb")]
+    pub memory_mb: i64,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "prices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prices: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "vcpus")]
+    pub vcpus: i64,
+}
+
+/// `CloudConnection` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudConnection {
+    #[serde(rename = "actions")]
+    pub actions: bool,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "created")]
+    pub created: i64,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "createdMonthly")]
+    pub created_monthly: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "destroy")]
+    pub destroy: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "maxMemoryGb")]
+    pub max_memory_gb: i64,
+    #[serde(rename = "maxMonthly")]
+    pub max_monthly: ::std::string::String,
+    #[serde(rename = "maxServers")]
+    pub max_servers: i64,
+    #[serde(rename = "maxVcpus")]
+    pub max_vcpus: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "sync")]
+    pub sync: bool,
+}
+
+/// `CloudConnectionInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudConnectionInput {
+    #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub actions: ::std::option::Option<bool>,
+    #[serde(rename = "destroy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub destroy: ::std::option::Option<bool>,
+    #[serde(rename = "maxMemoryGb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_memory_gb: ::std::option::Option<i64>,
+    #[serde(rename = "maxMonthly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_monthly: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "maxServers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_servers: ::std::option::Option<i64>,
+    #[serde(rename = "maxVcpus", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_vcpus: ::std::option::Option<i64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "sync", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sync: ::std::option::Option<bool>,
+    #[serde(rename = "token", skip_serializing_if = "::std::option::Option::is_none")]
+    pub token: ::std::option::Option<::std::string::String>,
+}
+
+/// `CloudCreateInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudCreateInput {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "location")]
+    pub location: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+}
+
+/// `CloudDestroyInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudDestroyInput {
+    #[serde(rename = "confirm")]
+    pub confirm: ::std::string::String,
+}
+
+/// `CloudOperation` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudOperation {
+    #[serde(rename = "answer")]
+    pub answer: ::std::string::String,
+    #[serde(rename = "answeredBy")]
+    pub answered_by: ::std::string::String,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "finishedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finished_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "poolId")]
+    pub pool_id: ::std::string::String,
+    #[serde(rename = "providerId")]
+    pub provider_id: ::std::string::String,
+    #[serde(rename = "request", skip_serializing_if = "::std::option::Option::is_none")]
+    pub request: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "requestedBy")]
+    pub requested_by: ::std::string::String,
+    #[serde(rename = "sentAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "serverName")]
+    pub server_name: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `CloudOverview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudOverview {
+    #[serde(rename = "connections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connections: ::std::option::Option<::std::vec::Vec<CloudOverviewConnectionsItem>>,
+    #[serde(rename = "createdMonthly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_monthly: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "failing")]
+    pub failing: i64,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "monthly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monthly: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "restricted")]
+    pub restricted: bool,
+    #[serde(rename = "settings")]
+    pub settings: CloudOverviewSettings,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudOverviewConnectionsItem {
+    #[serde(rename = "actions")]
+    pub actions: bool,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "created")]
+    pub created: i64,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "createdMonthly")]
+    pub created_monthly: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "destroy")]
+    pub destroy: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "maxMemoryGb")]
+    pub max_memory_gb: i64,
+    #[serde(rename = "maxMonthly")]
+    pub max_monthly: ::std::string::String,
+    #[serde(rename = "maxServers")]
+    pub max_servers: i64,
+    #[serde(rename = "maxVcpus")]
+    pub max_vcpus: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "okAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ok_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "servers")]
+    pub servers: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "sync")]
+    pub sync: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudOverviewSettings {
+    #[serde(rename = "approvalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "approveCreate")]
+    pub approve_create: bool,
+    #[serde(rename = "approveDestroy")]
+    pub approve_destroy: bool,
+    #[serde(rename = "enrolMinutes")]
+    pub enrol_minutes: i64,
+    #[serde(rename = "pauseReason")]
+    pub pause_reason: ::std::string::String,
+    #[serde(rename = "paused")]
+    pub paused: bool,
+    #[serde(rename = "pausedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub paused_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pausedBy")]
+    pub paused_by: ::std::string::String,
+    #[serde(rename = "selfApproval")]
+    pub self_approval: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `CloudProtectInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudProtectInput {
+    #[serde(rename = "protected")]
+    pub protected: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `CloudProviderKind` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudProviderKind {
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "protection")]
+    pub protection: bool,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+}
+
+/// `CloudServer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudServer {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diskGb")]
+    pub disk_gb: i64,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "environmentName")]
+    pub environment_name: ::std::string::String,
+    #[serde(rename = "externalId")]
+    pub external_id: ::std::string::String,
+    #[serde(rename = "goneAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gone_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "ipv4")]
+    pub ipv4: ::std::string::String,
+    #[serde(rename = "ipv6")]
+    pub ipv6: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "location")]
+    pub location: ::std::string::String,
+    #[serde(rename = "memoryMb")]
+    pub memory_mb: i64,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "ownership")]
+    pub ownership: ::std::string::String,
+    #[serde(rename = "poolId")]
+    pub pool_id: ::std::string::String,
+    #[serde(rename = "protected")]
+    pub protected: bool,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "providerCreated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider_created: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "providerId")]
+    pub provider_id: ::std::string::String,
+    #[serde(rename = "providerProtected")]
+    pub provider_protected: bool,
+    #[serde(rename = "seenAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seen_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "vcpus")]
+    pub vcpus: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "volumes")]
+    pub volumes: i64,
+}
+
+/// `CloudServerList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudServerList {
+    #[serde(rename = "restricted")]
+    pub restricted: bool,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<CloudServerListServersItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudServerListServersItem {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "diskGb")]
+    pub disk_gb: i64,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "environmentName")]
+    pub environment_name: ::std::string::String,
+    #[serde(rename = "externalId")]
+    pub external_id: ::std::string::String,
+    #[serde(rename = "goneAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gone_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "ipv4")]
+    pub ipv4: ::std::string::String,
+    #[serde(rename = "ipv6")]
+    pub ipv6: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "location")]
+    pub location: ::std::string::String,
+    #[serde(rename = "memoryMb")]
+    pub memory_mb: i64,
+    #[serde(rename = "monthly")]
+    pub monthly: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "ownership")]
+    pub ownership: ::std::string::String,
+    #[serde(rename = "poolId")]
+    pub pool_id: ::std::string::String,
+    #[serde(rename = "protected")]
+    pub protected: bool,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "providerCreated", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider_created: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "providerId")]
+    pub provider_id: ::std::string::String,
+    #[serde(rename = "providerProtected")]
+    pub provider_protected: bool,
+    #[serde(rename = "seenAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seen_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "vcpus")]
+    pub vcpus: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "volumes")]
+    pub volumes: i64,
+}
+
+/// `CloudSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudSettings {
+    #[serde(rename = "approvalGroups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "approveCreate", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approve_create: ::std::option::Option<bool>,
+    #[serde(rename = "approveDestroy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approve_destroy: ::std::option::Option<bool>,
+    #[serde(rename = "enrolMinutes")]
+    pub enrol_minutes: i64,
+    #[serde(rename = "pauseReason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pause_reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "paused", skip_serializing_if = "::std::option::Option::is_none")]
+    pub paused: ::std::option::Option<bool>,
+    #[serde(rename = "pausedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub paused_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pausedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub paused_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "selfApproval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub self_approval: ::std::option::Option<bool>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
 /// `CloudflareConnection` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

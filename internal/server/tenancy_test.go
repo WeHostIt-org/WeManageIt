@@ -238,6 +238,20 @@ func TestTenancyRouteIsolation(t *testing.T) {
 	for _, r := range tenancy.OpenRoutes() {
 		open[r] = true
 	}
+	// Cloud is installation-wide and its rights are platform-only: none of
+	// its routes may open inside a tenant.
+	cloudRoutes := 0
+	for _, op := range ops {
+		if strings.HasPrefix(op.Path, "/api/cloud") {
+			cloudRoutes++
+			if open[op.Method+" "+op.Path] {
+				t.Errorf("Cloud route %s %s is open inside tenants", op.Method, op.Path)
+			}
+		}
+	}
+	if cloudRoutes == 0 {
+		t.Error("no Cloud routes in the API catalog")
+	}
 	for _, op := range ops {
 		key := op.Method + " " + op.Path
 		t.Run(key, func(t *testing.T) {

@@ -69,6 +69,7 @@ var alertLabels = map[string]string{
 	alerts.Database:                "Database Alert Rule",
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",
 	alerts.CostBudget:              "Cost Budget or Cost Source",
+	alerts.CloudProvisioning:       "Cloud Provisioning Needs Attention",
 	alerts.AIUsage:                 "AI Usage Limit",
 	alerts.RunBlocked:              "Unreviewed Run Blocked",
 	alerts.NotifySource:            "Notification Source Rejecting Requests",
