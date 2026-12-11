@@ -2057,3 +2057,40 @@ div.plugin-pager {
     gap: var(--space-2);
   }
 }
+
+/* A plugin's live console (API 12): plain text Core has cleaned. */
+.plugin-console-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.plugin-console-log {
+  margin: 0;
+  min-height: 12rem;
+  max-height: 28rem;
+  overflow: auto;
+  padding: var(--space-12) var(--space-14);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inset);
+  background: var(--panel);
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: var(--text-data);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plugin-console-note {
+  margin: var(--space-8) 0 0;
+  color: var(--secondary);
+}
+.plugin-console-input {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}
+.plugin-console-input input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  font-family: "Cascadia Code", Consolas, monospace;
+}

@@ -217,10 +217,10 @@ Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the save
 
 ### Pterodactyl
 
-Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and offers guarded actions on their servers (version 3.0.0, plugin API 11; WeManageIt with API 10 installs 2.1.0, which only reads). Its page, suggested for the Infrastructure area, has these tabs:
+Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and offers guarded actions on their servers (version 4.0.0, plugin API 12; WeManageIt with plugin API 9 or earlier installs 1.0.1, which has only the Notifications source). Its page, suggested for the Infrastructure area, has these tabs:
 
 - **Overview**: what needs attention, open events, server and node counts, and memory and disk given to servers against capacity.
-- **Servers**: paged and searched, with each server's limits, live usage, ports and backups, and actions in each row's menu.
+- **Servers**: paged and searched, with each server's limits, live usage, ports and backups, and actions in each row's menu. A server's detail has a live **Console** ([API 12](#live-consoles-api-12)): watching needs **Watch Game Server Consoles** and the **Allow Watching Consoles** switch, typing needs **Game Server Console Commands** and **Allow Console Commands**. WeManageIt keeps the panel's console token, connects to the server's node and shows its output as plain text.
 - **Nodes** and **Allocations**: nodes with their capacity, and free port ranges per node.
 - **Users**: user name, role, two-step sign-in and server count only.
 - **Locations** and **Eggs**.
@@ -228,7 +228,7 @@ Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per 
 
 The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. After each snapshot it compares the panel with the last one and records events: a server that stops or restarts without a stop or restart from WeManageIt, a crash loop, a failed install, a suspension outside WeManageIt, a server near its memory or disk limit, a node that does not answer, a node low on free ports and a Client API key due for rotation. The connection's **Alerts** setting chooses which of them raise an alert; all of them can start Flows. Live usage and node figures go to Observability as `ptero_*` series. The plugin also keeps its Notifications source from version 1.
 
-Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, creating and deleting backups, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's six rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling or deleting, and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, limits, ports, startup values and the image, schedules, creating, restoring, downloading and deleting backups, the presets Save And Stop and Announce And Restart, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's fourteen rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling, restoring, changing startup values or the image, or deleting, a recent sign-in before showing a backup's download link (which the panel issues; the file never passes through WeManageIt), and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. Moving a server to another node is not offered: the panel's API has no call for it. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
 
 ### Cloudflare
 
@@ -1199,6 +1199,50 @@ A plugin author must still:
 
 What an administrator should know: the remote service's answers, including its error messages and response headers, reach the handler, so a service that echoes request headers back can show the handler the credential Core added. Choose connection addresses you trust; the connection's host is trusted by the administrator who types it.
 
+## Live consoles (API 12)
+
+`"api": 12` lets a plugin show a service's live console, such as a game server's, in a `console` section. Core relays it, not the plugin and not the browser: Core runs the console's open handler, dials the WebSocket it names, sends the browser plain lines and sends back the lines a person types. Everything from API 11 still applies, and WeManageIt versions that implement API 11 or older leave API 12 plugins out.
+
+```json
+"consoles": [
+  { "id": "server", "label": "Console", "open": "consoleOpen", "ports": [443, 8080, 8443],
+    "right": "console-view", "enabledBy": "allowConsoleView", "audit": ["server"],
+    "input": { "right": "console", "enabledBy": "allowConsole", "max": 200, "perMinute": 20, "change": true } }
+],
+"page": { "tabs": [{ "sections": [{ "type": "table", "detail": { "bind": { "server": "identifier" },
+  "sections": [{ "type": "console", "console": "server" }] } }] }] }
+```
+
+- **`open`**: a read handler that only Core runs, when a person opens the console and when its credential needs renewing. Calling it from the page or the API, a Flow, a schedule or anything else is refused, and it may not carry guards of its own. It gets the detail's bound values and returns the socket and its messages:
+
+  ```json
+  { "socket": "wss://node.example.com:8080/api/servers/abc/ws", "origin": "https://panel.example.com",
+    "auth": { "event": "auth", "args": ["<token>"] }, "after": [{ "event": "send logs", "args": [null] }],
+    "input": { "event": "send command", "args": ["{line}"] },
+    "output": [{ "when": { "event": "console output" }, "text": "args.0" }, { "when": { "event": "status" }, "status": "args.0" }],
+    "renew": [{ "event": "token expiring" }, { "event": "token expired" }] }
+  ```
+
+  Whatever it returns, such as a short-lived token, stays in Core. When a `renew` message arrives, Core runs the handler again (at most every 20 seconds) and sends the new `auth`; a renewed answer that names another host closes the console. Every string in `input` that is exactly `{line}` becomes the typed line, as a JSON string, so a line cannot change the message's shape.
+- **`right`** and **`enabledBy`**: who may watch, as for a guarded action. Both are required. The `input`'s own right and switch say who may type, and with `change` each line asks the Change Calendar.
+- **`audit`**: up to 8 of the open handler's inputs recorded with the console's entries: `plugin.console.open`, `plugin.console.end` (with how long it was open and how many lines were sent) and `plugin.console.input` for every line, written before the line is sent. The line is recorded with what looks like a credential masked (`password=…`, bearer tokens, keys, long opaque strings, as search does) and cut to 100 characters; the service still gets the line as typed. Masking is a safety net, not a guarantee: a password typed on its own, such as a short one, may still be recorded.
+
+Core enforces, whatever the plugin returns:
+
+- The browser asks for a single-use ticket valid for one minute (`POST /api/plugins/{id}/consoles/{console}/tickets`, after the connection's operator role, the right and the switch are checked), then opens `GET …/consoles/{console}/socket/{ticket}` with the `wmi.plugin-console.v1` subprotocol and a matching Origin. The ticket works once, for the person it was made for. Once the person's access is checked, a failure to open or reach the console reaches the page as the reason it closed, and is audited as a failed `plugin.console.open`.
+- Core dials only an address the connection names, on that address's port, or a host the open handler names on one of the console's declared `ports` (up to 8, such as `[443, 8080, 8443]` for a game panel's nodes). A console without `ports` reaches only the connection's own addresses. Each port is a grant of its own (`console:<id>:port:<n>`), so the install review shows where each console may connect, and an update that adds a port asks consent again. Any other address or port closes the console before anything is dialled, so a plugin cannot use a console as a tunnel to another port, such as a database next to the panel.
+- Core dials the socket through the same checked dialer as every request it makes for a plugin: never metadata addresses, never this machine or link-local addresses, private addresses only when the connection's private switch is on (API 10), and plain `ws://` only then. The address is resolved once and the checked address is dialled; a redirect on the handshake is refused. No Core-held credential, cookie or header other than the `origin` the handler names is sent. While the private switch is on, a console may reach a private host other than the address typed, on a declared port: that is wider than the API 10 rule for requests, and is why ports need consent.
+- Output becomes plain text: terminal control sequences (colours, cursor moves; OSC strings such as window titles, hyperlinks and clipboard writes; DCS, SOS, PM and APC strings; the 8-bit C1 forms of all of these), control characters, direction marks and overrides, zero-width and other format characters, and line and paragraph separators are removed, and invalid UTF-8 is replaced. Each message is cleaned on its own, so a sequence cut across two messages shows the rest of it as text, never as a control. Each line is cut to 2,000 characters, at most 200 lines a second reach the browser, at most 1 MiB of output waits for a browser that reads slowly (the rest is counted in a notice), messages over 1 MiB close the console and a console closes after 64 MiB in all. The page shows the text as text, never as HTML or links, and keeps the last 2,000 lines.
+- Limits on each WeManageIt: a person may have 8 tickets waiting and 4 consoles open, a plugin 32 consoles open, and 64 consoles in all; past them, a ticket is refused with 429 or the console closes with the reason before anything is dialled.
+- A typed line is sent only if, at that moment, the person holds the input's right, its switch is on and the Change Calendar allows it. It must be one line without control characters, within `max` (1 to 1,000, 200 by default) and `perMinute` (1 to 60, 20 by default).
+- The ticket is bound to the person, their browser session, the plugin as installed, the console, the connection and the open handler's input. It is 244 random bits, kept only in the memory of the WeManageIt that made it, and never logged: request logs name the route pattern, not the path, and the audit trail names the console, not the ticket. If a reverse proxy logs request paths, a ticket in its log is already used or expires within the minute, and works only with the person's own session cookie and an Origin of WeManageIt's own address.
+- The watching checks (the role, the right, the switch, the connection, the person's session and account, and the plugin as installed) run again every 15 seconds, when the person's access changes, and before every typed line; the console closes when they fail, when the switch is turned off, when the session is signed out or revoked, when the plugin is updated, replaced or removed, after 30 minutes, or when either side closes. A restart of WeManageIt closes every console and forgets every ticket. With several WeManageIt servers behind one address, a ticket works only on the one that made it.
+- A console names a host chosen by its plugin, so its grants name `console:<id>` and each declared port: adding one asks an administrator's consent, and the install and update reviews list each console and where it may connect.
+
+What an administrator should know about a plugin with a console: while someone watches it, Core holds a WebSocket open to the host the open handler names, within the rules above, and sends it the handler's `auth` and `after` messages (up to five JSON text messages of up to 8 KiB each) and every line typed by people with the input right. The plugin chooses that host from what its service tells it, such as a game panel naming its nodes, so a service that lies can point the console at another host on a declared port; Core still keeps it off this machine, link-local and cloud metadata addresses, and off private addresses unless the connection's private switch is on. A failed handshake tells the person only that it failed and the HTTP status. Watching a console is not a change and does not ask the Change Calendar; with `change`, each typed line does, as a guarded action does.
+
+The page's console section has Open Console, Pause and Resume (new lines wait while paused), Clear and Close Console, shows the server's state as words, and shows the Command box only to people who may type.
+
 ## API
 | Route | Does |
 | --- | --- |
@@ -1210,6 +1254,7 @@ What an administrator should know: the remote service's answers, including its e
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
 | `PUT /api/plugins/{id}/area` | Where the plugin appears besides Integrations (`{ area }`: an area id, or `integrations` for Integrations only; administrators; audited as `plugin.area`). Installed plugins carry `area`, `areaChosen` and `suggestedArea`. |
 | `POST /api/plugins/{id}/call/{handler}` | Run a handler (also for options, capabilities and form values) |
+| `POST /api/plugins/{id}/consoles/{console}/tickets`, `GET …/consoles/{console}/socket/{ticket}` | A live console's single-use ticket, and its WebSocket (API 12) |
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 | `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |
