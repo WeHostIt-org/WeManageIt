@@ -23,7 +23,7 @@ type idsDir struct {
 
 func idsStatOf(s *unix.Stat_t) idsStat {
 	return idsStat{regular: s.Mode&unix.S_IFMT == unix.S_IFREG, dir: s.Mode&unix.S_IFMT == unix.S_IFDIR, size: s.Size, ino: s.Ino, dev: uint64(s.Dev),
-		nlink: uint64(s.Nlink), uid: int64(s.Uid), mtime: time.Unix(s.Mtim.Sec, s.Mtim.Nsec)}
+		nlink: uint64(s.Nlink), uid: int64(s.Uid), mtime: time.Unix(s.Mtim.Unix())}
 }
 
 // openIDSDir opens root/rel, every component of rel without following a
