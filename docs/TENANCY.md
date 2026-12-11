@@ -469,6 +469,38 @@ Not namespaced by tenant in TN1. With the Valkey add-on, every key and channel s
 | `jobs.wake` (channel) | Wakes the execution dispatcher | Carries no data |
 | Client names `core:<id>` and `cache` | Connection names | None |
 
+## Shared nodes: threat model (TN5)
+
+Nodes are shared by default: one Docker server may run containers of several tenants and of the platform. This section says what WeManageIt can and cannot protect two tenants on one node from. It was written before any enforcement, and every row names where the rule lives. Where isolation on a shared node cannot be guaranteed, the answer is a dedicated node or a refusal inside the tenant, never a softer promise.
+
+What everyone on a shared node shares, whatever WeManageIt does: one Linux kernel, one Docker daemon, one image cache, one disk, one set of host ports and one host network stack. A container is a set of kernel namespaces and cgroups, not a virtual machine. A kernel or runtime vulnerability (a container escape) gives the attacker the node and every tenant on it; no policy in Core or the agent can prevent that. Tenants that cannot accept that risk need a dedicated node, or a node that is a virtual machine of their own.
+
+| Threat on a shared node | Protected? | How, and where |
+| --- | --- | --- |
+| Container escape through a kernel or runtime bug | **No** | Shared kernel. Dedicated node required. The policy below removes the easy escapes (privileged mode, capabilities, host namespaces, devices, unconfined profiles), which is all a shared node can do |
+| Privileged containers | Yes: refused | Workload policy, in Core and again in the agent |
+| Host network, PID, IPC, UTS, user and cgroup namespaces; joining another container's namespaces | Yes: refused | Workload policy |
+| Added capabilities | Yes: only Docker's default set may be named (a no-op); anything else, `ALL` included, is refused. Dropping is allowed | Workload policy |
+| Unconfined seccomp or AppArmor, SELinux labels, other security options, sysctls, a cgroup parent, another runtime, masked paths changed, OOM killer disabled or a negative OOM score | Yes: refused; only `no-new-privileges` is accepted | Workload policy |
+| The Docker socket and other host paths | Yes: refused. No bind mount of any host path, no `volumes_from`, no volume driver options (the `local` driver's `o=bind` is a bind mount) | Workload policy. A tenant's own managed directory on the host is not offered: named volumes are the tenant's storage |
+| Host devices and GPUs | Yes: refused | Workload policy |
+| Another tenant's containers, networks and volumes | Yes: every name Core creates for a tenant starts with `t<tenant id>-`, every object carries the label `io.wemanageit.tenant=<tenant id>`, both set by Core and never taken from the tenant, and the agent checks the label of every existing object a tenant command touches | Core (names, labels, list filters) and the agent (label check, list filters forced again) |
+| The default bridge network, which every container on a node joins unless told otherwise | Yes: refused. A tenant's containers join only the tenant's own networks (or none), so two tenants' containers cannot reach each other on the node's internal addresses | Workload policy |
+| Network drivers that reach the host's LAN (`macvlan`, `ipvlan`), custom subnets (which could overlap and capture host routes), overlay and ingress networks | Yes: refused; only `bridge` networks with Docker's address allocation | Workload policy |
+| Docker secrets and configs, Swarm services, plugins, image builds, commits, exports | Yes: refused inside tenants (each reads or changes something node-wide) | Workload policy (deny by default: a Docker path not on the tenant list is refused) |
+| Published ports clashing | Partly. Ports below 1024 and "publish all" are refused; a host port that a running container of another tenant or of the platform publishes is refused by Core and again by the agent. Ports are first come, first served on a node, and a stopped container of another tenant does not hold its port. A tenant that needs fixed ports needs a dedicated node | Core and the agent |
+| Shared volumes | Yes: a tenant names only volumes created for it (prefix and label); external volumes and explicit volume names in Compose are refused | Workload policy, Compose validator |
+| The image cache | **No.** Images are shared per node: a tenant can pull an image by name and learn whether another tenant's private image of that name is cached, or run it without registry credentials. Image lists and deletes are refused inside tenants (a delete would remove another tenant's image), which removes the direct view but not the cache. Private images need a dedicated node | Workload policy (list and delete refused) |
+| Node-level logs and metrics (`/info`, `/events`, `/system/df`, host usage, other containers' logs) | Yes: refused. A tenant reads logs and statistics of its own containers only; node-wide views stay with the platform | Workload policy; node-level Observe stays closed |
+| Resource exhaustion (memory, CPU, processes, disk) | Partly. Every tenant container must set a memory limit, a CPU limit and a process limit, so one tenant cannot take all memory, CPU or PIDs. Disk space, disk I/O, network bandwidth and the image cache are not limited per tenant on a shared node. Tenants that need guaranteed capacity need a dedicated node | Workload policy (limits required); disk is a dedicated-node matter |
+| Compose files that hide any of the above (`extends`, `include`, environment interpolation, YAML anchors and merge keys, profiles, build contexts, env files, `x-` extensions, a key the validator does not know) | Yes: parsed and validated before anything reaches a node; anything the validator does not understand is refused. `extends`, `include`, `build`, `env_file`, anchors, aliases, merge keys, custom tags, several documents and every unescaped `$` are refused. Profiles are allowed and every service is checked whatever its profile | Compose validator, in Core and again in the agent |
+| Core itself sending a tenant command that breaks the rules (a bug, or a compromised Core) | Defence in depth: the agent re-checks every tenant command against the same policy and refuses what Core should not have sent. A compromised Core can still send platform commands, which the agent's `-docker-restricted` option limits as before ([Security 18](security/18-agent-trust.md)) | Agent |
+| An older agent that does not know the policy | Yes: it never receives tenant work. Core sends tenant commands only to agents that report the policy version | Core |
+
+Refused inside a tenant, whatever the node: terminals and commands in containers, file uploads into containers, image builds, Swarm, Kubernetes, host scripts, packages, backups of host paths, Fail2ban, CrowdSec and the host firewall. These act on the node, not on a tenant's containers.
+
+Dedicated node required: protection from container escape, private images, guaranteed disk and network capacity, fixed published ports, and anything host-level (host views, terminals on the server, host paths). A node can be dedicated to one tenant (see [Dedicated nodes](#dedicated-nodes)); the policy above still applies to tenant work on it in this phase.
+
 ## Threat model
 
 Headings from the plan; what TN1 covers and what it does not.
