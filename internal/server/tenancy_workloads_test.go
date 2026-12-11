@@ -806,6 +806,9 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 		t.Fatalf("bravo's Activity shows alpha's Stack: %s", b)
 	}
 
+	// Let the live events of alpha's last writes arrive before the caller
+	// opens its own streams, which expect only what it writes next.
+	time.Sleep(2 * time.Second)
 	agent.mu.Lock()
 	defer agent.mu.Unlock()
 	if len(agent.violations) > 0 {
