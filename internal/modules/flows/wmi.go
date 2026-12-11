@@ -214,6 +214,24 @@ type approved struct {
 // then waits for an Approval of them; errSuspended while it waits. A run
 // asks once per node, whatever its items.
 func (r *graphRun) gate(ctx context.Context, c *NodeCall, u platform.User, what string, ops []gateOp) (approved, error) {
+	return r.gateWith(ctx, c, u, what, ops, gateRule{})
+}
+
+// gateRule is what a plugin's guarded operation adds to the gate (plugin
+// API 12): its manifest's approvers instead of the node's, never whoever
+// started the run, and an Approval of its own for each pass of a loop.
+type gateRule struct {
+	// Fixed, when set, replaces the node's Approvers and Not Whoever
+	// Started settings with Roles or Groups and DisallowSelf.
+	Fixed         bool
+	Roles, Groups []string
+	// Timeout, when set, caps the node's wait.
+	Timeout time.Duration
+	// Pass is the node's pass in a loop: a later pass asks again.
+	Pass int
+}
+
+func (r *graphRun) gateWith(ctx context.Context, c *NodeCall, u platform.User, what string, ops []gateOp, rule gateRule) (approved, error) {
 	if r.m.Approvals == nil {
 		return approved{}, errors.New("approvals are unavailable, so infrastructure nodes cannot run")
 	}
@@ -267,6 +285,12 @@ func (r *graphRun) gate(ctx context.Context, c *NodeCall, u platform.User, what 
 		notStarter = v
 	}
 	timeout := paramInt(c.Node, "approvalTimeout", 24*3600)
+	if rule.Fixed {
+		groups, roles, notStarter = rule.Groups, rule.Roles, true
+	}
+	if rule.Timeout > 0 && time.Duration(timeout)*time.Second > rule.Timeout {
+		timeout = int(rule.Timeout / time.Second)
+	}
 	trigger := "run by " + u.Username
 	if r.p.Trigger != "" {
 		if t := r.byID[r.p.Trigger]; t != nil {
@@ -282,6 +306,9 @@ func (r *graphRun) gate(ctx context.Context, c *NodeCall, u platform.User, what 
 		desc += "\n\nThis is a test run from the Builder."
 	}
 	key := c.Path + "#gate"
+	if rule.Pass > 0 {
+		key += fmt.Sprintf("@%d", rule.Pass)
+	}
 	if r.toolCall != "" {
 		// Each tool call of an AI Agent is approved on its own.
 		key += ":" + r.toolCall

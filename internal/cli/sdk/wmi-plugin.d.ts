@@ -83,6 +83,8 @@ export interface Context<Connection = Record<string, unknown>> {
     unacknowledge(key: string, o?: { actor?: string; message?: string }): Promise<void>;
   };
   audit(e: { action: string; target?: string; outcome?: string; actor?: string; details?: unknown }): Promise<void>;
+  /** API 12: in a guarded action's run, whether its person also holds another of the plugin's declared rights. */
+  rights: { holds(right: string): Promise<boolean> };
   // API 6
   /** The connection's scope the call is for. */
   scope: { id: string; name: string; workspace?: string } | null;

@@ -89485,7 +89485,13 @@
                                                 }
                                               ]
                                             },
+                                            "change": {
+                                              "type": "boolean"
+                                            },
                                             "description": {
+                                              "type": "string"
+                                            },
+                                            "enabledBy": {
                                               "type": "string"
                                             },
                                             "handler": {
@@ -89656,6 +89662,9 @@
                                                   "type": "null"
                                                 }
                                               ]
+                                            },
+                                            "right": {
+                                              "type": "string"
                                             },
                                             "title": {
                                               "type": "string"
@@ -93231,7 +93240,13 @@
                                                 }
                                               ]
                                             },
+                                            "change": {
+                                              "type": "boolean"
+                                            },
                                             "description": {
+                                              "type": "string"
+                                            },
+                                            "enabledBy": {
                                               "type": "string"
                                             },
                                             "handler": {
@@ -93402,6 +93417,9 @@
                                                   "type": "null"
                                                 }
                                               ]
+                                            },
+                                            "right": {
+                                              "type": "string"
                                             },
                                             "title": {
                                               "type": "string"
@@ -112868,7 +112886,13 @@
                                       }
                                     ]
                                   },
+                                  "change": {
+                                    "type": "boolean"
+                                  },
                                   "description": {
+                                    "type": "string"
+                                  },
+                                  "enabledBy": {
                                     "type": "string"
                                   },
                                   "handler": {
@@ -113039,6 +113063,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "right": {
+                                    "type": "string"
                                   },
                                   "title": {
                                     "type": "string"
@@ -117850,7 +117877,13 @@
                                       }
                                     ]
                                   },
+                                  "change": {
+                                    "type": "boolean"
+                                  },
                                   "description": {
+                                    "type": "string"
+                                  },
+                                  "enabledBy": {
                                     "type": "string"
                                   },
                                   "handler": {
@@ -118021,6 +118054,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "right": {
+                                    "type": "string"
                                   },
                                   "title": {
                                     "type": "string"
