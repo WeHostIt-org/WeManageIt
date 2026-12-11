@@ -431,6 +431,7 @@ var (
 	tmpfsOptionFields  = map[string]rule{"SizeBytes": allowed, "Mode": allowed, "Options": zeroOnly}
 	logConfigFields    = map[string]rule{"Type": allowed, "Config": allowed}
 	restartFields      = map[string]rule{"Name": allowed, "MaximumRetryCount": allowed}
+	healthcheckFields  = map[string]rule{"Test": allowed, "Interval": allowed, "Timeout": allowed, "Retries": allowed, "StartPeriod": allowed, "StartInterval": allowed}
 	portBindingFields  = map[string]rule{"HostIp": allowed, "HostPort": allowed}
 	networkFields      = map[string]rule{
 		"Name": allowed, "Labels": allowed, "Driver": allowed, "Internal": allowed, "Attachable": allowed,
@@ -441,6 +442,10 @@ var (
 	volumeFields  = map[string]rule{"Name": allowed, "Labels": allowed, "Driver": allowed, "DriverOpts": zeroOnly, "ClusterVolumeSpec": zeroOnly}
 	connectFields = map[string]rule{"Container": allowed, "EndpointConfig": allowed, "Force": allowed}
 )
+
+// MinHealthInterval is the shortest health check interval a tenant may set,
+// in nanoseconds (Docker's own floor is a millisecond).
+const MinHealthInterval = 1e9
 
 // checkContainer checks a container create body and returns the host ports
 // it publishes.
@@ -454,6 +459,20 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	}
 	if img, _ := c["Image"].(string); strings.TrimSpace(img) == "" {
 		return nil, refuse("containers without an image")
+	}
+	// A health check runs through the node's Docker daemon on each
+	// interval, so a tight one loads the daemon every tenant shares.
+	hc, err := object(c["Healthcheck"])
+	if err != nil {
+		return nil, err
+	}
+	if err := fields(hc, healthcheckFields, "health check"); err != nil {
+		return nil, err
+	}
+	for _, k := range []string{"Interval", "StartInterval"} {
+		if v := num(hc[k]); v < 0 || (v > 0 && v < MinHealthInterval) {
+			return nil, refuse("health checks more often than once a second")
+		}
 	}
 	if err := checkLabels(tenant, c["Labels"]); err != nil {
 		return nil, err
@@ -584,7 +603,20 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if swap := num(h["MemorySwap"]); swap < 0 || (swap > 0 && swap < num(h["Memory"])) {
 		return nil, refuse("unlimited swap")
 	}
-	if num(h["NanoCpus"]) <= 0 && (num(h["CpuQuota"]) <= 0 || num(h["CpuPeriod"]) <= 0) {
+	// The CPU limit is NanoCpus, or a positive CpuQuota over a positive
+	// CpuPeriod, never both: Docker applies CpuQuota and CpuPeriod after
+	// NanoCpus and checks only positive ones against it, so "CpuQuota": -1
+	// next to NanoCpus would lift the limit the caps count.
+	nano, quota, period := num(h["NanoCpus"]), num(h["CpuQuota"]), num(h["CpuPeriod"])
+	for _, k := range []string{"NanoCpus", "CpuQuota", "CpuPeriod", "CpuShares", "MemoryReservation", "ShmSize"} {
+		if num(h[k]) < 0 {
+			return nil, refuse("negative resource settings")
+		}
+	}
+	if nano > 0 && (quota != 0 || period != 0) {
+		return nil, refuse("a CPU limit set twice (NanoCpus with CpuQuota or CpuPeriod)")
+	}
+	if nano <= 0 && (quota <= 0 || period <= 0) {
 		return nil, refuse("containers without a CPU limit")
 	}
 	if num(h["PidsLimit"]) <= 0 {

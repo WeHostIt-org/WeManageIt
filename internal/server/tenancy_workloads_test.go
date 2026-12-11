@@ -511,6 +511,8 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 		"compose label":      `{"Image":"nginx:1.27","Labels":{"com.docker.compose.project":"t` + strconv.FormatInt(bravoID, 10) + `-shop"},"HostConfig":{` + limits + `}}`,
 		"no limits":          fmt.Sprintf(`{"Image":"nginx:1.27","HostConfig":{"NetworkMode":"t%d-default"}}`, alphaID),
 		"unlimited swap":     `{"Image":"nginx:1.27","HostConfig":{` + limits + `,"MemorySwap":-1}}`,
+		"cpu quota lifted":   `{"Image":"nginx:1.27","HostConfig":{` + limits + `,"CpuQuota":-1}}`,
+		"tight health check": `{"Image":"nginx:1.27","Healthcheck":{"Test":["CMD","true"],"Interval":1000000},"HostConfig":{` + limits + `}}`,
 		"field by case":      `{"Image":"nginx:1.27","HostConfig":{` + limits + `,"privileged":true}}`,
 		"unknown field":      `{"Image":"nginx:1.27","HostConfig":{` + limits + `,"Shenanigans":1}}`,
 		"log driver":         `{"Image":"nginx:1.27","HostConfig":{` + limits + `,"LogConfig":{"Type":"syslog","Config":{"syslog-address":"udp://10.0.0.1:514"}}}}`,
