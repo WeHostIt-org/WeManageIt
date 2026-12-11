@@ -2031,7 +2031,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// Plugin API 11: guarded plugin actions need the plugin's right, which
 	// role templates may grant, and ask the Change Calendar where there is
 	// one (an edition without it has no freezes to answer).
-	pluginModule.Host.HoldsRight = a.HoldsRight
+	pluginModule.Host.HoldsRight = a.UserHoldsRight
 	pluginModule.Host.ChangeGate = func(context.Context, platform.User, string, string, []string) error { return nil }
 	if has("changes") {
 		pluginModule.Host.ChangeGate = crowdsecModule.ChangeGate
