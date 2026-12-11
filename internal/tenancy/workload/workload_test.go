@@ -191,9 +191,11 @@ func task(method, path string, body any) agentprotocol.Task {
 	return agentprotocol.Task{Kind: KindDocker, Method: method, Path: path, Body: raw}
 }
 
-// limits is a HostConfig with the required limits.
+// limits is a HostConfig with the required limits, on tenant A's network,
+// which the policy accepts as it is (TestBaselineAccepted), so each
+// hostile case is refused for what it adds.
 func limits(extra map[string]any) map[string]any {
-	h := map[string]any{"Memory": 1 << 28, "NanoCpus": 5e8, "PidsLimit": 100, "NetworkMode": "net"}
+	h := map[string]any{"Memory": 1 << 28, "NanoCpus": 5e8, "PidsLimit": 100, "NetworkMode": "t7-net"}
 	for k, v := range extra {
 		h[k] = v
 	}

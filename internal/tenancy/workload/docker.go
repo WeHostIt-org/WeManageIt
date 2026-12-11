@@ -329,27 +329,119 @@ func checkLabels(tenant int64, v any) error {
 	return nil
 }
 
-// containerKeys are the container create fields a tenant may set, with
-// their check; nil allows any value.
-var containerKeys = map[string]func(any) error{
-	"Hostname": nil, "Domainname": nil, "User": nil, "AttachStdin": nil, "AttachStdout": nil, "AttachStderr": nil,
-	"ExposedPorts": nil, "Tty": nil, "OpenStdin": nil, "StdinOnce": nil, "Env": nil, "Cmd": nil, "Healthcheck": nil,
-	"ArgsEscaped": nil, "Image": nil, "Volumes": nil, "WorkingDir": nil, "Entrypoint": nil, "NetworkDisabled": nil,
-	"OnBuild": nil, "StopSignal": nil, "StopTimeout": nil, "Shell": nil, "Labels": nil, "HostConfig": nil,
-	"NetworkingConfig": nil,
+// A field rule says what a tenant may do with a known Docker Engine API
+// field. Every object the policy reads is checked field by field against
+// its table, and a field that is not in the table is refused whatever its
+// value. The match is exact: Docker decodes JSON field names without
+// regard to case (encoding/json), so "memory": 0 after "Memory": 512 would
+// remove the limit this package checked; only the exact spelling is known,
+// and every other spelling is an unknown field.
+type rule int
+
+const (
+	// allowed fields are checked by the code that reads them.
+	allowed rule = iota + 1
+	// zeroOnly fields are known and refused unless zero; Docker clients
+	// send many such fields with nothing in them.
+	zeroOnly
+	// absentOnly fields are refused unless absent or null, because an
+	// empty value means something: MaskedPaths: [] turns off the masking
+	// of /proc (Docker's "systempaths=unconfined").
+	absentOnly
+)
+
+// fields checks object m against its rules.
+func fields(m map[string]any, rules map[string]rule, what string) error {
+	for k, v := range m {
+		switch rules[k] {
+		case allowed:
+		case zeroOnly:
+			if !zero(v) {
+				return refuse("the " + what + " setting " + k)
+			}
+		case absentOnly:
+			if v != nil {
+				return refuse("the " + what + " setting " + k)
+			}
+		default:
+			return refuse("the " + what + " setting " + strconv.Quote(k))
+		}
+	}
+	return nil
 }
 
-// hostConfigKeys are the HostConfig fields a tenant may set. Fields not
-// listed are refused unless zero.
-var hostConfigKeys = map[string]bool{
-	"Binds": true, "Mounts": true, "NetworkMode": true, "PortBindings": true, "RestartPolicy": true, "AutoRemove": true,
-	"LogConfig": true, "CapAdd": true, "CapDrop": true, "Dns": true, "DnsOptions": true, "DnsSearch": true,
-	"ExtraHosts": true, "GroupAdd": true, "Init": true, "ReadonlyRootfs": true, "Tmpfs": true, "ShmSize": true,
-	"OomScoreAdj": true, "Memory": true, "MemoryReservation": true, "MemorySwap": true, "MemorySwappiness": true,
-	"NanoCpus": true, "CpuShares": true, "CpuPeriod": true, "CpuQuota": true, "CpusetCpus": true, "CpusetMems": true,
-	"PidsLimit": true, "BlkioWeight": true, "ConsoleSize": true, "SecurityOpt": true, "IpcMode": true,
-	"CgroupnsMode": true, "Isolation": true, "Runtime": true,
+// object reads an optional JSON object field: nil when absent or null.
+func object(v any) (map[string]any, error) {
+	switch t := v.(type) {
+	case nil:
+		return nil, nil
+	case map[string]any:
+		return t, nil
+	}
+	return nil, refuse("an unreadable container configuration")
 }
+
+// Engine API fields (Docker Engine API v1.41 to v1.51), each classified.
+// TestEngineFields lists every field of these objects and fails when one
+// is missing here, so a field added to the API is refused until reviewed.
+var (
+	containerFields = map[string]rule{
+		"Hostname": allowed, "Domainname": allowed, "User": allowed, "AttachStdin": allowed, "AttachStdout": allowed,
+		"AttachStderr": allowed, "ExposedPorts": allowed, "Tty": allowed, "OpenStdin": allowed, "StdinOnce": allowed,
+		"Env": allowed, "Cmd": allowed, "Healthcheck": allowed, "ArgsEscaped": allowed, "Image": allowed,
+		"Volumes": allowed, "WorkingDir": allowed, "Entrypoint": allowed, "NetworkDisabled": allowed, "OnBuild": allowed,
+		"StopSignal": allowed, "StopTimeout": allowed, "Shell": allowed, "Labels": allowed, "HostConfig": allowed,
+		"NetworkingConfig": allowed,
+		"MacAddress":       zeroOnly,
+	}
+	hostConfigFields = map[string]rule{
+		"Binds": allowed, "Mounts": allowed, "NetworkMode": allowed, "PortBindings": allowed, "RestartPolicy": allowed,
+		"AutoRemove": allowed, "LogConfig": allowed, "CapAdd": allowed, "CapDrop": allowed, "Dns": allowed,
+		"DnsOptions": allowed, "DnsSearch": allowed, "ExtraHosts": allowed, "GroupAdd": allowed, "Init": allowed,
+		"ReadonlyRootfs": allowed, "Tmpfs": allowed, "ShmSize": allowed, "OomScoreAdj": allowed, "Memory": allowed,
+		"MemoryReservation": allowed, "MemorySwap": allowed, "MemorySwappiness": allowed, "NanoCpus": allowed,
+		"CpuShares": allowed, "CpuPeriod": allowed, "CpuQuota": allowed, "CpusetCpus": allowed, "CpusetMems": allowed,
+		"PidsLimit": allowed, "BlkioWeight": allowed, "ConsoleSize": allowed, "SecurityOpt": allowed, "IpcMode": allowed,
+		"CgroupnsMode": allowed, "Isolation": allowed, "Runtime": allowed,
+		// Host paths, other containers, host namespaces, devices, kernel
+		// settings and runtime hints.
+		"ContainerIDFile": zeroOnly, "VolumeDriver": zeroOnly, "VolumesFrom": zeroOnly, "Annotations": zeroOnly,
+		"Cgroup": zeroOnly, "Links": zeroOnly, "PidMode": zeroOnly, "Privileged": zeroOnly, "PublishAllPorts": zeroOnly,
+		"StorageOpt": zeroOnly, "UTSMode": zeroOnly, "UsernsMode": zeroOnly, "Sysctls": zeroOnly, "CgroupParent": zeroOnly,
+		"BlkioWeightDevice": zeroOnly, "BlkioDeviceReadBps": zeroOnly, "BlkioDeviceWriteBps": zeroOnly,
+		"BlkioDeviceReadIOps": zeroOnly, "BlkioDeviceWriteIOps": zeroOnly, "CpuRealtimePeriod": zeroOnly,
+		"CpuRealtimeRuntime": zeroOnly, "Devices": zeroOnly, "DeviceCgroupRules": zeroOnly, "DeviceRequests": zeroOnly,
+		"KernelMemory": zeroOnly, "KernelMemoryTCP": zeroOnly, "OomKillDisable": zeroOnly, "Ulimits": zeroOnly,
+		"CpuCount": zeroOnly, "CpuPercent": zeroOnly, "IOMaximumIOps": zeroOnly, "IOMaximumBandwidth": zeroOnly,
+		"MaskedPaths": absentOnly, "ReadonlyPaths": absentOnly,
+	}
+	networkingFields = map[string]rule{"EndpointsConfig": allowed}
+	endpointFields   = map[string]rule{
+		"Aliases": allowed, "IPAMConfig": allowed,
+		"Links": zeroOnly, "MacAddress": zeroOnly, "DriverOpts": zeroOnly, "GwPriority": zeroOnly, "NetworkID": zeroOnly,
+		"EndpointID": zeroOnly, "Gateway": zeroOnly, "IPAddress": zeroOnly, "IPPrefixLen": zeroOnly, "IPv6Gateway": zeroOnly,
+		"GlobalIPv6Address": zeroOnly, "GlobalIPv6PrefixLen": zeroOnly, "DNSNames": zeroOnly,
+	}
+	endpointIPAMFields = map[string]rule{"IPv4Address": allowed, "IPv6Address": allowed, "LinkLocalIPs": zeroOnly}
+	mountFields        = map[string]rule{
+		"Type": allowed, "Source": allowed, "Target": allowed, "ReadOnly": allowed, "Consistency": allowed,
+		"VolumeOptions": allowed, "TmpfsOptions": allowed,
+		"BindOptions": zeroOnly, "ImageOptions": zeroOnly, "ClusterOptions": zeroOnly,
+	}
+	volumeOptionFields = map[string]rule{"NoCopy": allowed, "Labels": allowed, "DriverConfig": zeroOnly, "Subpath": zeroOnly}
+	tmpfsOptionFields  = map[string]rule{"SizeBytes": allowed, "Mode": allowed, "Options": zeroOnly}
+	logConfigFields    = map[string]rule{"Type": allowed, "Config": allowed}
+	restartFields      = map[string]rule{"Name": allowed, "MaximumRetryCount": allowed}
+	portBindingFields  = map[string]rule{"HostIp": allowed, "HostPort": allowed}
+	networkFields      = map[string]rule{
+		"Name": allowed, "Labels": allowed, "Driver": allowed, "Internal": allowed, "Attachable": allowed,
+		"EnableIPv6": allowed, "EnableIPv4": allowed, "CheckDuplicate": allowed, "Scope": allowed, "IPAM": allowed,
+		"Ingress": zeroOnly, "ConfigOnly": zeroOnly, "ConfigFrom": zeroOnly, "Options": zeroOnly,
+	}
+	ipamFields    = map[string]rule{"Driver": allowed, "Config": zeroOnly, "Options": zeroOnly}
+	volumeFields  = map[string]rule{"Name": allowed, "Labels": allowed, "Driver": allowed, "DriverOpts": zeroOnly, "ClusterVolumeSpec": zeroOnly}
+	connectFields = map[string]rule{"Container": allowed, "EndpointConfig": allowed, "Force": allowed}
+)
 
 // checkContainer checks a container create body and returns the host ports
 // it publishes.
@@ -358,10 +450,8 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if json.Unmarshal(raw, &c) != nil || c == nil {
 		return nil, refuse("an unreadable container configuration")
 	}
-	for k, v := range c {
-		if _, ok := containerKeys[k]; !ok && !zero(v) {
-			return nil, refuse("the container setting " + k)
-		}
+	if err := fields(c, containerFields, "container"); err != nil {
+		return nil, err
 	}
 	if img, _ := c["Image"].(string); strings.TrimSpace(img) == "" {
 		return nil, refuse("containers without an image")
@@ -373,9 +463,19 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if h == nil {
 		return nil, refuse("containers without resource limits")
 	}
-	for k, v := range h {
-		if !hostConfigKeys[k] && !zero(v) {
-			return nil, refuse("the container setting " + k)
+	if err := fields(h, hostConfigFields, "container"); err != nil {
+		return nil, err
+	}
+	for _, sub := range []struct {
+		key   string
+		rules map[string]rule
+	}{{"LogConfig", logConfigFields}, {"RestartPolicy", restartFields}} {
+		m, err := object(h[sub.key])
+		if err != nil {
+			return nil, err
+		}
+		if err := fields(m, sub.rules, "container"); err != nil {
+			return nil, err
 		}
 	}
 	// Storage: named volumes of the tenant's and tmpfs only.
@@ -413,11 +513,12 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 		return nil, refuse("networks outside the tenant (the default bridge, the host's or another container's)")
 	}
 	if nc, ok := c["NetworkingConfig"].(map[string]any); ok {
-		eps, _ := nc["EndpointsConfig"].(map[string]any)
-		for k, v := range nc {
-			if k != "EndpointsConfig" && !zero(v) {
-				return nil, refuse("the network setting " + k)
-			}
+		if err := fields(nc, networkingFields, "network"); err != nil {
+			return nil, err
+		}
+		eps, err := object(nc["EndpointsConfig"])
+		if err != nil {
+			return nil, err
 		}
 		for name, ep := range eps {
 			if !Owns(tenant, name) {
@@ -446,13 +547,26 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 		return nil, refuse("other container runtimes")
 	}
 	// Privileges.
-	for _, x := range list(h["CapAdd"]) {
-		if s, _ := x.(string); !defaultCap(s) {
+	// Docker reads CapAdd and CapDrop as a list or a single string
+	// ("CapAdd": "ALL"), so anything but a list is refused.
+	caps, err := strs(h["CapAdd"])
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range caps {
+		if !defaultCap(s) {
 			return nil, refuse("added capabilities")
 		}
 	}
-	for _, x := range list(h["SecurityOpt"]) {
-		if s, _ := x.(string); !safeSecurityOpt(s) {
+	if _, err := strs(h["CapDrop"]); err != nil {
+		return nil, err
+	}
+	opts, err := strs(h["SecurityOpt"])
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range opts {
+		if !safeSecurityOpt(s) {
 			return nil, refuse("security options other than no-new-privileges")
 		}
 	}
@@ -485,8 +599,17 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if pb, ok := h["PortBindings"].(map[string]any); ok {
 		for spec, v := range pb {
 			_, proto, _ := strings.Cut(spec, "/")
+			if _, ok := v.([]any); !ok && v != nil {
+				return nil, refuse("an unreadable container configuration")
+			}
 			for _, b := range list(v) {
-				bm, _ := b.(map[string]any)
+				bm, ok := b.(map[string]any)
+				if !ok {
+					return nil, refuse("an unreadable container configuration")
+				}
+				if err := fields(bm, portBindingFields, "port"); err != nil {
+					return nil, err
+				}
 				ip, _ := bm["HostIp"].(string)
 				if !anyHost(ip) {
 					return nil, refuse("publishing on one of the server's addresses")
@@ -510,26 +633,58 @@ func list(v any) []any {
 	return l
 }
 
+// strs reads an optional list of strings; anything else is refused.
+func strs(v any) ([]string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	l, ok := v.([]any)
+	if !ok {
+		return nil, refuse("an unreadable container configuration")
+	}
+	out := make([]string, 0, len(l))
+	for _, x := range l {
+		s, ok := x.(string)
+		if !ok {
+			return nil, refuse("an unreadable container configuration")
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
 // checkMount allows a volume of the tenant's (no driver options) or tmpfs.
 func checkMount(tenant int64, m map[string]any) error {
 	if m == nil {
 		return refuse("an unreadable mount")
 	}
-	for k, v := range m {
-		switch k {
-		case "Type", "Source", "Target", "ReadOnly", "Consistency", "TmpfsOptions":
-		case "VolumeOptions":
-			vo, _ := v.(map[string]any)
-			for k2, v2 := range vo {
-				if k2 != "NoCopy" && k2 != "Labels" && !zero(v2) {
-					return refuse("volume driver options")
-				}
-			}
-		default:
-			if !zero(v) {
-				return refuse("the mount setting " + k)
+	if err := fields(m, mountFields, "mount"); err != nil {
+		return err
+	}
+	vo, err := object(m["VolumeOptions"])
+	if err != nil {
+		return err
+	}
+	if err := fields(vo, volumeOptionFields, "mount"); err != nil {
+		return refuse("volume driver options")
+	}
+	// A volume a mount creates takes these labels: none may be reserved,
+	// or a tenant could label a volume of its own as another's.
+	if l, err := object(vo["Labels"]); err != nil {
+		return err
+	} else {
+		for k := range l {
+			if reservedLabel(k) {
+				return refuse("reserved labels (io.wemanageit., com.docker. and the like)")
 			}
 		}
+	}
+	to, err := object(m["TmpfsOptions"])
+	if err != nil {
+		return err
+	}
+	if err := fields(to, tmpfsOptionFields, "mount"); err != nil {
+		return err
 	}
 	switch t, _ := m["Type"].(string); t {
 	case "volume":
@@ -549,17 +704,18 @@ func checkMount(tenant int64, m map[string]any) error {
 
 // checkEndpoint allows aliases and fixed addresses on a tenant's network.
 func checkEndpoint(ep any) error {
-	m, _ := ep.(map[string]any)
-	for k, v := range m {
-		switch k {
-		case "Aliases", "IPAMConfig":
-		default:
-			if !zero(v) {
-				return refuse("the network setting " + k)
-			}
-		}
+	m, err := object(ep)
+	if err != nil {
+		return err
 	}
-	return nil
+	if err := fields(m, endpointFields, "network"); err != nil {
+		return err
+	}
+	ipam, err := object(m["IPAMConfig"])
+	if err != nil {
+		return err
+	}
+	return fields(ipam, endpointIPAMFields, "network")
 }
 
 // checkConnect reads a network connect or disconnect body: the container
@@ -569,18 +725,11 @@ func checkConnect(raw []byte) (string, error) {
 	if json.Unmarshal(raw, &body) != nil || body == nil {
 		return "", refuse("an unreadable Docker request")
 	}
-	for k, v := range body {
-		switch k {
-		case "Container", "Force":
-		case "EndpointConfig":
-			if err := checkEndpoint(v); err != nil {
-				return "", err
-			}
-		default:
-			if !zero(v) {
-				return "", refuse("the network setting " + k)
-			}
-		}
+	if err := fields(body, connectFields, "network"); err != nil {
+		return "", err
+	}
+	if err := checkEndpoint(body["EndpointConfig"]); err != nil {
+		return "", err
 	}
 	c, _ := body["Container"].(string)
 	return c, nil
@@ -616,21 +765,18 @@ func checkNetwork(tenant int64, raw []byte) error {
 	if json.Unmarshal(raw, &b) != nil || b == nil {
 		return refuse("an unreadable network configuration")
 	}
-	for k, v := range b {
-		switch k {
-		case "Name", "Labels", "Driver", "Internal", "Attachable", "EnableIPv6", "EnableIPv4", "CheckDuplicate", "Scope":
-		case "IPAM":
-			m, _ := v.(map[string]any)
-			for k2, v2 := range m {
-				if !(k2 == "Driver" && (v2 == "default" || v2 == "")) && !zero(v2) {
-					return refuse("custom network addressing")
-				}
-			}
-		default:
-			if !zero(v) {
-				return refuse("the network setting " + k)
-			}
-		}
+	if err := fields(b, networkFields, "network"); err != nil {
+		return err
+	}
+	ipam, err := object(b["IPAM"])
+	if err != nil {
+		return err
+	}
+	if err := fields(ipam, ipamFields, "network"); err != nil {
+		return refuse("custom network addressing")
+	}
+	if d, _ := ipam["Driver"].(string); d != "" && d != "default" {
+		return refuse("custom network addressing")
 	}
 	name, _ := b["Name"].(string)
 	if !Owns(tenant, name) || !objectRef.MatchString(name) {
@@ -652,14 +798,8 @@ func checkVolume(tenant int64, raw []byte) error {
 	if json.Unmarshal(raw, &b) != nil || b == nil {
 		return refuse("an unreadable volume configuration")
 	}
-	for k, v := range b {
-		switch k {
-		case "Name", "Labels", "Driver":
-		default:
-			if !zero(v) {
-				return refuse("the volume setting " + k)
-			}
-		}
+	if err := fields(b, volumeFields, "volume"); err != nil {
+		return err
 	}
 	name, _ := b["Name"].(string)
 	if !Owns(tenant, name) || !objectRef.MatchString(name) {
