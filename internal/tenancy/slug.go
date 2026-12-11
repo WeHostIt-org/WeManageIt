@@ -28,7 +28,7 @@ var reservedSlugs = map[string]bool{}
 
 func init() {
 	for _, s := range strings.Fields(`
-admin administrator api app apps app-api app-files approve assets auth chat cdn default desktop docs
+admin administrator agent api app apps app-api app-files approve assets auth chat cdn dav default desktop docs
 files files-api files-tunnel fonts form health healthz help hooks icons images info ingest invite
 latest list livez login logout mail manifest mcp metrics null oauth otlp platform private public
 readyz redirect register root run-links schemas scim settings setup signin signout signup smtp static

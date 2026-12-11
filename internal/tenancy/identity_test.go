@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -37,9 +38,24 @@ func TestSlugsReserveRoutes(t *testing.T) {
 	for _, s := range []string{"approve", "form", "chat", "apps", "files", "desktop", "assets"} {
 		top[s] = true
 	}
+	if main, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "main.tsx")); err == nil {
+		for _, m := range regexp.MustCompile(`startsWith\("/([A-Za-z0-9_-]+)/`).FindAllStringSubmatch(string(main), -1) {
+			top[strings.ToLower(m[1])] = true
+		}
+	}
+	// Every module registers its own routes, public ones included (agent
+	// enrolment, hooks, ingest), so the server and every module are read.
 	files, err := filepath.Glob(filepath.Join("..", "server", "*.go"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("server sources: %v", err)
+	}
+	if err := filepath.WalkDir(filepath.Join("..", "modules"), func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".go") {
+			files = append(files, path)
+		}
+		return err
+	}); err != nil {
+		t.Fatalf("module sources: %v", err)
 	}
 	for _, name := range files {
 		if strings.HasSuffix(name, "_test.go") {
@@ -54,6 +70,23 @@ func TestSlugsReserveRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		ast.Inspect(file, func(n ast.Node) bool {
+			// Routes registered through a constant (davPrefix, socketPath):
+			// a string constant named …Path or …Prefix that starts with "/".
+			if spec, ok := n.(*ast.ValueSpec); ok {
+				for i, name := range spec.Names {
+					if i >= len(spec.Values) || !(strings.HasSuffix(name.Name, "Path") || strings.HasSuffix(name.Name, "Prefix")) {
+						continue
+					}
+					if lit, ok := spec.Values[i].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						if v, _ := strconv.Unquote(lit.Value); strings.HasPrefix(v, "/") {
+							if first := strings.Split(strings.TrimPrefix(v, "/"), "/")[0]; first != "" {
+								top[strings.ToLower(first)] = true
+							}
+						}
+					}
+				}
+				return true
+			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok || len(call.Args) == 0 {
 				return true
