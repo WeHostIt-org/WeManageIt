@@ -265,6 +265,53 @@ func TestScheduledReportsUseCurrentAccess(t *testing.T) {
 	}
 }
 
+// TestHuntLimits holds each person to two hunts at once and everyone to
+// eight, gives the place back when a hunt ends, keeps user text out of
+// the SQL and bounds the period.
+func TestHuntLimits(t *testing.T) {
+	f := newFixture(t)
+	var releases []func()
+	for i := 0; i < huntsPerPersonNow; i++ {
+		r, ok := f.m.huntSlot("kim")
+		if !ok {
+			t.Fatalf("slot %d refused", i)
+		}
+		releases = append(releases, r)
+	}
+	if _, ok := f.m.huntSlot("kim"); ok {
+		t.Fatal("a third hunt for one person")
+	}
+	kim := platform.User{ID: "kim", Username: "kim", Role: "admin"}
+	if code, _ := f.as(kim, "GET", "/api/firewall/hunt", nil); code != 429 {
+		t.Fatalf("busy hunt answered %d", code)
+	}
+	for i := 0; i < huntsNow-huntsPerPersonNow; i++ {
+		r, ok := f.m.huntSlot(fmt.Sprint("p", i))
+		if !ok {
+			t.Fatalf("global slot %d refused", i)
+		}
+		releases = append(releases, r)
+	}
+	if _, ok := f.m.huntSlot("lee"); ok {
+		t.Fatal("a hunt over the global limit")
+	}
+	for _, r := range releases {
+		r()
+	}
+	if f.m.huntTotal != 0 || len(f.m.huntRunning) != 0 {
+		t.Fatalf("places not given back: %d %v", f.m.huntTotal, f.m.huntRunning)
+	}
+	// Text that would be SQL is only ever a parameter.
+	for _, q := range []string{"rule=%27%29%20OR%201%3D1--", "text=%27%3B%20DROP%20TABLE%20sec_events%3B--", "rule=%25"} {
+		if code, body := f.as(kim, "GET", "/api/firewall/hunt?"+q, nil); code != 200 || !strings.Contains(string(body), `"events":[]`) {
+			t.Fatalf("%s answered %d %s", q, code, body)
+		}
+	}
+	if code, _ := f.as(kim, "GET", "/api/firewall/hunt?hours=8760", nil); code != 400 {
+		t.Fatalf("a year-long hunt answered %d", code)
+	}
+}
+
 // TestReportHTMLIsInert serves the HTML report as a sandboxed attachment
 // that browsers may not sniff, with every value escaped.
 func TestReportHTMLIsInert(t *testing.T) {

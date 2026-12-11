@@ -248,6 +248,10 @@ type Module struct {
 	LookupAddr func(ctx context.Context, addr string) ([]string, error)
 	rdnsMu     sync.Mutex
 	rdnsUsed   map[string][]time.Time
+	// huntMu guards the hunts running now, per person and in all.
+	huntMu      sync.Mutex
+	huntRunning map[string]int
+	huntTotal   int
 
 	mu         sync.Mutex
 	blocks     []BlockSource

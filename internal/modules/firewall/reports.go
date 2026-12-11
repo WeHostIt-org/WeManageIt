@@ -506,6 +506,11 @@ func (m *Module) report(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, err.Error())
 		return
 	}
+	if errors.Is(err, errHuntBusy) {
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 429, err.Error())
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Building the report failed")
 		return

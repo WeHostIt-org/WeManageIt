@@ -175,7 +175,43 @@ func (m *Module) huntArgs(sc scope, q HuntQuery) []any {
 	return []any{sc.envs, sc.all, q.Sources, q.Actions, prefix, q.Port, q.Server, q.Rule, q.Text, q.Status, m.now().Add(-time.Duration(q.Hours) * time.Hour)}
 }
 
-// runHunt runs a hunt as u: newest first, limit events after before.
+// Hunts run at most huntsPerPersonNow at once for one person and
+// huntsNow in all, each query for at most huntStatementTimeout.
+const (
+	huntsPerPersonNow    = 2
+	huntsNow             = 8
+	huntStatementTimeout = "20s"
+)
+
+// errHuntBusy is a hunt over the concurrency limits.
+var errHuntBusy = errors.New("Too many hunts are running; try again in a moment")
+
+// huntSlot takes a running hunt's place, or says the limits are reached;
+// release gives it back.
+func (m *Module) huntSlot(user string) (release func(), ok bool) {
+	m.huntMu.Lock()
+	defer m.huntMu.Unlock()
+	if m.huntRunning == nil {
+		m.huntRunning = map[string]int{}
+	}
+	if m.huntRunning[user] >= huntsPerPersonNow || m.huntTotal >= huntsNow {
+		return nil, false
+	}
+	m.huntRunning[user]++
+	m.huntTotal++
+	return func() {
+		m.huntMu.Lock()
+		defer m.huntMu.Unlock()
+		if m.huntRunning[user]--; m.huntRunning[user] <= 0 {
+			delete(m.huntRunning, user)
+		}
+		m.huntTotal--
+	}, true
+}
+
+// runHunt runs a hunt as u: newest first, limit events after before. It
+// takes a place among the running hunts and runs in a read-only
+// transaction whose statements time out.
 func (m *Module) runHunt(ctx context.Context, u platform.User, q HuntQuery, before int64, limit int, facets bool) (HuntResult, error) {
 	res := HuntResult{Events: []Event{}}
 	res.Facets.Sources, res.Facets.Actions, res.Facets.Servers = []NamedCount{}, []NamedCount{}, []NamedCount{}
@@ -186,8 +222,21 @@ func (m *Module) runHunt(ctx context.Context, u platform.User, q HuntQuery, befo
 	if q.Server != "" && !slices.Contains(sc.envs, q.Server) {
 		return res, errNotReadable
 	}
+	release, ok := m.huntSlot(u.ID)
+	if !ok {
+		return res, errHuntBusy
+	}
+	defer release()
+	tx, err := m.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return res, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout = '`+huntStatementTimeout+`'`); err != nil {
+		return res, err
+	}
 	args := m.huntArgs(sc, q)
-	rows, err := m.DB.Query(ctx, `SELECT s.id,s.at,s.source,s.action,COALESCE(host(s.src_ip),''),COALESCE(host(s.dst_ip),''),s.ip_truncated,COALESCE(s.port,0),s.proto,s.rule,
+	rows, err := tx.Query(ctx, `SELECT s.id,s.at,s.source,s.action,COALESCE(host(s.src_ip),''),COALESCE(host(s.dst_ip),''),s.ip_truncated,COALESCE(s.port,0),s.proto,s.rule,
  COALESCE(s.environment_id::text,''),COALESCE(e.name,''),s.geo,COALESCE(s.asn,0),s.as_org,s.weight,s.host,s.method,s.path,COALESCE(s.status,0),s.user_agent
  FROM sec_events s LEFT JOIN environments e ON e.id=s.environment_id WHERE `+huntWhere+`
  AND ($12=0 OR (s.at,s.id) < (SELECT b.at,b.id FROM sec_events b WHERE b.id=$12)) ORDER BY s.at DESC,s.id DESC LIMIT $13`, append(args, before, limit+1)...)
@@ -221,7 +270,7 @@ func (m *Module) runHunt(ctx context.Context, u platform.User, q HuntQuery, befo
 		return res, nil
 	}
 	facet := func(col string, into *[]NamedCount) error {
-		rows, err := m.DB.Query(ctx, `SELECT `+col+`,sum(s.weight) FROM sec_events s LEFT JOIN environments e ON e.id=s.environment_id WHERE `+huntWhere+` GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 50`, args...)
+		rows, err := tx.Query(ctx, `SELECT `+col+`,sum(s.weight) FROM sec_events s LEFT JOIN environments e ON e.id=s.environment_id WHERE `+huntWhere+` GROUP BY 1 ORDER BY 2 DESC,1 LIMIT 50`, args...)
 		if err != nil {
 			return err
 		}
@@ -273,6 +322,11 @@ func (m *Module) hunt(w http.ResponseWriter, r *http.Request) {
 	res, err := m.runHunt(ctx, u, q, before, limit, format == "")
 	if errors.Is(err, errNotReadable) {
 		platform.Error(w, 403, err.Error())
+		return
+	}
+	if errors.Is(err, errHuntBusy) {
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 429, err.Error())
 		return
 	}
 	if err != nil {
