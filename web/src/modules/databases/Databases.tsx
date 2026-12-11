@@ -253,9 +253,11 @@ function useLiveSamples(
       { withCredentials: true },
     );
     es.addEventListener("open", (e) => {
-      const { history, ...rest } = readLiveOpen(
-        JSON.parse((e as MessageEvent).data) as LiveOpen,
-      );
+      // EventSource's own open event (the connection) shares the name of
+      // Core's first event and carries no data.
+      const data = (e as MessageEvent).data;
+      if (typeof data !== "string") return;
+      const { history, ...rest } = readLiveOpen(JSON.parse(data) as LiveOpen);
       setSamples(history);
       setOpen(rest);
       setConnection("open");
