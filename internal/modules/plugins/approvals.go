@@ -195,7 +195,7 @@ func (m *Module) requestApproval(w http.ResponseWriter, r *http.Request, p *Inst
 		return true
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE plugin_approval_requests SET approval_id=$2 WHERE id=$1`, id, approval.ID)
-	platform.Audit(m.DB, r, "plugin.approval.request", p.ID+"/"+handler, "waiting; approval "+approval.ID)
+	platform.Audit(m.DB, r, "plugin.approval.request", auditResource(p.ID, handler, h, in.Args), "waiting; approval "+approval.ID)
 	msg := "Waiting for approval by an administrator"
 	switch {
 	case a.Approvers == "workspace-admins":
@@ -275,6 +275,8 @@ func (m *Module) approvalResolved(ctx context.Context, a approvals.Approval) {
 
 // runApproved runs an approved call as its requester.
 func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sealed, approver string) {
+	var h pluginkit.Handler
+	var args map[string]any
 	finish := func(state string, result json.RawMessage, msg, job string) {
 		var jobArg any
 		if job != "" {
@@ -285,7 +287,7 @@ func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sea
 		if msg != "" {
 			outcome = truncate("failure: "+msg, 260) + "; approved by " + approver
 		}
-		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: q.Requester, ActorID: q.requesterID, Action: "plugin.call", Resource: plugin + "/" + q.Handler, Outcome: outcome,
+		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: q.Requester, ActorID: q.requesterID, Action: "plugin.call", Resource: auditResource(plugin, q.Handler, h, args), Outcome: outcome,
 			Details: map[string]any{"approval": q.ApprovalID, "digest": q.Digest, "approver": approver}})
 	}
 	var user platform.User
@@ -299,7 +301,6 @@ func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sea
 		return
 	}
 	raw, err := m.Vault.Open(sealed)
-	var args map[string]any
 	if err == nil {
 		err = json.Unmarshal([]byte(raw), &args)
 	}
@@ -308,12 +309,13 @@ func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sea
 		return
 	}
 	ctx = platform.WithUser(ctx, user)
-	p, _, err := m.Plugin(ctx, plugin)
+	p, own, err := m.Plugin(ctx, plugin)
 	if err != nil {
 		finish("failed", nil, err.Error(), "")
 		return
 	}
-	h, ok := p.Manifest.Handlers[q.Handler]
+	h0, ok := p.Manifest.Handlers[q.Handler]
+	h = h0
 	if !ok || h.Approval == nil {
 		finish("failed", nil, "The plugin no longer has this action behind an approval", "")
 		return
@@ -321,6 +323,12 @@ func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sea
 	// The requester must still be allowed to call it.
 	g, err := m.authorize(ctx, &p, q.Connection, q.Scope, neededRole(h))
 	if err != nil {
+		finish("failed", nil, err.Error(), "")
+		return
+	}
+	// API 11: the switch, the right and the Change Calendar may have
+	// changed while the call waited, so they are checked again now.
+	if err := m.guard(ctx, &p, q.Handler, h, q.Connection, own, args, user); err != nil {
 		finish("failed", nil, err.Error(), "")
 		return
 	}

@@ -57,9 +57,15 @@ var rightScopes = map[string]Scope{
 }
 
 // ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.
+// A plugin's own rights (plugin API 11) are TenantSafe: they only add to
+// what a person may already do with a connection they can use, and a
+// tenant reaches only its own workspaces' connections.
 func ScopeOf(right string) Scope {
 	if s, ok := rightScopes[right]; ok {
 		return s
+	}
+	if pluginRightName.MatchString(right) {
+		return TenantSafe
 	}
 	return PlatformOnly
 }

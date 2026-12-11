@@ -236,7 +236,43 @@ func rightOf(name string) (Right, bool) {
 			return r, true
 		}
 	}
+	if pluginRightName.MatchString(name) {
+		// A plugin's own right (plugin API 11): it covers no Core operation,
+		// only the plugin handlers that name it, and like other rights for
+		// changing other systems it is separated from administration.
+		return Right{Name: name, Label: name, Separated: true}, true
+	}
 	return Right{}, false
+}
+
+// pluginRightName is the form of a plugin's right: plugin:<plugin>:<right>.
+var pluginRightName = regexp.MustCompile(`^plugin:[a-z0-9][a-z0-9.-]{0,99}:[a-z][a-z0-9-]{0,31}$`)
+
+// allRights is Core's rights and the installed plugins' (plugin API 11).
+func (m *Module) allRights(ctx context.Context) []Right {
+	out := slices.Clone(Rights)
+	if m.PluginRights != nil {
+		for _, r := range m.PluginRights(ctx) {
+			r.Separated = true
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// undeclaredPluginRight names a plugin right in rights that no installed
+// plugin declares, or "".
+func (m *Module) undeclaredPluginRight(ctx context.Context, rights []string) string {
+	declared := map[string]bool{}
+	for _, r := range m.allRights(ctx) {
+		declared[r.Name] = true
+	}
+	for _, name := range rights {
+		if strings.HasPrefix(name, "plugin:") && !declared[name] {
+			return name
+		}
+	}
+	return ""
 }
 
 // matches reports whether a right covers an operation.
@@ -430,7 +466,7 @@ func (m *Module) accessCatalog(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	platform.JSON(w, 200, Catalog{Kinds: ResourceKinds, Levels: Levels, Specifics: Specifics, Rights: Rights})
+	platform.JSON(w, 200, Catalog{Kinds: ResourceKinds, Levels: Levels, Specifics: Specifics, Rights: m.allRights(r.Context())})
 }
 
 // Permission is a grant to a person or group.
@@ -822,6 +858,10 @@ func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if name := m.undeclaredPluginRight(r.Context(), in.Rights); name != "" {
+		platform.Error(w, 400, "Unknown right "+name+": no installed plugin declares it")
 		return
 	}
 	actor := platform.CurrentUser(r)

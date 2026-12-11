@@ -95,7 +95,7 @@ func (m *Module) queueJob(w http.ResponseWriter, r *http.Request, p Installed, h
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	platform.Audit(m.DB, r, "plugin.call", p.ID+"/"+handler, "queued "+id)
+	platform.Audit(m.DB, r, "plugin.call", auditResource(p.ID, handler, p.Manifest.Handlers[handler], in.Args), "queued "+id)
 	platform.JSON(w, 202, map[string]any{"job": id, "result": map[string]any{"message": "Queued as an Execution", "job": id}})
 }
 

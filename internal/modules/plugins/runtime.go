@@ -568,7 +568,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, handler := r.PathValue("id"), r.PathValue("handler")
-	p, _, err := m.Plugin(r.Context(), id)
+	p, own, err := m.Plugin(r.Context(), id)
 	if err != nil {
 		if !ownAdmin(r.Context()) {
 			// Others learn nothing about what is installed.
@@ -597,6 +597,13 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, err.Error())
 			return
 		}
+	}
+	// API 11: the action is on for the connection, the caller holds its
+	// right, a list is within its cap and the Change Calendar allows it
+	// (guard.go).
+	if err := m.guard(r.Context(), &p, handler, h, in.Connection, own, in.Args, platform.CurrentUser(r)); err != nil {
+		writeErr(w, err, "Could not check the action")
+		return
 	}
 	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
 		return
@@ -640,7 +647,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		} else if res.Secret != "" {
 			outcome = "success; secret shown: " + res.Secret
 		}
-		platform.Audit(m.DB, r, "plugin.call", id+"/"+handler, outcome)
+		platform.Audit(m.DB, r, "plugin.call", auditResource(id, handler, h, in.Args), outcome)
 	}
 	platform.JSON(w, 200, res)
 }

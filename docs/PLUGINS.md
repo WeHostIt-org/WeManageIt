@@ -1144,8 +1144,31 @@ WeManageIt leaves out catalog entries for a newer API than it implements, so a c
 
 While the switch is off, Core refuses to connect to a private, loopback or shared address for that host, whatever its name resolves to: for requests Core sends (Core-held credentials, pinned hosts), the address is checked as Core connects; for a handler's own requests, an address literal is refused before the handler starts and Deno's deny list keeps the private ranges. Cloud metadata addresses are never reached, switch or not.
 
-## API
+## Guarded actions (API 11)
 
+`"api": 11` lets a plugin ask Core to guard the actions that change another system, such as restarting or deleting a game server. Core enforces the guards, so a plugin's own code cannot skip them. Everything from API 10 still applies, and WeManageIt versions that implement API 10 or older leave API 11 plugins out.
+
+```json
+"rights": [
+  { "id": "power", "label": "Game Server Power", "description": "Start, stop, restart and kill game servers." }
+],
+"handlers": {
+  "power": { "file": "handlers/actions.ts", "export": "power", "mode": "write", "label": "Power",
+             "right": "power", "enabledBy": "allowPower", "change": true,
+             "audit": ["server", "signal", "servers"], "bulk": { "arg": "servers", "max": 25 } }
+}
+```
+
+- **`rights`**: up to 16 rights of the plugin's own. Role templates offer each as `plugin:<plugin>:<id>`, labelled with the plugin's name. A plugin right covers no WeManageIt operation, only the plugin's handlers that name it. Like other rights for changing other systems, plugin rights are separated from administration: while separation of duties is on, an administrator who is not a super administrator needs the right granted too. Their tenancy scope is tenant-safe: a right only adds to what a person may already do with a connection they can use.
+- **`right`**: whoever calls the handler must hold that right, as well as the role the call needs on the connection. A workspace member with the right may call it on their workspace's connections, never on others.
+- **`enabledBy`**: a boolean connection field that must be on. It is off until an administrator turns it on, so each kind of action stays off on each connection until someone chooses it.
+- **`change`**: Core asks the Change Calendar before the handler runs, with the action and the audited inputs as the label. A freeze or a change window refuses it. In an edition without the Change Calendar there is nothing to ask.
+- **`audit`**: up to 8 inputs recorded with the call in the audit trail, after the handler's name: `plugin/handler server=abc signal=restart`. Values are cut to 100 characters with control characters replaced, and a list names its first 10 items and how many there were. Do not name secret inputs.
+- **`bulk`**: an input list capped at `max` items (1 to 100). A longer list, or a value that is not a list, is refused before the handler runs.
+
+The guards apply to `write` and `job` handlers that a person calls, never to schedules, sources, hooks, install or startup handlers. Typed confirmation (`confirmText`), `stepUp` and `approval` still apply as before. When a call waits for an approval, Core checks the switch, the right and the Change Calendar again when the call is approved, since any of them may have changed. An approved call runs once; resolving the approval again runs nothing.
+
+## API
 | Route | Does |
 | --- | --- |
 | `GET /api/marketplace` | Offers, installed plugins, catalogs, notes, and categories with their labels, definitions and headings |
