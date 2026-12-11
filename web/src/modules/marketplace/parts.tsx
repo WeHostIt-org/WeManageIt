@@ -20,16 +20,22 @@ export type CallResult = { result?: unknown; error?: string; logs?: string };
 
 // call runs a handler, for one of the plugin's connections when it has
 // several; a handler's own failure becomes an error with its logs.
+// confirmed is what the person typed for the action's confirmText (API 6).
 export async function call(
   plugin: string,
   handler: string,
   args: Record<string, unknown> = {},
   connection = "",
+  confirmed = "",
 ) {
   const r = await api<CallResult>(
     `/plugins/${encodeURIComponent(plugin)}/call/${encodeURIComponent(handler)}`,
     "POST",
-    connection ? { args, connection } : { args },
+    {
+      args,
+      ...(connection ? { connection } : {}),
+      ...(confirmed ? { confirmed } : {}),
+    },
   );
   if (r.error) {
     const e = new Error(r.error) as Error & { logs?: string };
@@ -152,6 +158,15 @@ export const text = (v: unknown) =>
         ? JSON.stringify(v)
         : String(v);
 
+// confirmWanted is an action's confirmText filled from its input: the
+// text the person types before it runs (API 6), or "" when it asks none.
+export function confirmWanted(action: Action, input: Record<string, unknown>) {
+  if (!action.confirmText) return "";
+  return action.confirmText
+    .replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (_, k: string) => text(input[k]))
+    .trim();
+}
+
 export function ActionDialog({
   action,
   subject,
@@ -159,11 +174,15 @@ export function ActionDialog({
   onRun,
   options,
   row,
+  confirmText = "",
 }: {
   action: Action;
   subject?: string;
   onClose: () => void;
-  onRun: (values: Values) => Promise<void>;
+  onRun: (values: Values, confirmed: string) => Promise<void>;
+  // confirmText is what the person must type before the action runs,
+  // filled from its input (confirmWanted).
+  confirmText?: string;
   // options loads optionsFrom choices with the action's input, such as a
   // row's bound values; without it, the surrounding OptionsContext's.
   options?: Options;
@@ -178,15 +197,19 @@ export function ActionDialog({
       return initial(action.fields, start);
     }),
     [busy, setBusy] = useState(false),
+    [typed, setTyped] = useState(""),
     [error, setError] = useState<unknown>(null);
+  const confirmed = !confirmText || typed.trim() === confirmText;
   async function submit(e: FormEvent) {
     e.preventDefault();
     const gap = problem(action.fields, values);
     if (gap) return setError(new Error(gap));
+    if (!confirmed)
+      return setError(new Error(`Type ${confirmText} to confirm`));
     setBusy(true);
     setError(null);
     try {
-      await onRun(values);
+      await onRun(values, typed.trim());
     } catch (err) {
       setError(err);
       setBusy(false);
@@ -208,6 +231,19 @@ export function ActionDialog({
             options={options}
           />
         )}
+        {confirmText && (
+          <label className="plugin-confirm-text">
+            <span>
+              Type <code>{confirmText}</code> to confirm
+            </span>
+            <input
+              value={typed}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </label>
+        )}
         {error !== null && <Failure error={error} />}
         <div className="plugin-dialog-actions">
           <button type="button" onClick={onClose}>
@@ -216,7 +252,7 @@ export function ActionDialog({
           <button
             type="submit"
             className={action.danger ? "danger" : "primary"}
-            disabled={busy}
+            disabled={busy || !confirmed}
           >
             {busy ? "Working…" : action.label}
           </button>

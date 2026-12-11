@@ -1,0 +1,54 @@
+/* Security Cases (docs/CASES.md): the timeline and its entries. */
+.case-title {
+  margin: 16px 0 8px;
+  overflow-wrap: anywhere;
+}
+/* A Case's reference never breaks at its hyphen. */
+.case-ref {
+  white-space: nowrap;
+}
+.case-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.case-timeline > li {
+  display: grid;
+  grid-template-columns: minmax(120px, auto) auto 1fr;
+  gap: 8px;
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.case-timeline > li:last-child {
+  border-bottom: 0;
+}
+.case-entry-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.case-pre {
+  white-space: pre-wrap;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.case-entry-body .facts {
+  margin-top: 4px;
+}
+.case-entry-body details {
+  margin-top: 4px;
+}
+.case-check-list {
+  border: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 320px;
+  overflow: auto;
+}
+@media (max-width: 720px) {
+  .case-timeline > li {
+    grid-template-columns: 1fr;
+  }
+}

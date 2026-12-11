@@ -286,6 +286,7 @@ func Policies(ctx context.Context, q Querier) ([]Policy, error) {
 // account security (alert.identity) and Core's own health, belong to no
 // section and are never silenced.
 var eventSections = map[string]string{
+	"alert.tenant_quota":              "security-access/tenants",
 	"alert.server_usage":              "infrastructure/monitoring",
 	"alert.server_unreachable":        "infrastructure/environments",
 	"alert.container_state":           "infrastructure/containers",
@@ -313,9 +314,14 @@ var eventSections = map[string]string{
 	"alert.crowdsec_machine_stale":    "security-access/crowdsec",
 	"alert.crowdsec_hub_updates":      "security-access/crowdsec",
 	"alert.crowdsec_down":             "security-access/crowdsec",
+	"alert.security_detection":        "security-access/detections",
+	"alert.security_case_overdue":     "security-access/cases",
+	"alert.security_secret_leak":      "security-access/secret-scanning",
+	"alert.security_report":           "security-access/security-reports",
 	"alert.firewall_exposure":         "security-access/firewall",
 	"alert.firewall_drift":            "security-access/firewall",
 	"alert.firewall_threat_match":     "security-access/firewall",
+	"alert.firewall_ids":              "security-access/firewall",
 	"alert.firewall_response":         "security-access/firewall",
 	"alert.database":                  "infrastructure/databases",
 	"alert.change_freeze":             "automation/change-calendar",
@@ -326,6 +332,7 @@ var eventSections = map[string]string{
 	"alert.flow":                      "automation/flows",
 	"alert.notify_source":             "notifications/sources",
 	"update.available":                "infrastructure/image-updates",
+	"firewall.report":                 "security-access/firewall",
 }
 
 // eventPrefixes map the other families of event types by their prefix.
@@ -486,6 +493,13 @@ var pageSections = map[string]string{
 	"Compliance":           "security-access/compliance",
 	"Fail2ban":             "security-access/fail2ban",
 	"Firewall":             "security-access/firewall",
+	"Detections":           "security-access/detections",
+	"File Integrity":       "security-access/file-integrity",
+	"Cases":                "security-access/cases",
+	"Assessments":          "security-access/assessments",
+	"Hunt":                 "security-access/hunt",
+	"Secret Scanning":      "security-access/secret-scanning",
+	"Security Reports":     "security-access/security-reports",
 	"Backups":              "backup-recovery/backups",
 	"Monitors":             "status/monitors",
 	"Incidents":            "incidents/incidents",

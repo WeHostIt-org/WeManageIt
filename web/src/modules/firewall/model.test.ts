@@ -163,6 +163,9 @@ test("collectChanges lists traffic changes in sentences", () => {
     traffic: false,
     trafficSeconds: 15,
     trafficDns: false,
+    ids: true,
+    idsFlows: false,
+    idsPackets: false,
     version: 1,
   };
   assert.deepEqual(collectChanges(before, before), []);
@@ -178,6 +181,10 @@ test("collectChanges lists traffic changes in sentences", () => {
   assert.deepEqual(collectChanges(on, { ...on, traffic: false }), [
     "Stop sampling traffic; records already kept stay until they expire",
   ]);
+  assert.deepEqual(
+    collectChanges(before, { ...before, idsFlows: true, idsPackets: true }),
+    ["Use Suricata's flows for Traffic", "Keep the packet behind each alert"],
+  );
 });
 
 test("traffic words state, direction, sources and remotes", () => {

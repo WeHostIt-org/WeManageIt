@@ -624,7 +624,9 @@ func (m *Module) SweepBinary(ctx context.Context, cutoff time.Time) (files, blob
 		return 0, 0, err
 	}
 	_, _ = m.DB.Exec(ctx, `DELETE FROM flow_binary_refs WHERE job_id IS NULL AND flow_id IS NULL`)
-	tag, err := m.DB.Exec(ctx, `DELETE FROM flow_binary_files f WHERE f.created_at<$1 AND NOT EXISTS(SELECT 1 FROM flow_binary_refs r WHERE r.file_id=f.id)`, cutoff)
+	// Other modules' files (EvidenceOwner) have no references; their module
+	// removes them with ForgetEvidence.
+	tag, err := m.DB.Exec(ctx, `DELETE FROM flow_binary_files f WHERE f.created_at<$1 AND f.workspace_id<>$2::uuid AND NOT EXISTS(SELECT 1 FROM flow_binary_refs r WHERE r.file_id=f.id)`, cutoff, EvidenceOwner)
 	if err != nil {
 		return 0, 0, err
 	}

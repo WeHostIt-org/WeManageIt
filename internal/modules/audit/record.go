@@ -17,6 +17,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Requests are recorded in two places. Outer wraps the whole application:
@@ -103,6 +104,9 @@ func (m *Module) Inner(next http.Handler) http.Handler {
 		// the caller's own role.
 		if d, ok := platform.DelegationFrom(r.Context()); ok {
 			details["delegation"] = map[string]string{"grant": d.Grant, "ownRole": d.Role}
+		}
+		if id, ok := tenant.From(r.Context()); ok && id != tenant.Platform {
+			details["tenant"] = int64(id)
 		}
 		action := "api.request"
 		if category == "access" {
@@ -228,7 +232,11 @@ func captureBody(r *http.Request) (any, bool) {
 var startBudget = 30 * time.Second
 
 func (m *Module) start(r *http.Request, e platform.AuditEntry) (int64, error) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), startBudget)
+	// Every API call is recorded in the platform's trail, as Outer's
+	// entries are, whichever tenant the request acts in: a request inside a
+	// tenant names it in its details, and its database work may be confined
+	// to that tenant (docs/TENANCY.md), which this entry is not.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(tenant.With(r.Context(), tenant.Platform)), startBudget)
 	defer cancel()
 	b, err := json.Marshal(platform.Redact(e.Details))
 	if err != nil {

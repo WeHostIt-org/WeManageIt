@@ -29,8 +29,12 @@ import (
 // version 7 adds Builder nodes, credential types and icons (see api7.go);
 // version 8 adds Notifications event types, sources, providers and
 // templates (see api8.go); version 9 adds the workspace area a plugin's
-// page suggests appearing in (see area.go).
-const API = 9
+// page suggests appearing in (see area.go); version 10 adds a path to
+// Core-held credentials and a switch that lets a typed address be private
+// (see api10.go); version 11 adds guarded actions: plugin rights, a switch
+// per action, the Change Calendar, audited inputs and capped lists (see
+// api11.go).
+const API = 11
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -90,6 +94,9 @@ type Manifest struct {
 	// Keywords are other words people search the Marketplace for, such as
 	// "ssl" for a certificate service (API 9, categories.go).
 	Keywords []string `json:"keywords,omitempty"`
+	// Rights are the plugin's own rights, which its handlers may require
+	// (API 11, api11.go).
+	Rights []PluginRight `json:"rights,omitempty"`
 }
 
 // Permissions name the WeManageIt API operations handlers may call, by the
@@ -153,6 +160,10 @@ type Field struct {
 	MaxBytes    int              `json:"maxBytes,omitempty"`
 	// AllowAll lets a cidr field take 0.0.0.0/0 and ::/0 (API 6).
 	AllowAll bool `json:"allowAll,omitempty"`
+	// Private names a boolean connection field: this url field's address
+	// may be on a private network only while that field is on (API 10,
+	// api10.go). Without it, an address an administrator typed may be.
+	Private string `json:"private,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -177,6 +188,15 @@ type Handler struct {
 	// workspace's connection (API 6).
 	Approval      *Approval `json:"approval,omitempty"`
 	WorkspaceRole string    `json:"workspaceRole,omitempty"`
+	// Right, EnabledBy, Change, Audit and Bulk guard an action Core runs:
+	// a right the caller must hold, a boolean connection field that must
+	// be on, a Change Calendar check, inputs recorded in the audit trail,
+	// and a cap on an input list (API 11, api11.go).
+	Right     string   `json:"right,omitempty"`
+	EnabledBy string   `json:"enabledBy,omitempty"`
+	Change    bool     `json:"change,omitempty"`
+	Audit     []string `json:"audit,omitempty"`
+	Bulk      *Bulk    `json:"bulk,omitempty"`
 }
 
 // Page is the plugin's page under Integrations.
@@ -404,6 +424,9 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			if f.AllowAll && f.Type != "cidr" {
 				bad("%s: allowAll is for cidr fields", w)
 			}
+			if f.Private != "" && (where != "connection" || f.Type != "url") {
+				bad("%s: private is for url fields of the connection", w)
+			}
 			m.fieldProblems5(where, w, f, seen, handler, fields, bad)
 			if f.OptionsFrom != "" {
 				handler(w+" optionsFrom", f.OptionsFrom, "read")
@@ -576,6 +599,8 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
 	m.areaProblems(bad)
+	m.api10Problems(conn, bad)
+	m.api11Problems(conn, bad)
 	sort.Strings(out)
 	return out
 }

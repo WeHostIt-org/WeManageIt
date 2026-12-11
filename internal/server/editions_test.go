@@ -27,14 +27,14 @@ var fullLeaderLoops = []string{
 	"directory-sync", "schedules", "workflows", "flow-resumes", "flow-polls", "flow-listeners", "flow-listeners",
 	"flow-insights", "monitoring", "uptime", "automation", "terminals", "alerts", "incidents", "backups",
 	"backup-policies", "image-updates", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
-	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "dispatcher",
+	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
 }
 
 // fullLeaderModules is StartLeader's work in the full edition, in the order
 // NewWithOptions always added it.
 var fullLeaderModules = []string{
 	"fleets", "kubernetes", "addons", "proxmox", "websites", "search", "fileshare", "flows", "pipelines", "fail2ban",
-	"firewall", "runbooks", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "costs", "observability", "stepca", "databases", "teleport",
+	"firewall", "runbooks", "notify", "compliance", "inventory", "changes", "crowdsec", "cloud", "live", "secanalytics", "costs", "observability", "stepca", "databases", "teleport",
 }
 
 func loopNames(loops []Loop) []string {
@@ -135,7 +135,9 @@ func TestEditions(t *testing.T) {
 		"/api/observe/settings": "observability", "/api/vulnerabilities": "vulnerabilities",
 		"/api/vulnerabilities/software": "software", "/api/registries": "registries", "/api/approvals": "approvals",
 		"/api/backup-policies": "backuppolicies", "/api/flows": "flows", "/api/search": "search",
-		"/api/firewall": "firewall",
+		"/api/firewall": "firewall", "/api/detections/rules": "secanalytics", "/api/assessments": "secanalytics",
+		"/api/hunt/queries": "secanalytics", "/api/secret-scanning": "secanalytics", "/api/security-reports/digest": "secanalytics",
+		"/api/detections/retention": "secanalytics",
 	}
 	for i, id := range edition.IDs() {
 		e := edition.MustGet(id)

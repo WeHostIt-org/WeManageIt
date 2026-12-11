@@ -87,6 +87,10 @@ type invocation struct {
 	// NotifyHosts, when not nil, are the only hosts a Notifications
 	// handler reaches, as host:port (API 8, notify8.go).
 	NotifyHosts []string
+	// Guarded says the run's API 11 checks passed for the person calling
+	// (guard.go): a handler that needs a person's right, switch or Change
+	// Calendar answer runs only with it set.
+	Guarded bool
 }
 
 type invocationKey struct{}
@@ -174,6 +178,12 @@ type Host struct {
 	// search, for the types its manifest declares (contributes.search).
 	SearchUpsert func(ctx context.Context, plugin, typ string, docs json.RawMessage) error
 	SearchRemove func(ctx context.Context, plugin, typ string, ids []string) error
+	// API 11 (guard.go). HoldsRight says whether a person holds a right,
+	// such as a plugin's plugin:<plugin>:<right>; ChangeGate asks the Change
+	// Calendar whether a change may happen now. Without them guarded
+	// actions are refused.
+	HoldsRight func(ctx context.Context, userID, right string) bool
+	ChangeGate func(ctx context.Context, u platform.User, kind, label string, servers []string) error
 }
 
 // hostCall is one request from a handler.

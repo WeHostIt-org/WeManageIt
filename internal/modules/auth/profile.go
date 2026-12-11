@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/quickaccess"
 	"wemanageit/internal/sections"
 	"wemanageit/internal/version"
@@ -60,6 +61,15 @@ func (m *Module) me(w http.ResponseWriter, r *http.Request) {
 	name, _ := m.displayName(r, u.ID)
 	me := Me{User: u, DisplayName: name, ServerVersion: version.Version, Kind: "person"}
 	_ = m.DB.QueryRow(r.Context(), `SELECT kind FROM users WHERE id::text=$1`, u.ID).Scan(&me.Kind)
+	// Inside another tenant than the platform, or for someone who is not
+	// platform staff, /api/me is only the person: the platform's version,
+	// sections and default favourites are the platform's own
+	// (docs/TENANCY.md).
+	if tenant.Of(r.Context()) != tenant.Platform || !tenant.Staff(r.Context()) {
+		me.ServerVersion = ""
+		platform.JSON(w, 200, me)
+		return
+	}
 	if me.Kind == "share" {
 		me.Home = "/files/"
 	}

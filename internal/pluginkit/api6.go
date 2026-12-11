@@ -56,6 +56,10 @@ type Auth struct {
 	// When applies the entry only while connection fields have the values
 	// named, as a field's when does (such as one auth mode of several).
 	When map[string]Match `json:"when,omitempty"`
+	// Path applies the entry only to requests whose path starts with it,
+	// such as /api/client/, so one host can take a different credential
+	// per part of its API (API 10, api10.go).
+	Path string `json:"path,omitempty"`
 	// Credential types only (API 7). Exchange signs in for a short-lived
 	// token (token-exchange). In (header, the default, or query), Name
 	// (Authorization by default) and Prefix ("Bearer " by default for
@@ -852,7 +856,7 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		target, _, _ = strings.Cut(target, " pin ")
 		egress[target] = true
 	}
-	hosts, whenAll := map[string]bool{}, map[string]bool{}
+	hosts, whenAll, pathAll, paths := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for i, a := range m.Connection.Auth {
 		w := fmt.Sprintf("connection auth %d", i+1)
 		if !egress[a.Host] {
@@ -861,15 +865,21 @@ func (m *Manifest) authProblems(conn map[string]Field, handler func(where, name,
 		if strings.Contains(a.Host, "[].") || strings.HasPrefix(a.Host, "*.") || (strings.Contains(a.Host, "{") && !strings.HasPrefix(a.Host, "{")) {
 			bad("%s: credentials are for a url field's host or a fixed host, not a list, pattern or *.domain (use a credential type)", w)
 		}
-		if hosts[a.Host] && (a.When == nil || !whenAll[a.Host]) {
-			bad("%s: %s has one credential, unless every entry for it has a when", w, a.Host)
+		// Several entries for one host: each has a when, or (API 10) each
+		// has its own path.
+		byWhen := a.When != nil && whenAll[a.Host]
+		byPath := a.Path != "" && pathAll[a.Host] && !paths[a.Host+" "+a.Path]
+		if hosts[a.Host] && !byWhen && !byPath {
+			bad("%s: %s has one credential, unless every entry for it has a when or its own path", w, a.Host)
 		}
 		if !hosts[a.Host] {
-			whenAll[a.Host] = a.When != nil
+			whenAll[a.Host], pathAll[a.Host] = a.When != nil, a.Path != ""
 		} else {
 			whenAll[a.Host] = whenAll[a.Host] && a.When != nil
+			pathAll[a.Host] = pathAll[a.Host] && a.Path != ""
 		}
 		hosts[a.Host] = true
+		paths[a.Host+" "+a.Path] = true
 		m.authWhenProblems(w, a.When, conn, bad)
 		if a.Exchange != nil || a.Sign != nil || a.In != "" || a.Prefix != nil {
 			bad("%s: exchange, sign, in and prefix are for credential types", w)
@@ -1131,7 +1141,7 @@ func mapValues(m map[string]string) []string {
 func (m *Manifest) grants6() []string {
 	out := []string{}
 	for _, a := range m.Connection.Auth {
-		out = append(out, "auth:"+a.Host+":"+a.Type)
+		out = append(out, "auth:"+a.Host+a.Path+":"+a.Type)
 	}
 	if m.Connection.Scopes != nil {
 		out = append(out, "scopes")

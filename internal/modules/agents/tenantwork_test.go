@@ -1,0 +1,277 @@
+package agents
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy/workload"
+)
+
+// queued counts the tasks waiting for or delivered to agents: the fake
+// agent's record of what Core sent.
+func (m *Module) pending() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.tasks)
+}
+
+const tenantA, tenantB tenant.ID = 7, 8
+
+// tenantHarness enrols four servers: one shared with every tenant, one
+// dedicated to tenant A, one the platform keeps, and one shared whose agent
+// predates tenant work.
+type tenantHarness struct {
+	m                         *Module
+	mux                       *http.ServeMux
+	shared, dedicated, closed agentprotocol.Identity
+	old                       agentprotocol.Identity
+	sharedKey                 ed25519.PrivateKey
+}
+
+func newTenantHarness(t *testing.T) *tenantHarness {
+	m, mux := fixture(t)
+	_, token := key(t, mux, 0)
+	h := &tenantHarness{m: m, mux: mux}
+	var dedicatedKey, closedKey, oldKey ed25519.PrivateKey
+	h.shared, h.sharedKey = enroll(t, mux, token, "shared")
+	h.dedicated, dedicatedKey = enroll(t, mux, token, "dedicated-a")
+	h.closed, closedKey = enroll(t, mux, token, "platform-only")
+	h.old, oldKey = enroll(t, mux, token, "old-agent")
+	saved := agentprotocol.Tenancy
+	t.Cleanup(func() { agentprotocol.Tenancy = saved })
+	agentprotocol.Tenancy = "1"
+	for _, a := range []struct {
+		id  agentprotocol.Identity
+		key ed25519.PrivateKey
+	}{{h.shared, h.sharedKey}, {h.dedicated, dedicatedKey}, {h.closed, closedKey}} {
+		signed(t, mux, a.id, a.key, "lease", map[string]string{"ID": "missing"}, 410)
+	}
+	agentprotocol.Tenancy = ""
+	signed(t, mux, h.old, oldKey, "lease", map[string]string{"ID": "missing"}, 410)
+	ctx := context.Background()
+	if _, err := m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS tenant_nodes(environment_id uuid PRIMARY KEY,mode text NOT NULL,tenant_id bigint,version integer NOT NULL DEFAULT 1,changed_at timestamptz,changed_by text NOT NULL DEFAULT '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.DB.Exec(ctx, `INSERT INTO tenant_nodes(environment_id,mode,tenant_id) VALUES($1,'shared',NULL),($2,'dedicated',7),($3,'shared',NULL)`, h.shared.ID, h.dedicated.ID, h.old.ID); err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+func as(t tenant.ID) context.Context { return tenant.With(context.Background(), t) }
+
+// TestTenantWorkRefused: every forbidden command a hostile tenant could make
+// a module send, through every helper that reaches an agent, is refused
+// before it is queued: nothing reaches the agent.
+func TestTenantWorkRefused(t *testing.T) {
+	h := newTenantHarness(t)
+	m := h.m
+	limits := `"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net"`
+	forbidden := map[string]agentprotocol.Task{
+		"privileged":      {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{` + limits + `,"Privileged":true}}`)},
+		"docker socket":   {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{` + limits + `,"Binds":["/var/run/docker.sock:/s"]}}`)},
+		"host network":    {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{"Memory":1,"NanoCpus":1,"PidsLimit":1,"NetworkMode":"host"}}`)},
+		"capabilities":    {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{` + limits + `,"CapAdd":["SYS_ADMIN"]}}`)},
+		"devices":         {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{` + limits + `,"Devices":[{"PathOnHost":"/dev/kvm"}]}}`)},
+		"no limits":       {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{"NetworkMode":"t7-net"}}`)},
+		"other network":   {Kind: "docker", Method: "POST", Path: "/containers/create?name=x", Body: []byte(`{"Image":"a","HostConfig":{"Memory":1,"NanoCpus":1,"PidsLimit":1,"NetworkMode":"t8-net"}}`)},
+		"node info":       {Kind: "docker", Method: "GET", Path: "/info"},
+		"events":          {Kind: "docker", Method: "GET", Path: "/events"},
+		"images":          {Kind: "docker", Method: "GET", Path: "/images/json"},
+		"exec":            {Kind: "docker", Method: "POST", Path: "/containers/c/exec", Body: []byte(`{"Cmd":["sh"]}`)},
+		"swarm":           {Kind: "docker", Method: "POST", Path: "/services/create", Body: []byte(`{}`)},
+		"terminal":        {Kind: "terminal"},
+		"host file":       {Kind: "host", Action: "read", Path: "etc/shadow"},
+		"host script":     {Kind: agentprotocol.HostScriptTask},
+		"backup":          {Kind: "backup"},
+		"build":           {Kind: "build"},
+		"git stack":       {Kind: "compose-tree-v3", Project: "app"},
+		"bundle":          {Kind: "compose-v2", Project: "app", Definition: "services: {}"},
+		"relay":           {Kind: "http", Method: "GET", Path: "http://169.254.169.254/"},
+		"kubernetes":      {Kind: "kubernetes", Method: "GET", Path: "/api/v1/secrets"},
+		"compose hostile": {Kind: "compose", Action: "deploy", Project: "app", Definition: "services:\n  x:\n    image: a\n    privileged: true\n    volumes: [\"/:/host\"]\n"},
+		"compose extends": {Kind: "compose", Action: "deploy", Project: "app", Definition: "services:\n  x:\n    extends: {file: /etc/x.yml, service: y}\n"},
+		"compose vars":    {Kind: "compose", Action: "deploy", Project: "app", Definition: "services:\n  x:\n    image: ${IMAGE}\n    mem_limit: 1g\n    cpus: 1\n    pids_limit: 9\n"},
+		"compose anchor":  {Kind: "compose", Action: "deploy", Project: "app", Definition: "x: &a {privileged: true}\nservices:\n  y:\n    <<: *a\n"},
+		"other tenant":    {Kind: "docker", Method: "GET", Path: "/containers/json", Tenant: "8"},
+	}
+	for name, task := range forbidden {
+		if _, err := m.start(as(tenantA), h.shared.ID, task); err == nil {
+			t.Errorf("%s: Core queued a forbidden tenant task", name)
+		}
+		if n := m.pending(); n != 0 {
+			t.Fatalf("%s: %d tasks reached the agent", name, n)
+		}
+	}
+	// The helpers modules call all pass through the same gate.
+	ctx := as(tenantA)
+	if err := m.Compose(ctx, h.shared.ID, "deploy", "app", "services:\n  x:\n    image: a\n    privileged: true\n", nil); err == nil {
+		t.Error("Compose sent a privileged service")
+	}
+	if err := m.ComposeV2(ctx, h.shared.ID, "deploy", "app", "services: {}", nil, nil); err == nil {
+		t.Error("ComposeV2 sent a bundle for a tenant")
+	}
+	if _, err := m.Host(ctx, h.shared.ID, "read", "etc/shadow"); err == nil {
+		t.Error("Host read the server for a tenant")
+	}
+	if _, err := m.Relay(ctx, h.shared.ID, "GET", "http://10.0.0.1/", nil, nil); err == nil {
+		t.Error("Relay reached the server's network for a tenant")
+	}
+	if _, err := m.Stats(ctx, h.shared.ID); err == nil {
+		t.Error("Stats read the server's usage for a tenant")
+	}
+	req, _ := http.NewRequestWithContext(ctx, "POST", "http://"+h.shared.ID+"/v1.45/containers/create?name=x", strings.NewReader(`{"Image":"a","HostConfig":{"Privileged":true}}`))
+	if _, err := m.RoundTrip(req); err == nil {
+		t.Error("the Docker proxy sent a privileged container")
+	}
+	if n := m.pending(); n != 0 {
+		t.Fatalf("%d tasks reached the agent through the helpers", n)
+	}
+	// A platform context cannot send a task marked for a tenant.
+	if _, err := m.start(context.Background(), h.shared.ID, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json", Tenant: "7"}); err == nil {
+		t.Fatal("a platform task marked for a tenant was queued")
+	}
+	// Snapshots are the whole server's: never served to a tenant.
+	if _, ok := m.fromSnapshot(ctx, h.shared.ID, "docker", "/containers/json?all=true"); ok {
+		t.Fatal("a snapshot answered a tenant")
+	}
+}
+
+// TestTenantWorkServers: a server dedicated to tenant A, one the platform
+// keeps and one that does not exist answer tenant B (and A, for the
+// platform's) exactly alike; an agent that predates tenant work never
+// receives it.
+func TestTenantWorkServers(t *testing.T) {
+	h := newTenantHarness(t)
+	m := h.m
+	list := agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json"}
+	answers := map[string]error{}
+	for name, c := range map[string]struct {
+		t  tenant.ID
+		id string
+	}{
+		"dedicated to another": {tenantB, h.dedicated.ID},
+		"platform only":        {tenantA, h.closed.ID},
+		"missing":              {tenantA, "00000000-0000-0000-0000-000000000000"},
+		"malformed":            {tenantA, "x' OR true --"},
+	} {
+		_, err := m.start(as(c.t), c.id, list)
+		if err == nil {
+			t.Fatalf("%s: queued", name)
+		}
+		answers[name] = err
+	}
+	for name, err := range answers {
+		if err.Error() != errNoServer.Error() {
+			t.Fatalf("%s answered %q, not as a missing server", name, err)
+		}
+	}
+	if _, err := m.start(as(tenantA), h.old.ID, list); !errors.Is(err, errOldAgent) {
+		t.Fatalf("an older agent was offered tenant work: %v", err)
+	}
+	if m.pending() != 0 {
+		t.Fatal("a refused task reached an agent")
+	}
+	// The dedicated server takes its own tenant's work.
+	p, err := m.start(as(tenantA), h.dedicated.ID, list)
+	if err != nil {
+		t.Fatalf("dedicated server refused its tenant: %v", err)
+	}
+	if p.task.Tenant != "7" || !strings.Contains(p.task.Path, "io.wemanageit.tenant%3D7") {
+		t.Fatalf("task not prepared for the tenant: %+v", p.task)
+	}
+	p.cancel()
+}
+
+// TestTenantWorkDelivered: an allowed tenant task reaches the agent signed
+// with its tenant, named and labelled by Core, and a host port another
+// tenant publishes is refused after Core asks the agent.
+func TestTenantWorkDelivered(t *testing.T) {
+	h := newTenantHarness(t)
+	m := h.m
+	// The shared server's agent keeps saying it enforces the policy (an
+	// agent that stops saying so stops receiving tenant work).
+	agentprotocol.Tenancy = "1"
+	ctx, cancel := context.WithTimeout(as(tenantA), 10*time.Second)
+	defer cancel()
+	body := `{"Image":"nginx","HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net"}}`
+	req, _ := http.NewRequestWithContext(ctx, "POST", "http://"+h.shared.ID+"/v1.45/containers/create?name=web", strings.NewReader(body))
+	done := make(chan error, 1)
+	go func() {
+		res, err := m.RoundTrip(req)
+		if err == nil {
+			res.Body.Close()
+		}
+		done <- err
+	}()
+	var task agentprotocol.Task
+	if err := json.Unmarshal(signed(t, h.mux, h.shared, h.sharedKey, "poll", nil, 200), &task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Tenant != "7" || !strings.Contains(task.Path, "name=t7-web") || !strings.Contains(string(task.Body), `"io.wemanageit.tenant":"7"`) {
+		t.Fatalf("delivered task not prepared: %s %s %s", task.Tenant, task.Path, task.Body)
+	}
+	pub, _ := base64.StdEncoding.DecodeString(m.TaskKey())
+	if err := agentprotocol.VerifyTask(h.shared.ID, task, ed25519.PublicKey(pub), time.Now()); err != nil {
+		t.Fatalf("tenant task does not verify: %v", err)
+	}
+	stripped := task
+	stripped.Tenant = ""
+	if agentprotocol.VerifyTask(h.shared.ID, stripped, ed25519.PublicKey(pub), time.Now()) == nil {
+		t.Fatal("the tenant can be stripped from a delivered task")
+	}
+	if _, err := workload.Check(task); err != nil {
+		t.Fatalf("the agent's check refuses what Core sent: %v", err)
+	}
+	signed(t, h.mux, h.shared, h.sharedKey, "result", agentprotocol.Result{ID: task.ID, Status: 201, Body: []byte(`{}`), Done: true}, 200)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+
+	// A port another tenant publishes: Core asks the agent (as the
+	// platform), then refuses without sending the create.
+	withPort := `{"Image":"nginx","HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net","PortBindings":{"80/tcp":[{"HostPort":"8080"}]}}}`
+	go func() {
+		_, err := m.start(ctx, h.shared.ID, agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/create?name=web2", Body: []byte(withPort)})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("Core answered before asking the agent: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	var ask agentprotocol.Task
+	json.Unmarshal(signed(t, h.mux, h.shared, h.sharedKey, "poll", nil, 200), &ask)
+	if ask.Tenant != "" || ask.Method != "GET" || !strings.HasPrefix(ask.Path, "/containers/json") {
+		t.Fatalf("expected Core's own port check, got %+v", ask)
+	}
+	others, _ := json.Marshal([]any{map[string]any{"Labels": map[string]string{workload.Label: "8"}, "Ports": []any{map[string]any{"PublicPort": 8080, "Type": "tcp"}}}})
+	signed(t, h.mux, h.shared, h.sharedKey, "result", agentprotocol.Result{ID: ask.ID, Status: 200, Body: others, Done: true}, 200)
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "8080") {
+		t.Fatalf("a port in use by another tenant was not refused: %v", err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := m.pending(); n != 0 {
+		t.Fatalf("%d tasks left queued after the refusal", n)
+	}
+}
+
+// BenchmarkPlatformTaskGate is what the gate costs a single-tenant
+// installation per agent task: one context lookup, no query.
+func BenchmarkPlatformTaskGate(b *testing.B) {
+	ctx := context.Background()
+	for i := 0; i < b.N; i++ {
+		if _, ok := tenantWork(ctx); ok {
+			b.Fatal("platform work taken for tenant work")
+		}
+	}
+}

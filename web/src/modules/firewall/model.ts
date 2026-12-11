@@ -59,6 +59,11 @@ export type Collect = {
   traffic: boolean;
   trafficSeconds: number;
   trafficDns: boolean;
+  /** Intrusion detection: read Suricata's and Zeek's logs, use Suricata's
+   * flows for Traffic, keep the packets behind alerts. */
+  ids: boolean;
+  idsFlows: boolean;
+  idsPackets: boolean;
   version: number;
   updatedAt?: string;
   updatedBy?: string;
@@ -237,6 +242,24 @@ export function collectChanges(before: Collect, next: Collect): string[] {
         ? "Start noting names from DNS answers"
         : "Stop noting names from DNS answers",
     );
+  if (next.ids !== before.ids)
+    out.push(
+      next.ids
+        ? "Start reading Suricata's and Zeek's logs"
+        : "Stop reading Suricata's and Zeek's logs; alerts already kept stay until they expire",
+    );
+  if (next.idsFlows !== before.idsFlows)
+    out.push(
+      next.idsFlows
+        ? "Use Suricata's flows for Traffic"
+        : "Stop using Suricata's flows for Traffic",
+    );
+  if (next.idsPackets !== before.idsPackets)
+    out.push(
+      next.idsPackets
+        ? "Keep the packet behind each alert"
+        : "Stop keeping packets; packets already kept stay until they expire",
+    );
   return out;
 }
 
@@ -410,6 +433,14 @@ export type FirewallSettings = {
   cloudflareApprovalGroups: string[];
   cloudflareSelfApproval: boolean;
   underAttackHours: number;
+  idsChanges: boolean;
+  idsApproval: "broad" | "always" | "never";
+  idsApprovalGroups: string[];
+  idsSelfApproval: boolean;
+  packetDays: number;
+  idsAlertSeverity: number;
+  summaryDays: number;
+  reverseDns: boolean;
   version: number;
 };
 

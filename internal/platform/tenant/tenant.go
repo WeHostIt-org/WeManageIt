@@ -65,6 +65,90 @@ func Of(ctx context.Context) ID {
 	return Platform
 }
 
+type staffKey struct{}
+
+// WithStaff records whether the person a request acts for is platform
+// staff: someone who may act in the platform tenant (docs/TENANCY.md,
+// "Platform staff and tenant members"). The tenancy gate sets it on every
+// authenticated request.
+func WithStaff(ctx context.Context, staff bool) context.Context {
+	return context.WithValue(ctx, staffKey{}, staff)
+}
+
+// Staff reports whether ctx's person is platform staff. Work no gate has
+// decided (jobs, schedules, unauthenticated requests) counts as staff, as
+// everything did before tenants.
+func Staff(ctx context.Context) bool {
+	v, ok := ctx.Value(staffKey{}).(bool)
+	return !ok || v
+}
+
+type confinedKey struct{}
+
+// Confine marks ctx's database work as confined to its tenant: every
+// pooled connection it takes runs as the application role, which cannot
+// bypass row-level security, so the database itself keeps the work inside
+// its tenant whatever the query says (docs/TENANCY.md, "Confined work").
+// The tenancy gate confines requests to the modules it opens inside a
+// tenant (phase TN3). Work in the platform tenant is never confined.
+func Confine(ctx context.Context) context.Context {
+	return context.WithValue(ctx, confinedKey{}, true)
+}
+
+// Confined reports whether ctx's work is confined to a tenant other than
+// the platform.
+func Confined(ctx context.Context) bool {
+	if ctx == nil || ctx.Value(confinedKey{}) != true {
+		return false
+	}
+	id, ok := From(ctx)
+	return ok && id != Platform
+}
+
+type roleKey struct{}
+
+// WithRole records the person's role in the request's tenant (owner,
+// admin, operator, billing or viewer). The tenancy gate sets it on every
+// request inside a tenant other than the platform.
+func WithRole(ctx context.Context, role string) context.Context {
+	return context.WithValue(ctx, roleKey{}, role)
+}
+
+// Role is the person's tenant role, "" in the platform tenant and for work
+// no gate decided.
+func Role(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	r, _ := ctx.Value(roleKey{}).(string)
+	return r
+}
+
+// Key is what a personal API key brings to the tenancy gate: the tenant it
+// was made in (it acts there and nowhere else), its role and whether the
+// session that made it had a second factor.
+type Key struct {
+	Tenant       ID
+	Role         string
+	SecondFactor bool
+}
+
+type keyKey struct{}
+
+// WithKey records the API key a request authenticated with.
+func WithKey(ctx context.Context, k Key) context.Context {
+	return context.WithValue(ctx, keyKey{}, k)
+}
+
+// KeyOf is the API key a request authenticated with, if any.
+func KeyOf(ctx context.Context) (Key, bool) {
+	if ctx == nil {
+		return Key{}, false
+	}
+	k, ok := ctx.Value(keyKey{}).(Key)
+	return k, ok
+}
+
 // Counters of database connections handed out, by whether the work that
 // took them carried a tenant. They are process-wide and only grow.
 var explicit, ambient atomic.Int64

@@ -170,6 +170,10 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 		}
 	}
 	named := mf.NamedURLs(values)
+	private := map[string]bool{}
+	for _, v := range mf.PrivateURLs(values) {
+		private[pluginkit.URLHost(v)] = true
+	}
 	for _, r := range mf.Routes(values) {
 		if strings.HasPrefix(r.Host, "*.") {
 			// A *.domain entry (API 7) is for the requests Core sends:
@@ -191,14 +195,22 @@ func (m *Module) grantCall(ctx context.Context, id string, mf *pluginkit.Manifes
 		if r.Via == "" {
 			// Deno is given host:port: the port the address names, else
 			// that of its scheme, else 443.
-			http := false
+			http, typed := false, false
 			for _, v := range named {
 				if pluginkit.URLHost(v) == r.Host {
+					typed = true
 					// An address an administrator typed may be on a private
-					// network; a workspace's only when allowed.
-					g.Named = g.Named || inv.Private
+					// network (unless its private switch is off, API 10); a
+					// workspace's only when allowed.
+					g.Named = g.Named || (inv.Private && private[r.Host])
 					http = http || strings.HasPrefix(strings.ToLower(strings.TrimSpace(v)), "http://")
 				}
+			}
+			if typed && !private[r.Host] && privateLiteral(r.Host) {
+				// Deno's deny list leaves out a range the allowed host itself
+				// is in, so an address whose private switch is off is refused
+				// here instead.
+				return g, fmt.Errorf("%s is on a private network; turn on the connection's private network switch to reach it", r.Host)
 			}
 			g.Direct = append(g.Direct, hostPort(r.Host, http))
 			continue
@@ -389,6 +401,11 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	agent, ok := relay[target.Host]
 	if !ok {
 		agent, ok = relay[target.Hostname()]
+		if ok && (agent == corePrefix || strings.HasPrefix(agent, pinPrefix)) && !defaultPort(target) {
+			// A host Core reaches itself is reached on its own port only, as a
+			// handler's direct hosts are (hostPort), not on any port of it.
+			ok = false
+		}
 	}
 	if !ok {
 		platform.Error(w, 403, fmt.Sprintf("This plugin does not relay requests to %s", target.Host))
@@ -420,6 +437,12 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.writeRelayed(w, res)
+}
+
+// defaultPort says a URL names no port or its scheme's own.
+func defaultPort(u *url.URL) bool {
+	p := u.Port()
+	return p == "" || (p == "443" && u.Scheme == "https") || (p == "80" && u.Scheme == "http")
 }
 
 // relayed makes a handler's request through Core or an agent; a nil

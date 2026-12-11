@@ -1,0 +1,22 @@
+# Written for WeManageIt's tests in the Sigma format: a firewall rule with
+# a cidr modifier, a filter and a count() aggregation.
+title: Port Scan Against Many Ports
+id: 5d2b8a41-6d8c-4f7e-8b0a-0a6b7d9c1e22
+status: experimental
+description: One address blocked on many different ports.
+author: WeManageIt tests
+tags:
+  - attack.discovery
+  - attack.t1046
+logsource:
+  category: firewall
+detection:
+  selection:
+    action: block
+  filter_internal:
+    src_ip|cidr:
+      - 10.0.0.0/8
+      - 192.168.0.0/16
+  timeframe: 5m
+  condition: selection and not filter_internal | count(dst_port) by src_ip > 20
+level: high

@@ -22,7 +22,8 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | `read_logs` | Reads its log lines as events |
 | `read_bans` | Its blocked addresses come from another module (Fail2ban) or integration (CrowdSec) |
 
-No engine has a write capability in this version.
+No engine adapter has a write capability in this version. The one thing written on a host is WeManageIt's own nftables
+table, through [Rule Sets and Changes](FIREWALL.md#rule-sets-and-changes), beside whatever engine is in control.
 
 ## Freshness
 
@@ -102,6 +103,29 @@ that they do not know the request, and the page says to upgrade.
 fake dialer that only public IP literals are ever dialled; `FuzzScanRefusal`, `FuzzCleanBanner` and `FuzzValidTLSName`
 are fuzz tests.
 
+### Intrusion detection
+
+Four tasks serve [Intrusion Detection](FIREWALL.md#intrusion-detection) (`internal/agentprotocol/ids.go`). Agents from
+before them answer that they do not know the request, and the page says to upgrade.
+
+- `ids-read` is read-only. The agent finds the Suricata and Zeek add-on containers by image in Docker's container list,
+  reads Suricata's mode (IDS or inline) and interface from its command line, and follows Suricata's hourly
+  `eve-YYYYMMDD-HH.json` files in `/var/log/wmi-suricata` and Zeek's JSON logs in `/var/log/wmi-zeek` from a cursor of
+  file name, inode and offset, so a rotated or replaced file is read from its start. It answers at most 500 alerts
+  (high severity first), 1,000 DNS, TLS and HTTP records, 50 packets of at most 16 KiB and 8 MiB read a task, with
+  flows aggregated per minute like traffic samples. It removes regular files older than 24 hours from those two
+  folders only. No command runs.
+- `ids-apply`, `ids-confirm` and `ids-rollback` run only on an agent started with `-ids-manage`, with `-host-root` and
+  Docker; otherwise the agent reports that rule changes are not allowed. The change is a typed rule set that the agent
+  renders itself into `disable.conf`, `threshold.config` and `custom.rules` in `/etc/wmi-suricata` (nothing else is
+  written). It refuses when Suricata runs inline or is not running, or when the rendered files do not match the digest
+  Core previewed. It backs up the merged rules, runs `suricata-update --no-reload` and `suricatasc -c reload-rules` in
+  Suricata's container with fixed argument lists (no shell), and checks `ruleset-stats`. If loading fails or loads no
+  rules, it restores the previous files at once. Otherwise it keeps a pending record and restores them when the window
+  ends without a confirmation from Core over a fresh connection, also after a restart.
+
+`TestIDSApplyConfirmRollback`, `TestIDSApplyFailureRestores` and `TestIDSRecoverAfterRestart` cover the agent side with
+a fake engine and clock; no real Suricata runs in tests.
 ## Adding an engine adapter
 
 1. Add the engine's ID to `internal/agentprotocol/firewall.go`.

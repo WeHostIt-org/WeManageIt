@@ -1,0 +1,278 @@
+package tenancy
+
+import (
+	"maps"
+	"net/http"
+	"slices"
+)
+
+// Opened is a module served to the members of a tenant other than the
+// platform (phase TN3, docs/TENANCY.md "Open and closed modules"). Inside
+// such a tenant the gate serves only the routes of opened modules (and
+// the person's own account); every other route answers 404, as it did
+// for every module in TN2. A module is opened only when every route,
+// query, background job, cache, search entry, export, event stream and
+// notification it has is scoped to the caller's tenant; the isolation
+// suite (internal/server TestTenancyOpenModules) must cover every route
+// listed here, and fails when one is added without a check.
+type Opened struct {
+	// Key names the module in the documentation and the tests.
+	Key string
+	// Section is the tenant section that shows the module (Sections). The
+	// platform's staff can withhold it from a tenant; its routes then
+	// answer 404 there, as a closed module's do.
+	Section string
+	// Tables are the module's tenant-owned tables. Their row-level
+	// security is enforced (Enforce) once the module is open.
+	Tables []string
+	// Confined modules run their database work as the application role
+	// with the tenant set (tenant.Confine), so the database itself keeps
+	// every query inside the tenant. Only the tenancy module's own pages
+	// are not: they read and write the platform-global tenancy tables,
+	// always naming the tenant, and write both audit trails.
+	Confined bool
+	// Uses are the other tables a confined module's work reads or
+	// changes, with the privileges it needs (GRANT syntax). The
+	// application role gets these, its Tables and confinedBase, and
+	// nothing else (AppGrants).
+	Uses   map[string]string
+	Routes []Route
+}
+
+// confinedBase is what every confined request needs, whatever its module:
+// the authorization middleware and the account checks that run inside it
+// read the person's session, groups, permissions and section policies, and
+// the platform's security and access settings (which are cached for every
+// request, so a refused read here would loosen them). users is limited to
+// the columns read, and UPDATE on one harmless column, which SELECT ... FOR
+// UPDATE requires. Tenant-owned tables among them are filtered to the
+// tenant by their policies.
+var confinedBase = map[string]string{
+	"users":                "SELECT(id,username,status,role,section_prefs),UPDATE(last_seen_at)",
+	"sessions":             "SELECT",
+	"auth_challenges":      "SELECT,DELETE",
+	"auth_settings":        "SELECT",
+	"iam_settings":         "SELECT",
+	"iam_groups":           "SELECT",
+	"iam_group_members":    "SELECT",
+	"iam_permissions":      "SELECT",
+	"iam_roles":            "SELECT",
+	"iam_role_assignments": "SELECT",
+	"section_policies":     "SELECT",
+}
+
+// AppGrants are the application role's privileges, by table: the opened
+// confined modules' Tables in full, their Uses, and confinedBase. Every
+// other table, view and sequence of Core's schema is closed to it, so a
+// module that is not opened, or a table added later, cannot be reached by
+// confined work even through a query that forgets its tenant.
+func AppGrants() map[string]string {
+	out := map[string]string{}
+	for t, p := range confinedBase {
+		out[t] = p
+	}
+	for _, o := range opened {
+		if !o.Confined {
+			continue
+		}
+		for t, p := range o.Uses {
+			out[t] = p
+		}
+		for _, t := range o.Tables {
+			out[t] = "SELECT,INSERT,UPDATE,DELETE"
+		}
+	}
+	return out
+}
+
+// Route is one route of an opened module and the least tenant role that
+// may use it ("viewer" for every member). The handler's own checks still
+// apply after the gate's.
+type Route struct {
+	Pattern string
+	Min     string
+}
+
+// opened are the modules open inside tenants. Order is the order the
+// documentation lists them in.
+var opened = []Opened{
+	{
+		Key: "tenant", Section: "",
+		Routes: []Route{
+			{"GET /api/tenant", "viewer"},
+			{"GET /api/tenant/members", "viewer"},
+			{"PUT /api/tenant/members/{user}", "viewer"},
+			{"DELETE /api/tenant/members/{user}", "viewer"},
+			{"GET /api/tenant/invitations", "viewer"},
+			{"POST /api/tenant/invitations", "viewer"},
+			{"DELETE /api/tenant/invitations/{invitation}", "viewer"},
+			{"GET /api/tenant/activity", "viewer"},
+			{"GET /api/tenant/policy", "viewer"},
+			{"PUT /api/tenant/policy", "viewer"},
+			{"GET /api/tenant/sections", "viewer"},
+			{"PUT /api/tenant/sections", "admin"},
+			{"GET /api/tenant/usage", "viewer"},
+		},
+	},
+	{
+		Key: "notifications", Section: "tenant/notifications", Confined: true,
+		Tables: []string{"user_notifications"},
+		// The inbox shows the alert, server and Notifications event an
+		// entry is about.
+		Uses: map[string]string{"alerts": "SELECT", "environments": "SELECT", "notify_events": "SELECT"},
+		Routes: []Route{
+			{"GET /api/notifications", "viewer"},
+			{"POST /api/notifications/read", "viewer"},
+			{"POST /api/notifications/{id}/read", "viewer"},
+			{"POST /api/notifications/{id}/unread", "viewer"},
+			{"POST /api/notifications/{id}/archive", "viewer"},
+			{"POST /api/notifications/{id}/unarchive", "viewer"},
+			{"POST /api/notifications/{id}/snooze", "viewer"},
+		},
+	},
+	{
+		Key: "api-keys", Section: "tenant/api-keys", Confined: true,
+		Tables: []string{"auth_api_keys"},
+		Routes: []Route{
+			{"GET /api/me/api-keys", "viewer"},
+			{"POST /api/me/api-keys", "viewer"},
+			{"DELETE /api/me/api-keys/{id}", "viewer"},
+		},
+	},
+}
+
+// tenantSections maps the tenancy module's own routes to the section
+// that shows them, so withholding a section closes its routes too.
+var tenantSections = map[string]string{
+	"GET /api/tenant/members":                     "tenant/members",
+	"PUT /api/tenant/members/{user}":              "tenant/members",
+	"DELETE /api/tenant/members/{user}":           "tenant/members",
+	"GET /api/tenant/invitations":                 "tenant/invitations",
+	"POST /api/tenant/invitations":                "tenant/invitations",
+	"DELETE /api/tenant/invitations/{invitation}": "tenant/invitations",
+	"GET /api/tenant/activity":                    "tenant/activity",
+	"GET /api/tenant/policy":                      "tenant/policy",
+	"PUT /api/tenant/policy":                      "tenant/policy",
+	"GET /api/tenant/usage":                       "tenant/usage",
+}
+
+// OpenedModules lists the modules open inside tenants.
+func OpenedModules() []Opened {
+	out := make([]Opened, len(opened))
+	for i, o := range opened {
+		o.Tables = slices.Clone(o.Tables)
+		o.Routes = slices.Clone(o.Routes)
+		o.Uses = maps.Clone(o.Uses)
+		out[i] = o
+	}
+	return out
+}
+
+// OpenRoutes lists every route served inside tenants besides the
+// person's own account and the routes of anyContextRoutes.
+func OpenRoutes() []string {
+	var out []string
+	for _, o := range opened {
+		for _, r := range o.Routes {
+			out = append(out, r.Pattern)
+		}
+	}
+	return out
+}
+
+// TenantRoutes is OpenRoutes, under its TN2 name.
+func TenantRoutes() []string { return OpenRoutes() }
+
+// OpenTables are the tables of opened modules, whose row-level security
+// is enforced.
+func OpenTables() []string {
+	var out []string
+	for _, o := range opened {
+		out = append(out, o.Tables...)
+	}
+	return out
+}
+
+// served is the opened route a request matches: its module, its section
+// and the least role it needs.
+type served struct {
+	module   string
+	section  string
+	min      string
+	confined bool
+}
+
+func openRoute(r *http.Request) (served, bool) {
+	for _, o := range opened {
+		for _, rt := range o.Routes {
+			if matchRoute(rt.Pattern, r.Method, r.URL.EscapedPath()) {
+				s := served{module: o.Key, section: o.Section, min: rt.Min, confined: o.Confined}
+				if s.section == "" {
+					s.section = tenantSections[rt.Pattern]
+				}
+				return s, true
+			}
+		}
+	}
+	return served{}, false
+}
+
+// roleRank orders tenant roles for Route.Min: billing reads like a
+// viewer; owners and admins manage.
+func roleRank(role string) int {
+	switch role {
+	case "owner":
+		return 4
+	case "admin":
+		return 3
+	case "operator":
+		return 2
+	case "billing", "viewer":
+		return 1
+	}
+	return 0
+}
+
+// InstanceRole is the instance role a tenant role acts with inside its
+// tenant, whatever the person's own instance role is: Tenant Owners,
+// Tenant Admins and Operators act as operators, Billing and Viewers as
+// viewers. Nobody is an administrator inside a tenant: administration of
+// a tenant is its tenant roles' (members, invitations, policy, sections),
+// and every administrator-only route of Core acts on the platform.
+func InstanceRole(tenantRole string) string {
+	switch tenantRole {
+	case "owner", "admin", "operator":
+		return "operator"
+	}
+	return "viewer"
+}
+
+// keyTenantRole is the tenant role an API key acts with: its maker's
+// tenant role, lowered to the key's own role. A key's role is an instance
+// role (viewer or operator inside a tenant); an operator key acts at most
+// as a tenant Operator and a viewer key as a Viewer (or Billing, which
+// ranks with it), so no key manages a tenant. A key of any other role
+// acts as a viewer.
+func keyTenantRole(tenantRole, keyRole string) string {
+	limit := "viewer"
+	if keyRole == "operator" || keyRole == "admin" {
+		limit = "operator"
+	}
+	if roleRank(tenantRole) <= roleRank(limit) {
+		return tenantRole
+	}
+	return limit
+}
+
+// instanceRank orders instance roles.
+func instanceRank(role string) int {
+	switch role {
+	case "admin":
+		return 3
+	case "operator":
+		return 2
+	case "viewer":
+		return 1
+	}
+	return 0
+}

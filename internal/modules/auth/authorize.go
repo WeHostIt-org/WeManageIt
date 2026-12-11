@@ -15,6 +15,7 @@ import (
 
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // authorize applies permissions and rights to every authenticated
@@ -40,6 +41,12 @@ import (
 // stay in force.
 func (m *Module) authorize(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Inside a tenant nothing raises a request's role: the person acts
+		// with the role their tenant role maps to (the tenancy gate set it),
+		// and rights and permissions count only where a module checks them.
+		if tenant.Role(r.Context()) != "" {
+			r = r.WithContext(context.WithValue(r.Context(), keyCapped{}, true))
+		}
 		// A scoped key's scopes come first: they only ever narrow it.
 		if m.Operations != nil && !m.scoped(w, r) {
 			return
@@ -769,6 +776,15 @@ func (e effective) hasKind(kind string) bool {
 // effectiveFor loads a person's grants and rights.
 func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, error) {
 	e := effective{UserID: userID, Grants: []SourcedGrant{}, Rights: map[string][]string{}}
+	// Inside a tenant the person's tenant role brings its rights; the
+	// queries below then read only that tenant's groups and permissions.
+	if role := tenant.Role(ctx); role != "" {
+		for _, right := range TenantRoleRights[role] {
+			if ScopeOf(right) == TenantSafe {
+				e.Rights[right] = append(e.Rights[right], "tenant role "+role)
+			}
+		}
+	}
 	principals := principalsOf(ctx, m.DB, userID)
 	names := map[string]string{"user:" + userID: "direct"}
 	if rows, err := m.DB.Query(ctx, `SELECT 'group:'||id::text,name FROM iam_groups WHERE 'group:'||id::text=ANY($1)`, principals); err == nil {

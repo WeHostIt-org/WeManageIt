@@ -1,0 +1,34 @@
+{
+  "id": "zeek",
+  "name": "Zeek",
+  "category": "security",
+  "summary": "Zeek watches one Server's network interface and writes connection, DNS, TLS and HTTP logs as JSON. It only watches: it blocks nothing.",
+  "improves": "Firewall Management's Intrusion Detection tab: DNS, TLS and HTTP records beside Suricata's alerts, TLS fingerprints and DNS anomalies.",
+  "upstream": "https://zeek.org/",
+  "source": "https://github.com/zeek/zeek",
+  "license": "BSD-3-Clause",
+  "version": "9.0.2",
+  "privileged": true,
+  "footprint": {
+    "cpu": "0.25–1 vCPU, with traffic",
+    "memory": "200–600 MB",
+    "disk": "Logs kept 24 hours by the agent",
+    "note": "Install it on each Server you want to watch. It sees the interface you name on the host; traffic between containers on a Docker bridge does not cross it."
+  },
+  "limits": {"memory": "1g", "cpus": "1", "pids": 512},
+  "integration": {
+    "state": "available",
+    "summary": "Connected through the agent: it reads the JSON logs in /var/log/wmi-zeek and keeps what is new in Core. WeManageIt does not change Zeek's scripts.",
+    "usedBy": [
+      {"feature": "Firewall Management › Intrusion Detection: DNS, TLS and HTTP records, fingerprints and DNS anomalies", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Choose the interface to watch, usually the one with the Server's public address.",
+    "Turn on Intrusion Detection in the Server's collection settings in Firewall Management."
+  ],
+  "note": "Zeek needs raw access to the host's network, so it runs in the host's network namespace with the NET_ADMIN and NET_RAW capabilities; installing it asks you to sign in again and is audited.",
+  "parameters": [
+    {"name": "INTERFACE", "label": "Interface", "description": "The host interface to watch, such as eth0 or ens3.", "default": "eth0", "required": true}
+  ]
+}

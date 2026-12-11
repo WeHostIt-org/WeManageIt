@@ -2,6 +2,7 @@ package agentprotocol
 
 import (
 	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -62,4 +63,48 @@ func TestTaskSignature(t *testing.T) {
 	if err := VerifyTask("agent-a", got, pub, now); err != ErrUnsignedTask {
 		t.Fatalf("unsigned: %v", err)
 	}
+}
+
+// TestTenantTaskSignature: the tenant is signed (version 2), so it cannot
+// be removed, added or changed in transit, and an agent from before
+// tenants (which computes version 1 without the field) cannot verify a
+// tenant task.
+func TestTenantTaskSignature(t *testing.T) {
+	pub, key, _ := ed25519.GenerateKey(nil)
+	now := time.Now()
+	task := Task{ID: "t1", Kind: "docker", Method: "GET", Path: "/containers/json", Deadline: now.Add(time.Hour), Tenant: "7"}
+	SignTask("agent-a", &task, key)
+	if err := VerifyTask("agent-a", task, pub, now); err != nil {
+		t.Fatalf("tenant task: %v", err)
+	}
+	for _, tenant := range []string{"", "8", "70"} {
+		c := task
+		c.Tenant = tenant
+		if VerifyTask("agent-a", c, pub, now) == nil {
+			t.Fatalf("tenant changed to %q still verifies", tenant)
+		}
+	}
+	old := task
+	old.Tenant = ""
+	if ed25519.Verify(pub, TaskMessage("agent-a", old), mustDecode(t, task.Signature)) {
+		t.Fatal("an agent ignoring the tenant would verify the task")
+	}
+	platform := Task{ID: "t2", Kind: "docker", Deadline: now.Add(time.Hour)}
+	if string(TaskMessage("agent-a", platform)[:11]) != "wmi-task/1\n" {
+		t.Fatal("platform tasks must keep version 1 for older agents")
+	}
+	SignTask("agent-a", &platform, key)
+	platform.Tenant = "7"
+	if VerifyTask("agent-a", platform, pub, now) == nil {
+		t.Fatal("a tenant added to a platform task verifies")
+	}
+}
+
+func mustDecode(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }

@@ -82,6 +82,21 @@ wmi quick-access defaults list                             # administrators: def
 wmi quick-access defaults add incidents/on-call --group <group-id>
 ```
 
+Tenants ([Tenants](TENANTS.md); an API key of someone with the Tenant administration right):
+
+```sh
+wmi tenant list
+wmi tenant create acme --name "Acme Ltd" --owner-invite   # prints the first owner's invitation link once
+wmi tenant suspend acme --reason "Invoice overdue"         # read-only for its members; servers keep running
+wmi tenant resume acme
+wmi tenant invite acme --role admin --days 3
+wmi tenant export acme --out acme.json
+wmi tenant usage acme                                     # its plan, use and limits
+wmi tenant plans
+```
+
+Archive and support access need a browser session with a fresh sign-in, so they are on the Tenants page only.
+
 Reports:
 
 ```sh
@@ -108,7 +123,34 @@ wmi cloud servers --connection Main --kind unmanaged   # servers in the connecte
 wmi cloud pools                             # pools with their size, mode and state
 wmi cloud activity                          # creates, destroys, resizes, stops and starts
 wmi cloud findings                          # billed servers that may not be needed
+wmi firewall ids --hours 24                  # intrusion detection: sensors, alert counts and top signatures
+wmi firewall ip 203.0.113.7                 # investigate an address: events, Servers, blocks, feeds, alerts
+wmi firewall host web-1                      # investigate a Server
+wmi firewall attackers --hours 24           # top attackers
+wmi firewall hunt --source traefik --address 203.0.113.0/24 --format csv > hunt.csv  # search events
+wmi firewall hunts                          # saved hunts
+wmi firewall report attacks --days 30 --format pdf --out attacks.pdf  # build a report
+wmi firewall reports                        # report schedules and kept reports
 ```
+
+Security analytics (read-only; see [Security analytics](SECURITY-ANALYTICS.md)):
+
+```sh
+wmi security overview                       # rule counts, hits in 24 hours and the latest hits
+wmi security hits --severity high --status open   # detection hits, newest first
+wmi security hit 42                         # one hit with what it grouped by and its samples
+wmi security rules                          # detection rules, their state and hits
+wmi security cases --search web-1           # Cases you can open (open ones by default)
+wmi security case 7                         # one Case, by number or ID
+wmi security coverage                       # ATT&CK techniques and the rules covering them
+wmi security secrets --status all           # secret findings, with the secret masked
+wmi security digest --days 30 --format md   # the security digest as Markdown, CSV or JSON
+wmi security retention                      # how long each kind of data is kept (administrators)
+```
+
+`wmi security` changes nothing. It shows what the API gives the key's owner: hits, Cases and findings of the Servers
+they can read, with secrets masked and addresses truncated as on the pages. Triage, Case work and settings stay on the
+pages.
 
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
 - `apps new|dev|push|pull|list` develop [apps](APPS.md#local-development) locally: `new` writes a template and `app.json`, `dev` serves the app with hot reload against Core's backends and tables, `push` creates or updates it (`--deploy` builds and deploys it), and `pull` writes an app's files.

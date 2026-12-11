@@ -90,7 +90,17 @@ type APIKey = {
   expiresAt: string;
   lastUsed: string;
 };
-export default function Security({ user }: { user: User }) {
+/** Security is Account & security. limited is the person's own sign-in
+ * security only (password, factors, passkeys, sessions), for a tenant's
+ * members (docs/TENANTS.md): API keys, elevation and access reviews belong
+ * to the platform. */
+export default function Security({
+  user,
+  limited = false,
+}: {
+  user: User;
+  limited?: boolean;
+}) {
   // Authenticator apps list the account under the app's name (Core's
   // TOTP issuer).
   const product = useEdition().product;
@@ -122,7 +132,9 @@ export default function Security({ user }: { user: User }) {
     try {
       const [i, k, s] = await Promise.all([
         api<Info>("/me/security"),
-        api<APIKey[]>("/me/api-keys"),
+        limited
+          ? Promise.resolve([] as APIKey[])
+          : api<APIKey[]>("/me/api-keys"),
         api<Session[]>("/me/sessions").catch(() => []),
       ]);
       setInfo(i);
@@ -246,12 +258,17 @@ export default function Security({ user }: { user: User }) {
   );
   return (
     <>
-      <SectionTitle
-        helpDoc="auth"
-        eyebrow="YOUR ACCOUNT"
-        title="Security & Sign-In"
-        description="Protect your account, connect login methods, and manage access for your tools."
-      />
+      {limited ? (
+        // Inside a tenant's pages, whose heading is the page's h1.
+        <h2>Security & Sign-In</h2>
+      ) : (
+        <SectionTitle
+          helpDoc="auth"
+          eyebrow="YOUR ACCOUNT"
+          title="Security & Sign-In"
+          description="Protect your account, connect login methods, and manage access for your tools."
+        />
+      )}
       <ErrorBox error={error} />
       {conflict?.releasable && !conflict.movable && (
         <div
@@ -577,67 +594,69 @@ export default function Security({ user }: { user: User }) {
                 </form>
               )}
             </section>
-            <MyElevation role={user.role} />
+            {!limited && <MyElevation role={user.role} />}
           </div>
           <div className="security-column">
             <AccountEmail />
-            <section className="panel">
-              <h3>API Keys</h3>
-              <HelpTip doc="auth" section="API keys">
-                Keys inherit your account restrictions and can be limited to a
-                lower role. They cannot change account-security settings.
-              </HelpTip>
-              {keys.map((k) => (
-                <div className="security-row" key={k.id}>
-                  <span>
-                    <strong>{k.name}</strong>
-                    <small>
-                      {k.role} · expires {formatDate(k.expiresAt)}
-                    </small>
-                  </span>
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      setConfirm({
-                        title: "Revoke " + k.name + "?",
-                        path: "/me/api-keys/" + k.id,
-                      })
-                    }
-                  >
-                    Revoke Key
-                  </button>
-                </div>
-              ))}
-              <form onSubmit={createKey}>
-                <Field label="API key name">
-                  <input name="name" required maxLength={80} />
-                </Field>
-                <Field label="API key role">
-                  <select name="role" defaultValue="viewer">
-                    <option value="viewer">Viewer</option>
-                    {user.role !== "viewer" && (
-                      <option value="operator">Operator</option>
-                    )}
-                    {user.role === "admin" && (
-                      <option value="admin">Administrator</option>
-                    )}
-                  </select>
-                </Field>
-                <Field label="API key lifetime (days)">
-                  <input
-                    name="days"
-                    type="number"
-                    required
-                    min={1}
-                    max={365}
-                    defaultValue={30}
-                  />
-                </Field>
-                <button disabled={busy}>Create API Key</button>
-              </form>
-            </section>
+            {!limited && (
+              <section className="panel">
+                <h3>API Keys</h3>
+                <HelpTip doc="auth" section="API keys">
+                  Keys inherit your account restrictions and can be limited to a
+                  lower role. They cannot change account-security settings.
+                </HelpTip>
+                {keys.map((k) => (
+                  <div className="security-row" key={k.id}>
+                    <span>
+                      <strong>{k.name}</strong>
+                      <small>
+                        {k.role} · expires {formatDate(k.expiresAt)}
+                      </small>
+                    </span>
+                    <button
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirm({
+                          title: "Revoke " + k.name + "?",
+                          path: "/me/api-keys/" + k.id,
+                        })
+                      }
+                    >
+                      Revoke Key
+                    </button>
+                  </div>
+                ))}
+                <form onSubmit={createKey}>
+                  <Field label="API key name">
+                    <input name="name" required maxLength={80} />
+                  </Field>
+                  <Field label="API key role">
+                    <select name="role" defaultValue="viewer">
+                      <option value="viewer">Viewer</option>
+                      {user.role !== "viewer" && (
+                        <option value="operator">Operator</option>
+                      )}
+                      {user.role === "admin" && (
+                        <option value="admin">Administrator</option>
+                      )}
+                    </select>
+                  </Field>
+                  <Field label="API key lifetime (days)">
+                    <input
+                      name="days"
+                      type="number"
+                      required
+                      min={1}
+                      max={365}
+                      defaultValue={30}
+                    />
+                  </Field>
+                  <button disabled={busy}>Create API Key</button>
+                </form>
+              </section>
+            )}
           </div>
-          <MyReviews />
+          {!limited && <MyReviews />}
           <section
             className="panel security-sessions"
             aria-labelledby="sessions-title"
@@ -659,7 +678,7 @@ export default function Security({ user }: { user: User }) {
           </section>
         </div>
       )}
-      {user.role === "admin" && (
+      {user.role === "admin" && !limited && (
         <section className="panel moved-note" aria-labelledby="sso-moved">
           <h3 id="sso-moved">Single Sign-On and Accounts</h3>
           <HelpTip doc="auth">

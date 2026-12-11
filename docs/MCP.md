@@ -40,6 +40,36 @@ Create an API key (**Security & Access → Security → API Keys**) for the clie
 
 Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
 
+**Firewall** (where the Firewall module runs, as in the full app and WeSecureIt): read-only tools that answer with the key's user's access, through the same API the page uses. None changes anything.
+
+| Tool | Does |
+| --- | --- |
+| `firewall_blocks` | Blocked addresses across sources, optionally in a range |
+| `firewall_exposure_findings` | Exposure findings, optionally of one status |
+| `firewall_top_attackers` | The addresses refused or blocked most in the last 1, 24 or 168 hours |
+| `firewall_investigate_ip` | Everything kept about an address or range; see [Investigate](FIREWALL.md#investigate) |
+
+### Security analytics
+
+These tools only read [Security analytics](SECURITY-ANALYTICS.md). Each is marked read-only and calls the same API route
+the pages use, as the client, so it returns what they may read: hits, Cases and findings of the Servers they can read,
+with secrets masked and addresses truncated as stored. None changes, triages or closes anything.
+
+| Tool | Returns |
+| --- | --- |
+| `security_overview` | Rule counts, hits in 24 hours by severity, open hits, top rules and the latest hits |
+| `list_detection_hits` | Hits, newest first; filter by `rule`, `severity`, `server`, `status`, with `limit` and `before` for paging |
+| `get_detection_hit` | One hit with its sample records |
+| `list_detection_rules` | Rules with their state, techniques, hits and last error (audit-trail rules for administrators only) |
+| `list_security_cases` | Cases the client can open; filter by `status`, `severity` and words (`q`) |
+| `get_security_case` | One Case by number or ID |
+| `security_coverage` | ATT&CK techniques per tactic and the rules covering them |
+| `list_secret_findings` | Secret findings with the line masked; filter by `status`, `kind` and `server` |
+| `security_digest` | The security digest over 7 or 30 days |
+
+They are listed for administrators and for a Flow's **This WeManageIt** client (checked as the run's owner), not for
+workspace members. The MCP endpoint is part of the full WeManageIt; in WeSecureIt use [`wmi security`](CLI.md) instead.
+
 ## From a Flow
 
 An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without an API key: give it an [MCP Client](flow-nodes/mcp-client.md) node with **Server** set to **This WeManageIt**. The agent calls `/api/mcp` inside Core as the run's owner, with the same checks and audit as any API call. The endpoint lets a Flow run's own calls through, so the owner need not be an administrator, but every tool call is checked as the owner and reaches only what they may. Tools not marked read-only (running an Action or Flow, `save_item`, `delete_item`) ask for an Approval before each call.

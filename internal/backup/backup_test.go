@@ -90,6 +90,10 @@ CREATE TABLE items(id uuid PRIMARY KEY, owner_id uuid REFERENCES owners(id) ON D
 CREATE TABLE events(id bigserial PRIMARY KEY, item_id uuid NOT NULL REFERENCES items(id) ON DELETE CASCADE, state text NOT NULL, resolved timestamptz);
 CREATE UNIQUE INDEX events_open ON events(item_id) WHERE resolved IS NULL;
 CREATE INDEX events_state ON events(state DESC);
+-- A foreign key may rest on a unique index rather than a constraint.
+ALTER TABLE owners ADD COLUMN ref uuid;
+CREATE UNIQUE INDEX owners_ref ON owners(ref);
+ALTER TABLE items ADD COLUMN owner_ref uuid REFERENCES owners(ref);
 INSERT INTO owners VALUES ('11111111-1111-1111-1111-111111111111','alice','admin','{a,"b c"}'),('22222222-2222-2222-2222-222222222222','bob',DEFAULT,DEFAULT);
 INSERT INTO items VALUES ('33333333-3333-3333-3333-333333333333','11111111-1111-1111-1111-111111111111','{"k":"tab\tnew\nline","q":"\\."}',E'back\\slash\nand\ttab and \\. alone','1.5','2026-01-02T03:04:05Z'),
  ('44444444-4444-4444-4444-444444444444',NULL,'[]',NULL,NULL,'2026-02-03T04:05:06Z'),
@@ -195,6 +199,53 @@ func TestRefusesUncoveredObjects(t *testing.T) {
 	}
 	if _, err := Dump(ctx, conn, io.Discard, "x"); err == nil || !strings.Contains(err.Error(), "view (v)") {
 		t.Fatalf("view: %v", err)
+	}
+}
+
+// TestQuotaTriggers: the tenant quota functions and triggers Core installs
+// on every start (internal/tenancy) neither stop a snapshot nor make a
+// restore count rows against a limit: the snapshot leaves them out, the
+// restore loads every row, and Core puts the triggers back when it starts.
+func TestQuotaTriggers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	quota := `CREATE TABLE things(id int PRIMARY KEY, tenant_id bigint NOT NULL DEFAULT 1);
+CREATE FUNCTION wmi_quota_limit(t bigint, k text, which text) RETURNS bigint LANGUAGE sql STABLE AS $f$ SELECT 1::bigint $f$;
+CREATE FUNCTION wmi_quota_things() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $f$
+BEGIN IF (SELECT count(*) FROM things WHERE tenant_id=NEW.tenant_id)+1>wmi_quota_limit(NEW.tenant_id,'things','hard') THEN
+ RAISE EXCEPTION 'limit' USING ERRCODE='WQ001'; END IF; RETURN NEW; END $f$;
+CREATE TRIGGER wmi_quota_things BEFORE INSERT ON things FOR EACH ROW WHEN (NEW.tenant_id<>1) EXECUTE FUNCTION wmi_quota_things();`
+	source, target := connect(t, ctx), connect(t, ctx)
+	for _, c := range []*pgx.Conn{source, target} {
+		if _, err := c.Exec(ctx, quota); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Two rows of tenant 2 against a limit of one: the limit was lowered
+	// after they were made.
+	if _, err := source.Exec(ctx, `ALTER TABLE things DISABLE TRIGGER wmi_quota_things; INSERT INTO things VALUES(1,2),(2,2); ALTER TABLE things ENABLE TRIGGER wmi_quota_things`); err != nil {
+		t.Fatal(err)
+	}
+	var file bytes.Buffer
+	if _, err := Dump(ctx, source, &file, "x"); err != nil {
+		t.Fatalf("a schema with quota triggers is not backed up: %v", err)
+	}
+	if strings.Contains(file.String(), "wmi_quota") {
+		t.Fatal("the snapshot carries the quota triggers")
+	}
+	if _, err := Restore(ctx, target, bytes.NewReader(file.Bytes())); err != nil {
+		t.Fatalf("restore over quota triggers: %v", err)
+	}
+	var n int
+	if err := target.QueryRow(ctx, `SELECT count(*) FROM things WHERE tenant_id=2`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("restored rows %d %v", n, err)
+	}
+	// Other functions are still refused.
+	if _, err := source.Exec(ctx, `CREATE FUNCTION wmi_other() RETURNS int LANGUAGE sql AS 'SELECT 1'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Dump(ctx, source, io.Discard, "x"); err == nil || !strings.Contains(err.Error(), "wmi_other") {
+		t.Fatalf("an unknown function: %v", err)
 	}
 }
 

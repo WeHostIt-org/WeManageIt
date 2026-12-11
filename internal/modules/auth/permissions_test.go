@@ -185,7 +185,14 @@ func TestResourcePermissionsInRolesMode(t *testing.T) {
 	p.call(t, "GET", "/api/environments/"+prod+"/containers/web/processes", nil, viewer, 403)
 	// Creating a stack needs write on the server the body names.
 	p.call(t, "POST", "/api/stacks", map[string]string{"environmentId": prod, "name": "x"}, viewer, 403)
+	// CanWrite, for routes a right opens: read on a Server is not write.
+	if p.m.CanWrite(ctx, id, prod) || p.m.CanWrite(ctx, id, dev) {
+		t.Fatal("CanWrite without a write grant")
+	}
 	p.grant(t, "user:"+id, "server", prod, "write")
+	if !p.m.CanWrite(ctx, id, prod) || p.m.CanWrite(ctx, id, dev) {
+		t.Fatal("CanWrite with a write grant on one Server")
+	}
 	p.call(t, "POST", "/api/stacks", map[string]string{"environmentId": prod, "name": "x"}, viewer, 200)
 	p.call(t, "POST", "/api/stacks", map[string]string{"environmentId": dev, "name": "x"}, viewer, 403)
 	// A raised request may not point a resource at a server the person
