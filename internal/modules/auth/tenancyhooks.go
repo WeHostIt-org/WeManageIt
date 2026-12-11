@@ -20,6 +20,22 @@ type TenantGate func(w http.ResponseWriter, r *http.Request) (*http.Request, boo
 // answer, and an empty userID or an unknown slug is simply false.
 type TenantSignIn func(ctx context.Context, userID, slug string) bool
 
+// TenantStaff reports whether a person is platform staff, for sign-ins
+// that never pass the gate (File Sharing's WebDAV, SFTP and FTP).
+type TenantStaff func(ctx context.Context, userID string) bool
+
+// SetTenantStaff installs the platform staff check. Until it is set
+// everyone counts as staff, as before tenants.
+func (m *Module) SetTenantStaff(f TenantStaff) { m.tenantStaff.Store(&f) }
+
+// platformPerson is the TenantStaff check, true when none is installed.
+func (m *Module) platformPerson(ctx context.Context, userID string) bool {
+	if f := m.tenantStaff.Load(); f != nil && *f != nil {
+		return (*f)(ctx, userID)
+	}
+	return true
+}
+
 // SetTenantGate installs the tenancy module's gate. Until it is set every
 // request keeps the tenant the request middleware gave it (the platform).
 func (m *Module) SetTenantGate(g TenantGate) { m.tenantGate.Store(&g) }

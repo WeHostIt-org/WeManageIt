@@ -78,6 +78,7 @@ type Module struct {
 	// tenancyhooks.go), set once it exists.
 	tenantGate   atomic.Pointer[TenantGate]
 	tenantSignIn atomic.Pointer[TenantSignIn]
+	tenantStaff  atomic.Pointer[TenantStaff]
 }
 
 // Settle waits for the work finished after answering a request, such as

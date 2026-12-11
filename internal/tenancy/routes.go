@@ -35,6 +35,11 @@ var anyContextRoutes = []string{
 	"POST /api/client-errors",
 }
 
+// leaveRoutes are the routes a tenant's IP allow-list does not hold back:
+// reading one's own tenants and choosing another. They serve nothing of
+// the tenant.
+var leaveRoutes = []string{"GET /api/tenancy/me", "POST /api/tenancy/switch"}
+
 // TenantRoutes and AnyContextRoutes list the routes above, for tests and
 // the documentation.
 func TenantRoutes() []string     { return append([]string{}, tenantRoutes...) }

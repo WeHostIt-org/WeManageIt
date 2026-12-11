@@ -191,6 +191,7 @@ const (
 	tokensPlatform  = "API keys and tokens act in the platform tenant only"
 	chooseMessage   = "Choose a tenant to continue"
 	suspendedNotice = "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it."
+	supportEnter    = "Enter the tenant with the switch to use support access"
 )
 
 // Gate decides an authenticated request's tenant (auth.TenantGate). The
@@ -226,6 +227,13 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 			platform.Error(w, 403, noAccess)
 			return r, false
 		}
+		// Support access is used only after entering the tenant with the
+		// switch, which records the entry where the tenant sees it; the
+		// header cannot skip that.
+		if acc.Support != nil && st.bound != acc.Tenant {
+			platform.Error(w, 403, supportEnter)
+			return r, false
+		}
 	} else if id, ok := tenant.From(ctx); ok && ctx.Value(provisional{}) == nil {
 		if acc, found = st.pick(id.String()); !found {
 			platform.Error(w, 403, noAccess)
@@ -256,7 +264,12 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 			return r, false
 		}
 		if acc.Support == nil {
-			if !acc.policy.allows(platform.ClientIP(r)) {
+			// Reading one's tenants and switching away stay possible from an
+			// address the list refuses, so a session chosen for this tenant
+			// (platform staff who are also members, people of several
+			// tenants) can always leave it; nothing of the tenant is served.
+			leaving := matchAny(leaveRoutes, r)
+			if !leaving && !acc.policy.allows(platform.ClientIP(r)) {
 				platform.Error(w, 403, "Your network address is not allowed by this tenant's security policy")
 				return r, false
 			}
@@ -312,6 +325,20 @@ func (m *Module) SignIn(ctx context.Context, userID, slug string) bool {
  (t.id<>1 AND EXISTS(SELECT 1 FROM tenant_members x WHERE x.tenant_id=t.id AND x.user_id=$1::uuid AND x.removed_at IS NULL))
  OR (t.id=1 AND (NOT EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=$1::uuid) OR EXISTS(SELECT 1 FROM tenant_members x WHERE x.tenant_id=1 AND x.user_id=$1::uuid AND x.removed_at IS NULL)))))`, userID, slug).Scan(&ok)
 	return err == nil && ok
+}
+
+// Staff reports whether a person is platform staff (see standing): it is
+// the check for sign-ins that never reach the gate, such as File Sharing's
+// WebDAV, SFTP and FTP, which serve only the platform's shares until they
+// are scoped by tenant. A lookup that fails is false.
+func (m *Module) Staff(ctx context.Context, userID string) bool {
+	if !uuidShape.MatchString(userID) {
+		return false
+	}
+	var staff bool
+	err := m.DB.QueryRow(ctx, `SELECT NOT EXISTS(SELECT 1 FROM tenant_members WHERE user_id=$1::uuid)
+ OR EXISTS(SELECT 1 FROM tenant_members WHERE user_id=$1::uuid AND tenant_id=1 AND removed_at IS NULL)`, userID).Scan(&staff)
+	return err == nil && staff
 }
 
 // Policy is a tenant's security policy (policy.go).
