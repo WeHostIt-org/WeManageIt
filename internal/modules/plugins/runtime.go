@@ -218,6 +218,7 @@ function makeContext(call) {
     search: { upsert: (type, docs) => host("search.upsert", type, docs), remove: (type, ids = null) => host("search.remove", type, ids) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
+    rights: { holds: (id) => host("rights.holds", id) },
     identity: {
       users: () => host("identity.users"),
       providers: () => host("identity.providers"),
@@ -430,6 +431,10 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		// page, a Flow or anything else that would hand its answer on.
 		return Result{Error: fmt.Sprintf("%s opens a console; only WeManageIt runs it", name)}, nil
 	}
+	// rights.holds answers only a guarded action's run: one whose own
+	// right, switch or Change Calendar Core checked for its person (API 12).
+	_, _, node := b.Manifest.GuardedOperation(name)
+	inv.Holds = b.Manifest.API >= 12 && inv.Guarded && (h.NeedsPerson() && (h.Mode == "write" || h.Mode == "job") || node)
 	var g grant
 	if inv.NotifyHosts != nil {
 		// A Notifications handler reaches only the hosts its source or

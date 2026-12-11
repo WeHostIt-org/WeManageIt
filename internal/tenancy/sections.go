@@ -42,6 +42,8 @@ type Section struct {
 // names the same keys; TestSectionCatalog checks both.
 var SectionCatalog = []Section{
 	{Key: "tenant/overview", Label: "Overview", Fixed: true},
+	{Key: "tenant/servers", Label: "Servers"},
+	{Key: "tenant/logs", Label: "Logs"},
 	{Key: "tenant/notifications", Label: "Notifications"},
 	{Key: "tenant/members", Label: "Members"},
 	{Key: "tenant/invitations", Label: "Invitations", Managers: true},

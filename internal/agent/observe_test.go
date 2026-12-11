@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -193,6 +194,36 @@ func TestContainerStatsAndLogStream(t *testing.T) {
 	want := []string{"stdout|2024-01-01T00:00:00.000000001Z hello", "stdout|2024-01-01T00:00:00.000000002Z partial", "stderr|2024-01-01T00:00:00.000000003Z boom"}
 	if strings.Join(lines, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("%q", lines)
+	}
+}
+
+// TestContainerOwnerLabel: a container's telemetry names its tenant only
+// when Docker's record carries the tenant label and the tenant's name form
+// together; a platform container that sets the label, or a tenant-like name
+// without it, stays the platform's.
+func TestContainerOwnerLabel(t *testing.T) {
+	for name, tc := range map[string]struct {
+		names  []string
+		labels map[string]string
+		want   string
+	}{
+		"tenant":            {[]string{"/t7-web"}, map[string]string{"io.wemanageit.tenant": "7"}, "7"},
+		"label only":        {[]string{"/web"}, map[string]string{"io.wemanageit.tenant": "7"}, ""},
+		"name only":         {[]string{"/t7-web"}, nil, ""},
+		"other tenant name": {[]string{"/t8-web"}, map[string]string{"io.wemanageit.tenant": "7"}, ""},
+		"platform label":    {[]string{"/t1-web"}, map[string]string{"io.wemanageit.tenant": "1"}, ""},
+		"padded":            {[]string{"/t7-web"}, map[string]string{"io.wemanageit.tenant": "07"}, ""},
+		"no name":           {nil, map[string]string{"io.wemanageit.tenant": "7"}, ""},
+	} {
+		lc := listedContainer{ID: "abc", Names: tc.names, Image: "nginx", Labels: tc.labels}
+		if got := lc.owner(); got != tc.want {
+			t.Errorf("%s: owner %q, want %q", name, got, tc.want)
+		}
+		labels := containerLabels(lc)
+		has := slices.Contains(labels, agentprotocol.OwnerLabel)
+		if has != (tc.want != "") {
+			t.Errorf("%s: owner label present=%v in %v", name, has, labels)
+		}
 	}
 }
 

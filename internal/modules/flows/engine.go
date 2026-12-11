@@ -260,6 +260,11 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if parent == "" {
 		return errors.New("Flow execution identity unavailable")
 	}
+	// The execution runs as the tenant it was queued for (jobs); it must be
+	// its Flow's, whichever path queued it.
+	if err := runsAsItsTenant(ctx, m.DB, p.FlowID); err != nil {
+		return err
+	}
 	if p.Kind == KindGraph {
 		return m.executeGraph(ctx, p, parent, out)
 	}

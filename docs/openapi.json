@@ -89485,7 +89485,13 @@
                                                 }
                                               ]
                                             },
+                                            "change": {
+                                              "type": "boolean"
+                                            },
                                             "description": {
+                                              "type": "string"
+                                            },
+                                            "enabledBy": {
                                               "type": "string"
                                             },
                                             "handler": {
@@ -89656,6 +89662,9 @@
                                                   "type": "null"
                                                 }
                                               ]
+                                            },
+                                            "right": {
+                                              "type": "string"
                                             },
                                             "title": {
                                               "type": "string"
@@ -93231,7 +93240,13 @@
                                                 }
                                               ]
                                             },
+                                            "change": {
+                                              "type": "boolean"
+                                            },
                                             "description": {
+                                              "type": "string"
+                                            },
+                                            "enabledBy": {
                                               "type": "string"
                                             },
                                             "handler": {
@@ -93402,6 +93417,9 @@
                                                   "type": "null"
                                                 }
                                               ]
+                                            },
+                                            "right": {
+                                              "type": "string"
                                             },
                                             "title": {
                                               "type": "string"
@@ -112868,7 +112886,13 @@
                                       }
                                     ]
                                   },
+                                  "change": {
+                                    "type": "boolean"
+                                  },
                                   "description": {
+                                    "type": "string"
+                                  },
+                                  "enabledBy": {
                                     "type": "string"
                                   },
                                   "handler": {
@@ -113039,6 +113063,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "right": {
+                                    "type": "string"
                                   },
                                   "title": {
                                     "type": "string"
@@ -117850,7 +117877,13 @@
                                       }
                                     ]
                                   },
+                                  "change": {
+                                    "type": "boolean"
+                                  },
                                   "description": {
+                                    "type": "string"
+                                  },
+                                  "enabledBy": {
                                     "type": "string"
                                   },
                                   "handler": {
@@ -118021,6 +118054,9 @@
                                         "type": "null"
                                       }
                                     ]
+                                  },
+                                  "right": {
+                                    "type": "string"
                                   },
                                   "title": {
                                     "type": "string"
@@ -142452,6 +142488,61 @@
         ],
         "type": "object"
       },
+      "TenantContainer": {
+        "additionalProperties": false,
+        "properties": {
+          "created": {
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ports": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "private": {
+                      "type": "integer"
+                    },
+                    "proto": {
+                      "type": "string"
+                    },
+                    "public": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "project": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "TenantCreated": {
         "additionalProperties": false,
         "properties": {
@@ -142744,6 +142835,52 @@
         },
         "type": "object"
       },
+      "TenantLogs": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": "string"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "body": {
+                      "type": "string"
+                    },
+                    "container": {
+                      "type": "string"
+                    },
+                    "server": {
+                      "type": "string"
+                    },
+                    "severity": {
+                      "type": "string"
+                    },
+                    "stream": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "partial": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "TenantMember": {
         "additionalProperties": false,
         "properties": {
@@ -142803,6 +142940,64 @@
           "username",
           "role"
         ],
+        "type": "object"
+      },
+      "TenantMetrics": {
+        "additionalProperties": false,
+        "properties": {
+          "series": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "labels": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "points": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "number"
+                                },
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "TenantNewInvitation": {
@@ -143896,6 +144091,27 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "type": "object"
+      },
+      "TenantServer": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "ready": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -419509,6 +419725,268 @@
         "x-access": "session"
       }
     },
+    "/api/tenant/logs": {
+      "get": {
+        "description": "Lines of your tenant's own containers on its servers, newest first. The filter to your containers is added on the server to every selector; host logs and other tenants' and the platform's containers are never read. Empty while Observe is off.",
+        "operationId": "get_api_tenant_logs",
+        "parameters": [
+          {
+            "description": "Start of the range: now-\u003cduration\u003e, an RFC 3339 time or Unix milliseconds.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "default": "now-1h",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the range; at most seven days after from.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "default": "now",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Text the lines contain.",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this server's lines.",
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this container's lines, by its name.",
+            "in": "query",
+            "name": "container",
+            "schema": {
+              "maxLength": 255,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The previous page's cursor.",
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tail",
+            "schema": {
+              "default": 500,
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "A duration before now (15m, 2h, 7d) or an RFC 3339 time.",
+            "in": "query",
+            "name": "since",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A duration before now or an RFC 3339 time.",
+            "in": "query",
+            "name": "until",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stream",
+            "schema": {
+              "default": "both",
+              "enum": [
+                "both",
+                "stdout",
+                "stderr"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "timestamps",
+            "schema": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Keep lines containing this text.",
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Treat q as a regular expression (RE2 syntax).",
+            "in": "query",
+            "name": "regex",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ignoreCase",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Keep the lines that do not match.",
+            "in": "query",
+            "name": "invert",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantLogs"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Search your containers' logs",
+        "tags": [
+          "tenant"
+        ],
+        "x-access": "session"
+      }
+    },
     "/api/tenant/members": {
       "get": {
         "description": "Every member of your tenant, removed ones last. Never anyone of another tenant.",
@@ -419911,6 +420389,162 @@
           }
         ],
         "summary": "Change a member's role in your tenant",
+        "tags": [
+          "tenant"
+        ],
+        "x-access": "session"
+      }
+    },
+    "/api/tenant/metrics": {
+      "get": {
+        "description": "A PromQL range query over your tenant's own containers' metrics. The filter to your containers is added on the server to every selector; matchers on it cannot widen it, and queries that would write it, or that read sources that cannot be filtered, are refused with 400. At most seven days and 11,000 points per series.",
+        "operationId": "get_api_tenant_metrics",
+        "parameters": [
+          {
+            "description": "Start of the range: now-\u003cduration\u003e, an RFC 3339 time or Unix milliseconds.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "default": "now-1h",
+              "type": "string"
+            }
+          },
+          {
+            "description": "End of the range; at most seven days after from.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "default": "now",
+              "type": "string"
+            }
+          },
+          {
+            "description": "A PromQL expression.",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 2000,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Resolution, such as 30s; raised so a series has at most 11,000 points.",
+            "in": "query",
+            "name": "step",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantMetrics"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Query your containers' metrics",
         "tags": [
           "tenant"
         ],
@@ -420425,6 +421059,260 @@
           }
         ],
         "summary": "Choose what each role sees",
+        "tags": [
+          "tenant"
+        ],
+        "x-access": "session"
+      }
+    },
+    "/api/tenant/servers": {
+      "get": {
+        "description": "Inside a tenant other than the platform: the servers offered to it (shared with every tenant, or dedicated to it), with whether each agent is connected and can run the tenant's work. No host facts: no address, tags, operating system or agent version.",
+        "operationId": "get_api_tenant_servers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TenantServer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List your tenant's servers",
+        "tags": [
+          "tenant"
+        ],
+        "x-access": "session"
+      }
+    },
+    "/api/tenant/servers/{id}/containers": {
+      "get": {
+        "description": "Your tenant's own containers on one of its servers, asked of the server's agent as the tenant and filtered again by ownership (the tenant label and the tenant's name prefix together). Names and Compose projects are shown without the tenant's prefix. Every server not offered to the tenant, and every ID that does not exist, answers 404 Server not found.",
+        "operationId": "get_api_tenant_servers_id_containers",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TenantContainer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "List your containers on a server",
         "tags": [
           "tenant"
         ],

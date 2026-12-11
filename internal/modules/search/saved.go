@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/search/query"
 )
 
@@ -44,6 +45,11 @@ type SavedSearchList struct {
 	Items []SavedSearch `json:"items"`
 }
 
+// savedTenant is the tenant a saved search belongs to: the one the
+// request acts in (the gate decides it), so a search saved in one tenant
+// is never listed, changed or deleted from another or from the platform.
+func savedTenant(r *http.Request) int64 { return int64(tenant.Of(r.Context())) }
+
 const savedColumns = `id::text,name,query,scope,shared_with,pinned,owner_id,version,created_at,updated_at`
 
 // principals are the share targets the caller belongs to.
@@ -72,7 +78,7 @@ func (m *Module) principals(r *http.Request) []string {
 
 func (m *Module) listSaved(w http.ResponseWriter, r *http.Request) {
 	u := workspaces.Caller(r.Context())
-	rows, err := m.DB.Query(r.Context(), `SELECT `+savedColumns+` FROM search_saved WHERE owner_id=$1 OR shared_with && $2::text[] ORDER BY pinned DESC,lower(name)`, u.ID, m.principals(r))
+	rows, err := m.DB.Query(r.Context(), `SELECT `+savedColumns+` FROM search_saved WHERE tenant_id=$3 AND (owner_id=$1 OR shared_with && $2::text[]) ORDER BY pinned DESC,lower(name)`, u.ID, m.principals(r), savedTenant(r))
 	if err != nil {
 		platform.Error(w, 500, "Could not load saved searches")
 		return
@@ -142,11 +148,11 @@ func (m *Module) saveSearch(w http.ResponseWriter, r *http.Request) {
 	var owner string
 	if id := r.PathValue("id"); id != "" {
 		err = m.DB.QueryRow(r.Context(), `UPDATE search_saved SET name=$3,query=$4,scope=$5,shared_with=$6,pinned=$7,version=version+1,updated_at=now()
- WHERE id::text=$1 AND owner_id=$2 AND version=$8 RETURNING `+savedColumns, id, u.ID, in.Name, in.Query, in.Scope, in.SharedWith, in.Pinned, in.Version).
+ WHERE id::text=$1 AND owner_id=$2 AND version=$8 AND tenant_id=$9 RETURNING `+savedColumns, id, u.ID, in.Name, in.Query, in.Scope, in.SharedWith, in.Pinned, in.Version, savedTenant(r)).
 			Scan(&s.ID, &s.Name, &s.Query, &s.Scope, &s.SharedWith, &s.Pinned, &owner, &s.Version, &s.CreatedAt, &s.UpdatedAt)
 		if errors.Is(err, pgx.ErrNoRows) {
 			var exists bool
-			_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM search_saved WHERE id::text=$1 AND owner_id=$2)`, id, u.ID).Scan(&exists)
+			_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM search_saved WHERE id::text=$1 AND owner_id=$2 AND tenant_id=$3)`, id, u.ID, savedTenant(r)).Scan(&exists)
 			if exists {
 				platform.Error(w, 409, "The search changed since you opened it; reload it")
 			} else {
@@ -155,8 +161,8 @@ func (m *Module) saveSearch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		err = m.DB.QueryRow(r.Context(), `INSERT INTO search_saved(id,owner_id,name,query,scope,shared_with,pinned) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING `+savedColumns,
-			platform.ID(), u.ID, in.Name, in.Query, in.Scope, in.SharedWith, in.Pinned).
+		err = m.DB.QueryRow(r.Context(), `INSERT INTO search_saved(id,owner_id,name,query,scope,shared_with,pinned,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING `+savedColumns,
+			platform.ID(), u.ID, in.Name, in.Query, in.Scope, in.SharedWith, in.Pinned, savedTenant(r)).
 			Scan(&s.ID, &s.Name, &s.Query, &s.Scope, &s.SharedWith, &s.Pinned, &owner, &s.Version, &s.CreatedAt, &s.UpdatedAt)
 	}
 	var pgErr *pgconn.PgError
@@ -179,7 +185,7 @@ func (m *Module) saveSearch(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) deleteSaved(w http.ResponseWriter, r *http.Request) {
 	u := workspaces.Caller(r.Context())
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM search_saved WHERE id::text=$1 AND owner_id=$2`, r.PathValue("id"), u.ID)
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM search_saved WHERE id::text=$1 AND owner_id=$2 AND tenant_id=$3`, r.PathValue("id"), u.ID, savedTenant(r))
 	if err != nil {
 		platform.Error(w, 500, "Could not delete the saved search")
 		return

@@ -163,7 +163,7 @@ func TestMatchRoute(t *testing.T) {
 				t.Errorf("%s needs unknown role %q", rt.Pattern, rt.Min)
 			}
 		}
-		if o.Confined && len(o.Tables) == 0 {
+		if o.Confined && len(o.Tables) == 0 && !o.Stateless {
 			t.Errorf("confined module %s names no tables to enforce", o.Key)
 		}
 		for _, table := range o.Tables {

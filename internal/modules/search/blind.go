@@ -97,7 +97,12 @@ func (m *Module) reindexBlind(ctx context.Context, full bool) {
 }
 
 func (m *Module) blindJobs(ctx context.Context) (int, error) {
-	rows, err := m.DB.Query(ctx, `SELECT j.id::text,j.output,COALESCE(j.finished_at,j.created_at) FROM jobs j
+	// Each entry is its execution's tenant's (search_blind.tenant_id).
+	owner := "1"
+	if m.hasTenantColumn(ctx, "jobs") {
+		owner = "j.tenant_id"
+	}
+	rows, err := m.DB.Query(ctx, `SELECT j.id::text,j.output,COALESCE(j.finished_at,j.created_at),`+owner+` FROM jobs j
  WHERE j.state IN ('succeeded','failed','cancelled') AND j.output<>''
  AND NOT EXISTS(SELECT 1 FROM search_blind b WHERE b.type='execution' AND b.id=j.id::text AND b.key_version=$1)
  ORDER BY j.finished_at DESC NULLS LAST LIMIT 200`, blindKeyVersion)
@@ -107,11 +112,12 @@ func (m *Module) blindJobs(ctx context.Context) (int, error) {
 	type job struct {
 		id, output string
 		at         time.Time
+		tenant     int64
 	}
 	var list []job
 	for rows.Next() {
 		var j job
-		if rows.Scan(&j.id, &j.output, &j.at) == nil {
+		if rows.Scan(&j.id, &j.output, &j.at, &j.tenant) == nil {
 			list = append(list, j)
 		}
 	}
@@ -122,8 +128,8 @@ func (m *Module) blindJobs(ctx context.Context) (int, error) {
 			text = ""
 		}
 		// Executions are read by administrators (GET /api/jobs/history).
-		if _, err := m.DB.Exec(ctx, `INSERT INTO search_blind(type,id,key_version,tokens,at,acl_any,min_role) VALUES('execution',$1,$2,$3,$4,'{role/admin}','admin')
- ON CONFLICT(type,id) DO UPDATE SET key_version=$2,tokens=$3,at=$4`, j.id, blindKeyVersion, m.blindTokens(text), j.at); err != nil {
+		if _, err := m.DB.Exec(ctx, `INSERT INTO search_blind(type,id,key_version,tokens,at,acl_any,min_role,tenant_id) VALUES('execution',$1,$2,$3,$4,'{role/admin}','admin',$5)
+ ON CONFLICT(type,id) DO UPDATE SET key_version=$2,tokens=$3,at=$4,tenant_id=$5`, j.id, blindKeyVersion, m.blindTokens(text), j.at, j.tenant); err != nil {
 			return 0, err
 		}
 	}
@@ -144,10 +150,14 @@ func (m *Module) blindScripts(ctx context.Context, full bool) {
 		if full {
 			cond = "$1::text IS NOT NULL AND $2::int IS NOT NULL"
 		}
-		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,COALESCE(i.updated_at,now()) FROM `+it.table+` i WHERE `+cond+` LIMIT 2000`, "script:"+it.kind, blindKeyVersion)
+		owner := "1"
+		if m.hasTenantColumn(ctx, it.table) {
+			owner = "i.tenant_id"
+		}
+		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,COALESCE(i.updated_at,now()),`+owner+` FROM `+it.table+` i WHERE `+cond+` LIMIT 2000`, "script:"+it.kind, blindKeyVersion)
 		if err != nil {
 			// Older tables without updated_at are re-read every pass.
-			rows, err = m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,now() FROM `+it.table+` i LIMIT 2000`)
+			rows, err = m.DB.Query(ctx, `SELECT i.id::text,i.`+it.column+`,now(),`+owner+` FROM `+it.table+` i LIMIT 2000`)
 			if err != nil {
 				continue
 			}
@@ -155,11 +165,12 @@ func (m *Module) blindScripts(ctx context.Context, full bool) {
 		type item struct {
 			id, sealed string
 			at         time.Time
+			tenant     int64
 		}
 		var list []item
 		for rows.Next() {
 			var x item
-			if rows.Scan(&x.id, &x.sealed, &x.at) == nil {
+			if rows.Scan(&x.id, &x.sealed, &x.at, &x.tenant) == nil {
 				list = append(list, x)
 			}
 		}
@@ -172,8 +183,8 @@ func (m *Module) blindScripts(ctx context.Context, full bool) {
 					text = ""
 				}
 			}
-			_, _ = m.DB.Exec(ctx, `INSERT INTO search_blind(type,id,key_version,tokens,at,acl_any,min_role) VALUES($1,$2,$3,$4,$5,$6,'viewer')
- ON CONFLICT(type,id) DO UPDATE SET key_version=$3,tokens=$4,at=$5,acl_any=$6`, "script:"+it.kind, x.id, blindKeyVersion, m.blindTokens(text), x.at, []string{"item/" + it.kind + "/" + x.id})
+			_, _ = m.DB.Exec(ctx, `INSERT INTO search_blind(type,id,key_version,tokens,at,acl_any,min_role,tenant_id) VALUES($1,$2,$3,$4,$5,$6,'viewer',$7)
+ ON CONFLICT(type,id) DO UPDATE SET key_version=$3,tokens=$4,at=$5,acl_any=$6,tenant_id=$7`, "script:"+it.kind, x.id, blindKeyVersion, m.blindTokens(text), x.at, []string{"item/" + it.kind + "/" + x.id}, x.tenant)
 		}
 		_, _ = m.DB.Exec(ctx, `DELETE FROM search_blind b WHERE b.type=$1 AND NOT EXISTS(SELECT 1 FROM `+it.table+` i WHERE i.id::text=b.id)`, "script:"+it.kind)
 	}
@@ -305,11 +316,7 @@ func (m *Module) executionSource() *TextSource {
 
 // predicateBlind is the scope predicate over search_blind (alias b).
 func (s *Scope) predicateBlind(next int) (string, []any) {
-	if s.All {
-		return "true", nil
-	}
-	cond, args := s.predicate("b", next)
-	return cond, args
+	return s.predicate("b", next)
 }
 
 // scriptSource searches the sealed content of Actions, Flows and apps the

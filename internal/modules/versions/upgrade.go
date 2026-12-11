@@ -23,6 +23,7 @@ import (
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/selfupgrade"
 )
 
@@ -133,6 +134,9 @@ func (m *Module) localEngine(ctx context.Context) (*containers.Engine, error) {
 // coreEligibility checks, at most once a minute unless fresh, whether Core
 // runs in a container on :latest that it can replace.
 func (m *Module) coreEligibility(ctx context.Context, fresh bool) (Eligibility, selfupgrade.Target) {
+	// A process-wide cache of platform settings: filled as the platform, so a
+	// request confined to a tenant never fills it (docs/TENANCY.md, Caches).
+	ctx = tenant.AsPlatform(ctx)
 	m.mu.Lock()
 	if !fresh && time.Since(m.coreAt) < time.Minute {
 		defer m.mu.Unlock()
@@ -668,6 +672,9 @@ func findAgentContainer(ctx context.Context, e *containers.Engine) (string, erro
 // reads the helpers on Core's engine, often for the first minutes after
 // start, then rarely.
 func (m *Module) RunUpgrades(ctx context.Context) {
+	// A process-wide cache of platform settings: filled as the platform, so a
+	// request confined to a tenant never fills it (docs/TENANCY.md, Caches).
+	ctx = tenant.AsPlatform(ctx)
 	m.started = time.Now()
 	// Agent upgrades run inside Core; a restart interrupts them.
 	_, _ = m.DB.Exec(ctx, `UPDATE version_upgrades SET status='failed',stage='done',detail='Core restarted during the upgrade',finished_at=now()

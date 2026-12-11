@@ -94,6 +94,9 @@ type invocation struct {
 	// Console says Core itself runs a console's open handler (API 12,
 	// consoles.go); no other path may run one.
 	Console bool
+	// Holds says the run is a guarded action's, whose person may be asked
+	// about with rights.holds (API 12), set by Run.
+	Holds bool
 }
 
 type invocationKey struct{}
@@ -418,6 +421,21 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			entry.Outcome = "success"
 		}
 		return nil, platform.WriteAudit(ctx, m.DB, entry)
+	case "rights.holds":
+		// API 12: a guarded run asks whether its person also holds another
+		// of the plugin's own rights, for an action whose input decides what
+		// it changes. Only the person Core checked, only declared rights.
+		if inv.Plugin.API < 12 {
+			return nil, errors.New("rights.holds needs plugin API 12")
+		}
+		if !inv.Holds || inv.Caller == nil || inv.Caller.ID == "" {
+			return nil, errors.New("rights.holds is for guarded actions a person calls")
+		}
+		id := c.str(0)
+		if _, ok := inv.Plugin.RightOf(id); !ok {
+			return nil, fmt.Errorf("rights.holds: %q is not one of the plugin's rights", id)
+		}
+		return m.Host.HoldsRight != nil && m.Host.HoldsRight(ctx, inv.Caller.ID, pluginkit.RightName(plugin, id)), nil
 	case "exposure.changed":
 		if err := need("exposure"); err != nil {
 			return nil, err

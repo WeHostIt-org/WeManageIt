@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Registry struct {
@@ -439,6 +440,14 @@ func scoped(groups int) string {
 
 const specific = `NOT ($1::uuid = ANY(environment_ids)), cardinality(environment_ids)=0 AND cardinality(group_ids)=0`
 
+// inTenant reports work done for a tenant. Registries are the platform's
+// and tenants have none of their own yet, so the platform's credentials
+// never resolve for a tenant's work (TN5 part three): a tenant's container
+// or Compose file could otherwise pull with them, or read them.
+func inTenant(ctx context.Context) bool {
+	return tenant.Of(ctx) != tenant.Platform
+}
+
 // groupsOf lists an environment's groups, when groups are available.
 func (m *Module) groupsOf(ctx context.Context, environmentID string) ([]string, error) {
 	if m.Groups == nil {
@@ -457,6 +466,9 @@ func serverAddress(c *credential) string {
 // EngineAuth returns the X-Registry-Auth header for pulling image on an
 // environment, the registry's name, or empty values when no registry applies.
 func (m *Module) EngineAuth(ctx context.Context, environmentID, image string) (string, string, error) {
+	if inTenant(ctx) {
+		return "", "", nil
+	}
 	groups, err := m.groupsOf(ctx, environmentID)
 	if err != nil {
 		return "", "", err
@@ -476,6 +488,9 @@ func (m *Module) EngineAuth(ctx context.Context, environmentID, image string) (s
 // registry that applies to the environment, or nil when none do. Compose
 // reads it through DOCKER_CONFIG.
 func (m *Module) DockerConfig(ctx context.Context, environmentID string) ([]byte, error) {
+	if inTenant(ctx) {
+		return nil, nil
+	}
 	groups, err := m.groupsOf(ctx, environmentID)
 	if err != nil {
 		return nil, err

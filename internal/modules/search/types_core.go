@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/tenancy/workload"
 )
 
 // sqlType builds a type whose documents come from one query. The query
@@ -60,8 +61,63 @@ func (m *Module) sqlType(s sqlSpec) *Type {
 				d.MinRole, d.Grantable = s.minRole, s.grantable
 				out = append(out, d)
 			}
-			return out, rows.Err()
+			if err := rows.Err(); err != nil {
+				return nil, err
+			}
+			rows.Close()
+			return out, m.ownTenants(ctx, s.table, out)
 		}}
+}
+
+// ownTenants sets each document's Tenant from the tenant_id of its row in
+// table (the row the document is read from), so a document is a tenant's
+// exactly when its source row is. A table without tenant_id (people,
+// plugins: platform-global) leaves every document the platform's.
+func (m *Module) ownTenants(ctx context.Context, table string, docs []Doc) error {
+	if table == "" || len(docs) == 0 || !m.hasTenantColumn(ctx, table) {
+		return nil
+	}
+	ids := make([]string, len(docs))
+	for i, d := range docs {
+		ids[i] = d.ID
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,tenant_id FROM `+pgx.Identifier{table}.Sanitize()+` WHERE tenant_id<>1 AND id::text=ANY($1)`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	by := map[string]int64{}
+	for rows.Next() {
+		var id string
+		var t int64
+		if err := rows.Scan(&id, &t); err != nil {
+			return err
+		}
+		by[id] = t
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range docs {
+		docs[i].Tenant = by[docs[i].ID]
+	}
+	return nil
+}
+
+// hasTenantColumn reports whether table has the tenancy column (a bigint
+// tenant_id); aci_connections' text tenant_id is the Azure tenant, not one.
+func (m *Module) hasTenantColumn(ctx context.Context, table string) bool {
+	if v, ok := m.tenantCols.Load(table); ok {
+		return v.(bool)
+	}
+	var ok bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=$1 AND column_name='tenant_id' AND data_type='bigint')`, table).Scan(&ok)
+	if ok {
+		// Only a column that exists is remembered: one added later (by
+		// adoption on another Core) is seen on the next load.
+		m.tenantCols.Store(table, true)
+	}
+	return ok
 }
 
 // own is the ACL of a resource-mode permission kind.
@@ -90,13 +146,13 @@ var workspaceRef = Field{Name: "workspace", Kind: "ref", Ref: "workspace", Facet
 // coreTypes registers the types Core itself holds.
 func (m *Module) coreTypes() {
 	add := func(t *Type) { m.types.add(t) }
-	add(m.sqlType(sqlSpec{name: "server", label: "Servers", icon: "server", weight: 1.5, paths: []string{"/api/environments", "/api/resources", "/api/agents"},
+	add(m.sqlType(sqlSpec{name: "server", label: "Servers", icon: "server", table: "environments", weight: 1.5, paths: []string{"/api/environments", "/api/resources", "/api/agents"},
 		fields: []Field{{Name: "kind", Kind: "enum", Facet: true, Label: "Kind"}},
 		query: `SELECT e.id::text,e.name,ARRAY[CASE WHEN e.kind='kubernetes' THEN 'kubernetes' WHEN e.endpoint LIKE 'agent://%' THEN 'agent' ELSE 'docker' END],
  '',e.tags,'{}'::text[],jsonb_build_object('kind',CASE WHEN e.kind='kubernetes' THEN 'kubernetes' WHEN e.endpoint LIKE 'agent://%' THEN 'agent' ELSE 'docker' END)
  FROM environments e WHERE $1::text[] IS NULL OR e.id::text=ANY($1)`,
 		acl: own("server"), minRole: "viewer"}))
-	add(m.sqlType(sqlSpec{name: "stack", label: "Compose stacks", icon: "layers", weight: 1.3, paths: []string{"/api/stacks", "/api/resources"},
+	add(m.sqlType(sqlSpec{name: "stack", label: "Compose stacks", icon: "layers", table: "stacks", weight: 1.3, paths: []string{"/api/stacks", "/api/resources"},
 		fields: []Field{serverRef},
 		query: `SELECT s.id::text,s.name,'{}'::text[],` + descOf("stack", "s.id::text", "''") + `,` + tagsOf("stack", "s.id::text") + `,ARRAY['server/'||s.environment_id::text],
  jsonb_build_object('server',s.environment_id::text,'environmentId',s.environment_id::text) FROM stacks s WHERE $1::text[] IS NULL OR s.id::text=ANY($1)`,
@@ -244,14 +300,22 @@ func (m *Module) coreTypes() {
 					return nil, err
 				}
 				var out []Doc
-				for _, s := range stacks {
+				// A service is its stack's tenant's.
+				owner := make([]Doc, len(stacks))
+				for i, s := range stacks {
+					owner[i].ID = s.ID
+				}
+				if err := m.ownTenants(ctx, "stacks", owner); err != nil {
+					return nil, err
+				}
+				for i, s := range stacks {
 					for _, svc := range s.Services {
 						id := s.ID + "/" + svc.Name
 						if ids != nil && !contains(ids, id) {
 							continue
 						}
 						out = append(out, Doc{Type: "service", ID: id, Name: svc.Name, Keywords: []string{svc.Image}, ACLAny: []string{"stack/" + s.ID},
-							MinRole: "admin", Grantable: true, Refs: []string{"stack/" + s.ID, "server/" + s.EnvironmentID},
+							MinRole: "admin", Grantable: true, Refs: []string{"stack/" + s.ID, "server/" + s.EnvironmentID}, Tenant: owner[i].Tenant,
 							Facets: map[string]any{"server": s.EnvironmentID, "image": svc.Image, "stackId": s.ID, "environmentId": s.EnvironmentID}})
 					}
 				}
@@ -299,7 +363,7 @@ func (m *Module) loadContainers(ctx context.Context, ids []string) ([]Doc, error
 					name, image, state := containerName(row), text(row, "Image"), text(row, "State")
 					id := env + "/" + text(row, "Id")
 					docs = append(docs, Doc{Type: "container", ID: id, Name: name, Keywords: []string{image}, ACLAny: []string{"server/" + env},
-						MinRole: "viewer", Refs: []string{"server/" + env},
+						MinRole: "viewer", Refs: []string{"server/" + env}, Tenant: workload.OwnerOf(label(row, workload.Label), name),
 						Facets: map[string]any{"server": env, "image": image, "state": state, "environmentId": env, "container": name}})
 				}
 			}
@@ -323,7 +387,7 @@ func (m *Module) loadContainers(ctx context.Context, ids []string) ([]Doc, error
 
 // existing reads back a server's indexed containers.
 func (m *Module) existing(ctx context.Context, typ, env string) ([]Doc, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link FROM search_docs WHERE type=$1 AND facets->>'server'=$2`, typ, env)
+	rows, err := m.DB.Query(ctx, `SELECT id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link,tenant_id FROM search_docs WHERE type=$1 AND facets->>'server'=$2`, typ, env)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +395,7 @@ func (m *Module) existing(ctx context.Context, typ, env string) ([]Doc, error) {
 	var out []Doc
 	for rows.Next() {
 		d := Doc{Type: typ}
-		if err := rows.Scan(&d.ID, &d.Name, &d.Keywords, &d.Body, &d.Facets, &d.ACLAny, &d.ACLAll, &d.MinRole, &d.Grantable, &d.Refs, &d.Link); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Keywords, &d.Body, &d.Facets, &d.ACLAny, &d.ACLAll, &d.MinRole, &d.Grantable, &d.Refs, &d.Link, &d.Tenant); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -349,6 +413,13 @@ func containerName(row map[string]any) string {
 }
 
 func text(row map[string]any, key string) string { s, _ := row[key].(string); return s }
+
+// label is one of a Docker list row's labels.
+func label(row map[string]any, key string) string {
+	labels, _ := row["Labels"].(map[string]any)
+	s, _ := labels[key].(string)
+	return s
+}
 
 func contains(list []string, s string) bool {
 	for _, v := range list {

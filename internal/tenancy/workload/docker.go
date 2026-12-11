@@ -145,7 +145,9 @@ func checkDocker(tenant int64, task agentprotocol.Task) (Need, error) {
 	need := Need{Tenant: tenant}
 	for k := range task.Header {
 		switch strings.ToLower(k) {
-		case "content-type", "x-registry-auth":
+		case "content-type":
+			// Not X-Registry-Auth: tenants pull nothing, and the platform's
+			// registry credentials never go into a tenant's task.
 		default:
 			return need, refuse("this Docker request header")
 		}
@@ -245,16 +247,13 @@ func checkDocker(tenant int64, task agentprotocol.Task) (Need, error) {
 			return need, own("container", container)
 		}
 	case "images":
-		// Pulls only: images are shared by everyone on the node, so lists,
-		// inspection, deletes, imports and pushes are refused.
-		if task.Method == "POST" && n == 2 && parts[1] == "create" && len(task.Body) == 0 {
-			if err := onlyQuery(q, "fromImage", "tag", "platform"); err != nil {
-				return need, err
-			}
-			if q.Get("fromImage") == "" {
-				return need, refuse("image imports")
-			}
-			return need, nil
+		// Images are shared by everyone on the node, so lists, inspection,
+		// deletes, imports and pushes are refused; and pulls too (TN5 part
+		// three): a pull may name any registry the node reaches, internal
+		// addresses included, until the platform can set per offered server
+		// which registries tenants may pull from.
+		if task.Method == "POST" && n == 2 && parts[1] == "create" {
+			return need, refuse(noPulls)
 		}
 	}
 	return need, refuse("this Docker request")

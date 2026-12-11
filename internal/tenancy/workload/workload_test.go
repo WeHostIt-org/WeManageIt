@@ -274,6 +274,10 @@ func TestDockerHostile(t *testing.T) {
 		"image delete":       task("DELETE", "/images/nginx", nil),
 		"image import":       task("POST", "/images/create?fromSrc=-", nil),
 		"image push":         task("POST", "/images/nginx/push", nil),
+		"image pull":         task("POST", "/images/create?fromImage=nginx&tag=1.27", nil),
+		"internal pull":      task("POST", "/images/create?fromImage=10.0.0.5:5000/app", nil),
+		"compose pull":       {Kind: KindCompose, Action: "pull", Project: "app", Definition: compose("")},
+		"compose may pull":   {Kind: KindCompose, Action: "deploy", Project: "app", Definition: compose("    pull_policy: always\n")},
 		"prune":              task("POST", "/containers/prune", nil),
 		"volume prune":       task("POST", "/volumes/prune", nil),
 		"swarm service":      task("POST", "/services/create", map[string]any{}),
@@ -347,7 +351,6 @@ func TestDockerAllowed(t *testing.T) {
 		task("GET", "/networks", nil),
 		task("GET", "/volumes", nil),
 		task("POST", "/networks/n1/connect", map[string]any{"Container": "c1"}),
-		task("POST", "/images/create?fromImage=nginx&tag=1.27", nil),
 		{Kind: KindCompose, Action: "deploy", Project: "app", Definition: compose("")},
 	}
 	// Names in bodies are short names; Core prefixes them. A container on
@@ -374,7 +377,7 @@ func TestDockerAllowed(t *testing.T) {
 		// agent then checks the objects' labels.)
 		prepared.Tenant = "8"
 		switch i {
-		case 0, 1, 6, 7, 8, 9, 12:
+		case 0, 1, 6, 7, 8, 9, 11:
 			if _, err := Check(prepared); err == nil {
 				t.Fatalf("%d: a task prepared for one tenant passed as another's", i)
 			}
@@ -392,7 +395,7 @@ func TestDockerAllowed(t *testing.T) {
 	if len(need.Objects) != 2 || need.Objects[0].Kind != "network" || need.Objects[1].Kind != "container" {
 		t.Fatalf("connect must check the network and the container: %+v", need.Objects)
 	}
-	c, _, _ := Prepare(tenantA, ok[12])
+	c, _, _ := Prepare(tenantA, ok[11])
 	if c.Project != "t7-app" {
 		t.Fatalf("project not namespaced: %s", c.Project)
 	}
@@ -434,5 +437,56 @@ func TestNames(t *testing.T) {
 	}
 	if c := Clash([]HostPort{{8080, "tcp"}}, []HostPort{{8080, "tcp"}}); c == nil {
 		t.Fatal("clash not found")
+	}
+}
+
+// TestOwnerOf: a node object is a tenant's only when its label and its name
+// both say so; everything else is the platform's.
+func TestOwnerOf(t *testing.T) {
+	for _, c := range []struct {
+		label, name string
+		want        int64
+	}{
+		{"7", "t7-web", 7},
+		{"7", "/t7-web", 7},
+		{"7", "t7-shop-web-1", 7},
+		{"7", "web", 0},      // label without the name
+		{"", "t7-web", 0},    // name without the label
+		{"8", "t7-web", 0},   // label of another tenant
+		{"7", "t70-web", 0},  // another tenant's prefix
+		{"1", "t1-web", 0},   // the platform is never a tenant
+		{"07", "t7-web", 0},  // not the canonical number
+		{" 7", "t7-web", 7},  // spaces around the value
+		{"7x", "t7-web", 0},  // not a number
+		{"-7", "t-7-web", 0}, // negative
+		{"7", "t7-", 0},      // the prefix alone
+		{"9223372036854775808", "t9223372036854775808-a", 0},
+	} {
+		if got := OwnerOf(c.label, c.name); got != c.want {
+			t.Errorf("OwnerOf(%q, %q) = %d, want %d", c.label, c.name, got, c.want)
+		}
+	}
+}
+
+// TestLabelsUntrusted: any tenant label, or a tenant-shaped name, makes an
+// object's WeManageIt labels tenant input.
+func TestLabelsUntrusted(t *testing.T) {
+	for _, c := range []struct {
+		labels map[string]string
+		name   string
+		want   bool
+	}{
+		{map[string]string{Label: "7"}, "t7-web", true},
+		{map[string]string{Label: ""}, "web", true},
+		{map[string]string{Label: "1"}, "web", true},
+		{nil, "/t12-x", true},
+		{nil, "t9-", true},
+		{map[string]string{"wemanageit.web.url": "http://x"}, "web", false},
+		{nil, "tea-web", false},
+		{nil, "web-t7-x", false},
+	} {
+		if got := LabelsUntrusted(c.labels, c.name); got != c.want {
+			t.Errorf("LabelsUntrusted(%v, %q) = %v", c.labels, c.name, got)
+		}
 	}
 }

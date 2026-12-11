@@ -67,9 +67,9 @@ func (m *Module) Sync(ctx context.Context, tx pgx.Tx, typ, id string) error {
 
 // changed_at moves only when the content does (not on a rebuild), so it is
 // when search last saw the item change.
-const upsertSQL = `INSERT INTO search_docs(type,id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link,source,hash,generation,words,updated_at,changed_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,now(),now())
- ON CONFLICT(type,id) DO UPDATE SET name=$3,keywords=$4,body=$5,facets=$6,acl_any=$7,acl_all=$8,min_role=$9,grantable=$10,refs=$11,link=$12,source=$13,hash=$14,generation=$15,words=$16,updated_at=now(),
+const upsertSQL = `INSERT INTO search_docs(type,id,name,keywords,body,facets,acl_any,acl_all,min_role,grantable,refs,link,source,hash,generation,words,tenant_id,updated_at,changed_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,now(),now())
+ ON CONFLICT(type,id) DO UPDATE SET name=$3,keywords=$4,body=$5,facets=$6,acl_any=$7,acl_all=$8,min_role=$9,grantable=$10,refs=$11,link=$12,source=$13,hash=$14,generation=$15,words=$16,tenant_id=$17,updated_at=now(),
  changed_at=CASE WHEN search_docs.hash<>$14 THEN now() ELSE search_docs.changed_at END
  WHERE search_docs.hash<>$14 OR search_docs.generation<>$15`
 
@@ -78,7 +78,7 @@ func (m *Module) docArgs(d Doc) []any {
 	// words is lower case and starts with a space, so " web" finds a word
 	// that starts with web, through the trigram index.
 	words := " " + strings.ToLower(d.Name+" "+strings.Join(d.Keywords, " ")+" "+d.Body)
-	return []any{d.Type, d.ID, d.Name, d.Keywords, d.Body, facets, d.ACLAny, d.ACLAll, d.MinRole, d.Grantable, d.Refs, d.Link, d.Source, d.hash(), m.generation(), words}
+	return []any{d.Type, d.ID, d.Name, d.Keywords, d.Body, facets, d.ACLAny, d.ACLAll, d.MinRole, d.Grantable, d.Refs, d.Link, d.Source, d.hash(), m.generation(), words, d.Tenant}
 }
 
 func (m *Module) generation() int {
@@ -364,9 +364,7 @@ func (m *Module) Run(ctx context.Context) {
 // write has succeeded.
 func (m *Module) Watch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Writes confined to a tenant do not touch the index, which is the
-		// platform's until search is scoped by tenant (docs/TENANCY.md).
-		if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/search") || tenant.Confined(r.Context()) {
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/search") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -375,13 +373,17 @@ func (m *Module) Watch(next http.Handler) http.Handler {
 		if sw.status >= 400 {
 			return
 		}
+		// The queue is the platform's: a write inside a tenant queues the
+		// type as the platform does, and the indexer reads each document's
+		// tenant from its row (Doc.Tenant), never from this request.
+		ctx := tenant.AsPlatform(context.WithoutCancel(r.Context()))
 		// Installing, updating or removing a plugin changes its search types.
 		if strings.HasPrefix(r.URL.Path, "/api/plugins") {
-			m.syncPlugins(context.WithoutCancel(r.Context()))
+			m.syncPlugins(ctx)
 		}
 		for _, typ := range m.typesFor(r.URL.Path) {
 			// Queued after the response, so the change is committed.
-			m.Touch(context.WithoutCancel(r.Context()), nil, typ, "")
+			m.Touch(ctx, nil, typ, "")
 		}
 	})
 }

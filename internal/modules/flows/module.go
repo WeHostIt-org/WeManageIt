@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/tenancy"
 )
 
 // Steps runs script and Action steps; the actions module provides it.
@@ -42,6 +43,9 @@ type PluginSteps interface {
 	NodeRequest(ctx context.Context, a plugins.NodeAccess, req *http.Request) (*http.Response, error)
 	RunNode(ctx context.Context, a plugins.NodeAccess, handler string, input map[string]any) (json.RawMessage, error)
 	AuditNodeRequest(ctx context.Context, a plugins.NodeAccess, operation string, err error)
+	// GuardNode checks a guarded operation's right, switch and Change
+	// Calendar for the run's owner (plugin API 12).
+	GuardNode(ctx context.Context, a plugins.NodeAccess, node, operation string) error
 	VerifyNodeHook(h pluginkit.WebhookTrigger, secret string, r *http.Request, body []byte) bool
 }
 
@@ -198,6 +202,11 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 		return nil, err
 	}
 	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+schemaListeners+wmiSchema+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary+schemaEvals+schemaRAG); err != nil {
+		return nil, err
+	}
+	// A Flow's runs are its tenant's work (tenant_id, tenant.go); checked on
+	// every start, like jobs and schedules.
+	if err = tenancy.Own(ctx, tx, "flows"); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {

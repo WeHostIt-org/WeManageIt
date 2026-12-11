@@ -12,6 +12,7 @@ import Security from "../auth/Security";
 import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
 import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
 import { OwnUsagePanel } from "./quotas";
+import { LogsPanel, ServersPanel } from "./workloads";
 import {
   roleLabel,
   statusLabels,
@@ -143,6 +144,8 @@ export function TenantSwitcher({ me }: { me: TenancyMe }) {
  * (internal/tenancy/sections.go), in order. */
 const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "overview", label: "Overview" },
+  { id: "servers", label: "Servers" },
+  { id: "logs", label: "Logs" },
   { id: "notifications", label: "Notifications" },
   { id: "members", label: "Members" },
   { id: "invitations", label: "Invitations" },
@@ -278,6 +281,8 @@ export function TenantShell({
               />
             </section>
           )}
+          {active === "servers" && <ServersPanel />}
+          {active === "logs" && <LogsPanel />}
           {active === "notifications" && (
             <NotificationsPanel readOnly={readOnly} />
           )}

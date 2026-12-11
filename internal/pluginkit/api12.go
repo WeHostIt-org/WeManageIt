@@ -300,7 +300,7 @@ func (m *Manifest) grants12() []string {
 			out = append(out, fmt.Sprintf("console:%s:port:%d", c.ID, p))
 		}
 	}
-	return out
+	return append(out, m.nodeGuardGrants()...)
 }
 
 var consoleID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -313,6 +313,7 @@ func (m *Manifest) api12Problems(conn map[string]Field, bad func(string, ...any)
 	if len(m.Consoles) > 4 {
 		bad("consoles: up to 4")
 	}
+	m.nodeGuardProblems(conn, bad)
 	rights := map[string]bool{}
 	for _, r := range m.Rights {
 		rights[r.ID] = true

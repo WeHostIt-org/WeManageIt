@@ -341,7 +341,7 @@ func TestTenancyOpenModules(t *testing.T) {
 
 	// Every other module stays closed inside tenants, websockets and
 	// event streams included.
-	for _, path := range []string{"/api/notifications/settings", "/api/events", "/api/ws", "/api/search?q=bravo", "/api/search/saved", "/api/me/quick-access", "/api/me/sections", "/api/users", "/api/environments", "/api/stacks", "/api/flows", "/api/audit", "/api/mcp"} {
+	for _, path := range []string{"/api/notifications/settings", "/api/ws", "/api/search?q=bravo", "/api/search/saved", "/api/me/quick-access", "/api/me/sections", "/api/users", "/api/environments", "/api/stacks", "/api/flows", "/api/audit", "/api/mcp"} {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
@@ -383,6 +383,8 @@ func TestTenancyOpenModules(t *testing.T) {
 	for _, path := range []string{"/api/tenancy/plans", "/api/tenancy/usage", "/api/tenancy/usage/daily", fmt.Sprintf("/api/tenants/%d/quota", alpha.Tenant.ID)} {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
+
+	f.tenantServersAndTelemetry(cover, clean, &markers, alpha.Tenant.ID, bravo.Tenant.ID, ann, vera, ben, annKey)
 
 	// Sections: what the platform withholds closes the module's routes in
 	// that tenant only; what an owner hides from a role is a view
@@ -448,21 +450,52 @@ func TestTenancyOpenModules(t *testing.T) {
 	var bravoInvitation struct{ ID string }
 	f.decode(f.expect(ben, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 201, ""), &bravoInvitation)
 	f.expect(ann, "DELETE", "/api/tenant/invitations/"+bravoInvitation.ID, nil, nil, 404, "")
+	// Live updates (TN5): streams in alpha, in bravo and on the platform
+	// hear writes in each. A tenant's stream hears its own tenant's changes
+	// only; the platform's hears all of them.
+	cover("GET /api/events")
+	annHears, veraHears, benHears, staffHears := f.listen(ann), f.listen(vera), f.listen(ben), f.listen(f.admin)
 	f.expect(ann, "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 8, "version": 0}, nil, 200, "")
 	var bravoPolicy struct{ SessionHours int }
 	f.decode(f.expect(ben, "GET", "/api/tenant/policy", nil, nil, 200, ""), &bravoPolicy)
 	if bravoPolicy.SessionHours != 0 {
 		t.Fatalf("alpha's policy reached bravo: %+v", bravoPolicy)
 	}
+	f.expect(ben, "POST", "/api/notifications/read", nil, nil, 200, "")
+	f.expect(f.admin, "POST", "/api/notifications/read", nil, nil, 200, "")
+	time.Sleep(time.Second)
+	heard := map[string][]string{"ann": annHears(), "vera": veraHears(), "ben": benHears(), "staff": staffHears()}
+	for who, want := range map[string][]string{"ann": {"/tenant/policy"}, "vera": {"/tenant/policy"}, "ben": {"/notifications/read"}, "staff": {"/tenant/policy", "/notifications/read"}} {
+		for _, w := range want {
+			if !contains(heard[who], w) {
+				t.Errorf("%s did not hear %s: %v", who, w, heard[who])
+			}
+		}
+	}
+	// Alpha hears its own writes (the sections ann changed just before may
+	// arrive too), never bravo's or the platform's.
+	for _, who := range []string{"ann", "vera"} {
+		for _, p := range heard[who] {
+			if p != "/tenant/policy" && p != "/tenant/sections" {
+				t.Errorf("%s in alpha heard %s: %v", who, p, heard[who])
+			}
+		}
+	}
+	// Bravo hears its own writes (its invitation above), never alpha's.
+	if contains(heard["ben"], "/tenant/policy") {
+		t.Errorf("ben in bravo heard alpha's change: %v", heard["ben"])
+	}
 	// Every allow-listed read, by every alpha role: nothing of bravo's.
 	for _, c := range []*http.Client{ann, otto, vera, duo} {
 		for _, p := range tenancy.OpenRoutes() {
 			method, path, _ := strings.Cut(p, " ")
-			if method != "GET" || strings.Contains(path, "{") {
+			// The live stream never ends; it is checked with listen above.
+			if method != "GET" || strings.Contains(path, "{") || path == "/api/events" {
 				continue
 			}
 			code, data := f.do(c, method, path, nil, nil)
-			if code != 200 && code != 403 {
+			// Metrics need a query; without one the answer is 400.
+			if code != 200 && code != 403 && !(code == 400 && path == "/api/tenant/metrics") {
 				t.Errorf("%s as an alpha member: %d %s", p, code, data)
 			}
 			clean("alpha", p, data)

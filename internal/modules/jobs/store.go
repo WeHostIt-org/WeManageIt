@@ -277,7 +277,7 @@ func (m *Module) EnqueueTx(ctx context.Context, tx pgx.Tx, u platform.User, kind
 	if delegated {
 		grant = delegation.Grant
 	}
-	if _, ok := m.handlers[kind]; !ok {
+	if _, ok := m.handler(kind); !ok {
 		return Job{}, errors.New("Unsupported execution type")
 	}
 	b, err := json.Marshal(payload)

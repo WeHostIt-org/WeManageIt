@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"strconv"
+	"strings"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform/tenant"
@@ -122,6 +123,83 @@ func (m *Module) Containers(ctx context.Context, id string) ([]Container, error)
 		out = append(out, Container{Name: name, Labels: c.Labels})
 	}
 	return out, nil
+}
+
+// TenantContainers lists the containers of the request's tenant on server
+// id (TN5 part three). The task runs as the tenant, so start prepares it
+// (the agent's list is filtered to the tenant's label whatever was asked)
+// and the agent checks it; what comes back is filtered again by ownership
+// (label and name together, workload.OwnerOf). Only what the tenant may see
+// is kept: no host paths, addresses, networks or the platform's labels.
+// A server not offered to the tenant answers errNoServer.
+func (m *Module) TenantContainers(ctx context.Context, id string) ([]TenantContainer, error) {
+	t, ok := tenantWork(ctx)
+	if !ok {
+		return nil, errNoServer
+	}
+	res, err := m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json?all=true"})
+	if err != nil {
+		if errors.Is(err, errNoServer) || errors.Is(err, errOldAgent) {
+			return nil, err
+		}
+		return nil, errors.New("Could not list the server's containers")
+	}
+	defer res.Body.Close()
+	var list []struct {
+		ID      string `json:"Id"`
+		Names   []string
+		Image   string
+		State   string
+		Status  string
+		Created int64
+		Labels  map[string]string
+		Ports   []struct {
+			PrivatePort int
+			PublicPort  int
+			Type        string
+		}
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&list) != nil {
+		return nil, errors.New("Could not list the server's containers")
+	}
+	prefix := "t" + strconv.FormatInt(int64(t), 10) + "-"
+	out := make([]TenantContainer, 0, len(list))
+	for _, c := range list {
+		if len(c.Names) == 0 || workload.OwnerOf(c.Labels[workload.Label], c.Names[0]) != int64(t) {
+			continue
+		}
+		tc := TenantContainer{ID: c.ID, Name: strings.TrimPrefix(strings.TrimPrefix(c.Names[0], "/"), prefix),
+			Image: c.Image, State: c.State, Status: c.Status, Created: c.Created,
+			Project: strings.TrimPrefix(c.Labels["com.docker.compose.project"], prefix), Service: c.Labels["com.docker.compose.service"],
+			Ports: []TenantPort{}}
+		for _, p := range c.Ports {
+			tc.Ports = append(tc.Ports, TenantPort{Private: p.PrivatePort, Public: p.PublicPort, Proto: p.Type})
+		}
+		out = append(out, tc)
+	}
+	return out, nil
+}
+
+// TenantContainer is one of a tenant's containers, as the tenant sees it:
+// its name and Compose project without the tenant's prefix.
+type TenantContainer struct {
+	ID      string       `json:"id"`
+	Name    string       `json:"name"`
+	Image   string       `json:"image"`
+	State   string       `json:"state"`
+	Status  string       `json:"status"`
+	Created int64        `json:"created"`
+	Project string       `json:"project"`
+	Service string       `json:"service"`
+	Ports   []TenantPort `json:"ports"`
+}
+
+// TenantPort is a port a tenant's container exposes, and the host port it
+// publishes (0 for none).
+type TenantPort struct {
+	Private int    `json:"private"`
+	Public  int    `json:"public"`
+	Proto   string `json:"proto"`
 }
 
 // Container is a container on a server: its name and labels.

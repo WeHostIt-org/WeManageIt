@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"wemanageit/internal/sharedvalues"
+	"wemanageit/internal/tenancy/workload"
 )
 
 const bindingsLabel = "io.wemanageit.shared-bindings"
@@ -51,7 +52,24 @@ func boundValues(in CreateInput, env []string) []string {
 	}
 	return out
 }
+
+// untrustedLabels reports a container whose WeManageIt labels are tenant
+// input (workload.LabelsUntrusted): its shared bindings, run options and
+// build link are ignored, and the labels are dropped on recreate, so a
+// tenant's image cannot make Core resolve a shared value into it.
+func untrustedLabels(in *inspection) bool {
+	labels := map[string]string{}
+	for k, v := range object(in.Config["Labels"]) {
+		labels[k] = stringValue(v)
+	}
+	return workload.LabelsUntrusted(labels, in.Name)
+}
+
 func readBindings(in *inspection, out *CreateInput) error {
+	if untrustedLabels(in) {
+		delete(out.Labels, bindingsLabel)
+		return nil
+	}
 	raw := stringValue(object(in.Config["Labels"])[bindingsLabel])
 	if raw == "" {
 		return nil

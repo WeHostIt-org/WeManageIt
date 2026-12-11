@@ -105,6 +105,15 @@ func Confined(ctx context.Context) bool {
 	return ok && id != Platform
 }
 
+// AsPlatform returns ctx acting for the platform and not confined, keeping
+// its deadline and values otherwise. Work a tenant's request causes but
+// that belongs to the platform uses it: filling a process-wide cache from
+// platform tables, queueing a search document whose tenant the indexer
+// reads from the row, publishing a live event that names its tenant.
+func AsPlatform(ctx context.Context) context.Context {
+	return context.WithValue(context.WithValue(ctx, key{}, Platform), confinedKey{}, false)
+}
+
 type roleKey struct{}
 
 // WithRole records the person's role in the request's tenant (owner,

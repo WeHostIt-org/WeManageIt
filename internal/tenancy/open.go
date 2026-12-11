@@ -25,6 +25,10 @@ type Opened struct {
 	// Tables are the module's tenant-owned tables. Their row-level
 	// security is enforced (Enforce) once the module is open.
 	Tables []string
+	// Stateless is a confined module that keeps no rows of its own (live
+	// updates): it has no Tables, and its only database work is the
+	// access checks every confined request makes.
+	Stateless bool
 	// Confined modules run their database work as the application role
 	// with the tenant set (tenant.Confine), so the database itself keeps
 	// every query inside the tenant. Only the tenancy module's own pages
@@ -112,6 +116,12 @@ var opened = []Opened{
 			{"GET /api/tenant/sections", "viewer"},
 			{"PUT /api/tenant/sections", "admin"},
 			{"GET /api/tenant/usage", "viewer"},
+			// TN5 part three: the servers offered to the tenant, its own
+			// containers on them, and their logs and metrics.
+			{"GET /api/tenant/servers", "viewer"},
+			{"GET /api/tenant/servers/{id}/containers", "viewer"},
+			{"GET /api/tenant/logs", "viewer"},
+			{"GET /api/tenant/metrics", "viewer"},
 		},
 	},
 	{
@@ -139,6 +149,18 @@ var opened = []Opened{
 			{"DELETE /api/me/api-keys/{id}", "viewer"},
 		},
 	},
+	{
+		// Live updates (TN5). Every event names its tenant (the request's,
+		// or the row's for trigger events); a stream inside a tenant hears
+		// only its own tenant's events, and of those only paths the person
+		// could open there (Readable). Its database work is the access
+		// checks of confinedBase. The WebSocket (/api/ws) stays closed: it
+		// replays requests to modules that are closed inside tenants.
+		Key: "live", Section: "", Confined: true, Stateless: true,
+		Routes: []Route{
+			{"GET /api/events", "viewer"},
+		},
+	},
 }
 
 // tenantSections maps the tenancy module's own routes to the section
@@ -154,6 +176,10 @@ var tenantSections = map[string]string{
 	"GET /api/tenant/policy":                      "tenant/policy",
 	"PUT /api/tenant/policy":                      "tenant/policy",
 	"GET /api/tenant/usage":                       "tenant/usage",
+	"GET /api/tenant/servers":                     "tenant/servers",
+	"GET /api/tenant/servers/{id}/containers":     "tenant/servers",
+	"GET /api/tenant/logs":                        "tenant/logs",
+	"GET /api/tenant/metrics":                     "tenant/logs",
 }
 
 // OpenedModules lists the modules open inside tenants.

@@ -19,11 +19,16 @@ const (
 	Tenant      = "wmi_tenant"
 	Source      = "wmi_source"
 	Agent       = "wmi_agent"
+	// Owner is the tenant (platform tenancy, TN5) whose container a log
+	// line or series came from: set by Core from the agent's record of the
+	// container's ownership, never from a payload. Tenant above is a
+	// workspace.
+	Owner = "wmi_owner"
 )
 
 // Reserved reports whether name is a label only Core may set.
 func Reserved(name string) bool {
-	return name == Environment || name == Tenant || name == Source || name == Agent
+	return name == Environment || name == Tenant || name == Source || name == Agent || name == Owner
 }
 
 // Label is one name and value.

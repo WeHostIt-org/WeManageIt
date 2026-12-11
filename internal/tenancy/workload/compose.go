@@ -433,6 +433,17 @@ func (v *validator) service(n *yaml.Node, services map[string]bool) error {
 			return refuse("privileged containers")
 		}
 	}
+	// No pulls for tenants (TN5 part three): a pull may name any registry
+	// the node reaches, internal addresses included. Every service runs an
+	// image already on the server: Core sets pull_policy: never where the
+	// file sets none, and the agent requires it.
+	if p := get(n, "pull_policy"); p != nil {
+		if s, _ := scalar(p); s != "never" {
+			return refuse(noPulls)
+		}
+	} else if !v.prepare {
+		return refuse(noPulls)
+	}
 	if m := get(n, "network_mode"); m != nil {
 		if s, _ := scalar(m); s != "none" {
 			return refuse("network modes other than none (the host's or another container's)")
@@ -897,6 +908,9 @@ func (v *validator) label(root *yaml.Node) {
 				*item = yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 			}
 			add(item)
+			if group == "services" && get(item, "pull_policy") == nil {
+				item.Content = append(item.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "pull_policy"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "never"})
+			}
 		}
 	}
 }

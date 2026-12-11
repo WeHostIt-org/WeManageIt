@@ -2035,7 +2035,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.HoldsRight = a.UserHoldsRight
 	pluginModule.Host.ChangeGate = func(context.Context, platform.User, string, string, []string) error { return nil }
 	if has("changes") {
-		pluginModule.Host.ChangeGate = crowdsecModule.ChangeGate
+		// The origin is the call's: a person's on a page, an automation's
+		// for a Flow's guarded node operation, so a freeze on automatic
+		// changes holds the latter.
+		pluginModule.Host.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: platform.ChangeOrigin(ctx)})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
 	}
 	a.PluginRights = func(ctx context.Context) []auth.Right {
 		var out []auth.Right
@@ -2166,7 +2178,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	liveModule.CanReadPath, liveModule.Sockets = a.CanReadPath, live
+	liveModule.CanReadPath, liveModule.Sockets, liveModule.Readable = a.CanReadPath, live, tenancy.Readable
 	liveModule.Register(private)
 	lead("live", func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// A Server's cached state that changed is announced to open pages.
@@ -2672,6 +2684,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, nil
 	}
+	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
+		return agentModule.TenantContainers(ctx, id)
+	}
+	tenancyModule.Logs, tenancyModule.Metrics = obsModule.TenantLogs, obsModule.TenantMetrics
+	// A live stream inside a tenant closes when its person's standing there
+	// changes (re-checked with the other live sockets).
+	liveModule.Recheck = tenancyModule.StreamCheck
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
 	a.SetTenantGate(tenancyModule.Gate)
 	a.SetTenantSignIn(tenancyModule.SignIn)

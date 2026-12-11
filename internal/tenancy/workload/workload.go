@@ -50,6 +50,41 @@ func Owns(tenant int64, name string) bool {
 	return tenant > 1 && len(name) > len(p) && strings.HasPrefix(name, p)
 }
 
+// OwnerOf is the tenant an existing object on a node belongs to, from its
+// Label value and its name together: the label must name a tenant other
+// than the platform and the name must carry that tenant's Prefix. Either
+// alone is not enough (a platform container may carry any label, and any
+// name may start with "t2-"), so anything else is the platform's (0).
+// Core uses it to say whose a container is in search, live state and
+// telemetry; nothing a container emits about itself is read.
+func OwnerOf(label, name string) int64 {
+	label = strings.TrimSpace(label)
+	t, err := strconv.ParseInt(label, 10, 64)
+	if err != nil || t <= 1 || strconv.FormatInt(t, 10) != label || !Owns(t, name) {
+		return 0
+	}
+	return t
+}
+
+// tenantName is a name in a tenant's form ("t<digits>-"), with or without
+// Docker's leading slash.
+var tenantName = regexp.MustCompile(`^/?t[0-9]+-`)
+
+// LabelsUntrusted reports whether an object's labels are tenant input, so
+// that no WeManageIt feature may act on its "wemanageit." or
+// "io.wemanageit." labels (shared bindings, run options, previews, profile
+// scraping, web addresses): it carries the tenant label at all, whatever
+// its value, or its name has a tenant's form. A tenant's Compose services
+// inherit their images' labels, which nobody checks before Compose pulls,
+// so such labels may say anything. Erring this way only costs a platform
+// container named like a tenant's its WeManageIt labels.
+func LabelsUntrusted(labels map[string]string, name string) bool {
+	if _, ok := labels[Label]; ok {
+		return true
+	}
+	return tenantName.MatchString(name)
+}
+
 // shortName is a name a tenant gives an object before Core prefixes it.
 var shortName = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 
@@ -79,6 +114,10 @@ func IsRefused(err error) bool {
 }
 
 func refuse(what string) error { return &Refused{What: what} }
+
+// noPulls is the refusal of image pulls for tenants: only images already on
+// the server can be used.
+const noPulls = "image pulls; only images already on the server can be used"
 
 // TenantOf is the tenant a task is for, from its Tenant field: 0 for a
 // platform task. A malformed or platform value is an error.
@@ -180,7 +219,9 @@ func Check(task agentprotocol.Task) (Need, error) {
 			return Need{}, refuse("a Compose project outside the tenant")
 		}
 		switch task.Action {
-		case "validate", "deploy", "create", "pull", "images", "down":
+		case "validate", "deploy", "create", "images", "down":
+		case "pull":
+			return Need{}, refuse(noPulls)
 		default:
 			return Need{}, refuse("this Compose operation")
 		}

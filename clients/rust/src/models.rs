@@ -44866,8 +44866,12 @@ pub struct MarketplaceInstalledItemManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<MarketplaceInstalledItemManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<MarketplaceInstalledItemManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -44882,6 +44886,8 @@ pub struct MarketplaceInstalledItemManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<MarketplaceInstalledItemManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -46557,8 +46563,12 @@ pub struct MarketplaceOffersItemManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<MarketplaceOffersItemManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<MarketplaceOffersItemManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -46573,6 +46583,8 @@ pub struct MarketplaceOffersItemManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<MarketplaceOffersItemManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -56684,8 +56696,12 @@ pub struct PluginManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<PluginManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<PluginManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -56700,6 +56716,8 @@ pub struct PluginManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<PluginManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -58661,8 +58679,12 @@ pub struct PluginUploadManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<PluginUploadManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<PluginUploadManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -58677,6 +58699,8 @@ pub struct PluginUploadManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<PluginUploadManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -71182,6 +71206,41 @@ pub struct TenantArchiveInput {
     pub retention_days: ::std::option::Option<i64>,
 }
 
+/// `TenantContainer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantContainer {
+    #[serde(rename = "created")]
+    pub created: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "image")]
+    pub image: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<TenantContainerPortsItem>>,
+    #[serde(rename = "project")]
+    pub project: ::std::string::String,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantContainerPortsItem {
+    #[serde(rename = "private")]
+    pub private: i64,
+    #[serde(rename = "proto")]
+    pub proto: ::std::string::String,
+    #[serde(rename = "public")]
+    pub public: i64,
+}
+
 /// `TenantCreated` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -71371,6 +71430,35 @@ pub struct TenantJoined {
     pub slug: ::std::string::String,
 }
 
+/// `TenantLogs` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantLogs {
+    #[serde(rename = "cursor")]
+    pub cursor: ::std::string::String,
+    #[serde(rename = "lines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lines: ::std::option::Option<::std::vec::Vec<TenantLogsLinesItem>>,
+    #[serde(rename = "partial")]
+    pub partial: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantLogsLinesItem {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "container")]
+    pub container: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+    #[serde(rename = "stream")]
+    pub stream: ::std::string::String,
+    #[serde(rename = "time")]
+    pub time: i64,
+}
+
 /// `TenantMember` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -71405,6 +71493,23 @@ pub struct TenantMemberInput {
     pub role: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+/// `TenantMetrics` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantMetrics {
+    #[serde(rename = "series", skip_serializing_if = "::std::option::Option::is_none")]
+    pub series: ::std::option::Option<::std::vec::Vec<TenantMetricsSeriesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantMetricsSeriesItem {
+    #[serde(rename = "labels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub labels: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "points", skip_serializing_if = "::std::option::Option::is_none")]
+    pub points: ::std::option::Option<::std::vec::Vec<::std::option::Option<::std::vec::Vec<f64>>>>,
 }
 
 /// `TenantNewInvitation` in the OpenAPI contract.
@@ -71899,6 +72004,22 @@ pub struct TenantSectionsCatalogItem {
 pub struct TenantSectionsInput {
     #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
     pub roles: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+}
+
+/// `TenantServer` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantServer {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "online")]
+    pub online: bool,
+    #[serde(rename = "ready")]
+    pub ready: bool,
 }
 
 /// `TenantSupportGrant` in the OpenAPI contract.

@@ -160,7 +160,9 @@ func matchValue(want, got string) bool {
 // eventFlow is a saved graph Flow's WeManageIt Event triggers.
 type eventFlow struct {
 	version int
-	nodes   []Node
+	// tenant owns the Flow: it hears only its own tenant's events.
+	tenant tenant.ID
+	nodes  []Node
 	// pluginEvents and polls are its plugin event and poll triggers.
 	pluginEvents, polls []Node
 	// listeners are its listener triggers (listeners.go).
@@ -187,10 +189,9 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 		return 0
 	}
 	ctx = context.WithoutCancel(ctx)
-	// The event carries its tenant explicitly; the runs it starts are
-	// queued as that tenant (jobs.EnqueueTx records it on the execution).
-	// TN1 has only the platform tenant, so every saved Flow still hears
-	// every event; matching Flows to the event's tenant comes with TN3.
+	// The event carries its tenant explicitly. Only that tenant's Flows
+	// hear it, and the runs it starts are queued as that tenant (enqueueRun
+	// sets the Flow's tenant, jobs records it on the execution).
 	if !e.Tenant.Valid() {
 		e.Tenant = tenant.Of(ctx)
 	}
@@ -208,6 +209,10 @@ func (m *Module) Fire(ctx context.Context, e Event) int {
 	item := Item{JSON: data}
 	started := 0
 	for _, ef := range flows {
+		// A Flow hears only its own tenant's events (TN5).
+		if ef.tenant != e.Tenant {
+			continue
+		}
 		if e.WorkspaceID != "" && ef.flow.WorkspaceID != e.WorkspaceID {
 			continue
 		}
@@ -252,19 +257,21 @@ func (m *Module) eventAllowed(id string) bool {
 // eventFlows are the saved graph Flows with WeManageIt Event triggers,
 // reread when a Flow's version changes.
 func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,version FROM flows WHERE kind=$1`, KindGraph)
+	rows, err := m.DB.Query(tenant.AsPlatform(ctx), `SELECT id::text,version,tenant_id FROM flows WHERE kind=$1`, KindGraph)
 	if err != nil {
 		return nil, err
 	}
 	versions := map[string]int{}
+	owners := map[string]tenant.ID{}
 	for rows.Next() {
 		var id string
 		var v int
-		if err := rows.Scan(&id, &v); err != nil {
+		var of tenant.ID
+		if err := rows.Scan(&id, &v, &of); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		versions[id] = v
+		versions[id], owners[id] = v, of
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -283,6 +290,8 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 	for id, v := range versions {
 		if ef := m.events.flows[id]; ef == nil || ef.version != v {
 			stale = append(stale, id)
+		} else {
+			ef.tenant = owners[id]
 		}
 	}
 	m.events.mu.Unlock()
@@ -291,7 +300,7 @@ func (m *Module) eventFlows(ctx context.Context) ([]*eventFlow, error) {
 		if err != nil || f.Graph == nil {
 			continue
 		}
-		ef := &eventFlow{version: f.Version, flow: f}
+		ef := &eventFlow{version: f.Version, flow: f, tenant: owners[id]}
 		for _, n := range f.Graph.Nodes {
 			if n.Settings.Disabled {
 				continue

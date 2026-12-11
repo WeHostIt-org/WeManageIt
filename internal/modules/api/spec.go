@@ -387,7 +387,10 @@ var catalog = []route{
 	{"GET", "/api/tenancy/usage/daily", "Read daily usage", "", "TenantUsageRow[]", "admin", 200, "Needs tenants.quotas. The usage API for billing and reports: one row per tenant, kind and day (UTC) from from to to (YYYY-MM-DD; the last 31 days by default, at most 366), optionally of one tenant (tenant). Counts are the highest seen that day, Flow runs those started that day, monthly kinds the month so far. At most 100000 rows; 400 days are kept."},
 	{"GET", "/api/tenants/{id}/quota", "Read a tenant's quota", "", "TenantQuota", "admin", 200, "Needs tenants.quotas. The tenant's plan, its overrides, the limits that apply (an override replaces the plan's limits for its kind) and its usage of every kind with state ok, near, at or over."},
 	{"PUT", "/api/tenants/{id}/quota", "Set a tenant's plan and limits", "TenantQuotaInput", "TenantQuotaSaved", "admin", 200, "Needs tenants.quotas and a recent sign-in. planId (null for none), overrides and the quota's version (0 the first time; 409 when it changed). An archived plan cannot be newly chosen. Lowering a limit below use removes and stops nothing: below lists the kinds now over their limit, where new ones are refused. Audited in both trails as tenancy.quota.update."},
-	{"GET", "/api/tenant/usage", "Read your tenant's usage", "", "TenantOwnUsage", "session", 200, "Tenant Owners, Tenant Admins and Billing members, inside a tenant other than the platform: the plan's name, each kind's use against its limits and the last 90 days, from the tenant's own rows only."}, {"GET", "/api/tenant/members", "List your tenant's members", "", "TenantMember[]", "session", 200, "Every member of your tenant, removed ones last. Never anyone of another tenant."},
+	{"GET", "/api/tenant/usage", "Read your tenant's usage", "", "TenantOwnUsage", "session", 200, "Tenant Owners, Tenant Admins and Billing members, inside a tenant other than the platform: the plan's name, each kind's use against its limits and the last 90 days, from the tenant's own rows only."}, {"GET", "/api/tenant/servers", "List your tenant's servers", "", "TenantServer[]", "session", 200, "Inside a tenant other than the platform: the servers offered to it (shared with every tenant, or dedicated to it), with whether each agent is connected and can run the tenant's work. No host facts: no address, tags, operating system or agent version."},
+	{"GET", "/api/tenant/servers/{id}/containers", "List your containers on a server", "", "TenantContainer[]", "session", 200, "Your tenant's own containers on one of its servers, asked of the server's agent as the tenant and filtered again by ownership (the tenant label and the tenant's name prefix together). Names and Compose projects are shown without the tenant's prefix. Every server not offered to the tenant, and every ID that does not exist, answers 404 Server not found."},
+	{"GET", "/api/tenant/logs", "Search your containers' logs", "", "TenantLogs", "session", 200, "Lines of your tenant's own containers on its servers, newest first. The filter to your containers is added on the server to every selector; host logs and other tenants' and the platform's containers are never read. Empty while Observe is off."},
+	{"GET", "/api/tenant/metrics", "Query your containers' metrics", "", "TenantMetrics", "session", 200, "A PromQL range query over your tenant's own containers' metrics. The filter to your containers is added on the server to every selector; matchers on it cannot widen it, and queries that would write it, or that read sources that cannot be filtered, are refused with 400. At most seven days and 11,000 points per series."}, {"GET", "/api/tenant/members", "List your tenant's members", "", "TenantMember[]", "session", 200, "Every member of your tenant, removed ones last. Never anyone of another tenant."},
 	{"PUT", "/api/tenant/members/{user}", "Change a member's role in your tenant", "TenantRoleInput", "OK", "session", 200, "Tenant Owners and Tenant Admins; only owners make, change or remove owners, and a tenant keeps one owner. Needs a recent sign-in. 404 for someone who is not a member."},
 	{"DELETE", "/api/tenant/members/{user}", "Remove a member from your tenant", "", "OK", "session", 200, "Tenant Owners and Tenant Admins, with the owner rules above. Needs a recent sign-in. The person's sessions leave the tenant at once."},
 	{"GET", "/api/tenant/invitations", "List your tenant's invitations", "", "TenantInvitation[]", "session", 200, "Tenant Owners and Tenant Admins."},
@@ -2510,6 +2513,21 @@ func specification(routes []route) schema {
 		if r.method != "GET" {
 			params = append(params, schema{"name": "X-WMI-Request", "in": "header", "required": true, "schema": schema{"type": "string", "const": "1"}, "description": "Request protection header required for all API mutations."})
 		}
+		if r.path == "/api/tenant/logs" || r.path == "/api/tenant/metrics" {
+			params = append(params, schema{"name": "from", "in": "query", "schema": schema{"type": "string", "default": "now-1h"}, "description": "Start of the range: now-<duration>, an RFC 3339 time or Unix milliseconds."})
+			params = append(params, schema{"name": "to", "in": "query", "schema": schema{"type": "string", "default": "now"}, "description": "End of the range; at most seven days after from."})
+		}
+		if r.path == "/api/tenant/logs" {
+			params = append(params, schema{"name": "q", "in": "query", "schema": schema{"type": "string", "maxLength": 2000}, "description": "Text the lines contain."})
+			params = append(params, schema{"name": "server", "in": "query", "schema": schema{"type": "string", "format": "uuid"}, "description": "Only this server's lines."})
+			params = append(params, schema{"name": "container", "in": "query", "schema": schema{"type": "string", "maxLength": 255}, "description": "Only this container's lines, by its name."})
+			params = append(params, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}})
+			params = append(params, schema{"name": "cursor", "in": "query", "schema": schema{"type": "string"}, "description": "The previous page's cursor."})
+		}
+		if r.path == "/api/tenant/metrics" {
+			params = append(params, schema{"name": "query", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 2000}, "description": "A PromQL expression."})
+			params = append(params, schema{"name": "step", "in": "query", "schema": schema{"type": "string"}, "description": "Resolution, such as 30s; raised so a series has at most 11,000 points."})
+		}
 		if r.path == "/api/monitoring/history" {
 			params = append(params, schema{"name": "range", "in": "query", "schema": schema{"type": "string", "enum": []string{"1h", "6h", "24h", "7d", "30d"}, "default": "24h"}})
 			params = append(params, schema{"name": "environment", "in": "query", "schema": schema{"type": "string", "format": "uuid"}, "description": "Only this server's series."})
@@ -3009,6 +3027,8 @@ func schemas() schema {
 		"TenantPlan": typed(tenancy.Plan{}), "TenantPlanInput": required(typed(tenancy.PlanInput{}), "name"), "TenantQuota": typed(tenancy.Quota{}),
 		"TenantQuotaInput": typed(tenancy.QuotaInput{}), "TenantQuotaSaved": typed(tenancy.QuotaSaved{}), "TenantUsageOverview": typed(tenancy.Overview{}),
 		"TenantUsageRow": typed(tenancy.UsageRow{}), "TenantOwnUsage": typed(tenancy.TenantUsage{}),
+		"TenantServer": typed(tenancy.TenantServer{}), "TenantContainer": typed(agents.TenantContainer{}),
+		"TenantLogs": typed(observability.TenantLogs{}), "TenantMetrics": typed(observability.TenantMetrics{}),
 		"TenantNode": typed(tenancy.Node{}), "TenantNodeInput": required(typed(tenancy.NodeInput{}), "mode", "version"), "TenantNodeSaved": typed(tenancy.NodeResult{}),
 		"PlatformTenantSectionsInput": required(schema{"type": "object", "properties": map[string]any{"withheld": schema{"type": "array", "items": schema{"type": "string"}}}}, "withheld"),
 	} {

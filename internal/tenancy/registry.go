@@ -138,8 +138,8 @@ database_instances database_settings`
 // and why.
 var notAdopted = map[string]string{
 	"aci_connections":    "Its tenant_id column already holds the Azure tenant (text). Rename it to azure_tenant_id before adopting the table (TN5).",
-	"search_docs":        "Derived search index, rebuilt from the source rows and left out of snapshots; search is scoped by tenant in TN3.",
-	"search_blind":       "Derived search index (blind index of sealed fields); scoped with search in TN3.",
+	"search_docs":        "Derived search index, rebuilt from the source rows and left out of snapshots. Scoped by its own tenant_id, which the indexer copies from each document's source row (TN5); search filters by it in its queries rather than by row-level security.",
+	"search_blind":       "Derived search index (blind index of sealed fields), with its own tenant_id from the source row like search_docs (TN5).",
 	"search_plugin_docs": "Derived search index of plugin documents; scoped with search and plugins in TN3 and TN5.",
 }
 

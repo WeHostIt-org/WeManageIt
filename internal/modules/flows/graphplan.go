@@ -194,6 +194,11 @@ func (m *Module) enqueueRun(ctx context.Context, tx pgx.Tx, u platform.User, f F
 		}
 		return j, tx.Commit(ctx)
 	}
+	// The run is the Flow's tenant's, whoever starts it (tenant.go).
+	ctx, err := asFlowTenant(ctx, tx, f.ID)
+	if err != nil {
+		return jobs.Job{}, err
+	}
 	for k := range f.slots() {
 		sp, err := tx.Begin(ctx)
 		if err != nil {

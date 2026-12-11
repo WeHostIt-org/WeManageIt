@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Permissions add to roles. An instance role (viewer, operator, admin)
@@ -410,6 +411,9 @@ type AccessSettings struct {
 }
 
 func (m *Module) accessSettings(ctx context.Context) AccessSettings {
+	// A process-wide cache of platform settings: filled as the platform, so a
+	// request confined to a tenant never fills it (docs/TENANCY.md, Caches).
+	ctx = tenant.AsPlatform(ctx)
 	m.accessMu.Lock()
 	defer m.accessMu.Unlock()
 	if time.Since(m.accessAt) < 5*time.Second {

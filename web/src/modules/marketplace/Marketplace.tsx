@@ -64,6 +64,7 @@ import {
   sourceLabels,
   hostLabels,
 } from "./types";
+import { droppedNodeChecks, nodeGrants, nodeUnguarded } from "./nodegrants";
 import { LandsIn } from "./Preview";
 import {
   AddonDetail,
@@ -1491,13 +1492,17 @@ function grants(m: Manifest) {
   for (const f of c?.complianceFacts ?? []) out.push(`compliance:${f.family}`);
   if ((c?.complianceChecks ?? []).length > 0) out.push("compliance:checks");
   out.push(...unguarded(m));
+  // API 7 (pluginkit grants7): credential types and Flow node changes.
+  out.push(...nodeGrants(m));
   // API 12 (pluginkit grants12): a console reaches the connection's own
-  // address, or a host its plugin names on a port it declares.
+  // address, or a host its plugin names on a port it declares; a Flow
+  // operation names the guards it goes without.
   if (m.api >= 12)
     for (const c of m.consoles ?? []) {
       out.push(`console:${c.id}`);
       for (const p of c.ports ?? []) out.push(`console:${c.id}:port:${p}`);
     }
+  out.push(...nodeUnguarded(m));
   return out.sort();
 }
 
@@ -1552,6 +1557,7 @@ function changes(
         );
     }
   }
+  out.push(...droppedNodeChecks(next, prev));
   const consoles = new Map((prev.consoles ?? []).map((c) => [c.id, c]));
   for (const c of next.consoles ?? []) {
     const was = consoles.get(c.id);

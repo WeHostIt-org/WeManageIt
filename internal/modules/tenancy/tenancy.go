@@ -66,6 +66,11 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("GET /api/tenant/sections", m.OwnSections)
 	private.HandleFunc("PUT /api/tenant/sections", m.PutOwnSections)
 	private.HandleFunc("GET /api/tenant/usage", m.OwnUsage)
+	// The tenant's servers and containers, and their logs and metrics (TN5).
+	private.HandleFunc("GET /api/tenant/servers", m.OwnServers)
+	private.HandleFunc("GET /api/tenant/servers/{id}/containers", m.OwnServerContainers)
+	private.HandleFunc("GET /api/tenant/logs", m.OwnLogs)
+	private.HandleFunc("GET /api/tenant/metrics", m.OwnMetrics)
 	// Invitation pages: rate limited per address, small bodies only.
 	public.HandleFunc("POST /api/tenancy/invitations/offer", m.GetOffer)
 	public.HandleFunc("POST /api/tenancy/invitations/accept", m.Accept)

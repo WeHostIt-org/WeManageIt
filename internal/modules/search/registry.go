@@ -37,6 +37,12 @@ type Doc struct {
 	Link string
 	// Source is "core" or "plugin:<id>".
 	Source string
+	// Tenant owns the document. The indexer sets it from the row the
+	// document is read from (its tenant_id) or, for containers, from the
+	// container's tenant label and name together (workload.OwnerOf); never
+	// from a request. 0 is the platform. A search inside a tenant finds
+	// only that tenant's documents (Scope.predicate).
+	Tenant int64
 }
 
 // Field is a field the query language accepts for a type.
@@ -190,6 +196,9 @@ func normalize(d Doc) Doc {
 	}
 	if d.Source == "" {
 		d.Source = "core"
+	}
+	if d.Tenant <= 0 {
+		d.Tenant = 1
 	}
 	if d.Facets == nil {
 		d.Facets = map[string]any{}

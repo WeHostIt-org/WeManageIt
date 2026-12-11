@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/version"
 )
 
@@ -263,6 +264,9 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 // Active is the active Core's URL, looked up at most every 2 seconds;
 // "" when no active Core was seen recently.
 func (m *Module) Active(ctx context.Context) string {
+	// A process-wide cache of platform settings: filled as the platform, so a
+	// request confined to a tenant never fills it (docs/TENANCY.md, Caches).
+	ctx = tenant.AsPlatform(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if time.Since(m.looked) < 2*time.Second {

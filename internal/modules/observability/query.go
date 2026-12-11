@@ -191,6 +191,11 @@ func (m *Module) resolve(r *http.Request, uid string, logs bool) (sources.Source
 	if err != nil {
 		return nil, scope, err
 	}
+	// Inside a tenant only Core's own metrics and logs can be limited to
+	// the tenant's containers; every other source is refused there.
+	if scope.Owner != "" && uid != query.UIDMetrics && uid != query.UIDLogs {
+		return nil, scope, errForbidden
+	}
 	if src, ok := m.Engine.BuiltinSource(uid); ok {
 		return src, scope, nil
 	}
