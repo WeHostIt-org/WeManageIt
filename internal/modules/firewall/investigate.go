@@ -50,7 +50,8 @@ CREATE INDEX fw_report_schedules_due ON fw_report_schedules(next_at) WHERE enabl
 CREATE TABLE fw_report_runs(
  id uuid PRIMARY KEY, schedule_id uuid REFERENCES fw_report_schedules(id), kind text NOT NULL, title text NOT NULL,
  owner_id text NOT NULL, period_from timestamptz NOT NULL, period_to timestamptz NOT NULL, report jsonb NOT NULL,
- sha256 text NOT NULL, size integer NOT NULL, redacted boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL);
+ sha256 text NOT NULL, size integer NOT NULL, redacted boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL,
+ environment_ids text[] NOT NULL DEFAULT '{}', all_servers boolean NOT NULL DEFAULT true);
 CREATE INDEX fw_report_runs_owner ON fw_report_runs(owner_id, created_at DESC);
 CREATE INDEX fw_report_runs_created ON fw_report_runs(created_at);
 CREATE TABLE sec_event_hours(

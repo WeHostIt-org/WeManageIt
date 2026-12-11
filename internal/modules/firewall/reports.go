@@ -20,6 +20,7 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -798,6 +799,17 @@ func (m *Module) runSchedule(ctx context.Context, s Schedule, scheduled bool) (R
 		finish("skipped", "The owner is no longer active")
 		return ReportRun{}, errors.New("The schedule's owner is no longer active")
 	}
+	// The owner's access now, not when they scheduled it: the right, their
+	// role and the Servers they may read.
+	if !m.mayInvestigate(ctx, owner) {
+		finish("skipped", "The owner no longer holds the Firewall Investigations right")
+		return ReportRun{}, errors.New("The schedule's owner no longer holds the Firewall Investigations right")
+	}
+	sc, err := m.scopeOf(ctx, owner)
+	if err != nil {
+		finish("failed", "Reading the owner's access failed")
+		return ReportRun{}, err
+	}
 	rep, err := m.buildReport(ctx, owner, reportParams{kind: s.Kind, days: cadenceDays[s.Cadence], hunt: s.HuntID})
 	if err != nil {
 		finish("failed", printable(err.Error(), 200))
@@ -821,8 +833,9 @@ func (m *Module) runSchedule(ctx context.Context, s Schedule, scheduled bool) (R
 	}
 	sum := sha256.Sum256(body)
 	run := ReportRun{ID: platform.ID(), ScheduleID: s.ID, Kind: s.Kind, Title: rep.Title, From: rep.From, To: rep.To, SHA256: hex.EncodeToString(sum[:]), Size: len(body), CreatedAt: now}
-	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_report_runs(id,schedule_id,kind,title,owner_id,period_from,period_to,report,sha256,size,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		run.ID, s.ID, s.Kind, rep.Title, s.OwnerID, rep.From, rep.To, body, run.SHA256, run.Size, now); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO fw_report_runs(id,schedule_id,kind,title,owner_id,period_from,period_to,report,sha256,size,created_at,environment_ids,all_servers)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		run.ID, s.ID, s.Kind, rep.Title, s.OwnerID, rep.From, rep.To, body, run.SHA256, run.Size, now, sc.envs, sc.all); err != nil {
 		finish("failed", "Keeping the report failed")
 		return ReportRun{}, err
 	}
@@ -832,7 +845,9 @@ func (m *Module) runSchedule(ctx context.Context, s Schedule, scheduled bool) (R
 		for _, f := range rep.Summary {
 			summary[f.Label] = f.Value
 		}
-		m.Notify(ctx, ReportNotice{RunID: run.ID, ScheduleID: s.ID, Schedule: s.Name, Kind: s.Kind, Title: rep.Title, OwnerID: s.OwnerID, Summary: summary,
+		// Names are people's text and may hold an address; the notice
+		// carries counts only.
+		m.Notify(ctx, ReportNotice{RunID: run.ID, ScheduleID: s.ID, Schedule: withoutAddresses(s.Name), Kind: s.Kind, Title: withoutAddresses(rep.Title), OwnerID: s.OwnerID, Summary: summary,
 			Link: "#Firewall?tab=reports&run=" + run.ID})
 	}
 	return run, nil
@@ -875,8 +890,17 @@ func (m *Module) reportRun(w http.ResponseWriter, r *http.Request) {
 	}
 	var owner string
 	var body []byte
-	if err := m.DB.QueryRow(ctx, `SELECT owner_id,report FROM fw_report_runs WHERE id=$1`, id).Scan(&owner, &body); err != nil || (owner != u.ID && u.Role != "admin") {
+	var envs []string
+	var all bool
+	if err := m.DB.QueryRow(ctx, `SELECT owner_id,report,environment_ids,all_servers FROM fw_report_runs WHERE id=$1`, id).Scan(&owner, &body, &envs, &all); err != nil || (owner != u.ID && u.Role != "admin") {
 		platform.Error(w, 404, "Report not found")
+		return
+	}
+	if ok, err := m.runReadable(ctx, u, envs, all); err != nil {
+		platform.Error(w, 500, "Reading the report failed")
+		return
+	} else if !ok {
+		platform.Error(w, 403, "This report covers Servers you may no longer read")
 		return
 	}
 	var rep Report
@@ -888,6 +912,50 @@ func (m *Module) reportRun(w http.ResponseWriter, r *http.Request) {
 	if err := writeReport(w, rep, format, "firewall-"+rep.Kind+"-"+rep.GeneratedAt.Format("20060102")); err != nil {
 		platform.Error(w, 500, "Rendering the report failed")
 	}
+}
+
+// withoutAddresses replaces each address or range written in a text with
+// "an address".
+func withoutAddresses(s string) string {
+	var b strings.Builder
+	last := 0
+	for _, loc := range ipLiteral.FindAllStringIndex(s, -1) {
+		if _, err := netip.ParseAddr(s[loc[0]:loc[1]]); err != nil {
+			continue
+		}
+		end := loc[1]
+		if end < len(s) && s[end] == '/' {
+			for end++; end < len(s) && end-loc[1] <= 3 && s[end] >= '0' && s[end] <= '9'; end++ {
+			}
+		}
+		b.WriteString(s[last:loc[0]])
+		b.WriteString("an address")
+		last = end
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// runReadable decides who may read a kept run: administrators, and its
+// owner while their access now still covers what the run covered (every
+// Server it was built from that still exists, and Cloudflare when it held
+// Cloudflare). Nobody else, whatever the run's ID.
+func (m *Module) runReadable(ctx context.Context, u platform.User, envs []string, all bool) (bool, error) {
+	if u.Role == "admin" {
+		return true, nil
+	}
+	sc, err := m.scopeOf(ctx, u)
+	if err != nil {
+		return false, err
+	}
+	if all && !sc.all {
+		return false, nil
+	}
+	var missing int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM environments WHERE id::text = ANY($1) AND NOT (id::text = ANY($2))`, envs, sc.envs).Scan(&missing); err != nil {
+		return false, err
+	}
+	return missing == 0, nil
 }
 
 // truncateReportRuns cuts addresses in kept runs older than FullIPDays to

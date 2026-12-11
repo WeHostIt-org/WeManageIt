@@ -182,6 +182,89 @@ func TestNotesRedactAndNeedTheRight(t *testing.T) {
 	}
 }
 
+// TestScheduledReportsUseCurrentAccess builds each run with the owner's
+// access at the time it runs, skips owners who lost the right, keeps a run
+// readable only while its owner may still read what it covers, and keeps
+// addresses out of notices.
+func TestScheduledReportsUseCurrentAccess(t *testing.T) {
+	f := newFixture(t)
+	seedInvestigation(t, f)
+	if err := f.m.rollup(f.ctx); err != nil {
+		t.Fatal(err)
+	}
+	kim := platform.User{ID: platform.ID(), Username: "kim", Role: "admin"}
+	holds := true
+	f.m.HasRight = func(_ context.Context, id, right string) bool {
+		return right == InvestigateRight && id == kim.ID && holds
+	}
+	f.m.ActiveUser = func(_ context.Context, id string) (platform.User, bool) { return kim, id == kim.ID }
+	var notices []ReportNotice
+	f.m.Notify = func(_ context.Context, n ReportNotice) { notices = append(notices, n) }
+	code, body := f.as(kim, "POST", "/api/firewall/reports/schedules", ScheduleInput{Name: "Daily 203.0.113.77 watch", Kind: "attacks", Cadence: "daily", Enabled: true})
+	var s Schedule
+	json.Unmarshal(body, &s)
+	if code != 201 {
+		t.Fatalf("schedule %d %s", code, body)
+	}
+	runNow := func() (int, ReportRun) {
+		code, body := f.as(platform.User{ID: platform.ID(), Username: "root", Role: "admin"}, "POST", "/api/firewall/reports/schedules/"+s.ID+"/run", nil)
+		var r ReportRun
+		json.Unmarshal(body, &r)
+		return code, r
+	}
+	// Built while kim is an administrator: it covers every Server.
+	code, wide := runNow()
+	if code != 200 {
+		t.Fatalf("run as admin %d", code)
+	}
+	// Kim becomes a viewer of web-1 only: the next run holds web-1 alone.
+	kim.Role = "viewer"
+	onlyWeb(f)
+	code, narrow := runNow()
+	if code != 200 {
+		t.Fatalf("run as viewer %d", code)
+	}
+	_, body = f.as(kim, "GET", "/api/firewall/reports/runs/"+narrow.ID+"?format=csv", nil)
+	if strings.Contains(string(body), "secret-db-rule") || strings.Contains(string(body), "db-1") || !strings.Contains(string(body), "203.0.113.77") {
+		t.Fatalf("narrow run holds another Server or is empty: %s", body)
+	}
+	// The wide run is no longer kim's to read.
+	if code, _ := f.as(kim, "GET", "/api/firewall/reports/runs/"+wide.ID, nil); code != 403 {
+		t.Fatalf("viewer reads an all-Servers run: %d", code)
+	}
+	// Someone else cannot read either run by its ID.
+	lee := platform.User{ID: platform.ID(), Username: "lee", Role: "viewer"}
+	for _, id := range []string{wide.ID, narrow.ID} {
+		if code, _ := f.as(lee, "GET", "/api/firewall/reports/runs/"+id, nil); code != 404 {
+			t.Fatalf("lee reads kim's run: %d", code)
+		}
+	}
+	// Kim loses web-1: the narrow run goes too.
+	f.m.CanRead = func(context.Context, string, string, string) bool { return false }
+	if code, _ := f.as(kim, "GET", "/api/firewall/reports/runs/"+narrow.ID, nil); code != 403 {
+		t.Fatalf("run readable after losing its Server: %d", code)
+	}
+	// Kim loses the right: due runs are skipped.
+	holds = false
+	f.advance(2 * 24 * time.Hour)
+	before := len(notices)
+	f.m.runDueSchedules(f.ctx)
+	var state string
+	f.m.DB.QueryRow(f.ctx, `SELECT last_state FROM fw_report_schedules WHERE id=$1`, s.ID).Scan(&state)
+	if state != "skipped" || len(notices) != before {
+		t.Fatalf("ran without the right: state %q, notices %d", state, len(notices)-before)
+	}
+	for _, n := range notices {
+		raw, _ := json.Marshal(n)
+		if strings.Contains(string(raw), "203.0.113") {
+			t.Fatalf("notice carries an address: %s", raw)
+		}
+	}
+	if got := withoutAddresses("Hunt: 203.0.113.0/24 and 2001:db8::1 at 12:00"); got != "Hunt: an address and an address at 12:00" {
+		t.Fatalf("withoutAddresses %q", got)
+	}
+}
+
 // TestReportHTMLIsInert serves the HTML report as a sandboxed attachment
 // that browsers may not sniff, with every value escaped.
 func TestReportHTMLIsInert(t *testing.T) {
