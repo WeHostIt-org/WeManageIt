@@ -590,6 +590,10 @@ Where the plan and the code disagreed, the code was followed: the plan placed do
 - **Support consent.** Support access is visible to the tenant but needs no approval from it. A tenant setting that requires an owner's approval could come with TN4.
 - **Editions.** The tenancy module is in the full edition and the platform core every standalone edition carries; whether standalone editions should offer tenants at all is a product decision.
 - **Purge.** How long the default retention should be, and who may shorten it, is open until purge exists.
+- **Quota counting cost.** Each limited row counts its tenant's rows again, so a bulk insert or move of n rows into a limited tenant costs about n²/2 row visits (2,000 servers: about a second), and `environments`, `stacks`, `flows` and `auth_api_keys` have no index on `tenant_id`. A statement-level check or a per-tenant counter row would make it linear; both change how the triggers work.
+- **Upserts at a limit.** `INSERT … ON CONFLICT DO UPDATE` fires the insert check before the conflict is found, so at a limit it is refused even when it would only update an existing row. No route of a tenant does this today; a module opened later that upserts tenant rows would need an update instead.
+- **Cost for single-tenant installations.** The triggers exist whether or not a tenant does; for the platform's rows they cost the `WHEN` test only (measured about 2 µs a row on a bulk insert into `environments`). Installing them only once a tenant has limits would remove that, at the price of DDL while Core runs.
+- **What the API rate counts.** It is a fixed calendar minute per Core, and every request the gate admits counts, including ones a handler then refuses; any member can spend the minute for the others. Per-member shares, or counting writes only, are product choices.
 
 ## Remaining work by phase
 
