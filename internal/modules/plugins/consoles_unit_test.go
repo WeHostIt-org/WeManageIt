@@ -3,6 +3,7 @@ package plugins
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"wemanageit/internal/platform"
@@ -56,6 +57,81 @@ func TestConsoleLinesHostile(t *testing.T) {
 	}
 	if r := platform.CloseReason(strings.Repeat("é", 100)); !utf8.ValidString(r) || len(r) > 120 {
 		t.Fatalf("close reason: %q", r)
+	}
+}
+
+// TestConsoleLimits: a person cannot pile up tickets or open consoles
+// without end, nor can one plugin or all of them together, and each
+// release gives exactly one place back.
+func TestConsoleLimits(t *testing.T) {
+	ann, bob := platform.ID(), platform.ID()
+	defer consoleTickets.Range(func(k, v any) bool {
+		if u := v.(consoleTicket).user; u == ann || u == bob {
+			consoleTickets.Delete(k)
+		}
+		return true
+	})
+	exp := time.Now().Add(time.Minute)
+	for i := 0; i < consoleTicketsPerUser; i++ {
+		if err := storeTicket(platform.ID(), consoleTicket{user: ann, expires: exp}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := storeTicket(platform.ID(), consoleTicket{user: ann, expires: exp}); err == nil {
+		t.Fatal("a ninth waiting ticket was kept")
+	}
+	if err := storeTicket(platform.ID(), consoleTicket{user: bob, expires: exp}); err != nil {
+		t.Fatalf("another person is not held up: %v", err)
+	}
+	// Expired tickets do not count.
+	old := platform.ID()
+	consoleTickets.Store(old, consoleTicket{user: bob, expires: time.Now().Add(-time.Second)})
+	if err := storeTicket(platform.ID(), consoleTicket{user: bob, expires: exp}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := consoleTickets.Load(old); ok {
+		t.Fatal("an expired ticket was kept")
+	}
+
+	var held []func()
+	for i := 0; i < consolesPerUser; i++ {
+		r, err := reserveConsole(ann, "p1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, r)
+	}
+	if _, err := reserveConsole(ann, "p2"); err == nil {
+		t.Fatal("a fifth console for one person")
+	}
+	held[0]()
+	held[0]() // twice gives back one place only
+	r, err := reserveConsole(ann, "p2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	held = append(held[1:], r)
+	if _, err := reserveConsole(ann, "p2"); err == nil {
+		t.Fatal("a released place was given back twice")
+	}
+	for i := 0; i < consolesPerPlugin-consolesPerUser+1; i++ {
+		r, err := reserveConsole(platform.ID(), "p1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, r)
+	}
+	if _, err := reserveConsole(bob, "p1"); err == nil || !strings.Contains(err.Error(), "This plugin") {
+		t.Fatalf("plugin limit: %v", err)
+	}
+	for _, r := range held {
+		r()
+	}
+	consoleOpenMu.Lock()
+	left := len(consoleOpen)
+	consoleOpenMu.Unlock()
+	if left != 0 {
+		t.Fatalf("counts left: %d", left)
 	}
 }
 

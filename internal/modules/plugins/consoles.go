@@ -58,6 +58,91 @@ type consoleTicket struct {
 
 var consoleTickets sync.Map
 
+// How many tickets may wait, and consoles be open, on this Core: a person
+// cannot fill memory with tickets or hold open connections without end.
+const (
+	consoleTicketsPerUser = 8
+	consoleTicketsTotal   = 1000
+	consolesPerUser       = 4
+	consolesPerPlugin     = 32
+	consolesTotal         = 64
+)
+
+var (
+	consoleTicketMu sync.Mutex
+	consoleOpenMu   sync.Mutex
+	consoleOpen     = map[string]int{}
+)
+
+// errConsoleBusy is a limit on tickets or open consoles.
+type errConsoleBusy struct{ msg string }
+
+func (e errConsoleBusy) Error() string { return e.msg }
+
+// storeTicket keeps a ticket, after forgetting expired ones, within the
+// limits per person and in all.
+func storeTicket(id string, t consoleTicket) error {
+	consoleTicketMu.Lock()
+	defer consoleTicketMu.Unlock()
+	now := time.Now()
+	total, mine := 0, 0
+	consoleTickets.Range(func(k, v any) bool {
+		x := v.(consoleTicket)
+		if x.expires.Before(now) {
+			consoleTickets.Delete(k)
+			return true
+		}
+		total++
+		if x.user == t.user {
+			mine++
+		}
+		return true
+	})
+	if mine >= consoleTicketsPerUser {
+		return errConsoleBusy{fmt.Sprintf("Up to %d consoles may be opening at once; wait a minute", consoleTicketsPerUser)}
+	}
+	if total >= consoleTicketsTotal {
+		return errConsoleBusy{"Too many consoles are opening; wait a minute"}
+	}
+	consoleTickets.Store(id, t)
+	return nil
+}
+
+// reserveConsole counts an open console for its person and plugin, within
+// the limits; release gives it back.
+func reserveConsole(user, plugin string) (release func(), err error) {
+	keys := []string{"user:" + user, "plugin:" + plugin, "all"}
+	limits := []int{consolesPerUser, consolesPerPlugin, consolesTotal}
+	consoleOpenMu.Lock()
+	defer consoleOpenMu.Unlock()
+	for i, k := range keys {
+		if consoleOpen[k] >= limits[i] {
+			switch i {
+			case 0:
+				return nil, errConsoleBusy{fmt.Sprintf("You have %d consoles open; close one first", consolesPerUser)}
+			case 1:
+				return nil, errConsoleBusy{fmt.Sprintf("This plugin has %d consoles open; close one first", consolesPerPlugin)}
+			}
+			return nil, errConsoleBusy{fmt.Sprintf("%d consoles are open on this WeManageIt; close one first", consolesTotal)}
+		}
+	}
+	for _, k := range keys {
+		consoleOpen[k]++
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			consoleOpenMu.Lock()
+			defer consoleOpenMu.Unlock()
+			for _, k := range keys {
+				if consoleOpen[k]--; consoleOpen[k] <= 0 {
+					delete(consoleOpen, k)
+				}
+			}
+		})
+	}, nil
+}
+
 // consoleClient dials a console's socket. Its host is chosen by the
 // plugin, not typed by an administrator, so this machine and link-local
 // addresses are never reached, whatever the private switch says; tests
@@ -186,14 +271,18 @@ func (m *Module) consoleTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	t := consoleTicket{user: u.ID, plugin: p.ID, console: c.ID, conn: in.Connection, scope: in.Scope, args: in.Args, expires: time.Now().Add(consoleTicketTTL)}
+	// Fail early when the person could not open another console anyway.
+	release, err := reserveConsole(u.ID, p.ID)
+	if err != nil {
+		platform.Error(w, 429, err.Error())
+		return
+	}
+	release()
 	id := strings.ReplaceAll(platform.ID()+platform.ID(), "-", "")
-	consoleTickets.Store(id, t)
-	consoleTickets.Range(func(k, v any) bool {
-		if v.(consoleTicket).expires.Before(time.Now()) {
-			consoleTickets.Delete(k)
-		}
-		return true
-	})
+	if err := storeTicket(id, t); err != nil {
+		platform.Error(w, 429, err.Error())
+		return
+	}
 	input := m.mayType(r.Context(), p, own, c, in.Connection, u) == nil
 	platform.JSON(w, 201, ConsoleTicket{ID: id, Path: "/api/plugins/" + p.ID + "/consoles/" + c.ID + "/socket/" + id, Expires: t.expires, Input: input})
 }
@@ -316,6 +405,12 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 		_ = browser.Write(wctx, websocket.MessageText, b)
 		_ = browser.Close(websocket.StatusNormalClosure, platform.CloseReason(msg))
 	}
+	release, err := reserveConsole(u.ID, p.ID)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
+	defer release()
 	spec, err := m.openConsole(r.Context(), r, p, c, g, t)
 	if err != nil {
 		fail("Could not open the console: " + err.Error())
