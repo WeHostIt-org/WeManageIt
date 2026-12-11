@@ -390,8 +390,8 @@ func (r Report) PDF() ([]byte, error) {
 				header()
 			}
 			for _, c := range row {
-				if len(c) > 60 {
-					c = c[:57] + "..."
+				if r := []rune(c); len(r) > 60 {
+					c = string(r[:57]) + "..."
 				}
 				pdf.CellFormat(width, 5, tr(c), "1", 0, "L", false, 0, "")
 			}
@@ -447,15 +447,33 @@ func writeReport(w http.ResponseWriter, rep Report, format, name string) error {
 	}
 	sum := sha256.Sum256(body)
 	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-WMI-Report-SHA256", hex.EncodeToString(sum[:]))
 	if format != "" && format != "json" {
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.`+ext+`"`)
+		w.Header().Set("Content-Disposition", `attachment; filename="`+safeFileName(name)+`.`+ext+`"`)
 	}
-	if format == "html" {
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-	}
+	// Whatever the format, a report opened in a browser runs no script and
+	// loads nothing: the HTML one is a sandboxed page with inline styles.
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	_, _ = w.Write(body)
 	return nil
+}
+
+// safeFileName keeps letters, digits, hyphens and underscores of a
+// download's name, so nothing a person or a source chose can break out of
+// the Content-Disposition header.
+func safeFileName(s string) string {
+	b := []byte{}
+	for i := 0; i < len(s) && len(b) < 100; i++ {
+		c := s[i]
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' {
+			b = append(b, c)
+		}
+	}
+	if len(b) == 0 {
+		return "firewall-report"
+	}
+	return string(b)
 }
 
 func validFormat(f string) bool {

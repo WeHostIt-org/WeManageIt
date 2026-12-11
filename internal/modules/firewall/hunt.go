@@ -283,34 +283,86 @@ func (m *Module) hunt(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, res)
 		return
 	}
-	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "firewall.hunt.export", "firewall", "success", map[string]any{"format": format, "rows": len(res.Events), "query": q}))
-	name := "firewall-hunt-" + m.now().UTC().Format("20060102-150405")
+	name := safeFileName("firewall-hunt-" + m.now().UTC().Format("20060102-150405"))
+	var body []byte
+	var rows int
+	ctype := "application/json"
 	if format == "json" {
-		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
-		platform.JSON(w, 200, res.Events)
-		return
+		body, rows = eventsJSON(res.Events, huntExportBytes)
+	} else {
+		body, rows = eventsCSVCapped(res.Events, huntExportBytes)
+		ctype = "text/csv; charset=utf-8"
 	}
-	body := eventsCSV(res.Events)
-	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "firewall.hunt.export", "firewall", "success", map[string]any{"format": format, "rows": rows, "cut": rows < len(res.Events), "query": q}))
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.`+format+`"`)
+	if rows < len(res.Events) {
+		w.Header().Set("X-WMI-Export-Truncated", strconv.Itoa(rows))
+	}
 	_, _ = w.Write(body)
 }
 
+// huntExportBytes caps one export, whatever its rows hold.
+const huntExportBytes = 16 << 20
+
 // eventsCSV writes events as CSV, every cell guarded against formulas.
 func eventsCSV(list []Event) []byte {
+	b, _ := eventsCSVCapped(list, 0)
+	return b
+}
+
+// eventsCSVCapped writes events as CSV and stops before a row would take
+// the output past limit bytes (0 for none); it says how many rows it kept.
+func eventsCSVCapped(list []Event, limit int) ([]byte, int) {
 	var b bytes.Buffer
 	cw := csv.NewWriter(&b)
 	_ = cw.Write([]string{"Time", "Source", "Action", "Source Address", "Destination", "Port", "Protocol", "Rule", "Server", "Country", "ASN", "Weight", "Host", "Method", "Path", "Status", "User Agent"})
+	cw.Flush()
+	kept := 0
+	var line bytes.Buffer
+	lw := csv.NewWriter(&line)
 	for _, e := range list {
 		row := []string{e.At.UTC().Format(time.RFC3339), e.Source, e.Action, e.SrcIP, e.DstIP, itoa0(e.Port), e.Proto, e.Rule, e.Server, e.Geo, strconv.FormatInt(e.ASN, 10),
 			strconv.Itoa(e.Weight), e.Host, e.Method, e.Path, itoa0(e.Status), e.UserAgent}
 		for i := range row {
 			row[i] = csvSafe(row[i])
 		}
-		_ = cw.Write(row)
+		line.Reset()
+		_ = lw.Write(row)
+		lw.Flush()
+		if limit > 0 && b.Len()+line.Len() > limit {
+			break
+		}
+		b.Write(line.Bytes())
+		kept++
 	}
-	cw.Flush()
-	return b.Bytes()
+	return b.Bytes(), kept
+}
+
+// eventsJSON writes events as a JSON array, stopping before an event would
+// take the output past limit bytes; it says how many it kept.
+func eventsJSON(list []Event, limit int) ([]byte, int) {
+	var b bytes.Buffer
+	b.WriteByte('[')
+	kept := 0
+	for _, e := range list {
+		one, err := json.Marshal(e)
+		if err != nil {
+			continue
+		}
+		if b.Len()+len(one)+2 > limit {
+			break
+		}
+		if kept > 0 {
+			b.WriteByte(',')
+		}
+		b.Write(one)
+		kept++
+	}
+	b.WriteString("]\n")
+	return b.Bytes(), kept
 }
 
 func itoa0(n int) string {
