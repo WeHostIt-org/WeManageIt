@@ -77,7 +77,7 @@ WeHostIt publishes the official catalog from the public [wemanageit-plugins](htt
 
 - **A token** is only needed when an installation reads a private mirror of the catalog. Set it with the key icon (**Access token**). It is encrypted, never shown again, and only sent to the catalog's own host.
 - **The catalog's address and public keys** are part of WeManageIt. `WMI_OFFICIAL_CATALOG_URL` and `WMI_OFFICIAL_CATALOG_KEY` override them, for testing a catalog or before a build carries the official key. `WMI_OFFICIAL_CATALOG_KEY` may list several keys, separated by commas, for a key rotation.
-- **Channels**: WeManageIt reads the `v2` channel, which lists every version of each official plugin, and offers the newest one it can run. WeManageIt before plugin API 2 reads `stable`, which lists only plugin API 1 versions, such as Mailcow 1.1.0 and Cloudflare 1.0.0.
+- **Channels**: WeManageIt reads the `v3` channel, which lists every version of each official plugin, and offers the newest one it can run. WeManageIt 1.15 to 1.35 read `v2`, which is frozen: it keeps the plugins and versions it listed when `v3` began, so those installations keep a working catalog but see no newer plugins or versions, and their Marketplace notes `WeManageIt offers wemanageit.newer-plugins 1.0.0 needs plugin API 999; update WeManageIt to install it.` Update WeManageIt to see newer plugins. Until the official catalog first publishes `v3`, WeManageIt reads the frozen `v2` beside it, verified the same way; once it has read `v3` it never goes back to `v2`. WeManageIt before plugin API 2 reads `stable`, which lists only plugin API 1 versions, such as Mailcow 1.1.0 and Cloudflare 1.0.0.
 - **The official catalog cannot be removed.**
 
 ### Other catalogs
@@ -493,7 +493,7 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 
 The index also names a channel (`--channel`, `stable` by default), a serial (the time it was written) and an expiry date (`--days`, 30 by default). Publish the index again before it expires, for example from a scheduled pipeline, or WeManageIt stops offering its plugins. Keep each catalog address on one channel: WeManageIt refuses an index for another channel, or one older than the last it read.
 
-A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable` and `v2` channels.
+A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable`, `v2` and `v3` channels.
 
 To release a new version, pack it, run `index` again and upload both files. Keep the private key secret and backed up: losing it means administrators must add a new key.
 
@@ -1118,7 +1118,7 @@ Which WeManageIt runs which plugin API:
 | 1.28 to 1.33 | 9 |
 | Later versions | 11 |
 
-WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 10 version beside an API 9 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 32 MiB from 1.25; 1.24 and earlier read up to 4 MiB.
+WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 10 version beside an API 9 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 64 MiB from the release after 1.35, 32 MiB from 1.25 to 1.35, and 4 MiB in 1.24 and earlier. A larger index is refused before it is read in full, with the limit in the message, and the catalog keeps the last index it verified.
 
 ## Credentials per path and private addresses (API 10)
 
