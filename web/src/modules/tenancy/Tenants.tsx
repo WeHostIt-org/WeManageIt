@@ -29,6 +29,7 @@ import {
   MembersPanel,
 } from "./panels";
 import { PlatformSectionsPanel } from "./open";
+import { DomainsPanel } from "./brand";
 import { PlansPanel, QuotaPanel, UsageOverviewPanel } from "./quotas";
 import { NodesPanel } from "./nodes";
 import {
@@ -478,6 +479,7 @@ function TenantDetail({
           { id: "activity", label: "Activity" },
           { id: "sections", label: "Sections" },
           { id: "quota", label: "Quota" },
+          { id: "domains", label: "Domains" },
         ]}
       >
         {tab === "overview" && (
@@ -534,6 +536,7 @@ function TenantDetail({
           <PlatformSectionsPanel base={base} readOnly={archived} />
         )}
         {tab === "quota" && <QuotaPanel base={base} readOnly={archived} />}
+        {tab === "domains" && <DomainsPanel base={base} readOnly={archived} />}
       </Tabs>
       {dialog === "member" && (
         <AddMemberDialog

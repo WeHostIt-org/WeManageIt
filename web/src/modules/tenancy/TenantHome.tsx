@@ -15,6 +15,15 @@ import { OwnUsagePanel } from "./quotas";
 import { LogsPanel, ServersPanel } from "./workloads";
 import { StacksPanel } from "./stacks";
 import {
+  assetURL,
+  BrandingPanel,
+  brandStyle,
+  DomainsPanel,
+  GetStarted,
+  TenantLogo,
+  useTenantIcon,
+} from "./brand";
+import {
   roleLabel,
   statusLabels,
   statusTone,
@@ -155,6 +164,8 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "policy", label: "Security Policy" },
   { id: "sections", label: "Sections" },
   { id: "usage", label: "Usage" },
+  { id: "branding", label: "Branding" },
+  { id: "domains", label: "Domains" },
   { id: "api-keys", label: "API Keys" },
   { id: "account", label: "Your Account" },
 ];
@@ -208,10 +219,20 @@ export function TenantShell({
     .filter((t) => t.id !== "account" || !current.support)
     .map((t) => (t.id === "members" ? { ...t, badge: view?.members } : t));
   const active = tabs.some((t) => t.id === tab) ? tab : "overview";
+  // The tenant's branding (TN6): its accents on these pages, its logo
+  // beside the WeManageIt mark and its icon on the browser tab.
+  const brand = view?.brand;
+  useTenantIcon(assetURL("/tenant/branding", "icon", brand));
   return (
-    <div className="tenancy-shell">
+    <div className="tenancy-shell" {...brandStyle(brand)}>
       <header className="tenancy-topbar">
-        <Brand />
+        <div className="tenancy-marks">
+          <Brand />
+          <TenantLogo
+            src={assetURL("/tenant/branding", "logo", brand)}
+            name={current.name}
+          />
+        </div>
         <div className="tenancy-topbar-actions">
           <TenantSwitcher me={me} />
           <span className="muted">
@@ -259,6 +280,9 @@ export function TenantShell({
         <h1>{current.name}</h1>
         <ErrorBox error={error} />
         <Tabs label="Tenant" tabs={tabs} active={active} onChange={setTab}>
+          {active === "overview" && manage && (
+            <GetStarted readOnly={readOnly} onOpen={setTab} />
+          )}
           {active === "overview" && (
             <section className="panel tenancy-panel">
               <h2>Overview</h2>
@@ -320,6 +344,13 @@ export function TenantShell({
             />
           )}
           {active === "usage" && <OwnUsagePanel />}
+          {active === "branding" && (
+            <BrandingPanel
+              readOnly={readOnly}
+              onSaved={() => void loadView()}
+            />
+          )}
+          {active === "domains" && <DomainsPanel readOnly={readOnly} />}
           {active === "api-keys" && (
             <APIKeysPanel
               readOnly={readOnly}

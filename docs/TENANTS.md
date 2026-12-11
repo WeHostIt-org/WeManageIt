@@ -14,7 +14,7 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
 | Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
-| **Tenant Admin** | Members, invitations, the security policy and sections of their tenant; not owners |
+| **Tenant Admin** | Members, invitations, the security policy, sections, branding and domains of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
 | **Billing** | Read their tenant's overview, members and usage; their own notifications; read-only API keys |
 | **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
@@ -54,8 +54,37 @@ People can sign in two ways:
 
 - **At the usual address.** After signing in, someone with one tenant goes straight to it; someone with several chooses one; platform staff go to the platform. Switch tenants at any time with the tenant name at the top of the page.
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
+- **At the tenant's own domain**, when it has one ([Your Own Domain](#your-own-domain)). The sign-in page shows the tenant's name, logo and sign-in text, and only the tenant's members can sign in, with a password and second factor. Single sign-on, passkey-only sign-in and creating an account stay at the usual address.
 
 Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+
+## Getting Started
+
+A new tenant's **Overview** shows its Owners and Admins a **Get Started** list: see the servers your provider offers, run your first Stack, invite your team, require a second factor, add your branding and connect your domain. Each step is ticked from what the tenant has, whoever did it. Steps for sections your provider withheld are left out. **Dismiss** hides the list for every Owner and Admin of the tenant.
+
+## Branding
+
+Tenant Owners and Tenant Admins brand their tenant on its **Branding** tab:
+
+- **Logo**: a PNG or JPEG of up to 256 KB, 16 to 1024 pixels a side and at most eight times as wide as it is tall. It shows beside WeManageIt's mark at the top of your pages and on your domain's sign-in page.
+- **Icon**: a square PNG or JPEG, 16 to 512 pixels, shown as the browser tab's icon on your pages.
+- **Light theme accent** and **Dark theme accent**: the colour of links, focus rings and checked controls in each theme, as `#rrggbb`. Each must reach a contrast of 4.5:1 on every background of its theme, so text stays readable; the tab says by how much a colour falls short. Leave one empty to keep WeManageIt's.
+- **Sign-in text**: up to 500 characters of plain text for your domain's sign-in page, such as who to ask for access.
+
+Images are checked and stored again as PNG; anything else is refused. Changes need a recent sign-in in the browser and are recorded in your **Activity**. The tenant's name is the one your provider gave it, and WeManageIt's own name always stays. Branding shows only to your members and on your own domain, never on the usual sign-in page or at `/t/<slug>`. Your provider can withhold Branding; it then shows nowhere.
+
+## Your Own Domain
+
+Tenant Owners and Tenant Admins can give their members their own address for WeManageIt, such as `panel.example.com`, on the **Domains** tab:
+
+1. Ask your provider to route the domain to WeManageIt with TLS. Your provider decides whether and how.
+2. Select **Add Domain** and give the domain. You can have up to 5.
+3. At your DNS provider, add the TXT record the tab shows: the name `_wemanageit-tenant.<domain>` with the value `wmi-tenant=…`.
+4. Select **Verify**. DNS changes can take a while to appear; try again later if the record is not found yet.
+
+Once verified, everything at that domain is your tenant: people sign in there as your members only, and every page and API request there acts in your tenant, whatever else it names. Only the pages, sign-in and the API work there. **Remove** disconnects a domain at once; adding it again needs a new record. A domain that another tenant, or your provider, already uses cannot be connected.
+
+Platform staff see each tenant's domains, removed ones included, on its **Domains** tab in **Security & access → Tenants**, and can **Disconnect** one; withholding the Domains section disconnects them all. Route only domains shown as verified to WeManageIt in your reverse proxy, with the Host header unchanged; WeManageIt issues no certificates for them.
 
 ## Notifications
 
@@ -184,4 +213,4 @@ Platform staff can list, create, suspend, resume, invite to and export tenants, 
 
 ## API
 
-Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant and accepting invitations. An API key acts in the tenant it was made in and needs no tenant header; a header naming any other tenant is refused. A browser session may send the `X-WMI-Tenant` header to name a tenant for one request; it is accepted only for tenants the person may enter.
+Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant, accepting invitations and a domain's sign-in branding. An API key acts in the tenant it was made in and needs no tenant header; a header naming any other tenant is refused. A browser session may send the `X-WMI-Tenant` header to name a tenant for one request; it is accepted only for tenants the person may enter.
