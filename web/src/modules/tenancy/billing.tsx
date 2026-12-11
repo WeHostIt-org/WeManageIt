@@ -146,7 +146,7 @@ export function BillingPanel({ onOpen }: { onOpen: (tenant: number) => void }) {
                       {l.linked ? (
                         l.customerRef
                       ) : (
-                        <span className="muted">Not linked</span>
+                        <span className="muted">None</span>
                       )}
                     </td>
                     <td>
@@ -808,7 +808,7 @@ export function OwnBillingPanel() {
               [
                 "Billing",
                 data.status === "none" ? (
-                  "Not handled through WeManageIt"
+                  "Not linked to a billing system"
                 ) : (
                   <Status tone={billingStatusTone(data.status)}>
                     {billingStatusLabels[data.status]}
