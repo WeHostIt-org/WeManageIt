@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/netip"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -153,7 +152,7 @@ func readIDS(ctx context.Context, h idsSources, in agentprotocol.IDSReadRequest)
 	if maxAlerts <= 0 || maxAlerts > agentprotocol.MaxIDSAlerts {
 		maxAlerts = agentprotocol.MaxIDSAlerts
 	}
-	g := &idsAgg{in: in, local: h.local, flows: map[flowAggKey]*agentprotocol.TrafficFlow{}, now: h.now}
+	g := &idsAgg{in: in, local: h.local, flows: map[flowAggKey]*agentprotocol.TrafficFlow{}, now: h.now, deadline: time.Now().Add(idsReadTime)}
 	budget := int64(agentprotocol.IDSReadBytes)
 	found := false
 	for _, engine := range []string{agentprotocol.IDSSuricata, agentprotocol.IDSZeek} {
@@ -172,9 +171,10 @@ func readIDS(ctx context.Context, h idsSources, in agentprotocol.IDSReadRequest)
 		if engine == agentprotocol.IDSZeek {
 			dir = agentprotocol.IDSZeekLogDir
 		}
-		abs := filepath.Join(h.root, filepath.FromSlash(dir))
-		st, err := os.Lstat(abs)
-		if err != nil || !st.IsDir() {
+		// The directory is opened without following a symlink on any
+		// component (idsfs.go): the add-on's user may write in it.
+		d, err := openIDSDir(h.root, dir)
+		if err != nil {
 			if e.State != agentprotocol.IDSAbsent {
 				found = true
 				e.Message = "Its log directory /" + dir + " is missing; install it from the add-on so it writes there"
@@ -185,13 +185,22 @@ func readIDS(ctx context.Context, h idsSources, in agentprotocol.IDSReadRequest)
 		found = true
 		g.engine = engine
 		if engine == agentprotocol.IDSSuricata {
-			res.Cursors["suricata"], budget = readEve(abs, in.Cursors["suricata"], budget, g, h.now(), &res)
+			res.Cursors["suricata"], budget = readEve(d, in.Cursors["suricata"], budget, g, h.now(), &res)
 		} else {
-			for key, name := range zeekLogs {
-				res.Cursors[key], budget = readZeek(abs, name, in.Cursors[key], budget, g, &res)
+			keys := make([]string, 0, len(zeekLogs))
+			for key := range zeekLogs {
+				keys = append(keys, key)
 			}
-			res.Pruned += pruneRotated(filepath.Join(abs, "rotated"), regexp.MustCompile(`\.log(\.gz)?$`), "", h.now())
+			sort.Strings(keys)
+			for _, key := range keys {
+				res.Cursors[key], budget = readZeek(d, zeekLogs[key], in.Cursors[key], budget, g, &res)
+			}
+			if rd, err := d.sub("rotated"); err == nil {
+				res.Pruned += pruneRotated(rd, zeekRotated, "", h.now())
+				rd.close()
+			}
 		}
+		d.close()
 		if engine == agentprotocol.IDSSuricata && g.stats != nil {
 			e.RulesLoaded, e.RulesFailed = g.stats.loaded, g.stats.failed
 		}
@@ -219,15 +228,18 @@ func readIDS(ctx context.Context, h idsSources, in agentprotocol.IDSReadRequest)
 // "eve|<name>|<inode>|<offset>", in name order, within the budget. A first
 // read starts at the end of the newest file. It then removes rotated files
 // already read and older than a day.
-func readEve(dir, cursor string, budget int64, g *idsAgg, now time.Time, res *agentprotocol.IDSRead) (string, int64) {
-	entries, err := os.ReadDir(dir)
+func readEve(d *idsDir, cursor string, budget int64, g *idsAgg, now time.Time, res *agentprotocol.IDSRead) (string, int64) {
+	all, err := d.names(idsMaxEntries)
 	if err != nil {
 		return cursor, budget
 	}
 	var names []string
-	for _, e := range entries {
-		if eveName.MatchString(e.Name()) && e.Type().IsRegular() {
-			names = append(names, e.Name())
+	for _, name := range all {
+		if !eveName.MatchString(name) {
+			continue
+		}
+		if st, err := d.lstat(name); err == nil && d.fileOK(st) {
+			names = append(names, name)
 		}
 	}
 	sort.Strings(names)
@@ -242,84 +254,113 @@ func readEve(dir, cursor string, budget int64, g *idsAgg, now time.Time, res *ag
 	if len(parts) != 4 || parts[0] != "eve" {
 		// First read: the newest file's end.
 		name := names[len(names)-1]
-		st, err := os.Lstat(filepath.Join(dir, name))
+		st, err := d.lstat(name)
 		if err != nil {
 			return cursor, budget
 		}
-		ino, _ := fileInode(st)
-		return "eve|" + name + "|" + strconv.FormatUint(ino, 10) + "|" + strconv.FormatInt(st.Size(), 10), budget
+		return "eve|" + name + "|" + strconv.FormatUint(st.ino, 10) + "|" + strconv.FormatInt(st.size, 10), budget
 	}
 	curName, curInode := parts[1], parts[2]
-	curOffset, _ := strconv.ParseInt(parts[3], 10, 64)
+	curOffset, err := strconv.ParseInt(parts[3], 10, 64)
+	if err != nil || curOffset < 0 {
+		curOffset = 0
+	}
 	out := cursor
 	for _, name := range names {
 		if name < curName {
 			continue
 		}
-		path := filepath.Join(dir, name)
-		st, err := os.Lstat(path)
-		if err != nil || !st.Mode().IsRegular() {
+		if budget <= 0 || g.full() {
+			break
+		}
+		f, st, err := d.openFile(name)
+		if err != nil {
 			continue
 		}
-		ino, _ := fileInode(st)
-		inode := strconv.FormatUint(ino, 10)
+		inode := strconv.FormatUint(st.ino, 10)
 		offset := int64(0)
-		if name == curName && inode == curInode && curOffset <= st.Size() {
+		if name == curName && inode == curInode && curOffset <= st.size {
 			offset = curOffset
 		}
-		if budget <= 0 {
-			break
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			break
-		}
-		_, _ = f.Seek(offset, io.SeekStart)
-		buf, _ := io.ReadAll(io.LimitReader(f, budget))
+		n := readIDSLines(f, offset, &budget, g, func(line []byte) { g.eve(line) }, res)
 		f.Close()
-		if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
-			buf = buf[:i+1]
-		} else {
-			buf = nil
-		}
-		budget -= int64(len(buf))
-		for _, line := range bytes.Split(buf, []byte("\n")) {
-			if len(bytes.TrimSpace(line)) > 0 {
-				res.Lines++
-				g.eve(line)
-			}
-		}
-		out = "eve|" + name + "|" + inode + "|" + strconv.FormatInt(offset+int64(len(buf)), 10)
+		out = "eve|" + name + "|" + inode + "|" + strconv.FormatInt(offset+n, 10)
 		curName = name
-		if offset+int64(len(buf)) < st.Size() {
-			// The budget ran out inside this file.
+		if offset+n < st.size {
+			// The budget or a cap ran out inside this file.
 			break
 		}
 	}
 	// Rotated files before the one being read are done with.
-	res.Pruned += pruneRotated(dir, eveName, curName, now)
+	res.Pruned += pruneRotated(d, eveName, curName, now)
 	return out, budget
 }
 
-// pruneRotated removes regular files directly in dir whose names match,
-// sort before upTo (when set), and were last written more than IDSLogKeep
-// ago. Links and directories are left alone.
-func pruneRotated(dir string, match *regexp.Regexp, upTo string, now time.Time) int {
-	entries, err := os.ReadDir(dir)
+// Caps of one read besides IDSReadBytes, fixed in the agent: the entries
+// of a log directory looked at, the lines parsed and the time spent.
+const (
+	idsMaxEntries = 4096
+	idsMaxLines   = 200000
+	idsReadTime   = 20 * time.Second
+)
+
+// readIDSLines reads whole lines of f from offset within the budget, at most
+// idsMaxLines and idsReadTime in all, and returns the bytes consumed.
+func readIDSLines(f *os.File, offset int64, budget *int64, g *idsAgg, take func([]byte), res *agentprotocol.IDSRead) int64 {
+	if *budget <= 0 || g.full() {
+		return 0
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return 0
+	}
+	buf, _ := io.ReadAll(io.LimitReader(f, *budget))
+	if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
+		buf = buf[:i+1]
+	} else {
+		buf = nil
+	}
+	used := int64(0)
+	for len(buf) > 0 {
+		if g.full() {
+			break
+		}
+		i := bytes.IndexByte(buf, '\n')
+		line := buf[:i]
+		buf = buf[i+1:]
+		used += int64(i + 1)
+		if len(bytes.TrimSpace(line)) > 0 {
+			res.Lines++
+			g.lines++
+			take(line)
+		}
+	}
+	*budget -= used
+	return used
+}
+
+// zeekRotated is a log Zeek rotated into rotated/: its name, the time it
+// was opened (and closed), .log and optionally .gz.
+var zeekRotated = regexp.MustCompile(`^[a-z0-9_]{1,40}\.[0-9][0-9_:.-]{9,60}\.log(\.gz)?$`)
+
+// pruneRotated removes files directly in d whose names match, sort before
+// upTo (when set), and were last written more than IDSLogKeep ago: regular
+// files with one link owned by root or the directory's owner, removed with
+// unlinkat on d's handle. Links, directories, FIFOs and devices are left.
+func pruneRotated(d *idsDir, match *regexp.Regexp, upTo string, now time.Time) int {
+	names, err := d.names(idsMaxEntries)
 	if err != nil {
 		return 0
 	}
 	n := 0
-	for _, e := range entries {
-		name := e.Name()
+	for _, name := range names {
 		if !match.MatchString(name) || (upTo != "" && name >= upTo) || name == "eve.json" {
 			continue
 		}
-		st, err := os.Lstat(filepath.Join(dir, name))
-		if err != nil || !st.Mode().IsRegular() || now.Sub(st.ModTime()) < agentprotocol.IDSLogKeep {
+		st, err := d.lstat(name)
+		if err != nil || !d.fileOK(st) || now.Sub(st.mtime) < agentprotocol.IDSLogKeep {
 			continue
 		}
-		if os.Remove(filepath.Join(dir, name)) == nil {
+		if d.remove(name) == nil {
 			n++
 		}
 	}
@@ -328,50 +369,34 @@ func pruneRotated(dir string, match *regexp.Regexp, upTo string, now time.Time) 
 
 // readZeek follows one Zeek log by "zeek|<name>|<inode>|<offset>". A first
 // read starts at its end; a new inode (Zeek rotated it) starts at 0.
-func readZeek(dir, name, cursor string, budget int64, g *idsAgg, res *agentprotocol.IDSRead) (string, int64) {
-	path := filepath.Join(dir, name)
-	st, err := os.Lstat(path)
-	if err != nil || !st.Mode().IsRegular() {
+func readZeek(d *idsDir, name, cursor string, budget int64, g *idsAgg, res *agentprotocol.IDSRead) (string, int64) {
+	f, st, err := d.openFile(name)
+	if err != nil {
 		if cursor == "" {
 			// Not written yet: read it from its start once it is.
 			cursor = "zeek|" + name + "|0|0"
 		}
 		return cursor, budget
 	}
-	ino, _ := fileInode(st)
-	inode := strconv.FormatUint(ino, 10)
-	offset := st.Size()
+	defer f.Close()
+	inode := strconv.FormatUint(st.ino, 10)
+	offset := st.size
 	parts := strings.Split(cursor, "|")
 	if len(parts) == 4 && parts[0] == "zeek" && parts[1] == name {
 		if parts[2] == inode {
-			if n, err := strconv.ParseInt(parts[3], 10, 64); err == nil && n <= st.Size() {
+			if n, err := strconv.ParseInt(parts[3], 10, 64); err == nil && n >= 0 && n <= st.size {
 				offset = n
 			}
 		} else {
 			offset = 0
 		}
 	}
-	if budget > 0 {
-		if f, err := os.Open(path); err == nil {
-			_, _ = f.Seek(offset, io.SeekStart)
-			buf, _ := io.ReadAll(io.LimitReader(f, budget))
-			f.Close()
-			if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
-				buf = buf[:i+1]
-			} else {
-				buf = nil
-			}
-			budget -= int64(len(buf))
-			offset += int64(len(buf))
-			kind := strings.TrimSuffix(name, ".log")
-			for _, line := range bytes.Split(buf, []byte("\n")) {
-				if len(bytes.TrimSpace(line)) > 0 && line[0] == '{' {
-					res.Lines++
-					g.zeek(kind, line)
-				}
-			}
+	kind := strings.TrimSuffix(name, ".log")
+	offset += readIDSLines(f, offset, &budget, g, func(line []byte) {
+		if line[0] == '{' {
+			g.zeek(kind, line)
 		}
-	}
+	}, res)
 	return "zeek|" + name + "|" + inode + "|" + strconv.FormatInt(offset, 10), budget
 }
 
@@ -397,6 +422,15 @@ type idsAgg struct {
 	unparsed int
 	stats    *idsStats
 	last     map[string]time.Time
+	// lines and deadline cap the read (idsMaxLines, idsReadTime).
+	lines    int
+	deadline time.Time
+}
+
+// full reports a read that reached its line or time cap; what is left is
+// read next time from the cursors.
+func (g *idsAgg) full() bool {
+	return g.lines >= idsMaxLines || (!g.deadline.IsZero() && time.Now().After(g.deadline))
 }
 
 func (g *idsAgg) seen(t time.Time) {

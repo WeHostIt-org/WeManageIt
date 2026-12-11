@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -73,40 +74,40 @@ type hostIDS struct {
 	c    *Client
 }
 
-func (e hostIDS) dir() string { return filepath.Join(e.root, filepath.FromSlash(idsrules.HostDir)) }
+// The files are reached only through idsDir (idsfs.go): every directory
+// below the host root opened without following a symlink, files opened
+// with O_NOFOLLOW and kept only when regular with one link, writes through
+// an exclusively created file renamed over the name. The merged rule file's
+// directory is written by suricata-update inside the container, so a link,
+// FIFO or hard link put there is refused, never followed.
 
-// checkDir refuses a directory that is a link or not a directory.
-func checkDir(path string) (bool, error) {
-	st, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
+// openHostDir opens WeManageIt's rule directory; ok is false when it does
+// not exist.
+func (e hostIDS) openHostDir() (*idsDir, bool, error) {
+	d, err := openIDSDir(e.root, idsrules.HostDir)
+	if idsMissing(err) {
+		return nil, false, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, false, errors.New("/" + idsrules.HostDir + " is not a directory WeManageIt can use: " + err.Error())
 	}
-	if !st.IsDir() {
-		return false, errors.New(path + " is not a directory")
-	}
-	return true, nil
+	return d, true, nil
 }
 
 func (e hostIDS) ReadFiles() (map[string]string, error) {
-	ok, err := checkDir(e.dir())
+	d, ok, err := e.openHostDir()
 	if err != nil || !ok {
 		return nil, err
 	}
+	defer d.close()
 	out := map[string]string{}
 	for _, name := range idsrules.Files {
-		st, err := os.Lstat(filepath.Join(e.dir(), name))
-		if errors.Is(err, os.ErrNotExist) {
+		b, err := d.readFile(name, 4<<20)
+		if idsMissing(err) {
 			continue
 		}
-		if err != nil || !st.Mode().IsRegular() || st.Size() > 4<<20 {
-			return nil, errors.New(name + " is not a regular file WeManageIt can read")
-		}
-		b, err := os.ReadFile(filepath.Join(e.dir(), name))
 		if err != nil {
-			return nil, err
+			return nil, errors.New(name + " is not a regular file WeManageIt can read")
 		}
 		out[name] = string(b)
 	}
@@ -116,33 +117,8 @@ func (e hostIDS) ReadFiles() (map[string]string, error) {
 	return out, nil
 }
 
-// writeAtomic writes a file through a temporary file in the same directory,
-// readable by the container (0644).
-func writeAtomic(dir, name string, b []byte) error {
-	f, err := os.CreateTemp(dir, "."+name+"-")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	if err = f.Chmod(0o644); err == nil {
-		if _, err = f.Write(b); err == nil {
-			err = f.Sync()
-		}
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(tmp, filepath.Join(dir, name))
-	}
-	if err != nil {
-		os.Remove(tmp)
-	}
-	return err
-}
-
 func (e hostIDS) WriteFiles(files map[string]string) error {
-	ok, err := checkDir(e.dir())
+	d, ok, err := e.openHostDir()
 	if err != nil {
 		return err
 	}
@@ -150,50 +126,61 @@ func (e hostIDS) WriteFiles(files map[string]string) error {
 		if files == nil {
 			return nil
 		}
-		if err = os.MkdirAll(e.dir(), 0o755); err != nil {
+		// Below etc, which only root writes.
+		if err = os.MkdirAll(filepath.Join(e.root, filepath.FromSlash(idsrules.HostDir)), 0o755); err != nil {
 			return err
 		}
+		if d, ok, err = e.openHostDir(); err != nil || !ok {
+			return errors.New("could not create /" + idsrules.HostDir)
+		}
 	}
+	defer d.close()
 	for _, name := range idsrules.Files {
 		body, keep := files[name]
 		if !keep {
-			if err := os.Remove(filepath.Join(e.dir(), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			if err := d.removeAny(name); err != nil {
 				return err
 			}
 			continue
 		}
-		if st, err := os.Lstat(filepath.Join(e.dir(), name)); err == nil && !st.Mode().IsRegular() {
-			return errors.New(name + " is not a regular file")
-		}
-		if err := writeAtomic(e.dir(), name, []byte(body)); err != nil {
+		if err := d.writeFile(name, []byte(body), 0o644); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (e hostIDS) rulesPath() string {
-	return filepath.Join(e.root, filepath.FromSlash(idsrules.RulesFile))
+// rulesDir opens the directory of the merged rule file.
+func (e hostIDS) rulesDir() (*idsDir, error) {
+	return openIDSDir(e.root, path.Dir(idsrules.RulesFile))
 }
 
 func (e hostIDS) ReadRules() ([]byte, bool, error) {
-	st, err := os.Lstat(e.rulesPath())
-	if errors.Is(err, os.ErrNotExist) {
+	d, err := e.rulesDir()
+	if idsMissing(err) {
 		return nil, false, nil
 	}
-	if err != nil || !st.Mode().IsRegular() || st.Size() > 256<<20 {
+	if err != nil {
+		return nil, false, errors.New("the add-on's rule directory is not a directory WeManageIt can use")
+	}
+	defer d.close()
+	b, err := d.readFile(path.Base(idsrules.RulesFile), 256<<20)
+	if idsMissing(err) {
+		return nil, false, nil
+	}
+	if err != nil {
 		return nil, false, errors.New("the merged rule file is not a regular file WeManageIt can read")
 	}
-	b, err := os.ReadFile(e.rulesPath())
-	return b, err == nil, err
+	return b, true, nil
 }
 
 func (e hostIDS) WriteRules(b []byte) error {
-	dir := filepath.Dir(e.rulesPath())
-	if ok, err := checkDir(dir); err != nil || !ok {
+	d, err := e.rulesDir()
+	if err != nil {
 		return errors.New("the add-on's rule directory is missing")
 	}
-	return writeAtomic(dir, filepath.Base(e.rulesPath()), b)
+	defer d.close()
+	return d.writeFile(path.Base(idsrules.RulesFile), b, 0o644)
 }
 
 // container finds the running Suricata add-on container.
