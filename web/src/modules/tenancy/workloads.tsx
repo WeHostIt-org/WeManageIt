@@ -7,7 +7,14 @@ import { Plus, RefreshCw, Search } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useFormErrors } from "../../lib/formErrors";
 import { formatDateTime } from "../../lib/datetime";
-import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  StateIcon,
+  TableWrap,
+} from "../../components/ui";
 import { Status, type Tone } from "../../components/workspace";
 
 /** WorkResult is what a write on a container or Stack answers. */
@@ -386,19 +393,21 @@ export function RemoveDialog({
   return (
     <Modal title={`Remove ${kind} “${name}”?`} onClose={onClose}>
       <form onSubmit={submit}>
-        <p className="help-text">
-          {kind === "Stack"
-            ? "This takes its containers and networks down and forgets the Stack. It cannot be undone."
-            : "This stops and removes the container. It cannot be undone."}
-        </p>
+        <div className="tenancy-banner state-surface state-bad">
+          <StateIcon state="bad" />
+          <span>
+            {kind === "Stack"
+              ? "This takes its containers and networks down and forgets the Stack. It cannot be undone."
+              : "This stops and removes the container. It cannot be undone."}{" "}
+            With its volumes, their data is gone for good too; only your
+            tenant&apos;s named volumes are removed, and one another container
+            still uses is kept.
+          </span>
+        </div>
         <ErrorBox error={errs.error} stay />
         <label className="check">
           <input type="checkbox" name="volumes" /> Also Remove Its Volumes
         </label>
-        <p className="help-text">
-          Only your tenant&apos;s named volumes are removed, and a volume
-          another container still uses is kept. Their data is gone for good.
-        </p>
         <Field label={`Type ${name} to confirm`} {...errs.field("confirm")}>
           <input
             name="confirm"
