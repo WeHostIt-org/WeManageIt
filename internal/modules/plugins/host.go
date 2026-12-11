@@ -91,6 +91,9 @@ type invocation struct {
 	// (guard.go): a handler that needs a person's right, switch or Change
 	// Calendar answer runs only with it set.
 	Guarded bool
+	// Console says Core itself runs a console's open handler (API 12,
+	// consoles.go); no other path may run one.
+	Console bool
 }
 
 type invocationKey struct{}

@@ -1199,6 +1199,45 @@ A plugin author must still:
 
 What an administrator should know: the remote service's answers, including its error messages and response headers, reach the handler, so a service that echoes request headers back can show the handler the credential Core added. Choose connection addresses you trust; the connection's host is trusted by the administrator who types it.
 
+## Live consoles (API 12)
+
+`"api": 12` lets a plugin show a service's live console, such as a game server's, in a `console` section. Core relays it, not the plugin and not the browser: Core runs the console's open handler, dials the WebSocket it names, sends the browser plain lines and sends back the lines a person types. Everything from API 11 still applies, and WeManageIt versions that implement API 11 or older leave API 12 plugins out.
+
+```json
+"consoles": [
+  { "id": "server", "label": "Console", "open": "consoleOpen",
+    "right": "console-view", "enabledBy": "allowConsoleView", "audit": ["server"],
+    "input": { "right": "console", "enabledBy": "allowConsole", "max": 200, "perMinute": 20, "change": true } }
+],
+"page": { "tabs": [{ "sections": [{ "type": "table", "detail": { "bind": { "server": "identifier" },
+  "sections": [{ "type": "console", "console": "server" }] } }] }] }
+```
+
+- **`open`**: a read handler that only Core runs, when a person opens the console and when its credential needs renewing. Calling it from the page or the API, a Flow, a schedule or anything else is refused, and it may not carry guards of its own. It gets the detail's bound values and returns the socket and its messages:
+
+  ```json
+  { "socket": "wss://node.example.com:8080/api/servers/abc/ws", "origin": "https://panel.example.com",
+    "auth": { "event": "auth", "args": ["<token>"] }, "after": [{ "event": "send logs", "args": [null] }],
+    "input": { "event": "send command", "args": ["{line}"] },
+    "output": [{ "when": { "event": "console output" }, "text": "args.0" }, { "when": { "event": "status" }, "status": "args.0" }],
+    "renew": [{ "event": "token expiring" }, { "event": "token expired" }] }
+  ```
+
+  Whatever it returns, such as a short-lived token, stays in Core. When a `renew` message arrives, Core runs the handler again (at most every 20 seconds) and sends the new `auth`; a renewed answer that names another host closes the console. Every string in `input` that is exactly `{line}` becomes the typed line, as a JSON string, so a line cannot change the message's shape.
+- **`right`** and **`enabledBy`**: who may watch, as for a guarded action. Both are required. The `input`'s own right and switch say who may type, and with `change` each line asks the Change Calendar.
+- **`audit`**: up to 8 of the open handler's inputs recorded with the console's entries: `plugin.console.open`, `plugin.console.end` (with how long it was open and how many lines were sent) and `plugin.console.input` for every line, with the line cut to 100 characters.
+
+Core enforces, whatever the plugin returns:
+
+- The browser asks for a single-use ticket valid for one minute (`POST /api/plugins/{id}/consoles/{console}/tickets`, after the connection's operator role, the right and the switch are checked), then opens `GET …/consoles/{console}/socket/{ticket}` with the `wmi.plugin-console.v1` subprotocol and a matching Origin. The ticket works once, for the person it was made for.
+- Core dials the socket through the same checked dialer as every request it makes for a plugin: never metadata addresses, never this machine or link-local addresses, private addresses only when the connection's private switch is on (API 10), and plain `ws://` only then. No Core-held credential is added to it.
+- Output becomes plain text: terminal control sequences (colours, cursor moves, window titles), control characters, direction overrides and zero-width characters are removed, each line is cut to 2,000 characters, at most 200 lines a second reach the browser (the rest are counted in a notice), messages over 1 MiB close the console and a console closes after 64 MiB in all. The page shows the text as text and keeps the last 2,000 lines.
+- A typed line is sent only if, at that moment, the person holds the input's right, its switch is on and the Change Calendar allows it. It must be one line without control characters, within `max` (1 to 1,000, 200 by default) and `perMinute` (1 to 60, 20 by default).
+- The watching checks run again every 15 seconds and when the person's access changes; the console closes when they fail, when the switch is turned off, after 30 minutes, or when either side closes.
+- A console names a host chosen by its plugin, so its grants name `console:<id>`: adding one asks an administrator's consent, and the update review lists it.
+
+The page's console section has Open Console, Pause and Resume (new lines wait while paused), Clear and Close Console, shows the server's state as words, and shows the Command box only to people who may type.
+
 ## API
 | Route | Does |
 | --- | --- |
@@ -1210,6 +1249,7 @@ What an administrator should know: the remote service's answers, including its e
 | `PUT /api/plugins/{id}/connection`, `POST …/connection/test` | Setup |
 | `PUT /api/plugins/{id}/area` | Where the plugin appears besides Integrations (`{ area }`: an area id, or `integrations` for Integrations only; administrators; audited as `plugin.area`). Installed plugins carry `area`, `areaChosen` and `suggestedArea`. |
 | `POST /api/plugins/{id}/call/{handler}` | Run a handler (also for options, capabilities and form values) |
+| `POST /api/plugins/{id}/consoles/{console}/tickets`, `GET …/consoles/{console}/socket/{ticket}` | A live console's single-use ticket, and its WebSocket (API 12) |
 | `POST /api/plugin-runtime/relay` | A running handler's request through an agent (its call's token only) |
 | `GET/POST /api/plugins/{id}/connections`, `PUT/DELETE …/connections/{conn}`, `POST …/{conn}/test` | Named connections (API 3) |
 | `GET /api/plugins/{id}/schedules` | Each schedule's last run per connection |

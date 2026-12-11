@@ -1468,6 +1468,9 @@ function grants(m: Manifest) {
   for (const f of c?.complianceFacts ?? []) out.push(`compliance:${f.family}`);
   if ((c?.complianceChecks ?? []).length > 0) out.push("compliance:checks");
   out.push(...unguarded(m));
+  // API 12 (pluginkit grants12): a console reaches a host its plugin names.
+  if (m.api >= 12)
+    for (const c of m.consoles ?? []) out.push(`console:${c.id}`);
   return out.sort();
 }
 
@@ -1522,6 +1525,9 @@ function changes(
         );
     }
   }
+  const consoles = new Set((prev.consoles ?? []).map((c) => c.id));
+  for (const c of next.consoles ?? [])
+    if (!consoles.has(c.id)) out.push(`Opens a live console: ${c.label}`);
   const host = new Set(prev.host ?? []);
   for (const h of next.host ?? [])
     if (!host.has(h)) out.push(`May now: ${hostLabels[h] ?? h}`);

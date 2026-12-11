@@ -38869,6 +38869,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
     pub connection: MarketplaceInstalledItemManifestConnection,
+    #[serde(rename = "consoles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub consoles: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestConsolesItem>>,
     #[serde(rename = "contributes", skip_serializing_if = "::std::option::Option::is_none")]
     pub contributes: ::std::option::Option<MarketplaceInstalledItemManifestContributes>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
@@ -39080,6 +39082,40 @@ pub struct MarketplaceInstalledItemManifestConnectionShare {
     pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestConsolesItem {
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "input", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input: ::std::option::Option<MarketplaceInstalledItemManifestConsolesItemInput>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestConsolesItemInput {
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "perMinute")]
+    pub per_minute: i64,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -40279,6 +40315,8 @@ pub struct MarketplaceInstalledItemManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "console")]
+    pub console: ::std::string::String,
     #[serde(rename = "danger")]
     pub danger: bool,
     #[serde(rename = "detail", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40520,6 +40558,8 @@ pub struct MarketplaceOffersItemManifest {
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
     pub connection: MarketplaceOffersItemManifestConnection,
+    #[serde(rename = "consoles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub consoles: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestConsolesItem>>,
     #[serde(rename = "contributes", skip_serializing_if = "::std::option::Option::is_none")]
     pub contributes: ::std::option::Option<MarketplaceOffersItemManifestContributes>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
@@ -40731,6 +40771,40 @@ pub struct MarketplaceOffersItemManifestConnectionShare {
     pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestConsolesItem {
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "input", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input: ::std::option::Option<MarketplaceOffersItemManifestConsolesItemInput>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestConsolesItemInput {
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "perMinute")]
+    pub per_minute: i64,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -41930,6 +42004,8 @@ pub struct MarketplaceOffersItemManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "console")]
+    pub console: ::std::string::String,
     #[serde(rename = "danger")]
     pub danger: bool,
     #[serde(rename = "detail", skip_serializing_if = "::std::option::Option::is_none")]
@@ -50325,6 +50401,32 @@ pub struct PluginConnectionSaved {
     pub revision: i64,
 }
 
+/// `PluginConsoleTicket` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginConsoleTicket {
+    #[serde(rename = "expires")]
+    pub expires: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "input")]
+    pub input: bool,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+/// `PluginConsoleTicketInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginConsoleTicketInput {
+    #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
+    pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scope", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scope: ::std::option::Option<::std::string::String>,
+}
+
 /// `PluginContribution` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -50548,6 +50650,8 @@ pub struct PluginManifest {
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
     pub connection: PluginManifestConnection,
+    #[serde(rename = "consoles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub consoles: ::std::option::Option<::std::vec::Vec<PluginManifestConsolesItem>>,
     #[serde(rename = "contributes", skip_serializing_if = "::std::option::Option::is_none")]
     pub contributes: ::std::option::Option<PluginManifestContributes>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
@@ -50759,6 +50863,40 @@ pub struct PluginManifestConnectionShare {
     pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestConsolesItem {
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "input", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input: ::std::option::Option<PluginManifestConsolesItemInput>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestConsolesItemInput {
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "perMinute")]
+    pub per_minute: i64,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -51958,6 +52096,8 @@ pub struct PluginManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "console")]
+    pub console: ::std::string::String,
     #[serde(rename = "danger")]
     pub danger: bool,
     #[serde(rename = "detail", skip_serializing_if = "::std::option::Option::is_none")]
@@ -52485,6 +52625,8 @@ pub struct PluginUploadManifest {
     pub category: ::std::string::String,
     #[serde(rename = "connection")]
     pub connection: PluginUploadManifestConnection,
+    #[serde(rename = "consoles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub consoles: ::std::option::Option<::std::vec::Vec<PluginUploadManifestConsolesItem>>,
     #[serde(rename = "contributes", skip_serializing_if = "::std::option::Option::is_none")]
     pub contributes: ::std::option::Option<PluginUploadManifestContributes>,
     #[serde(rename = "credentials", skip_serializing_if = "::std::option::Option::is_none")]
@@ -52696,6 +52838,40 @@ pub struct PluginUploadManifestConnectionShare {
     pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestConsolesItem {
+    #[serde(rename = "audit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub audit: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "input", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input: ::std::option::Option<PluginUploadManifestConsolesItemInput>,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: ::std::string::String,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestConsolesItemInput {
+    #[serde(rename = "change")]
+    pub change: bool,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "perMinute")]
+    pub per_minute: i64,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -53895,6 +54071,8 @@ pub struct PluginUploadManifestPageTabsItemSectionsItem {
     pub confirm: ::std::string::String,
     #[serde(rename = "confirmText")]
     pub confirm_text: ::std::string::String,
+    #[serde(rename = "console")]
+    pub console: ::std::string::String,
     #[serde(rename = "danger")]
     pub danger: bool,
     #[serde(rename = "detail", skip_serializing_if = "::std::option::Option::is_none")]

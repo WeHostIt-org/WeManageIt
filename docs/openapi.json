@@ -77989,6 +77989,78 @@
                           },
                           "type": "object"
                         },
+                        "consoles": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "audit": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "enabledBy": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "input": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "change": {
+                                            "type": "boolean"
+                                          },
+                                          "enabledBy": {
+                                            "type": "string"
+                                          },
+                                          "max": {
+                                            "type": "integer"
+                                          },
+                                          "perMinute": {
+                                            "type": "integer"
+                                          },
+                                          "right": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "open": {
+                                    "type": "string"
+                                  },
+                                  "right": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "contributes": {
                           "anyOf": [
                             {
@@ -80705,6 +80777,9 @@
                                                       "type": "string"
                                                     },
                                                     "confirmText": {
+                                                      "type": "string"
+                                                    },
+                                                    "console": {
                                                       "type": "string"
                                                     },
                                                     "danger": {
@@ -81647,6 +81722,78 @@
                           },
                           "type": "object"
                         },
+                        "consoles": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "audit": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "enabledBy": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "input": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "change": {
+                                            "type": "boolean"
+                                          },
+                                          "enabledBy": {
+                                            "type": "string"
+                                          },
+                                          "max": {
+                                            "type": "integer"
+                                          },
+                                          "perMinute": {
+                                            "type": "integer"
+                                          },
+                                          "right": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  },
+                                  "open": {
+                                    "type": "string"
+                                  },
+                                  "right": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "contributes": {
                           "anyOf": [
                             {
@@ -84363,6 +84510,9 @@
                                                       "type": "string"
                                                     },
                                                     "confirmText": {
+                                                      "type": "string"
+                                                    },
+                                                    "console": {
                                                       "type": "string"
                                                     },
                                                     "danger": {
@@ -101132,6 +101282,78 @@
                 },
                 "type": "object"
               },
+              "consoles": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "audit": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "enabledBy": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "input": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "change": {
+                                  "type": "boolean"
+                                },
+                                "enabledBy": {
+                                  "type": "string"
+                                },
+                                "max": {
+                                  "type": "integer"
+                                },
+                                "perMinute": {
+                                  "type": "integer"
+                                },
+                                "right": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "open": {
+                          "type": "string"
+                        },
+                        "right": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "contributes": {
                 "anyOf": [
                   {
@@ -103850,6 +104072,9 @@
                                           "confirmText": {
                                             "type": "string"
                                           },
+                                          "console": {
+                                            "type": "string"
+                                          },
                                           "danger": {
                                             "type": "boolean"
                                           },
@@ -104635,6 +104860,48 @@
           },
           "revision": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PluginConsoleTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "expires": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "type": "boolean"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginConsoleTicketInput": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "anyOf": [
+              {
+                "additionalProperties": {},
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "connection": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -105984,6 +106251,78 @@
                 },
                 "type": "object"
               },
+              "consoles": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "audit": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "enabledBy": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "input": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "change": {
+                                  "type": "boolean"
+                                },
+                                "enabledBy": {
+                                  "type": "string"
+                                },
+                                "max": {
+                                  "type": "integer"
+                                },
+                                "perMinute": {
+                                  "type": "integer"
+                                },
+                                "right": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "open": {
+                          "type": "string"
+                        },
+                        "right": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "contributes": {
                 "anyOf": [
                   {
@@ -108700,6 +109039,9 @@
                                             "type": "string"
                                           },
                                           "confirmText": {
+                                            "type": "string"
+                                          },
+                                          "console": {
                                             "type": "string"
                                           },
                                           "danger": {
@@ -343927,6 +344269,319 @@
           "plugins"
         ],
         "x-access": "admin"
+      }
+    },
+    "/api/plugins/{id}/consoles/{console}/socket/{ticket}": {
+      "get": {
+        "description": "Requires the wmi.plugin-console.v1 subprotocol and a matching Origin; query strings are refused. Uses up the ticket, checks access again, runs the console's open handler in Core and dials its WebSocket through the checked dialer (wss unless the connection is private; never this machine, link-local or metadata addresses). JSON frames: ready {input}, output {lines} with terminal control sequences removed, status {text}, error {message}, closed {message}. Send {type: input, line} to type a line: checked each time for the input's right, switch and the Change Calendar, one line without control characters, within the console's length and rate, and audited as plugin.console.input. Opening and closing are audited; the console closes when watching is no longer allowed and after 30 minutes.",
+        "operationId": "get_api_plugins_id_consoles_console_socket_ticket_",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "console",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ticket",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Sec-WebSocket-Protocol",
+            "required": true,
+            "schema": {
+              "const": "wmi.v1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket upgrade; subsequent JSON frames follow WebSocketMessage and WebSocketReply."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Connect a plugin console",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "user"
+      }
+    },
+    "/api/plugins/{id}/consoles/{console}/tickets": {
+      "post": {
+        "description": "API 12: needs the connection's operator role, the console's right and its switch on the connection. Returns a single-use ticket valid for one minute; input says whether you may also send lines (the input's right and switch). Non-administrators get 403 for a plugin that is not installed.",
+        "operationId": "post_api_plugins_id_consoles_console_tickets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "console",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginConsoleTicketInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginConsoleTicket"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Ask for a plugin console",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "user"
       }
     },
     "/api/plugins/{id}/events": {
