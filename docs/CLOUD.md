@@ -182,6 +182,22 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 
 **Cloud → Activity** lists every create, destroy, resize, stop and start with who asked, its state (Waiting for Approval, Queued, Sending, Checking at Provider, Done, Failed, Outcome Unknown, Rejected or Cancelled), who answered the approval, and the provider's answer. A change that has not started can be cancelled by the person who asked or an administrator.
 
+## Housekeeping
+
+**Cloud → Housekeeping** lists servers that are billed but may not be needed, with their estimated monthly cost:
+
+- **Unknown Owner**: tagged as WeManageIt's, but no record here proves it.
+- **Never Enrolled**: created by WeManageIt, but its agent never enrolled, or the create's outcome is unknown.
+- **Not in Inventory**: found in the account with no WeManageIt agent.
+- **Stopped, Still Billed**: stopped; Hetzner Cloud and DigitalOcean bill stopped servers.
+- **Idle**: linked to a Server whose CPU averaged under 5% and never passed 20% over at least 12 hours of its newest readings (within the last week).
+
+Housekeeping only reads WeManageIt's own records and the Server's metrics; it never calls the provider. WeManageIt never stops, resizes or destroys anything because of a finding: acting on one is your decision, through the server's own actions (for servers WeManageIt created) or the provider's console. Holders of View Cloud see only cloud servers linked to Servers they can read. `wmi cloud findings` prints the same list.
+
+## Command line and assistants
+
+`wmi cloud overview|servers|pools|activity|findings` reads Cloud from the command line (see [CLI](CLI.md)); the MCP server offers the same reads as tools. Neither changes anything.
+
 ## Catalog
 
 **Cloud → Catalog** shows each connection's server types with their vCPUs, memory, disk and monthly and hourly price per location, plus its locations and images. **Within Rails** marks the sizes the connection's rails allow.

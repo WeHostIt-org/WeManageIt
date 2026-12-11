@@ -215,6 +215,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cloud/servers/{id}/protect", m.protectServer)
 	mux.HandleFunc("POST /api/cloud/servers/{id}/change", m.changeServer)
 	mux.HandleFunc("GET /api/cloud/operations", m.listOperations)
+	mux.HandleFunc("GET /api/cloud/findings", m.listFindings)
 	mux.HandleFunc("POST /api/cloud/operations/{id}/cancel", m.cancelOperation)
 	mux.HandleFunc("GET /api/cloud/pools", m.listPools)
 	mux.HandleFunc("POST /api/cloud/pools", m.addPool)

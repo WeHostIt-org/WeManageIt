@@ -61,6 +61,9 @@ import {
   changeLabels,
   opVerbs,
   type ChangeKind,
+  findingLabels,
+  findingTone,
+  type Findings,
   HOST_NAME,
   lifecycleLabel,
   opStateLabels,
@@ -87,6 +90,7 @@ type TabId =
   | "servers"
   | "pools"
   | "activity"
+  | "housekeeping"
   | "catalog"
   | "settings";
 const tabIds: TabId[] = [
@@ -95,6 +99,7 @@ const tabIds: TabId[] = [
   "servers",
   "pools",
   "activity",
+  "housekeeping",
   "catalog",
   "settings",
 ];
@@ -257,6 +262,7 @@ export default function Cloud({
               label: "Activity",
               badge: ops.filter(cancellable).length || undefined,
             },
+            { id: "housekeeping", label: "Housekeeping" },
             { id: "catalog", label: "Catalog" },
             { id: "settings", label: "Settings" },
           ]}
@@ -302,6 +308,13 @@ export default function Cloud({
             />
           )}
           {tab === "activity" && <ActivityTab ops={ops} onChanged={load} />}
+          {tab === "housekeeping" && (
+            <HousekeepingTab
+              servers={list}
+              onOpen={setDetail}
+              paused={paused}
+            />
+          )}
           {tab === "catalog" && <CatalogTab conns={conns} kinds={kinds} />}
           {tab === "settings" && (
             <SettingsTab
@@ -1859,6 +1872,119 @@ function CreateDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** HousekeepingTab lists billed servers that may not be needed. It only
+ * reads: acting on one is a person's decision, through the server's own
+ * guarded actions or the provider's console. */
+function HousekeepingTab({
+  servers,
+  onOpen,
+  paused,
+}: {
+  servers: CloudServer[];
+  onOpen: (s: CloudServer) => void;
+  paused: boolean;
+}) {
+  const [data, setData] = useState<Findings | null>(null),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setData(await api<Findings>("/cloud/findings"));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  useLive(["api:/cloud"], load, { enabled: !paused });
+  if (error) return <ErrorBox error={error} />;
+  if (!data) return null;
+  const total = totals(data.monthly);
+  return (
+    <>
+      <p className="help-text">
+        Servers that are billed but may not be needed: ones whose owner no
+        record proves, ones WeManageIt created whose agent never enrolled, ones
+        found with no agent (so not in the Inventory), stopped ones the provider
+        still bills, and idle ones (CPU averaged under 5% and never passed 20%
+        over at least 12 hours of readings). WeManageIt never stops or destroys
+        anything because of a finding.
+      </p>
+      {data.findings.length === 0 ? (
+        <Empty title="Nothing to Tidy">
+          Every server in the connected accounts is accounted for and in use.
+        </Empty>
+      ) : (
+        <>
+          <MetricStrip
+            label="Housekeeping summary"
+            items={[
+              { label: "Findings", value: String(data.findings.length) },
+              {
+                label: "Estimated Monthly",
+                value: total,
+                detail: "What these servers cost, from the providers' prices",
+              },
+            ]}
+          />
+          <TableWrap label="Housekeeping findings">
+            <table>
+              <thead>
+                <tr>
+                  <th>SERVER</th>
+                  <th>FINDING</th>
+                  <th>ESTIMATED MONTHLY</th>
+                  <th>WHY</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.findings.map((f) => {
+                  const s = servers.find((x) => x.id === f.serverId);
+                  return (
+                    <tr key={f.serverId}>
+                      <td>
+                        {s ? (
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => onOpen(s)}
+                          >
+                            <strong>
+                              <BreakableName name={f.name} />
+                            </strong>
+                          </button>
+                        ) : (
+                          <BreakableName name={f.name} />
+                        )}
+                        <small>
+                          {f.connection} · {f.type} · {f.location}
+                        </small>
+                      </td>
+                      <td>
+                        <Status tone={findingTone(f.kind)}>
+                          {findingLabels[f.kind]}
+                        </Status>
+                      </td>
+                      <td>{money(f.monthly, f.currency)}</td>
+                      <td>{f.reason}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableWrap>
+        </>
+      )}
+      {data.restricted && (
+        <p className="help-text">
+          Only cloud servers linked to Servers you can read are shown.
+        </p>
+      )}
+    </>
   );
 }
 

@@ -202,6 +202,7 @@ export type CloudConnection = { actions: boolean; checkedAt: string | null; crea
 export type CloudConnectionInput = { actions?: boolean; destroy?: boolean; maxMemoryGb?: number; maxMonthly?: string; maxServers?: number; maxVcpus?: number; name: string; provider?: string; revision?: number; sync?: boolean; token?: string; };
 export type CloudCreateInput = { connection: string; image: string; location: string; name: string; type: string; };
 export type CloudDestroyInput = { confirm: string; };
+export type CloudFindings = { findings: ({ connection: string; currency: string; externalId: string; kind: string; location: string; monthly: string; name: string; reason: string; serverId: string; serverKind: string; status: string; type: string; })[] | null; generatedAt: string; monthly: Record<string, string> | null; restricted: boolean; };
 export type CloudOperation = { answer: string; answeredBy: string; approvalId: string; connection: string; createdAt: string; currency: string; finishedAt: string | null; id: string; kind: string; message: string; monthly: string; origin: string; poolId: string; providerId: string; request: Record<string, string> | null; requestedBy: string; sentAt: string | null; serverId: string; serverName: string; state: string; };
 export type CloudOverview = { connections: ({ actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; })[] | null; createdMonthly: Record<string, string> | null; failing: number; generatedAt: string; kinds: Record<string, number> | null; monthly: Record<string, string> | null; restricted: boolean; settings: { approvalGroups: string[] | null; approveChange: boolean; approveCreate: boolean; approveDestroy: boolean; enrolMinutes: number; pauseReason: string; paused: boolean; pausedAt: string | null; pausedBy: string; selfApproval: boolean; version: number; }; };
 export type CloudPool = { atMax: string; backoffUntil: string | null; connection: string; cooldownInMinutes: number; cooldownOutMinutes: number; createdBy: string; currency: string; decision: string; drainMinutes: number; draining: number; enrolled: number; errors: number; evaluatedAt: string | null; id: string; image: string; inBelow: number; lastInAt: string | null; lastOutAt: string | null; location: string; maxSize: number; maxStep: number; metric: string; minSize: number; mode: string; monthly: string; name: string; outAbove: number; pending: number; providerId: string; scaleIn: boolean; signal: string; size: number; state: string; stopReason: string; stoppedAt: string | null; sustainMinutes: number; target: number; type: string; unitMonthly: string; updatedAt: string | null; updatedBy: string; version: number; };
@@ -4291,6 +4292,12 @@ export interface Operations {
    * `GET /api/cloud/operations` · requires any role.
    */
   listCloudActivity(query?: Query): Promise<CloudOperation[]>;
+  /**
+   * List cloud housekeeping findings.
+   * Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+   * `GET /api/cloud/findings` · requires any role.
+   */
+  listCloudHousekeepingFindings(query?: Query): Promise<CloudFindings>;
   /**
    * Cancel a Cloud change.
    * Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
@@ -13347,6 +13354,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
   listCloudActivity: ["GET","/api/cloud/operations",[],false],
+  listCloudHousekeepingFindings: ["GET","/api/cloud/findings",[],false],
   listCloudPools: ["GET","/api/cloud/pools",[],false],
   listCloudProviders: ["GET","/api/cloud/provider-kinds",[],false],
   listCloudServers: ["GET","/api/cloud/servers",[],false],

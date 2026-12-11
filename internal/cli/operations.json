@@ -6419,6 +6419,18 @@
     "Status": 200
   },
   {
+    "Name": "listCloudHousekeepingFindings",
+    "Method": "GET",
+    "Path": "/api/cloud/findings",
+    "Title": "List cloud housekeeping findings",
+    "Note": "Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudFindings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "cancelCloudChange",
     "Method": "POST",
     "Path": "/api/cloud/operations/{id}/cancel",

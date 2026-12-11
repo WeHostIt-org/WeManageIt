@@ -4582,6 +4582,15 @@ impl Client {
         self.call("GET", "/api/cloud/operations", query, None).await
     }
 
+    /// List cloud housekeeping findings.
+    ///
+    /// Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/findings` · requires any role.
+    pub async fn list_cloud_housekeeping_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/findings", query, None).await
+    }
+
     /// Cancel a Cloud change.
     ///
     /// Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.

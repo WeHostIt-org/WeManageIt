@@ -4396,6 +4396,15 @@ class Operations:
         """
         return self.call("GET", "/api/cloud/operations", query, None)
 
+    def list_cloud_housekeeping_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud housekeeping findings.
+
+        Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+
+        ``GET /api/cloud/findings`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/findings", query, None)
+
     def cancel_cloud_change(self, id: str) -> Any:
         """Cancel a Cloud change.
 

@@ -612,3 +612,39 @@ export function poolProblem(v: PoolInput) {
     return "Keep the scale-out threshold at least 20 points above the scale-in threshold.";
   return "";
 }
+
+export type FindingKind =
+  "unknown" | "not_enrolled" | "unmanaged" | "stopped" | "idle";
+
+export type Finding = {
+  kind: FindingKind;
+  serverId: string;
+  name: string;
+  connection: string;
+  externalId: string;
+  serverKind: Kind;
+  status: string;
+  type: string;
+  location: string;
+  monthly: string;
+  currency: string;
+  reason: string;
+};
+
+export type Findings = {
+  findings: Finding[];
+  monthly: Record<string, string>;
+  restricted: boolean;
+  generatedAt: string;
+};
+
+export const findingLabels: Record<FindingKind, string> = {
+  unknown: "Unknown Owner",
+  not_enrolled: "Never Enrolled",
+  unmanaged: "Not in Inventory",
+  stopped: "Stopped, Still Billed",
+  idle: "Idle",
+};
+
+export const findingTone = (k: FindingKind): Tone =>
+  k === "unknown" || k === "not_enrolled" ? "bad" : "warn";
