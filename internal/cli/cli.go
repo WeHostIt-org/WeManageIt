@@ -163,6 +163,14 @@ Firewall (read-only):
   firewall findings [--server NAME] [--status S] [--json]
                               Exposure findings (active by default)
 
+Cloud (read-only; see docs/CLOUD.md):
+  cloud overview [--json]     Kill switch, connections with their rails, server counts
+  cloud servers [--kind K] [--connection NAME] [--json]
+                              Servers in the connected accounts
+  cloud pools [--json]        Pools with their size, mode and state
+  cloud activity [--json]     Creates, destroys, resizes, stops and starts
+  cloud findings [--json]     Billed servers that may not be needed
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -290,6 +298,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "changes", "change":
 		err = c.changes(ctx, args[1:])
+	case "cloud":
+		err = c.cloud(ctx, args[1:])
 	case "instance":
 		err = c.instance(ctx, args[1:])
 	case "operator":
