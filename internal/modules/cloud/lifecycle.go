@@ -881,7 +881,7 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 		return nil
 	}
 	// The answer did not arrive: the server may exist. Look it up.
-	_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1`, o.id, clip("The provider's answer did not arrive; looking the server up by its tag", 300))
+	_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1 AND state IN ('sending','sent')`, o.id, clip("The provider's answer did not arrive; looking the server up by its tag", 300))
 	_ = live.Publish(ctx, m.DB, "/cloud")
 	m.reconcileOne(ctx, o.id)
 	return nil
@@ -918,7 +918,11 @@ func (m *Module) reconcile(ctx context.Context) {
 	}
 	rows.Close()
 	for _, id := range ids {
-		m.reconcileOne(ctx, id)
+		// Bounded like a run: a provider that stops answering cannot hold
+		// the loop.
+		c, cancel := context.WithTimeout(ctx, 3*time.Minute)
+		m.reconcileOne(c, id)
+		cancel()
 	}
 }
 
