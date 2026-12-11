@@ -39,7 +39,7 @@ func (m *Module) mayFIM(ctx context.Context, u platform.User) bool {
 // a route raises the request at the gateway without its resource check, so
 // the routes that hold one check the Server here.
 func (m *Module) mayChangeServer(ctx context.Context, u platform.User, env string) bool {
-	return realAdmin(ctx, u) || (m.CanWrite != nil && m.CanWrite(ctx, u.ID, "server", env))
+	return realAdmin(ctx, u) || (m.CanWrite != nil && m.CanWrite(ctx, u.ID, env))
 }
 
 // FIMServer is a Server's file integrity state.

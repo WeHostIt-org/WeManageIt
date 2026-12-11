@@ -96,19 +96,19 @@ func TestCanWrite(t *testing.T) {
 	vID, _ := p.addUser(t, "wyn", "viewer")
 	oID, _ := p.addUser(t, "oli", "operator")
 	prod, dev := p.servers["prod-1"], p.servers["dev-1"]
-	if p.m.CanWrite(ctx, vID, "server", prod) || !p.m.CanWrite(ctx, oID, "server", prod) {
+	if p.m.CanWrite(ctx, vID, prod) || !p.m.CanWrite(ctx, oID, prod) {
 		t.Fatal("roles mode: operators write, viewers do not")
 	}
 	p.settings(t, func(s *AccessSettings) { s.Mode = "resources" })
-	if p.m.CanWrite(ctx, oID, "server", prod) {
+	if p.m.CanWrite(ctx, oID, prod) {
 		t.Fatal("resource mode: an operator without a permission writes")
 	}
 	p.grant(t, "user:"+vID, "server", dev, "execute")
 	p.grant(t, "user:"+vID, "server", prod, "write")
-	if !p.m.CanWrite(ctx, vID, "server", prod) || p.m.CanWrite(ctx, vID, "server", dev) {
+	if !p.m.CanWrite(ctx, vID, prod) || p.m.CanWrite(ctx, vID, dev) {
 		t.Fatal("resource mode: write on prod only")
 	}
-	if p.m.CanWrite(ctx, platform.ID(), "server", prod) {
+	if p.m.CanWrite(ctx, platform.ID(), prod) {
 		t.Fatal("an unknown person writes")
 	}
 }

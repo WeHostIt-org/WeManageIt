@@ -3889,6 +3889,146 @@ class Operations:
         """
         return self.call("POST", self._path("/api/firewall/response/{id}/undo", {"id": id}), None, body)
 
+    def read_intrusion_detection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read intrusion detection.
+
+        Suricata and Zeek on the Servers the caller may read: each Server's engine, mode, interface and freshness, alert counts by severity, a timeline, top signatures, TLS fingerprints and DNS anomalies over hours (1, 24 or 168; default 1), and what the sensor covers. Passive: it blocks nothing.
+
+        ``GET /api/firewall/ids`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids", query, None)
+
+    def list_intrusion_detection_alerts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection alerts.
+
+        Newest first, at most 200, on Servers the caller may read. hours (1, 24 or 168), server, severity (1-3), sid and q (a signature, address or name) filter. Addresses older than the full-address period come truncated.
+
+        ``GET /api/firewall/ids/alerts`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/alerts", query, None)
+
+    def read_intrusion_detection_alert(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an intrusion detection alert.
+
+        The alert with the DNS, TLS and HTTP records of the same addresses around it, and whether the caller may download its packet. 404 for Servers the caller may not read.
+
+        ``GET /api/firewall/ids/alerts/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/ids/alerts/{id}", {"id": id}), query, None)
+
+    def download_alert_s_packet(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download an alert's packet.
+
+        The packet Suricata kept with the alert as a libpcap file (at most 16 KiB), when the Server's collection keeps packets. Needs the Intrusion Detection Evidence right (firewall.ids.evidence) or administrator and read access to the Server. Downloads and refusals are audited.
+
+        ``GET /api/firewall/ids/alerts/{id}/packet`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/ids/alerts/{id}/packet", {"id": id}), query, None)
+
+    def list_intrusion_detection_records(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection records.
+
+        DNS, TLS and HTTP records from Suricata and Zeek on Servers the caller may read, newest first, at most 200. kind (dns, tls or http), server, hours (1, 24 or 168) and q (a name, fingerprint or address) filter.
+
+        ``GET /api/firewall/ids/records`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/records", query, None)
+
+    def read_server_s_intrusion_detection_now(self, id: str) -> Any:
+        """Read a Server's intrusion detection now.
+
+        Reads Suricata's and Zeek's logs through the agent now and keeps what is new. Changes nothing on the Server.
+
+        ``POST /api/environments/{id}/firewall/ids/refresh`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/ids/refresh", {"id": id}), None, None)
+
+    def list_intrusion_detection_rule_sets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection rule sets.
+
+        Rule sets that disable rule groups or signatures, set thresholds and add custom rules, with the Servers bound to each (only those the caller may read).
+
+        ``GET /api/firewall/ids/rulesets`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/rulesets", query, None)
+
+    def create_intrusion_detection_rule_set(self, body: Any) -> Any:
+        """Create an intrusion detection rule set.
+
+        Needs the Intrusion Detection Rules right (firewall.ids) or administrator and execute access to every Server bound. Custom rules are typed fields Core and the agent render themselves; free text is refused. Applies nothing. Audited.
+
+        ``POST /api/firewall/ids/rulesets`` · requires any role.
+        Body schema: ``FirewallIDSRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/ids/rulesets", None, body)
+
+    def change_intrusion_detection_rule_set(self, id: str, body: Any) -> Any:
+        """Change an intrusion detection rule set.
+
+        As creating, with the current version (409 when it changed). Applies nothing. Audited with the rule set before and after.
+
+        ``PUT /api/firewall/ids/rulesets/{id}`` · requires any role.
+        Body schema: ``FirewallIDSRuleSetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/ids/rulesets/{id}", {"id": id}), None, body)
+
+    def archive_intrusion_detection_rule_set(self, id: str) -> Any:
+        """Archive an intrusion detection rule set.
+
+        Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+
+        ``POST /api/firewall/ids/rulesets/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/ids/rulesets/{id}/archive", {"id": id}), None, None)
+
+    def preview_intrusion_detection_rule_change(self, id: str, body: Any) -> Any:
+        """Preview an intrusion detection rule change.
+
+        What applying the Server's rule set would change in Suricata's rules: groups and signatures turned off or on, thresholds and custom rules, whether it is broad, the digest and the names to type back. Refused when changes are off, when Suricata runs inline (a rule could drop traffic) or is not running, or when the agent does not allow it (409). Needs the right and execute access to the Server. Changes nothing.
+
+        ``POST /api/environments/{id}/firewall/ids/changes/preview`` · requires any role.
+        Body schema: ``FirewallIDSChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/ids/changes/preview", {"id": id}), None, body)
+
+    def apply_intrusion_detection_rule_change(self, id: str, body: Any) -> Any:
+        """Apply an intrusion detection rule change.
+
+        Needs the preview's digest and the Server's and rule set's names typed back (400 otherwise, 409 when the digest changed), a recent sign-in, the change calendar and, when the policy asks, an approval. The agent writes only WeManageIt's own rule files, reloads Suricata and rolls back by itself unless Core confirms in time on a fresh connection. Audited.
+
+        ``POST /api/environments/{id}/firewall/ids/changes`` · requires any role.
+        Body schema: ``FirewallIDSChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/environments/{id}/firewall/ids/changes", {"id": id}), None, body)
+
+    def list_intrusion_detection_rule_changes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List intrusion detection rule changes.
+
+        Newest first, at most 100, on Servers the caller may read. server filters.
+
+        ``GET /api/firewall/ids/changes`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/ids/changes", query, None)
+
+    def keep_intrusion_detection_rule_change(self, id: str) -> Any:
+        """Keep an intrusion detection rule change.
+
+        Confirms a change waiting for manual confirmation before the agent rolls it back. Needs the right and execute access to the Server. Audited.
+
+        ``POST /api/firewall/ids/changes/{id}/keep`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/ids/changes/{id}/keep", {"id": id}), None, None)
+
+    def roll_back_intrusion_detection_rule_change(self, id: str) -> Any:
+        """Roll back an intrusion detection rule change.
+
+        Restores the rules the Server had before a change still waiting for confirmation. Needs the requester, the right or administrator, and execute access to the Server. Audited.
+
+        ``POST /api/firewall/ids/changes/{id}/rollback`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/ids/changes/{id}/rollback", {"id": id}), None, None)
+
     def list_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List security events.
 
@@ -3919,7 +4059,7 @@ class Operations:
     def save_firewall_settings(self, body: Any) -> Any:
         """Save the firewall settings.
 
-        Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.
+        Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. summaryDays (hourly event counts, which hold no addresses) is 30-730; reverseDns lets investigators look up reverse DNS names and is off by default. Audited.
 
         ``PUT /api/firewall/settings`` · requires administrator.
         Body schema: ``FirewallSettings`` in the OpenAPI contract.
@@ -3934,6 +4074,183 @@ class Operations:
         ``POST /api/firewall/geoip/update`` · requires administrator.
         """
         return self.call("POST", "/api/firewall/geoip/update", None, None)
+
+    def list_top_attackers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List top attackers.
+
+        Addresses with the most blocked, banned, denied, rate-limited or challenged events over hours (1, 24 or 168; 24 by default), at most limit (1-100, 20), on Servers the caller may read (Cloudflare's for administrators), with the Servers and sources that saw them. Addresses older than the full-address days are their networks.
+
+        ``GET /api/firewall/attackers`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/attackers", query, None)
+
+    def investigate_address(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Investigate an address.
+
+        Everything kept about address (one address, or a range of at most a /16 or IPv6 /32) on Servers the caller may read: first and last seen, events by source, action, rule and port, Servers touched, recent events and HTTP requests (Cloudflare's for administrators), names from observed DNS answers, blocks now, active response bans, threat feed entries and matches, intrusion detection alerts and traffic. Notes for administrators and holders of the Firewall Investigations right (firewall.investigate); protection (Never Ban and other guards) and Cloudflare rules for administrators only. Changes nothing. 400 for anything else.
+
+        ``GET /api/firewall/investigate/address`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/investigate/address", query, None)
+
+    def look_up_address_s_reverse_d_n_s(self, body: Any) -> Any:
+        """Look up an address's reverse DNS.
+
+        Asks Core's resolver for the address's PTR names (at most 10, cleaned). Needs Reverse DNS Lookups on in the firewall settings (409 otherwise) and the Firewall Investigations right or administrator; at most 30 lookups an hour a person (429). The address's DNS servers see the question. Audited.
+
+        ``POST /api/firewall/investigate/address/reverse-dns`` · requires any role.
+        Body schema: ``FirewallReverseDNSInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/investigate/address/reverse-dns", None, body)
+
+    def add_note_on_address(self, body: Any) -> Any:
+        """Add a note on an address.
+
+        Needs the Firewall Investigations right or administrator. text is cleaned of control and direction characters and capped at 2,000 characters. After the full-address days the note keeps the address's network only, and addresses in its text become networks. Audited.
+
+        ``POST /api/firewall/investigate/notes`` · requires any role.
+        Body schema: ``FirewallNoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/investigate/notes", None, body)
+
+    def archive_note(self, id: str) -> Any:
+        """Archive a note.
+
+        Hides a note; its author or an administrator, with the right. It is kept, not deleted. Audited.
+
+        ``POST /api/firewall/investigate/notes/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/investigate/notes/{id}/archive", {"id": id}), None, None)
+
+    def investigate_person_s_firewall_actions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Investigate a person's firewall actions.
+
+        Firewall, CrowdSec and Fail2ban actions from the audit log over 30 days of the person user names (a name or ID): counts by action and the last 200.
+
+        ``GET /api/firewall/investigate/people`` · requires administrator.
+        """
+        return self.call("GET", "/api/firewall/investigate/people", query, None)
+
+    def investigate_server_s_firewall(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Investigate a Server's firewall.
+
+        The Server's firewall state, managed rule set and drift, open exposure findings, events and blocked events over 24 hours by source, top attackers, blocks, intrusion detection alerts and top signatures, traffic totals, active bans and recent rule changes. 404 when the caller may not read it.
+
+        ``GET /api/environments/{id}/firewall/investigation`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/environments/{id}/firewall/investigation", {"id": id}), query, None)
+
+    def hunt_security_events(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Hunt security events.
+
+        Events on Servers the caller may read (Cloudflare's for administrators), newest first, filtered by sources and actions (comma-separated), address (address or range, as source or destination), port, server (403 for a Server the caller may not read), rule and text (parts of the rule, or of the HTTP host, path or user agent), status and hours (1, 24, 168 or 720), with facets by source, action and Server and the total. limit 1-1000 (200); before pages. format csv or json downloads at most 10,000 events (cells that would be formulas are quoted) and is audited.
+
+        ``GET /api/firewall/hunt`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/hunt", query, None)
+
+    def list_saved_hunts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved hunts.
+
+        The caller's own hunts and the shared ones. Running a shared hunt shows only what the runner may read.
+
+        ``GET /api/firewall/hunts`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/hunts", query, None)
+
+    def save_hunt(self, body: Any) -> Any:
+        """Save a hunt.
+
+        A name, a description and the hunt's filters. Anyone may keep up to 100; sharing needs the Firewall Investigations right or administrator. Audited.
+
+        ``POST /api/firewall/hunts`` · requires any role.
+        Body schema: ``FirewallHuntInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/hunts", None, body)
+
+    def change_saved_hunt(self, id: str, body: Any) -> Any:
+        """Change a saved hunt.
+
+        Its owner or an administrator, with the current version (409 when it changed). Audited.
+
+        ``PUT /api/firewall/hunts/{id}`` · requires any role.
+        Body schema: ``FirewallHuntInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/hunts/{id}", {"id": id}), None, body)
+
+    def archive_saved_hunt(self, id: str) -> Any:
+        """Archive a saved hunt.
+
+        Its owner or an administrator; refused (409) while a report schedule uses it. Kept, not deleted. Audited.
+
+        ``POST /api/firewall/hunts/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/hunts/{id}/archive", {"id": id}), None, None)
+
+    def list_firewall_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List firewall reports.
+
+        Report kinds, the caller's report schedules and their last 50 kept runs (every one for administrators), and whether the caller may schedule.
+
+        ``GET /api/firewall/reports`` · requires any role.
+        """
+        return self.call("GET", "/api/firewall/reports", query, None)
+
+    def build_firewall_report(self, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Build a firewall report.
+
+        attacks, exposure, bans or hunt (hunt names a saved hunt) over days (1, 7, 30, 90 or 365; 7), built with the caller's access. format json, csv, pdf or html; X-WMI-Report-SHA256 is the body's digest. Periods beyond the event retention come from hourly summaries, which hold no addresses. Audited.
+
+        ``GET /api/firewall/reports/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/reports/{kind}", {"kind": kind}), query, None)
+
+    def schedule_firewall_report(self, body: Any) -> Any:
+        """Schedule a firewall report.
+
+        Needs the Firewall Investigations right or administrator. Runs daily, weekly (Mondays) or monthly (the 1st) at 06:00 UTC as its owner, skipped while the owner is inactive; each run is kept 90 days and raises a Firewall Report Ready notification with counts only. At most 20 a person. Audited.
+
+        ``POST /api/firewall/reports/schedules`` · requires any role.
+        Body schema: ``FirewallReportScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/firewall/reports/schedules", None, body)
+
+    def change_report_schedule(self, id: str, body: Any) -> Any:
+        """Change a report schedule.
+
+        Its owner or an administrator, with the right and the current version (409 when it changed). Audited.
+
+        ``PUT /api/firewall/reports/schedules/{id}`` · requires any role.
+        Body schema: ``FirewallReportScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/firewall/reports/schedules/{id}", {"id": id}), None, body)
+
+    def archive_report_schedule(self, id: str) -> Any:
+        """Archive a report schedule.
+
+        Stops it; kept, not deleted. Audited.
+
+        ``POST /api/firewall/reports/schedules/{id}/archive`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/reports/schedules/{id}/archive", {"id": id}), None, None)
+
+    def run_report_schedule_now(self, id: str) -> Any:
+        """Run a report schedule now.
+
+        Builds and keeps its report now as its owner, without moving its next run. 409 when the owner is inactive or building fails. Audited.
+
+        ``POST /api/firewall/reports/schedules/{id}/run`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/firewall/reports/schedules/{id}/run", {"id": id}), None, None)
+
+    def read_kept_report(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a kept report.
+
+        A kept run for its owner or an administrator (404 otherwise), as json, csv, pdf or html. Addresses in runs older than the full-address days are networks. Audited.
+
+        ``GET /api/firewall/reports/runs/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/firewall/reports/runs/{id}", {"id": id}), query, None)
 
     def read_detections_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Detections overview.
@@ -4313,7 +4630,7 @@ class Operations:
         """
         return self.call("POST", "/api/hunt/export", None, body)
 
-    def list_saved_hunts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def list_saved_hunts_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List saved hunts.
 
         The reader's own queries and those shared with everyone; queries over the audit trail only for administrators. A shared query runs over each reader's own Servers. [] when there are none.
@@ -4322,7 +4639,7 @@ class Operations:
         """
         return self.call("GET", "/api/hunt/queries", query, None)
 
-    def save_hunt(self, body: Any) -> Any:
+    def save_hunt_2(self, body: Any) -> Any:
         """Save a hunt.
 
         name, source and a condition that compiles; hours 1-168 and up to 3 facets. Sharing (shared) needs the Detection Rules right (detections.manage) or an administrator. At most 200 per person (409). Audited (hunt.query.create).
@@ -4332,7 +4649,7 @@ class Operations:
         """
         return self.call("POST", "/api/hunt/queries", None, body)
 
-    def change_saved_hunt(self, id: str, body: Any) -> Any:
+    def change_saved_hunt_2(self, id: str, body: Any) -> Any:
         """Change a saved hunt.
 
         Its owner or an administrator. Current version required (409). Keeping it shared needs no right; sharing it does. Audited (hunt.query.save).

@@ -222,7 +222,13 @@ export function CollectDialog({
         <input
           type="checkbox"
           checked={c.traffic}
-          onChange={(e) => setC({ ...c, traffic: e.target.checked })}
+          onChange={(e) =>
+            setC({
+              ...c,
+              traffic: e.target.checked,
+              idsFlows: !e.target.checked && c.idsFlows,
+            })
+          }
           aria-describedby="collect-traffic-help"
         />{" "}
         Sample Traffic
@@ -262,6 +268,55 @@ export function CollectDialog({
         The agent watches DNS answers the Server receives and keeps only name
         and address pairs. Needs CAP_NET_RAW.
       </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={c.ids}
+          onChange={(e) =>
+            setC({
+              ...c,
+              ids: e.target.checked,
+              idsFlows: e.target.checked && c.idsFlows,
+              idsPackets: e.target.checked && c.idsPackets,
+            })
+          }
+          aria-describedby="collect-ids-help"
+        />{" "}
+        Read Intrusion Detection
+      </label>
+      <p className="help-text" id="collect-ids-help">
+        The agent reads the logs of the Suricata and Zeek add-ons on the Server:
+        alerts, and DNS, TLS and HTTP records. They watch and block nothing.
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={c.idsFlows}
+          disabled={!c.ids || c.traffic}
+          onChange={(e) => setC({ ...c, idsFlows: e.target.checked })}
+          aria-describedby="collect-idsflows-help"
+        />{" "}
+        Use Suricata's Flows for Traffic
+      </label>
+      <p className="help-text" id="collect-idsflows-help">
+        Fills the Traffic tab from Suricata instead of sampling. Not together
+        with Sample Traffic.
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={c.idsPackets}
+          disabled={!c.ids}
+          onChange={(e) => setC({ ...c, idsPackets: e.target.checked })}
+          aria-describedby="collect-idspackets-help"
+        />{" "}
+        Keep the Packet Behind Each Alert
+      </label>
+      <p className="help-text" id="collect-idspackets-help">
+        Up to 16 KiB each, for the packet retention in the settings. Packets may
+        hold payloads; downloading one needs the Intrusion Detection Evidence
+        right and is audited.
+      </p>
       {c.traffic && !host.collect.traffic && (
         <p className="notice warning" role="note">
           Sampling uses up to 250 ms of agent time per sample on the Server.
@@ -286,7 +341,13 @@ export function CollectDialog({
         <button
           type="button"
           className="primary"
-          disabled={busy || !pathOK || !secondsOK || changes.length === 0}
+          disabled={
+            busy ||
+            !pathOK ||
+            !secondsOK ||
+            (c.traffic && c.idsFlows) ||
+            changes.length === 0
+          }
           onClick={() => void save()}
         >
           {busy ? "Saving…" : "Review and Save"}

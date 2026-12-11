@@ -1,4 +1,4 @@
-// Firewall Management (docs/FIREWALL.md), phases FW1 to FW6: read-only, but
+// Firewall Management (docs/FIREWALL.md), phases FW1 to FW8: read-only, but
 // for the external scan (Exposure), which only connects, and rule sets
 // (Managed.tsx), which write WeManageIt's own nftables table, active
 // response (Response.tsx), which bans through CrowdSec's and Fail2ban's
@@ -49,6 +49,8 @@ import { ManagedPanel, RuleChangesSettings, RuleSetsTab } from "./Managed";
 import { LiveBar, useLiveRead, useNow } from "./live";
 import { ThreatIntelTab } from "./ThreatIntel";
 import { ResponseSettings, ResponseTab } from "./Response";
+import { IDSSettings, IDSTab } from "./IDS";
+import { AlertsTab, InvestigateTab, LogsTab, ReportsTab } from "./Investigate";
 
 type TabId =
   | "overview"
@@ -60,6 +62,11 @@ type TabId =
   | "rulesets"
   | "threat"
   | "response"
+  | "ids"
+  | "investigate"
+  | "logs"
+  | "reports"
+  | "alerts"
   | "cloudflare"
   | "settings";
 
@@ -73,10 +80,21 @@ function tabFromHash(): TabId {
     t === "rulesets" ||
     t === "threat" ||
     t === "response" ||
+    t === "ids" ||
+    t === "investigate" ||
+    t === "logs" ||
+    t === "reports" ||
+    t === "alerts" ||
     t === "cloudflare" ||
     t === "settings"
     ? t
     : "overview";
+}
+
+function addressFromHash(): string {
+  return (
+    new URLSearchParams(location.hash.split("?")[1] ?? "").get("address") ?? ""
+  );
 }
 
 function serverFromHash(): string {
@@ -875,6 +893,18 @@ function SettingsTab() {
             />
           </Field>
           <Field
+            label="Keep Hourly Summaries (Days)"
+            hint="30 to 730. Hourly counts without addresses, for long reports."
+          >
+            <input
+              type="number"
+              min={30}
+              max={730}
+              value={s.summaryDays}
+              onChange={(e) => set({ summaryDays: num(e.target.value) })}
+            />
+          </Field>
+          <Field
             label="Keep Full Addresses (Days)"
             hint="1 to 30. After this, addresses are stored as their /24 or /48 network."
             keepHint
@@ -1053,6 +1083,22 @@ function SettingsTab() {
       </Panel>
       <RuleChangesSettings s={s} set={set} />
       <ResponseSettings s={s} set={set} />
+      <IDSSettings s={s} set={set} />
+      <Panel title="Investigations">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={s.reverseDns}
+            onChange={(e) => set({ reverseDns: e.target.checked })}
+          />{" "}
+          Allow Reverse DNS Lookups
+          <small className="help-text">
+            Holders of Firewall Investigations may ask Core's resolver for an
+            address's names, at most 30 an hour each. The address's DNS servers
+            see the question.
+          </small>
+        </label>
+      </Panel>
       <Panel title="GeoIP">
         <div className="form-grid">
           <label className="check">
@@ -1119,6 +1165,7 @@ export default function FirewallPage({ user }: { user: User }) {
     return (t === "settings" || t === "cloudflare") && !admin ? "overview" : t;
   });
   const [server, setServer] = useState(serverFromHash);
+  const [address, setAddress] = useState(addressFromHash);
   const [overview, setOverview] = useState<Overview | null>(null),
     [error, setError] = useState(""),
     [interval, setIntervalState] = useState(() => storedInterval()),
@@ -1158,6 +1205,11 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "rulesets", label: "Rule Sets" },
     { id: "threat", label: "Threat Intel" },
     { id: "response", label: "Active Response" },
+    { id: "ids", label: "Intrusion Detection" },
+    { id: "investigate", label: "Investigate" },
+    { id: "logs", label: "Logs" },
+    { id: "reports", label: "Reports" },
+    { id: "alerts", label: "Alerts" },
     ...(admin
       ? [
           { id: "cloudflare", label: "Cloudflare" },
@@ -1180,7 +1232,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure, threat intel and Cloudflare events across your Servers, rule sets for WeManageIt's own firewall table, and active response."
+        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure, intrusion detection, threat intel and Cloudflare events across your Servers, rule sets for WeManageIt's own firewall table, and active response."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1246,6 +1298,21 @@ export default function FirewallPage({ user }: { user: User }) {
         {tab === "proxy" && <ProxyTab />}
         {tab === "threat" && <ThreatIntelTab admin={admin} />}
         {tab === "response" && <ResponseTab admin={admin} />}
+        {tab === "ids" && <IDSTab />}
+        {tab === "investigate" && (
+          <InvestigateTab
+            admin={admin}
+            initial={address}
+            onLogs={(a) => {
+              setAddress(a);
+              setTab("logs");
+              setHash("logs");
+            }}
+          />
+        )}
+        {tab === "logs" && <LogsTab admin={admin} initialAddress={address} />}
+        {tab === "reports" && <ReportsTab admin={admin} />}
+        {tab === "alerts" && <AlertsTab />}
         {tab === "exposure" && <ExposureTab user={user} />}
         {tab === "rulesets" && (
           <RuleSetsTab

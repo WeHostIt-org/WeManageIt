@@ -1,0 +1,35 @@
+{
+  "id": "suricata",
+  "name": "Suricata",
+  "category": "security",
+  "summary": "Suricata watches one Server's network interface and writes alerts, flows and DNS, TLS and HTTP records as JSON. It only watches: it blocks nothing.",
+  "improves": "Firewall Management's Intrusion Detection tab: alerts by signature and severity, flows for traffic when sampling is off, TLS fingerprints, DNS anomalies and, if you choose, the packet behind an alert.",
+  "upstream": "https://suricata.io/",
+  "source": "https://github.com/OISF/suricata",
+  "license": "GPL-2.0-only",
+  "version": "8.0.8",
+  "privileged": true,
+  "footprint": {
+    "cpu": "0.5–2 vCPU, with traffic",
+    "memory": "500 MB–1.5 GB with the ET Open rules",
+    "disk": "Logs kept 24 hours by the agent; rules about 100 MB",
+    "note": "Install it on each Server you want to watch. It sees the interface you name on the host; traffic between containers on a Docker bridge does not cross it."
+  },
+  "limits": {"memory": "2g", "cpus": "2", "pids": 1024},
+  "integration": {
+    "state": "available",
+    "summary": "Connected through the agent: it reads the JSON logs in /var/log/wmi-suricata and keeps what is new in Core. Rule changes go through Firewall Management's guarded path and only when the agent runs with -ids-manage.",
+    "usedBy": [
+      {"feature": "Firewall Management › Intrusion Detection: alerts, signatures, fingerprints and DNS anomalies", "state": "available"},
+      {"feature": "Firewall Management › Intrusion Detection: rule sets applied with preview, confirmation and automatic rollback", "state": "available"}
+    ]
+  },
+  "connect": [
+    "Choose the interface to watch, usually the one with the Server's public address (ip route get 1.1.1.1 shows it).",
+    "Turn on Intrusion Detection in the Server's collection settings in Firewall Management."
+  ],
+  "note": "Suricata needs raw access to the host's network, so it runs in the host's network namespace with the NET_ADMIN, NET_RAW and SYS_NICE capabilities; installing it asks you to sign in again and is audited. It runs as a passive sensor (af-packet): it never drops traffic.",
+  "parameters": [
+    {"name": "INTERFACE", "label": "Interface", "description": "The host interface to watch, such as eth0 or ens3.", "default": "eth0", "required": true}
+  ]
+}

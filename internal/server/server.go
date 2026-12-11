@@ -1661,6 +1661,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out, err
 	}
 	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
+	firewallModule.CanWrite = a.CanWrite
 	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
 	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})
@@ -1668,6 +1669,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
 	firewallModule.AgentApproved = agentModule.Approved
 	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
+	// FW7: intrusion detection logs read through the agents, and Suricata
+	// rule changes on the same guarded path as FW5.
+	firewallModule.IDSRead = agentModule.IDSRead
+	firewallModule.IDSApply, firewallModule.IDSConfirm, firewallModule.IDSRollback = agentModule.IDSApply, agentModule.IDSConfirm, agentModule.IDSRollback
+	approvalModule.RegisterKind(firewall.IDSApprovalKind, approvals.Kind{Permit: firewallModule.IDSApprovalPermit, Resolved: firewallModule.IDSApprovalResolved})
 	// FW6: active response bans only through CrowdSec's and Fail2ban's own
 	// guarded paths (registered below where the edition runs them) and
 	// Cloudflare changes, run as the person who enforced the rule.
@@ -1743,6 +1749,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// runs and image updates found are events (executions and Flow events
 	// are recorded in wireFlowNodes).
 	notifyModule.Flows = flowModule
+	// FW8: a scheduled firewall report finished; counts only.
+	firewallModule.Notify = func(ctx context.Context, n firewall.ReportNotice) {
+		notifyModule.FirewallReport(ctx, n.RunID, n.ScheduleID, n.Schedule, n.Kind, n.Title, n.Summary, n.Link)
+	}
 	if policyModule != nil {
 		policyModule.Finished = func(ctx context.Context, p backuppolicies.Policy, runID, status, message string) {
 			notifyModule.BackupEnded(ctx, p.ID, p.Name, p.Server, runID, status, message)
@@ -1896,7 +1906,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(route("mcp", private))
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall")}).Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)

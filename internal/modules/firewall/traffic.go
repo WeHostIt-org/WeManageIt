@@ -483,7 +483,7 @@ type TrafficView struct {
 // trafficStale explains a sample older than LiveMax.
 func trafficStale(h TrafficHost, s Settings, now time.Time) string {
 	switch {
-	case !h.Collect.Traffic:
+	case !h.Collect.Traffic && !h.Collect.IDSFlows:
 		return "Traffic is not collected on this Server"
 	case h.CheckedAt == nil:
 		return "Not sampled yet"
@@ -561,7 +561,7 @@ func (m *Module) trafficServers(ctx context.Context, u platform.User, s Settings
 	}
 	for i := range out {
 		out[i].Collect, _ = m.readCollect(ctx, m.DB, out[i].EnvironmentID)
-		if !out[i].Collect.Traffic {
+		if !out[i].Collect.Traffic && !out[i].Collect.IDSFlows {
 			out[i].State = "off"
 		}
 		out[i].StaleReason = trafficStale(out[i], s, now)
