@@ -24,10 +24,12 @@ import {
   type SecurityEvent,
 } from "./model";
 import {
+  auditActionLabel,
   bytesText,
   cadenceLabel,
   emptyHunt,
   firewallAlert,
+  sortAlerts,
   huntHours,
   huntParams,
   huntSummary,
@@ -761,10 +763,41 @@ function HostPage({ data }: { data: HostInvestigation }) {
 }
 
 function PersonPage({ data }: { data: PersonInvestigation }) {
+  const failed = data.actions.filter((a) => a.outcome !== "success").length;
+  if (data.actions.length === 0)
+    return (
+      <Panel title={data.user} meta="Firewall actions over 30 days">
+        <Empty title="No Firewall Actions">
+          Nobody by this name or ID changed the firewall, CrowdSec or Fail2ban
+          in the last 30 days.
+        </Empty>
+      </Panel>
+    );
   return (
-    <Panel title={data.user} meta="Firewall actions over 30 days">
-      <Counts list={data.byAction} label="Actions by kind" name="ACTION" />
-      {data.actions.length > 0 && (
+    <>
+      <Panel title={data.user} meta="Firewall actions over 30 days">
+        <MetricStrip
+          label="Firewall actions over 30 days"
+          items={[
+            { label: "Actions", value: data.actions.length.toLocaleString() },
+            { label: "Kinds", value: data.byAction.length },
+            { label: "Not Successful", value: failed },
+            {
+              label: "Last",
+              value: formatDateTime(data.actions[0].at),
+            },
+          ]}
+        />
+      </Panel>
+      <Panel title="By Kind">
+        <Counts
+          list={data.byAction}
+          label="Actions by kind"
+          name="ACTION"
+          format={auditActionLabel}
+        />
+      </Panel>
+      <Panel title="Actions">
         <FirstRows items={data.actions} noun="Actions">
           {(shown) => (
             <div className="table-scroll">
@@ -781,9 +814,20 @@ function PersonPage({ data }: { data: PersonInvestigation }) {
                   {shown.map((a, i) => (
                     <tr key={i}>
                       <td className="nowrap">{formatDateTime(a.at)}</td>
-                      <td>{a.action}</td>
-                      <td>{a.resource}</td>
-                      <td>{a.outcome}</td>
+                      <td>
+                        {auditActionLabel(a.action)}
+                        <div className="muted">
+                          <code>{a.action}</code>
+                        </div>
+                      </td>
+                      <td>{a.resource || "-"}</td>
+                      <td>
+                        <Status tone={a.outcome === "success" ? "good" : "bad"}>
+                          {a.outcome === "success"
+                            ? "Done"
+                            : a.outcome[0]?.toUpperCase() + a.outcome.slice(1)}
+                        </Status>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -791,8 +835,8 @@ function PersonPage({ data }: { data: PersonInvestigation }) {
             </div>
           )}
         </FirstRows>
-      )}
-    </Panel>
+      </Panel>
+    </>
   );
 }
 
@@ -1616,9 +1660,9 @@ function ScheduleDialog({
           />{" "}
           On
         </label>
-        <p className="help-text">
-          The report is built with your access and kept 90 days. Its
-          notification carries counts only, never addresses.
+        <p className="notice" role="note">
+          Each run is built with your access at the time it runs and kept 90
+          days. Its notification carries counts only, never addresses.
         </p>
         <div className="form-actions">
           <button type="button" onClick={onClose}>
@@ -1985,8 +2029,10 @@ export function AlertsTab() {
     [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
-      const all = await api<FirewallAlertRow[]>("/alerts?state=open");
-      setList(all.filter((a) => firewallAlert(a.type)));
+      const all = await api<FirewallAlertRow[]>(
+        "/alerts?state=open&limit=1000",
+      );
+      setList(sortAlerts(all.filter((a) => firewallAlert(a.type))));
       setError("");
     } catch (e) {
       setError(message(e));
@@ -2008,12 +2054,38 @@ export function AlertsTab() {
       {list.length === 0 ? (
         <Empty
           title="No Open Alerts"
-          action={<a href="#Alerts">Open Alerts</a>}
+          action={<a href="#Alerts">Go to Alerts</a>}
         >
           No firewall, CrowdSec or Fail2ban alert is open.
         </Empty>
       ) : (
-        <Panel title="Open Alerts" action={<a href="#Alerts">All Alerts</a>}>
+        <Panel
+          title="Open Alerts"
+          meta={`${list.length.toLocaleString()} open`}
+          action={<a href="#Alerts">Acknowledge in Alerts</a>}
+        >
+          <MetricStrip
+            label="Open alerts by level"
+            items={[
+              {
+                label: "Critical",
+                value: list.filter((a) => a.level === "critical").length,
+              },
+              {
+                label: "Warning",
+                value: list.filter((a) => a.level === "warning").length,
+              },
+              {
+                label: "Info",
+                value: list.filter((a) => a.level === "info").length,
+              },
+              {
+                label: "Servers",
+                value: new Set(list.map((a) => a.environment).filter(Boolean))
+                  .size,
+              },
+            ]}
+          />
           <FirstRows items={list} noun="Alerts">
             {(shown) => (
               <div className="table-scroll">
@@ -2048,8 +2120,8 @@ export function AlertsTab() {
                             <div className="muted">{a.message}</div>
                           )}
                         </td>
-                        <td>{a.environment || "-"}</td>
-                        <td>
+                        <td>{a.environment || "Core"}</td>
+                        <td className="nowrap">
                           <Ago at={a.startedAt} />
                         </td>
                       </tr>

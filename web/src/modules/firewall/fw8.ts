@@ -356,3 +356,35 @@ export function scheduleStateText(s: Schedule): { text: string; tone: Tone } {
 export function firewallAlert(type: string) {
   return /^(firewall|crowdsec|fail2ban)_/.test(type);
 }
+
+const levelRank: Record<string, number> = { critical: 0, warning: 1, info: 2 };
+
+/** sortAlerts puts the most severe open alerts first, newest first within
+ * a level. */
+export function sortAlerts<T extends { level: string; startedAt: string }>(
+  list: T[],
+): T[] {
+  return [...list].sort(
+    (a, b) =>
+      (levelRank[a.level] ?? 3) - (levelRank[b.level] ?? 3) ||
+      b.startedAt.localeCompare(a.startedAt),
+  );
+}
+
+/** auditActionLabel reads an audit action key, such as
+ * firewall.rules.apply, as words: "Rules Apply" (with its module when it
+ * is not the firewall's own, "CrowdSec: Block"). */
+export function auditActionLabel(action: string): string {
+  const [module, ...rest] = action.split(".");
+  const words = (rest.length ? rest : [module])
+    .join(" ")
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  const prefix =
+    module === "crowdsec"
+      ? "CrowdSec: "
+      : module === "fail2ban"
+        ? "Fail2ban: "
+        : "";
+  return prefix + words;
+}

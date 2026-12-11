@@ -1,8 +1,10 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  auditActionLabel,
   bytesText,
   emptyHunt,
   firewallAlert,
+  sortAlerts,
   huntParams,
   huntSummary,
   looksLikeAddress,
@@ -64,6 +66,35 @@ test("the Alerts tab keeps firewall, CrowdSec and Fail2ban alerts", () => {
   assert(firewallAlert("crowdsec_down"), "crowdsec");
   assert(firewallAlert("fail2ban_jail_down"), "fail2ban");
   assert(!firewallAlert("container_down"), "other");
+});
+
+test("open alerts are sorted by level, then newest first", () => {
+  const list = sortAlerts([
+    { level: "info", startedAt: "2026-12-10T10:00:00Z" },
+    { level: "critical", startedAt: "2026-12-09T10:00:00Z" },
+    { level: "warning", startedAt: "2026-12-10T09:00:00Z" },
+    { level: "critical", startedAt: "2026-12-10T08:00:00Z" },
+  ]);
+  assert(
+    list.map((a) => a.level).join() === "critical,critical,warning,info",
+    JSON.stringify(list),
+  );
+  assert(list[0].startedAt === "2026-12-10T08:00:00Z", "newest critical");
+});
+
+test("audit actions read as words on the person page", () => {
+  assert(
+    auditActionLabel("firewall.rules.apply") === "Rules Apply",
+    auditActionLabel("firewall.rules.apply"),
+  );
+  assert(
+    auditActionLabel("crowdsec.decision_add") === "CrowdSec: Decision Add",
+    auditActionLabel("crowdsec.decision_add"),
+  );
+  assert(
+    auditActionLabel("fail2ban.ban") === "Fail2ban: Ban",
+    auditActionLabel("fail2ban.ban"),
+  );
 });
 
 test("byte counts read as units", () => {

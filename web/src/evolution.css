@@ -231,6 +231,18 @@ td {
   gap: var(--gap);
   align-items: start;
 }
+/* Small panels side by side, as many as fit, one column on a phone
+   (Firewall: an address's counts by source, action, rule and port). */
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.panel-grid > * {
+  margin-block: 0;
+  min-width: 0;
+}
 .rpanel {
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -2544,11 +2556,20 @@ a.button {
     .workspace-columns,
     .table-wrap,
     .card-grid,
+    .panel-grid,
     .empty,
     form,
     .settings-grid
   )
-  + :is(.panel, .rpanel, .workspace-columns, .table-wrap, .card-grid, .empty) {
+  + :is(
+    .panel,
+    .rpanel,
+    .workspace-columns,
+    .table-wrap,
+    .card-grid,
+    .panel-grid,
+    .empty
+  ) {
   margin-top: var(--gap);
 }
 /* A stat-tile strip ends on its rule; what follows keeps the page gap
