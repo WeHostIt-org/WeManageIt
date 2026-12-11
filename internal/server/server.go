@@ -2101,10 +2101,37 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
  ORDER BY (i.scheme=$1) DESC LIMIT 1`, "cloud-instance:"+provider, externalID, ipv4).Scan(&env)
 		return env
 	}
+	// The autoscaler reads the pools' Servers' host metrics (CPU and memory
+	// use, sampled by Monitoring); a Server without a reported memory total
+	// gives -1, which the autoscaler does not trust.
+	cloudModule.Samples = func(ctx context.Context, servers []string, since time.Time) (map[string][]cloud.Sample, error) {
+		out := map[string][]cloud.Sample{}
+		if len(servers) == 0 {
+			return out, nil
+		}
+		rows, err := db.Query(ctx, `SELECT environment_id::text,at,cpu,CASE WHEN memory_total>0 THEN memory_used*100.0/memory_total ELSE -1 END
+ FROM host_metrics WHERE environment_id::text = ANY($1) AND at >= $2 ORDER BY at LIMIT 50000`, servers, since)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id string
+			var s cloud.Sample
+			var cpu float32
+			if err := rows.Scan(&id, &s.At, &cpu, &s.Memory); err != nil {
+				return nil, err
+			}
+			s.CPU = float64(cpu)
+			out[id] = append(out[id], s)
+		}
+		return out, rows.Err()
+	}
 	cloudModule.Register(route("cloud", private))
 	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
 	if has("cloud") {
 		inventoryModule.AddSource(cloudModule.InventorySource())
+		metricsModule.Registry.Collect(cloudModule.ObserveSamples)
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after

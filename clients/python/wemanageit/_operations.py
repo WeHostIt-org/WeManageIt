@@ -4470,6 +4470,15 @@ class Operations:
         """
         return self.call("GET", self._path("/api/cloud/pools/{id}/events", {"id": id}), query, None)
 
+    def resume_stopped_cloud_pool(self, id: str) -> Any:
+        """Resume a stopped cloud pool.
+
+        Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.
+
+        ``POST /api/cloud/pools/{id}/resume`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/pools/{id}/resume", {"id": id}), None, None)
+
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.
 

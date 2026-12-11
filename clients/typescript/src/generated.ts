@@ -4339,6 +4339,12 @@ export interface Operations {
    */
   listPoolSDecisions(id: string, query?: Query): Promise<CloudScaleEvent[]>;
   /**
+   * Resume a stopped cloud pool.
+   * Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.
+   * `POST /api/cloud/pools/{id}/resume` · requires administrator.
+   */
+  resumeStoppedCloudPool(id: string): Promise<CloudPool>;
+  /**
    * Read the Cost overview.
    * A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
    * `GET /api/costs/summary` · requires administrator.
@@ -14218,6 +14224,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resubscribeExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/unsubscribes/{cid}/undo",["id","cid"],false],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
   resumeShareUser: ["POST","/api/share-users/{id}/resume",["id"],false],
+  resumeStoppedCloudPool: ["POST","/api/cloud/pools/{id}/resume",["id"],false],
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],

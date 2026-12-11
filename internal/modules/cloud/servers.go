@@ -555,8 +555,12 @@ func (m *Module) round(ctx context.Context, due map[string]time.Time) {
 	m.afterSync(ctx)
 }
 
-// afterSync runs what follows a round of reads.
-func (m *Module) afterSync(ctx context.Context) { m.execute(ctx) }
+// afterSync runs what follows a round of reads: the changes asked for,
+// then the autoscaler, whose changes run in the next round.
+func (m *Module) afterSync(ctx context.Context) {
+	m.execute(ctx)
+	m.autoscale(ctx)
+}
 
 // InventorySource gives the inventory every cloud server, with its cloud
 // instance ID (which merges it with the Server its agent reports) and its

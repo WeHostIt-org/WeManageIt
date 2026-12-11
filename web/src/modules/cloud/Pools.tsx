@@ -3,7 +3,7 @@
 // maximum against the connection's rails, and every decision the
 // autoscaler took, including deciding not to act.
 import { useEffect, useState, type FormEvent } from "react";
-import { Archive, Pencil, Plus } from "lucide-react";
+import { Archive, Pencil, Play, Plus } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { CARDS_QUERY } from "../../lib/tableCards";
 import {
@@ -252,6 +252,26 @@ export function PoolDetail({
       .then(setEvents)
       .catch((e) => setError(message(e)));
   }, [p.id, p.version, p.evaluatedAt]);
+  const [busy, setBusy] = useState(false);
+  async function resume() {
+    if (
+      !(await confirmAction({
+        title: `Resume Autoscaling for “${p.name}”?`,
+        body: `It stopped because: ${p.stopReason} Resume only once you have looked at the cause. Its errors and waiting time are cleared.`,
+        confirmLabel: "Resume Autoscaling",
+      }))
+    )
+      return;
+    setBusy(true);
+    try {
+      await api(`/cloud/pools/${p.id}/resume`, "POST");
+      setError("");
+      await onChanged();
+    } catch (e) {
+      setError(message(e));
+    }
+    setBusy(false);
+  }
   const st = poolStatus(p);
   const rows = firstPage(events ?? [], phone, all);
   return (
@@ -265,6 +285,13 @@ export function PoolDetail({
       {p.state === "stopped" && (
         <p className="notice" role="note">
           Autoscaling stopped: {p.stopReason}
+        </p>
+      )}
+      {p.state === "stopped" && admin && (
+        <p className="panel-note">
+          <button type="button" disabled={busy} onClick={() => void resume()}>
+            <Play size={16} aria-hidden="true" /> Resume Autoscaling
+          </button>
         </p>
       )}
       <Facts

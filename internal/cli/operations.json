@@ -6523,6 +6523,20 @@
     "Status": 200
   },
   {
+    "Name": "resumeStoppedCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/resume",
+    "Title": "Resume a stopped cloud pool",
+    "Note": "Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",

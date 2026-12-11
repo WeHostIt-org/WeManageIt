@@ -4659,6 +4659,15 @@ impl Client {
         self.call("GET", &crate::path("/api/cloud/pools/{id}/events", &[("id", id)]), query, None).await
     }
 
+    /// Resume a stopped cloud pool.
+    ///
+    /// Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/resume` · requires administrator.
+    pub async fn resume_stopped_cloud_pool(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).

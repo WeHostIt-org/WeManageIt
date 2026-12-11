@@ -753,6 +753,7 @@ func (m *Module) finish(ctx context.Context, o opRow, state, serverState, messag
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: actor, ActorID: o.requestedByID, Action: "cloud.server." + o.kind + "." + state, Resource: o.server, Outcome: outcome,
 		Details: map[string]any{"operation": o.id, "name": o.request["name"], "provider": answer, "message": message}})
 	_ = live.Publish(ctx, m.DB, "/cloud")
+	m.poolOutcome(ctx, o, state, message)
 }
 
 func (m *Module) alert(ctx context.Context, key, level, title, msg string) {
@@ -809,6 +810,16 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	}
 	if err != nil || !c.Actions {
 		return refuse("The connection no longer allows changes; nothing was sent")
+	}
+	// The hourly cap on creates, manual and automatic together, counted by
+	// the creates actually sent and under the connection's lock.
+	var sent int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM cloud_operations WHERE provider_id::text=$1 AND kind='create' AND id::text<>$2 AND sent_at > $3`,
+		o.provider, o.id, m.now().UTC().Add(-time.Hour)).Scan(&sent); err != nil {
+		return err
+	}
+	if sent >= createCap {
+		return refuse(fmt.Sprintf("At most %d servers are created on a connection in an hour; nothing was sent", createCap))
 	}
 	// The change calendar again: a freeze that began while the change
 	// waited for its approval is obeyed.

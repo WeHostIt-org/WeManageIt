@@ -118,6 +118,9 @@ type Module struct {
 	// LinkFound finds the Server a cloud server found in an account is,
 	// from the inventory (its cloud instance ID or public address).
 	LinkFound func(ctx context.Context, provider, externalID, ipv4 string) string
+	// Samples reads the host metrics of Servers since a time, for the
+	// autoscaler (the monitoring module's host_metrics).
+	Samples func(ctx context.Context, servers []string, since time.Time) (map[string][]Sample, error)
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -214,6 +217,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/cloud/pools/{id}", m.changePool)
 	mux.HandleFunc("POST /api/cloud/pools/{id}/archive", m.archivePool)
 	mux.HandleFunc("GET /api/cloud/pools/{id}/events", m.poolEvents)
+	mux.HandleFunc("POST /api/cloud/pools/{id}/resume", m.resumePool)
 }
 
 // viewer is who reads: administrators see everything, holders of View
