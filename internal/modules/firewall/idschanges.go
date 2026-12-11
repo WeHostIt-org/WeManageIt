@@ -239,22 +239,36 @@ func (m *Module) idsRuleSets(ctx context.Context, u platform.User, id string, ar
 		return nil, err
 	}
 	all, envs := m.idsScope(ctx, u)
-	brows, err := m.DB.Query(ctx, `SELECT b.ruleset_id::text,b.environment_id::text,e.name,b.applied_version FROM fw_ids_servers b JOIN environments e ON e.id=b.environment_id
+	brows, err := m.DB.Query(ctx, `SELECT b.ruleset_id::text,b.environment_id::text,e.name,b.applied_version,b.applied_digest FROM fw_ids_servers b JOIN environments e ON e.id=b.environment_id
  WHERE `+envFilter("b.environment_id", 1)+` ORDER BY e.name`, all, envs)
 	if err != nil {
 		return nil, err
 	}
-	defer brows.Close()
+	type bound struct {
+		set, applied string
+		s            RuleSetServer
+	}
+	var list []bound
 	for brows.Next() {
-		var set string
-		var s RuleSetServer
-		if brows.Scan(&set, &s.EnvironmentID, &s.Name, &s.AppliedVersion) == nil {
-			if i, ok := byID[set]; ok {
-				out[i].Servers = append(out[i].Servers, s)
-			}
+		var b bound
+		if brows.Scan(&b.set, &b.s.EnvironmentID, &b.s.Name, &b.s.AppliedVersion, &b.applied) == nil {
+			list = append(list, b)
 		}
 	}
-	return out, brows.Err()
+	brows.Close()
+	if err := brows.Err(); err != nil {
+		return nil, err
+	}
+	for _, b := range list {
+		i, ok := byID[b.set]
+		if !ok {
+			continue
+		}
+		st, _ := m.idsManagedOf(ctx, b.s.EnvironmentID)
+		b.s.Drift = idsDrift(true, out[i].Digest, b.applied, st, m.openIDSChange(ctx, b.s.EnvironmentID) != nil)
+		out[i].Servers = append(out[i].Servers, b.s)
+	}
+	return out, nil
 }
 
 func (m *Module) listIDSRuleSets(w http.ResponseWriter, r *http.Request) {
