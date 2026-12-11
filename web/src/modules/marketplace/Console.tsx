@@ -150,7 +150,7 @@ export function PluginConsole({
           and shows the output as plain text.
         </p>
       )}
-      {s.phase !== "idle" && (
+      {(live || s.lines.length > 0) && (
         <pre
           ref={log}
           className="plugin-console-log"

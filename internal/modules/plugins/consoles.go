@@ -243,8 +243,10 @@ func (s *consoleSession) send(ctx context.Context, f consoleFrame) error {
 	return s.browser.Write(wctx, websocket.MessageText, b)
 }
 
-func (s *consoleSession) resource(args map[string]any, c pluginkit.Console) string {
-	out := s.t.plugin + "/console:" + c.ID
+// consoleResource names a console in the audit trail, with its audited
+// inputs.
+func consoleResource(plugin string, c pluginkit.Console, args map[string]any) string {
+	out := plugin + "/console:" + c.ID
 	if d := c.AuditDetail(args); d != "" {
 		out += " " + d
 	}
@@ -292,33 +294,51 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err, "Could not check the console")
 		return
 	}
+	// From here the person may watch: the browser's socket is accepted so a
+	// failure to open reaches them as a reason, which browsers hide for a
+	// refused upgrade. Failures are audited too.
+	browser, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{consoleProtocol}})
+	if err != nil {
+		return
+	}
+	defer browser.CloseNow()
+	browser.SetReadLimit(8 << 10)
+	resource := consoleResource(t.plugin, c, t.args)
+	fail := func(msg string) {
+		msg = truncate(msg, 300)
+		platform.Audit(m.DB, r, "plugin.console.open", resource, "failure: "+msg)
+		b, _ := json.Marshal(consoleFrame{Type: "closed", Message: msg})
+		wctx, stop := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
+		defer stop()
+		_ = browser.Write(wctx, websocket.MessageText, b)
+		_ = browser.Close(websocket.StatusNormalClosure, platform.CloseReason(msg))
+	}
 	spec, err := m.openConsole(r.Context(), r, p, c, g, t)
 	if err != nil {
-		platform.Error(w, 502, "Could not open the console: "+truncate(err.Error(), 300))
+		fail("Could not open the console: " + err.Error())
 		return
 	}
 	target, err := url.Parse(spec.Socket)
 	if err != nil || target.Host == "" || target.User != nil || target.Fragment != "" {
-		platform.Error(w, 502, "The plugin's console address is not a WebSocket address")
+		fail("The plugin's console address is not a WebSocket address")
 		return
 	}
 	e, err := m.egressContext(r.Context(), p.ID, t.conn, false)
 	if err != nil {
-		platform.Error(w, 409, err.Error())
+		fail(err.Error())
 		return
 	}
 	// A private or plain ws address only when the connection's own address
 	// may be private (its private switch is on, API 10); this machine and
-	// link-local addresses never, as for every request Core makes for a
-	// plugin (credentials.go).
+	// link-local addresses never (consoleClient).
 	private := e.Private && len(e.Plugin.Manifest.PrivateURLs(e.Values)) > 0
 	if target.Scheme == "ws" && !private {
-		platform.Error(w, 502, "The console's address must use wss unless the connection is on a private network")
+		fail("The console's address must use wss unless the connection is on a private network")
 		return
 	}
 	client, err := consoleClient(private)
 	if err != nil {
-		platform.Error(w, 502, err.Error())
+		fail(err.Error())
 		return
 	}
 	header := http.Header{}
@@ -333,21 +353,14 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 		if res != nil {
 			msg += " (HTTP " + http.StatusText(res.StatusCode) + ")"
 		}
-		platform.Error(w, 502, truncate(msg, 300))
+		fail(msg)
 		return
 	}
 	defer up.CloseNow()
 	up.SetReadLimit(consoleMaxMessage)
-	browser, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{consoleProtocol}})
-	if err != nil {
-		return
-	}
-	defer browser.CloseNow()
-	browser.SetReadLimit(8 << 10)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), consoleMaxSession)
 	defer cancel()
 	s := &consoleSession{m: m, r: r, u: u, t: t, browser: browser, up: up, spec: spec, host: target.Host, cancel: cancel}
-	resource := s.resource(t.args, c)
 	platform.Audit(m.DB, r, "plugin.console.open", resource, "success")
 	started := time.Now()
 	closeWith := func(reason string) {

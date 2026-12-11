@@ -197,6 +197,7 @@ func TestConsoleRelay(t *testing.T) {
 	conn := save(map[string]string{"url": upstream.URL, "internal": "true", "allowWatch": "true", "allowType": "true"})
 	switchedOff := save(map[string]string{"url": upstream.URL, "internal": "true"})
 	public := save(map[string]string{"url": upstream.URL, "allowWatch": "true"})
+	plain := save(map[string]string{"url": "http://203.0.113.5:9", "allowWatch": "true"})
 
 	ticket := func(c string) (int, ConsoleTicket) {
 		t.Helper()
@@ -247,25 +248,28 @@ func TestConsoleRelay(t *testing.T) {
 	if code, _ := ticket(switchedOff); code != 403 {
 		t.Fatalf("watching with the switch off: %d", code)
 	}
-	// A connection whose address may not be private gets no plain ws.
-	if code, tk := ticket(public); code == 201 {
-		if c, res, err := dial(tk); err == nil || res == nil || res.StatusCode != 502 {
-			if c != nil {
-				c.CloseNow()
-			}
-			t.Fatalf("a plain ws console on a public connection opened: %v", err)
+	// A connection whose address may not be private gets no plain ws; the
+	// reason reaches the person as the console closes.
+	refused := func(conn, want string) {
+		t.Helper()
+		code, tk := ticket(conn)
+		if code != 201 {
+			t.Fatalf("ticket: %d", code)
+		}
+		c, _, err := dial(tk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.CloseNow()
+		if f := next(c); f.Type != "closed" || !strings.Contains(f.Message, want) {
+			t.Fatalf("want closed with %q, got %+v", want, f)
 		}
 	}
+	refused(public, "private network")
+	refused(plain, "must use wss")
 
 	// A console on a private connection still never reaches this machine.
-	if code, tk := ticket(conn); code != 201 {
-		t.Fatalf("ticket: %d", code)
-	} else if c, res, err := dial(tk); err == nil || res == nil || res.StatusCode != 502 {
-		if c != nil {
-			c.CloseNow()
-		}
-		t.Fatalf("a console reached this machine: %v", err)
-	}
+	refused(conn, "Could not reach the console")
 	reach.Store(true)
 
 	// 2. The open handler cannot be called as a page handler.
