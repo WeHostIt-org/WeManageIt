@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/telemetry/promql"
 )
 
@@ -27,8 +28,13 @@ func ScopeFor(r *http.Request, db *pgxpool.Pool, logs bool) (promql.Scope, error
 	return ScopeOf(r.Context(), db, reach, u)
 }
 
-// ScopeOf builds a scope from a Reach and a user.
+// ScopeOf builds a scope from a Reach and a user. Inside a tenant other
+// than the platform it is that tenant's scope, whatever the reach and the
+// role (TenantScope).
 func ScopeOf(ctx context.Context, db *pgxpool.Pool, reach platform.Reach, u platform.User) (promql.Scope, error) {
+	if t := tenant.Of(ctx); t != tenant.Platform {
+		return TenantScope(ctx, db, t)
+	}
 	var sc promql.Scope
 	if platform.Everything(reach) {
 		sc.All, sc.Instance = true, true
@@ -71,4 +77,29 @@ func ScopeOf(ctx context.Context, db *pgxpool.Pool, reach platform.Reach, u plat
 	}
 	sc.Tenants = tenants
 	return sc, nil
+}
+
+// TenantScope is the scope of work inside tenant t (TN5, docs/TENANCY.md
+// "Logs and metrics"): only the servers offered to t (shared, or dedicated
+// to t), and on them only series and lines of t's own containers, which
+// carry the owner Core stamped from the agent's record of the container
+// (wmi_owner). Host metrics, the node's own logs and other tenants' and
+// the platform's containers carry no such owner, so they are out of reach.
+// It is built here from the request's tenant, never from anything the
+// client sends, and every selector of a query gets its matchers.
+func TenantScope(ctx context.Context, db *pgxpool.Pool, t tenant.ID) (promql.Scope, error) {
+	sc := promql.Scope{Owner: t.String(), Environments: []string{}}
+	rows, err := db.Query(tenant.AsPlatform(ctx), `SELECT environment_id::text FROM tenant_nodes WHERE mode='shared' OR (mode='dedicated' AND tenant_id=$1) ORDER BY 1`, int64(t))
+	if err != nil {
+		return sc, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return sc, err
+		}
+		sc.Environments = append(sc.Environments, id)
+	}
+	return sc, rows.Err()
 }

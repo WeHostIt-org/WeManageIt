@@ -10,12 +10,14 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
 )
@@ -245,7 +247,42 @@ func (m *Module) AgentCheckin(ctx context.Context, environmentID string, raw []b
 		return
 	}
 	from := ingest.Sender{Environment: environmentID, Source: "agent", Agent: environmentID}
-	b := ingest.Batch{Series: p.Metrics, Logs: p.Logs}
+	// Lines and series of a tenant's container carry its owner, which the
+	// agent read from Docker's record of the container (agents.agentLabels
+	// keeps only that); each owner's are written with it as the sender's
+	// owner, so Stamp puts it back after dropping every reserved label a
+	// payload carried. Scrapes (text a container serves) are the platform's.
+	owned := map[string]*ingest.Batch{}
+	b := ingest.Batch{}
+	pick := func(owner string) *ingest.Batch {
+		if t, err := strconv.ParseInt(owner, 10, 64); err != nil || t <= 1 || strconv.FormatInt(t, 10) != owner {
+			return &b
+		}
+		if owned[owner] == nil {
+			owned[owner] = &ingest.Batch{}
+		}
+		return owned[owner]
+	}
+	for _, s := range p.Metrics {
+		x := pick(s.Labels.Get(model.Owner))
+		x.Series = append(x.Series, s)
+	}
+	for _, l := range p.Logs {
+		x := pick(l.Labels.Get(model.Owner))
+		x.Logs = append(x.Logs, l)
+	}
+	for owner, ob := range owned {
+		// Only a tenant this server is offered to can own containers on
+		// it; anything else an agent claims stays the platform's.
+		if !m.offeredTo(ctx, environmentID, owner) {
+			b.Series = append(b.Series, ob.Series...)
+			b.Logs = append(b.Logs, ob.Logs...)
+			continue
+		}
+		of := from
+		of.Owner = owner
+		_ = m.write(ctx, of, *ob)
+	}
 	for _, s := range p.Scrapes {
 		if s.Error != "" {
 			continue
@@ -674,3 +711,16 @@ func (m *Module) ingestStats(w http.ResponseWriter, r *http.Request) {
 var errDisabled = errors.New("observability is turned off")
 
 var _ = fmt.Sprint
+
+// offeredTo reports whether the server is offered to the tenant owner
+// (shared, or dedicated to it): only then can a container on it be that
+// tenant's (TN5).
+func (m *Module) offeredTo(ctx context.Context, environmentID, owner string) bool {
+	if m.DB == nil {
+		return false
+	}
+	var ok bool
+	err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT EXISTS(SELECT 1 FROM tenant_nodes n JOIN tenants t ON t.id=$2::bigint
+		WHERE n.environment_id::text=$1 AND t.id<>1 AND (n.mode='shared' OR (n.mode='dedicated' AND n.tenant_id=$2::bigint)))`, environmentID, owner).Scan(&ok)
+	return err == nil && ok
+}

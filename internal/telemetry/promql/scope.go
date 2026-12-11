@@ -20,6 +20,10 @@ type Scope struct {
 	// Tenants, when not nil, limits wmi_tenant to these values ("" is the
 	// instance tenant).
 	Tenants []string
+	// Owner, when set, limits every selector to series and lines of that
+	// platform tenant's containers (wmi_owner, TN5): the scope of a request
+	// inside a tenant. Nothing without the label is in reach then.
+	Owner string
 }
 
 // Matchers returns the matchers that enforce the scope.
@@ -53,7 +57,35 @@ func (s Scope) Matchers() []*Matcher {
 			ms = append(ms, MustMatcher(MatchRegexp, model.Tenant, strings.Join(alts, "|")))
 		}
 	}
+	if s.Owner != "" {
+		ms = append(ms, MustMatcher(MatchEqual, model.Owner, s.Owner))
+	}
 	return ms
+}
+
+// Proven reports whether every selector of e carries the scope's owner
+// matcher, after Restrict: a query inside a tenant that cannot be shown to
+// read only that tenant's data is refused.
+func Proven(e Expr, s Scope) error {
+	if s.Owner == "" {
+		return nil
+	}
+	for _, vs := range Selectors(e) {
+		if !HasOwner(vs.Matchers, s.Owner) {
+			return fmt.Errorf("this query cannot be limited to your tenant")
+		}
+	}
+	return nil
+}
+
+// HasOwner reports whether ms holds the matcher wmi_owner="owner".
+func HasOwner(ms []*Matcher, owner string) bool {
+	for _, m := range ms {
+		if m.Name == model.Owner && m.Type == MatchEqual && m.Value == owner {
+			return true
+		}
+	}
+	return false
 }
 
 // Restrict adds the scope's matchers to every selector of e, and refuses

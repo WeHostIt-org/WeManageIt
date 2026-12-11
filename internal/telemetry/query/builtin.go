@@ -263,6 +263,10 @@ func (s logsSource) Health(context.Context) error { return nil }
 type tracesSource struct{ e *Engine }
 
 func traceScope(sc promql.Scope) pgstore.TraceScope {
+	if sc.Owner != "" {
+		// Spans carry no container owner, so a tenant's scope reaches none.
+		return pgstore.TraceScope{}
+	}
 	return pgstore.TraceScope{All: sc.All, Environments: sc.Environments, Instance: sc.Instance}
 }
 

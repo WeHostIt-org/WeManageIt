@@ -809,4 +809,16 @@ func TestReservedLabelsSurviveDecodingButNotStamp(t *testing.T) {
 	if st := Stamp(eb.Series[0].Labels, Sender{Source: "scrape:node"}); st.Get(model.Source) != "scrape:node" {
 		t.Fatalf("stamped %s", st)
 	}
+	// A container's own payload or scrape cannot say which tenant owns it
+	// (TN5): the owner label is dropped and only the sender's is applied.
+	ob, err := ParseExposition("", []byte(`x{wmi_owner="7"} 1`+"\n"), 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := Stamp(ob.Series[0].Labels, Sender{Source: "scrape:app"}); st.Has(model.Owner) {
+		t.Fatalf("a scraped owner label survived: %s", st)
+	}
+	if st := Stamp(ob.Series[0].Labels, Sender{Source: "agent", Owner: "8"}); st.Get(model.Owner) != "8" {
+		t.Fatalf("the sender's owner was not applied: %s", st)
+	}
 }
