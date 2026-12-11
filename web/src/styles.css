@@ -1194,6 +1194,25 @@ td.mono {
 .modal.wide {
   width: 950px;
 }
+/* On a phone the browser's own bars cover part of 90vh; the dialog stays
+   inside what is visible, so its foot is never under them. */
+.modal[open] {
+  max-height: min(90vh, calc(100dvh - 2rem));
+}
+/* A long form's actions stay in view at the dialog's foot while the form
+   scrolls (the rule set editor, whose rules restack as tall cards on a
+   phone). */
+.modal .sticky-actions {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: -27px;
+  padding-bottom: 27px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--panel);
+  z-index: 1;
+}
 /* A medium modal holds a pick-list: the head and intro stay put while the
    list scrolls. */
 .modal.medium {

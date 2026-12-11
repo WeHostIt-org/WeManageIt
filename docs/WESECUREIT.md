@@ -127,6 +127,19 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 - **Procedure substitutions** are refused, and a plan that already has them must clear them before it runs.
 - **A backup before each step** is not offered, because WeSecureIt takes no backups of your Servers. A *Backup no older than* gate set in the full WeManageIt fails closed with a message that says so; set it to zero under **Policy** to turn it off.
 
+## Firewall
+
+WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocked addresses, firewall events and, where
+turned on, traffic, read through the agents, threat intel feeds, and, each off until an administrator turns it on,
+WeManageIt's own rule table, active response and Cloudflare changes. CrowdSec's decisions are one of its block
+sources and active response bans through CrowdSec and Cloudflare; WeSecureIt has no Fail2ban module, so Fail2ban's
+bans are neither a source nor a way to ban.
+
+## CrowdSec
+
+WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:
+see [CrowdSec](CROWDSEC.md). Intrusion Protection shows CrowdSec only, since WeSecureIt has no Fail2ban.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:

@@ -1,0 +1,103 @@
+# Selectors, offset, @, subqueries, lookback, staleness, literals and
+# range evaluation.
+load 10s
+  metric 1+1x10
+
+eval instant at 100s metric
+  metric 11
+
+eval instant at 100s {__name__="metric"}
+  metric 11
+
+eval instant at 100s {__name__=~"metr.*"}
+  metric 11
+
+eval instant at 100s metric offset 20s
+  metric 9
+
+eval instant at 50s metric offset -20s
+  metric 8
+
+eval instant at 100s metric @ 50
+  metric 6
+
+eval instant at 100s metric @ start()
+  metric 11
+
+eval range from 0 to 20s step 10s metric @ end()
+  metric 3 3 3
+
+eval instant at 0s sum_over_time(metric[20s] @ 100)
+  {} 21
+
+eval instant at 100s sum_over_time(metric[50s:10s])
+  {} 45
+
+eval instant at 100s max_over_time(rate(metric[20s])[30s:10s])
+  {} 0.1
+
+eval instant at 100s min_over_time((metric * 2)[30s:10s])
+  {} 18
+
+eval instant at 100s sum_over_time(metric[50s:10s] offset 20s)
+  {} 35
+
+eval range from 0 to 50s step 10s metric
+  metric 1 2 3 4 5 6
+
+eval range from 0 to 30s step 10s sum(metric) * 2
+  {} 2 4 6 8
+
+eval_fail instant at 0s {}
+
+eval_fail instant at 0s {a=~".*"}
+
+eval_fail instant at 0s metric[5m]
+
+eval_fail instant at 0s rate(metric[5m])[1m]
+
+clear
+
+load 1m
+  lookback 1 _ _ _ _ _ _
+  stale_series 1 2 stale 4
+
+eval instant at 4m lookback
+  lookback 1
+
+eval instant at 5m lookback
+
+eval instant at 6m lookback
+
+eval instant at 1m stale_series
+  stale_series 2
+
+eval instant at 2m stale_series
+
+eval instant at 150s stale_series
+
+eval instant at 3m stale_series
+  stale_series 4
+
+eval instant at 3m count_over_time(stale_series[3m])
+  {} 2
+
+clear
+
+eval instant at 0m 1e3
+  1000
+
+eval instant at 0m 0x10
+  16
+
+eval instant at 0m Inf
+  +Inf
+
+eval instant at 0m -Inf
+  -Inf
+
+eval instant at 0m NaN
+  NaN
+
+eval instant at 0m .5
+  0.5

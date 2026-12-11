@@ -75,7 +75,7 @@ type observeScrape struct {
 }
 
 // parseObserveConfig validates collection settings and fills defaults: an
-// interval of 10 s to 5 min (0 turns metrics off), a log mode of all,
+// interval of 5 s to 5 min (0 turns metrics off), a log mode of all,
 // errors or off, and the journal and containers when logs are on without
 // sources.
 func parseObserveConfig(body []byte) (observeConfig, error) {
@@ -87,7 +87,7 @@ func parseObserveConfig(body []byte) (observeConfig, error) {
 		cfg.MetricsIntervalS = 0
 	}
 	if cfg.MetricsIntervalS > 0 {
-		cfg.MetricsIntervalS = max(10, min(300, cfg.MetricsIntervalS))
+		cfg.MetricsIntervalS = max(5, min(300, cfg.MetricsIntervalS))
 	}
 	valid := func(mode string) bool { return mode == "all" || mode == "errors" || mode == "off" }
 	if cfg.Logs == "" {
@@ -266,6 +266,24 @@ func (o *observer) apply(body []byte) (string, error) {
 	return o.digest, nil
 }
 
+// flushEvery is how often collected telemetry is posted: every
+// telemetryFlush, or as often as metrics are collected or scraped when that
+// is sooner (at least 5 s), so a 5 s interval reaches Core within about 5 s.
+func (o *observer) flushEvery() time.Duration {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	every := telemetryFlush
+	if s := o.cfg.MetricsIntervalS; s > 0 {
+		every = min(every, time.Duration(s)*time.Second)
+	}
+	for _, j := range o.cfg.Scrapes {
+		if j.Interval > 0 {
+			every = min(every, time.Duration(j.Interval)*time.Second)
+		}
+	}
+	return max(every, 5*time.Second)
+}
+
 func (o *observer) logsOn() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -290,7 +308,7 @@ func (o *observer) notify() {
 // sendLoop posts what was collected, backing off while Core fails.
 // Asynchronous agents send with their check-in instead.
 func (o *observer) sendLoop(ctx context.Context) {
-	tick := time.NewTicker(telemetryFlush)
+	tick := time.NewTimer(o.flushEvery())
 	defer tick.Stop()
 	backoff, next := time.Duration(0), time.Time{}
 	for ctx.Err() == nil {
@@ -299,7 +317,14 @@ func (o *observer) sendLoop(ctx context.Context) {
 			return
 		case <-tick.C:
 		case <-o.wake:
+			if !tick.Stop() {
+				select {
+				case <-tick.C:
+				default:
+				}
+			}
 		}
+		tick.Reset(o.flushEvery())
 		o.buf.prune(o.now())
 		o.pos.save()
 		if o.c.config.Async || o.now().Before(next) {

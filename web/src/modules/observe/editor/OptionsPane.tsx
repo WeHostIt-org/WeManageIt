@@ -2,10 +2,17 @@
 // (drawn from the registry defaults' shape), standard options, thresholds
 // with named steps, value mappings, data links and overrides. A search
 // filters every section.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { api } from "../../../lib/api";
+import {
+  CanvasEditor,
+  CustomCodeEditor,
+  PanelActionsEditor,
+  PanelStyleEditor,
+} from "./PanelExtras";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { paletteNames } from "../lib/palette";
-import { unitCategories } from "../lib/units";
+import { customUnitList, unitCategories } from "../lib/units";
 import { reducers } from "../lib/frames";
 import type {
   FieldConfig,
@@ -220,6 +227,59 @@ const enums: Record<string, (string | [string, string])[]> = {
     ["center", "Centre"],
     ["right", "Right"],
   ],
+  gradientMode: [
+    ["none", "None"],
+    ["opacity", "Opacity"],
+    ["hue", "Hue"],
+    ["scheme", "Colour scheme"],
+  ],
+  pointSymbol: [
+    ["circle", "Circle"],
+    ["square", "Square"],
+    ["triangle", "Triangle"],
+    ["diamond", "Diamond"],
+  ],
+  axisColorMode: [
+    ["text", "Text"],
+    ["series", "Series colour"],
+  ],
+  percentChangeColorMode: [
+    ["standard", "Up is good"],
+    ["inverted", "Down is good"],
+    ["same_as_value", "Same as the value"],
+  ],
+  sizing: [
+    ["auto", "Fit the panel"],
+    ["manual", "Fixed size, scroll"],
+  ],
+  candleStyle: [
+    ["candles", "Candles"],
+    ["ohlcbars", "Open-high-low-close bars"],
+  ],
+  colorStrategy: [
+    ["open-close", "Close against open"],
+    ["close-close", "Close against the previous close"],
+  ],
+  show: [
+    ["points", "Points"],
+    ["lines", "Lines"],
+    ["points+lines", "Points and lines"],
+  ],
+  mapping: [
+    ["auto", "Automatic"],
+    ["manual", "Manual"],
+  ],
+};
+
+// Choices that differ by panel type, keyed by registry id and path.
+const typeEnums: Record<string, Record<string, [string, string][]>> = {
+  candlestick: {
+    mode: [
+      ["candles+volume", "Candles and volume"],
+      ["candles", "Candles"],
+      ["volume", "Volume"],
+    ],
+  },
 };
 
 const listChoices: Record<string, [string, string][]> = {
@@ -238,7 +298,16 @@ const listChoices: Record<string, [string, string][]> = {
   ],
 };
 
-const skipKeys = new Set(["items", "layers", "content"]);
+const skipKeys = new Set([
+  "items",
+  "layers",
+  "content",
+  "root",
+  "html",
+  "css",
+  "script",
+  "settings",
+]);
 
 // Generic renders options from the shape of the type's defaults merged
 // with what is saved.
@@ -247,11 +316,13 @@ function Generic({
   defaults,
   onChange,
   prefix = "",
+  extra,
 }: {
   value: Record<string, any>;
   defaults: Record<string, any>;
   onChange: (path: string, v: unknown) => void;
   prefix?: string;
+  extra?: Record<string, [string, string][]>;
 }) {
   const keys = [
     ...new Set([...Object.keys(defaults ?? {}), ...Object.keys(value ?? {})]),
@@ -263,7 +334,7 @@ function Generic({
     const def = defaults?.[k];
     const sample = cur ?? def;
     const label = words(k);
-    const choice = enums[path] ?? enums[k];
+    const choice = extra?.[path] ?? enums[path] ?? enums[k];
     const list = listChoices[path] ?? listChoices[k];
     if (Array.isArray(sample) && list)
       out.push(
@@ -303,6 +374,7 @@ function Generic({
             defaults={def ?? {}}
             prefix={path}
             onChange={onChange}
+            extra={extra}
           />
         </fieldset>,
       );
@@ -377,7 +449,10 @@ export function UnitPicker({
   onChange: (v: string | undefined) => void;
   label?: string;
 }) {
-  const known = unitCategories.some((c) => c.units.some((u) => u.id === value));
+  const own = customUnitList();
+  const known =
+    unitCategories.some((c) => c.units.some((u) => u.id === value)) ||
+    own.some((u) => "custom:" + u.id === value);
   const [custom, setCustom] = useState(!!value && !known);
   return (
     <Opt
@@ -400,6 +475,15 @@ export function UnitPicker({
               onChange={(e) => onChange(e.target.value || undefined)}
             >
               <option value="">Automatic</option>
+              {own.length > 0 && (
+                <optgroup label="This Dashboard">
+                  {own.map((u) => (
+                    <option key={u.id} value={"custom:" + u.id}>
+                      Custom: {u.name || u.id}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               {unitCategories.map((c) => (
                 <optgroup key={c.name} label={c.name}>
                   {c.units.map((u) => (
@@ -477,11 +561,35 @@ export function StandardOptions({
           }
         />
       )}
+      {d.color?.mode?.startsWith("continuous") && (
+        <SelectOpt
+          label="Colour series by"
+          value={d.color?.seriesBy ?? "last"}
+          options={[
+            ["last", "Last value"],
+            ["min", "Lowest value"],
+            ["max", "Highest value"],
+          ]}
+          onChange={(v) => set("color", { ...(d.color ?? {}), seriesBy: v })}
+        />
+      )}
+      <CheckOpt
+        label="Min and max per field"
+        value={!!d.fieldMinMax}
+        onChange={(v) => set("fieldMinMax", v || undefined)}
+        hint="Each field's own range instead of one shared range"
+      />
       <TextOpt
         label="No value"
         value={d.noValue}
         placeholder="No data"
         onChange={(v) => set("noValue", v || undefined)}
+      />
+      <TextOpt
+        label="Field description"
+        value={d.description}
+        onChange={(v) => set("description", v || undefined)}
+        hint="Shown in tooltips and the data table's column header"
       />
     </>
   );
@@ -1230,6 +1338,19 @@ export default function OptionsPane({
   fieldNames,
 }: Props) {
   const [search, setSearch] = useState("");
+  const [actionList, setActionList] = useState<
+    { id: string; name: string }[] | null
+  >(null);
+  useEffect(() => {
+    // Only administrators may list Actions; others type an Action's ID.
+    api<{ id: string; name: string }[]>("/actions")
+      .then((l) =>
+        setActionList(
+          Array.isArray(l) ? l.map((a) => ({ id: a.id, name: a.name })) : null,
+        ),
+      )
+      .catch(() => setActionList(null));
+  }, []);
   const c = model.config;
   const set = (path: string, v: unknown) =>
     onChange({ ...model, config: setPath(c, path, v) });
@@ -1353,9 +1474,34 @@ export default function OptionsPane({
                 value={c.options ?? {}}
                 defaults={defaults.options}
                 onChange={(p, v) => set("options." + p, v)}
+                extra={typeEnums[registryId]}
               />
             </Section>
           )}
+        {registryId === "canvas" && (
+          <Section title="Canvas Elements" keywords="canvas element text shape">
+            <CanvasEditor
+              root={c.options?.root ?? {}}
+              fieldNames={fieldNames}
+              onChange={(r) => set("options.root", r)}
+            />
+          </Section>
+        )}
+        {registryId === "custom" && (
+          <Section title="Custom Code" keywords="html css script code">
+            <CustomCodeEditor options={c.options ?? {}} set={set} />
+          </Section>
+        )}
+        <Section title="Panel Colours" keywords="colour background theme style">
+          <PanelStyleEditor style={c.style} onChange={(s) => set("style", s)} />
+        </Section>
+        <Section title="Action Buttons" keywords="action run button">
+          <PanelActionsEditor
+            value={c.actions}
+            actions={actionList}
+            onChange={(a) => set("actions", a)}
+          />
+        </Section>
         {defaults &&
           Object.keys(defaults.fieldConfig?.defaults?.custom ?? {}).length >
             0 && (

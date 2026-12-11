@@ -19,14 +19,20 @@ import (
 
 // ScrapeJob is a Prometheus scrape job.
 type ScrapeJob struct {
-	ID            string                 `json:"id"`
-	Name          string                 `json:"name"`
-	Scraper       string                 `json:"scraper"` // core or agent
-	AgentServer   string                 `json:"agentServer"`
-	Targets       []string               `json:"targets"` // host:port
-	Discovery     Discovery              `json:"discovery"`
-	IntervalS     int                    `json:"intervalSeconds"`
-	TimeoutS      int                    `json:"timeoutSeconds"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Scraper     string    `json:"scraper"` // core or agent
+	AgentServer string    `json:"agentServer"`
+	Targets     []string  `json:"targets"` // host:port
+	Discovery   Discovery `json:"discovery"`
+	// IntervalS is the job's own interval; 0 follows the instance default,
+	// and EffectiveIntervalS is what it scrapes at.
+	IntervalS          int `json:"intervalSeconds"`
+	EffectiveIntervalS int `json:"effectiveIntervalSeconds"`
+	TimeoutS           int `json:"timeoutSeconds"`
+	// ActiveSeries counts the job's series seen in the last hour (scrapes
+	// Core makes), for the samples-per-second estimate.
+	ActiveSeries  int64                  `json:"activeSeries"`
 	MetricsPath   string                 `json:"metricsPath"`
 	Scheme        string                 `json:"scheme"`
 	HonorLabels   bool                   `json:"honorLabels"`
@@ -71,6 +77,7 @@ func (m *Module) loadJobs(ctx context.Context, where string, args ...any) ([]Scr
 	defer rows.Close()
 	var jobs []ScrapeJob
 	var seals []map[string]string
+	def := m.Current().interval()
 	for rows.Next() {
 		var j ScrapeJob
 		var targets, disc, rel, mrel, sealed []byte
@@ -91,6 +98,13 @@ func (m *Module) loadJobs(ctx context.Context, where string, args ...any) ([]Scr
 			}
 		}
 		j.BasicUser = s["basicUser"]
+		j.EffectiveIntervalS = j.IntervalS
+		if j.EffectiveIntervalS <= 0 {
+			j.EffectiveIntervalS = def
+		}
+		if j.TimeoutS > j.EffectiveIntervalS {
+			j.TimeoutS = j.EffectiveIntervalS
+		}
 		jobs = append(jobs, j)
 		seals = append(seals, s)
 	}
@@ -109,10 +123,16 @@ func (m *Module) listScrapeJobs(w http.ResponseWriter, r *http.Request) {
 	if jobs == nil {
 		jobs = []ScrapeJob{}
 	}
+	series := m.activeSeriesBy(r.Context(), "scrape")
+	for i := range jobs {
+		jobs[i].ActiveSeries = series[jobs[i].Name]
+	}
 	platform.JSON(w, 200, jobs)
 }
 
-func validJob(in *ScrapeJobInput) string {
+// validJob checks a job; def is the instance's default interval, which an
+// interval of 0 follows.
+func validJob(in *ScrapeJobInput, def int) string {
 	in.Name = strings.TrimSpace(in.Name)
 	if !nameRe.MatchString(in.Name) {
 		return "name: 1–80 letters, digits, spaces and . _ - ( ) /"
@@ -125,14 +145,15 @@ func validJob(in *ScrapeJobInput) string {
 			return "agentServer: the server whose agent scrapes"
 		}
 	}
-	if in.IntervalS == 0 {
-		in.IntervalS = 30
+	every := in.IntervalS
+	if every == 0 {
+		every = def
 	}
 	if in.TimeoutS == 0 {
-		in.TimeoutS = 10
+		in.TimeoutS = min(10, every)
 	}
-	if in.IntervalS < 5 || in.IntervalS > 3600 || in.TimeoutS < 1 || in.TimeoutS > in.IntervalS {
-		return "intervalSeconds 5–3600 and timeoutSeconds 1–interval"
+	if every < 5 || every > 3600 || in.TimeoutS < 1 || in.TimeoutS > every {
+		return "intervalSeconds 0 (the default) or 5–3600, and timeoutSeconds 1–interval"
 	}
 	if in.MetricsPath == "" {
 		in.MetricsPath = "/metrics"
@@ -184,7 +205,7 @@ func (m *Module) saveJob(w http.ResponseWriter, r *http.Request, id string, old 
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if msg := validJob(&in); msg != "" {
+	if msg := validJob(&in, m.Current().interval()); msg != "" {
 		platform.Error(w, 400, msg)
 		return
 	}
@@ -366,7 +387,7 @@ func (m *Module) agentScrapes(ctx context.Context, environmentID string) []Agent
 			targets = targets[:maxAgentTargets]
 		}
 		states[j.Name] = st
-		out = append(out, AgentScrapeJob{Job: j.Name, Targets: targets, Path: j.MetricsPath, Scheme: j.Scheme, Interval: j.IntervalS})
+		out = append(out, AgentScrapeJob{Job: j.Name, Targets: targets, Path: j.MetricsPath, Scheme: j.Scheme, Interval: j.EffectiveIntervalS})
 	}
 	rememberAgentTargets(environmentID, states)
 	return out
@@ -377,8 +398,12 @@ const maxAgentTargets = 100
 
 // scrapeLoop runs Core-side scrape jobs on the active Core.
 func (m *Module) scrapeLoop(ctx context.Context) {
-	last := map[string]time.Time{}
-	t := time.NewTicker(time.Second)
+	// next is each job's next scrape. It advances by the interval, not from
+	// when the one-second tick noticed it, so a 5 s job scrapes every 5 s
+	// rather than drifting towards 6.
+	next := map[string]time.Time{}
+	var loaded time.Time
+	t := time.NewTicker(250 * time.Millisecond)
 	defer t.Stop()
 	for {
 		select {
@@ -389,18 +414,49 @@ func (m *Module) scrapeLoop(ctx context.Context) {
 		if !m.Current().Enabled {
 			continue
 		}
+		now := time.Now()
+		if due := nextDue(next); due.After(now) && now.Sub(loaded) < time.Second {
+			continue
+		}
 		jobs, seals, err := m.loadJobs(ctx, `WHERE enabled AND scraper='core'`)
+		loaded = now
 		if err != nil {
 			continue
 		}
+		present := make(map[string]bool, len(jobs))
+		for _, j := range jobs {
+			present[j.ID] = true
+		}
+		for id := range next {
+			if !present[id] {
+				delete(next, id) // deleted or disabled
+			}
+		}
 		for i, j := range jobs {
-			if time.Since(last[j.ID]) < time.Duration(j.IntervalS)*time.Second {
+			every := time.Duration(j.EffectiveIntervalS) * time.Second
+			at, seen := next[j.ID]
+			if seen && now.Before(at) {
 				continue
 			}
-			last[j.ID] = time.Now()
+			if !seen || now.Sub(at) > every {
+				at = now // first run, or far behind: start again from now
+			}
+			next[j.ID] = at.Add(every)
 			go m.scrapeJob(ctx, j, seals[i])
 		}
 	}
+}
+
+// nextDue is the soonest next scrape, or far ahead when none is planned
+// (the job list is then read again each second).
+func nextDue(next map[string]time.Time) time.Time {
+	soonest := time.Now().Add(time.Hour)
+	for _, at := range next {
+		if at.Before(soonest) {
+			soonest = at
+		}
+	}
+	return soonest
 }
 
 func (m *Module) scrapeJob(ctx context.Context, j ScrapeJob, sealed map[string]string) {

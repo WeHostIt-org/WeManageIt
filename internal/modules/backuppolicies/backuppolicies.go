@@ -33,9 +33,13 @@ type Module struct {
 	// Inventory lists a server's containers and volumes as Docker reports
 	// them.
 	Inventory func(ctx context.Context, id string) (containers, volumes []map[string]any, err error)
-	DB        *pgxpool.Pool
-	Vault     *platform.Vault
-	Jobs      *jobs.Module
+	// LiveInventory is Inventory read from the engine now rather than
+	// from the state cache, for the backup gate, which decides whether an
+	// update may go ahead. When nil the gate uses Inventory.
+	LiveInventory func(ctx context.Context, id string) (containers, volumes []map[string]any, err error)
+	DB            *pgxpool.Pool
+	Vault         *platform.Vault
+	Jobs          *jobs.Module
 	// Agent runs a backup task on a server (agents.Module.Backup).
 	Agent func(ctx context.Context, id, action string, spec agentprotocol.Backup, out io.Writer) error
 	// PingClient sends health check pings; tests replace it.

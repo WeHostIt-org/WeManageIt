@@ -39,6 +39,7 @@ import { AgentCertificates } from "./AgentCertificates";
 import { Encryption } from "./Encryption";
 import { Replicas } from "./Replicas";
 import { FlowBinaryData, FlowPrivateHosts } from "./FlowSettings";
+import DashboardSharing from "./DashboardSharing";
 import { AuditForwarding, AuditRetention } from "./Audit";
 import { TeleportSettings } from "../teleport/TeleportSettings";
 import { SearchSettings } from "../search/SearchSettings";
@@ -214,6 +215,7 @@ export default function Settings({
     mail: <MailServer />,
     "flow-binary": <FlowBinaryData />,
     "flow-hosts": <FlowPrivateHosts />,
+    "dashboard-sharing": <DashboardSharing />,
     opentelemetry: <OpenTelemetry />,
     metrics: <Metrics />,
     telemetry: <Telemetry />,

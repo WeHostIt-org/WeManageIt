@@ -191,3 +191,24 @@ func TestProfiler(t *testing.T) {
 		t.Errorf("%d bytes", len(out))
 	}
 }
+
+func TestListeners(t *testing.T) {
+	p := Plan{Name: "gw", Core: "https://wmi.example.com", CA: true, StatsD: &Listener{FlushSeconds: 10}, Graphite: &Listener{}}
+	cfg, err := Alloy(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`prometheus.exporter.statsd "listener"`, `mapping_config_path  = "/etc/alloy/statsd-mapping.yml"`, `parse_dogstatsd_tags = true`,
+		`scrape_interval = "10s"`, `scrape_interval = "15s"`, `bearer_token = sys.env("WMI_STATSD_TOKEN")`, `bearer_token = sys.env("WMI_GRAPHITE_TOKEN")`,
+		`targets         = [{"__address__" = "graphite:9108"}]`, `url          = "https://wmi.example.com/ingest/v1/write"`, `regex         = "(go|process|promhttp)_.*"`} {
+		if !strings.Contains(cfg, want) {
+			t.Fatalf("missing %q in\n%s", want, cfg)
+		}
+	}
+	if strings.Count(cfg, "{") != strings.Count(cfg, "}") {
+		t.Fatal("unbalanced braces")
+	}
+	if _, err := Alloy(Plan{Core: "https://x.example", StatsD: &Listener{FlushSeconds: 1}}); err == nil {
+		t.Fatal("a 1 s flush accepted")
+	}
+}

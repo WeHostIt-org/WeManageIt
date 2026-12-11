@@ -237,21 +237,21 @@ func TestLookbackAndStaleness(t *testing.T) {
 
 func TestParseErrors(t *testing.T) {
 	for q, want := range map[string]string{
-		`{}`:                            "at least one non-empty matcher",
-		`{a=""}`:                        "at least one non-empty matcher",
-		`rate(x)`:                       "expected type range vector",
-		`sum(x[5m])`:                    "expected type instant vector",
-		`holt_winters(x[5m], 0.1, 0.1)`: "not supported",
-		`limitk(2, x)`:                  "not supported",
-		`nope(x)`:                       "unknown function",
-		`x +`:                           "unexpected end",
-		`1 > 2`:                         "BOOL modifier",
-		`x and 1`:                       "set operator",
-		`x{a="1"`:                       "expected",
-		`x[5x]`:                         "invalid",
-		`x offset 5m offset 1m`:         "multiple",
-		`(x)[5m]`:                       "ranges only allowed",
-		`x{a=~"("}`:                     "invalid regular expression",
+		`{}`:                    "at least one non-empty matcher",
+		`{a=""}`:                "at least one non-empty matcher",
+		`rate(x)`:               "expected type range vector",
+		`sum(x[5m])`:            "expected type instant vector",
+		`histogram_count(x)`:    "not supported",
+		`info(x)`:               "not supported",
+		`nope(x)`:               "unknown function",
+		`x +`:                   "unexpected end",
+		`1 > 2`:                 "BOOL modifier",
+		`x and 1`:               "set operator",
+		`x{a="1"`:               "expected",
+		`x[5x]`:                 "invalid",
+		`x offset 5m offset 1m`: "multiple",
+		`(x)[5m]`:               "ranges only allowed",
+		`x{a=~"("}`:             "invalid regular expression",
 	} {
 		_, err := Parse(q)
 		if err == nil || !strings.Contains(err.Error(), want) {

@@ -1,0 +1,767 @@
+package crowdsec
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/intrusion"
+	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/live"
+	"wemanageit/internal/modules/workspaces"
+	"wemanageit/internal/platform"
+)
+
+// requestTimeout bounds a request's run.
+const requestTimeout = 10 * time.Minute
+
+// ActionInput asks to ban or unban an address or range. Scope is ip (the
+// default) or range; Duration (default 4h, 1 minute to 10 years), Type
+// (ban, captcha or throttle) and Reason apply to bans. On one Server the
+// route names it; across the fleet Servers and Connections list where
+// (unbanning without either reaches every Server and connection holding a
+// decision on the value). DecisionID unbans one decision of one source.
+// Confirm must repeat Value: the caller confirmed the target by name.
+type ActionInput struct {
+	Scope       string   `json:"scope"`
+	Value       string   `json:"value"`
+	Duration    string   `json:"duration"`
+	Type        string   `json:"type"`
+	Reason      string   `json:"reason"`
+	DecisionID  int64    `json:"decisionId"`
+	Servers     []string `json:"servers"`
+	Connections []string `json:"connections"`
+	Confirm     string   `json:"confirm"`
+}
+
+// ChangeInput asks for a reviewed change on one Server: allowlist-add or
+// allowlist-remove (Name is the allowlist, Value the address or range,
+// Comment and ExpiresHours for adding, 0 for no expiry), hub-upgrade, or
+// bouncer-delete and machine-delete (Name). Confirm must repeat what the
+// change names: Value for allowlists, Name for bouncers and machines, the
+// Server's name for hub updates.
+type ChangeInput struct {
+	Op           string `json:"op"`
+	Name         string `json:"name"`
+	Value        string `json:"value"`
+	Comment      string `json:"comment"`
+	ExpiresHours int    `json:"expiresHours"`
+	Confirm      string `json:"confirm"`
+}
+
+// Step is one change a request makes on a Server or connection.
+type Step struct {
+	// Kind is server or connection.
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// State is pending, done or failed.
+	State   string `json:"state"`
+	Message string `json:"message,omitempty"`
+}
+
+// Request is a Ban, Unban or reviewed change someone asked for.
+type Request struct {
+	ID          string         `json:"id"`
+	Op          string         `json:"op"`
+	Scope       string         `json:"scope"`
+	Value       string         `json:"value"`
+	Params      map[string]any `json:"params"`
+	Steps       []Step         `json:"steps"`
+	State       string         `json:"state"`
+	ApprovalID  string         `json:"approvalId,omitempty"`
+	Message     string         `json:"message,omitempty"`
+	RequestedBy string         `json:"requestedBy"`
+	CreatedAt   time.Time      `json:"createdAt"`
+	StartedAt   *time.Time     `json:"startedAt,omitempty"`
+	FinishedAt  *time.Time     `json:"finishedAt,omitempty"`
+}
+
+// statusErr is a refusal with its HTTP status.
+type statusErr struct {
+	code int
+	msg  string
+}
+
+func (e *statusErr) Error() string { return e.msg }
+
+func refuse(code int, msg string) error { return &statusErr{code, msg} }
+
+func answer(w http.ResponseWriter, err error) {
+	var se *statusErr
+	if errors.As(err, &se) {
+		platform.Error(w, se.code, se.msg)
+		return
+	}
+	platform.Error(w, 500, "Could not record the request")
+}
+
+// mayBlock reports whether a person may ban and unban: administrators,
+// and others holding the Block and Unblock Addresses right.
+func (m *Module) mayBlock(ctx context.Context, u platform.User) bool {
+	return u.Role == "admin" || (m.HasRight != nil && m.HasRight(ctx, u.ID, Right))
+}
+
+// normalizeAction checks an action's scope, value and ban parameters.
+func normalizeAction(op string, in *ActionInput) error {
+	in.Scope = strings.ToLower(strings.TrimSpace(in.Scope))
+	if in.Scope == "" {
+		in.Scope = "ip"
+		if strings.Contains(in.Value, "/") {
+			in.Scope = "range"
+		}
+	}
+	v := strings.TrimSpace(in.Value)
+	switch in.Scope {
+	case "ip":
+		a, err := netip.ParseAddr(v)
+		if err != nil || a.Zone() != "" {
+			return refuse(400, "Give one IPv4 or IPv6 address")
+		}
+		in.Value = a.Unmap().String()
+	case "range":
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			return refuse(400, "Give a range such as 203.0.113.0/24")
+		}
+		p = p.Masked()
+		if (p.Addr().Is4() && p.Bits() < 8) || (p.Addr().Is6() && p.Bits() < 16) {
+			return refuse(400, "A range is at most a /8 (IPv4) or a /16 (IPv6)")
+		}
+		in.Value = p.String()
+	default:
+		return refuse(400, "The scope is ip or range")
+	}
+	if strings.TrimSpace(in.Confirm) != strings.TrimSpace(v) && strings.TrimSpace(in.Confirm) != in.Value {
+		return refuse(400, "Confirm the address or range by naming it")
+	}
+	if op != "ban" {
+		return nil
+	}
+	if in.Duration == "" {
+		in.Duration = "4h"
+	}
+	d, err := parseDuration(in.Duration)
+	if err != nil || d < time.Minute || d > 10*365*24*time.Hour {
+		return refuse(400, "The duration is 1 minute to 10 years, such as 30m, 4h or 7d")
+	}
+	in.Duration = d.String()
+	if in.Type == "" {
+		in.Type = "ban"
+	}
+	if in.Type != "ban" && in.Type != "captcha" && in.Type != "throttle" {
+		return refuse(400, "The type is ban, captcha or throttle")
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if len(in.Reason) > 200 || strings.HasPrefix(in.Reason, "-") || strings.ContainsAny(in.Reason, "\r\n\t") {
+		return refuse(400, "The reason is one line of up to 200 characters")
+	}
+	return nil
+}
+
+var dayDuration = regexp.MustCompile(`^(\d{1,4})d$`)
+
+// parseDuration reads a Go duration, or days as 7d.
+func parseDuration(s string) (time.Duration, error) {
+	s = strings.TrimSpace(s)
+	if m := dayDuration.FindStringSubmatch(s); m != nil {
+		var n int
+		fmt.Sscan(m[1], &n)
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(s)
+}
+
+// submission is a request being made, before it is recorded.
+type submission struct {
+	user    platform.User
+	client  string
+	op      string
+	in      ActionInput
+	change  *ChangeInput
+	fleet   bool
+	steps   []Step
+	sources int
+	s       Settings
+}
+
+// prepare checks a Ban or Unban and plans its steps. The requester's own
+// address (client), WeManageIt's and the Never Ban list are refused.
+func (m *Module) prepare(ctx context.Context, u platform.User, client, op string, in ActionInput, fleet bool) (*submission, error) {
+	if !m.mayBlock(ctx, u) {
+		return nil, refuse(403, "Banning and unbanning needs the Block and Unblock Addresses right")
+	}
+	if err := normalizeAction(op, &in); err != nil {
+		return nil, err
+	}
+	s, err := m.Settings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if op == "ban" && hits(m.protected(ctx, client), in.Scope, in.Value) {
+		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "crowdsec.ban", Resource: in.Value, Outcome: "denied",
+			Details: map[string]any{"reason": "protected"}})
+		return nil, refuse(400, "This address is protected: it is WeManageIt's own, yours or on the Never Ban list")
+	}
+	steps, err := m.plan(ctx, u, op, in, fleet)
+	if err != nil {
+		return nil, err
+	}
+	return &submission{user: u, client: client, op: op, in: in, fleet: fleet, steps: steps, sources: len(steps), s: s}, nil
+}
+
+// plan works out where a Ban or Unban goes: Servers where CrowdSec runs
+// and the person may run things, and machine connections.
+func (m *Module) plan(ctx context.Context, u platform.User, op string, in ActionInput, fleet bool) ([]Step, error) {
+	var steps []Step
+	add := func(q string, args ...any) error {
+		rows, err := m.DB.Query(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var s Step
+			if err := rows.Scan(&s.Kind, &s.ID, &s.Name); err != nil {
+				return err
+			}
+			s.State = "pending"
+			steps = append(steps, s)
+		}
+		return rows.Err()
+	}
+	servers, conns := in.Servers, in.Connections
+	if servers == nil {
+		servers = []string{}
+	}
+	if conns == nil {
+		conns = []string{}
+	}
+	if op == "unban" && fleet && len(servers) == 0 && len(conns) == 0 {
+		// Everywhere a decision on the value is held.
+		if err := add(`SELECT DISTINCT CASE WHEN d.environment_id IS NOT NULL THEN 'server' ELSE 'connection' END,COALESCE(d.environment_id::text,d.lapi_id::text),COALESCE(e.name,l.name)
+ FROM crowdsec_decisions d LEFT JOIN environments e ON e.id=d.environment_id LEFT JOIN crowdsec_lapis l ON l.id=d.lapi_id
+ WHERE d.value=$1 AND (d.lapi_id IS NULL OR l.auth='machine') ORDER BY 3`, in.Value); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := add(`SELECT 'server',e.id::text,e.name FROM crowdsec_servers s JOIN environments e ON e.id=s.environment_id
+ WHERE s.state='ok' AND e.id::text = ANY($1) ORDER BY e.name`, servers); err != nil {
+			return nil, err
+		}
+		if err := add(`SELECT 'connection',id::text,name FROM crowdsec_lapis WHERE auth='machine' AND id::text = ANY($1) ORDER BY name`, conns); err != nil {
+			return nil, err
+		}
+	}
+	if fleet && m.CanExecute != nil {
+		kept := steps[:0]
+		for _, s := range steps {
+			if s.Kind != "server" || m.CanExecute(ctx, u.ID, "server", s.ID) {
+				kept = append(kept, s)
+			}
+		}
+		steps = kept
+	}
+	if len(steps) == 0 {
+		if op == "ban" {
+			return nil, refuse(400, "None of the chosen Servers runs CrowdSec, and no chosen connection has a machine credential")
+		}
+		return nil, refuse(400, "No chosen Server or connection holds a decision on this value")
+	}
+	if in.DecisionID > 0 && len(steps) != 1 {
+		return nil, refuse(400, "A decision ID names one Server or connection")
+	}
+	if len(steps) > 500 {
+		return nil, refuse(400, "A request reaches at most 500 Servers and connections")
+	}
+	return steps, nil
+}
+
+// record checks no other request for the same target is open, records the
+// request, opens an approval when the policy asks and launches it
+// otherwise. Each request is audited.
+func (m *Module) record(ctx context.Context, r *http.Request, sub *submission) (Request, error) {
+	u := sub.user
+	params := map[string]any{}
+	value, scope := sub.in.Value, sub.in.Scope
+	action := "crowdsec." + sub.op
+	if sub.change != nil {
+		value, scope = sub.change.Value, ""
+		if sub.change.Name != "" {
+			params["name"] = sub.change.Name
+		}
+		if sub.change.Comment != "" {
+			params["comment"] = sub.change.Comment
+		}
+		if sub.change.ExpiresHours > 0 {
+			params["expiresHours"] = sub.change.ExpiresHours
+		}
+		action = "crowdsec.change." + sub.op
+	} else if sub.op == "ban" {
+		params["duration"], params["type"] = sub.in.Duration, sub.in.Type
+		if sub.in.Reason != "" {
+			params["reason"] = sub.in.Reason
+		}
+	}
+	if sub.in.DecisionID > 0 {
+		params["decisionId"] = sub.in.DecisionID
+	}
+	req := Request{ID: platform.ID(), Op: sub.op, Scope: scope, Value: value, Params: params, Steps: sub.steps, State: "queued", RequestedBy: u.Username, CreatedAt: m.now()}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return req, err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.crowdsec.request'))`); err != nil {
+		return req, err
+	}
+	var open bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM crowdsec_requests WHERE state IN ('approval','queued','running') AND op=$1 AND value=$2 AND COALESCE(params->>'name','')=$3)`,
+		sub.op, value, changeName(sub)).Scan(&open); err != nil {
+		return req, err
+	}
+	if open {
+		return req, refuse(409, "A request for this is already waiting or running; wait for it to finish")
+	}
+	rawSteps, _ := json.Marshal(req.Steps)
+	rawParams, _ := json.Marshal(params)
+	if _, err = tx.Exec(ctx, `INSERT INTO crowdsec_requests(id,op,scope,value,params,targets,state,requested_by,requested_by_name,requested_by_role,created_at)
+ VALUES($1,$2,$3,$4,$5,$6,'queued',$7,$8,$9,$10)`, req.ID, sub.op, scope, value, rawParams, rawSteps, u.ID, u.Username, u.Role, req.CreatedAt); err != nil {
+		return req, err
+	}
+	details := map[string]any{"value": value, "scope": scope, "targets": len(sub.steps), "request": req.ID}
+	for k, v := range params {
+		details[k] = v
+	}
+	held := sub.s.Approval.Needs(sub.op)
+	if sub.change != nil {
+		held = sub.s.ReviewChanges
+	}
+	if held && m.OpenApproval != nil {
+		where := fmt.Sprintf("%d places", len(sub.steps))
+		if len(sub.steps) == 1 {
+			where = sub.steps[0].Name
+		}
+		what := strings.TrimSpace(opLabel(sub.op) + " " + value)
+		if sub.change != nil && sub.change.Name != "" && sub.op != "allowlist-add" && sub.op != "allowlist-remove" {
+			what = opLabel(sub.op) + " " + sub.change.Name
+		}
+		a, err := m.OpenApproval(ctx, approvals.Request{WorkspaceID: firstNonEmpty(sub.s.Approval.Workspace, workspaces.DefaultID), Kind: ApprovalKind, RunID: req.ID, Key: "request",
+			SourceID: req.ID, SourceName: "CrowdSec", Title: fmt.Sprintf("CrowdSec: %s on %s", what, where),
+			Description:  fmt.Sprintf("%s asks to %s on %s.", u.Username, strings.ToLower(what), where),
+			DisallowSelf: sub.s.Approval.NoSelfApproval, Groups: sub.s.Approval.Groups, Roles: []string{"admin", "operator"},
+			Timeout: time.Duration(sub.s.Approval.ExpiresHours) * time.Hour, StartedBy: u})
+		if err != nil {
+			return req, refuse(400, err.Error())
+		}
+		req.State, req.ApprovalID = "approval", a.ID
+		if _, err = tx.Exec(ctx, `UPDATE crowdsec_requests SET state='approval',approval_id=$2 WHERE id=$1`, req.ID, a.ID); err != nil {
+			return req, err
+		}
+		details["approval"] = a.ID
+	}
+	if err = publishRequest(ctx, tx, sub.steps); err != nil {
+		return req, err
+	}
+	entry := platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: action, Resource: firstNonEmpty(value, changeName(sub)), Outcome: "success", Details: details}
+	if r != nil {
+		entry = platform.Entry(r, action, entry.Resource, "success", details)
+	}
+	if err = platform.WriteAudit(ctx, tx, entry); err != nil {
+		return req, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return req, err
+	}
+	if req.State == "queued" {
+		m.launch(req.ID)
+	}
+	return req, nil
+}
+
+// changeName is what a reviewed change names: an allowlist, bouncer or
+// machine; empty for Ban and Unban.
+func changeName(sub *submission) string {
+	if sub.change == nil {
+		return ""
+	}
+	return sub.change.Name
+}
+
+func opLabel(op string) string {
+	return map[string]string{"ban": "Ban", "unban": "Unban", "allowlist-add": "Allow", "allowlist-remove": "Stop allowing", "hub-upgrade": "Update the hub",
+		"bouncer-delete": "Remove bouncer", "machine-delete": "Remove machine"}[op]
+}
+
+func publishRequest(ctx context.Context, tx pgx.Tx, steps []Step) error {
+	for _, s := range steps {
+		if s.Kind == "server" {
+			if err := live.Publish(ctx, tx, "/environments/"+s.ID+"/crowdsec"); err != nil {
+				return err
+			}
+		}
+	}
+	return live.Publish(ctx, tx, "/crowdsec/requests")
+}
+
+func (m *Module) launch(id string) {
+	if m.Launch != nil {
+		m.Launch(id)
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
+		defer cancel()
+		_ = m.execute(ctx, id)
+	}()
+}
+
+func (m *Module) serverAction(op string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in ActionInput
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+			platform.Error(w, 400, "Invalid request")
+			return
+		}
+		// The route's own authorization already checked this Server.
+		in.Servers, in.Connections = []string{r.PathValue("id")}, nil
+		m.request(w, r, op, in, false)
+	}
+}
+
+func (m *Module) fleetAction(op string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var in ActionInput
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&in); err != nil || len(in.Servers) > 1000 || len(in.Connections) > 100 {
+			platform.Error(w, 400, "Invalid request")
+			return
+		}
+		m.request(w, r, op, in, true)
+	}
+}
+
+func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in ActionInput, fleet bool) {
+	sub, err := m.prepare(r.Context(), platform.CurrentUser(r), platform.ClientAddress(r), op, in, fleet)
+	if err != nil {
+		answer(w, err)
+		return
+	}
+	if fleet && sub.sources > 1 && sub.s.StepUpFleet && m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	req, err := m.record(r.Context(), r, sub)
+	if err != nil {
+		answer(w, err)
+		return
+	}
+	platform.JSON(w, 202, req)
+}
+
+var changeOps = map[string]bool{"allowlist-add": true, "allowlist-remove": true, "hub-upgrade": true, "bouncer-delete": true, "machine-delete": true}
+
+var objectName = regexp.MustCompile(`^[A-Za-z0-9_.@-]{1,128}$`)
+
+// serverChange asks for a reviewed change on one Server (administrators).
+func (m *Module) serverChange(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in ChangeInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		platform.Error(w, 400, "Invalid request")
+		return
+	}
+	ctx, u, env := r.Context(), platform.CurrentUser(r), r.PathValue("id")
+	var name string
+	var state string
+	var hasLAPI bool
+	if err := m.DB.QueryRow(ctx, `SELECT e.name,s.state,s.lapi FROM crowdsec_servers s JOIN environments e ON e.id=s.environment_id WHERE e.id::text=$1`, env).Scan(&name, &state, &hasLAPI); err != nil || state != "ok" {
+		platform.Error(w, 409, "CrowdSec is not running on this Server")
+		return
+	}
+	if !changeOps[in.Op] {
+		platform.Error(w, 400, "Unknown CrowdSec change")
+		return
+	}
+	in.Name, in.Value, in.Comment, in.Confirm = strings.TrimSpace(in.Name), strings.TrimSpace(in.Value), strings.TrimSpace(in.Comment), strings.TrimSpace(in.Confirm)
+	want := in.Name
+	switch in.Op {
+	case "allowlist-add", "allowlist-remove":
+		if !hasLAPI {
+			platform.Error(w, 409, "Allowlists are kept where the Local API runs")
+			return
+		}
+		if !objectName.MatchString(in.Name) {
+			platform.Error(w, 400, "Choose an allowlist")
+			return
+		}
+		p, err := intrusion.ParsePrefix(in.Value)
+		if err != nil {
+			platform.Error(w, 400, "Give an address or a range")
+			return
+		}
+		if p.IsSingleIP() {
+			in.Value = p.Addr().String()
+		} else {
+			in.Value = p.String()
+		}
+		if len(in.Comment) > 200 || strings.HasPrefix(in.Comment, "-") || strings.ContainsAny(in.Comment, "\r\n\t") || in.ExpiresHours < 0 || in.ExpiresHours > 24*3650 {
+			platform.Error(w, 400, "The comment is one line of up to 200 characters; entries expire within 10 years")
+			return
+		}
+		want = in.Value
+	case "hub-upgrade":
+		want, in.Name, in.Value = name, "", ""
+		if m.ChangeGate != nil {
+			if err := m.ChangeGate(ctx, u, "crowdsec.hub.upgrade", "CrowdSec hub update on "+name, []string{env}); err != nil {
+				_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.change.hub-upgrade", env, "denied", map[string]any{"reason": err.Error()}))
+				platform.Error(w, 409, err.Error())
+				return
+			}
+		}
+	case "bouncer-delete", "machine-delete":
+		if !hasLAPI {
+			platform.Error(w, 409, "Bouncers and machines are kept where the Local API runs")
+			return
+		}
+		if !objectName.MatchString(in.Name) {
+			platform.Error(w, 400, "Invalid name")
+			return
+		}
+	}
+	if in.Confirm != want {
+		platform.Error(w, 400, "Confirm the change by naming "+want)
+		return
+	}
+	s, err := m.Settings(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not read the CrowdSec settings")
+		return
+	}
+	sub := &submission{user: u, client: platform.ClientAddress(r), op: in.Op, change: &in, steps: []Step{{Kind: "server", ID: env, Name: name, State: "pending"}}, sources: 1, s: s}
+	req, err := m.record(ctx, r, sub)
+	if err != nil {
+		answer(w, err)
+		return
+	}
+	platform.JSON(w, 202, req)
+}
+
+// NewBouncer is a bouncer just created, with its key shown this once.
+type NewBouncer struct {
+	Name string `json:"name"`
+	Key  string `json:"key"`
+}
+
+// addBouncer creates a bouncer on a Server where the Local API runs and
+// returns its key once: administrators, after a recent sign-in. Core keeps
+// no copy, and the key is never logged or audited.
+func (m *Module) addBouncer(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil || !objectName.MatchString(strings.TrimSpace(in.Name)) {
+		platform.Error(w, 400, "Name the bouncer in letters, digits, dots, dashes and underscores")
+		return
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	ctx, env := r.Context(), r.PathValue("id")
+	var hasLAPI bool
+	if err := m.DB.QueryRow(ctx, `SELECT lapi FROM crowdsec_servers WHERE environment_id::text=$1 AND state='ok'`, env).Scan(&hasLAPI); err != nil || !hasLAPI {
+		platform.Error(w, 409, "Bouncers are added where CrowdSec's Local API runs")
+		return
+	}
+	if m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
+	agent, err := m.agentOf(ctx, env)
+	if err != nil || m.Act == nil {
+		platform.Error(w, 409, "CrowdSec needs an agent-managed Server")
+		return
+	}
+	res, err := m.Act(ctx, agent, agentprotocol.CrowdSecAction{Op: agentprotocol.CrowdSecBouncerAdd, Name: in.Name})
+	outcome, msg := "success", ""
+	switch {
+	case err != nil:
+		outcome, msg = "failed", err.Error()
+	case !res.OK:
+		outcome, msg = "failed", res.Message
+	}
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "crowdsec.bouncer.create", in.Name, outcome, map[string]any{"server": env, "message": msg}))
+	if outcome != "success" {
+		platform.Error(w, 502, firstNonEmpty(msg, "CrowdSec did not add the bouncer"))
+		return
+	}
+	if t, err := m.target(ctx, env); err == nil && m.Status != nil {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Minute)
+			defer cancel()
+			_ = m.poll(ctx, t)
+		}()
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	platform.JSON(w, 201, NewBouncer{Name: in.Name, Key: res.Secret})
+}
+
+// ApprovalResolved runs an approved request, or closes a rejected,
+// expired or cancelled one.
+func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
+	if a.State != "approved" {
+		tag, err := m.DB.Exec(ctx, `UPDATE crowdsec_requests SET state='rejected',message=$2,finished_at=$3 WHERE id::text=$1 AND state='approval'`, a.RunID, a.Failure(), m.now())
+		if err == nil && tag.RowsAffected() > 0 {
+			_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
+		}
+		return
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE crowdsec_requests SET state='queued' WHERE id::text=$1 AND state='approval'`, a.RunID)
+	if err != nil || tag.RowsAffected() == 0 {
+		return
+	}
+	_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
+	m.launch(a.RunID)
+}
+
+// execute makes a request's changes one place at a time, recording each
+// in history and the audit trail, then reads those places again.
+func (m *Module) execute(ctx context.Context, id string) error {
+	tag, err := m.DB.Exec(ctx, `UPDATE crowdsec_requests SET state='running',started_at=$2 WHERE id::text=$1 AND state='queued'`, id, m.now())
+	if err != nil || tag.RowsAffected() == 0 {
+		return errors.New("The CrowdSec request is not waiting to run")
+	}
+	var op, scope, value, actor, name string
+	var rawSteps, rawParams []byte
+	if err := m.DB.QueryRow(ctx, `SELECT op,scope,value,targets,params,requested_by,requested_by_name FROM crowdsec_requests WHERE id::text=$1`, id).
+		Scan(&op, &scope, &value, &rawSteps, &rawParams, &actor, &name); err != nil {
+		return errors.New("The CrowdSec request is gone")
+	}
+	var steps []Step
+	var params map[string]any
+	if err := json.Unmarshal(rawSteps, &steps); err != nil {
+		return err
+	}
+	_ = json.Unmarshal(rawParams, &params)
+	str := func(k string) string {
+		if s, ok := params[k].(string); ok {
+			return s
+		}
+		return ""
+	}
+	in := agentprotocol.CrowdSecAction{Op: op, Scope: scope, Value: value, Duration: str("duration"), Type: str("type"), Reason: str("reason"), Name: str("name"), Comment: str("comment")}
+	if n, ok := params["decisionId"].(float64); ok {
+		in.DecisionID = int64(n)
+	}
+	if n, ok := params["expiresHours"].(float64); ok && n > 0 {
+		in.Duration = (time.Duration(n) * time.Hour).String()
+	}
+	_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
+	failed := 0
+	var servers []target
+	var conns []string
+	for i := range steps {
+		s := &steps[i]
+		if ctx.Err() != nil {
+			s.State, s.Message = "failed", "Cancelled"
+			failed++
+			continue
+		}
+		var err error
+		if s.Kind == "server" {
+			var agent string
+			agent, err = m.agentOf(ctx, s.ID)
+			if err == nil {
+				var res agentprotocol.CrowdSecActionResult
+				res, err = m.Act(ctx, agent, in)
+				if err == nil && !res.OK {
+					err = errors.New(res.Message)
+				}
+			}
+			servers = append(servers, target{ID: s.ID, Name: s.Name, Agent: agent})
+		} else {
+			var c lapiConn
+			c, err = m.openConn(ctx, s.ID)
+			if err == nil {
+				switch op {
+				case "ban":
+					err = m.lapiBan(ctx, c, in, name)
+				case "unban":
+					err = m.lapiUnban(ctx, c, in)
+				default:
+					err = errors.New("Only Ban and Unban go through a Local API")
+				}
+			}
+			conns = append(conns, s.ID)
+		}
+		outcome := "success"
+		if err != nil {
+			s.State, s.Message = "failed", clip(err.Error(), 500)
+			failed++
+			outcome = "failed"
+		} else {
+			s.State = "done"
+			if op == "ban" || op == "unban" {
+				src := source{Key: "env:" + s.ID, Env: s.ID}
+				if s.Kind != "server" {
+					src = source{Key: "lapi:" + s.ID, LAPI: s.ID}
+				}
+				_, _ = m.DB.Exec(ctx, `INSERT INTO crowdsec_events(source,environment_id,lapi_id,kind,value,scope,type,origin,scenario,actor,at) VALUES($1,$2::uuid,$3::uuid,$4,$5,$6,$7,'wemanageit',$8,$9,$10)`,
+					src.Key, nullable(src.Env), nullable(src.LAPI), op, value, scope, in.Type, in.Reason, name, m.now())
+			}
+		}
+		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: name, ActorID: actor, Action: "crowdsec." + op + ".run", Resource: firstNonEmpty(value, in.Name), Outcome: outcome, Category: "execution",
+			Details: map[string]any{"request": id, "target": s.Name, "kind": s.Kind, "id": s.ID, "message": s.Message}})
+	}
+	state := "done"
+	switch {
+	case failed == len(steps):
+		state = "failed"
+	case failed > 0:
+		state = "partial"
+	}
+	rawSteps, _ = json.Marshal(steps)
+	_, _ = m.DB.Exec(ctx, `UPDATE crowdsec_requests SET state=$2,targets=$3,finished_at=$4 WHERE id::text=$1`, id, state, rawSteps, m.now())
+	_ = live.Publish(ctx, m.DB, "/crowdsec/requests")
+	for _, t := range servers {
+		if t.Agent != "" && m.Status != nil {
+			_ = m.poll(ctx, t)
+		}
+	}
+	for _, c := range conns {
+		_ = m.pollLAPI(ctx, c)
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d failed", failed, len(steps))
+	}
+	return nil
+}
+
+// agentOf is a Server's agent.
+func (m *Module) agentOf(ctx context.Context, env string) (string, error) {
+	var endpoint string
+	if err := m.DB.QueryRow(ctx, `SELECT endpoint FROM environments WHERE id::text=$1`, env).Scan(&endpoint); err != nil {
+		return "", errors.New("The Server is gone")
+	}
+	agent, ok := strings.CutPrefix(endpoint, "agent://")
+	if !ok {
+		return "", errNoAgent
+	}
+	return agent, nil
+}
+
+// target is an eligible Server, for reading it now.
+func (m *Module) target(ctx context.Context, env string) (target, error) {
+	var t target
+	err := m.DB.QueryRow(ctx, `SELECT * FROM (`+m.eligible()+`) t(id,name,agent) WHERE id=$1`, env).Scan(&t.ID, &t.Name, &t.Agent)
+	return t, err
+}

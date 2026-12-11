@@ -643,8 +643,12 @@ func (m *Module) saveRule(r *http.Request, uid string, in RuleInput, o saveOpts)
 		action = "observability.rule.update"
 		var version int
 		var slo *string
-		if err := tx.QueryRow(ctx, `SELECT version, slo_id::text FROM obs_rules WHERE uid=$1 FOR UPDATE`, uid).Scan(&version, &slo); err != nil {
+		var prov string
+		if err := tx.QueryRow(ctx, `SELECT version, slo_id::text, provisioned_from FROM obs_rules WHERE uid=$1 FOR UPDATE`, uid).Scan(&version, &slo, &prov); err != nil {
 			return nil, err
+		}
+		if prov != o.provisioned {
+			return nil, &errRule{409, "This rule is provisioned from " + prov + "; change it there"}
 		}
 		if slo != nil && !o.allowSLO {
 			return nil, &errRule{409, "This rule belongs to an SLO; change the SLO instead"}
@@ -654,9 +658,9 @@ func (m *Module) saveRule(r *http.Request, uid string, in RuleInput, o saveOpts)
 		}
 		_, err = tx.Exec(ctx, `UPDATE obs_rules SET group_id=$2, title=$3, kind=$4, queries=$5, condition=$6, for_s=$7, keep_firing_s=$8, no_data=$9, exec_err=$10,
 			labels=$11, annotations=$12, record=$13, paused=$14, mute_windows=$15::uuid[], scope=$16, dashboard_uid=$17, panel_id=$18, updated_by=$19,
-			updated_at=now(), version=version+1 WHERE uid=$1`,
+			provisioned_from=$20, updated_at=now(), version=version+1 WHERE uid=$1`,
 			uid, groupID, in.Title, in.Kind, queriesJSON, in.Condition, int(in.For), int(in.KeepFiringFor), in.NoDataState, in.ExecErrState,
-			labelsJSON, annJSON, recordJSON, in.Paused, in.MuteWindows, scopeJSON, in.DashboardUID, in.PanelID, by)
+			labelsJSON, annJSON, recordJSON, in.Paused, in.MuteWindows, scopeJSON, in.DashboardUID, in.PanelID, by, o.provisioned)
 	}
 	if err != nil {
 		var pe interface{ SQLState() string }
@@ -856,10 +860,14 @@ func (m *Module) deleteRule(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	uid := r.PathValue("uid")
-	var id, title string
+	var id, title, prov string
 	var slo *string
-	if err := m.DB.QueryRow(ctx, `SELECT id::text, title, slo_id::text FROM obs_rules WHERE uid=$1`, uid).Scan(&id, &title, &slo); err != nil {
+	if err := m.DB.QueryRow(ctx, `SELECT id::text, title, slo_id::text, provisioned_from FROM obs_rules WHERE uid=$1`, uid).Scan(&id, &title, &slo, &prov); err != nil {
 		writeRuleErr(w, err)
+		return
+	}
+	if prov != "" {
+		platform.Error(w, 409, "This rule is provisioned from "+prov+"; remove it there")
 		return
 	}
 	if slo != nil {

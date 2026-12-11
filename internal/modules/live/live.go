@@ -185,9 +185,11 @@ func (m *Module) StateChanged(ctx context.Context, path, kind string) {
 }
 
 // quiet paths change nothing another view shows, or are personal: signing
-// in and out, step-up, and search's own bookkeeping.
+// in and out, step-up, search's own bookkeeping, and Observe's reads that
+// are POSTs (panel queries and panel streams, which a refreshing dashboard
+// sends every few seconds).
 func quiet(path string) bool {
-	for _, p := range []string{"/api/auth/", "/api/me/step-up", "/api/search", "/api/events"} {
+	for _, p := range []string{"/api/auth/", "/api/me/step-up", "/api/search", "/api/events", "/api/observe/query", "/api/observe/stream"} {
 		if strings.HasPrefix(path, p) {
 			return true
 		}

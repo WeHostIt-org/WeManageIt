@@ -1,0 +1,301 @@
+{
+  "source": "Grafana OSS 11.x: public/app/plugins/panel/<type>/panelcfg.cue and the shared types in packages/grafana-schema/src/common (OptionsWithLegend, OptionsWithTooltip, OptionsWithTextFormatting, SingleStatBaseOptions, ReduceDataOptions, AxisConfig, GraphFieldConfig, TableFieldOptions). Read by hand from the open-source repository; update it when Grafana adds options.",
+  "standard": [
+    "unit",
+    "min",
+    "max",
+    "fieldMinMax",
+    "decimals",
+    "displayName",
+    "color.mode",
+    "color.fixedColor",
+    "color.seriesBy",
+    "noValue",
+    "thresholds",
+    "mappings",
+    "links",
+    "description"
+  ],
+  "panels": {
+    "timeseries": {
+      "options": [
+        "legend.showLegend",
+        "legend.displayMode",
+        "legend.placement",
+        "legend.calcs",
+        "legend.width",
+        "legend.sortBy",
+        "legend.sortDesc",
+        "tooltip.mode",
+        "tooltip.sort",
+        "tooltip.maxWidth",
+        "tooltip.maxHeight",
+        "tooltip.hideZeros",
+        "timezone"
+      ],
+      "custom": [
+        "drawStyle",
+        "gradientMode",
+        "thresholdsStyle.mode",
+        "transform",
+        "lineColor",
+        "lineWidth",
+        "lineInterpolation",
+        "lineStyle.fill",
+        "lineStyle.dash",
+        "fillColor",
+        "fillOpacity",
+        "fillBelowTo",
+        "showPoints",
+        "pointSize",
+        "pointColor",
+        "pointSymbol",
+        "axisPlacement",
+        "axisColorMode",
+        "axisLabel",
+        "axisWidth",
+        "axisSoftMin",
+        "axisSoftMax",
+        "axisGridShow",
+        "axisCenteredZero",
+        "axisBorderShow",
+        "scaleDistribution.type",
+        "scaleDistribution.log",
+        "scaleDistribution.linearThreshold",
+        "barAlignment",
+        "barWidthFactor",
+        "barMaxWidth",
+        "stacking.mode",
+        "stacking.group",
+        "hideFrom.tooltip",
+        "hideFrom.legend",
+        "hideFrom.viz",
+        "spanNulls",
+        "insertNulls"
+      ]
+    },
+    "stat": {
+      "options": [
+        "reduceOptions.values",
+        "reduceOptions.limit",
+        "reduceOptions.calcs",
+        "reduceOptions.fields",
+        "orientation",
+        "text.titleSize",
+        "text.valueSize",
+        "textMode",
+        "wideLayout",
+        "colorMode",
+        "graphMode",
+        "justifyMode",
+        "showPercentChange",
+        "percentChangeColorMode"
+      ],
+      "custom": []
+    },
+    "gauge": {
+      "options": [
+        "reduceOptions.values",
+        "reduceOptions.limit",
+        "reduceOptions.calcs",
+        "reduceOptions.fields",
+        "orientation",
+        "text.titleSize",
+        "text.valueSize",
+        "showThresholdLabels",
+        "showThresholdMarkers",
+        "sizing",
+        "minVizWidth",
+        "minVizHeight"
+      ],
+      "custom": []
+    },
+    "table": {
+      "options": [
+        "frameIndex",
+        "showHeader",
+        "showTypeIcons",
+        "sortBy",
+        "footer.show",
+        "footer.reducer",
+        "footer.fields",
+        "footer.countRows",
+        "footer.enablePagination",
+        "cellHeight"
+      ],
+      "custom": [
+        "align",
+        "cellOptions.type",
+        "displayMode",
+        "filterable",
+        "hidden",
+        "inspect",
+        "minWidth",
+        "width",
+        "wrapText",
+        "hideFrom.viz"
+      ]
+    },
+    "barchart": {
+      "options": [
+        "orientation",
+        "xField",
+        "colorByField",
+        "barWidth",
+        "groupWidth",
+        "showValue",
+        "stacking",
+        "xTickLabelRotation",
+        "xTickLabelMaxLength",
+        "xTickLabelSpacing",
+        "fullHighlight",
+        "barRadius",
+        "text.valueSize",
+        "legend.showLegend",
+        "legend.displayMode",
+        "legend.placement",
+        "legend.calcs",
+        "legend.width",
+        "legend.sortBy",
+        "legend.sortDesc",
+        "tooltip.mode",
+        "tooltip.sort",
+        "tooltip.maxWidth",
+        "tooltip.maxHeight"
+      ],
+      "custom": [
+        "lineWidth",
+        "fillOpacity",
+        "gradientMode",
+        "axisPlacement",
+        "axisColorMode",
+        "axisLabel",
+        "axisWidth",
+        "axisSoftMin",
+        "axisSoftMax",
+        "axisGridShow",
+        "axisCenteredZero",
+        "axisBorderShow",
+        "scaleDistribution.type",
+        "scaleDistribution.log",
+        "thresholdsStyle.mode",
+        "hideFrom.tooltip",
+        "hideFrom.legend",
+        "hideFrom.viz"
+      ]
+    },
+    "bargauge": {
+      "options": [
+        "reduceOptions.values",
+        "reduceOptions.limit",
+        "reduceOptions.calcs",
+        "reduceOptions.fields",
+        "orientation",
+        "text.titleSize",
+        "text.valueSize",
+        "displayMode",
+        "valueMode",
+        "namePlacement",
+        "showUnfilled",
+        "sizing",
+        "minVizWidth",
+        "minVizHeight",
+        "maxVizHeight",
+        "legend.showLegend"
+      ],
+      "custom": []
+    },
+    "piechart": {
+      "options": [
+        "reduceOptions.values",
+        "reduceOptions.limit",
+        "reduceOptions.calcs",
+        "reduceOptions.fields",
+        "pieType",
+        "displayLabels",
+        "legend.showLegend",
+        "legend.displayMode",
+        "legend.placement",
+        "legend.values",
+        "tooltip.mode",
+        "tooltip.sort"
+      ],
+      "custom": ["hideFrom.tooltip", "hideFrom.legend", "hideFrom.viz"]
+    },
+    "candlestick": {
+      "options": [
+        "mode",
+        "candleStyle",
+        "colorStrategy",
+        "fields.open",
+        "fields.high",
+        "fields.low",
+        "fields.close",
+        "fields.volume",
+        "colors.up",
+        "colors.down",
+        "colors.flat",
+        "includeAllFields",
+        "legend.showLegend",
+        "legend.displayMode",
+        "legend.placement",
+        "tooltip.mode"
+      ],
+      "custom": []
+    },
+    "xychart": {
+      "options": [
+        "mapping",
+        "series.frame",
+        "series.x.matcher",
+        "series.y.matcher",
+        "series.size.matcher",
+        "series.color.matcher",
+        "legend.showLegend",
+        "legend.displayMode",
+        "legend.placement",
+        "tooltip.mode"
+      ],
+      "custom": [
+        "show",
+        "pointSize.fixed",
+        "pointSize.min",
+        "pointSize.max",
+        "lineWidth",
+        "lineStyle.fill",
+        "axisPlacement",
+        "axisLabel"
+      ]
+    },
+    "trend": {
+      "options": [
+        "xField",
+        "legend.showLegend",
+        "legend.displayMode",
+        "legend.placement",
+        "tooltip.mode"
+      ],
+      "custom": [
+        "drawStyle",
+        "lineWidth",
+        "lineInterpolation",
+        "fillOpacity",
+        "showPoints",
+        "pointSize",
+        "axisPlacement",
+        "axisLabel"
+      ]
+    },
+    "canvas": {
+      "options": [
+        "inlineEditing",
+        "showAdvancedTypes",
+        "panZoom",
+        "root.elements",
+        "root.background",
+        "root.border"
+      ],
+      "custom": []
+    }
+  }
+}

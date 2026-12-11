@@ -2,8 +2,8 @@
   "id": "alloy-gateway",
   "name": "Alloy Gateway",
   "category": "observability",
-  "summary": "Grafana Alloy as WeManageIt's telemetry gateway: receives OpenTelemetry over gRPC and HTTP, and syslog, and forwards it to Core.",
-  "improves": "Ingestion for the Observe workspace: OTLP over gRPC (also at Core's own address), network syslog, batching and memory limits in front of Core. WeManageIt writes and manages its configuration.",
+  "summary": "Grafana Alloy as WeManageIt's telemetry gateway: receives OpenTelemetry over gRPC and HTTP, syslog, StatsD and Graphite, and forwards it to Core.",
+  "improves": "Ingestion for the Observe workspace: OTLP over gRPC (also at Core's own address), network syslog, StatsD and DogStatsD, Graphite plaintext, batching and memory limits in front of Core. WeManageIt writes and manages its configuration.",
   "upstream": "https://grafana.com/oss/alloy-opentelemetry-collector/",
   "source": "https://github.com/grafana/alloy",
   "license": "Apache-2.0",
@@ -12,7 +12,7 @@
     "cpu": "0.25–1 vCPU",
     "memory": "100–400 MB",
     "disk": "Under 1 GB: a write-ahead log for its own metrics",
-    "note": "One gateway serves the whole instance. It keeps nothing itself: everything goes on to Core, which stores it."
+    "note": "One gateway serves the whole instance. It keeps nothing itself: everything goes on to Core, which stores it. The Graphite receiver is a second small container (under 50 MB) that runs with the gateway and listens only when a Graphite listener is chosen."
   },
   "limits": {"memory": "512m", "cpus": "1", "pids": 512},
   "integration": {
@@ -24,16 +24,19 @@
       {"feature": "OTLP over gRPC at Core's address", "state": "available"},
       {"feature": "Network syslog into Observe logs", "state": "available"},
       {"feature": "Profiles of Core and of Profile Targets, stored by the Pyroscope add-on", "state": "available"},
+      {"feature": "StatsD, DogStatsD and Graphite listeners, defined in Observe › Ingestion › Push Sources", "state": "available"},
       {"feature": "Edge collectors on each server, span metrics and tail sampling", "state": "planned"}
     ]
   },
   "connect": [
     "OTLP/gRPC: http://<server>:${OTLP_GRPC_PORT}, or Core's own address",
     "OTLP/HTTP: http://<server>:${OTLP_HTTP_PORT}",
+    "StatsD (UDP and TCP): <server>:${STATSD_PORT}, when a StatsD listener is chosen",
+    "Graphite plaintext (TCP and UDP): <server>:${GRAPHITE_PORT}, when a Graphite listener is chosen",
     "Senders authenticate with their own ingest token: Authorization: Bearer wmi_ingest_…"
   ],
   "note": "The receivers listen on ${BIND_ADDRESS}. Keep the default (127.0.0.1) to accept gRPC only through Core's address, or use the server's private address for applications on your network.",
-  "provided": ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA"],
+  "provided": ["ALLOY_CONFIG", "WMI_INGEST_TOKEN", "CORE_CA", "STATSD_MAPPING", "GRAPHITE_MAPPING", "GRAPHITE_LISTEN", "WMI_STATSD_TOKEN", "WMI_GRAPHITE_TOKEN"],
   "parameters": [
     {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish the receivers on. 127.0.0.1 works when Core runs on this server; use the server's private address for other servers and applications.", "default": "127.0.0.1", "required": true},
     {"name": "OTLP_GRPC_PORT", "label": "OTLP/gRPC port", "type": "number", "default": "4317", "required": true},
@@ -44,8 +47,17 @@
       {"label": "RFC 3164 (BSD)", "value": "rfc3164"}
     ]},
     {"name": "SYSLOG_PORT", "label": "Syslog port", "type": "number", "default": "1514", "required": true},
+    {"name": "STATSD_LISTENER", "label": "StatsD listener", "description": "Name of a StatsD listener in Observe › Ingestion › Push Sources. Empty is off: StatsD has no authentication, so the listener decides which server or workspace the data belongs to."},
+    {"name": "STATSD_PORT", "label": "StatsD port", "type": "number", "default": "8125", "required": true},
+    {"name": "GRAPHITE_LISTENER", "label": "Graphite listener", "description": "Name of a Graphite listener in Observe › Ingestion › Push Sources. Empty is off."},
+    {"name": "GRAPHITE_PORT", "label": "Graphite port", "type": "number", "default": "2003", "required": true},
     {"name": "ALLOY_CONFIG", "label": "Configuration", "maxLength": 16384},
     {"name": "WMI_INGEST_TOKEN", "label": "Ingest token", "type": "password"},
-    {"name": "CORE_CA", "label": "Core's certificate authority"}
+    {"name": "CORE_CA", "label": "Core's certificate authority"},
+    {"name": "STATSD_MAPPING", "label": "StatsD mapping", "maxLength": 16384},
+    {"name": "GRAPHITE_MAPPING", "label": "Graphite mapping", "maxLength": 16384},
+    {"name": "GRAPHITE_LISTEN", "label": "Graphite receiver address"},
+    {"name": "WMI_STATSD_TOKEN", "label": "StatsD listener token", "type": "password"},
+    {"name": "WMI_GRAPHITE_TOKEN", "label": "Graphite listener token", "type": "password"}
   ]
 }

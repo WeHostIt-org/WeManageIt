@@ -19,8 +19,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/intrusion"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
 )
 
@@ -172,17 +174,9 @@ type Settings struct {
 	Version     int  `json:"version"`
 }
 
-// ApprovalPolicy is which requests wait for an approval: none, unban
-// (only unbanning) or all; answered in Workspace (the default workspace
-// when empty) by an administrator or operator, of Groups when set, and not
-// the requester with NoSelfApproval. An approval waits ExpiresHours.
-type ApprovalPolicy struct {
-	Mode           string   `json:"mode"`
-	Workspace      string   `json:"workspace"`
-	Groups         []string `json:"groups"`
-	NoSelfApproval bool     `json:"noSelfApproval"`
-	ExpiresHours   int      `json:"expiresHours"`
-}
+// ApprovalPolicy is which requests wait for an approval, shared with
+// CrowdSec (intrusion.ApprovalPolicy).
+type ApprovalPolicy = intrusion.ApprovalPolicy
 
 func defaultSettings() Settings {
 	return Settings{EventDays: 30, CountDays: 90, SpikeMinimum: 20, SpikeFactor: 5, Protected: []string{}, StepUpFleet: true,
@@ -243,19 +237,7 @@ func (s Settings) validate() error {
 }
 
 // parsePrefix reads an address or a range.
-func parsePrefix(s string) (netip.Prefix, error) {
-	s = strings.TrimSpace(s)
-	if strings.Contains(s, "/") {
-		p, err := netip.ParsePrefix(s)
-		return p.Masked(), err
-	}
-	a, err := netip.ParseAddr(s)
-	if err != nil {
-		return netip.Prefix{}, err
-	}
-	a = a.Unmap()
-	return netip.PrefixFrom(a, a.BitLen()), nil
-}
+func parsePrefix(s string) (netip.Prefix, error) { return intrusion.ParsePrefix(s) }
 
 // Settings reads the settings, with defaults for what was never saved.
 func (m *Module) Settings(ctx context.Context) (Settings, error) {
@@ -338,3 +320,63 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	in.Version = version
 	platform.JSON(w, 200, in)
 }
+
+// NeverBan is the Never Ban list, which CrowdSec shares, and the version of
+// the settings that hold it.
+func (m *Module) NeverBan(ctx context.Context) ([]string, int) {
+	s, err := m.Settings(ctx)
+	if err != nil {
+		return []string{}, 0
+	}
+	return s.Protected, s.Version
+}
+
+// SaveNeverBan replaces the Never Ban list from the Intrusion Protection
+// page, keeping the other settings; version must be the settings' current
+// one. Audited as a settings change.
+func (m *Module) SaveNeverBan(ctx context.Context, r *http.Request, list []string, version int) (int, error) {
+	s, err := m.Settings(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if s.Version != version {
+		return 0, ErrStale
+	}
+	before := s
+	cleaned := []string{}
+	for _, p := range list {
+		if p = strings.TrimSpace(p); p != "" {
+			cleaned = append(cleaned, p)
+		}
+	}
+	s.Protected = cleaned
+	if err := s.validate(); err != nil {
+		return 0, err
+	}
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx)
+	next := version + 1
+	s.Version = 0
+	raw, _ := json.Marshal(s)
+	tag, err := tx.Exec(ctx, `INSERT INTO fail2ban_settings(id,value,version) VALUES(true,$1,$2)
+ ON CONFLICT(id) DO UPDATE SET value=EXCLUDED.value,version=EXCLUDED.version WHERE fail2ban_settings.version=$3`, raw, next, version)
+	if err != nil {
+		return 0, err
+	}
+	if tag.RowsAffected() == 0 {
+		return 0, ErrStale
+	}
+	if err = platform.AuditTx(ctx, tx, r, "intrusion.never_ban", "fail2ban", "success", map[string]any{"protected": before.Protected}, map[string]any{"protected": cleaned}); err != nil {
+		return 0, err
+	}
+	if err = live.Publish(ctx, tx, "/fail2ban/settings"); err != nil {
+		return 0, err
+	}
+	return next, tx.Commit(ctx)
+}
+
+// ErrStale is a settings change made on an older version.
+var ErrStale = intrusion.ErrStale

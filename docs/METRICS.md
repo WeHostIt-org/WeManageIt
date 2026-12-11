@@ -65,6 +65,20 @@ Label values are route patterns, kinds, tags, group and policy names, and server
 | `wmi_db_pool_acquires_total`, `wmi_db_pool_empty_acquires_total`, `wmi_db_pool_canceled_acquires_total`, `wmi_db_pool_acquire_seconds_total` | counter | | Connections taken; taken when none was idle; waits abandoned because their request ended; time spent waiting. A rising abandoned count means a starved pool. |
 | `wmi_build_info` | gauge | `version` | Always 1. |
 | `wmi_metrics_scrapes_total` | counter | `result` | Scrapes answered (`ok`) and refused (`denied`). |
+| `wmi_crowdsec_active_decisions` | gauge | `source`, `origin`, `type` | Active [CrowdSec](CROWDSEC.md) decisions per Server or connection. |
+| `wmi_crowdsec_alerts_24h` | gauge | `source` | CrowdSec alerts in the last 24 hours. |
+| `wmi_crowdsec_bouncer_lag_seconds` | gauge | `server`, `bouncer` | Seconds since a bouncer last pulled decisions. |
+| `wmi_crowdsec_decisions_by_scenario` | gauge | `scenario` | Active decisions by scenario, community blocklists left out (top 50). |
+| `wmi_proxy_requests_5m` | gauge | `server`, `class` | [Proxy](FIREWALL.md#pangolin-and-traefik) requests in the last 5 minutes, by status class (`2xx` to `5xx`). Read from the stored per-minute counts on each scrape. |
+| `wmi_proxy_refused_5m` | gauge | `server`, `kind` | Proxy requests refused in the last 5 minutes: `denied` (403), `auth_failed` (401) or `rate_limited` (429). |
+| `wmi_proxy_response_ms_avg_5m` | gauge | `server` | Mean proxy response time in milliseconds over the last 5 minutes. |
+| `wmi_netflow_bytes_5m` | gauge | `server`, `direction` | [Traffic](FIREWALL.md#traffic) bytes in the last 5 minutes, by direction (`in` received, `out` sent). The prefix is `wmi_netflow_` because `wmi_flow_` belongs to Automation Flows. |
+| `wmi_netflow_connections_5m` | gauge | `server` | New connections seen by traffic sampling in the last 5 minutes. |
+| `wmi_netflow_remotes_5m` | gauge | `server` | Distinct remote addresses in the last 5 minutes. |
+| `wmi_netflow_sample_ms` | gauge | `server` | Wall time of the Server's last traffic sample on the agent, in milliseconds. |
+| `wmi_netflow_sample_cpu_ms` | gauge | `server` | Agent CPU time used by the last traffic sample, in milliseconds. |
+| `wmi_netflow_sampler_memory_bytes` | gauge | `server` | Memory the agent's traffic sampler keeps between samples (an estimate). |
+| `wmi_netflow_new_destinations_24h` | gauge | `server` | New destinations (`new_destination` events) in the last 24 hours. |
 | `go_*`, `process_*` | | | The Go runtime (goroutines, memory, garbage collection) and, on Linux, the process's CPU time, resident memory and file descriptors, under the names the official client library uses. |
 
 Counters are per Core process and start from zero when Core restarts, except the `wmi_flow_*` ones: they are lifetime totals read from the database, so they survive restarts and every replica reports the same values (aggregate them with `max without(instance)`, not `sum`). `flow_id` keeps a Flow's series when it is renamed; every Flow is exported from its creation, at 0 until it runs, up to 5,000 Flows. How runs are counted, and the **Flow Insights** dashboard template built on these series, are in [Flow Insights](FLOW-INSIGHTS.md). Gauges read from the database (executions, agents, workers, backups) are read on each scrape. Each read has a 3-second limit, and the whole scrape has 10 seconds. A source whose tables do not exist yet is left out rather than reported as zero.

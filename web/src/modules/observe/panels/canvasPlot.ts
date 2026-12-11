@@ -38,6 +38,13 @@ export type CustomPlotSpec = {
   onZoom?: (r: TimeRange) => void;
   // Data for the cursor's index lookup (x values).
   xs: number[];
+  // Extra axis settings (rotation, label, grid, border, size, colour).
+  xAxisExtra?: Partial<uPlot.Axis>;
+  yAxisExtra?: Partial<uPlot.Axis>;
+  // xLabelStep shows every nth category label at least.
+  xLabelStep?: number;
+  // yLog draws the value scale logarithmically with this base.
+  yLog?: number;
 };
 
 export function customPlotOptions(spec: CustomPlotSpec): {
@@ -55,7 +62,7 @@ export function customPlotOptions(spec: CustomPlotSpec): {
           values: indexAxisValues,
           splits: (_u: uPlot, _ai: number, min: number, max: number) => {
             const n = Math.floor(max) - Math.ceil(min) + 1;
-            const step = Math.max(1, Math.ceil(n / 40));
+            const step = Math.max(1, Math.ceil(n / 40), spec.xLabelStep ?? 1);
             const out: number[] = [];
             for (let v = Math.ceil(min); v <= max; v += step) out.push(v);
             return out;
@@ -63,6 +70,7 @@ export function customPlotOptions(spec: CustomPlotSpec): {
           grid: { show: false },
           size: spec.horizontal ? undefined : 34,
           gap: 4,
+          ...spec.xAxisExtra,
         })
       : valueAxis(theme, {
           side: spec.horizontal ? 3 : 2,
@@ -93,6 +101,7 @@ export function customPlotOptions(spec: CustomPlotSpec): {
         scale: "y",
         side: spec.horizontal ? 2 : 3,
         values: unitValues(spec.yUnit, spec.yDecimals),
+        ...spec.yAxisExtra,
       });
   const options: Omit<uPlot.Options, "width" | "height"> = {
     ms: 1,
@@ -107,6 +116,8 @@ export function customPlotOptions(spec: CustomPlotSpec): {
         dir: spec.horizontal ? -1 : 1,
       },
       y: {
+        distr: spec.yLog ? 3 : 1,
+        log: (spec.yLog ?? 10) as uPlot.Scale.LogBase,
         range: () => spec.yRange as uPlot.Range.MinMax,
         ori: spec.horizontal ? 0 : 1,
         dir: rows && !spec.rowsUp ? -1 : 1,

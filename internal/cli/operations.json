@@ -5296,6 +5296,840 @@
     "Status": 202
   },
   {
+    "Name": "readFleetSFirewalls",
+    "Method": "GET",
+    "Path": "/api/firewall",
+    "Title": "Read the fleet's firewalls",
+    "Note": "Servers whose firewall is read (agent Servers with host management on, only those the caller may read): state, controlling engine, engines, rule counts, conflicts and when each was read, with blocked and allowed events per hour over 24 hours, top blocked sources and ports, recent events and the merged blocked-address count. live=1 reads again, in the background, every shown Server whose data is older than max seconds (1-5, default 5) unless live reads are off in the settings. Read-only: nothing changes on any Server.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listBlockedAddressesAcrossSources",
+    "Method": "GET",
+    "Path": "/api/firewall/blocks",
+    "Title": "List blocked addresses across sources",
+    "Note": "Addresses and ranges blocked by the host firewall's own drop and reject rules and sets, Fail2ban bans and any other registered source (such as CrowdSec decisions), merged per address with every Server and source blocking it, most widely blocked first, at most 2,000. q narrows to an address or range; source to one source. Each source's state says whether it answered.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallBlocks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readPangolinAndProxyView",
+    "Method": "GET",
+    "Path": "/api/firewall/proxy",
+    "Title": "Read the Pangolin and proxy view",
+    "Note": "Each Server's proxy access log state and collection choices, request counts by outcome over hours (1, 24 or 168), a per-minute or per-hour series, routers with their rates, the most frequent paths, user agents and refused clients, 5xx and refused sign-in spikes, and the latest refused requests. server narrows to one Server. live=1 reads stale proxies again (max seconds, 1-5). Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallProxy",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTrafficView",
+    "Method": "GET",
+    "Path": "/api/firewall/traffic",
+    "Title": "Read the traffic view",
+    "Note": "Each Server's traffic sampler state, and over hours (1, 24 or 168) ending at end (RFC 3339, within 31 days; now when empty): totals, a per-minute or per-hour series, top talkers with DNS names, GeoIP and ports, top ports, processes, container egress, countries, networks and new destinations. server narrows to one Server, direction to out, in, local or forward. live=1 samples stale Servers again (max seconds, 1-5) while the window ends now. Only Servers the person may read. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallTraffic",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTrafficFlowRecords",
+    "Method": "GET",
+    "Path": "/api/firewall/traffic/flows",
+    "Title": "List traffic flow records",
+    "Note": "Flow records over the same window, largest first: q is an address or CIDR range, port, process and container narrow further, limit is 1-1000 (100). 403 when server names a Server the person may not read. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "TrafficFlowRecord[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatIsCollectedOnServer",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall/collect",
+    "Title": "Read what is collected on a Server",
+    "Note": "Whether its proxy access log is read (on by default) and from which file, whether traffic is sampled (off by default), how often, and whether names are noted from DNS answers (trafficDns).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallCollect",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhatIsCollectedOnServer",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/firewall/collect",
+    "Title": "Choose what is collected on a Server",
+    "Note": "Needs write access to the Server and the Firewall Data Collection right (firewall.collect) or administrator. proxyPath is empty or a file below /var/log, /opt or /srv ending in .log or .json; trafficSeconds is 5-60. Current version required (409 when it changed). Audited. Changes nothing in any firewall.",
+    "Access": "user",
+    "Input": "FirewallCollect",
+    "Output": "FirewallCollect",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCloudflareView",
+    "Method": "GET",
+    "Path": "/api/firewall/cloudflare",
+    "Title": "Read the Cloudflare view",
+    "Note": "Connections with their zones (status, plan, security level), Cloudflare security events by action and per hour over 24 hours, top rules, countries, hosts, paths and sources, and the latest events. Read-only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallCloudflare",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudflareConnections",
+    "Method": "GET",
+    "Path": "/api/firewall/cloudflare/connections",
+    "Title": "List Cloudflare connections",
+    "Note": "Connections and their zones. Tokens are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudflareConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCloudflareConnection",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/connections",
+    "Title": "Add a Cloudflare connection",
+    "Note": "name and token (Zone Read and Analytics Read). The token is sealed and never shown again or audited. Reads it at once in the background.",
+    "Access": "admin",
+    "Input": "CloudflareInput",
+    "Output": "CloudflareConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCloudflareConnection",
+    "Method": "PUT",
+    "Path": "/api/firewall/cloudflare/connections/{id}",
+    "Title": "Change a Cloudflare connection",
+    "Note": "Rename it, or give a new token (empty keeps the saved one). Current revision required (409). Audited without the token.",
+    "Access": "admin",
+    "Input": "CloudflareInput",
+    "Output": "CloudflareSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCloudflareConnection",
+    "Method": "DELETE",
+    "Path": "/api/firewall/cloudflare/connections/{id}",
+    "Title": "Remove a Cloudflare connection",
+    "Note": "Forgets the connection, its token and zones; events already read stay until retention removes them. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readCloudflareConnectionNow",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/connections/{id}/refresh",
+    "Title": "Read a Cloudflare connection now",
+    "Note": "Reads its zones, their security level and new security events. Changes nothing in Cloudflare.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudflareConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudflareChanges",
+    "Method": "GET",
+    "Path": "/api/firewall/cloudflare/changes",
+    "Title": "List Cloudflare changes",
+    "Note": "Whether Cloudflare Changes are on, the access rules and Under Attack periods WeManageIt made with their state and end date, and the last 100 changes asked for with each zone's outcome.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallCloudflareChanges",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "allowOrStopChangesOnCloudflareConnection",
+    "Method": "PUT",
+    "Path": "/api/firewall/cloudflare/connections/{id}/writes",
+    "Title": "Allow or stop changes on a Cloudflare connection",
+    "Note": "Allow Changes: turning it on needs the connection's name typed back and a recent sign-in. Turning it off refuses changes waiting on the connection and stops pushing CrowdSec's bans; rules already made end with their end date. Audited.",
+    "Access": "admin",
+    "Input": "FirewallWritesInput",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "previewCloudflareChange",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/changes/preview",
+    "Title": "Preview a Cloudflare change",
+    "Note": "What a change would do: block (an address or a range Cloudflare takes, on zones, block or managed_challenge, 1 to 720 hours), unblock (rules WeManageIt made), under_attack (zones, up to the setting's hours), restore, sync_on (push CrowdSec's bans) or sync_off; whether it needs approval, the digest and what to type back. Needs Cloudflare Changes on and Allow Changes on the connection for changes that block more (409). Protected addresses are refused (400). Changes nothing.",
+    "Access": "admin",
+    "Input": "FirewallCloudflareActionInput",
+    "Output": "FirewallCloudflarePreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makeCloudflareChange",
+    "Method": "POST",
+    "Path": "/api/firewall/cloudflare/changes",
+    "Title": "Make a Cloudflare change",
+    "Note": "Starts a previewed change: digest must match a fresh preview (409) and confirm must be what the preview names. Needs a recent sign-in, the change calendar (kind firewall.cloudflare.change) and, for changes that block more unless the policy says never, an approval by another administrator (state approval). Every access rule carries WeManageIt's note and end date and is removed only while that note is unchanged; Under Attack mode is restored only while it is still on. Each zone's outcome is audited; the token never is.",
+    "Access": "admin",
+    "Input": "FirewallCloudflareActionInput",
+    "Output": "FirewallCloudflareAction",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "readExposureMap",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure",
+    "Title": "Read the exposure map",
+    "Note": "Each Server the caller may read: its public addresses Core verified as its own and how (connection or interface), its ports declared against observed (listening, published by Docker, open from outside; expected, proxy entry) with a status in words, Traefik routers, Pangolin routes and expected ports; Cloudflare A and AAAA records pointing at those addresses (records pointing at no Server only for administrators), open and high finding counts, and whether external scans are on. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallExposure",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listExposureFindings",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure/findings",
+    "Title": "List exposure findings",
+    "Note": "Findings on Servers the caller may read, most severe first: unexpected_port, outside_proxy, cert_expiring or dns_origin, with status (open, acknowledged, suppressed, resolved), owner, until and note. status (active, open, acknowledged, suppressed, resolved), kind and server narrow them. Viewer rights are applied in the query. 403 for a Server the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "acknowledgeSuppressAssignOrReopenFinding",
+    "Method": "PUT",
+    "Path": "/api/firewall/exposure/findings/{id}",
+    "Title": "Acknowledge, suppress, assign or reopen a finding",
+    "Note": "Needs the Exposure Review right (firewall.exposure) or administrator, and execute access to the Server. status is open, acknowledged or suppressed; suppressing needs until, at most 365 days ahead; acknowledging may set until; the finding opens again when until passes. ownerId is an active person or empty. Current version required (409). A resolved finding cannot be changed; it opens again if seen again. Audited.",
+    "Access": "user",
+    "Input": "ExposureFindingInput",
+    "Output": "ExposureFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSExpectedPorts",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall/expected",
+    "Title": "Read a Server's expected ports",
+    "Note": "The ports people declared this Server is expected to expose (tcp or udp, with a note).",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExpectedPorts",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "declareServerSExpectedPorts",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/firewall/expected",
+    "Title": "Declare a Server's expected ports",
+    "Note": "Needs the Exposure Review right (firewall.exposure) or administrator, and write access to the Server. At most 500 ports; notes up to 200 characters. Current version required (409). Findings are evaluated again at once. Audited. Changes nothing in any firewall.",
+    "Access": "user",
+    "Input": "ExpectedPorts",
+    "Output": "ExpectedPorts",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSListeningPortsNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/exposure/refresh",
+    "Title": "Read a Server's listening ports now",
+    "Note": "Reads the Server's listening sockets and interface addresses through its agent when the last read is older than 5 seconds. 409 while live reads are off or host management is off. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listExternalScans",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure/scans",
+    "Title": "List external scans",
+    "Note": "The last 100 scans whose vantage point and every target the caller may read (applied in the query), newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureScan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readExternalScan",
+    "Method": "GET",
+    "Path": "/api/firewall/exposure/scans/{id}",
+    "Title": "Read an external scan",
+    "Note": "A scan with every address and port it tried: open, closed or filtered, the first line a service sent, and the certificate read on TLS ports. 404 when the caller may not read all its Servers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureScan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewExternalScan",
+    "Method": "POST",
+    "Path": "/api/firewall/exposure/scans/preview",
+    "Title": "Preview an external scan",
+    "Note": "What a scan would do, without starting it: the verified public addresses of each Server with their proof, ports and TLS names, what is refused and why, the port count, whether it is broad and needs approval, notes about the vantage point, and a digest. profile is common, observed or custom (ports, at most 1,024). Needs scans on, the External Exposure Scans right (firewall.scan) or administrator, and execute access to every Server and the vantage point. A typed address or name is never a target.",
+    "Access": "user",
+    "Input": "ExposureScanInput",
+    "Output": "ExposureScanPlan",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startExternalScan",
+    "Method": "POST",
+    "Path": "/api/firewall/exposure/scans",
+    "Title": "Start an external scan",
+    "Note": "Starts a previewed scan: digest must match the preview (409 when anything changed) and confirm must list every target address and only those. Needs a recent sign-in, the change calendar's consent (kind firewall.exposure.scan) and, when the policy asks, an approval (state approval). One scan runs at a time (409). The vantage point's agent scans one Server at a time with ownership checked again before each, at most 20 connections a second and 8 at once. Every step is audited.",
+    "Access": "user",
+    "Input": "ExposureScanInput",
+    "Output": "ExposureScan",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "stopExternalScan",
+    "Method": "POST",
+    "Path": "/api/firewall/exposure/scans/{id}/stop",
+    "Title": "Stop an external scan",
+    "Note": "Stops a waiting or running scan (closing its approval); the agent stops within about 5 seconds. Needs the External Exposure Scans right, administrator, or to have started it. 409 when it already finished. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ExposureScan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFirewallRuleSets",
+    "Method": "GET",
+    "Path": "/api/firewall/rulesets",
+    "Title": "List firewall rule sets",
+    "Note": "Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallRuleSet[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createFirewallRuleSet",
+    "Method": "POST",
+    "Path": "/api/firewall/rulesets",
+    "Title": "Create a firewall rule set",
+    "Note": "Needs the Firewall Rule Changes right (firewall.rules) or administrator, and execute access to every Server in servers (agent-managed, host management on). Every token is validated: rule IDs, directions, actions, protocols, ports, addresses and networks, interfaces and comments; at most 500 rules. A Server has one rule set; binding moves it. Changes nothing on any Server. Audited.",
+    "Access": "user",
+    "Input": "FirewallRuleSetInput",
+    "Output": "FirewallRuleSet",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeFirewallRuleSet",
+    "Method": "PUT",
+    "Path": "/api/firewall/rulesets/{id}",
+    "Title": "Change a firewall rule set",
+    "Note": "As creating, with the current version (409 when it changed); execute access is needed to every Server bound before or after. Changes nothing on any Server until a change is applied. Audited with the rules before and after.",
+    "Access": "user",
+    "Input": "FirewallRuleSetInput",
+    "Output": "FirewallRuleSet",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveFirewallRuleSet",
+    "Method": "POST",
+    "Path": "/api/firewall/rulesets/{id}/archive",
+    "Title": "Archive a firewall rule set",
+    "Note": "Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listFirewallRuleTemplates",
+    "Method": "GET",
+    "Path": "/api/firewall/rule-templates",
+    "Title": "List firewall rule templates",
+    "Note": "Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Ports, built with the management networks from the settings (ports Docker publishes are forwarded to containers and not filtered by any of them); from and to set the game server port range. problem says why one cannot be built yet.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallRuleTemplate[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSManagedFirewallRules",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall/managed",
+    "Title": "Read a Server's managed firewall rules",
+    "Note": "The rule set bound to the Server, what WeManageIt's table on it holds (from the agent's last read), drift (in_sync, not_applied, drifted, missing, unmanaged, none, unknown, changing), whether the agent may change it and why not, the change under way and the last 20 changes. Viewer rights apply.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallManaged",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewFirewallChange",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/changes/preview",
+    "Title": "Preview a firewall change",
+    "Note": "Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).",
+    "Access": "user",
+    "Input": "FirewallChangeInput",
+    "Output": "FirewallChangePreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyFirewallChange",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/changes",
+    "Title": "Apply a firewall change",
+    "Note": "Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change and opens a new connection to Core, which proves the agent reaches Core and nothing about SSH or other paths into the Server; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.",
+    "Access": "user",
+    "Input": "FirewallChangeInput",
+    "Output": "FirewallChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "adoptServerSManagedFirewallRules",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/adopt",
+    "Title": "Adopt a Server's managed firewall rules",
+    "Note": "Makes what WeManageIt's table on the Server holds the declared rule set: the bound rule set when only this Server uses it, otherwise a new rule set bound to it. Changes nothing on the Server. Needs the Firewall Rule Changes right and execute access. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallRuleSet",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFirewallChanges",
+    "Method": "GET",
+    "Path": "/api/firewall/changes",
+    "Title": "List firewall changes",
+    "Note": "The last 100 changes on Servers the caller may read, newest first; server narrows them (403 for a Server the caller may not read).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFirewallChange",
+    "Method": "GET",
+    "Path": "/api/firewall/changes/{id}",
+    "Title": "Read a firewall change",
+    "Note": "A change with its diff, checks, state, window and who asked and answered. 404 when the caller may not read its Server.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "keepFirewallChange",
+    "Method": "POST",
+    "Path": "/api/firewall/changes/{id}/keep",
+    "Title": "Keep a firewall change",
+    "Note": "Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached or cannot open a new connection to Core: it then restores the previous rules when the window ends. 409 when rule changes were turned off: the change is rolled back instead. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollBackFirewallChange",
+    "Method": "POST",
+    "Path": "/api/firewall/changes/{id}/rollback",
+    "Title": "Roll back a firewall change",
+    "Note": "Cancels a change waiting for approval or to run, or asks the agent to restore the previous rules of a change in its window. 409 when it already finished. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readThreatIntel",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel",
+    "Title": "Read threat intel",
+    "Note": "Feeds with their kind, action, confidence, state, entry count and last sync (URLs and the catalog only for administrators; a token is never returned, only whether one is kept), and recent matches seen on Servers the caller may read (filtered in Core; matches seen only in Cloudflare events for administrators). Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallThreatIntel",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lookUpAddressInThreatIntel",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel/lookup",
+    "Title": "Look up an address in threat intel",
+    "Note": "Which enabled feeds list the address (query address) now, with the listed range, its note and the feed's action and confidence. 400 for anything but one address. Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallFeedHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addThreatIntelFeed",
+    "Method": "POST",
+    "Path": "/api/firewall/threat-intel/feeds",
+    "Title": "Add a threat intel feed",
+    "Note": "Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.",
+    "Access": "admin",
+    "Input": "FirewallFeedInput",
+    "Output": "FirewallFeed",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeThreatIntelFeed",
+    "Method": "PUT",
+    "Path": "/api/firewall/threat-intel/feeds/{id}",
+    "Title": "Change a threat intel feed",
+    "Note": "As adding, with the current version (409 when it changed). An empty token keeps the one kept. Audited without the token.",
+    "Access": "admin",
+    "Input": "FirewallFeedInput",
+    "Output": "FirewallFeed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeThreatIntelFeed",
+    "Method": "DELETE",
+    "Path": "/api/firewall/threat-intel/feeds/{id}",
+    "Title": "Remove a threat intel feed",
+    "Note": "Forgets the feed, its entries and matches. An active response rule that named it then matches nothing through it. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listThreatIntelFeedSEntries",
+    "Method": "GET",
+    "Path": "/api/firewall/threat-intel/feeds/{id}/entries",
+    "Title": "List a threat intel feed's entries",
+    "Note": "The feed (its URL only for administrators) and its live entries, at most 1,000, with more when there are others (q narrows to a range or address).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallFeedListing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "syncThreatIntelFeedNow",
+    "Method": "POST",
+    "Path": "/api/firewall/threat-intel/feeds/{id}/sync",
+    "Title": "Sync a threat intel feed now",
+    "Note": "Downloads the feed at once and answers its state (HTTPS only, at most 16 MiB and 100,000 entries, private addresses refused). Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallFeed",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readActiveResponse",
+    "Method": "GET",
+    "Path": "/api/firewall/response",
+    "Title": "Read active response",
+    "Note": "Whether active response is on, the rules and the last 200 responses (rule narrows to one rule, q to an address or range), shown when the caller may read every Server the rule bans on (rules on Cloudflare zones or Local API connections only for administrators). Changes nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallActiveResponse",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules",
+    "Title": "Create an active response rule",
+    "Note": "Needs the Firewall Active Response right (firewall.response) or administrator and execute access to every Server named; Cloudflare zones and Local API connections need an administrator. A new rule is in Dry Run and bans nothing. Audited.",
+    "Access": "user",
+    "Input": "FirewallResponseRuleInput",
+    "Output": "FirewallResponseRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "previewUnsavedActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/preview",
+    "Title": "Preview an unsaved active response rule",
+    "Note": "The addresses the condition holds for now (protected ones marked), where each engine would ban, and warnings, such as what a host ban does not cover for ports Docker publishes. Changes nothing.",
+    "Access": "user",
+    "Input": "FirewallResponseRuleInput",
+    "Output": "FirewallResponsePreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeActiveResponseRule",
+    "Method": "PUT",
+    "Path": "/api/firewall/response/rules/{id}",
+    "Title": "Change an active response rule",
+    "Note": "As creating, with the current version (409 when it changed). Refused while the rule enforces or waits for approval (409): return it to Dry Run first. Audited with the rule before and after.",
+    "Access": "user",
+    "Input": "FirewallResponseRuleInput",
+    "Output": "FirewallResponseRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/preview",
+    "Title": "Preview an active response rule",
+    "Note": "As previewing an unsaved rule, with the digest and the name to type back to enforce it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallResponsePreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "enforceActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/enforce",
+    "Title": "Enforce an active response rule",
+    "Note": "Needs Active Response on in the settings, the preview's digest (409 when the rule changed), the rule's name typed back, a recent sign-in, the change calendar (kind firewall.response.enforce) and, unless the policy says never, an approval by someone else with the right (state approval). The caller owns the rule's bans: each goes through CrowdSec's or Fail2ban's own guarded path, or a Cloudflare access rule, as them, with their rights checked again each time. Audited.",
+    "Access": "user",
+    "Input": "FirewallEnforceInput",
+    "Output": "FirewallResponseRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "returnActiveResponseRuleToDryRun",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/dry-run",
+    "Title": "Return an active response rule to Dry Run",
+    "Note": "Stops a rule enforcing or waiting for approval (the approval is closed); bans already made end with their duration. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "archiveActiveResponseRule",
+    "Method": "POST",
+    "Path": "/api/firewall/response/rules/{id}/archive",
+    "Title": "Archive an active response rule",
+    "Note": "Retires a rule in Dry Run (409 otherwise); it is kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "undoActiveResponseBan",
+    "Method": "POST",
+    "Path": "/api/firewall/response/{id}/undo",
+    "Title": "Undo an active response ban",
+    "Note": "Lifts a ban in force through each engine as the caller, after confirm repeats the address (400 otherwise). Needs the right and execute access to the rule's Servers. Audited.",
+    "Access": "user",
+    "Input": "FirewallUndoInput",
+    "Output": "FirewallResponse",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSecurityEvents",
+    "Method": "GET",
+    "Path": "/api/firewall/events",
+    "Title": "List security events",
+    "Note": "Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecurityEvent[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFirewallEngines",
+    "Method": "GET",
+    "Path": "/api/firewall/engines",
+    "Title": "List firewall engines",
+    "Note": "Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallEngine[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFirewallSettings",
+    "Method": "GET",
+    "Path": "/api/firewall/settings",
+    "Title": "Read the firewall settings",
+    "Note": "Live reads, the background interval, log reading, event and full-address retention, each source's write budget and switch, GeoIP and its mirror, and the stored GeoIP databases.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallSettingsView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFirewallSettings",
+    "Method": "PUT",
+    "Path": "/api/firewall/settings",
+    "Title": "Save the firewall settings",
+    "Note": "Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.",
+    "Access": "admin",
+    "Input": "FirewallSettings",
+    "Output": "FirewallSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "downloadGeoIPDatabasesNow",
+    "Method": "POST",
+    "Path": "/api/firewall/geoip/update",
+    "Title": "Download the GeoIP databases now",
+    "Note": "Downloads DB-IP's free country and ASN databases (CC BY 4.0) from download.db-ip.com or the mirror over HTTPS and keeps them. Needs GeoIP on. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "GeoIPDatabase[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFirewall",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall",
+    "Title": "Read a Server's firewall",
+    "Note": "Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSFirewallNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/refresh",
+    "Title": "Read a Server's firewall now",
+    "Note": "Runs read-only commands (nft -j list ruleset, iptables-save, firewall-cmd --list-all-zones) and reads UFW's files through the agent, and keeps the result. Changes nothing on the Server. Needs host management on and an agent that shares the host's network namespace.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readFleetSFail2ban",
     "Method": "GET",
     "Path": "/api/fail2ban",
@@ -5376,6 +6210,304 @@
     "Access": "admin",
     "Input": "Fail2banSettings",
     "Output": "Fail2banSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSCrowdSec",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/crowdsec",
+    "Title": "Read a Server's CrowdSec",
+    "Note": "Active decisions (at most 5,000; more is set beyond), alerts of the last 24 hours, bouncers and machines with whether they went stale, hub items, allowlists, decision counts and the latest requests, as last read through the agent with read-only cscli commands. state is unknown before the first read, then ok, not_installed, not_running, unavailable or error; lapi reports whether the Local API runs there.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listServerSCrowdSecHistory",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/crowdsec/events",
+    "Title": "List a Server's CrowdSec history",
+    "Note": "Newest first: decisions CrowdSec added (kind decision) and that ended, and bans and unbans made from WeManageIt (with who). Community blocklists are left out. limit (default 200, at most 1,000), before (an event id) pages; q filters to an address or text in the scenario. Addresses older than 30 days are kept as their network (truncated).",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSCrowdSecNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/refresh",
+    "Title": "Read a Server's CrowdSec now",
+    "Note": "Runs read-only cscli commands through the agent and keeps the result. Needs the agent's -host-root, or CrowdSec in a container.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressWithCrowdSec",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/ban",
+    "Title": "Ban an address with CrowdSec",
+    "Note": "Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressWithCrowdSec",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/unban",
+    "Title": "Unban an address with CrowdSec",
+    "Note": "Deletes the decisions on value on this Server, or the one decision decisionId. Same right, confirmation, approvals and audit as Ban.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "askForCrowdSecChange",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/changes",
+    "Title": "Ask for a CrowdSec change",
+    "Note": "Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.",
+    "Access": "admin",
+    "Input": "CrowdSecChangeInput",
+    "Output": "CrowdSecRequest",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "addCrowdSecBouncer",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/crowdsec/bouncers",
+    "Title": "Add a CrowdSec bouncer",
+    "Note": "Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.",
+    "Access": "admin",
+    "Input": "CrowdSecBouncerInput",
+    "Output": "CrowdSecNewBouncer",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readFleetSCrowdSec",
+    "Method": "GET",
+    "Path": "/api/crowdsec",
+    "Title": "Read the fleet's CrowdSec",
+    "Note": "Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecFleet",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listActiveCrowdSecDecisions",
+    "Method": "GET",
+    "Path": "/api/crowdsec/decisions",
+    "Title": "List active CrowdSec decisions",
+    "Note": "Newest first, at most limit (default 1,000, at most 5,000). q is an address (decisions on it or a range holding it), a range (decisions inside it) or text in the scenario; source (env:\u003cid\u003e or lapi:\u003cid\u003e), type, origin and scope match exactly.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecDecision[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCrowdSecAlerts",
+    "Method": "GET",
+    "Path": "/api/crowdsec/alerts",
+    "Title": "List CrowdSec alerts",
+    "Note": "Newest first, over hours (default 24). source narrows to a Server or connection; q to an address, scenario, country or network; before (Unix seconds) and limit page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecAlert[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCrowdSecRequests",
+    "Method": "GET",
+    "Path": "/api/crowdsec/requests",
+    "Title": "List CrowdSec requests",
+    "Note": "Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecRequest[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "banAddressInSeveralPlaces",
+    "Method": "POST",
+    "Path": "/api/crowdsec/ban",
+    "Title": "Ban an address in several places",
+    "Note": "Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "unbanAddressInSeveralPlaces",
+    "Method": "POST",
+    "Path": "/api/crowdsec/unban",
+    "Title": "Unban an address in several places",
+    "Note": "Deletes the decisions on value on servers and connections, or everywhere a decision on it is held without either.",
+    "Access": "operator",
+    "Input": "CrowdSecActionInput",
+    "Output": "CrowdSecRequest",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "listCrowdSecConnections",
+    "Method": "GET",
+    "Path": "/api/crowdsec/connections",
+    "Title": "List CrowdSec connections",
+    "Note": "Local APIs read for the fleet's decisions, with their state; never their credentials.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCrowdSecConnection",
+    "Method": "POST",
+    "Path": "/api/crowdsec/connections",
+    "Title": "Add a CrowdSec connection",
+    "Note": "A Local API address with a bouncer API key (decisions, read-only) or a machine login (decisions, alerts, Ban and Unban), reached directly through the outbound guard or through relayServer's agent. The credential is sealed and never returned, logged or audited.",
+    "Access": "admin",
+    "Input": "CrowdSecConnectionInput",
+    "Output": "CrowdSecConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeCrowdSecConnection",
+    "Method": "PUT",
+    "Path": "/api/crowdsec/connections/{id}",
+    "Title": "Change a CrowdSec connection",
+    "Note": "Current revision required. An empty secret keeps the one saved, unless the address or login changes. Audited.",
+    "Access": "admin",
+    "Input": "CrowdSecConnectionInput",
+    "Output": "CrowdSecConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCrowdSecConnection",
+    "Method": "DELETE",
+    "Path": "/api/crowdsec/connections/{id}",
+    "Title": "Remove a CrowdSec connection",
+    "Note": "Removes the connection and what was read through it. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "testCrowdSecConnection",
+    "Method": "POST",
+    "Path": "/api/crowdsec/connections/{id}/test",
+    "Title": "Test a CrowdSec connection",
+    "Note": "Reads the Local API once without keeping anything. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CrowdSecConnectionTest",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCrowdSecConnectionNow",
+    "Method": "POST",
+    "Path": "/api/crowdsec/connections/{id}/refresh",
+    "Title": "Read a CrowdSec connection now",
+    "Note": "Reads the Local API and keeps the result.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CrowdSecConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCrowdSecSettings",
+    "Method": "GET",
+    "Path": "/api/crowdsec/settings",
+    "Title": "Read the CrowdSec settings",
+    "Note": "How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CrowdSecSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveCrowdSecSettings",
+    "Method": "PUT",
+    "Path": "/api/crowdsec/settings",
+    "Title": "Save the CrowdSec settings",
+    "Note": "Current version required. Audited.",
+    "Access": "admin",
+    "Input": "CrowdSecSettings",
+    "Output": "CrowdSecSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readIntrusionProtection",
+    "Method": "GET",
+    "Path": "/api/intrusion",
+    "Title": "Read Intrusion Protection",
+    "Note": "Addresses and ranges Fail2ban and CrowdSec block across the Servers the caller may read (community blocklists left out), blocked by both first, at most 1,000; the Never Ban list both share, with its version; and recent history of both.",
+    "Access": "user",
+    "Input": "",
+    "Output": "IntrusionOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveNeverBanList",
+    "Method": "PUT",
+    "Path": "/api/intrusion/never-ban",
+    "Title": "Save the Never Ban list",
+    "Note": "Addresses and ranges Fail2ban and CrowdSec never ban. Current version required. Audited.",
+    "Access": "admin",
+    "Input": "NeverBanInput",
+    "Output": "NeverBan",
     "Params": [],
     "Status": 200
   },
@@ -8510,6 +9642,86 @@
     "Status": 200
   },
   {
+    "Name": "listDashboardPlaylists",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists",
+    "Title": "List dashboard playlists",
+    "Note": "Every playlist; playing one shows only the dashboards the caller may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDashboardPlaylist",
+    "Method": "POST",
+    "Path": "/api/dashboard-playlists",
+    "Title": "Create a dashboard playlist",
+    "Note": "Items are dashboard_by_uid or dashboard_by_tag (1 to 100); interval is 10s or longer, such as 5m. Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDashboardPlaylist",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Read a dashboard playlist",
+    "Note": "By ID or uid.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDashboardPlaylist",
+    "Method": "PUT",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Change a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "DashboardPlaylistInput",
+    "Output": "DashboardPlaylist",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteDashboardPlaylist",
+    "Method": "DELETE",
+    "Path": "/api/dashboard-playlists/{id}",
+    "Title": "Delete a dashboard playlist",
+    "Note": "Audited.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "resolvePlaylistForPlaying",
+    "Method": "GET",
+    "Path": "/api/dashboard-playlists/{id}/dashboards",
+    "Title": "Resolve a playlist for playing",
+    "Note": "The playlist and its dashboards in order, only those the caller may read (checked in the query).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DashboardPlaylistPlay",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listDashboardFolders",
     "Method": "GET",
     "Path": "/api/dashboard-folders",
@@ -8906,6 +10118,118 @@
     "Status": 200
   },
   {
+    "Name": "readNotificationPolicyTree",
+    "Method": "GET",
+    "Path": "/api/observe/policies",
+    "Title": "Read the notification policy tree",
+    "Note": "The tree that routes firing alerts to Alerters by label. An empty root sends alerts to every matching Alerter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "replaceNotificationPolicyTree",
+    "Method": "PUT",
+    "Path": "/api/observe/policies",
+    "Title": "Replace the notification policy tree",
+    "Note": "Send the version you read; a stale version gets 409. Provisioned trees are read-only.",
+    "Access": "operator",
+    "Input": "ObservePolicyTree",
+    "Output": "ObservePolicyTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testWhereAlertWouldGo",
+    "Method": "POST",
+    "Path": "/api/observe/policies/test",
+    "Title": "Test where an alert would go",
+    "Note": "The policies that take an alert with these labels at the given time, and whether time intervals hold it back.",
+    "Access": "user",
+    "Input": "ObservePolicyTest",
+    "Output": "ObservePolicyTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTimeIntervals",
+    "Method": "GET",
+    "Path": "/api/observe/time-intervals",
+    "Title": "List time intervals",
+    "Note": "Named times in Alertmanager format, with how many policies use each.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveTimeInterval[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createTimeInterval",
+    "Method": "POST",
+    "Path": "/api/observe/time-intervals",
+    "Title": "Create a time interval",
+    "Note": "Name and intervals: times, weekdays, days_of_month, months, years and location.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "updateTimeInterval",
+    "Method": "PUT",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Update a time interval",
+    "Note": "Send the version you read. A time interval used by policies keeps its name.",
+    "Access": "operator",
+    "Input": "ObserveTimeInterval",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteTimeInterval",
+    "Method": "DELETE",
+    "Path": "/api/observe/time-intervals/{id}",
+    "Title": "Delete a time interval",
+    "Note": "Refused while policies use it.",
+    "Access": "operator",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "planProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/plan",
+    "Title": "Plan a provisioning bundle",
+    "Note": "Reads a YAML or JSON bundle (alert rules, time intervals, the policy tree) and lists what applying it would change. Changes nothing.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyProvisioningBundle",
+    "Method": "POST",
+    "Path": "/api/observe/provisioning/apply",
+    "Title": "Apply a provisioning bundle",
+    "Note": "Applies a bundle as source (such as git:infra/observe). What it makes is read-only elsewhere; items the bundle drops are removed. Any conflict stops it with 409 before anything changes.",
+    "Access": "admin",
+    "Input": "ObserveProvisionInput",
+    "Output": "ObserveProvisionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listSLOs",
     "Method": "GET",
     "Path": "/api/observe/slos",
@@ -9094,10 +10418,22 @@
     "Method": "POST",
     "Path": "/api/observe/query",
     "Title": "Run observability queries",
-    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series.",
+    "Note": "Runs up to 26 queries (or a batch of up to 200 panels) against data sources the caller may query. WeManageIt metrics, logs and traces are cut to the caller's servers and workspaces by matchers added after parsing; external sources are queried with their own credentials, which are never returned. Variables, ad hoc filters and $__interval and friends are interpolated on the server. Send Accept: application/vnd.apache.arrow.stream for Arrow IPC frames. Budgets: 30 s, 10 000 series, 11 000 points per series. Identical queries (same source, text, step, range and scope) share one read, and a result is reused for a fifth of the shorter of its step and refreshMs (1 to 15 s); noCache reads afresh.",
     "Access": "user",
     "Input": "ObserveQueryRequest",
     "Output": "ObserveQueryResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "streamLivePanels",
+    "Method": "POST",
+    "Path": "/api/observe/stream",
+    "Title": "Stream live panels",
+    "Note": "Server-sent events for a refreshing view: the panels of a query batch (1 to 200, each with its own id) over a range that ends now, run every refreshMs (at least the instance's fastest refresh, 5 s by default). Events: open, replace (a panel's whole results), append (only the newest points of a time series query from WeManageIt's metrics, from a little before the last point sent) and end with the reason. The caller's access is applied on every run; the stream closes when the session ends or access is removed, after 30 minutes, and at most 4 are open per person. 409 when streams are turned off.",
+    "Access": "user",
+    "Input": "ObserveQueryRequest",
+    "Output": "ObserveEvents",
     "Params": [],
     "Status": 200
   },
@@ -9124,6 +10460,124 @@
     "Output": "ObserveFrames",
     "Params": [
       "traceId"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkQuery",
+    "Method": "POST",
+    "Path": "/api/observe/editor/check",
+    "Title": "Check a query",
+    "Note": "Parses a PromQL, LogQL or TraceQL query as the editors do: the problem with its position (byte offsets), and with format the query in its standard layout. Dashboard variables are allowed. Body up to 64 KiB.",
+    "Access": "user",
+    "Input": "ObserveEditorCheckInput",
+    "Output": "ObserveEditorCheck",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listQueryFunctions",
+    "Method": "GET",
+    "Path": "/api/observe/editor/functions",
+    "Title": "List query functions",
+    "Note": "language=promql, logql or traceql: the functions, aggregations, stages and operators with a signature and help text.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveEditorFunction[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQueries",
+    "Method": "GET",
+    "Path": "/api/observe/queries",
+    "Title": "List saved queries",
+    "Note": "The query library: your saved queries and those shared with you (administrators see all). q= searches titles, descriptions and query text; datasource=, tag= and owner=me|shared filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveQuery",
+    "Method": "POST",
+    "Path": "/api/observe/queries",
+    "Title": "Save a query",
+    "Note": "Title, description, data source, the queries (up to 26 JSON objects) and tags. At most 1,000 per person; body up to 256 KiB.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "getSavedQuery",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Get a saved query",
+    "Note": "Only a query you own, one shared with you or your groups, or any as an administrator; otherwise 404.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateSavedQuery",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Update a saved query",
+    "Note": "Owner, an edit share or an administrator. Current version required (409 when it changed).",
+    "Access": "user",
+    "Input": "ObserveSavedQueryInput",
+    "Output": "ObserveSavedQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedQuery",
+    "Method": "DELETE",
+    "Path": "/api/observe/queries/{id}",
+    "Title": "Delete a saved query",
+    "Note": "Owner or an administrator; its shares go with it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedQuerySShares",
+    "Method": "GET",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "List a saved query's shares",
+    "Note": "Owner or an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "replaceSavedQuerySShares",
+    "Method": "PUT",
+    "Path": "/api/observe/queries/{id}/shares",
+    "Title": "Replace a saved query's shares",
+    "Note": "Owner or an administrator. Each share is user:\u003cid\u003e or group:\u003cid\u003e, to view or (canEdit) to edit; at most 100.",
+    "Access": "user",
+    "Input": "ObserveSavedQueryShares",
+    "Output": "ObserveSavedQueryShare[]",
+    "Params": [
+      "id"
     ],
     "Status": 200
   },
@@ -9302,7 +10756,7 @@
     "Method": "PUT",
     "Path": "/api/observe/settings",
     "Title": "Update observability settings",
-    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces. Current version required. Storage engines change through /storage/backends.",
+    "Note": "Retention in days (raw 15, 5-minute 90, hourly 400, logs 7 and traces 3 by default), budgets, the agent log default (errors), grafana.com fetching, Core's own metrics and traces, and live updates (live: the default collection interval, 5 to 300 s, 15 by default; the fastest refresh people may choose, 5 s by default; whether panels stream). Current version required. Storage engines change through /storage/backends.",
     "Access": "admin",
     "Input": "ObserveSettings",
     "Output": "ObserveSettings",
@@ -9314,7 +10768,7 @@
     "Method": "GET",
     "Path": "/api/observe/storage",
     "Title": "Read telemetry storage",
-    "Note": "Sizes, active series, counters, whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, and installed engine add-ons.",
+    "Note": "Sizes, active series, counters (including shared query reads and open panel streams), whether pg_trgm is available, the thresholds for moving to an optional engine with a recommendation, installed engine add-ons, data freshness per ingest path (p50 and p95 seconds from a sample's timestamp to arrival) and the samples per second each collection interval would write.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveStorage",
@@ -9390,10 +10844,100 @@
     "Method": "GET",
     "Path": "/api/observe/ingest/stats",
     "Title": "Read ingestion statistics",
-    "Note": "Samples, lines and spans written and dropped, and active series by sender.",
+    "Note": "Samples, lines and spans written and dropped, active series by sender, and per push protocol (pushes) the requests, accepted, rejected and dropped values since Core started.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveIngestStats",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIngestSources",
+    "Method": "GET",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "List ingest sources",
+    "Note": "Push sources (Loki, InfluxDB line protocol, Elasticsearch bulk, HTTP endpoints) and the Alloy Gateway's StatsD and Graphite listener definitions, each with its token, mapping, relabelling, limits and counters since Core started (requests, accepted, rejected, dropped, the last 10 rejections); core is the address senders use, templates the ready-made HTTP mappings. Signing secrets are never returned.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveIngestSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources",
+    "Title": "Add an ingest source",
+    "Note": "protocol is loki, influx, elastic, http, statsd or graphite. Name a live token (tokenId) or ask for a new one (newToken, which needs a recent step-up sign-in and is shown once). An http endpoint needs a slug (its URL is /ingest/v1/http/\u003cslug\u003e) and a mapping; a listener's token must be bound to a server or workspace, and a listener starts turned off. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "ObserveIngestSourceCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateIngestSource",
+    "Method": "PUT",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Update an ingest source",
+    "Note": "Current version required (409 otherwise). The protocol cannot change. signingSecret replaces the HTTP endpoint's secret; clearSigningSecret removes it. Takes effect within 5 seconds. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestSourceInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeIngestSource",
+    "Method": "DELETE",
+    "Path": "/api/observe/ingest-sources/{id}",
+    "Title": "Remove an ingest source",
+    "Note": "The token stays; pushes with it use the protocol's defaults again. A listener's gateway tokens are revoked. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "previewIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/preview",
+    "Title": "Preview an ingest source",
+    "Note": "Maps a pasted sample (up to 1 MiB) with a protocol's settings and shows what would be stored (rows, at most 100) and what would be rejected and why, without storing anything. For StatsD and Graphite, lines shows each line's metric, labels and template.",
+    "Access": "admin",
+    "Input": "ObserveIngestPreviewInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendTestDataToIngestSource",
+    "Method": "POST",
+    "Path": "/api/observe/ingest-sources/{id}/test",
+    "Title": "Send test data to an ingest source",
+    "Note": "Stores a sample through the source's own path and token: the body given (for an HTTP endpoint, its sample or a CSV file to upload once) or a built-in sample stamped now. Returns what arrived and what was rejected. StatsD and Graphite arrive at the gateway, so for them it only maps the sample. Audited.",
+    "Access": "admin",
+    "Input": "ObserveIngestTestInput",
+    "Output": "ObserveIngestPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "writeTelemetry",
+    "Method": "POST",
+    "Path": "/api/observe/write",
+    "Title": "Write telemetry",
+    "Note": "For Actions, Procedures and Flows (wmi.writeTelemetry, the Write to Observe node): up to 1000 metrics and 1000 log lines, written with the caller's identity. environmentId names a server the caller may change (write access), and the data is labelled with it and wmi_source=automation; without one the data is instance-level and needs an administrator. Reserved labels are refused per item.",
+    "Access": "user",
+    "Input": "ObserveWriteInput",
+    "Output": "ObserveIngestReport",
     "Params": [],
     "Status": 200
   },
@@ -9578,7 +11122,7 @@
     "Method": "GET",
     "Path": "/api/observe/agent-logs",
     "Title": "List agent log collection",
-    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval.",
+    "Note": "Per server the caller may see: mode (all, errors or off; errors by default), sources, allowed paths, redaction and the metrics interval (0 follows the instance default; effectiveIntervalSeconds is what the agent uses), with the server's active series.",
     "Access": "user",
     "Input": "",
     "Output": "ObserveAgentLogs[]",
@@ -9604,7 +11148,7 @@
     "Method": "GET",
     "Path": "/api/observe/scrape-jobs",
     "Title": "List scrape jobs",
-    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result.",
+    "Note": "Prometheus scrape jobs run by Core or by an agent, with their last result, effective interval (an interval of 0 follows the instance default) and active series.",
     "Access": "admin",
     "Input": "",
     "Output": "ObserveScrapeJob[]",
@@ -9718,6 +11262,68 @@
     "Status": 200
   },
   {
+    "Name": "listPublicDashboardLinks",
+    "Method": "GET",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "List public dashboard links",
+    "Note": "Whether public dashboards are on (enabled) and links: with dashboard=\u003cid\u003e, all of that dashboard's links for its administrators, else your own; without, all for administrators, else your own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObservePublicLinks",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "makePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards",
+    "Title": "Make a public dashboard link",
+    "Note": "403 unless an administrator allowed public dashboards and you administer the dashboard. acknowledgePublic must be true. The key is returned once and stored as a digest. Body up to 64 KiB. The page is /public/dashboards/{key}; its data is read without a session from /public/api/dashboards/{key} and /public/api/dashboards/{key}/data?range=\u0026var-\u003cname\u003e=.",
+    "Access": "user",
+    "Input": "ObservePublicLinkInput",
+    "Output": "ObservePublicLinkCreated",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRenderingStatus",
+    "Method": "GET",
+    "Path": "/api/observe/render/status",
+    "Title": "Read rendering status",
+    "Note": "installed: a Renderer add-on is running; enabled: an administrator allowed PNG and PDF rendering.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ObserveRenderStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "drawDashboardOrPanelAsPNGOrPDF",
+    "Method": "POST",
+    "Path": "/api/observe/render",
+    "Title": "Draw a dashboard or panel as PNG or PDF",
+    "Note": "Returns image/png or application/pdf. 403 when rendering is off, 404 when you cannot see the dashboard, 503 without a running Renderer add-on or Core public address, 429 while two drawings run. Width 320–3840, height 200–4320, rangeSeconds 60–7776000; at most 30 s and 20 MiB. The browser may fetch only Core, with a one-minute credential for this job; data is read as you.",
+    "Access": "user",
+    "Input": "ObserveRenderInput",
+    "Output": "ObserveRendered",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "revokePublicDashboardLink",
+    "Method": "POST",
+    "Path": "/api/observe/public-dashboards/{id}/revoke",
+    "Title": "Revoke a public dashboard link",
+    "Note": "Its creator, the dashboard's administrators or an administrator; it stops at once.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listScheduledReports",
     "Method": "GET",
     "Path": "/api/observe/reports",
@@ -9784,6 +11390,18 @@
     "Status": 200
   },
   {
+    "Name": "listGrafanaMigrations",
+    "Method": "GET",
+    "Path": "/api/observe/migrations",
+    "Title": "List Grafana migrations",
+    "Note": "The last 50 migrations, newest first, with their source and state.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "ObserveMigrationSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "startMigrationFromGrafana",
     "Method": "POST",
     "Path": "/api/observe/migrations/grafana",
@@ -9814,7 +11432,7 @@
     "Method": "POST",
     "Path": "/api/observe/migrations/{id}/apply",
     "Title": "Apply a migration",
-    "Note": "Imports the chosen dashboards with data source mapping and maps contact points to Alerters; lists what was not migrated. Needs a recent step-up sign-in.",
+    "Note": "Imports the chosen dashboards with data source mapping, maps contact points to Alerters and, with policies, brings mute timings in as time intervals and the notification policy tree in when there is none; lists what was not migrated. Needs a recent step-up sign-in.",
     "Access": "admin",
     "Input": "ObserveMigrationApply",
     "Output": "ObserveAny",
@@ -14073,6 +15691,21 @@
     "Output": "ValkeyStatus",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "updateCoreAddOnInPlace",
+    "Method": "PUT",
+    "Path": "/api/addons/{id}/installations/{installation}",
+    "Title": "Update a Core add-on in place",
+    "Note": "Redeploys the same stack with changed settings and the add-on's current definition and image; values left out keep what they were and generated secrets stay. Settings WeManageIt provides (the Alloy Gateway's configuration and tokens) are made again and the old tokens revoked. Not for add-ons with their own lifecycle (OpenBao). jobId is the execution deploying it.",
+    "Access": "admin",
+    "Input": "AddonUpdateInput",
+    "Output": "AddonUninstall",
+    "Params": [
+      "id",
+      "installation"
+    ],
+    "Status": 202
   },
   {
     "Name": "uninstallCoreAddOn",

@@ -7,7 +7,12 @@ import {
   ArrowUp,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Filter,
+  Hash,
+  Maximize2,
+  ToggleLeft,
+  Type,
 } from "lucide-react";
 import {
   getDisplayProcessor,
@@ -32,6 +37,7 @@ import {
   valueText,
 } from "./common";
 import { Sparkline } from "./Stat";
+import { Modal } from "../../../components/ui";
 import type { PanelProps } from "./types";
 
 type Column = {
@@ -43,6 +49,15 @@ type Column = {
   align: string;
   width?: number;
   filterable: boolean;
+  wrap: boolean;
+  inspect: boolean;
+};
+
+const typeIcon: Record<string, [typeof Hash, string]> = {
+  number: [Hash, "Number"],
+  time: [Clock, "Time"],
+  string: [Type, "Text"],
+  boolean: [ToggleLeft, "True or false"],
 };
 
 const legacyType: Record<string, string> = {
@@ -365,6 +380,10 @@ export default function TablePanel(props: PanelProps) {
     Record<string, Set<string> | undefined>
   >({});
   const [page, setPage] = useState(0);
+  const [inspecting, setInspecting] = useState<{
+    name: string;
+    text: string;
+  } | null>(null);
 
   const columns: Column[] = useMemo(() => {
     if (!frame) return [];
@@ -391,6 +410,8 @@ export default function TablePanel(props: PanelProps) {
                 : "left",
           width: c.width,
           filterable: !!c.filterable || !!options.filterable,
+          wrap: !!c.wrapText,
+          inspect: !!c.inspect,
         };
       });
   }, [frame, usable, timeZone, keepColours, options.filterable]);
@@ -540,6 +561,7 @@ export default function TablePanel(props: PanelProps) {
                   <th
                     scope="col"
                     key={c.index}
+                    title={c.field.config?.description || undefined}
                     style={{
                       textAlign: c.align as any,
                       width: c.width,
@@ -559,6 +581,17 @@ export default function TablePanel(props: PanelProps) {
                         className="obs-sort"
                         onClick={() => toggleSort(c.name)}
                       >
+                        {options.showTypeIcons &&
+                          typeIcon[c.field.type] &&
+                          (() => {
+                            const [Icon, label] = typeIcon[c.field.type];
+                            return (
+                              <span className="obs-type-icon" title={label}>
+                                <Icon size={12} aria-hidden="true" />
+                                <span className="sr-only">{label}: </span>
+                              </span>
+                            );
+                          })()}
                         {c.name}
                         {sort?.name === c.name &&
                           (sort.desc ? (
@@ -587,26 +620,53 @@ export default function TablePanel(props: PanelProps) {
             {visible.map((r) => (
               <tr key={r}>
                 {columns.map((c, ci) => {
+                  const raw = c.field.values[r];
                   const cell = (
-                    <Cell
-                      col={c}
-                      value={c.field.values[r]}
-                      row={r}
-                      frame={frame}
-                      frames={usable}
-                      props={props}
-                    />
+                    <>
+                      <Cell
+                        col={c}
+                        value={raw}
+                        row={r}
+                        frame={frame}
+                        frames={usable}
+                        props={props}
+                      />
+                      {c.inspect && raw !== null && raw !== undefined && (
+                        <button
+                          type="button"
+                          className="obs-inspect icon-button"
+                          aria-label={`Inspect ${c.name} in row ${r + 1}`}
+                          onClick={() =>
+                            setInspecting({
+                              name: c.name,
+                              text:
+                                typeof raw === "object"
+                                  ? JSON.stringify(raw, null, 2)
+                                  : String(raw),
+                            })
+                          }
+                        >
+                          <Maximize2 size={12} aria-hidden="true" />
+                        </button>
+                      )}
+                    </>
                   );
+                  const cls = c.wrap ? "wrap" : undefined;
                   return ci === 0 ? (
                     <th
                       scope="row"
                       key={c.index}
+                      className={cls}
                       style={{ textAlign: c.align as any }}
                     >
                       {cell}
                     </th>
                   ) : (
-                    <td key={c.index} style={{ textAlign: c.align as any }}>
+                    <td
+                      key={c.index}
+                      className={cls}
+                      style={{ textAlign: c.align as any }}
+                    >
                       {cell}
                     </td>
                   );
@@ -656,6 +716,20 @@ export default function TablePanel(props: PanelProps) {
             <ChevronRight size={16} aria-hidden="true" />
           </button>
         </nav>
+      )}
+      {inspecting && (
+        <Modal
+          title={`Inspect ${inspecting.name}`}
+          onClose={() => setInspecting(null)}
+          closeOnBackdrop
+        >
+          <pre className="obs-inspect-value">{inspecting.text}</pre>
+          <div className="form-actions">
+            <button type="button" onClick={() => setInspecting(null)}>
+              Close
+            </button>
+          </div>
+        </Modal>
       )}
     </PanelFigure>
   );

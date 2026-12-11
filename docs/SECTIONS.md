@@ -82,6 +82,8 @@ Each event type belongs to the section of the page it is about:
 | Vulnerability reports | Security & Access → Vulnerabilities |
 | Compliance findings | Security & Access → Compliance |
 | Fail2ban | Security & Access → Fail2ban |
+| CrowdSec | Security & Access → CrowdSec |
+| Intrusion protection | Security & Access → Intrusion Protection |
 | Uptime monitors, certificates and domains, unreachable services | Status → Monitors |
 | Incidents and incidents nobody could be paged for | Incidents → Incidents |
 | Observe alert rules | Observe → Alert Rules |

@@ -125,6 +125,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Compliance: "compliance",
   Fail2ban: "fail2ban",
   Tenants: "tenancy",
+  Firewall: "firewall",
+  CrowdSec: "crowdsec",
+  "Intrusion protection": "crowdsec",
   "Identity & access": "auth",
   Marketplace: "plugins",
   Plugin: "plugins",
@@ -185,14 +188,17 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Traces: "observability",
   // Profiles are kept by the Pyroscope add-on: only with Core add-ons.
   Profiles: "addons",
+  "Query Library": "observability",
   "Alert rules": "observability",
   Silences: "observability",
+  "Notification policies": "observability",
   SLOs: "observability",
   "Data sources": "observability",
   Ingestion: "observability",
   "Telemetry storage": "observability",
   Correlations: "observability",
   Snapshots: "observability",
+  "Grafana migration": "observability",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in
@@ -232,6 +238,7 @@ const serverTabModules: Record<string, string> = {
   host: "hosts",
   observe: "observability",
   fail2ban: "fail2ban",
+  crowdsec: "crowdsec",
   cost: "costs",
 };
 
