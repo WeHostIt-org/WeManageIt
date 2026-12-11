@@ -26,11 +26,31 @@ type changes struct {
 	approvals []approvals.Request
 	gate      error
 	gated     []bool
+	// used are the onboarding keys an agent enrolled with.
+	used map[string]bool
+}
+
+// enrol is the new server's agent enrolling with its key, under its name.
+func (c *changes) enrol(s Server) {
+	c.t.Helper()
+	var key string
+	_ = c.m.DB.QueryRow(c.ctx, `SELECT key_id FROM cloud_servers WHERE id::text=$1`, s.ID).Scan(&key)
+	c.mu.Lock()
+	c.used[key] = true
+	c.mu.Unlock()
+	if _, err := c.m.DB.Exec(c.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,$2,'agent://x')`, platform.ID(), s.Name); err != nil {
+		c.t.Fatal(err)
+	}
 }
 
 func newChanges(t *testing.T, approve bool) *changes {
 	f := newTest(t)
-	c := &changes{fixtureT: f, keys: map[string]string{}}
+	c := &changes{fixtureT: f, keys: map[string]string{}, used: map[string]bool{}}
+	f.m.KeyUsed = func(_ context.Context, id string) bool {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.used[id]
+	}
 	c.conn = f.connect(Hetzner, true)
 	f.sync(c.conn.ID)
 	f.rights[ProvisionRight], f.rights[DestroyRight] = true, true
@@ -129,7 +149,7 @@ func TestCreateOnce(t *testing.T) {
 		t.Fatal("the change calendar was not asked as a manual change:", c.gated)
 	}
 	// Linking: the agent enrols under the server's name.
-	_, _ = c.m.DB.Exec(c.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'web-7','agent://a7')`, platform.ID())
+	c.enrol(s)
 	c.sync(c.conn.ID)
 	if s = c.serverOf(o); s.State != "enrolled" || s.EnvironmentName != "web-7" {
 		t.Fatal("not linked:", s.State, s.EnvironmentName)

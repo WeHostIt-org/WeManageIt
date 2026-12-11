@@ -68,6 +68,7 @@ The estimated monthly cost comes from the provider's price for the server where 
 The new server boots with user data that installs the agent with a **single-use key**:
 
 - The key enrols only a Server of that name, once, and expires after **Minutes to Enrol** (20 by default, at most 120). It is approved automatically.
+- The cloud server is linked to its Server only once its own key has been used: a Server someone else adds under the same name while it boots is never taken for it.
 - The user data writes it to a root-only file in memory, reads it into the installer and deletes the file. When Core's certificate is not publicly trusted, the script pins Core's authority by its digest, like the install command.
 - The key is never in the provider's tags, WeManageIt's records, the audit trail, alerts or logs. Only its ID is kept, to revoke it.
 

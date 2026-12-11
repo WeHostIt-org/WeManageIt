@@ -2069,6 +2069,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return cloud.MachineInstall{KeyID: in.KeyID, Token: in.Token, Core: in.Core, CASHA256: in.CASHA256, SystemRoots: in.SystemRoots, ExpiresAt: in.ExpiresAt}, err
 	}
 	cloudModule.RevokeKey = agentModule.RevokeKey
+	cloudModule.KeyUsed = func(ctx context.Context, id string) bool {
+		var used bool
+		_ = db.QueryRow(ctx, `SELECT uses>0 FROM agent_keys WHERE id=$1`, id).Scan(&used)
+		return used
+	}
 	cloudModule.OpenApproval, cloudModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	approvalModule.RegisterKind(cloud.ApprovalKind, approvals.Kind{Permit: cloudModule.ApprovalPermit, Resolved: cloudModule.ApprovalResolved})
 	if has("changes") {

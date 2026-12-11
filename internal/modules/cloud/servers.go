@@ -451,12 +451,33 @@ func (m *Module) storeServers(ctx context.Context, id string, list []Machine) er
 // its single-use key enrolled under its name; one found to the Server the
 // inventory knows by its cloud instance ID or address.
 func (m *Module) link(ctx context.Context, id string) {
-	_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers s SET environment_id=e.id,state=CASE WHEN s.state='booting' THEN 'enrolled' ELSE s.state END
- FROM environments e WHERE s.provider_id::text=$1 AND s.origin='created' AND s.ownership='this' AND s.environment_id IS NULL AND e.name=s.name AND e.endpoint LIKE 'agent://%'`, id)
+	// The name alone does not prove it: a Server of that name may have been
+	// added by someone else while the server booted (its own agent is then
+	// refused). The new server's single-use key must have been used, and
+	// it enrols only a Server of that name, in the same step.
+	rows, err := m.DB.Query(ctx, `SELECT s.id::text,e.id::text,s.key_id FROM cloud_servers s JOIN environments e ON e.name=s.name AND e.endpoint LIKE 'agent://%'
+ WHERE s.provider_id::text=$1 AND s.origin='created' AND s.ownership='this' AND s.environment_id IS NULL AND s.key_id<>'' LIMIT 500`, id)
+	if err != nil {
+		return
+	}
+	type pair struct{ server, env, key string }
+	var pairs []pair
+	for rows.Next() {
+		var x pair
+		if rows.Scan(&x.server, &x.env, &x.key) == nil {
+			pairs = append(pairs, x)
+		}
+	}
+	rows.Close()
+	for _, x := range pairs {
+		if m.KeyUsed != nil && m.KeyUsed(ctx, x.key) {
+			_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET environment_id=$2::uuid,state=CASE WHEN state='booting' THEN 'enrolled' ELSE state END WHERE id::text=$1 AND environment_id IS NULL`, x.server, x.env)
+		}
+	}
 	if m.LinkFound == nil {
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT s.id::text,p.provider,s.external_id,s.ipv4 FROM cloud_servers s JOIN cloud_providers p ON p.id=s.provider_id
+	rows, err = m.DB.Query(ctx, `SELECT s.id::text,p.provider,s.external_id,s.ipv4 FROM cloud_servers s JOIN cloud_providers p ON p.id=s.provider_id
  WHERE s.provider_id::text=$1 AND s.origin='found' AND s.environment_id IS NULL AND s.state='present' LIMIT 2000`, id)
 	if err != nil {
 		return

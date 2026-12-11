@@ -228,6 +228,26 @@ func TestStaleCatalogRefuses(t *testing.T) {
 	}
 }
 
+// TestLinkNeedsTheKey: a Server someone else adds with a new server's name
+// while it boots is not taken for it; only the agent that enrolled with
+// the server's own key is.
+func TestLinkNeedsTheKey(t *testing.T) {
+	c := newChanges(t, false)
+	s := c.managed("link-1")
+	other := platform.ID()
+	_, _ = c.m.DB.Exec(c.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'link-1','agent://other')`, other)
+	c.sync(c.conn.ID)
+	if got := c.serverOf(Operation{ServerID: s.ID}); got.EnvironmentID != "" || got.State != "booting" {
+		t.Fatal("linked to a Server its key did not enrol:", got.EnvironmentID, got.State)
+	}
+	_, _ = c.m.DB.Exec(c.ctx, `DELETE FROM environments WHERE id=$1`, other)
+	c.enrol(s)
+	c.sync(c.conn.ID)
+	if got := c.serverOf(Operation{ServerID: s.ID}); got.EnvironmentID == "" || got.State != "enrolled" {
+		t.Fatal("not linked after enrolling:", got.State)
+	}
+}
+
 // TestCalendarWhenRun: a freeze that begins while a change waits for its
 // approval stops it when it runs; nothing is sent.
 func TestCalendarWhenRun(t *testing.T) {

@@ -113,6 +113,8 @@ type Module struct {
 	Install func(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (MachineInstall, error)
 	// RevokeKey revokes an onboarding key that was not used.
 	RevokeKey func(ctx context.Context, id string) error
+	// KeyUsed says whether an onboarding key enrolled its server.
+	KeyUsed func(ctx context.Context, id string) bool
 	// LinkFound finds the Server a cloud server found in an account is,
 	// from the inventory (its cloud instance ID or public address).
 	LinkFound func(ctx context.Context, provider, externalID, ipv4 string) string
