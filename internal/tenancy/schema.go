@@ -126,6 +126,9 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
+	if _, err := tx.Exec(ctx, billingColumns); err != nil {
+		return err
+	}
 	// Sessions issued on a tenant's domain (TN6, domains.go), added after
 	// TN6's first build: made when missing, so a database already at version
 	// 6 gets it too.

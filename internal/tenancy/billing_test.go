@@ -542,6 +542,87 @@ func TestBillingSuspension(t *testing.T) {
 	}
 }
 
+// TestBillingSuspensionBrakes: turning automatic suspension on restarts the
+// grace period instead of suspending long-overdue tenants at once, and no
+// more than autoSuspendDailyCap tenants are suspended automatically in 24
+// hours, whatever the billing system says, with one alert to platform
+// staff.
+func TestBillingSuspensionBrakes(t *testing.T) {
+	m, db := billingModule(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var alerts []string
+	m.Notify = func(_ context.Context, key, level, title, message string, _ map[string]string) error {
+		alerts = append(alerts, key+" "+level)
+		return nil
+	}
+	once := func(at time.Time) {
+		t.Helper()
+		if err := m.BillingOnce(ctx, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	suspended := func() int {
+		return count(t, db, `SELECT count(*) FROM tenants WHERE status='suspended'`)
+	}
+	// Twenty more tenants; all 22 overdue for a year.
+	exec(`INSERT INTO tenants(id,slug,name) SELECT i,'t'||i,'T'||i FROM generate_series(10,29) i`)
+	exec(`INSERT INTO tenant_billing_links(tenant_id,link,customer_ref) SELECT i,'wmibl_'||lpad(chr(87+i),26,'z'),'cus_'||i FROM generate_series(10,29) i`)
+	exec(`UPDATE tenant_billing_links SET status='overdue',overdue_since=now()-interval '365 days'`)
+
+	// Turned on now (as PutBillingSettings does): the grace period restarts,
+	// so nobody is suspended today, and suspendsAt says when they would be.
+	exec(`UPDATE tenant_billing_settings SET auto_suspend=true,grace_days=14,auto_since=now()`)
+	once(time.Now())
+	if n := suspended(); n != 0 {
+		t.Fatalf("%d tenants suspended the moment automatic suspension was turned on", n)
+	}
+	l, err := m.linkOf(ctx, db, 2)
+	if err != nil || l.SuspendsAt == nil || time.Until(*l.SuspendsAt) < 13*24*time.Hour {
+		t.Fatalf("suspendsAt %v (%v), want 14 days from now", l.SuspendsAt, err)
+	}
+	once(time.Now().Add(13 * 24 * time.Hour))
+	if n := suspended(); n != 0 {
+		t.Fatalf("%d tenants suspended within the restarted grace period", n)
+	}
+
+	// Past it: the brake lets ten through, the longest overdue first, and
+	// tells staff once.
+	exec(`UPDATE tenant_billing_links SET overdue_since=overdue_since+make_interval(secs=>tenant_id)`)
+	later := time.Now().Add(15 * 24 * time.Hour)
+	once(later)
+	if n := suspended(); n != autoSuspendDailyCap {
+		t.Fatalf("%d tenants suspended in one round, want the cap of %d", n, autoSuspendDailyCap)
+	}
+	if n := count(t, db, `SELECT count(*) FROM tenants WHERE status='suspended' AND id IN (2,3)`); n != 2 {
+		t.Fatal("the brake did not suspend the longest overdue first")
+	}
+	if len(alerts) != 11 || alerts[10] != "tenant-billing:brake critical" {
+		t.Fatalf("alerts %v, want ten suspensions and one brake", alerts)
+	}
+	once(later.Add(time.Hour))
+	once(later.Add(2 * time.Hour))
+	if n := suspended(); n != autoSuspendDailyCap || len(alerts) != 11 {
+		t.Fatalf("within the day: %d suspended, %d alerts", suspended(), len(alerts))
+	}
+	// A day later the next ten.
+	once(later.Add(25 * time.Hour))
+	if n := suspended(); n != 2*autoSuspendDailyCap {
+		t.Fatalf("a day later %d suspended, want %d", n, 2*autoSuspendDailyCap)
+	}
+	// Turned off: nothing more, however long.
+	exec(`UPDATE tenant_billing_settings SET auto_suspend=false`)
+	once(later.Add(60 * 24 * time.Hour))
+	if n := suspended(); n != 2*autoSuspendDailyCap {
+		t.Fatalf("off: %d suspended", n)
+	}
+}
+
 // TestUsageExport: the export's figures are tenant_usage_daily's, summed as
 // documented, for the period asked and the tenants asked; ids and numbers
 // only.

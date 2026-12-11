@@ -381,8 +381,22 @@ func TestTenancyBilling(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.expect(ann, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 201, "")
-	// The hold released: suspended, once, read-only, with the reason.
+	// Turning it on restarted the grace period: alpha, overdue for 30 days,
+	// is not suspended when the hold is released, and suspendsAt says so.
 	f.expect(f.admin, "POST", alphaPath+"/override", map[string]any{"action": "release", "reason": "No answer from them"}, nil, 200, "")
+	if err := tm.BillingOnce(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.expect(ann, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 201, "")
+	f.decode(f.expect(f.admin, "GET", alphaPath, nil, nil, 200, ""), &alphaLink)
+	if alphaLink.SuspendsAt == nil || time.Until(*alphaLink.SuspendsAt) < 13*24*time.Hour {
+		t.Fatalf("suspendsAt after turning automatic suspension on: %v", alphaLink.SuspendsAt)
+	}
+	// As if it had been on for 15 days.
+	if _, err := db.Exec(ctx, `UPDATE tenant_billing_settings SET auto_since=now()-interval '15 days'`); err != nil {
+		t.Fatal(err)
+	}
+	// The grace period passed: suspended, once, read-only, with the reason.
 	start := time.Now()
 	for i := 0; i < 3; i++ {
 		if err := tm.BillingOnce(ctx, time.Now()); err != nil {

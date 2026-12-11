@@ -644,7 +644,7 @@ Platform staff with `tenants.billing` set a tenant's references (`PUT /api/tenan
 
 ### Signals
 
-`POST /api/tenancy/billing/signal` is the only route TN7 opens without a session. In order, before anything else is read: at most 60 signals a minute from one address and 300 in all per Core (429), a body of at most 8 KB (413), signals on (404 otherwise), a timestamp within five minutes (401), and an HMAC-SHA256 signature under the signing secret (401), compared in constant time. Refusals up to here are counted in the settings row only, so a flood writes nothing else. A signed body must have exactly `id`, `link`, `customer`, `subscription`, `status` and `occurredAt`, with no other field and no field twice (400). The link must exist and both references must be the ones the platform stored (404 "Unknown billing reference" otherwise, whichever part is wrong, recorded and audited). The same ID again changes nothing and gets the first answer; the same ID with another body is refused (409).
+`POST /api/tenancy/billing/signal` is the only route TN7 opens without a session. In order, before anything else is read: at most 60 signals a minute from one address and 300 in all per Core (429), a body of at most 8 KB (413), signals on (404 otherwise), one timestamp header of plain digits within five minutes (401), and one signature header, `v1=` and 64 hex digits of HMAC-SHA256 under the signing secret (401), compared in constant time. Refusals up to here are counted in the settings row only, so a flood writes nothing else. A signed body must have exactly `id`, `link`, `customer`, `subscription`, `status` and `occurredAt`, with no other field and no field twice (400). The link must exist and both references must be the ones the platform stored (404 "Unknown billing reference" otherwise, whichever part is wrong, recorded and audited). The same ID again changes nothing and gets the first answer; the same ID with another body is refused (409).
 
 A signal can only set the link's status. Nothing in it names a tenant by ID or slug, and nothing changes a reference, so a signal cannot move a tenant to another customer or reach a tenant whose link it does not hold. `overdue` starts the grace period from when Core received it (a sender cannot backdate it); `current` ends it and resumes the tenant only if billing suspended it. A signal older than one already applied is ignored, as is one for an archived tenant. Every signal that passed its signature is in the platform's trail (`tenancy.billing.signal`); a status change is also in the tenant's, without IDs or references. On a tenant's own domain the route answers 404, like every route without a session (TN6).
 
@@ -657,6 +657,15 @@ Off by default. When platform staff turn it on, the usage loop (every 15 minutes
 - **Mark Current** (`tenants.billing`) ends the overdue period and resumes a tenant billing suspended.
 
 A suspension platform staff made for another reason is never lifted by billing.
+
+Two brakes keep a settings change or a bad sender from suspending many tenants at once:
+
+- **The grace period restarts** when automatic suspension is turned on, and when the grace period is shortened while it is on: a tenant is suspended no sooner than the grace period after the later of the moment it became overdue and the change (`auto_since` in the settings row). Turning it on never suspends a tenant overdue for months the same day; each tenant's Billing tab shows the new date (`suspendsAt`) before anything happens.
+- **At most 10 tenants are suspended automatically in any 24 hours** (`auto_suspended_at` on the link). Tenants past their grace period beyond that wait, longest overdue first, and platform staff get one critical alert a day, "Automatic Suspension Held Back".
+
+The worst a compromised or broken billing system can do: whoever holds the signing secret can mark every linked tenant overdue, or current. With automatic suspension off (the default) that changes only the status shown. With it on, no tenant is suspended before its grace period has passed on Core's own clock, and then at most 10 a day; nothing is deleted and servers keep running. A `current` signal resumes only tenants that billing itself suspended. To cut a sender off at once, turn signals off and make a new secret (see Signals).
+
+A tenant that platform staff suspended for another reason, and that went past its grace period meanwhile, is suspended by billing in the next round after staff resume it, unless they hold it or mark it current first.
 
 ### Inside the tenant
 

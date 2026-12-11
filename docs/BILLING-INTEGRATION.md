@@ -151,6 +151,10 @@ Retry 5xx, 429 and network errors with the same `id` and body (sign again with a
 - **Overdue** starts the grace period when WeManageIt receives it. Nothing else happens yet.
 - With **Automatic Suspension** on, a tenant still overdue when the grace period ends (14 days unless changed, 1 to 90) is suspended: read-only for its members, with its servers, Stacks and executions still running. Its members see the reason "Payment overdue since" and the date. Platform staff get an alert. Nothing is ever deleted.
 - **Current** ends the overdue period and resumes the tenant if billing suspended it. A suspension that platform staff made for another reason stays.
+- **Turning Automatic Suspension on** (or shortening the grace period while it is on) restarts every grace period from that moment, so no tenant is suspended the day you turn it on. Each tenant's **Billing** tab shows when it would be.
+- **At most 10 tenants a day** are suspended automatically. If more are due, the rest wait and platform staff get a critical alert, "Automatic Suspension Held Back": a billing system that suddenly marks many tenants overdue is more likely broken or compromised than right.
+
+Whoever holds the signing secret can mark every linked tenant overdue. Keep the secret in the billing system's secret store only. If it may have leaked, turn **Billing Signals** off at once (signals then answer 404), make a new secret, and turn them on again.
 
 A signal cannot change references, plans or anything but the billing status, and cannot reach a tenant except through the link the platform gave it.
 

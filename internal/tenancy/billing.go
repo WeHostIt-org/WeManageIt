@@ -54,6 +54,8 @@ CREATE TABLE tenant_billing_settings(
  secret_set_at timestamptz,
  previous_secret text NOT NULL DEFAULT '',
  previous_until timestamptz,
+ auto_since timestamptz,
+ brake_at timestamptz,
  refused bigint NOT NULL DEFAULT 0,
  last_refused_at timestamptz,
  last_refused_reason text NOT NULL DEFAULT '' CHECK(length(last_refused_reason)<=100),
@@ -74,6 +76,7 @@ CREATE TABLE tenant_billing_links(
  hold_reason text NOT NULL DEFAULT '' CHECK(length(hold_reason)<=500),
  billing_suspended boolean NOT NULL DEFAULT false,
  acted_for timestamptz,
+ auto_suspended_at timestamptz,
  version integer NOT NULL DEFAULT 1,
  created_at timestamptz NOT NULL DEFAULT now(),
  updated_at timestamptz NOT NULL DEFAULT now(),
@@ -92,6 +95,26 @@ CREATE TABLE tenant_billing_signals(
 CREATE INDEX tenant_billing_signals_tenant ON tenant_billing_signals(tenant_id,received_at DESC) WHERE tenant_id IS NOT NULL;
 CREATE INDEX tenant_billing_signals_received ON tenant_billing_signals(received_at);
 INSERT INTO module_migrations VALUES('tenancy',7);`
+
+// billingColumns adds the columns of the TN7 security review (the grace
+// period restarting when automatic suspension is turned on, and the daily
+// brake) to a database that ran an earlier build of version 7.
+const billingColumns = `
+ALTER TABLE tenant_billing_settings ADD COLUMN IF NOT EXISTS auto_since timestamptz, ADD COLUMN IF NOT EXISTS brake_at timestamptz;
+ALTER TABLE tenant_billing_links ADD COLUMN IF NOT EXISTS auto_suspended_at timestamptz;`
+
+// autoSuspendDailyCap is the brake on automatic suspension: at most this
+// many tenants are suspended automatically in any 24 hours. A billing
+// system that wrongly marks every tenant overdue (a bug, or a stolen
+// secret) cannot suspend more; the rest wait, and platform staff get an
+// alert to check the billing system first.
+const autoSuspendDailyCap = 10
+
+// billingDeadline is when an overdue link's grace period ends: grace days
+// after it became overdue or after automatic suspension was last turned on
+// or its grace period shortened, whichever is later, so changing the
+// settings never suspends a tenant at once.
+const billingDeadline = `GREATEST(l.overdue_since,s.auto_since)+make_interval(days=>s.grace_days)`
 
 // billingRight is the platform-only right for everything here.
 const billingRight = "tenants.billing"
@@ -209,7 +232,11 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Create the signing secret before turning signals on")
 		return
 	}
-	tag, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET signals=$1,auto_suspend=$2,grace_days=$3,version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
+	// Turning automatic suspension on, or shortening the grace period while
+	// it is on, restarts every grace period from now (billingDeadline): a
+	// tenant overdue for months is not suspended the moment it is turned on.
+	tag, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET signals=$1,auto_suspend=$2,grace_days=$3,
+ auto_since=CASE WHEN $2 AND (NOT auto_suspend OR $3<grace_days) THEN now() ELSE auto_since END,version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
 		in.Signals, in.AutoSuspend, in.GraceDays, platform.CurrentUser(r).Username, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save billing settings")
@@ -333,7 +360,7 @@ type BillingLink struct {
 const linkColumns = `t.id,t.slug,t.name,t.status,l.tenant_id IS NOT NULL,COALESCE(l.link,''),COALESCE(l.customer_ref,''),COALESCE(l.subscription_ref,''),
  COALESCE(l.status,'current'),l.overdue_since,
  CASE WHEN l.status='overdue' AND s.auto_suspend AND NOT l.billing_suspended AND (l.hold_until IS NULL OR l.hold_until<=now()) AND l.acted_for IS DISTINCT FROM l.overdue_since
-  THEN l.overdue_since+make_interval(days=>s.grace_days) END,
+  THEN ` + billingDeadline + ` END,
  l.last_signal_at,CASE WHEN l.hold_until>now() THEN l.hold_until END,COALESCE(l.hold_reason,''),COALESCE(l.billing_suspended,false),
  q.plan_id,COALESCE(p.name,''),COALESCE(l.version,0),l.updated_at,COALESCE(l.updated_by,'')`
 
@@ -666,9 +693,10 @@ func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 		return err
 	}
 	if auto {
-		rows, err := m.DB.Query(ctx, `SELECT l.tenant_id FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id
- WHERE l.status='overdue' AND t.status='active' AND t.id<>1 AND NOT l.billing_suspended AND l.overdue_since+make_interval(days=>$1)<=$2
- AND (l.hold_until IS NULL OR l.hold_until<=$2) AND l.acted_for IS DISTINCT FROM l.overdue_since ORDER BY l.tenant_id`, grace, now)
+		// Longest overdue first, so the brake holds back the newest.
+		rows, err := m.DB.Query(ctx, `SELECT l.tenant_id FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id CROSS JOIN tenant_billing_settings s
+ WHERE l.status='overdue' AND t.status='active' AND t.id<>1 AND NOT l.billing_suspended AND `+billingDeadline+`<=$1
+ AND (l.hold_until IS NULL OR l.hold_until<=$1) AND l.acted_for IS DISTINCT FROM l.overdue_since ORDER BY `+billingDeadline+`,l.tenant_id`, now)
 		if err != nil {
 			return err
 		}
@@ -676,10 +704,26 @@ func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		for _, id := range due {
-			if err := m.autoSuspend(ctx, tenant.ID(id), grace, now); err != nil {
+		var recent int
+		if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM tenant_billing_links WHERE auto_suspended_at>$1`, now.Add(-24*time.Hour)).Scan(&recent); err != nil {
+			return err
+		}
+		held := 0
+		for i, id := range due {
+			if recent >= autoSuspendDailyCap {
+				held = len(due) - i
+				break
+			}
+			done, err := m.autoSuspend(ctx, tenant.ID(id), grace, now)
+			if err != nil {
 				slog.WarnContext(ctx, "Tenancy: an overdue tenant was not suspended this round", "tenant", id, "error", err)
 			}
+			if done {
+				recent++
+			}
+		}
+		if held > 0 {
+			m.billingBrake(ctx, held, now)
 		}
 	}
 	_, err := m.DB.Exec(ctx, `DELETE FROM tenant_billing_signals WHERE id IN (SELECT id FROM tenant_billing_signals WHERE received_at<$1 LIMIT 5000)`, now.AddDate(0, 0, -usageRetention))
@@ -690,39 +734,39 @@ func (m *Module) BillingOnce(ctx context.Context, now time.Time) error {
 const autoActor = "Billing (automatic)"
 
 // autoSuspend suspends one overdue tenant, checking every condition again
-// under the link's row lock.
-func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now time.Time) error {
+// under the link's row lock. It reports whether it suspended the tenant.
+func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now time.Time) (bool, error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback(ctx)
 	var since time.Time
-	err = tx.QueryRow(ctx, `SELECT l.overdue_since FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id
- WHERE l.tenant_id=$1 AND l.status='overdue' AND t.status='active' AND NOT l.billing_suspended AND l.overdue_since+make_interval(days=>$2)<=$3
- AND (l.hold_until IS NULL OR l.hold_until<=$3) AND l.acted_for IS DISTINCT FROM l.overdue_since FOR UPDATE OF l`, int64(id), grace, now).Scan(&since)
+	err = tx.QueryRow(ctx, `SELECT l.overdue_since FROM tenant_billing_links l JOIN tenants t ON t.id=l.tenant_id CROSS JOIN tenant_billing_settings s
+ WHERE l.tenant_id=$1 AND s.auto_suspend AND l.status='overdue' AND t.status='active' AND NOT l.billing_suspended AND `+billingDeadline+`<=$2
+ AND (l.hold_until IS NULL OR l.hold_until<=$2) AND l.acted_for IS DISTINCT FROM l.overdue_since FOR UPDATE OF l`, int64(id), now).Scan(&since)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	reason := "Payment overdue since " + since.UTC().Format(time.DateOnly)
 	tag, err := tx.Exec(ctx, `UPDATE tenants SET status='suspended',status_reason=$2,status_changed_at=now(),status_changed_by=$3,version=version+1,updated_at=now() WHERE id=$1 AND status='active'`,
 		int64(id), reason, autoActor)
 	if err != nil || tag.RowsAffected() != 1 {
-		return err
+		return false, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE tenant_billing_links SET billing_suspended=true,acted_for=overdue_since WHERE tenant_id=$1`, int64(id)); err != nil {
-		return err
+	if _, err := tx.Exec(ctx, `UPDATE tenant_billing_links SET billing_suspended=true,acted_for=overdue_since,auto_suspended_at=$2 WHERE tenant_id=$1`, int64(id), now); err != nil {
+		return false, err
 	}
 	e := platform.AuditEntry{Actor: autoActor, Action: "tenancy.billing.suspend", Resource: id.String(), Outcome: "success",
 		Details: map[string]any{"overdueSince": since.UTC().Format(time.RFC3339), "graceDays": grace}}
 	if err := both(ctx, tx, id, e); err != nil {
-		return err
+		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return err
+		return false, err
 	}
 	if m.Notify != nil {
 		var slug, name string
@@ -734,7 +778,22 @@ func (m *Module) autoSuspend(ctx context.Context, id tenant.ID, grace int, now t
 			slog.WarnContext(ctx, "Tenancy: platform staff were not told about a billing suspension", "tenant", int64(id), "error", err)
 		}
 	}
-	return nil
+	return true, nil
+}
+
+// billingBrake tells platform staff, at most once a day, that the brake
+// held back held overdue tenants this round.
+func (m *Module) billingBrake(ctx context.Context, held int, now time.Time) {
+	slog.WarnContext(ctx, "Tenancy: automatic suspension reached its daily limit; overdue tenants wait", "held", held, "limit", autoSuspendDailyCap)
+	tag, err := m.DB.Exec(ctx, `UPDATE tenant_billing_settings SET brake_at=$1 WHERE brake_at IS NULL OR brake_at<=$2`, now, now.Add(-24*time.Hour))
+	if err != nil || tag.RowsAffected() != 1 || m.Notify == nil {
+		return
+	}
+	msg := strconv.Itoa(held) + " overdue tenants were not suspended: automatic suspension stops after " + strconv.Itoa(autoSuspendDailyCap) +
+		" tenants in 24 hours, in case the billing system is sending wrong signals. Check the billing system first. Hold or mark current the tenants that are paid up; the others are suspended as the 24 hours pass."
+	if err := m.Notify(ctx, "tenant-billing:brake", "critical", "Automatic Suspension Held Back", msg, map[string]string{"held": strconv.Itoa(held)}); err != nil {
+		slog.WarnContext(ctx, "Tenancy: platform staff were not told about the billing brake", "error", err)
+	}
 }
 
 // OwnBilling is a tenant's billing as its Owners, Admins and Billing
