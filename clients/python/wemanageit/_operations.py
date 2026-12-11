@@ -571,7 +571,7 @@ class Operations:
     def start_support_access_to_tenant(self, id: str, body: Any) -> Any:
         """Start support access to a tenant.
 
-        Needs tenants.support. role admin or viewer, reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
+        Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
 
         ``POST /api/tenants/{id}/support`` · requires administrator.
         Body schema: ``TenantSupportInput`` in the OpenAPI contract.
@@ -586,6 +586,25 @@ class Operations:
         ``GET /api/tenancy/me`` · requires any role.
         """
         return self.call("GET", "/api/tenancy/me", query, None)
+
+    def read_tenant_s_sections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's sections.
+
+        Needs tenants.manage. Every section of the tenant view and those withheld from this tenant.
+
+        ``GET /api/tenants/{id}/sections`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/sections", {"id": id}), query, None)
+
+    def withhold_sections_from_tenant(self, id: str, body: Any) -> Any:
+        """Withhold sections from a tenant.
+
+        Needs tenants.manage and a recent sign-in. withheld replaces the list; sections that are always shown cannot be withheld (400). A withheld section is closed for every member of the tenant: its routes answer 404 there from the next request. Audited in both trails.
+
+        ``PUT /api/tenants/{id}/sections`` · requires administrator.
+        Body schema: ``PlatformTenantSectionsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/sections", {"id": id}), None, body)
 
     def check_provider_s_connection(self, id: str) -> Any:
         """Check a provider's connection.
@@ -14231,7 +14250,7 @@ class Operations:
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 
-        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
+        Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
 
         ``GET /api/notifications`` · requires any role.
         """

@@ -11,8 +11,8 @@ import (
 )
 
 // Support access lets a member of platform staff enter one tenant for a
-// limited time (15 minutes to 8 hours) as its admin or viewer, with a
-// reason. It needs the tenants.support right, a browser session with a
+// limited time (15 minutes to 8 hours) as a viewer, with a reason (grants
+// made as admin before phase TN3 act as viewers too). It needs the tenants.support right, a browser session with a
 // fresh sign-in, and is recorded in the platform's trail and in the
 // tenant's own, where its members see who entered, why and until when.
 // It ends at its expiry, when the person ends it, or when the tenant is
@@ -37,8 +37,13 @@ func (m *Module) StartSupport(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.Role != "admin" && in.Role != "viewer" {
-		platform.Error(w, 400, "Support access is as admin or viewer")
+	// Support access sees what a viewer sees (phase TN3); the field stays
+	// so clients that send "viewer" keep working.
+	if in.Role == "" {
+		in.Role = "viewer"
+	}
+	if in.Role != "viewer" {
+		platform.Error(w, 400, "Support access is as a viewer")
 		return
 	}
 	reason, okText := cleanText(in.Reason, 500)

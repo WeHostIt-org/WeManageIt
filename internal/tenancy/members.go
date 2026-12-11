@@ -332,6 +332,9 @@ type TenantView struct {
 	// StatusReason is shown to members while the tenant is suspended.
 	StatusReason string `json:"statusReason"`
 	Policy       Policy `json:"policy"`
+	// Sections are the sections of the tenant view the person sees
+	// (sections.go).
+	Sections []string `json:"sections"`
 }
 
 func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
@@ -348,6 +351,12 @@ func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the tenant")
 		return
 	}
+	hidden, err := roleHidden(r.Context(), m.DB, a.Tenant)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the tenant")
+		return
+	}
+	v.Sections = visibleSections(a.Role, a.withheld, hidden[a.Role])
 	platform.JSON(w, 200, v)
 }
 

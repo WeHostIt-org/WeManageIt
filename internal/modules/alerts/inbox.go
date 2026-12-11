@@ -12,8 +12,19 @@ import (
 
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sections"
 )
+
+// ofTenant keeps the inbox rows n of the request's tenant (tenant.Of): a
+// person in several tenants, or platform staff who are also members of a
+// tenant, see each tenant's notifications only there. Inside a tenant the
+// database confines the query to the tenant anyway (docs/TENANCY.md). The
+// column is read through to_jsonb so a schema without tenancy (this
+// package's own tests) reads every row as the platform's.
+func ofTenant(r *http.Request) string {
+	return ` AND COALESCE((to_jsonb(n)->>'tenant_id')::bigint,1)=` + tenant.Of(r.Context()).String() + ` `
+}
 
 const inboxSchema = `CREATE TABLE user_notifications(id bigserial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  alert_id bigint NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,event text NOT NULL CHECK(event IN ('open','resolve')),
@@ -210,7 +221,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 		return inboxVisible(i, reach) && !hidden.Silenced(t, i.Level)
 	}
 	now := m.now()
-	const from = ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 `
+	from := ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 ` + ofTenant(r)
 	const active = ` AND n.archived_at IS NULL AND (n.snoozed_until IS NULL OR n.snoozed_until<=$2) `
 	fail := func() { platform.Error(w, 500, "Could not load notifications") }
 	rows, err := m.DB.Query(ctx, `SELECT `+m.inboxSelect()+from+active+` AND n.read_at IS NULL ORDER BY n.created_at DESC LIMIT 1000`, u.ID, now)
@@ -256,7 +267,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) readOne(w http.ResponseWriter, r *http.Request) {
-	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications SET read_at=COALESCE(read_at,$3) WHERE id::text=$1 AND user_id::text=$2`, r.PathValue("id"), platform.CurrentUser(r).ID, m.now())
+	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=COALESCE(read_at,$3) WHERE id::text=$1 AND user_id::text=$2`+ofTenant(r), r.PathValue("id"), platform.CurrentUser(r).ID, m.now())
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Notification not found")
 		return
@@ -265,7 +276,7 @@ func (m *Module) readOne(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) readAll(w http.ResponseWriter, r *http.Request) {
-	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications SET read_at=$2 WHERE user_id::text=$1 AND read_at IS NULL AND archived_at IS NULL`, platform.CurrentUser(r).ID, m.now())
+	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=$2 WHERE user_id::text=$1 AND read_at IS NULL AND archived_at IS NULL`+ofTenant(r), platform.CurrentUser(r).ID, m.now())
 	if err != nil {
 		platform.Error(w, 500, "Could not mark notifications read")
 		return
@@ -306,7 +317,7 @@ func (m *Module) inboxAction(action string) http.HandlerFunc {
 			set = `snoozed_until=$3,read_at=NULL`
 			args = append(args, now.Add(time.Duration(in.Minutes)*time.Minute))
 		}
-		tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications SET `+set+` WHERE id::text=$1 AND user_id::text=$2`,
+		tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET `+set+` WHERE id::text=$1 AND user_id::text=$2`+ofTenant(r),
 			append([]any{r.PathValue("id"), platform.CurrentUser(r).ID}, args...)...)
 		if err != nil || tag.RowsAffected() == 0 {
 			platform.Error(w, 404, "Notification not found")

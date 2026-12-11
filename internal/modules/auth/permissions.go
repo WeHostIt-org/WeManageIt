@@ -214,9 +214,9 @@ var Rights = []Right{
 	{Name: "databases.sensitive", Label: "Database sensitive data", Description: "See query text and client addresses unmasked on the Databases pages of the instances the person can read. Administrators always see them."},
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
-	{Name: "tenants.manage", Label: "Tenant administration", Separated: true, Description: "Turn tenancy on or off; create, edit, suspend, resume and archive tenants; manage their members and invitations; read and export their activity. Platform staff only.",
+	{Name: "tenants.manage", Label: "Tenant administration", Separated: true, Description: "Turn tenancy on or off; create, edit, suspend, resume and archive tenants; manage their members, invitations and sections; read and export their activity. Platform staff only.",
 		match: []string{"* /api/tenants*", "!POST /api/tenants/{id}/support", "* /api/tenancy/settings"}},
-	{Name: "tenants.support", Label: "Tenant support access", Separated: true, Description: "Start time-limited support access to a tenant, with a reason the tenant sees in its activity. Platform staff only.",
+	{Name: "tenants.support", Label: "Tenant support access", Separated: true, Description: "Start time-limited, read-only support access to a tenant, with a reason the tenant sees in its activity. Platform staff only.",
 		match: []string{"POST /api/tenants/{id}/support"}},
 }
 

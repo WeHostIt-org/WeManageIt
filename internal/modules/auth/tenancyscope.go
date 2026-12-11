@@ -52,6 +52,27 @@ var rightScopes = map[string]Scope{
 	"databases.sensitive":  TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
 }
 
+// TenantRoleRights are the rights each tenant role holds inside its
+// tenant (phase TN3). Only TenantSafe rights may be listed
+// (TestTenantRoleRights), so platform-only rights are never held inside a
+// tenant. There they are a person's only rights: the platform's groups,
+// permissions and role templates are the platform's rows, which work
+// confined to a tenant cannot read. A right held this way never raises a
+// request's role (see authorize); it counts where a module checks the
+// right itself (HoldsRight).
+var TenantRoleRights = map[string][]string{
+	"owner": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
+		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
+		"changes.manage", "changes.override", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "databases.sensitive"},
+	"admin": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
+		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
+		"changes.manage", "costs.read", "restore.destructive", "backup.delete", "remediation.approve"},
+	"operator": {"deployment.operate", "security.analyze", "backup.operate", "inventory.manage", "observability.write", "builds.create",
+		"incidents.manage", "notifications.read", "changes.manage"},
+	"billing": {"costs.read"},
+	"viewer":  {},
+}
+
 // ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.
 func ScopeOf(right string) Scope {
 	if s, ok := rightScopes[right]; ok {

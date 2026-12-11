@@ -38,7 +38,7 @@ type tenantInvitation struct {
 	Path      string `json:"path,omitempty"`
 }
 
-const tenantUsage = "usage: wmi tenant list | show <tenant> | create <slug> --name NAME [--contact C] [--ref R] [--owner-invite] [--days N] | suspend <tenant> --reason R | resume <tenant> | members <tenant> | invite <tenant> --role ROLE [--note N] [--days N] | invitations <tenant> | export <tenant> [--out FILE]"
+const tenantUsage = "usage: wmi tenant list | show <tenant> | create <slug> --name NAME [--contact C] [--ref R] [--owner-invite] [--days N] | suspend <tenant> --reason R | resume <tenant> | members <tenant> | invite <tenant> --role ROLE [--note N] [--days N] | invitations <tenant> | export <tenant> [--out FILE] | sections <tenant>"
 
 // tenants runs platform tenant administration (docs/TENANTS.md). It needs
 // an API key of someone with the Tenant administration right. Archive and
@@ -274,8 +274,42 @@ func (c *CLI) tenants(ctx context.Context, args []string) error {
 			fmt.Fprintf(c.Stdout, "Wrote %s.\n", *out)
 		}
 		return err
+	case "sections":
+		t, err := one()
+		if err != nil {
+			return err
+		}
+		var s struct {
+			Catalog []struct {
+				Key   string `json:"key"`
+				Label string `json:"label"`
+				Fixed bool   `json:"fixed"`
+			} `json:"catalog"`
+			Withheld []string `json:"withheld"`
+		}
+		if err := c.api(ctx, "GET", path(t, "/sections"), nil, &s); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(s)
+		}
+		rows := [][]string{}
+		for _, sec := range s.Catalog {
+			state := "available"
+			if sec.Fixed {
+				state = "always on"
+			}
+			for _, w := range s.Withheld {
+				if w == sec.Key {
+					state = "withheld"
+				}
+			}
+			rows = append(rows, []string{sec.Key, sec.Label, state})
+		}
+		c.table("SECTION\tNAME\tSTATE", rows)
+		return nil
 	case "archive", "support":
-		return usageError("archive and support access need a browser session with a fresh sign-in: use Security & access, Tenants")
+		return usageError("archive, support access and withholding sections need a browser session with a fresh sign-in: use Security & access, Tenants")
 	}
 	return usageError("unknown tenant command " + rest[0])
 }

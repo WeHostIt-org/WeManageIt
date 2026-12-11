@@ -121,6 +121,43 @@ export type TenantView = {
   members: number;
   statusReason: string;
   policy: TenantPolicy;
+  /** The sections of the tenant view this person sees. */
+  sections: TenantSectionKey[];
+};
+
+/** The tenant view's sections (internal/tenancy/sections.go), in the order
+ * its tabs show them. */
+export const tenantSectionKeys = [
+  "tenant/overview",
+  "tenant/notifications",
+  "tenant/members",
+  "tenant/invitations",
+  "tenant/activity",
+  "tenant/policy",
+  "tenant/sections",
+  "tenant/api-keys",
+  "tenant/account",
+] as const;
+export type TenantSectionKey = (typeof tenantSectionKeys)[number];
+
+export type TenantSection = {
+  key: TenantSectionKey;
+  label: string;
+  managers: boolean;
+  fixed: boolean;
+};
+
+/** TenantSections is the Sections tab of the tenant view. */
+export type TenantSections = {
+  catalog: TenantSection[];
+  visible: TenantSectionKey[];
+  roles: Partial<Record<"operator" | "billing" | "viewer", string[]>>;
+};
+
+/** PlatformSections is a tenant's sections as platform staff set them. */
+export type PlatformSections = {
+  catalog: TenantSection[];
+  withheld: string[];
 };
 
 export const statusLabels: Record<TenantStatus, string> = {
@@ -150,6 +187,8 @@ export const actionLabels: Record<string, string> = {
   "tenancy.support.start": "Support access started",
   "tenancy.support.enter": "Support access entered",
   "tenancy.support.end": "Support access ended",
+  "tenancy.sections.update": "Sections changed",
+  "tenancy.sections.withhold": "Sections withheld by the platform",
 };
 export const actionLabel = (a: string) => actionLabels[a] ?? a;
 

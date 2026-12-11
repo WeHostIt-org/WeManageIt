@@ -81,7 +81,7 @@ func TestTenancyInventory(t *testing.T) {
 		t.Logf("restart: nothing to change, %v", r.Took)
 	}
 	var missing []string
-	rows, err := db.Query(ctx, `SELECT t.name FROM tenancy_tables t WHERE NOT EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=to_regclass(quote_ident(t.name)) AND p.polname='tenant_audit')
+	rows, err := db.Query(ctx, `SELECT t.name FROM tenancy_tables t WHERE NOT EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=to_regclass(quote_ident(t.name)) AND p.polname=CASE t.mode WHEN 'enforce' THEN 'tenant_enforce' ELSE 'tenant_audit' END)
  OR NOT EXISTS(SELECT 1 FROM information_schema.columns c WHERE c.table_schema=current_schema() AND c.table_name=t.name AND c.column_name='tenant_id' AND c.data_type='bigint' AND c.is_nullable='NO')`)
 	if err != nil {
 		t.Fatal(err)
@@ -201,29 +201,30 @@ func TestTenancyUpgrade(t *testing.T) {
 	}
 }
 
-// routeIsolation records, per route, how its tenant isolation is tested.
-// TN1 has no second tenant to test with, so it is empty and every route
-// is skipped; TN3 fills it in as each module's queries are scoped, with a
-// test that a request as tenant B cannot read, change or learn of tenant
-// A's item through the route.
-var routeIsolation = map[string]func(t *testing.T){}
-
-// TestTenancyRouteIsolation is the per-route isolation suite, generated
-// from the API catalog the OpenAPI document is built from: one subtest
-// per route, so a new route appears here by itself.
+// TestTenancyRouteIsolation is the per-route isolation index, generated
+// from the API catalog the OpenAPI document is built from: one subtest per
+// route the clients call, so a new route appears here by itself (routes for
+// browser sessions only are not in it). A route opened inside
+// tenants (internal/tenancy/open.go) is tried by TestTenancyOpenModules,
+// which fails when one is not; every other route is closed inside tenants,
+// where the gate answers 404 (TestTenancyIdentity and
+// TestTenancyOpenModules check that), and is skipped here.
 func TestTenancyRouteIsolation(t *testing.T) {
 	ops := api.Operations()
 	if len(ops) < 100 {
 		t.Fatalf("only %d operations in the API catalog", len(ops))
 	}
+	open := map[string]bool{}
+	for _, r := range tenancy.OpenRoutes() {
+		open[r] = true
+	}
 	for _, op := range ops {
 		key := op.Method + " " + op.Path
 		t.Run(key, func(t *testing.T) {
-			test, ok := routeIsolation[key]
-			if !ok {
-				t.Skip("TN3: queries are not scoped by tenant yet (docs/TENANCY.md)")
+			if !open[key] {
+				t.Skip("closed inside tenants: the gate answers 404 (docs/TENANCY.md, Open and closed modules)")
 			}
-			test(t)
+			t.Log("open inside tenants; isolation is tried by TestTenancyOpenModules")
 		})
 	}
 }

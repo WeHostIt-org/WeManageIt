@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -48,6 +49,8 @@ type Access struct {
 	// support access grant rather than as a member.
 	Support *SupportGrant `json:"support,omitempty"`
 	policy  Policy
+	// withheld are the sections the platform withheld from the tenant.
+	withheld []string
 }
 
 // SupportGrant is an open support access grant (support.go).
@@ -125,6 +128,22 @@ func (m *Module) load(ctx context.Context, userID, sessionID string) (standing, 
 		}
 		return rows.Err()
 	})
+	// The sections the platform withheld from the person's tenants
+	// (sections.go); their routes answer 404 there.
+	withheld := map[tenant.ID][]string{}
+	b.Queue(`SELECT s.tenant_id,s.section FROM tenant_sections s WHERE s.audience='tenant' AND s.hidden AND s.tenant_id IN (
+ SELECT tenant_id FROM tenant_members WHERE user_id=$1::uuid AND removed_at IS NULL
+ UNION SELECT tenant_id FROM tenant_support_access WHERE user_id=$1::uuid AND ended_at IS NULL AND expires_at>now())`, userID).Query(func(rows pgx.Rows) error {
+		for rows.Next() {
+			var id tenant.ID
+			var section string
+			if err := rows.Scan(&id, &section); err != nil {
+				return err
+			}
+			withheld[id] = append(withheld[id], section)
+		}
+		return rows.Err()
+	})
 	if uuidShape.MatchString(sessionID) {
 		b.Queue(`SELECT COALESCE((SELECT tenant_id FROM tenant_sessions WHERE session_id=$1::uuid),0),created_at,amr FROM sessions WHERE id=$1::uuid`, sessionID).Query(func(rows pgx.Rows) error {
 			for rows.Next() {
@@ -137,6 +156,9 @@ func (m *Module) load(ctx context.Context, userID, sessionID string) (standing, 
 	}
 	if err := m.DB.SendBatch(ctx, b).Close(); err != nil {
 		return st, err
+	}
+	for i := range st.options {
+		st.options[i].withheld = withheld[st.options[i].Tenant]
 	}
 	// Membership comes before support access to the same tenant, then by
 	// slug, so choices are stable.
@@ -244,6 +266,19 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		// falls back to the person's home.
 		acc, found = st.pick(st.bound.String())
 	}
+	// A personal API key acts in the tenant it was made in and nowhere else:
+	// without the header it is in that tenant; a header naming another is
+	// refused like any tenant the person may not enter.
+	key, keyed := tenant.KeyOf(ctx)
+	if keyed && key.Tenant.Valid() && key.Tenant != tenant.Platform {
+		if !found {
+			acc, found = st.pick(key.Tenant.String())
+		}
+		if !found || acc.Tenant != key.Tenant {
+			platform.Error(w, 403, noAccess)
+			return r, false
+		}
+	}
 	if !found {
 		acc, found = st.home()
 	}
@@ -258,10 +293,18 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		ctx = tenant.WithStaff(ctx, false)
 		return r.WithContext(context.WithValue(ctx, choosing{}, true)), true
 	}
+	confined := false
 	if acc.Tenant != tenant.Platform {
-		if token {
+		// Tokens act in the platform tenant, except personal API keys made
+		// inside this tenant.
+		if token && !(keyed && key.Tenant == acc.Tenant) {
 			platform.Error(w, 403, tokensPlatform)
 			return r, false
+		}
+		// Support access sees what a viewer sees, whatever role an older
+		// grant names.
+		if acc.Support != nil {
+			acc.Role = "viewer"
 		}
 		if acc.Support == nil {
 			// Reading one's tenants and switching away stay possible from an
@@ -278,22 +321,59 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 				platform.Error(w, 401, "This tenant's session lifetime has ended. Please sign in.")
 				return r, false
 			}
-			if acc.policy.MFARequired && !own && (m.SecondFactor == nil || !m.SecondFactor(st.amr)) {
+			secondFactor := m.SecondFactor != nil && m.SecondFactor(st.amr)
+			if token {
+				secondFactor = key.SecondFactor
+			}
+			if acc.policy.MFARequired && !own && !secondFactor {
 				platform.JSON(w, 403, map[string]any{"error": "This tenant requires a second factor. Set one up under Account & Security, then sign in again.", "secondFactorRequired": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
 				return r, false
 			}
 		}
-		if !own && !tenantRoute(r) {
+		// Only opened modules are served (open.go), and of those only what
+		// the platform has not withheld from this tenant (Sections); every
+		// other route reads as one that does not exist.
+		route, open := openRoute(r)
+		if !own && (!open || route.section != "" && slices.Contains(acc.withheld, route.section)) {
 			platform.Error(w, 404, "Not found")
+			return r, false
+		}
+		if open && !own && roleRank(acc.Role) < roleRank(route.min) {
+			platform.Error(w, 403, "Your role in this tenant does not allow this")
+			return r, false
+		}
+		// Support access only looks: what it could write (an API key, a
+		// read mark) would be the support person's own, inside the tenant,
+		// and could outlive the grant.
+		if open && !own && acc.Support != nil && !safeMethod(r.Method) {
+			platform.Error(w, 403, "Support access is read-only")
 			return r, false
 		}
 		if acc.Status == "suspended" && !safeMethod(r.Method) && !own {
 			platform.JSON(w, 403, map[string]any{"error": suspendedNotice, "suspended": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
 			return r, false
 		}
+		if open && !own && route.confined {
+			if platform.AppRole() == "" {
+				platform.Error(w, 503, "This page is not available yet: the platform's database is not ready for tenants. Contact your provider.")
+				return r, false
+			}
+			confined = true
+		}
+		// The person acts with the instance role their tenant role maps to,
+		// never as an administrator, and a key with no more than its own.
+		u.Role = InstanceRole(acc.Role)
+		if token && instanceRank(key.Role) < instanceRank(u.Role) {
+			u.Role = key.Role
+		}
+		ctx = platform.WithUser(ctx, u)
+		ctx = tenant.WithRole(ctx, acc.Role)
 	}
 	ctx = tenant.With(ctx, acc.Tenant)
 	ctx = tenant.WithStaff(ctx, st.staff)
+	if confined {
+		ctx = tenant.Confine(ctx)
+	}
 	ctx = context.WithValue(ctx, accessKey{}, acc)
 	return r.WithContext(ctx), true
 }

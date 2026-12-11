@@ -43984,6 +43984,37 @@ pub struct PlanSelection {
     pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
+/// `PlatformTenantSections` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PlatformTenantSections {
+    #[serde(rename = "catalog", skip_serializing_if = "::std::option::Option::is_none")]
+    pub catalog: ::std::option::Option<::std::vec::Vec<PlatformTenantSectionsCatalogItem>>,
+    #[serde(rename = "withheld", skip_serializing_if = "::std::option::Option::is_none")]
+    pub withheld: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PlatformTenantSectionsCatalogItem {
+    #[serde(rename = "fixed")]
+    pub fixed: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "managers")]
+    pub managers: bool,
+}
+
+/// `PlatformTenantSectionsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PlatformTenantSectionsInput {
+    #[serde(rename = "withheld")]
+    pub withheld: ::std::vec::Vec<::std::string::String>,
+}
+
 /// `Plugin` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -59750,6 +59781,39 @@ pub struct TenantRoleInput {
     pub role: ::std::string::String,
 }
 
+/// `TenantSections` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSections {
+    #[serde(rename = "catalog", skip_serializing_if = "::std::option::Option::is_none")]
+    pub catalog: ::std::option::Option<::std::vec::Vec<TenantSectionsCatalogItem>>,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+    #[serde(rename = "visible", skip_serializing_if = "::std::option::Option::is_none")]
+    pub visible: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSectionsCatalogItem {
+    #[serde(rename = "fixed")]
+    pub fixed: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "managers")]
+    pub managers: bool,
+}
+
+/// `TenantSectionsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantSectionsInput {
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::vec::Vec<::std::string::String>>>,
+}
+
 /// `TenantSupportGrant` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -59790,6 +59854,8 @@ pub struct TenantView {
     pub members: i64,
     #[serde(rename = "policy")]
     pub policy: TenantViewPolicy,
+    #[serde(rename = "sections", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sections: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "statusReason")]
     pub status_reason: ::std::string::String,
     #[serde(rename = "tenant")]

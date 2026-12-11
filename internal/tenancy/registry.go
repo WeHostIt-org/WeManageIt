@@ -39,7 +39,7 @@ type Entry struct {
 // platformTables are platform-global.
 const platformTables = `
 module_migrations settings tenants tenant_members tenancy_tables tenancy_settings
-tenant_invitations tenant_sessions tenant_policies tenant_support_access
+tenant_invitations tenant_sessions tenant_policies tenant_support_access tenant_sections
 audit_settings auth_settings backup_settings backup_gate_settings backup_queue_settings compliance_settings cost_settings
 fail2ban_settings file_settings host_package_settings iam_settings image_update_settings incident_settings inventory_settings
 monitoring_settings notify_settings obs_settings proxmox_update_settings telemetry_settings terminal_settings uptime_settings

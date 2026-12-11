@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
 
@@ -49,7 +50,35 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	m := &Module{DB: db, Report: r}
 	auditIndex(ctx, db)
+	enforceOpened(ctx, db)
+	// Work confined to a tenant runs as the application role; until it is
+	// ready the gate serves no confined module inside a tenant.
+	if r.AppRoleReady {
+		platform.SetAppRole(r.AppRole)
+	} else {
+		platform.SetAppRole("")
+	}
 	return m, nil
+}
+
+// enforceOpened enforces row-level security on the tables of every opened
+// module (open.go). That changes only what the application role sees:
+// with no tenant set, nothing. A table this edition does not create is
+// skipped; a failure is logged and tried again on the next start.
+func enforceOpened(ctx context.Context, db *pgxpool.Pool) {
+	modes, err := tableModes(ctx, db)
+	if err != nil {
+		return
+	}
+	for _, t := range OpenTables() {
+		mode, adopted := modes[t]
+		if !adopted || mode == Enforce {
+			continue
+		}
+		if err := SetMode(ctx, db, t, Enforce); err != nil {
+			slog.WarnContext(ctx, "Tenancy: row-level security was not enforced on an opened module's table; Core tries again on its next start", "table", t, "error", err)
+		}
+	}
 }
 
 // auditIndex indexes the audit rows of tenants other than the platform, for

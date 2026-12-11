@@ -260,27 +260,34 @@ func TestTenancyIdentity(t *testing.T) {
 	// wrong password and an unknown person read the same, and take about
 	// as long.
 	f.login("alice", "acme", 200)
-	timings := map[string]time.Duration{}
-	for _, c := range []struct{ name, user, password, tenant string }{
+	// The kinds take turns, round by round, and each is judged by its
+	// median, so a busy moment on a shared machine slows every kind alike
+	// and one slow try does not decide. Under the race detector the times
+	// are only logged.
+	kinds := []struct{ name, user, password, tenant string }{
 		{"non-member", "alice", "alice-long-password", "globex"},
 		{"unknown tenant", "alice", "alice-long-password", "nosuch"},
 		{"wrong password", "alice", "wrong-long-password", "acme"},
 		{"unknown person", "nobody", "nobody-long-password", "acme"},
 		{"platform as member", "alice", "alice-long-password", "platform"},
-	} {
-		var total time.Duration
-		for i := 0; i < 3; i++ {
+	}
+	const rounds = 7
+	tries := map[string][]time.Duration{}
+	for round := 0; round < rounds; round++ {
+		for k, c := range kinds {
 			start := time.Now()
-			f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": c.user, "password": c.password, "tenant": c.tenant}, map[string]string{"X-Forwarded-For": fmt.Sprintf("198.51.100.%d", len(timings)*10+i)}, 401, badSignIn)
-			total += time.Since(start)
+			f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": c.user, "password": c.password, "tenant": c.tenant}, map[string]string{"X-Forwarded-For": fmt.Sprintf("198.51.%d.%d", 100+k, round+1)}, 401, badSignIn)
+			tries[c.name] = append(tries[c.name], time.Since(start))
 		}
-		timings[c.name] = total / 3
 	}
+	timings := map[string]time.Duration{}
 	low, high := time.Hour, time.Duration(0)
-	for _, d := range timings {
-		low, high = min(low, d), max(high, d)
+	for name, ds := range tries {
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		timings[name] = ds[len(ds)/2]
+		low, high = min(low, timings[name]), max(high, timings[name])
 	}
-	t.Logf("sign-in refusal timings: %v", timings)
+	t.Logf("sign-in refusal timings (median of %d): %v", rounds, timings)
 	if !raceEnabled && high > 3*low+50*time.Millisecond {
 		t.Errorf("sign-in refusals differ in time: %v", timings)
 	}
@@ -426,14 +433,24 @@ func TestTenancyIdentity(t *testing.T) {
 	f.expect(f.admin, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
 	f.expect(f.admin, "GET", "/api/tenants", nil, nil, 200, "")
 	f.expect(f.admin, "POST", "/api/tenancy/switch", map[string]string{"tenant": "acme"}, nil, 403, noTenantAccess)
-	// Support access as an admin cannot outlive its grant: it cannot mint an
-	// invitation (which its holder could accept for good), and it is used
-	// only after entering with the switch, which the tenant's trail records.
-	f.decode(f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", acme.Tenant.ID), map[string]any{"role": "admin", "reason": "Ticket 4412: invitations", "minutes": 15}, nil, 201, ""), &grant)
+	// Support access sees what a viewer sees (TN3): it is never granted as
+	// an admin, a grant made as an admin before acts as a viewer, and it is
+	// used only after entering with the switch, which the tenant's trail
+	// records.
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", acme.Tenant.ID), map[string]any{"role": "admin", "reason": "Ticket 4412: invitations", "minutes": 15}, nil, 400, "Support access is as a viewer")
+	f.decode(f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", acme.Tenant.ID), map[string]any{"reason": "Ticket 4412: invitations", "minutes": 15}, nil, 201, ""), &grant)
+	if _, err := db.Exec(f.ctx, `UPDATE tenant_support_access SET role='admin' WHERE id=$1::uuid`, grant.ID); err != nil {
+		t.Fatal(err)
+	}
 	f.expect(f.admin, "GET", "/api/tenant/members", nil, map[string]string{"X-WMI-Tenant": "acme"}, 403, "Enter the tenant with the switch to use support access")
 	f.expect(f.admin, "POST", "/api/tenancy/switch", map[string]string{"tenant": "acme"}, nil, 200, "")
-	f.expect(f.admin, "GET", "/api/tenant/invitations", nil, nil, 200, "")
-	f.expect(f.admin, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 403, "Support access cannot invite members; ask a Tenant Owner or Tenant Admin")
+	var supportView struct{ Tenant struct{ Role string } }
+	f.decode(f.expect(f.admin, "GET", "/api/tenant", nil, nil, 200, ""), &supportView)
+	if supportView.Tenant.Role != "viewer" {
+		t.Fatalf("an admin support grant acts as %q", supportView.Tenant.Role)
+	}
+	f.expect(f.admin, "GET", "/api/tenant/invitations", nil, nil, 403, "")
+	f.expect(f.admin, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 403, "")
 	f.expect(f.admin, "GET", "/api/tenant/members", nil, map[string]string{"X-WMI-Tenant": "acme"}, 200, "")
 	f.expect(f.admin, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
 

@@ -140,13 +140,82 @@ func TestMatchRoute(t *testing.T) {
 			t.Errorf("%s against %s %s: %v", c.pattern, c.method, c.path, got)
 		}
 	}
-	// Every route served inside a tenant is a tenancy route; nothing of
-	// another module is served there until phase TN3.
-	for _, r := range append(TenantRoutes(), AnyContextRoutes()...) {
+	// Every route served inside a tenant is a tenancy route or belongs to
+	// an opened module whose database work is confined to the tenant.
+	for _, r := range AnyContextRoutes() {
 		_, path, _ := strings.Cut(r, " ")
-		if !strings.HasPrefix(path, "/api/tenant") && !strings.HasPrefix(path, "/api/tenancy/") && path != "/api/me" && path != "/api/client-errors" {
-			t.Errorf("%s is served inside tenants", r)
+		if !strings.HasPrefix(path, "/api/tenancy/") && path != "/api/me" && path != "/api/client-errors" {
+			t.Errorf("%s is served in every tenant", r)
 		}
+	}
+	seen := map[string]bool{}
+	for _, o := range OpenedModules() {
+		for _, rt := range o.Routes {
+			if seen[rt.Pattern] {
+				t.Errorf("%s is opened twice", rt.Pattern)
+			}
+			seen[rt.Pattern] = true
+			_, path, _ := strings.Cut(rt.Pattern, " ")
+			if !o.Confined && !strings.HasPrefix(path, "/api/tenant") {
+				t.Errorf("%s of %s is served inside tenants without being confined", rt.Pattern, o.Key)
+			}
+			if roleRank(rt.Min) == 0 {
+				t.Errorf("%s needs unknown role %q", rt.Pattern, rt.Min)
+			}
+		}
+		if o.Confined && len(o.Tables) == 0 {
+			t.Errorf("confined module %s names no tables to enforce", o.Key)
+		}
+		for _, table := range o.Tables {
+			if e, ok := Registry[table]; !ok || e.Class != Tenant || !e.Adopt {
+				t.Errorf("%s of %s is not an adopted tenant-owned table", table, o.Key)
+			}
+		}
+		if o.Section != "" {
+			if _, ok := sectionOf(o.Section); !ok {
+				t.Errorf("%s shows in unknown section %s", o.Key, o.Section)
+			}
+		}
+	}
+	for pattern, section := range tenantSections {
+		if !seen[pattern] {
+			t.Errorf("tenantSections names %s, which is not opened", pattern)
+		}
+		if _, ok := sectionOf(section); !ok {
+			t.Errorf("%s shows in unknown section %s", pattern, section)
+		}
+	}
+}
+
+// TestSectionCatalog checks the tenant view's sections against the web
+// app's list and the rules for who sees what.
+func TestSectionCatalog(t *testing.T) {
+	src, err := os.ReadFile("../../web/src/modules/tenancy/types.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range SectionCatalog {
+		if !strings.Contains(string(src), `"`+s.Key+`"`) {
+			t.Errorf("the web app's tenant view does not name section %s", s.Key)
+		}
+	}
+	all := func(role string, withheld, hidden []string) map[string]bool {
+		out := map[string]bool{}
+		for _, k := range visibleSections(role, withheld, hidden) {
+			out[k] = true
+		}
+		return out
+	}
+	owner := all("owner", nil, []string{"tenant/api-keys"})
+	if !owner["tenant/sections"] || !owner["tenant/invitations"] || !owner["tenant/api-keys"] {
+		t.Fatalf("an owner sees %v", owner)
+	}
+	viewer := all("viewer", []string{"tenant/notifications"}, []string{"tenant/api-keys", "tenant/account"})
+	if viewer["tenant/sections"] || viewer["tenant/invitations"] || viewer["tenant/notifications"] || viewer["tenant/api-keys"] || !viewer["tenant/account"] || !viewer["tenant/overview"] {
+		t.Fatalf("a viewer sees %v", viewer)
+	}
+	if all("admin", []string{"tenant/members"}, nil)["tenant/members"] {
+		t.Fatal("a section the platform withheld shows to an admin")
 	}
 }
 

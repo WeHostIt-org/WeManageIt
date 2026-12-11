@@ -5,21 +5,9 @@ import (
 	"strings"
 )
 
-// tenantRoutes are the routes served inside a tenant other than the
-// platform, besides anyContextRoutes. Everything else answers 404 there
-// until its module's queries are scoped by tenant (phase TN3).
-var tenantRoutes = []string{
-	"GET /api/tenant",
-	"GET /api/tenant/members",
-	"PUT /api/tenant/members/{user}",
-	"DELETE /api/tenant/members/{user}",
-	"GET /api/tenant/invitations",
-	"POST /api/tenant/invitations",
-	"DELETE /api/tenant/invitations/{invitation}",
-	"GET /api/tenant/activity",
-	"GET /api/tenant/policy",
-	"PUT /api/tenant/policy",
-}
+// The routes served inside a tenant other than the platform, besides
+// anyContextRoutes, are the opened modules' (open.go). Everything else
+// answers 404 there.
 
 // anyContextRoutes are served whatever tenant the request is in, while the
 // person still has to choose one, and while a tenant is suspended: who the
@@ -40,16 +28,13 @@ var anyContextRoutes = []string{
 // the tenant.
 var leaveRoutes = []string{"GET /api/tenancy/me", "POST /api/tenancy/switch"}
 
-// TenantRoutes and AnyContextRoutes list the routes above, for tests and
-// the documentation.
-func TenantRoutes() []string     { return append([]string{}, tenantRoutes...) }
+// AnyContextRoutes lists the routes above, for tests and the
+// documentation.
 func AnyContextRoutes() []string { return append([]string{}, anyContextRoutes...) }
 
 func (m *Module) anyContext(r *http.Request) bool {
 	return matchAny(anyContextRoutes, r) || m.AccountRoute != nil && m.AccountRoute(r)
 }
-
-func tenantRoute(r *http.Request) bool { return matchAny(tenantRoutes, r) }
 
 func matchAny(patterns []string, r *http.Request) bool {
 	for _, p := range patterns {

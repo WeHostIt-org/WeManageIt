@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 func (m *Module) registerUser(w http.ResponseWriter, r *http.Request) {
@@ -174,7 +175,13 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	var u platform.User
 	var keyRole, id, keyAssurance, source string
 	var scopes []string
-	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source,k.scopes FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source, &scopes)
+	var keyTenant int64
+	// The key is found by its digest as Core's own role, whatever tenant
+	// made it; its tenant (auth_api_keys.tenant_id, read through to_jsonb so
+	// a schema without tenancy reads the platform) goes to the tenancy gate,
+	// which lets the key act in that tenant only.
+	err := m.DB.QueryRow(r.Context(), `SELECT u.id,u.username,u.role,k.role,k.id,k.assurance,k.source,k.scopes,COALESCE((to_jsonb(k)->>'tenant_id')::bigint,1)
+ FROM auth_api_keys k JOIN users u ON u.id=k.user_id WHERE k.digest=$1 AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, digest(token)).Scan(&u.ID, &u.Username, &u.Role, &keyRole, &id, &keyAssurance, &source, &scopes, &keyTenant)
 	if err != nil {
 		platform.Error(w, 401, "API key is expired or revoked")
 		return
@@ -194,6 +201,7 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 	}
 	_, _ = m.DB.Exec(r.Context(), `WITH k AS (UPDATE auth_api_keys SET last_used=now() WHERE id=$1 RETURNING user_id) UPDATE users SET last_seen_at=now() WHERE id IN (SELECT user_id FROM k) AND (last_seen_at IS NULL OR last_seen_at<now()-interval '1 minute')`, id)
 	ctx := platform.WithUser(r.Context(), u)
+	ctx = tenant.WithKey(ctx, tenant.Key{Tenant: tenant.ID(keyTenant), Role: keyRole, SecondFactor: keyAssurance != "workload" && assuranceRank[keyAssurance] >= assuranceRank["mfa"]})
 	if capped {
 		// A key below its account's role stays there: permissions do not
 		// raise it.
@@ -207,8 +215,16 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 
 type keyCapped struct{}
 
+// keyOfTenant keeps the API keys k of the tenant in $2 (the request's,
+// tenant.Of). The column is read through to_jsonb so the auth module's own
+// tests, whose schema has no tenancy, read every key as the platform's.
+const keyOfTenant = `COALESCE((to_jsonb(k)->>'tenant_id')::bigint,1)=$2`
+
 func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,''),scopes FROM auth_api_keys WHERE user_id=$1 ORDER BY created_at DESC`, platform.CurrentUser(r).ID)
+	// A person's keys of the request's tenant only: inside a tenant the
+	// database confines this to the tenant's rows anyway; on the platform
+	// it leaves out keys the person made in tenants.
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,''),scopes FROM auth_api_keys k WHERE user_id=$1 AND `+keyOfTenant+` ORDER BY created_at DESC`, platform.CurrentUser(r).ID, int64(tenant.Of(r.Context())))
 	if err != nil {
 		platform.Error(w, 500, "Could not load API keys")
 		return
@@ -291,7 +307,7 @@ func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
 	if !m.recent(w, r) {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM auth_api_keys WHERE id=$1 AND user_id=$2`, r.PathValue("id"), platform.CurrentUser(r).ID)
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM auth_api_keys k WHERE id=$1 AND user_id=$2 AND `+keyOfTenant, r.PathValue("id"), platform.CurrentUser(r).ID, int64(tenant.Of(r.Context())))
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "API key not found")
 		return
