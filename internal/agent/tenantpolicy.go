@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/tenancy/workload"
 )
 
@@ -41,8 +44,30 @@ func (c *Client) tenantTask(ctx context.Context, task agentprotocol.Task) (agent
 	if err != nil {
 		return task, err
 	}
+	// Each object is resolved once, to its full ID, and the task then
+	// names it by that ID, so what runs is what was checked.
+	ids := map[workload.Object]string{}
 	for _, o := range need.Objects {
-		if err := c.tenantOwns(ctx, need.Tenant, o); err != nil {
+		id, err := c.tenantOwns(ctx, need.Tenant, o)
+		if err != nil {
+			return task, err
+		}
+		ids[o] = id
+	}
+	if task, err = workload.Pin(task, ids); err != nil {
+		return task, err
+	}
+	if task.Kind == workload.KindDocker && task.Method == "POST" && isContainerCreate(task.Path) {
+		if task.Body, err = c.tenantImage(ctx, task.Body); err != nil {
+			return task, err
+		}
+	}
+	// Compose files: a second, independent reading of the file Core
+	// validated, by WeManageIt's Compose restrictions; Compose's own
+	// resolution of it is checked the same way before it runs
+	// (tenantProject).
+	if task.Kind == workload.KindCompose {
+		if err := tenantCompose.CheckComposeProject(tenantServer, task.Project, []string{task.Definition}, map[string]string{}); err != nil {
 			return task, err
 		}
 	}
@@ -58,38 +83,108 @@ func (c *Client) tenantTask(ctx context.Context, task agentprotocol.Task) (agent
 	return task, nil
 }
 
-// tenantOwns checks that an existing object carries tenant's label.
-func (c *Client) tenantOwns(ctx context.Context, tenant int64, o workload.Object) error {
-	var labels map[string]string
+// tenantOwns checks that an existing object is tenant's, and returns its
+// full ID (a volume's name). It must carry the tenant's label and have a
+// name Core gave the tenant (t<tenant>-...): the label alone could come
+// from an image or from a mount's volume options, the name alone from the
+// platform.
+func (c *Client) tenantOwns(ctx context.Context, tenant int64, o workload.Object) (string, error) {
+	var v struct {
+		ID     string `json:"Id"`
+		Name   string
+		Labels map[string]string
+		Config struct{ Labels map[string]string }
+	}
 	switch o.Kind {
 	case "container":
-		var v struct {
-			Config struct{ Labels map[string]string }
-		}
 		if c.dockerJSON(ctx, "GET", "/containers/"+url.PathEscape(o.Ref)+"/json", nil, &v) != nil {
-			return errNotTenant
+			return "", errNotTenant
 		}
-		labels = v.Config.Labels
+		v.Labels = v.Config.Labels
 	case "network":
-		var v struct{ Labels map[string]string }
 		if c.dockerJSON(ctx, "GET", "/networks/"+url.PathEscape(o.Ref), nil, &v) != nil {
-			return errNotTenant
+			return "", errNotTenant
 		}
-		labels = v.Labels
 	case "volume":
-		var v struct{ Labels map[string]string }
 		if c.dockerJSON(ctx, "GET", "/volumes/"+url.PathEscape(o.Ref), nil, &v) != nil {
-			return errNotTenant
+			return "", errNotTenant
 		}
-		labels = v.Labels
+		v.ID = v.Name
 	default:
-		return errNotTenant
+		return "", errNotTenant
 	}
-	if labels[workload.Label] != strconv.FormatInt(tenant, 10) {
-		return errNotTenant
+	if v.Labels[workload.Label] != strconv.FormatInt(tenant, 10) || !workload.Owns(tenant, v.Name) || !fullID(o.Kind, v.ID) {
+		return "", errNotTenant
 	}
-	return nil
+	return v.ID, nil
 }
+
+// fullID reports an ID Docker returned in full: 64 hex digits for
+// containers and networks, the name for volumes.
+func fullID(kind, id string) bool {
+	if kind == "volume" {
+		return id != ""
+	}
+	if len(id) != 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// isContainerCreate reports a container create path, with or without the
+// API version.
+func isContainerCreate(p string) bool {
+	u, err := url.Parse(p)
+	return err == nil && (u.Path == "/containers/create" || strings.HasSuffix(u.Path, "/containers/create") && strings.Count(u.Path, "/") == 3)
+}
+
+// tenantImage checks the image a tenant container is created from: it
+// must be on the server (Docker does not pull on create) and carry no
+// reserved label, which the container would inherit. The body then names
+// the image by its ID, so a later pull under the same name cannot swap in
+// another image between the check and the create.
+func (c *Client) tenantImage(ctx context.Context, body []byte) ([]byte, error) {
+	ref := workload.ImageOf(body)
+	if !imageRef.MatchString(ref) || strings.Contains(ref, "..") || strings.Contains(ref, "//") {
+		return nil, &workload.Refused{What: "this image name"}
+	}
+	var img struct {
+		ID     string `json:"Id"`
+		Config struct{ Labels map[string]string }
+	}
+	if c.dockerJSON(ctx, "GET", "/images/"+ref+"/json", nil, &img) != nil || !strings.HasPrefix(img.ID, "sha256:") {
+		return nil, errors.New("No such image on this server: pull it first")
+	}
+	return workload.ImageLabels(body, img.Config.Labels, img.ID)
+}
+
+// tenantCompose is what every tenant Compose file is held to again, in the
+// agent, besides the workload policy: no host paths, privileges, host
+// namespaces or devices. (Capabilities are left to the workload policy,
+// which allows naming Docker's default set and no-new-privileges.)
+var tenantCompose = environments.Security{DenyBindMounts: true, DenyPrivileged: true, DenyHostNamespaces: true, DenyDevices: true}
+
+const tenantServer = "This server (tenant work)"
+
+// tenantProject adds tenantCompose to the restrictions a tenant Compose
+// task runs under, so Compose's resolved model of the file is checked
+// before anything runs.
+func tenantProject(env environments.Environment) environments.Environment {
+	env.Security = env.Security.Union(tenantCompose)
+	if env.Name == "" {
+		env.Name = tenantServer
+	}
+	return env
+}
+
+// imageRef is an image reference: a name with an optional registry, tag
+// and digest.
+var imageRef = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,511}$`)
 
 // othersPorts are the host ports running containers of anyone but tenant
 // publish.

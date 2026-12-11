@@ -811,6 +811,75 @@ func checkVolume(tenant int64, raw []byte) error {
 	return checkLabels(tenant, b["Labels"])
 }
 
+// Pin rewrites a checked tenant Docker task to name each existing object
+// it touches by the ID the agent resolved when it checked the object's
+// label, so the request acts on the object that was checked: a name or a
+// short ID prefix could reach another object by the time Docker runs it.
+// ids maps an Object of the task's Need to its full ID; volumes, whose
+// name is their ID, are left as they are.
+func Pin(task agentprotocol.Task, ids map[Object]string) (agentprotocol.Task, error) {
+	if task.Kind != KindDocker || len(ids) == 0 {
+		return task, nil
+	}
+	u, err := url.Parse(task.Path)
+	if err != nil {
+		return task, refuse("this Docker request")
+	}
+	segs := strings.Split(u.Path, "/")
+	i := 1
+	if i < len(segs) && apiVersion.MatchString("/"+segs[i]+"/") {
+		i++
+	}
+	if i+1 < len(segs) {
+		kind := strings.TrimSuffix(segs[i], "s")
+		if id, ok := ids[Object{Kind: kind, Ref: segs[i+1]}]; ok && kind != "volume" {
+			segs[i+1] = id
+		}
+	}
+	u.Path = strings.Join(segs, "/")
+	task.Path = u.String()
+	if strings.HasSuffix(u.Path, "/connect") || strings.HasSuffix(u.Path, "/disconnect") {
+		var body map[string]any
+		if json.Unmarshal(task.Body, &body) != nil {
+			return task, refuse("an unreadable Docker request")
+		}
+		if c, _ := body["Container"].(string); c != "" {
+			if id, ok := ids[Object{Kind: "container", Ref: c}]; ok {
+				body["Container"] = id
+				task.Body, _ = json.Marshal(body)
+			}
+		}
+	}
+	return task, nil
+}
+
+// ImageLabels checks the labels of the image a tenant container is created
+// from, which the container inherits unless Core sets them: an image may
+// carry no reserved label (another tenant's io.wemanageit.tenant, or labels
+// WeManageIt and Compose act on). It returns the body with Image replaced
+// by ref, the image as the agent resolved it, so the image checked is the
+// image run.
+func ImageLabels(body []byte, labels map[string]string, ref string) ([]byte, error) {
+	for k := range labels {
+		if reservedLabel(k) {
+			return nil, refuse("images that carry reserved labels (io.wemanageit., com.docker. and the like)")
+		}
+	}
+	var c map[string]any
+	if json.Unmarshal(body, &c) != nil || c == nil {
+		return nil, refuse("an unreadable container configuration")
+	}
+	c["Image"] = ref
+	return json.Marshal(c)
+}
+
+// ImageOf is the image a container create body names.
+func ImageOf(body []byte) string {
+	var c struct{ Image string }
+	_ = json.Unmarshal(body, &c)
+	return c.Image
+}
+
 // ForceFilters rewrites a tenant Docker list request's filters to the
 // tenant's label, whatever it carried. The agent runs it on every tenant
 // task before Check, so a list can never return another tenant's objects

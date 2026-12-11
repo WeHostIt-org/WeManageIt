@@ -1112,7 +1112,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
+			env := c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket})
+			if task.Tenant != "" {
+				// A tenant's file is also checked as Compose itself resolves
+				// it before anything runs (tenantpolicy.go, tenantCompose).
+				env = tenantProject(env)
+			}
+			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, env, nil, out)
 		}
 	// v3 may carry a Stack command (agentprotocol.ComposeV3Task), which
 	// runs in the Stack's working directory below WMI_STACK_DIRS and is

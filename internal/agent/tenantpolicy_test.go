@@ -35,21 +35,40 @@ func (f *fakeDocker) RoundTrip(r *http.Request) (*http.Response, error) {
 		return answer(500, map[string]string{"message": "the test docker refuses changes"})
 	}
 	labels := func(tenant string) map[string]string { return map[string]string{workload.Label: tenant} }
+	box := func(id, name string, l map[string]string) (*http.Response, error) {
+		return answer(200, map[string]any{"Id": id, "Name": name, "Config": map[string]any{"Labels": l}})
+	}
 	switch r.URL.Path {
-	case "/containers/mine/json":
-		return answer(200, map[string]any{"Config": map[string]any{"Labels": labels("7")}})
+	case "/containers/mine/json", "/containers/" + idMine + "/json":
+		return box(idMine, "/t7-mine", labels("7"))
 	case "/containers/theirs/json":
-		return answer(200, map[string]any{"Config": map[string]any{"Labels": labels("8")}})
+		return box(idTheirs, "/t8-theirs", labels("8"))
 	case "/containers/platform/json":
-		return answer(200, map[string]any{"Config": map[string]any{"Labels": map[string]string{}}})
+		return box(idOther, "/platform", map[string]string{})
+	case "/containers/gift/json":
+		// Labelled for tenant 7 (an image or a mount said so) but named by
+		// Core for tenant 8.
+		return box(idOther, "/t8-gift", labels("7"))
+	case "/containers/squat/json":
+		// Named like tenant 7's by the platform, without the label.
+		return box(idOther, "/t7-squat", map[string]string{})
+	case "/containers/short/json":
+		// An ID prefix Docker resolved, answered without a full ID.
+		return box("abc", "/t7-short", labels("7"))
 	case "/networks/mine":
-		return answer(200, map[string]any{"Labels": labels("7")})
+		return answer(200, map[string]any{"Id": idNet, "Name": "t7-net", "Labels": labels("7")})
 	case "/networks/theirs":
-		return answer(200, map[string]any{"Labels": labels("8")})
+		return answer(200, map[string]any{"Id": idOther, "Name": "t8-net", "Labels": labels("8")})
 	case "/volumes/t7-data":
-		return answer(200, map[string]any{"Labels": labels("7")})
+		return answer(200, map[string]any{"Name": "t7-data", "Labels": labels("7")})
 	case "/volumes/t8-data":
-		return answer(200, map[string]any{"Labels": labels("8")})
+		return answer(200, map[string]any{"Name": "t8-data", "Labels": labels("8")})
+	case "/images/nginx/json":
+		return answer(200, map[string]any{"Id": "sha256:" + idOther, "Config": map[string]any{"Labels": map[string]string{"maintainer": "x"}}})
+	case "/images/evil/json":
+		return answer(200, map[string]any{"Id": "sha256:" + idOther, "Config": map[string]any{"Labels": map[string]string{"io.wemanageit.shared-bindings": `{"T":"PLATFORM_TOKEN"}`}}})
+	case "/images/claims/json":
+		return answer(200, map[string]any{"Id": "sha256:" + idOther, "Config": map[string]any{"Labels": map[string]string{"com.docker.compose.project": "t8-app"}}})
 	case "/containers/json":
 		return answer(200, []any{
 			map[string]any{"Labels": labels("8"), "Ports": []any{map[string]any{"PublicPort": 8080, "Type": "tcp"}}},
@@ -59,6 +78,13 @@ func (f *fakeDocker) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	return answer(404, map[string]string{"message": "No such object"})
 }
+
+var (
+	idMine   = strings.Repeat("a", 64)
+	idTheirs = strings.Repeat("b", 64)
+	idNet    = strings.Repeat("c", 64)
+	idOther  = strings.Repeat("d", 64)
+)
 
 func tenantClient(t *testing.T) (*Client, *fakeDocker) {
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
@@ -117,6 +143,13 @@ func TestTenantTaskRefused(t *testing.T) {
 		"artifact":              {Kind: "docker", Method: "GET", Path: "/containers/mine/json", Artifact: true, ArtifactSHA256: "00"},
 		"malformed tenant":      {Kind: "docker", Method: "GET", Path: "/containers/mine/json", Tenant: "07"},
 		"platform as tenant":    {Kind: "docker", Method: "GET", Path: "/containers/mine/json", Tenant: "1"},
+		"label without name":    {Kind: "docker", Method: "POST", Path: "/containers/gift/stop"},
+		"name without label":    {Kind: "docker", Method: "POST", Path: "/containers/squat/stop"},
+		"no full id":            {Kind: "docker", Method: "POST", Path: "/containers/short/stop"},
+		"image reserved label":  {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"evil"`, 1))},
+		"image compose label":   {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"claims"`, 1))},
+		"image not on server":   {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"missing"`, 1))},
+		"image path trick":      {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"a/../../containers/mine"`, 1))},
 	}
 	for name, task := range cases {
 		if task.Tenant == "" {
@@ -155,6 +188,32 @@ func TestTenantTaskAllowed(t *testing.T) {
 		if _, err := c.tenantTask(context.Background(), task); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	// A Compose file with what the policy allows passes the agent's second
+	// reading of it too.
+	def, err := workload.PrepareCompose(7, "services:\n  web:\n    image: nginx\n    mem_limit: 1g\n    cpus: 1\n    pids_limit: 9\n"+
+		"    ports: [\"8081:80\"]\n    volumes: [data:/d, /anon]\n    tmpfs: [/run]\n    security_opt: [no-new-privileges]\n    cap_drop: [ALL]\n    networks: [back]\n"+
+		"  off:\n    image: nginx\n    network_mode: none\n    mem_limit: 1g\n    cpus: 1\n    pids_limit: 9\n"+
+		"volumes:\n  data: {}\nnetworks:\n  back: {internal: true}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.tenantTask(context.Background(), agentprotocol.Task{Kind: "compose", Action: "deploy", Project: "t7-app", Definition: def, Tenant: "7"}); err != nil {
+		t.Fatalf("allowed Compose file refused by the agent: %v", err)
+	}
+	// What runs names the objects checked by their full IDs, and the image
+	// checked by its ID.
+	stop, err := c.tenantTask(context.Background(), agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/v1.45/containers/mine/stop?t=5", Tenant: "7"})
+	if err != nil || stop.Path != "/v1.45/containers/"+idMine+"/stop?t=5" {
+		t.Fatalf("stop not pinned to the container checked: %v %s", err, stop.Path)
+	}
+	connect, err := c.tenantTask(context.Background(), agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/networks/mine/connect", Body: []byte(`{"Container":"mine"}`), Tenant: "7"})
+	if err != nil || connect.Path != "/networks/"+idNet+"/connect" || !strings.Contains(string(connect.Body), idMine) {
+		t.Fatalf("connect not pinned: %v %s %s", err, connect.Path, connect.Body)
+	}
+	created, err := c.tenantTask(context.Background(), agentprotocol.Task{Kind: "docker", Method: "POST", Path: "/containers/create?name=t7-web", Body: limitsBody(""), Tenant: "7"})
+	if err != nil || !strings.Contains(string(created.Body), `"Image":"sha256:`+idOther+`"`) {
+		t.Fatalf("create not pinned to the image checked: %v %s", err, created.Body)
 	}
 	list, err := c.tenantTask(context.Background(), agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json?all=1&filters=%7B%7D", Tenant: "7"})
 	if err != nil || !strings.Contains(list.Path, "io.wemanageit.tenant%3D7") {
