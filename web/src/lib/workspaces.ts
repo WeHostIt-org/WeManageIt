@@ -353,7 +353,8 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Vulnerabilities: ["cve", "scan", "findings"],
   Software: ["sbom", "packages", "inventory", "cyclonedx", "spdx"],
   Fail2ban: ["bans", "jails", "banned", "ip", "intrusion"],
-  // Tenants' tabs: Overview, Members, Invitations, Activity, Sections.
+  // Tenants' tabs: Tenants, Plans, Usage; a tenant's Overview, Members,
+  // Invitations, Activity, Sections, Quota.
   Tenants: [
     "sections",
     "withhold",
@@ -370,6 +371,11 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "archive",
     "support access",
     "export",
+    "plans",
+    "quotas",
+    "limits",
+    "usage",
+    "metering",
   ],
   Marketplace: ["plugins", "extensions"],
   API: ["tokens", "openapi", "keys"],

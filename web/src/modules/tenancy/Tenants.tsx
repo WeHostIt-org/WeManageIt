@@ -29,6 +29,7 @@ import {
   MembersPanel,
 } from "./panels";
 import { PlatformSectionsPanel } from "./open";
+import { PlansPanel, QuotaPanel, UsageOverviewPanel } from "./quotas";
 import {
   statusLabels,
   statusTone,
@@ -44,6 +45,7 @@ export default function Tenants() {
     [error, setError] = useState(""),
     [creating, setCreating] = useState(false),
     [created, setCreated] = useState<NewInvitation | null>(null),
+    [view, setView] = useState("tenants"),
     [open, setOpen] = useState<number | null>(() => {
       const id = Number(
         new URLSearchParams(location.hash.split("?")[1]).get("tenant"),
@@ -147,70 +149,84 @@ export default function Tenants() {
         </section>
       )}
       {created && <InvitationLink invitation={created} />}
-      {tenants === null ? (
-        !error && <p aria-busy="true">Loading…</p>
-      ) : tenants.length === 0 ? (
-        <Empty
-          title="No Tenants Yet"
-          action={
-            settings?.enabled ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => setCreating(true)}
-              >
-                Create Tenant
-              </button>
-            ) : undefined
-          }
-        >
-          {settings?.enabled
-            ? "Create a tenant for each customer or team. Its first owner gets an invitation link."
-            : "Turn tenancy on to create the first tenant."}
-        </Empty>
-      ) : (
-        <TableWrap label="Tenants">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Tenant</th>
-                <th scope="col">Status</th>
-                <th scope="col">Members</th>
-                <th scope="col">Open Invitations</th>
-                <th scope="col">Support Access</th>
-                <th scope="col">Created</th>
-              </tr>
-            </thead>
-            <tbody>
-              {tenants.map((t) => (
-                <tr key={t.id}>
-                  <td>
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => setOpen(t.id)}
-                    >
-                      {t.name}
-                    </button>
-                    <div className="muted mono">/t/{t.slug}</div>
-                  </td>
-                  <td>
-                    <Status tone={statusTone(t.status)}>
-                      {statusLabels[t.status]}
-                    </Status>
-                  </td>
-                  <td>{t.usage.members}</td>
-                  <td>{t.usage.pendingInvitations}</td>
-                  <td>{t.usage.openSupport ? "Open" : "None"}</td>
-                  <td>
-                    <Ago at={t.createdAt} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
+      <Tabs
+        label="Tenants"
+        active={view}
+        onChange={setView}
+        tabs={[
+          { id: "tenants", label: "Tenants", badge: tenants?.length },
+          { id: "plans", label: "Plans" },
+          { id: "usage", label: "Usage" },
+        ]}
+      >
+        {view === "plans" && <PlansPanel />}
+        {view === "usage" && <UsageOverviewPanel onOpen={setOpen} />}
+        {view === "tenants" &&
+          (tenants === null ? (
+            !error && <p aria-busy="true">Loading…</p>
+          ) : tenants.length === 0 ? (
+            <Empty
+              title="No Tenants Yet"
+              action={
+                settings?.enabled ? (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => setCreating(true)}
+                  >
+                    Create Tenant
+                  </button>
+                ) : undefined
+              }
+            >
+              {settings?.enabled
+                ? "Create a tenant for each customer or team. Its first owner gets an invitation link."
+                : "Turn tenancy on to create the first tenant."}
+            </Empty>
+          ) : (
+            <TableWrap label="Tenants">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Tenant</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Members</th>
+                    <th scope="col">Open Invitations</th>
+                    <th scope="col">Support Access</th>
+                    <th scope="col">Created</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tenants.map((t) => (
+                    <tr key={t.id}>
+                      <td>
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => setOpen(t.id)}
+                        >
+                          {t.name}
+                        </button>
+                        <div className="muted mono">/t/{t.slug}</div>
+                      </td>
+                      <td>
+                        <Status tone={statusTone(t.status)}>
+                          {statusLabels[t.status]}
+                        </Status>
+                      </td>
+                      <td>{t.usage.members}</td>
+                      <td>{t.usage.pendingInvitations}</td>
+                      <td>{t.usage.openSupport ? "Open" : "None"}</td>
+                      <td>
+                        <Ago at={t.createdAt} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          ))}
+      </Tabs>
       {creating && (
         <CreateTenant
           onClose={() => setCreating(false)}
@@ -458,6 +474,7 @@ function TenantDetail({
           },
           { id: "activity", label: "Activity" },
           { id: "sections", label: "Sections" },
+          { id: "quota", label: "Quota" },
         ]}
       >
         {tab === "overview" && (
@@ -513,6 +530,7 @@ function TenantDetail({
         {tab === "sections" && (
           <PlatformSectionsPanel base={base} readOnly={archived} />
         )}
+        {tab === "quota" && <QuotaPanel base={base} readOnly={archived} />}
       </Tabs>
       {dialog === "member" && (
         <AddMemberDialog

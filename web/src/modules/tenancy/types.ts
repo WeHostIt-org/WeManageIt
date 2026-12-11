@@ -135,6 +135,7 @@ export const tenantSectionKeys = [
   "tenant/activity",
   "tenant/policy",
   "tenant/sections",
+  "tenant/usage",
   "tenant/api-keys",
   "tenant/account",
 ] as const;
@@ -194,3 +195,72 @@ export const actionLabel = (a: string) => actionLabels[a] ?? a;
 
 /** inviteLink is an invitation's full address on this instance. */
 export const inviteLink = (path: string) => location.origin + path;
+
+/** Limit is one kind's limits (internal/tenancy/quota.go): soft warns,
+ * hard refuses; null is none. */
+export type Limit = { soft: number | null; hard: number | null };
+export type Limits = Record<string, Limit>;
+
+/** QuotaKind is a metered quantity, as the usage overview lists it. */
+export type QuotaKind = {
+  key: string;
+  label: string;
+  unit: "count" | "bytes" | "tokens" | "requests";
+  period: "" | "month" | "minute";
+  enforced: boolean;
+};
+
+/** Meter is one kind's use against its limits. */
+export type Meter = {
+  kind: string;
+  label: string;
+  unit: QuotaKind["unit"];
+  period: QuotaKind["period"];
+  enforced: boolean;
+  used: number;
+  soft: number | null;
+  hard: number | null;
+  state: "ok" | "near" | "at" | "over";
+};
+
+export type Plan = {
+  id: number;
+  name: string;
+  description: string;
+  limits: Limits;
+  archived: boolean;
+  version: number;
+  tenants: number;
+  updatedAt: string;
+  updatedBy: string;
+};
+
+export type Quota = {
+  tenantId: number;
+  planId: number | null;
+  planName: string;
+  overrides: Limits;
+  limits: Limits;
+  usage: Meter[];
+  version: number;
+  updatedAt?: string;
+  updatedBy: string;
+};
+
+export type QuotaSaved = Quota & { below: string[] };
+
+export type Consumer = Meter & {
+  tenantId: number;
+  slug: string;
+  name: string;
+  status: TenantStatus;
+  plan: string;
+};
+
+export type UsageOverview = { kinds: QuotaKind[]; consumers: Consumer[] };
+
+export type OwnUsage = {
+  plan: string;
+  usage: Meter[];
+  history: { day: string; values: Record<string, number> }[];
+};

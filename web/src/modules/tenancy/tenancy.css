@@ -191,3 +191,81 @@
   align-items: center;
   gap: var(--space-8);
 }
+/* Plans, quotas and usage (quotas.tsx). A meter's value is always in
+   text beside its bar; the bar's colour only repeats the state. */
+.quota-meter {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 8rem;
+}
+.quota-bar {
+  display: block;
+  height: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill, 999px);
+  overflow: hidden;
+}
+.quota-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--status-good);
+}
+.quota-bar.quota-near > span {
+  background: var(--status-warn);
+}
+.quota-bar.quota-at > span,
+.quota-bar.quota-over > span {
+  background: var(--status-bad);
+}
+.quota-overrides {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.quota-override {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-8);
+}
+.quota-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.quota-inputs > * {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.quota-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+@media (max-width: 800px) {
+  .quota-override {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.quota-history th[scope="row"] {
+  white-space: nowrap;
+}
+/* The daily history's labels are long (Flow Runs per Month), so on phones
+   each card row is a two-column grid: a label that wraps pushes its row
+   down instead of running into the next one. */
+@media (max-width: 600px) {
+  table[data-cards].quota-history > tbody > tr > :is(td, th) {
+    display: grid;
+    grid-template-columns: 35% minmax(0, 1fr);
+    column-gap: var(--space-12);
+    padding-left: 0;
+  }
+  table[data-cards].quota-history > tbody > tr > :is(td, th)::before {
+    position: static;
+    width: auto;
+  }
+}

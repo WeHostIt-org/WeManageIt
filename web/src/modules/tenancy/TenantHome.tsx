@@ -11,6 +11,7 @@ import { Facts, Status, Tabs } from "../../components/workspace";
 import Security from "../auth/Security";
 import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
 import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
+import { OwnUsagePanel } from "./quotas";
 import {
   roleLabel,
   statusLabels,
@@ -148,6 +149,7 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "activity", label: "Activity" },
   { id: "policy", label: "Security Policy" },
   { id: "sections", label: "Sections" },
+  { id: "usage", label: "Usage" },
   { id: "api-keys", label: "API Keys" },
   { id: "account", label: "Your Account" },
 ];
@@ -302,6 +304,7 @@ export function TenantShell({
               onSaved={() => void loadView()}
             />
           )}
+          {active === "usage" && <OwnUsagePanel />}
           {active === "api-keys" && (
             <APIKeysPanel
               readOnly={readOnly}
