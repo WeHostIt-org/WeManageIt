@@ -180,7 +180,7 @@ TN2 is tenant lifecycle and identity. The plan's recommended option was taken wh
 People stay platform-global (`users`); `tenant_members` says which tenants they belong to. Someone is **platform staff**, the platform tenant's people, when they have no membership row at all (everyone who existed before tenants, and everyone made the usual ways since) or an active row for the platform tenant. Everyone else is a **tenant member** only.
 
 - A tenant member never sees anything of the platform: not the instance's pages, not its users, not other tenants, not even the version Core runs (`GET /api/me` leaves it out).
-- When platform staff are added to a tenant, Core first gives them an explicit platform row, so joining a tenant never takes their platform access away.
+- When platform staff are added to a tenant, Core first gives them an explicit platform row, so joining a tenant never takes their platform access away. Adding someone who is already a member is refused; their role changes through the member, under the owner rules.
 - A member removed from their only tenant keeps the (removed) row, so they never fall back to platform staff. Their sessions are deleted: they are signed out everywhere.
 - Accounts made by accepting an invitation belong to the invitation's tenant only and are created with the instance role viewer; inside the tenant, their tenant role (owner, admin, operator, billing, viewer) is what counts.
 
@@ -201,7 +201,7 @@ Outside the platform tenant:
 
 - **Deny by default.** Only the routes in [`internal/tenancy/routes.go`](../internal/tenancy/routes.go) are served: the tenant's own pages (`/api/tenant…`), who the person is and their tenants, the choice, invitations they accept, ending their own support access, client error reports, and the person's own account security (password, factors, sessions). Everything else answers 404 until its module's queries are scoped by tenant (TN3). Unit tests check that list contains nothing of another module.
 - **API keys and other tokens** act in the platform tenant only (403 inside a tenant). They were made by platform staff for the platform; per-tenant keys come with TN3.
-- **The tenant's policy** applies to its members: an address not on a non-empty allow-list is refused, a session older than the tenant's lifetime is deleted (401), and without a second factor or passkey in the sign-in only the person's own account security is served (403 with `secondFactorRequired`).
+- **The tenant's policy** applies to its members: an address not on a non-empty allow-list is refused (except reading one's own tenants, `GET /api/tenancy/me`, and the switch, so a session chosen for the tenant can always leave it), a session older than the tenant's lifetime is deleted (401), and without a second factor or passkey in the sign-in only the person's own account security is served (403 with `secondFactorRequired`).
 - **Suspension**: reads continue; writes answer 403 with `suspended: true` and "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it."; the person's own account security still works.
 
 Someone who must choose is served only their own account and the choice; every other request answers 409 with `chooseTenant: true`.
@@ -219,13 +219,13 @@ Slugs are enumerable only as far as the sign-in address allows, which is not at 
 
 ### Tenant slugs
 
-3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter (an all-digit slug would read as a tenant ID) and not ending with a hyphen; no `--` (punycode look-alikes). Reserved: `admin`, `api`, `www`, `static`, `platform`, every top-level route Core serves (`TestSlugsReserveRoutes` parses the server's routes and fails when one is missing) and names that read as staff (`support`, `security`, `operator`…). Compared lower-case, unique, never changed, and never reused: tenants are archived, not deleted, so their slug stays taken and old links can never reach a new tenant.
+3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter (an all-digit slug would read as a tenant ID) and not ending with a hyphen; no `--` (punycode look-alikes). Reserved: `admin`, `api`, `www`, `static`, `platform`, every top-level route Core serves (`TestSlugsReserveRoutes` parses the routes the server and every module register, route constants such as `/dav`, and the web app's top-level pages, and fails when one is missing from the list in `internal/tenancy/slug.go`) and names that read as staff (`support`, `security`, `operator`…). Compared lower-case, unique, never changed, and never reused: tenants are archived, not deleted, so their slug stays taken and old links can never reach a new tenant.
 
 ### Invitations
 
-`wmiti_` and 43 characters of randomness, shown once to whoever made the invitation; only the SHA-256 digest is stored. A link is for one tenant and one role, lasts 1 to 30 days (7 by default) and works once: accepting locks the invitation row, so two people racing for one link cannot both get it. It opens `/?tenant-invite=<token>`; the token travels in request bodies, never in an API path, so it stays out of request logs and the audit trail.
+`wmiti_` and 43 characters of randomness, shown once to whoever made the invitation; only the SHA-256 digest is stored. A link is for one tenant and one role, lasts 1 to 30 days (7 by default) and works once: accepting locks the invitation row, so two people racing for one link cannot both get it. It opens `/?tenant-invite=<token>`; the token travels in request bodies, never in an API path, so it stays out of request logs and the audit trail. A link is not tied to an email address or a person: whoever holds it can use it, so it is sent privately and revoked if it leaks.
 
-- Unauthenticated routes (`POST /api/tenancy/invitations/offer`, `…/accept`) are limited to ten requests a minute per client address and 8 KB bodies, and give one 404 for every link that cannot be used (unknown, used, revoked, expired, or for a tenant that is not active). An unknown link costs no password hash; hashing for new accounts is bounded like other public sign-up paths.
+- Unauthenticated routes (`POST /api/tenancy/invitations/offer`, `…/accept`) are limited to ten requests a minute per client address and 8 KB bodies, accepting also to ten a minute per link (whatever the address), and give one 404 for every link that cannot be used (unknown, used, revoked, expired, or for a tenant that is not active). An unknown link costs no password hash; hashing for new accounts is bounded like other public sign-up paths.
 - Accepting signed in (`POST /api/tenancy/invitations/join`) adds the tenant to the person's own account, ten attempts a minute per person.
 - Archiving a tenant revokes its open invitations; suspending it pauses them.
 
@@ -251,7 +251,7 @@ API keys of staff may create, edit, suspend and resume tenants (automation for a
 
 ### Support access
 
-Platform staff with `tenants.support` start a grant on a tenant (`POST /api/tenants/{id}/support`) with a role (admin or viewer), a reason and a duration, then enter the tenant with the switch. The tenant's Activity shows who started it, why, until when, and when they entered and ended it. The grant ends at its expiry, when its holder ends it, or when the tenant is archived. Support access is not held to the tenant's IP allow-list, session lifetime or second-factor rule (the platform's own sign-in rules apply), which is recorded in its audit entries.
+Platform staff with `tenants.support` start a grant on a tenant (`POST /api/tenants/{id}/support`) with a role (admin or viewer), a reason and a duration, then enter the tenant with the switch. The tenant's Activity shows who started it, why, until when, and when they entered and ended it. The grant ends at its expiry, when its holder ends it, or when the tenant is archived. It is used only after entering with the switch (the `X-WMI-Tenant` header alone is refused), so every use follows a recorded entry, and it cannot create invitations, which would let it outlive its grant. Support access is not held to the tenant's IP allow-list, session lifetime or second-factor rule (the platform's own sign-in rules apply), which is recorded in its audit entries.
 
 ### Audit trails
 
@@ -300,7 +300,7 @@ After adoption Core's queries are unchanged (the differences are noise): the own
 
 With one tenant the hook never changes the setting after a connection's first use, so it adds nothing. A query on a connection last used by another tenant pays one extra round trip.
 
-Adoption of a full Core (`TestTenancyInventory` and `TestTenancyUpgrade` log it): 415 tables in 1.4 s on a new installation and 2.3 s when upgrading a populated one, once; 33 ms on every later start, when it only reads the catalog. Each Core start in the server tests pays the first figure, which adds roughly two minutes across CI's server shards.
+Adoption of a full Core (`TestTenancyInventory` and `TestTenancyUpgrade` log it): 424 tables, of which Adopt changes 422 (`jobs` and `schedules` already have `tenant_id` from `tenancy.Own`, so Adopt only records them), in 1.4 s on a new installation and 2.3 s when upgrading a populated one, once; 33 ms on every later start, when it only reads the catalog. Each Core start in the server tests pays the first figure, which adds roughly two minutes across CI's server shards.
 
 ### TN2
 
@@ -332,7 +332,7 @@ Headings from the plan; what TN1 covers and what it does not.
 - **Log and metric injection.** Not covered. Service logs and telemetry are platform-wide; TN5 ties Observe's telemetry `tenant` label to tenants and refuses ingest that claims another tenant.
 - **Side channels via shared templates.** The shared tables are listed above. Their read policy lets tenants read the platform's rows and their own, never each other's. Timing and existence leaks through shared rows are a TN3 review item.
 - **Subdomain takeover.** Not exposed: TN2 has no tenant domains, only the path `/t/<slug>`, and slugs are never reused. When domains come, a domain must be verified before it routes and a released domain must not resolve.
-- **Cross-tenant identity (TN2).** Every session, API key, token and invitation passes the gate, which checks the person's memberships on every request; sessions made by passkey, single sign-on, recovery code or password reset are sessions like any other. API keys and other tokens cannot act inside a tenant at all. Invitations name one tenant and are single-use.
+- **Cross-tenant identity (TN2).** Every session, API key, token and invitation passes the gate, which checks the person's memberships on every request; sessions made by passkey, single sign-on, recovery code or password reset are sessions like any other. API keys and other tokens cannot act inside a tenant at all. Invitations name one tenant and are single-use. File Sharing's WebDAV, SFTP and FTP sign-ins never reach the gate, so they refuse anyone who is not platform staff (`auth.SetTenantStaff`). Routes registered outside `auth.Protect` authenticate no person: they are sign-in steps that end in a session, machine credentials (agents, workers, ingest, webhooks, plugin hooks, SCIM) that act for the platform, and token links (file share links, approval and acknowledgement links, run links, calendar feeds, unsubscribe pages); the ones that can carry a session (`/app-api/…`, `/r/…` routes that run as the person) pass it through `Protect`.
 - **Enumeration (TN2).** Unknown and forbidden tenants get one answer everywhere; sign-in at a tenant's address answers like a wrong password; invitation links give one answer for every unusable link. Usernames are global: choosing a taken username when accepting an invitation says it is taken, as creating any account does (see [Open questions](#open-questions)).
 - **Suspension racing open sessions (TN2).** The gate reads the tenant's status per request, so the first request after the suspension commits is refused; `TestTenancyIdentity` drives writes concurrently with the suspension.
 
@@ -399,7 +399,7 @@ Where the plan and the code disagreed, the code was followed: the plan placed do
 
 ## Open questions
 
-- **Usernames are global.** Accepting an invitation with a username someone else has answers "taken", which tells the holder of a valid invitation that the username exists. Per-tenant usernames, or email-only sign-up, would close it; both touch sign-in for everyone.
+- **Usernames are global.** Accepting an invitation with a username someone else has answers "taken", which tells the holder of a valid invitation that the username exists. Per-tenant usernames, or email-only sign-up, would close it; both touch sign-in for everyone. Until then it is bounded: only the holder of an open link can ask, ten times a minute per address and per link, and an account's name alone does not sign anyone in (sign-in failures lock the name). A generic message would not help, since any refusal of a well-formed name still means taken.
 - **Support consent.** Support access is visible to the tenant but needs no approval from it. A tenant setting that requires an owner's approval could come with TN4.
 - **Editions.** The tenancy module is in the full edition and the platform core every standalone edition carries; whether standalone editions should offer tenants at all is a product decision.
 - **Purge.** How long the default retention should be, and who may shorten it, is open until purge exists.

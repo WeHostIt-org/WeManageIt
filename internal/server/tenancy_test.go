@@ -71,7 +71,10 @@ func TestTenancyInventory(t *testing.T) {
 	if len(app.Tenancy.Report.Skipped) != 0 {
 		t.Fatalf("tables skipped: %v", app.Tenancy.Report.Skipped)
 	}
-	t.Logf("new install: %d tables adopted in %v; application role ready %v %s", len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took, app.Tenancy.Report.AppRoleReady, app.Tenancy.Report.AppRoleProblem)
+	// Adopted counts every table in tenancy_tables; Changed leaves out
+	// those whose module already gave them tenant_id (tenancy.Own: jobs,
+	// schedules), which Adopt only records.
+	t.Logf("new install: %d tables adopted, %d changed by Adopt, in %v; application role ready %v %s", app.Tenancy.Report.Adopted, len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took, app.Tenancy.Report.AppRoleReady, app.Tenancy.Report.AppRoleProblem)
 	if r, err := tenancy.Adopt(ctx, db); err != nil || len(r.Changed) != 0 {
 		t.Fatalf("restart: %+v %v", r, err)
 	} else {
@@ -188,7 +191,7 @@ func TestTenancyUpgrade(t *testing.T) {
 	if app.Tenancy.Report.Adopted == 0 || len(app.Tenancy.Report.Skipped) != 0 {
 		t.Fatalf("upgrade: %+v", app.Tenancy.Report)
 	}
-	t.Logf("upgrade: %d tables adopted in %v", len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took)
+	t.Logf("upgrade: %d tables adopted, %d changed by Adopt, in %v", app.Tenancy.Report.Adopted, len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took)
 	if findings, err := tenancy.Check(ctx, db); err != nil || len(findings) != 0 {
 		t.Fatalf("rows outside the platform tenant after the upgrade: %v %v", findings, err)
 	}

@@ -33,13 +33,13 @@ Turning it off later stops new tenants from being created. Existing tenants and 
 
 ## Invitations
 
-An invitation link is for one tenant and one role, works once, and lasts 1 to 30 days (7 by default). Whoever opens it either creates a new account, which belongs to that tenant only, or, when already signed in, adds the tenant to their own account.
+An invitation link is for one tenant and one role, works once, and lasts 1 to 30 days (7 by default). It is not tied to an email address: anyone who has the link can use it, so send it privately and revoke it if it leaks. Whoever opens it either creates a new account, which belongs to that tenant only, or, when already signed in, adds the tenant to their own account.
 
 - Platform staff invite from a tenant's **Invitations** tab; Tenant Owners and Tenant Admins from their own **Invitations** tab. Only owners invite owners.
 - Revoke an open invitation with **Revoke**.
 - Invitations to a suspended tenant cannot be used until it is resumed; archiving a tenant revokes them.
 
-You can also add someone who already has an account: on the tenant's **Members** tab select **Add Member** and give their username. Platform staff added to a tenant stay platform staff.
+You can also add someone who already has an account: on the tenant's **Members** tab select **Add Member** and give their username. Platform staff added to a tenant stay platform staff. Someone who is already a member keeps their role; change it on the **Members** tab instead.
 
 ## Signing In
 
@@ -48,7 +48,7 @@ People can sign in two ways:
 - **At the usual address.** After signing in, someone with one tenant goes straight to it; someone with several chooses one; platform staff go to the platform. Switch tenants at any time with the tenant name at the top of the page.
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
 
-Inside a tenant, its members see the tenant's own pages: **Overview** and **Members** for everyone, and **Invitations**, **Activity** and **Security Policy** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away.
+Inside a tenant, its members see the tenant's own pages: **Overview** and **Members** for everyone, and **Invitations**, **Activity** and **Security Policy** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
 
 ## Members and Roles
 
@@ -60,7 +60,7 @@ Tenant Owners and Tenant Admins set their tenant's policy on its **Security Poli
 
 - **Require a Second Factor**: members without an authenticator app or passkey can only set one up until they have.
 - **Session Lifetime**: sign members out after this many hours (1 to 720). Leave it at 0 to keep the platform's.
-- **Allowed Networks**: up to 50 addresses or networks, such as `203.0.113.0/24`. Members elsewhere are refused. Your own address must be on the list when you save it.
+- **Allowed Networks**: up to 50 addresses or networks, such as `203.0.113.0/24`. Members elsewhere are refused; they can still switch to another of their tenants. Your own address must be on the list when you save it.
 
 The policy applies to every member from their next request.
 
@@ -78,7 +78,7 @@ Archive closes a tenant for good: nobody can enter it, its invitations are revok
 
 ## Support Access
 
-To help a tenant, platform staff with the Tenant Support Access right select **Support Access** on the tenant's page, choose **Viewer** or **Admin**, how long (15 minutes to 8 hours) and give a reason, then **Enter Tenant**. A banner shows while you are inside, with **End Support Access**. The tenant's owners and admins see who entered, why and until when in their **Activity**. Support access is not held to the tenant's network list or session lifetime; it is recorded instead.
+To help a tenant, platform staff with the Tenant Support Access right select **Support Access** on the tenant's page, choose **Viewer** or **Admin**, how long (15 minutes to 8 hours) and give a reason, then **Enter Tenant**. A banner shows while you are inside, with **End Support Access**. The tenant's owners and admins see who entered, why and until when in their **Activity**. Support access is not held to the tenant's network list or session lifetime; it is recorded instead. It cannot create invitations, and it works only after **Enter Tenant**, so the tenant always sees when it was used.
 
 ## Activity
 
