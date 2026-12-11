@@ -484,6 +484,10 @@
           "label": "Firewall Engines"
         },
         {
+          "file": "SECURITY-ANALYTICS.md",
+          "label": "Security Analytics Overview"
+        },
+        {
           "file": "DETECTIONS.md",
           "label": "Detections",
           "pages": ["Detections"]

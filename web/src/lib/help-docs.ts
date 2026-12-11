@@ -38,6 +38,7 @@ export const helpTopics = {
   environments: { file: "CONNECTIONS.md" },
   fail2ban: { file: "FAIL2BAN.md" },
   firewall: { file: "FIREWALL.md" },
+  "security-analytics": { file: "SECURITY-ANALYTICS.md" },
   detections: { file: "DETECTIONS.md" },
   "file-integrity": { file: "FILE-INTEGRITY.md" },
   cases: { file: "CASES.md" },
