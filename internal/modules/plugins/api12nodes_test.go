@@ -65,9 +65,14 @@ func TestAPI12NodeGuards(t *testing.T) {
 	}
 	frozen := false
 	var asked []string
-	m.Host.ChangeGate = func(_ context.Context, u platform.User, kind, label string, _ []string) error {
+	m.Host.ChangeGate = func(cctx context.Context, u platform.User, kind, label string, _ []string) error {
 		mu.Lock()
 		defer mu.Unlock()
+		// A Flow's change is an automation's, so a freeze on automatic
+		// changes holds it too.
+		if strings.HasSuffix(kind, ".server.power") && platform.ChangeOrigin(cctx) != platform.OriginAutomation {
+			return errors.New("asked as " + platform.ChangeOrigin(cctx))
+		}
 		asked = append(asked, u.Username+" "+kind)
 		if frozen {
 			return errors.New("a freeze is on until Monday")

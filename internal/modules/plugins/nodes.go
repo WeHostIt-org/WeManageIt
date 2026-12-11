@@ -370,7 +370,10 @@ func (m *Module) guardNode(ctx context.Context, p *Installed, values map[string]
 		if m.Host.ChangeGate == nil {
 			return refuse(503, "The Change Calendar is unavailable, so %s cannot run", label)
 		}
-		if err := m.Host.ChangeGate(ctx, u, "plugin."+p.ID+"."+n.ID+"."+o.ID, truncate(label, 300), nil); err != nil {
+		// A Flow's change is an automation's, so a freeze on automatic
+		// changes holds it, as it holds WeManageIt's own Flow nodes.
+		actx := platform.WithChangeOrigin(ctx, platform.OriginAutomation)
+		if err := m.Host.ChangeGate(actx, u, "plugin."+p.ID+"."+n.ID+"."+o.ID, truncate(label, 300), nil); err != nil {
 			return refuse(409, "The Change Calendar does not allow this now: %s", err.Error())
 		}
 	}
