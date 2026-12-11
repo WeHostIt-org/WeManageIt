@@ -2675,6 +2675,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return agentModule.TenantContainers(ctx, id)
 	}
 	tenancyModule.Logs, tenancyModule.Metrics = obsModule.TenantLogs, obsModule.TenantMetrics
+	// A live stream inside a tenant closes when its person's standing there
+	// changes (re-checked with the other live sockets).
+	liveModule.Recheck = tenancyModule.StreamCheck
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
 	a.SetTenantGate(tenancyModule.Gate)
 	a.SetTenantSignIn(tenancyModule.SignIn)

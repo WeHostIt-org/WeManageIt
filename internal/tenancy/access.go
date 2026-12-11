@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/netip"
 	"regexp"
@@ -100,6 +101,60 @@ func Readable(ctx context.Context, path string) bool {
 		}
 	}
 	return false
+}
+
+// errStreamEnded closes a long-lived stream whose person's standing in its
+// tenant changed.
+var errStreamEnded = errors.New("Your access to this tenant changed; open it again if you still may")
+
+// StreamCheck is the re-check of a long-lived stream that r opened inside a
+// tenant (live events), for the live sockets' registry to run every pass:
+// the gate's decision is made once, when the stream opens, and the person
+// may since have been removed from the tenant, lost support access, had
+// their role changed, or seen a section withheld. It fails (and the stream
+// closes) when the person could no longer open it as they did: the tenant
+// is no longer one they may act in, support access no longer entered from
+// this session, another role, or other withheld sections. A read error
+// fails too, so a stream is never kept on a guess. Nil outside a tenant.
+func (m *Module) StreamCheck(r *http.Request) func(context.Context) error {
+	was, ok := AccessOf(r.Context())
+	if !ok || was.Tenant == tenant.Platform || !was.Tenant.Valid() {
+		return nil
+	}
+	userID := platform.CurrentUser(r).ID
+	token := r.Header.Get("Authorization") != ""
+	session := ""
+	if !token && m.SessionID != nil {
+		session = m.SessionID(r.Context())
+	}
+	key, keyed := tenant.KeyOf(r.Context())
+	withheld := slices.Sorted(slices.Values(was.withheld))
+	return func(ctx context.Context) error {
+		st, err := m.load(tenant.AsPlatform(ctx), userID, session)
+		if err != nil {
+			return errStreamEnded
+		}
+		now, found := st.pick(was.Tenant.String())
+		if !found || now.Tenant != was.Tenant {
+			return errStreamEnded
+		}
+		if now.Support != nil {
+			if st.bound != now.Tenant {
+				return errStreamEnded
+			}
+			now.Role = "viewer"
+		}
+		if token {
+			if !keyed || key.Tenant != was.Tenant {
+				return errStreamEnded
+			}
+			now.Role = keyTenantRole(now.Role, key.Role)
+		}
+		if now.Role != was.Role || !slices.Equal(slices.Sorted(slices.Values(now.withheld)), withheld) {
+			return errStreamEnded
+		}
+		return nil
+	}
 }
 
 // standing is everything about a person and their session that decides

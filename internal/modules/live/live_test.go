@@ -4,12 +4,15 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -214,6 +217,78 @@ func TestStreamLimits(t *testing.T) {
 	m.unsubscribe(held[0])
 	if _, ok := m.subscribe("u1", 0); !ok {
 		t.Fatal("closing a stream frees its place")
+	}
+	// One tenant's members cannot take every stream: past its share, its
+	// streams are refused while others' still open.
+	for i := 0; i < streamsPerTenant; i++ {
+		if _, ok := m.subscribe("tenant-member-"+strconv.Itoa(i), 7); !ok {
+			t.Fatalf("tenant stream %d refused", i)
+		}
+	}
+	if _, ok := m.subscribe("tenant-member-x", 7); ok {
+		t.Fatal("over the per-tenant limit")
+	}
+	if _, ok := m.subscribe("other-tenant", 8); !ok {
+		t.Fatal("another tenant refused")
+	}
+	if _, ok := m.subscribe("staff", 0); !ok {
+		t.Fatal("the platform refused")
+	}
+}
+
+// TestTenantStreamRechecked: a stream inside a tenant is refused without
+// a re-check, and closes on the live sockets' next pass once the re-check
+// fails (the person left the tenant, their role or sections changed).
+func TestTenantStreamRechecked(t *testing.T) {
+	db := testDB(t)()
+	m := core(t, db)
+	m.Sockets = platform.NewRegistry()
+	m.CanReadPath = func(*http.Request, string) bool { return true }
+	u := platform.User{ID: platform.ID(), Role: "viewer"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m.events(w, r.WithContext(tenant.With(platform.WithUser(r.Context(), u), 2)))
+	}))
+	defer srv.Close()
+	res, err := http.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 404 {
+		t.Fatalf("a tenant stream without a re-check: %d", res.StatusCode)
+	}
+	var member atomic.Bool
+	member.Store(true)
+	m.Recheck = func(*http.Request) func(context.Context) error {
+		return func(context.Context) error {
+			if !member.Load() {
+				return errors.New("removed")
+			}
+			return nil
+		}
+	}
+	stream(t, m, u, 2)
+	m.Sockets.Revalidate(context.Background())
+	m.mu.Lock()
+	n := len(m.subs)
+	m.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("a member's stream closed: %d open", n)
+	}
+	member.Store(false)
+	m.Sockets.Revalidate(context.Background())
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		m.mu.Lock()
+		n := len(m.subs)
+		m.mu.Unlock()
+		if n == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the stream of someone removed from the tenant is still open")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
@@ -453,6 +528,7 @@ ALTER TABLE jobs ADD COLUMN tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
 	}
 	m := core(t, db)
 	m.CanReadPath = func(*http.Request, string) bool { return true }
+	m.Recheck = func(*http.Request) func(context.Context) error { return func(context.Context) error { return nil } }
 	// Inside tenants only plans are open, in this test's allow-list.
 	m.Readable = func(_ context.Context, path string) bool {
 		return strings.HasPrefix(path, "/api/vulnerabilities/plans/")

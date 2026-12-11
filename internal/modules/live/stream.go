@@ -22,6 +22,18 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Streaming is not available")
 		return
 	}
+	// A stream inside a tenant is re-checked against the person's standing
+	// there with every pass of the live sockets, not only when it opens.
+	var check func(context.Context) error
+	if tenantOf(r.Context()) != 0 {
+		if m.Recheck != nil {
+			check = m.Recheck(r)
+		}
+		if check == nil {
+			platform.Error(w, 404, "Not found")
+			return
+		}
+	}
 	s, ok := m.subscribe(u.ID, tenantOf(r.Context()))
 	if !ok {
 		platform.Error(w, 429, "Too many live update streams are open; close a tab or window")
@@ -34,7 +46,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	if sockets == nil {
 		sockets = platform.Live
 	}
-	remove := sockets.Add(platform.LiveSocket{Kind: "events", UserID: u.ID, Grant: platform.LiveGrant(r), Close: func(string) { cancel() }})
+	remove := sockets.Add(platform.LiveSocket{Kind: "events", UserID: u.ID, Grant: platform.LiveGrant(r), Check: check, Close: func(string) { cancel() }})
 	defer remove()
 
 	rc := http.NewResponseController(w)

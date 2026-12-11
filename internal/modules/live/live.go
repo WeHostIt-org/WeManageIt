@@ -36,6 +36,9 @@ import (
 const (
 	streamsPerUser = 4
 	streamsTotal   = 512
+	// streamsPerTenant bounds the streams opened inside one tenant other than
+	// the platform, so one tenant's members cannot take every stream.
+	streamsPerTenant = streamsTotal / 4
 	// coalesce gathers the changes of a burst into one delivery.
 	coalesce       = 250 * time.Millisecond
 	streamLifetime = 30 * time.Minute
@@ -98,6 +101,12 @@ type Module struct {
 	// the person's tenant role). A stream inside a tenant hears an event
 	// only when it says yes as well as CanReadPath; nil hears nothing there.
 	Readable func(ctx context.Context, path string) bool
+	// Recheck, for a stream opened inside a tenant, is the check its socket
+	// re-runs with the other live sockets (tenancy's StreamCheck): it fails
+	// once the person could no longer open the stream there as they did
+	// (removed, support access ended, role or sections changed), which
+	// closes it. A stream inside a tenant is refused while it is nil.
+	Recheck func(r *http.Request) func(context.Context) error
 
 	channel string
 	in      chan Event
@@ -404,6 +413,17 @@ func (m *Module) subscribe(user string, tenantID int64) (*subscriber, bool) {
 	defer m.mu.Unlock()
 	if len(m.subs) >= streamsTotal || m.byUser[user] >= streamsPerUser {
 		return nil, false
+	}
+	if tenantID != 0 {
+		n := 0
+		for s := range m.subs {
+			if s.tenant == tenantID {
+				n++
+			}
+		}
+		if n >= streamsPerTenant {
+			return nil, false
+		}
 	}
 	s := &subscriber{user: user, tenant: tenantID, wake: make(chan struct{}, 1)}
 	m.subs[s] = struct{}{}
