@@ -5,11 +5,14 @@ package firewall
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"wemanageit/internal/platform"
 )
@@ -87,6 +90,65 @@ func TestExportCaps(t *testing.T) {
 			!strings.Contains(w.Body.String(), "192.0.2.99") {
 			t.Fatalf("%s export %d %v %s", format, w.Code, w.Header(), w.Body.String())
 		}
+	}
+}
+
+// TestReverseDNSPublicOnly never asks Core's resolver about addresses
+// whose reverse zones are private or local, caps everyone's lookups
+// together, keeps only clean names and gives up at its timeout.
+func TestReverseDNSPublicOnly(t *testing.T) {
+	f := newFixture(t)
+	asked := []string{}
+	f.m.LookupAddr = func(ctx context.Context, addr string) ([]string, error) {
+		asked = append(asked, addr)
+		if addr == "198.51.100.9" {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		return []string{"<b>x</b>.example.", strings.Repeat("a", 300) + ".example.", "ok.example.net."}, nil
+	}
+	f.m.HasRight = func(_ context.Context, _, right string) bool { return right == InvestigateRight }
+	s, _ := f.m.Settings(f.ctx)
+	s.ReverseDNS = true
+	saveSettings(t, f, s)
+	kim := platform.User{ID: platform.ID(), Username: "kim", Role: "viewer"}
+	for _, a := range []string{"10.1.2.3", "192.168.1.1", "172.16.5.4", "127.0.0.1", "169.254.1.1", "100.64.1.1", "0.0.0.0", "224.0.0.1",
+		"255.255.255.255", "::1", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "64:ff9b::a00:1", "2002:a00:1::1", "fec0::1", "198.18.0.1"} {
+		if code, _ := f.as(kim, "POST", "/api/firewall/investigate/address/reverse-dns", map[string]string{"address": a}); code != 400 {
+			t.Errorf("%s answered %d", a, code)
+		}
+	}
+	if len(asked) != 0 {
+		t.Fatalf("asked the resolver about %v", asked)
+	}
+	code, body := f.as(kim, "POST", "/api/firewall/investigate/address/reverse-dns", map[string]string{"address": "203.0.113.5"})
+	var r ReverseDNS
+	json.Unmarshal(body, &r)
+	if code != 200 || len(r.Names) != 1 || r.Names[0] != "ok.example.net" {
+		t.Fatalf("names %d %s", code, body)
+	}
+	start := time.Now()
+	code, body = f.as(kim, "POST", "/api/firewall/investigate/address/reverse-dns", map[string]string{"address": "198.51.100.9"})
+	if code != 200 || time.Since(start) > rdnsTimeout+2*time.Second || !strings.Contains(string(body), "No reverse DNS name") {
+		t.Fatalf("timeout %d after %v: %s", code, time.Since(start), body)
+	}
+	// The address page offers the lookup only for public addresses.
+	_, body = f.as(kim, "GET", "/api/firewall/investigate/address?address=10.1.2.3", nil)
+	var v AddressInvestigation
+	json.Unmarshal(body, &v)
+	if v.CanRDNS {
+		t.Fatal("offers a lookup of a private address")
+	}
+	// Everyone together stays under the global cap.
+	f.m.rdnsUsed = nil
+	allowed := 0
+	for i := 0; i < rdnsAllRatePerHour+50; i++ {
+		if f.m.rdnsAllowed(fmt.Sprintf("user-%d", i%40)) {
+			allowed++
+		}
+	}
+	if allowed != rdnsAllRatePerHour {
+		t.Fatalf("allowed %d lookups an hour in all", allowed)
 	}
 }
 

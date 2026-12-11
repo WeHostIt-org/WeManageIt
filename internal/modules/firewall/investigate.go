@@ -411,7 +411,7 @@ func (m *Module) investigate(ctx context.Context, u platform.User, p netip.Prefi
 		return v.Flows[i].BytesIn+v.Flows[i].BytesOut > v.Flows[j].BytesIn+v.Flows[j].BytesOut
 	})
 	v.CanNote = m.mayInvestigate(ctx, u)
-	v.CanRDNS = v.CanNote && s.ReverseDNS && single
+	v.CanRDNS = v.CanNote && s.ReverseDNS && single && rdnsPublic(p.Addr())
 	v.CanBlock = admin
 	if v.CanNote {
 		v.Notes, _ = m.notesFor(ctx, u, p)
@@ -642,6 +642,11 @@ func (m *Module) reverseDNS(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Give one IPv4 or IPv6 address")
 		return
 	}
+	if !rdnsPublic(a) {
+		// Core's resolver may answer private zones; their names stay inside.
+		platform.Error(w, 400, "Reverse DNS is looked up for public addresses only")
+		return
+	}
 	if !m.rdnsAllowed(u.ID) {
 		platform.Error(w, 429, "Too many reverse DNS lookups; try again within the hour")
 		return
@@ -666,7 +671,37 @@ func (m *Module) reverseDNS(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// rdnsAllowed counts a person's lookups over the last hour.
+// rdnsRefused are ranges whose reverse zones are private, local or embed
+// another address (6to4, NAT64): asking for them could only reveal names
+// from Core's own network.
+var rdnsRefused = func() []netip.Prefix {
+	out := append([]netip.Prefix{}, specialRanges...)
+	for _, s := range []string{"255.255.255.255/32", "2002::/16", "64:ff9b:1::/48", "fec0::/10", "2001::/32"} {
+		out = append(out, netip.MustParsePrefix(s))
+	}
+	return out
+}()
+
+// rdnsPublic is whether an address may be looked up: a public unicast one.
+func rdnsPublic(a netip.Addr) bool {
+	a = a.Unmap()
+	if !a.IsValid() || a.Zone() != "" || a.IsUnspecified() || a.IsLoopback() || a.IsPrivate() || a.IsLinkLocalUnicast() || a.IsMulticast() || !a.IsGlobalUnicast() {
+		return false
+	}
+	for _, p := range rdnsRefused {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
+}
+
+// rdnsAllRatePerHour caps everyone's lookups together, so many holders
+// of the right cannot make Core a lookup service.
+const rdnsAllRatePerHour = 300
+
+// rdnsAllowed counts a person's lookups, and everyone's, over the last
+// hour.
 func (m *Module) rdnsAllowed(user string) bool {
 	m.rdnsMu.Lock()
 	defer m.rdnsMu.Unlock()
@@ -674,17 +709,25 @@ func (m *Module) rdnsAllowed(user string) bool {
 		m.rdnsUsed = map[string][]time.Time{}
 	}
 	now := m.now()
-	kept := m.rdnsUsed[user][:0]
-	for _, t := range m.rdnsUsed[user] {
-		if now.Sub(t) < time.Hour {
-			kept = append(kept, t)
+	total := 0
+	for who, list := range m.rdnsUsed {
+		kept := list[:0]
+		for _, t := range list {
+			if now.Sub(t) < time.Hour {
+				kept = append(kept, t)
+			}
 		}
+		if len(kept) == 0 {
+			delete(m.rdnsUsed, who)
+			continue
+		}
+		m.rdnsUsed[who] = kept
+		total += len(kept)
 	}
-	if len(kept) >= rdnsPerHour {
-		m.rdnsUsed[user] = kept
+	if len(m.rdnsUsed[user]) >= rdnsPerHour || total >= rdnsAllRatePerHour {
 		return false
 	}
-	m.rdnsUsed[user] = append(kept, now)
+	m.rdnsUsed[user] = append(m.rdnsUsed[user], now)
 	return true
 }
 
