@@ -40,6 +40,21 @@ func startCore(t *testing.T, db *pgxpool.Pool) *App {
 	return app
 }
 
+// startCoreIdle starts Core without the active-Core work (inventory
+// collection, exchange rates, cost rollups and the rest of StartLeader).
+// Close cancels that work but does not wait for it, so a collection still
+// running writes rows after Close returns; a Core that never starts it
+// leaves the rows as New left them.
+func startCoreIdle(t *testing.T, db *pgxpool.Pool) *App {
+	t.Helper()
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{2}, 32))
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{HighAvailability: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
 // TestTenancyInventory is the classification check: every table Core
 // creates is in tenancy.Registry (platform-global, tenant-owned or
 // shared-readable), every table the registry adopts exists, and every one
@@ -155,7 +170,7 @@ func TestTenancyUpgrade(t *testing.T) {
 	defer cancel()
 	db, done := editionTestDatabase(t, ctx, raw)
 	defer done()
-	startCore(t, db).Close()
+	startCoreIdle(t, db).Close()
 	for _, sql := range []string{
 		`INSERT INTO environments(id,name,endpoint) SELECT gen_random_uuid(),'env-'||g,'agent://'||g FROM generate_series(1,20) g`,
 		`INSERT INTO stacks(id,environment_id,name,definition) SELECT gen_random_uuid(),e.id,'stack-'||e.name,'services: {}' FROM environments e`,
@@ -166,7 +181,7 @@ func TestTenancyUpgrade(t *testing.T) {
 		}
 	}
 	first := contents(t, db)
-	startCore(t, db).Close()
+	startCoreIdle(t, db).Close()
 	second := contents(t, db)
 	noisy := map[string]bool{}
 	for _, name := range changed(first, second) {
@@ -182,10 +197,10 @@ func TestTenancyUpgrade(t *testing.T) {
 	before := contents(t, db)
 	// The upgrade runs inside New, before the leader's background work
 	// starts. That work (inventory collection, exchange rates, cost
-	// rollups) writes on its own timer, so it is stopped before the rows
-	// are compared, as for the restart that found the noisy tables above;
-	// otherwise the result depends on how long the comparison takes.
-	app := startCore(t, db)
+	// rollups) writes on its own timer and is not waited for by Close, so
+	// it never starts here, as for the restart that found the noisy tables
+	// above; otherwise the result depends on how long it runs.
+	app := startCoreIdle(t, db)
 	app.Close()
 	after := contents(t, db)
 	for _, name := range changed(before, after) {
