@@ -53,6 +53,7 @@ These pages describe the core and WeManageIt nodes of graph Flows: what each one
 | Compress | `core.compress` | Files | Puts items' files in ZIP archives, or gzips each file. | [compress.md](compress.md) |
 | Decompress | `core.decompress` | Files | Unpacks ZIP, gzip, tar and tar.gz archives into files. | [decompress.md](decompress.md) |
 | SFTP | `core.sftp` | Files | Lists, downloads, uploads, deletes and renames files on a host over SFTP, with an SSH Credential. | [sftp.md](sftp.md) |
+| Secret Scan | `core.secretScan` | Files | Looks for passwords, keys and tokens in items' files, such as a repository's, and outputs where they are, never the secret. | [secret-scan.md](secret-scan.md) |
 | HTTP Request | `core.http` | Core | Calls any HTTP API, with a Credential or none, and turns the response into items. | [http-request.md](http-request.md) |
 | Database | `core.database` | Core | Runs SQL on a PostgreSQL, MySQL, MariaDB or SQL Server Connection Resource: a query with bound parameters, or a select, insert, update, upsert or delete. | [database.md](database.md) |
 | Object Storage | `core.objectStorage` | Core | Lists, reads, writes, copies and deletes objects in an S3 bucket, and makes presigned URLs. | [object-storage.md](object-storage.md) |

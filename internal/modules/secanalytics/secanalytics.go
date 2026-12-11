@@ -100,7 +100,7 @@ CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',2);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, fimSchema, casesSchema, assessSchema}
+var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -147,6 +147,13 @@ type Module struct {
 	// Compliance module's own loop does not run (an edition without its
 	// pages); nil elsewhere.
 	ExpireWaivers func(ctx context.Context)
+	// Notify sends a security report to the Alerters (the alerts module);
+	// nil leaves reports to download only.
+	Notify func(ctx context.Context, key, title, message string) error
+	// BurnDown reads open vulnerability findings per day as a person may
+	// see them (the vulnerabilities module); nil leaves the burn-down out of
+	// security reports. ok is false when the person may see none.
+	BurnDown func(ctx context.Context, u platform.User, envs []string, from, to time.Time) (b VulnBurnDown, ok bool, err error)
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -159,6 +166,16 @@ type Module struct {
 	scanning sync.Map
 	// assessing holds the Servers being assessed on this Core.
 	assessing sync.Map
+	// secrets is where the secret scanner stopped reading.
+	secrets *secretState
+	// maskCache keeps, per tenant, whether Observe masks secrets at ingest
+	// and the fingerprint key.
+	maskCache struct {
+		mu sync.Mutex
+		by map[tenant.ID]*maskEntry
+	}
+	// hunts bounds the hunts running at once on this Core.
+	hunts chan struct{}
 }
 
 type cachedSettings struct {
@@ -211,7 +228,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, state: map[string]*sourceState{}}, nil
+	return &Module{DB: db, state: map[string]*sourceState{}, hunts: make(chan struct{}, maxHunts)}, nil
 }
 
 func (m *Module) now() time.Time {
@@ -239,11 +256,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/detections/test", m.testRule)
 	mux.HandleFunc("POST /api/detections/sigma", m.convertSigma)
 	mux.HandleFunc("GET /api/detections/fields", m.fields)
+	mux.HandleFunc("GET /api/detections/coverage", m.coverageView)
 	mux.HandleFunc("GET /api/detections/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/detections/settings", m.saveSettings)
 	m.registerFIM(mux)
 	m.registerCases(mux)
 	m.registerAssess(mux)
+	m.registerHunt(mux)
+	m.registerSecrets(mux)
+	m.registerReports(mux)
 }
 
 // Settings are the detection engine's settings, kept in the settings
@@ -350,6 +371,7 @@ func (m *Module) Run(ctx context.Context) {
 	next := time.Time{}
 	upkeep := time.Time{}
 	deadlines := time.Time{}
+	secretsAt := time.Time{}
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -368,6 +390,13 @@ func (m *Module) Run(ctx context.Context) {
 		}
 		if m.Assess != nil {
 			m.assessDue(ctx)
+		}
+		if now.Sub(secretsAt) >= time.Minute {
+			secretsAt = now
+			if err := m.ScanSecretsOnce(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "Secret scanning: a scan failed", "error", err)
+			}
+			m.reportDue(ctx)
 		}
 		if now.Sub(deadlines) >= time.Minute {
 			deadlines = now
@@ -410,6 +439,9 @@ func (m *Module) Upkeep(ctx context.Context) error {
 		return err
 	}
 	if err := m.caseUpkeep(ctx); err != nil {
+		return err
+	}
+	if err := m.secretUpkeep(ctx); err != nil {
 		return err
 	}
 	// A year of daily assessment scores is kept for the trend.

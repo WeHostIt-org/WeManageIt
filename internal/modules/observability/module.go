@@ -78,6 +78,10 @@ type Module struct {
 	Addons AddonLister
 	// Notify sends an informational message to Alerters (reports).
 	Notify func(ctx context.Context, e Event) error
+	// MaskLogs masks secrets in a log line's body and attributes before
+	// it is stored (Security analytics' secret scanning, off unless its
+	// settings turn it on); nil stores lines as they arrive.
+	MaskLogs func(ctx context.Context, text string) string
 	// Dashboard reads a dashboard as a user (dashboards module).
 	Dashboard DashboardReader
 	// ReachOf is a stored user's reach (auth), for work done on their behalf.
@@ -290,6 +294,12 @@ func (m *Module) write(ctx context.Context, from ingest.Sender, b ingest.Batch) 
 	}
 	for i := range b.Logs {
 		b.Logs[i].Labels = ingest.Stamp(b.Logs[i].Labels, from)
+		if m.MaskLogs != nil {
+			b.Logs[i].Body = m.MaskLogs(ctx, b.Logs[i].Body)
+			for k, v := range b.Logs[i].Attrs {
+				b.Logs[i].Attrs[k] = m.MaskLogs(ctx, v)
+			}
+		}
 	}
 	for i := range b.Spans {
 		b.Spans[i].Labels = ingest.Stamp(b.Spans[i].Labels, from)

@@ -16220,6 +16220,110 @@ pub struct Detection {
     pub truncated: bool,
 }
 
+/// `DetectionCoverage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverage {
+    #[serde(rename = "other", skip_serializing_if = "::std::option::Option::is_none")]
+    pub other: ::std::option::Option<::std::vec::Vec<DetectionCoverageOtherItem>>,
+    #[serde(rename = "tactics", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tactics: ::std::option::Option<::std::vec::Vec<DetectionCoverageTacticsItem>>,
+    #[serde(rename = "totals")]
+    pub totals: DetectionCoverageTotals,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverageOtherItem {
+    #[serde(rename = "enabled")]
+    pub enabled: i64,
+    #[serde(rename = "hits30d")]
+    pub hits30d: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<DetectionCoverageOtherItemRulesItem>>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverageOtherItemRulesItem {
+    #[serde(rename = "hits30d")]
+    pub hits30d: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tag")]
+    pub tag: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverageTacticsItem {
+    #[serde(rename = "covered")]
+    pub covered: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "techniques", skip_serializing_if = "::std::option::Option::is_none")]
+    pub techniques: ::std::option::Option<::std::vec::Vec<DetectionCoverageTacticsItemTechniquesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverageTacticsItemTechniquesItem {
+    #[serde(rename = "enabled")]
+    pub enabled: i64,
+    #[serde(rename = "hits30d")]
+    pub hits30d: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<DetectionCoverageTacticsItemTechniquesItemRulesItem>>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverageTacticsItemTechniquesItemRulesItem {
+    #[serde(rename = "hits30d")]
+    pub hits30d: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "tag")]
+    pub tag: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DetectionCoverageTotals {
+    #[serde(rename = "covered")]
+    pub covered: i64,
+    #[serde(rename = "drafted")]
+    pub drafted: i64,
+    #[serde(rename = "gaps")]
+    pub gaps: i64,
+    #[serde(rename = "techniques")]
+    pub techniques: i64,
+    #[serde(rename = "withHits")]
+    pub with_hits: i64,
+}
+
 /// `DetectionFalsePositive` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -29911,6 +30015,172 @@ pub struct HostWaiverServersItem {
     pub name: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+}
+
+pub type HuntExport = ::std::string::String;
+
+/// `HuntQuery` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntQuery {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "facets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub facets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hours")]
+    pub hours: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastRunAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "shared")]
+    pub shared: bool,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "where")]
+    pub r#where: ::std::string::String,
+}
+
+/// `HuntQueryInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntQueryInput {
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "facets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub facets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hours: ::std::option::Option<i64>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "server", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "shared", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shared: ::std::option::Option<bool>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "where", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#where: ::std::option::Option<::std::string::String>,
+}
+
+/// `HuntResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntResult {
+    #[serde(rename = "buckets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub buckets: ::std::option::Option<::std::vec::Vec<HuntResultBucketsItem>>,
+    #[serde(rename = "compared")]
+    pub compared: bool,
+    #[serde(rename = "facets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub facets: ::std::option::Option<::std::vec::Vec<HuntResultFacetsItem>>,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "matched")]
+    pub matched: i64,
+    #[serde(rename = "more")]
+    pub more: bool,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "previousMatched")]
+    pub previous_matched: i64,
+    #[serde(rename = "previousMore")]
+    pub previous_more: bool,
+    #[serde(rename = "records", skip_serializing_if = "::std::option::Option::is_none")]
+    pub records: ::std::option::Option<::std::vec::Vec<HuntResultRecordsItem>>,
+    #[serde(rename = "scanned")]
+    pub scanned: i64,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+    #[serde(rename = "tookMs")]
+    pub took_ms: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntResultBucketsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "previous")]
+    pub previous: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntResultFacetsItem {
+    #[serde(rename = "field")]
+    pub field: ::std::string::String,
+    #[serde(rename = "others")]
+    pub others: i64,
+    #[serde(rename = "type")]
+    pub r#type: ::std::string::String,
+    #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
+    pub values: ::std::option::Option<::std::vec::Vec<HuntResultFacetsItemValuesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntResultFacetsItemValuesItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntResultRecordsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `HuntRun` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct HuntRun {
+    #[serde(rename = "compare", skip_serializing_if = "::std::option::Option::is_none")]
+    pub compare: ::std::option::Option<bool>,
+    #[serde(rename = "facets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub facets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hours: ::std::option::Option<i64>,
+    #[serde(rename = "limit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limit: ::std::option::Option<i64>,
+    #[serde(rename = "server", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "where", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#where: ::std::option::Option<::std::string::String>,
 }
 
 /// `ICSFeed` in the OpenAPI contract.
@@ -59259,6 +59529,111 @@ pub struct SecretBackendTest {
     pub key: ::std::string::String,
 }
 
+/// `SecretFinding` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretFinding {
+    #[serde(rename = "alerted")]
+    pub alerted: bool,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "environmentId")]
+    pub environment_id: ::std::string::String,
+    #[serde(rename = "excerpt")]
+    pub excerpt: ::std::string::String,
+    #[serde(rename = "firstAt")]
+    pub first_at: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "kindLabel")]
+    pub kind_label: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "origin")]
+    pub origin: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "statusAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub status_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "statusBy")]
+    pub status_by: ::std::string::String,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+/// `SecretOverview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretOverview {
+    #[serde(rename = "available")]
+    pub available: bool,
+    #[serde(rename = "byKind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub by_kind: ::std::option::Option<::std::vec::Vec<SecretOverviewByKindItem>>,
+    #[serde(rename = "canSettings")]
+    pub can_settings: bool,
+    #[serde(rename = "canTriage")]
+    pub can_triage: bool,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "falsePositives")]
+    pub false_positives: i64,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::vec::Vec<SecretOverviewKindsItem>>,
+    #[serde(rename = "maskAtIngest")]
+    pub mask_at_ingest: bool,
+    #[serde(rename = "new24h")]
+    pub new24h: i64,
+    #[serde(rename = "open")]
+    pub open: i64,
+    #[serde(rename = "resolved")]
+    pub resolved: i64,
+    #[serde(rename = "scan")]
+    pub scan: SecretOverviewScan,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretOverviewByKindItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretOverviewKindsItem {
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretOverviewScan {
+    #[serde(rename = "found")]
+    pub found: i64,
+    #[serde(rename = "lastRunAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_run_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lines")]
+    pub lines: i64,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "tookMs")]
+    pub took_ms: i64,
+}
+
 /// `SecretReferenceBackend` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -59355,6 +59730,20 @@ pub struct SecretReferenceTestResult {
     pub version: i64,
 }
 
+/// `SecretSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretSettings {
+    #[serde(rename = "alertsPerDay", skip_serializing_if = "::std::option::Option::is_none")]
+    pub alerts_per_day: ::std::option::Option<i64>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "maskAtIngest", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mask_at_ingest: ::std::option::Option<bool>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
 /// `SecretStage` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -59365,6 +59754,16 @@ pub struct SecretStage {
     pub ca: ::std::option::Option<::std::string::String>,
     #[serde(rename = "clientSecret", skip_serializing_if = "::std::option::Option::is_none")]
     pub client_secret: ::std::option::Option<::std::string::String>,
+}
+
+/// `SecretStatusInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecretStatusInput {
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
 }
 
 /// `SectionPolicies` in the OpenAPI contract.
@@ -59435,6 +59834,152 @@ pub struct SectionViewLocksValue {
     pub name: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
+}
+
+/// `SecurityDigest` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigest {
+    #[serde(rename = "cases")]
+    pub cases: SecurityDigestCases,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "exposure")]
+    pub exposure: SecurityDigestExposure,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "hits")]
+    pub hits: SecurityDigestHits,
+    #[serde(rename = "other")]
+    pub other: SecurityDigestOther,
+    #[serde(rename = "scope")]
+    pub scope: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+    #[serde(rename = "topRules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub top_rules: ::std::option::Option<::std::vec::Vec<SecurityDigestTopRulesItem>>,
+    #[serde(rename = "vulnerabilities", skip_serializing_if = "::std::option::Option::is_none")]
+    pub vulnerabilities: ::std::option::Option<SecurityDigestVulnerabilities>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestCases {
+    #[serde(rename = "acknowledged")]
+    pub acknowledged: i64,
+    #[serde(rename = "closed")]
+    pub closed: i64,
+    #[serde(rename = "meanAcknowledgeMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mean_acknowledge_minutes: ::std::option::Option<f64>,
+    #[serde(rename = "meanResolveHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mean_resolve_hours: ::std::option::Option<f64>,
+    #[serde(rename = "openNow")]
+    pub open_now: i64,
+    #[serde(rename = "opened")]
+    pub opened: i64,
+    #[serde(rename = "overdue")]
+    pub overdue: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestExposure {
+    #[serde(rename = "delta")]
+    pub delta: i64,
+    #[serde(rename = "openAtStart")]
+    pub open_at_start: i64,
+    #[serde(rename = "openNow")]
+    pub open_now: i64,
+    #[serde(rename = "opened")]
+    pub opened: i64,
+    #[serde(rename = "resolved")]
+    pub resolved: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestHits {
+    #[serde(rename = "bySeverity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub by_severity: ::std::option::Option<::std::vec::Vec<SecurityDigestHitsBySeverityItem>>,
+    #[serde(rename = "falsePositives")]
+    pub false_positives: i64,
+    #[serde(rename = "openNow")]
+    pub open_now: i64,
+    #[serde(rename = "previous")]
+    pub previous: i64,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestHitsBySeverityItem {
+    #[serde(rename = "hits")]
+    pub hits: i64,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestOther {
+    #[serde(rename = "assessedServers")]
+    pub assessed_servers: i64,
+    #[serde(rename = "fileChanges")]
+    pub file_changes: i64,
+    #[serde(rename = "fileChangesOutsideUpdates")]
+    pub file_changes_outside_updates: i64,
+    #[serde(rename = "scoreAtStart", skip_serializing_if = "::std::option::Option::is_none")]
+    pub score_at_start: ::std::option::Option<f64>,
+    #[serde(rename = "scoreNow", skip_serializing_if = "::std::option::Option::is_none")]
+    pub score_now: ::std::option::Option<f64>,
+    #[serde(rename = "secretsNew")]
+    pub secrets_new: i64,
+    #[serde(rename = "secretsOpen")]
+    pub secrets_open: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestTopRulesItem {
+    #[serde(rename = "falsePositives")]
+    pub false_positives: i64,
+    #[serde(rename = "hits")]
+    pub hits: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "severity")]
+    pub severity: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestVulnerabilities {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<::std::vec::Vec<SecurityDigestVulnerabilitiesDaysItem>>,
+    #[serde(rename = "fixed")]
+    pub fixed: i64,
+    #[serde(rename = "openAtStart")]
+    pub open_at_start: i64,
+    #[serde(rename = "openNow")]
+    pub open_now: i64,
+    #[serde(rename = "opened")]
+    pub opened: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityDigestVulnerabilitiesDaysItem {
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "open")]
+    pub open: i64,
 }
 
 /// `SecurityEvent` in the OpenAPI contract.
@@ -59560,6 +60105,56 @@ pub struct SecurityPolicy {
     pub step_up_operations: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "twoPersonAdmin", skip_serializing_if = "::std::option::Option::is_none")]
     pub two_person_admin: ::std::option::Option<bool>,
+}
+
+/// `SecurityReportDelivery` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityReportDelivery {
+    #[serde(rename = "actor")]
+    pub actor: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+}
+
+/// `SecurityReportSend` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityReportSend {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+}
+
+/// `SecurityReportSent` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityReportSent {
+    #[serde(rename = "sent")]
+    pub sent: ::std::string::String,
+}
+
+/// `SecurityReportSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityReportSettings {
+    #[serde(rename = "day", skip_serializing_if = "::std::option::Option::is_none")]
+    pub day: ::std::option::Option<i64>,
+    #[serde(rename = "hour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hour: ::std::option::Option<i64>,
+    #[serde(rename = "timezone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub timezone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "weekly", skip_serializing_if = "::std::option::Option::is_none")]
+    pub weekly: ::std::option::Option<bool>,
 }
 
 /// `SecuritySummary` in the OpenAPI contract.
