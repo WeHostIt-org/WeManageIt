@@ -67,7 +67,7 @@ function Digest({ d }: { d: SecurityDigest }) {
           {
             label: "Mean Time to Acknowledge",
             value: duration(d.cases.meanAcknowledgeMinutes),
-            detail: `${d.cases.acknowledged} Cases`,
+            detail: `${d.cases.acknowledged} ${d.cases.acknowledged === 1 ? "Case" : "Cases"}`,
           },
           {
             label: "Exposure",
@@ -155,7 +155,7 @@ function Digest({ d }: { d: SecurityDigest }) {
         </Panel>
       </div>
       <Panel title="Vulnerability Burn-Down">
-        {v ? (
+        {v && v.days.some((p) => p.open > 0) ? (
           <>
             <p className="panel-text">{burnSummary(v)}</p>
             <BarChart
@@ -166,6 +166,8 @@ function Digest({ d }: { d: SecurityDigest }) {
               ]}
             />
           </>
+        ) : v ? (
+          <p className="panel-text">{burnSummary(v)}</p>
         ) : (
           <p className="panel-text">
             Not included: there are no vulnerability findings you may see in
@@ -173,10 +175,12 @@ function Digest({ d }: { d: SecurityDigest }) {
           </p>
         )}
       </Panel>
-      <Panel title="Top Rules" flush>
-        {d.topRules.length === 0 ? (
+      {d.topRules.length === 0 ? (
+        <Panel title="Top Rules">
           <p className="panel-text">No rule had hits in the period.</p>
-        ) : (
+        </Panel>
+      ) : (
+        <Panel title="Top Rules" flush>
           <div className="table-scroll">
             <table aria-label="Rules with the most hits">
               <thead>
@@ -203,8 +207,8 @@ function Digest({ d }: { d: SecurityDigest }) {
               </tbody>
             </table>
           </div>
-        )}
-      </Panel>
+        </Panel>
+      )}
     </>
   );
 }
