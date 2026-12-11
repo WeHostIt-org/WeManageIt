@@ -285,13 +285,13 @@ func TestQuotaInstall(t *testing.T) {
 	}
 	installQuotas(ctx, db)
 	var enabled string
-	if err := db.QueryRow(ctx, `SELECT tgenabled::text FROM pg_trigger WHERE tgname='wmi_quota_servers'`).Scan(&enabled); err != nil || enabled != "O" {
+	if err := db.QueryRow(ctx, `SELECT tgenabled::text FROM pg_trigger WHERE tgname='wmi_quota_servers' AND tgrelid='environments'::regclass`).Scan(&enabled); err != nil || enabled != "O" {
 		t.Fatalf("trigger state %q %v", enabled, err)
 	}
 	if _, err := db.Exec(ctx, RollbackSQL); err != nil {
 		t.Fatalf("rollback: %v", err)
 	}
-	if n := count(t, db, `SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'wmi\_quota\_%'`); n != 0 {
+	if n := count(t, db, `SELECT count(*) FROM pg_trigger g JOIN pg_class c ON c.oid=g.tgrelid WHERE g.tgname LIKE 'wmi\_quota\_%' AND c.relnamespace=current_schema()::regnamespace`); n != 0 {
 		t.Fatalf("%d quota triggers left", n)
 	}
 	if n := count(t, db, `SELECT count(*) FROM pg_proc WHERE proname LIKE 'wmi\_quota\_%' AND pronamespace=current_schema()::regnamespace`); n != 0 {
