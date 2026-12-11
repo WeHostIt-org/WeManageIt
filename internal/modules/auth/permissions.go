@@ -236,6 +236,12 @@ var Rights = []Right{
 		match: []string{"GET /api/costs*", "!GET /api/costs/lines", "!GET /api/costs/manual", "!GET /api/costs/settings"}},
 	{Name: "costs.manage", Label: "Manage costs", Description: "Every cost, including account-level and unattached costs; manual costs, budgets, assigning costs to Servers, currency rates and Cost settings.",
 		match: []string{"* /api/costs*"}},
+	{Name: "cloud.read", Label: "View cloud", Description: "The Cloud page: provider connections (never their tokens), their catalogs and rails, pools, proposals and activity, and the cloud servers linked to Servers the person can read. Changes nothing.",
+		match: []string{"GET /api/cloud*"}},
+	{Name: "cloud.provision", Label: "Create cloud servers", Description: "Applies to provider connections an administrator allowed changes on: create servers within the connection's rails (with a recent sign-in, the change calendar and Approvals when Cloud settings ask); resize, stop and start servers WeManageIt created, never a pool's (stop and resize with the name typed and a recent sign-in, a resize within the rails); protect servers; and cancel one's own waiting changes. Destroying needs Destroy Cloud Servers.",
+		match: []string{"POST /api/cloud/servers", "POST /api/cloud/servers/{id}/change", "POST /api/cloud/servers/{id}/protect", "POST /api/cloud/operations/{id}/cancel"}},
+	{Name: "cloud.destroy", Label: "Destroy cloud servers", Separated: true, Description: "Applies to servers WeManageIt created on connections that allow destroying: destroy one with its name typed and a recent sign-in, after WeManageIt proves from the provider's tags that it created it. Never servers found in an account, protected ones or ones with data volumes.",
+		match: []string{"POST /api/cloud/servers/{id}/destroy"}},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
 		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
 	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",
@@ -262,7 +268,43 @@ func rightOf(name string) (Right, bool) {
 			return r, true
 		}
 	}
+	if pluginRightName.MatchString(name) {
+		// A plugin's own right (plugin API 11): it covers no Core operation,
+		// only the plugin handlers that name it, and like other rights for
+		// changing other systems it is separated from administration.
+		return Right{Name: name, Label: name, Separated: true}, true
+	}
 	return Right{}, false
+}
+
+// pluginRightName is the form of a plugin's right: plugin:<plugin>:<right>.
+var pluginRightName = regexp.MustCompile(`^plugin:[a-z0-9][a-z0-9.-]{0,99}:[a-z][a-z0-9-]{0,31}$`)
+
+// allRights is Core's rights and the installed plugins' (plugin API 11).
+func (m *Module) allRights(ctx context.Context) []Right {
+	out := slices.Clone(Rights)
+	if m.PluginRights != nil {
+		for _, r := range m.PluginRights(ctx) {
+			r.Separated = true
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// undeclaredPluginRight names a plugin right in rights that no installed
+// plugin declares, or "".
+func (m *Module) undeclaredPluginRight(ctx context.Context, rights []string) string {
+	declared := map[string]bool{}
+	for _, r := range m.allRights(ctx) {
+		declared[r.Name] = true
+	}
+	for _, name := range rights {
+		if strings.HasPrefix(name, "plugin:") && !declared[name] {
+			return name
+		}
+	}
+	return ""
 }
 
 // matches reports whether a right covers an operation.
@@ -459,7 +501,7 @@ func (m *Module) accessCatalog(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	platform.JSON(w, 200, Catalog{Kinds: ResourceKinds, Levels: Levels, Specifics: Specifics, Rights: Rights})
+	platform.JSON(w, 200, Catalog{Kinds: ResourceKinds, Levels: Levels, Specifics: Specifics, Rights: m.allRights(r.Context())})
 }
 
 // Permission is a grant to a person or group.
@@ -851,6 +893,10 @@ func (m *Module) saveRole(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := in.validate(); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if name := m.undeclaredPluginRight(r.Context(), in.Rights); name != "" {
+		platform.Error(w, 400, "Unknown right "+name+": no installed plugin declares it")
 		return
 	}
 	actor := platform.CurrentUser(r)

@@ -28,6 +28,7 @@ export const helpTopics = {
   cache: { file: "CACHE.md" },
   changes: { file: "CHANGE-CALENDAR.md" },
   checkouts: { file: "CHECKOUTS.md" },
+  cloud: { file: "CLOUD.md" },
   compliance: { file: "COMPLIANCE.md" },
   connections: { file: "AUTOMATION-RESOURCES.md" },
   containers: { file: "CONTAINERS.md" },

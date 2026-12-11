@@ -36,6 +36,7 @@ import (
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/clienterrors"
+	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
@@ -2027,6 +2028,21 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
+	// Plugin API 11: guarded plugin actions need the plugin's right, which
+	// role templates may grant, and ask the Change Calendar where there is
+	// one (an edition without it has no freezes to answer).
+	pluginModule.Host.HoldsRight = a.UserHoldsRight
+	pluginModule.Host.ChangeGate = func(context.Context, platform.User, string, string, []string) error { return nil }
+	if has("changes") {
+		pluginModule.Host.ChangeGate = crowdsecModule.ChangeGate
+	}
+	a.PluginRights = func(ctx context.Context) []auth.Right {
+		var out []auth.Right
+		for _, r := range pluginModule.DeclaredRights(ctx) {
+			out = append(out, auth.Right{Name: r.Name, Label: r.Label, Description: r.Description, Separated: true})
+		}
+		return out
+	}
 	crowdsecModule.Plugins = func(ctx context.Context) []string {
 		list, err := pluginModule.Plugins(ctx)
 		if err != nil {
@@ -2062,6 +2078,85 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// CrowdSec's guarded decision path.
 		firewallModule.AddBanner(firewall.CrowdSecBanner(crowdsecModule, db))
 		firewallModule.SetCrowdSec(crowdsecModule)
+	}
+	// Cloud Provisioning (docs/CLOUD.md): provider connections with sealed
+	// tokens and fixed endpoints, the servers in their accounts, and
+	// creating, destroying and autoscaling servers inside budget rails.
+	// Only the active Core reads providers or acts on them.
+	cloudModule, err := cloud.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	cloudModule.CanRead, cloudModule.HasRight, cloudModule.StepUp = a.CanRead, a.HasRight, a.Recent
+	cloudModule.Raise, cloudModule.Resolve = alertModule.Raise, alertModule.Resolve
+	// Creates and destroys: a single-use key per new server, Approvals and
+	// the change calendar as for other changes to infrastructure.
+	cloudModule.Install = func(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (cloud.MachineInstall, error) {
+		in, err := agentModule.IssueMachineInstall(ctx, keyName, serverName, ttl, autoApprove)
+		return cloud.MachineInstall{KeyID: in.KeyID, Token: in.Token, Core: in.Core, CASHA256: in.CASHA256, SystemRoots: in.SystemRoots, ExpiresAt: in.ExpiresAt}, err
+	}
+	cloudModule.RevokeKey = agentModule.RevokeKey
+	cloudModule.KeyUsed = func(ctx context.Context, id string) bool {
+		var used bool
+		_ = db.QueryRow(ctx, `SELECT uses>0 FROM agent_keys WHERE id=$1`, id).Scan(&used)
+		return used
+	}
+	cloudModule.OpenApproval, cloudModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind(cloud.ApprovalKind, approvals.Kind{Permit: cloudModule.ApprovalPermit, Resolved: cloudModule.ApprovalResolved})
+	if has("changes") {
+		cloudModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string, automatic bool) error {
+			origin := platform.OriginManual
+			if automatic {
+				origin = platform.OriginAutomation
+			}
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: origin})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
+	cloudModule.LinkFound = func(ctx context.Context, provider, externalID, ipv4 string) string {
+		// The inventory's Server asset carrying the cloud instance ID (from
+		// an agent that reports it), or else the public address.
+		var env string
+		_ = db.QueryRow(ctx, `SELECT substr(a.key,8) FROM inventory_identifiers i JOIN inventory_assets a ON a.id=i.asset_id
+ WHERE a.key LIKE 'server:%' AND i.trusted AND ((i.scheme=$1 AND i.value=$2) OR ($3<>'' AND i.scheme='ip' AND i.value=$3))
+ ORDER BY (i.scheme=$1) DESC LIMIT 1`, "cloud-instance:"+provider, externalID, ipv4).Scan(&env)
+		return env
+	}
+	// The autoscaler reads the pools' Servers' host metrics (CPU and memory
+	// use, sampled by Monitoring, dated by Core), each Server's newest
+	// samples and a bounded number of them; a Server without a reported
+	// memory total gives -1, which the autoscaler does not trust.
+	cloudModule.Samples = func(ctx context.Context, servers []string, since time.Time) (map[string][]cloud.Sample, error) {
+		read, err := monitoring.UsageSince(ctx, db, servers, since, monitoring.UsagePerServer)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string][]cloud.Sample, len(read))
+		for id, list := range read {
+			for _, s := range list {
+				out[id] = append(out[id], cloud.Sample{At: s.At, CPU: s.CPU, Memory: s.Memory})
+			}
+		}
+		return out, nil
+	}
+	// Scale-in removes only Servers whose engine answered lately with no
+	// containers and no volumes; the last check before a delete asks the
+	// engine itself.
+	cloudModule.Workloads = func(ctx context.Context, server string, fresh bool) (cloud.Workload, error) {
+		n, v, at, err := containerModule.Workload(ctx, server, fresh)
+		return cloud.Workload{Containers: n, Volumes: v, At: at}, err
+	}
+	cloudModule.Register(route("cloud", private))
+	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
+	if has("cloud") {
+		inventoryModule.AddSource(cloudModule.InventorySource())
+		metricsModule.Registry.Collect(cloudModule.ObserveSamples)
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after

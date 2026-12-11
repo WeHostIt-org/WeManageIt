@@ -5764,6 +5764,272 @@ impl Client {
         self.call("PUT", "/api/intrusion/never-ban", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the Cloud overview.
+    ///
+    /// Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).
+    ///
+    /// `GET /api/cloud` · requires any role.
+    pub async fn read_cloud_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud", query, None).await
+    }
+
+    /// List cloud providers.
+    ///
+    /// Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/provider-kinds` · requires any role.
+    pub async fn list_cloud_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/provider-kinds", query, None).await
+    }
+
+    /// List provider connections.
+    ///
+    /// Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/providers` · requires any role.
+    pub async fn list_provider_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/providers", query, None).await
+    }
+
+    /// Add a provider connection.
+    ///
+    /// The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.
+    ///
+    /// `POST /api/cloud/providers` · requires administrator.
+    ///
+    /// Body schema: `CloudConnectionInput` in the OpenAPI contract.
+    pub async fn add_provider_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/providers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a provider connection.
+    ///
+    /// Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.
+    ///
+    /// `PUT /api/cloud/providers/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudConnectionInput` in the OpenAPI contract.
+    pub async fn change_provider_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/providers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a provider connection.
+    ///
+    /// Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.
+    ///
+    /// `POST /api/cloud/providers/{id}/archive` · requires administrator.
+    pub async fn archive_provider_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/providers/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a provider account now.
+    ///
+    /// Reads the account's servers and catalog at once; changes nothing at the provider. Audited.
+    ///
+    /// `POST /api/cloud/providers/{id}/refresh` · requires administrator.
+    pub async fn read_provider_account_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/providers/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a provider's catalog.
+    ///
+    /// Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/providers/{id}/catalog` · requires any role.
+    pub async fn read_provider_s_catalog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/providers/{id}/catalog", &[("id", id)]), query, None).await
+    }
+
+    /// List cloud servers.
+    ///
+    /// Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+    ///
+    /// `GET /api/cloud/servers` · requires any role.
+    pub async fn list_cloud_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/servers", query, None).await
+    }
+
+    /// Read a cloud server.
+    ///
+    /// 404 when the caller may not read its Server.
+    ///
+    /// `GET /api/cloud/servers/{id}` · requires any role.
+    pub async fn read_cloud_server(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/servers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read the Cloud settings.
+    ///
+    /// The kill switch, approval policy and enrolment window. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/settings` · requires any role.
+    pub async fn read_cloud_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/settings", query, None).await
+    }
+
+    /// Create a cloud server.
+    ///
+    /// Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+    ///
+    /// `POST /api/cloud/servers` · requires any role.
+    ///
+    /// Body schema: `CloudCreateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_cloud_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/servers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Destroy a cloud server.
+    ///
+    /// Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/destroy` · requires any role.
+    ///
+    /// Body schema: `CloudDestroyInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn destroy_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/destroy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resize, stop or start a cloud server.
+    ///
+    /// kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).
+    ///
+    /// `POST /api/cloud/servers/{id}/change` · requires any role.
+    ///
+    /// Body schema: `CloudChangeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn resize_stop_or_start_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Protect a cloud server.
+    ///
+    /// Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/protect` · requires any role.
+    ///
+    /// Body schema: `CloudProtectInput` in the OpenAPI contract.
+    pub async fn protect_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/protect", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Cloud activity.
+    ///
+    /// Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/operations` · requires any role.
+    pub async fn list_cloud_activity(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/operations", query, None).await
+    }
+
+    /// List cloud housekeeping findings.
+    ///
+    /// Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/findings` · requires any role.
+    pub async fn list_cloud_housekeeping_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/findings", query, None).await
+    }
+
+    /// Cancel a Cloud change.
+    ///
+    /// Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+    ///
+    /// `POST /api/cloud/operations/{id}/cancel` · requires any role.
+    pub async fn cancel_cloud_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/operations/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Change the Cloud settings.
+    ///
+    /// Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).
+    ///
+    /// `PUT /api/cloud/settings` · requires administrator.
+    ///
+    /// Body schema: `CloudSettings` in the OpenAPI contract.
+    pub async fn change_cloud_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/cloud/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List cloud pools.
+    ///
+    /// Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools` · requires any role.
+    pub async fn list_cloud_pools(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/pools", query, None).await
+    }
+
+    /// Add a cloud pool.
+    ///
+    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+    ///
+    /// `POST /api/cloud/pools` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn add_cloud_pool<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/pools", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Estimate a cloud pool.
+    ///
+    /// What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=<id> when changing a pool. Changes nothing.
+    ///
+    /// `POST /api/cloud/pools/estimate` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn estimate_cloud_pool<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/pools/estimate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a cloud pool.
+    ///
+    /// Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}` · requires any role.
+    pub async fn read_cloud_pool(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a cloud pool.
+    ///
+    /// Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in on needs the Destroy Cloud Servers right; turning it off ends any drain at once. Audited (cloud.pool.change).
+    ///
+    /// `PUT /api/cloud/pools/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn change_cloud_pool<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/pools/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a cloud pool.
+    ///
+    /// Refused (409) while the pool still has servers. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/archive` · requires administrator.
+    pub async fn archive_cloud_pool(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List a pool's decisions.
+    ///
+    /// The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}/events` · requires any role.
+    pub async fn list_pool_s_decisions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Resume a stopped cloud pool.
+    ///
+    /// Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/resume` · requires administrator.
+    pub async fn resume_stopped_cloud_pool(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).

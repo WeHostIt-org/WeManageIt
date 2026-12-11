@@ -2,8 +2,15 @@ package tenancy
 
 import (
 	"context"
+	"net/url"
+	"os"
 	"slices"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wemanageit/internal/platform"
 )
 
 // TestNodeRule: a server with another tenant's containers is never
@@ -56,7 +63,7 @@ func TestNodeRule(t *testing.T) {
 // TestTenantIndexes: adoption builds the tenant_id indexes online, valid,
 // once; tenant_nodes exists with its rules.
 func TestTenantIndexes(t *testing.T) {
-	db := testDB(t)
+	db := ownDatabase(t)
 	ctx := context.Background()
 	populate(t, db)
 	r, err := Adopt(ctx, db)
@@ -84,4 +91,37 @@ func TestTenantIndexes(t *testing.T) {
 	if _, err := db.Exec(ctx, `INSERT INTO tenant_nodes(environment_id,mode) VALUES(gen_random_uuid(),'dedicated')`); err == nil {
 		t.Fatal("a dedicated server named no tenant")
 	}
+}
+
+// ownDatabase opens a pool on a database of its own, with Core's base
+// tables. CREATE INDEX CONCURRENTLY waits for every older transaction in
+// its database, whatever schema it works in, and a build that waits more
+// than 3 seconds is left for the next start: the other packages' tests
+// sharing the test database would decide whether the indexes are built.
+func ownDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	raw := os.Getenv("TEST_DATABASE_URL")
+	if raw == "" {
+		t.Skip("TEST_DATABASE_URL required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	root, err := platform.OpenDatabase(ctx, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(root.Close)
+	name := "tenancy_test_" + strings.ReplaceAll(platform.ID(), "-", "")
+	if _, err = root.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { root.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)") })
+	u, _ := url.Parse(raw)
+	u.Path = "/" + name
+	db, err := platform.OpenDatabase(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(db.Close)
+	return db
 }

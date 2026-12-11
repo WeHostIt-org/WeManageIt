@@ -217,16 +217,18 @@ Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the save
 
 ### Pterodactyl
 
-Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and changes nothing on them (version 2.0.0, plugin API 10). Its page, suggested for the Infrastructure area, has these tabs:
+Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and offers guarded actions on their servers (version 3.0.0, plugin API 11; WeManageIt with API 10 installs 2.1.0, which only reads). Its page, suggested for the Infrastructure area, has these tabs:
 
-- **Overview**: what needs attention, server and node counts, and memory and disk given to servers against capacity.
-- **Servers**: paged and searched, with each server's limits, live usage and ports.
+- **Overview**: what needs attention, open events, server and node counts, and memory and disk given to servers against capacity.
+- **Servers**: paged and searched, with each server's limits, live usage, ports and backups, and actions in each row's menu.
 - **Nodes** and **Allocations**: nodes with their capacity, and free port ranges per node.
 - **Users**: user name, role, two-step sign-in and server count only.
 - **Locations** and **Eggs**.
 - **API Health**: the last read, backoff, the request budget and what each key may read.
 
-The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. The plugin also keeps its Notifications source from version 1. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. After each snapshot it compares the panel with the last one and records events: a server that stops or restarts without a stop or restart from WeManageIt, a crash loop, a failed install, a suspension outside WeManageIt, a server near its memory or disk limit, a node that does not answer, a node low on free ports and a Client API key due for rotation. The connection's **Alerts** setting chooses which of them raise an alert; all of them can start Flows. Live usage and node figures go to Observability as `ptero_*` series. The plugin also keeps its Notifications source from version 1.
+
+Its actions are power (one server, or up to 10 with a dry run), console commands, suspend and unsuspend, reinstall, creating and deleting backups, and deleting a server. Each kind is off until an administrator turns it on in the connection, and each needs one of the plugin's six rights, which role templates offer as **Pterodactyl: Game Server Power** and so on. WeManageIt enforces these as [guarded actions](#guarded-actions-api-11): it asks the Change Calendar, records who did what to which server, asks for the name typed and a recent sign-in before reinstalling or deleting, and for another administrator's approval before deleting a server. The plugin also refuses a server that is not the connection's own, and changes nothing when the panel's answer is about another server. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
 
 ### Cloudflare
 
@@ -272,7 +274,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -1114,7 +1116,7 @@ Which WeManageIt runs which plugin API:
 | 1.23 to 1.25 | 7 |
 | 1.26 and 1.27 | 8 |
 | 1.28 to 1.33 | 9 |
-| Later versions | 10 |
+| Later versions | 11 |
 
 WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 10 version beside an API 9 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 32 MiB from 1.25; 1.24 and earlier read up to 4 MiB.
 
@@ -1132,8 +1134,10 @@ WeManageIt leaves out catalog entries for a newer API than it implements, so a c
 ```
 
 - A path starts and ends with `/`, without `.` or `..` segments, a query or spaces. A session (`"type": "session"`) covers its whole host and takes no path.
-- A request gets the entry with the longest path that starts its own, after `.` and `..` in the request's path are resolved. A request under neither path gets no credential.
+- A request gets the entry with the longest path that starts its own path as sent. A request under neither path gets no credential, and so does a path a server may read differently than WeManageIt: one with an encoded slash, backslash or dot, a `.` or `..` segment, or an empty segment (`//`).
 - A host may have several entries when each has its own path (or, as before, each has a `when`).
+- For every Core-held credential, with or without a path: it is added only to requests with the scheme of the address typed (https for a fixed host), so a handler cannot send it over plain http, and only on that address's port. Core never follows a redirect with it.
+- When someone changes a connection's address to another scheme, host or port, its saved secrets must be typed again: they are never sent to the new address unless re-entered.
 
 **Private addresses only when an administrator says so.** By default, an address an administrator typed into a connection may be on a private network or this machine. A url field with `"private": "<field>"` may be only while that boolean connection field is on:
 
@@ -1144,8 +1148,58 @@ WeManageIt leaves out catalog entries for a newer API than it implements, so a c
 
 While the switch is off, Core refuses to connect to a private, loopback or shared address for that host, whatever its name resolves to: for requests Core sends (Core-held credentials, pinned hosts), the address is checked as Core connects; for a handler's own requests, an address literal is refused before the handler starts and Deno's deny list keeps the private ranges. Cloud metadata addresses are never reached, switch or not.
 
-## API
+While the switch is on, requests Core sends still never reach this machine (loopback), an unspecified address or a link-local address through a name, in any spelling (IPv4-mapped, NAT64, 6to4); only an address typed as loopback, such as `http://127.0.0.1:8080`, reaches loopback. The check is made on the address Core connects to, so a name that resolves elsewhere later (DNS rebinding) changes nothing. Who may turn the switch on: instance administrators on instance connections; on a workspace's connection, its administrators, and the switch then counts only when an instance administrator allowed private networks for that workspace. Turning it on or off is recorded in Activity with the connection (`plugin.connection ... turned on internal`).
 
+Limits an administrator should know: Deno's deny list takes IPv4 ranges only, so a handler's own requests (not those Core sends) to a name that resolves to a private, link-local or loopback IPv6 address are not refused by range. A private address an administrator allows may be another service of theirs, such as a database on the same private network; the switch allows the address typed, on its port, and nothing else.
+
+## Guarded actions (API 11)
+
+`"api": 11` lets a plugin ask Core to guard the actions that change another system, such as restarting or deleting a game server. Core enforces the guards on every call to a guarded handler, so a person cannot get past them by calling the handler some other way. They guard the handler, not the remote service: see [What Core guarantees and what a plugin author must still do](#what-core-guarantees-and-what-a-plugin-author-must-still-do). Everything from API 10 still applies, and WeManageIt versions that implement API 10 or older leave API 11 plugins out.
+
+```json
+"rights": [
+  { "id": "power", "label": "Game Server Power", "description": "Start, stop, restart and kill game servers." }
+],
+"handlers": {
+  "power": { "file": "handlers/actions.ts", "export": "power", "mode": "write", "label": "Power",
+             "right": "power", "enabledBy": "allowPower", "change": true,
+             "audit": ["server", "signal", "servers"], "bulk": { "arg": "servers", "max": 25 } }
+}
+```
+
+- **`rights`**: up to 16 rights of the plugin's own. Role templates offer each as `plugin:<plugin>:<id>`, labelled with the plugin's name. A plugin right covers no WeManageIt operation, only the plugin's handlers that name it. Like other rights for changing other systems, plugin rights are separated from administration: while separation of duties is on, an administrator who is not a super administrator needs the right granted too. Their tenancy scope is tenant-safe: a right only adds to what a person may already do with a connection they can use.
+- **`right`**: whoever calls the handler must hold that right, as well as the role the call needs on the connection. A workspace member with the right may call it on their workspace's connections, never on others.
+- **`enabledBy`**: a boolean connection field that must be on. It is off until someone who manages the connection turns it on (an instance administrator, or for a workspace's connection, that workspace's administrators), so each kind of action stays off on each connection until someone chooses it. Core reads it from the saved connection, which a plugin cannot change, and Activity records who turned it on.
+- **`change`**: Core asks the Change Calendar before the handler runs, with the action and the audited inputs as the label. A freeze or a change window refuses it. In an edition without the Change Calendar there is nothing to ask.
+- **`audit`**: up to 8 inputs recorded with the call in the audit trail, after the handler's name: `plugin/handler server=abc signal=restart`. Values are cut to 100 characters with control characters replaced, and a list names its first 10 items and how many there were. Do not name secret inputs.
+- **`bulk`**: an input list capped at `max` items (1 to 100). A longer list, or a value that is not a list, is refused before the handler runs.
+
+The guards apply to `write` and `job` handlers that a person calls. A handler with a `right`, `enabledBy` or `change` runs only after Core checked them for that person: from the plugin's page or the API (`POST /api/plugins/{id}/call/{handler}`), when an approved call runs, or when a queued job starts. Every other way Core runs handlers is refused for it, and the manifest check refuses a guarded handler named by a schedule, source, hook, install or startup handler, Flow step, provisioner, import, Notifications provider or Builder trigger. Typed confirmation (`confirmText`), `stepUp` and `approval` still apply as before. When a call waits for an approval, Core checks the switch, the right and the Change Calendar again when the call is approved, and a queued job checks them again when it starts, since any of them may have changed. An approved call runs once; resolving the approval again runs nothing.
+
+An update that takes a `right`, `enabledBy` or `change` off an action asks for more than the installed version (its grants name `unguarded:<handler>:right`, `:switch` or `:change`), so it is installed only after an administrator allows it, and the update review lists the check it drops.
+
+### What Core guarantees and what a plugin author must still do
+
+Core guarantees, for every plugin, including one written by someone you do not trust:
+
+- A guarded handler never runs without its checks for the person calling: the role on the connection, the right, the connection's switch, the bulk cap on the input Core passes to the handler, the Change Calendar, typed confirmation, step-up and approval. A right is checked on the person, never on the plugin, and an approved call runs as the person who asked, with exactly the input that was approved.
+- The audit entry is written by Core from the call's input, not by the plugin, so a plugin cannot forge or suppress it. It records what Core passed to the handler, not what the handler then sent to the remote service.
+- A plugin cannot grant rights: role templates are edited only by administrators, plugin rights are named `plugin:<plugin>:<right>` and never cover a WeManageIt operation, and plugin tokens cannot call `/api/iam`, `/api/auth` or `/api/plugins`.
+- A Core-held credential is added only to requests to its host, scheme, port and path, never followed through a redirect, and the handler never sees it.
+- `ctx.wmi` calls act with exactly the calling person's access, limited to the operations the manifest declares; the `X-WMI-Request` header the runtime sends does not widen them.
+
+A plugin author must still:
+
+- Put every change to the remote service behind a guarded handler. Core guards handlers, not the service: any handler of a plugin, read handlers included, can send any request the connection's credentials allow. Guards protect against people with partial access, not against the plugin's own code, which is why an administrator reviews a plugin before installing it.
+- Check that the target belongs to the connection (a server the connection listed, not any ID the caller sends), read it back before changing it, and refuse an answer about another target.
+- Count and de-duplicate the bulk list it uses; Core caps the list's length, not what each item means (a nested list or a comma-separated string inside one item counts as one).
+- Never retry a change, and keep a repeat guard for destructive ones.
+- Treat everything the remote service returns as untrusted text, and keep secrets out of the store, search documents, logs and results.
+- Not name a secret input in `audit`.
+
+What an administrator should know: the remote service's answers, including its error messages and response headers, reach the handler, so a service that echoes request headers back can show the handler the credential Core added. Choose connection addresses you trust; the connection's host is trusted by the administrator who types it.
+
+## API
 | Route | Does |
 | --- | --- |
 | `GET /api/marketplace` | Offers, installed plugins, catalogs, notes, and categories with their labels, definitions and headings |

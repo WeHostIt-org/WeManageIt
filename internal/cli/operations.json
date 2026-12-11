@@ -7988,6 +7988,358 @@
     "Status": 200
   },
   {
+    "Name": "readCloudOverview",
+    "Method": "GET",
+    "Path": "/api/cloud",
+    "Title": "Read the Cloud overview",
+    "Note": "Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudProviders",
+    "Method": "GET",
+    "Path": "/api/cloud/provider-kinds",
+    "Title": "List cloud providers",
+    "Note": "Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudProviderKind[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProviderConnections",
+    "Method": "GET",
+    "Path": "/api/cloud/providers",
+    "Title": "List provider connections",
+    "Note": "Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudConnection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addProviderConnection",
+    "Method": "POST",
+    "Path": "/api/cloud/providers",
+    "Title": "Add a provider connection",
+    "Note": "The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.",
+    "Access": "admin",
+    "Input": "CloudConnectionInput",
+    "Output": "CloudConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeProviderConnection",
+    "Method": "PUT",
+    "Path": "/api/cloud/providers/{id}",
+    "Title": "Change a provider connection",
+    "Note": "Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.",
+    "Access": "admin",
+    "Input": "CloudConnectionInput",
+    "Output": "CloudConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveProviderConnection",
+    "Method": "POST",
+    "Path": "/api/cloud/providers/{id}/archive",
+    "Title": "Archive a provider connection",
+    "Note": "Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readProviderAccountNow",
+    "Method": "POST",
+    "Path": "/api/cloud/providers/{id}/refresh",
+    "Title": "Read a provider account now",
+    "Note": "Reads the account's servers and catalog at once; changes nothing at the provider. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readProviderSCatalog",
+    "Method": "GET",
+    "Path": "/api/cloud/providers/{id}/catalog",
+    "Title": "Read a provider's catalog",
+    "Note": "Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudCatalog",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudServers",
+    "Method": "GET",
+    "Path": "/api/cloud/servers",
+    "Title": "List cloud servers",
+    "Note": "Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudServerList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCloudServer",
+    "Method": "GET",
+    "Path": "/api/cloud/servers/{id}",
+    "Title": "Read a cloud server",
+    "Note": "404 when the caller may not read its Server.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCloudSettings",
+    "Method": "GET",
+    "Path": "/api/cloud/settings",
+    "Title": "Read the Cloud settings",
+    "Note": "The kill switch, approval policy and enrolment window. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers",
+    "Title": "Create a cloud server",
+    "Note": "Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.",
+    "Access": "user",
+    "Input": "CloudCreateInput",
+    "Output": "CloudOperation",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "destroyCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/destroy",
+    "Title": "Destroy a cloud server",
+    "Note": "Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.",
+    "Access": "user",
+    "Input": "CloudDestroyInput",
+    "Output": "CloudOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "resizeStopOrStartCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/change",
+    "Title": "Resize, stop or start a cloud server",
+    "Note": "kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).",
+    "Access": "user",
+    "Input": "CloudChangeInput",
+    "Output": "CloudOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "protectCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/protect",
+    "Title": "Protect a cloud server",
+    "Note": "Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.",
+    "Access": "user",
+    "Input": "CloudProtectInput",
+    "Output": "CloudServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudActivity",
+    "Method": "GET",
+    "Path": "/api/cloud/operations",
+    "Title": "List Cloud activity",
+    "Note": "Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudOperation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudHousekeepingFindings",
+    "Method": "GET",
+    "Path": "/api/cloud/findings",
+    "Title": "List cloud housekeeping findings",
+    "Note": "Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudFindings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "cancelCloudChange",
+    "Method": "POST",
+    "Path": "/api/cloud/operations/{id}/cancel",
+    "Title": "Cancel a Cloud change",
+    "Note": "Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCloudSettings",
+    "Method": "PUT",
+    "Path": "/api/cloud/settings",
+    "Title": "Change the Cloud settings",
+    "Note": "Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).",
+    "Access": "admin",
+    "Input": "CloudSettings",
+    "Output": "CloudSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudPools",
+    "Method": "GET",
+    "Path": "/api/cloud/pools",
+    "Title": "List cloud pools",
+    "Note": "Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudPool[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools",
+    "Title": "Add a cloud pool",
+    "Note": "A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).",
+    "Access": "admin",
+    "Input": "CloudPoolInput",
+    "Output": "CloudPool",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "estimateCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/estimate",
+    "Title": "Estimate a cloud pool",
+    "Note": "What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=\u003cid\u003e when changing a pool. Changes nothing.",
+    "Access": "admin",
+    "Input": "CloudPoolInput",
+    "Output": "CloudPoolBudget",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCloudPool",
+    "Method": "GET",
+    "Path": "/api/cloud/pools/{id}",
+    "Title": "Read a cloud pool",
+    "Note": "Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCloudPool",
+    "Method": "PUT",
+    "Path": "/api/cloud/pools/{id}",
+    "Title": "Change a cloud pool",
+    "Note": "Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in on needs the Destroy Cloud Servers right; turning it off ends any drain at once. Audited (cloud.pool.change).",
+    "Access": "admin",
+    "Input": "CloudPoolInput",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/archive",
+    "Title": "Archive a cloud pool",
+    "Note": "Refused (409) while the pool still has servers. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listPoolSDecisions",
+    "Method": "GET",
+    "Path": "/api/cloud/pools/{id}/events",
+    "Title": "List a pool's decisions",
+    "Note": "The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudScaleEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resumeStoppedCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/resume",
+    "Title": "Resume a stopped cloud pool",
+    "Note": "Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",

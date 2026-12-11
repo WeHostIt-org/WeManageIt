@@ -469,6 +469,8 @@ func scrub(err error) string {
 // publish records a sample and hands it to every viewer; a viewer that
 // is behind misses it (the next one is newer).
 func (s *sampler) publish(sample Sample) {
+	// Lists are filled before the sample is shared, so viewers only read.
+	fillLists(&sample)
 	s.mu.Lock()
 	if s.restart {
 		s.mu.Unlock()
@@ -576,13 +578,18 @@ func (m *Module) sample(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	platform.JSON(w, 200, sampleView(got, raw, time.Now()))
+}
+
+// sampleView is the answer of GET /api/databases/{id}/sample: the newest
+// sample as this viewer may see it, or stale with none yet.
+func sampleView(got *Sample, raw bool, now time.Time) SampleView {
 	if got == nil {
-		platform.JSON(w, 200, SampleView{Stale: true})
-		return
+		return SampleView{Stale: true}
 	}
 	view := got.forViewer(raw, raw)
-	got = &view
-	platform.JSON(w, 200, SampleView{Sample: got, Stale: !got.OK || time.Since(got.At) > 3*time.Duration(max(got.Interval, 1))*time.Second})
+	fillLists(&view)
+	return SampleView{Sample: &view, Stale: !view.OK || now.Sub(view.At) > 3*time.Duration(max(view.Interval, 1))*time.Second}
 }
 
 // liveOpen is the first event of a live stream.
@@ -662,8 +669,10 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 		return true
 	}
-	if !send("open", liveOpen{Interval: interval, Background: i.BackgroundUsed, Sensitive: sensitive, Masked: !raw, History: history,
-		LongQuerySeconds: int(th.LongQuery / time.Second), IdleTransactionSeconds: int(th.IdleInTxLimit / time.Second)}) {
+	open := liveOpen{Interval: interval, Background: i.BackgroundUsed, Sensitive: sensitive, Masked: !raw, History: history,
+		LongQuerySeconds: int(th.LongQuery / time.Second), IdleTransactionSeconds: int(th.IdleInTxLimit / time.Second)}
+	fillLists(&open)
+	if !send("open", open) {
 		return
 	}
 	beat := time.NewTicker(keepalive)
@@ -679,7 +688,9 @@ func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 			}
 			flusher.Flush()
 		case s := <-wt.ch:
-			if !send("sample", s.forViewer(raw, raw)) {
+			view := s.forViewer(raw, raw)
+			fillLists(&view)
+			if !send("sample", view) {
 				return
 			}
 		}

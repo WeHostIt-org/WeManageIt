@@ -73,6 +73,9 @@ export type Action = {
   // API 5: field id to the row key it starts at, and what follows.
   values?: Record<string, string>;
   then?: "refresh" | "open" | "replace" | "none";
+  // API 6: what the person types before a danger action runs, such as
+  // "{name}" for the bound name. Core checks it.
+  confirmText?: string;
 };
 
 // Series is one series of a chart: the row key holding its values.
@@ -199,6 +202,10 @@ export type Manifest = {
       label?: string;
       timeout?: number;
       stepUp?: boolean;
+      // API 11 guards: a right, a connection switch and the Change Calendar.
+      right?: string;
+      enabledBy?: string;
+      change?: boolean;
     }
   >;
   // API 3: what the plugin may use in Core, what it runs on its own and

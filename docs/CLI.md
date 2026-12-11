@@ -118,6 +118,11 @@ wmi firewall rulesets                       # rule sets, their Servers and drift
 wmi firewall changes --server web-1         # recent rule changes and their outcome
 wmi firewall feeds                          # threat intel feeds and their state
 wmi firewall responses --rule "SSH Brute Force"  # active response rules and recent responses
+wmi cloud overview                          # kill switch, connections with their rails, server counts
+wmi cloud servers --connection Main --kind unmanaged   # servers in the connected accounts
+wmi cloud pools                             # pools with their size, mode and state
+wmi cloud activity                          # creates, destroys, resizes, stops and starts
+wmi cloud findings                          # billed servers that may not be needed
 wmi firewall ids --hours 24                  # intrusion detection: sensors, alert counts and top signatures
 wmi firewall ip 203.0.113.7                 # investigate an address: events, Servers, blocks, feeds, alerts
 wmi firewall host web-1                      # investigate a Server
@@ -158,6 +163,7 @@ pages.
 - `init`, `lint`, `sync`, `versions` and `promote` work with [workspace definitions](DELIVERY.md#local-development): `init` writes editor schemas, Deno types and an example; `lint` checks files offline (`--server` also against Core, with a dry run); `sync pull` writes a workspace's definitions (removing stale ones in the directories it owns, keeping other files); `sync diff` and `sync push` show and deploy changes (`--env E` applies `variables.E.yaml`, `--prune` deletes what the files lack); `versions` lists, compares and redeploys versions; `promote` requests, reviews and applies promotions.
 - List commands accept `--json`.
 - `backups` needs an administrator key. `download` checks the whole file before keeping it. See [Backups](BACKUPS.md).
+- `cloud` only reads [Cloud](CLOUD.md): it never creates, resizes, stops or destroys a server. Names and messages read from a provider are printed without control characters.
 - `report` prints a vulnerability report as Markdown (default), CSV or JSON, or writes it with `--out`. See [Vulnerabilities](VULNERABILITIES.md#reports).
 - `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 

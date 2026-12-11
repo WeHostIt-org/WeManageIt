@@ -52,7 +52,7 @@ type Edition struct {
 // Core wires as modules).
 var Modules = []string{
 	"aci", "actions", "addons", "agents", "alerts", "api", "approvals", "apps", "audit", "auth", "automation",
-	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors",
+	"backuppolicies", "backups", "builders", "builds", "certificates", "changes", "checkouts", "clienterrors", "cloud",
 	"compliance", "connresources", "containers", "costs", "crowdsec", "dashboards", "databases", "datatables", "delivery",
 	"encryption", "environments", "fail2ban", "files", "firewall", "fileshare", "fleets", "flows", "git", "gitops", "health",
 	"hosts",

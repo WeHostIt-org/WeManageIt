@@ -305,7 +305,11 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	err := secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
+	var values map[string]string
+	if err == nil {
+		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	}
 	if err == nil {
 		err = m.checkAgentsFor(ctx, &p, values, owner)
 	}
@@ -352,6 +356,7 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 	if owner != "" {
 		outcome += "; workspace " + owner
 	}
+	outcome += switchChanges(p.Manifest.Connection.Fields, old, values)
 	platform.Audit(m.DB, r, "plugin.connection", p.ID+"/"+id, outcome)
 	if p.Manifest.API >= 6 && p.Manifest.Connection.Scopes != nil {
 		// The connection's scopes are read again once it is saved.
