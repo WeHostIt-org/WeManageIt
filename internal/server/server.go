@@ -2730,6 +2730,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.SetTenantSignIn(tenancyModule.SignIn)
 	a.SetTenantStaff(tenancyModule.Staff)
 	a.SetTenantDomain(tenancyModule.DomainSlug)
+	a.SetTenantSession(tenancyModule.BindSession)
 	// A tenant's verified domain serves the web app, sign-in and the API
 	// behind sign-in only (TN6); the public mux's pattern says which.
 	publicPattern := func(r *http.Request) string {

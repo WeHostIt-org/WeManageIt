@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 	"wemanageit/internal/platform"
@@ -484,6 +485,37 @@ func (m *Module) PlatformRemoveDomain(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.removeDomain(w, r, id, d)
+}
+
+// domainSessionsTable records the browser sessions issued on a tenant's
+// verified domain. Such a session is good on that domain only (the gate's
+// wrongAddress): whoever controls the domain's DNS could point it elsewhere
+// and receive its cookie. Platform-global, removed with its session.
+const domainSessionsTable = `CREATE TABLE IF NOT EXISTS tenant_domain_sessions(
+ session_id uuid PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+ tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE CASCADE CHECK(tenant_id<>1),
+ domain text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now())`
+
+// BindSession is auth's TenantSession hook: a browser session issued on a
+// tenant's verified domain is recorded, in the transaction that makes it,
+// as that domain's. A lookup error fails the sign-in rather than issue a
+// session that would be good everywhere.
+func (m *Module) BindSession(ctx context.Context, tx pgx.Tx, sessionID string, r *http.Request) error {
+	host := m.domainHost(r)
+	if host == "" {
+		return nil
+	}
+	var h hostHit
+	err := tx.QueryRow(tenant.AsPlatform(ctx), domainSQL, host).Scan(&h.Tenant, &h.Slug, &h.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tenant_domain_sessions(session_id,tenant_id,domain) VALUES($1::uuid,$2,$3)`, sessionID, int64(h.Tenant), host)
+	return err
 }
 
 // hostHit is the tenant a verified domain belongs to.

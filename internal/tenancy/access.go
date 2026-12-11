@@ -133,7 +133,7 @@ func (m *Module) StreamCheck(r *http.Request) func(context.Context) error {
 	pinned := Pinned(r.Context())
 	return func(ctx context.Context) error {
 		st, err := m.load(tenant.AsPlatform(ctx), userID, session, host)
-		if err != nil || st.pinned != pinned {
+		if err != nil || st.pinned != pinned || st.wrongAddress() {
 			return errStreamEnded
 		}
 		now, found := st.pick(was.Tenant.String())
@@ -179,6 +179,20 @@ type standing struct {
 	// pinned is the tenant whose verified domain the request came to (TN6,
 	// domains.go); 0 on every other host.
 	pinned tenant.ID
+	// domainSession is the tenant on whose verified domain the browser
+	// session was issued (tenant_domain_sessions); 0 for one issued on the
+	// shared address.
+	domainSession tenant.ID
+}
+
+// wrongAddress reports a browser session issued on a tenant's domain that
+// is used anywhere but that tenant's domain (TN6). The domain's DNS is the
+// tenant's, so whoever controls it can point it elsewhere and receive the
+// session's cookie; such a session must then be good for that tenant on
+// its domain only, never on the shared address or another tenant's domain,
+// where the same person may be staff or in other tenants.
+func (st standing) wrongAddress() bool {
+	return st.domainSession.Valid() && st.domainSession != st.pinned
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -253,9 +267,10 @@ func (m *Module) load(ctx context.Context, userID, sessionID, host string) (stan
 		return rows.Err()
 	})
 	if uuidShape.MatchString(sessionID) {
-		b.Queue(`SELECT COALESCE((SELECT tenant_id FROM tenant_sessions WHERE session_id=$1::uuid),0),created_at,amr FROM sessions WHERE id=$1::uuid`, sessionID).Query(func(rows pgx.Rows) error {
+		b.Queue(`SELECT COALESCE((SELECT tenant_id FROM tenant_sessions WHERE session_id=$1::uuid),0),created_at,amr,
+ COALESCE((SELECT tenant_id FROM tenant_domain_sessions WHERE session_id=$1::uuid),0) FROM sessions WHERE id=$1::uuid`, sessionID).Query(func(rows pgx.Rows) error {
 			for rows.Next() {
-				if err := rows.Scan(&st.bound, &st.signedIn, &st.amr); err != nil {
+				if err := rows.Scan(&st.bound, &st.signedIn, &st.amr, &st.domainSession); err != nil {
 					return err
 				}
 			}
@@ -322,6 +337,7 @@ const (
 	chooseMessage   = "Choose a tenant to continue"
 	suspendedNotice = "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it."
 	supportEnter    = "Enter the tenant with the switch to use support access"
+	wrongAddress    = "This session was started at another address. Sign in here."
 )
 
 // Gate decides an authenticated request's tenant (auth.TenantGate). The
@@ -348,6 +364,10 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 	st, err := m.load(ctx, u.ID, session, m.domainHost(r))
 	if err != nil {
 		platform.Error(w, 503, "Could not check your tenant; try again")
+		return r, false
+	}
+	if st.wrongAddress() {
+		platform.Error(w, 401, wrongAddress)
 		return r, false
 	}
 	var acc Access
