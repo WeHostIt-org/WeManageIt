@@ -60157,6 +60157,48 @@ pub struct SecurityReportSettings {
     pub weekly: ::std::option::Option<bool>,
 }
 
+/// `SecurityRetentionSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityRetentionSettings {
+    #[serde(rename = "assessmentHistoryDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub assessment_history_days: ::std::option::Option<i64>,
+    #[serde(rename = "detectionDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub detection_days: ::std::option::Option<i64>,
+    #[serde(rename = "fileChangeDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub file_change_days: ::std::option::Option<i64>,
+    #[serde(rename = "reportDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub report_days: ::std::option::Option<i64>,
+    #[serde(rename = "secretFindingDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_finding_days: ::std::option::Option<i64>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `SecurityRetentionView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct SecurityRetentionView {
+    #[serde(rename = "assessmentHistoryDays")]
+    pub assessment_history_days: i64,
+    #[serde(rename = "caseKeepClosedDays")]
+    pub case_keep_closed_days: i64,
+    #[serde(rename = "detectionDays")]
+    pub detection_days: i64,
+    #[serde(rename = "eventDays")]
+    pub event_days: i64,
+    #[serde(rename = "fileChangeDays")]
+    pub file_change_days: i64,
+    #[serde(rename = "fullAddressDays")]
+    pub full_address_days: i64,
+    #[serde(rename = "reportDays")]
+    pub report_days: i64,
+    #[serde(rename = "secretFindingDays")]
+    pub secret_finding_days: i64,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
 /// `SecuritySummary` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]

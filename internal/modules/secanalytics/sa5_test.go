@@ -329,7 +329,11 @@ func TestSecretScanning(t *testing.T) {
 	if _, err := f.m.DB.Exec(f.ctx, `UPDATE sec_secret_findings SET excerpt='from 203.0.113.77 [redacted]', last_at=$1`, f.now.Add(-60*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.m.secretUpkeep(f.ctx); err != nil {
+	p, err := f.m.periods(f.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.m.secretUpkeep(f.ctx, p); err != nil {
 		t.Fatal(err)
 	}
 	f.admin("GET", "/api/secret-scanning/findings?status=all", nil, &all)

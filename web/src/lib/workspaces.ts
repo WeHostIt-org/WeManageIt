@@ -424,6 +424,10 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "coverage",
     "att&ck matrix",
     "technique gaps",
+    "retention",
+    "keep hits",
+    "data retention",
+    "how long",
   ],
   Cases: [
     "case",

@@ -5,6 +5,8 @@ import {
   emptyRule,
   groupText,
   mitreURL,
+  retentionProblems,
+  retentionText,
   ruleProblems,
   severityLabel,
   severityTone,
@@ -12,6 +14,30 @@ import {
   stateText,
   suggestSuppression,
 } from "./model";
+
+test("retention is checked with the server's bounds", () => {
+  const ok = {
+    detectionDays: 0,
+    fileChangeDays: 7,
+    secretFindingDays: 730,
+    assessmentHistoryDays: 365,
+    reportDays: 30,
+    version: 0,
+  };
+  assert.deepEqual(retentionProblems(ok), []);
+  assert.equal(retentionProblems({ ...ok, detectionDays: 3 }).length, 1);
+  assert.equal(
+    retentionProblems({ ...ok, assessmentHistoryDays: 0 }).length,
+    1,
+  );
+  assert.equal(retentionProblems({ ...ok, reportDays: 1096 }).length, 1);
+  assert.equal(retentionProblems({ ...ok, fileChangeDays: 7.5 }).length, 1);
+  assert.equal(
+    retentionText(0, true, 90),
+    "As long as security events (90 days)",
+  );
+  assert.equal(retentionText(1095, false, 90), "1,095 days");
+});
 
 test("severities have a label and a tone, never a colour alone", () => {
   assert.equal(severityLabel("critical"), "Critical");

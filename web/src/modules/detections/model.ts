@@ -202,6 +202,103 @@ export type Settings = {
   version: number;
 };
 
+/** Retention is how long Security analytics keeps each kind of data, in
+ * days (docs/DETECTIONS.md#retention). 0 for the first three follows the
+ * firewall's event store. */
+export type Retention = {
+  detectionDays: number;
+  fileChangeDays: number;
+  secretFindingDays: number;
+  assessmentHistoryDays: number;
+  reportDays: number;
+  version: number;
+};
+
+/** RetentionView is the retention with what it follows, read only. */
+export type RetentionView = Retention & {
+  eventDays: number;
+  fullAddressDays: number;
+  caseKeepClosedDays: number;
+};
+
+export type RetentionKey = Exclude<keyof Retention, "version">;
+
+/** retentionKinds are the kinds the Retention tab lists, with their bounds;
+ * follows says 0 means "as long as security events". */
+export const retentionKinds: {
+  key: RetentionKey;
+  label: string;
+  min: number;
+  max: number;
+  follows: boolean;
+}[] = [
+  {
+    key: "detectionDays",
+    label: "Closed Detection Hits",
+    min: 7,
+    max: 730,
+    follows: true,
+  },
+  {
+    key: "fileChangeDays",
+    label: "File Changes",
+    min: 7,
+    max: 730,
+    follows: true,
+  },
+  {
+    key: "secretFindingDays",
+    label: "Closed Secret Findings",
+    min: 7,
+    max: 730,
+    follows: true,
+  },
+  {
+    key: "assessmentHistoryDays",
+    label: "Daily Assessment Scores",
+    min: 30,
+    max: 1095,
+    follows: false,
+  },
+  {
+    key: "reportDays",
+    label: "Sent Security Reports",
+    min: 30,
+    max: 1095,
+    follows: false,
+  },
+];
+
+/** retentionProblems lists what is out of bounds, as the server checks it. */
+export function retentionProblems(r: Retention): string[] {
+  const out: string[] = [];
+  for (const k of retentionKinds) {
+    const v = r[k.key];
+    if (!Number.isInteger(v)) {
+      out.push(`${k.label}: a whole number of days`);
+      continue;
+    }
+    if (k.follows && v === 0) continue;
+    if (v < k.min || v > k.max)
+      out.push(
+        `${k.label}: ${k.min.toLocaleString("en")} to ${k.max.toLocaleString("en")} days` +
+          (k.follows ? ", or as long as security events" : ""),
+      );
+  }
+  return out;
+}
+
+/** retentionText words a kind's period. */
+export function retentionText(
+  days: number,
+  follows: boolean,
+  eventDays: number,
+): string {
+  if (follows && days === 0)
+    return `As long as security events (${eventDays.toLocaleString("en")} days)`;
+  return `${days.toLocaleString("en")} days`;
+}
+
 /** severityLabel is a severity in Title Case. */
 export function severityLabel(s: Severity): string {
   return s === "informational"

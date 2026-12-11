@@ -95,8 +95,9 @@ administrators. Settings are for administrators.
 
 ## Retention
 
-Open findings are kept until they are resolved. Resolved findings and false positives are removed after the detection
-retention period. Addresses in a finding's line are truncated to their network after the full-address period (30
+Open findings are kept until they are resolved. Resolved findings and false positives are removed as long after their
+last change as security events are kept, or after the period chosen under Detections'
+[Retention](DETECTIONS.md#retention) tab. Addresses in a finding's line are truncated to their network after the full-address period (30
 days by default), as everywhere addresses are stored.
 
 ## API

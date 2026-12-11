@@ -3922,6 +3922,25 @@ class Operations:
         """
         return self.call("PUT", "/api/detections/settings", None, body)
 
+    def read_security_analytics_retention(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the security analytics retention.
+
+        How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.
+
+        ``GET /api/detections/retention`` · requires administrator.
+        """
+        return self.call("GET", "/api/detections/retention", query, None)
+
+    def save_security_analytics_retention(self, body: Any) -> Any:
+        """Save the security analytics retention.
+
+        detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.
+
+        ``PUT /api/detections/retention`` · requires administrator.
+        Body schema: ``SecurityRetentionSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/detections/retention", None, body)
+
     def read_file_integrity_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the File Integrity overview.
 

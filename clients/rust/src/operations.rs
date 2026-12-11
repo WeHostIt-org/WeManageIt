@@ -4087,6 +4087,26 @@ impl Client {
         self.call("PUT", "/api/detections/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the security analytics retention.
+    ///
+    /// How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.
+    ///
+    /// `GET /api/detections/retention` · requires administrator.
+    pub async fn read_security_analytics_retention(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/retention", query, None).await
+    }
+
+    /// Save the security analytics retention.
+    ///
+    /// detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.
+    ///
+    /// `PUT /api/detections/retention` · requires administrator.
+    ///
+    /// Body schema: `SecurityRetentionSettings` in the OpenAPI contract.
+    pub async fn save_security_analytics_retention<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/detections/retention", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the File Integrity overview.
     ///
     /// Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.

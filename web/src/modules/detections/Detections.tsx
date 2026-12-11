@@ -40,6 +40,9 @@ import {
   kindLabel,
   kinds,
   mitreURL,
+  retentionKinds,
+  retentionProblems,
+  retentionText,
   ruleProblems,
   severities,
   severityLabel,
@@ -54,6 +57,8 @@ import {
   type Coverage,
   type Detection,
   type Overview,
+  type RetentionKey,
+  type RetentionView,
   type Rule,
   type RuleInput,
   type RuleVersion,
@@ -66,11 +71,16 @@ import {
 import { draftKey } from "../hunt/model";
 import "./coverage.css";
 
-type TabId = "overview" | "hits" | "rules" | "coverage" | "settings";
+type TabId =
+  "overview" | "hits" | "rules" | "coverage" | "settings" | "retention";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
-  return t === "hits" || t === "rules" || t === "coverage" || t === "settings"
+  return t === "hits" ||
+    t === "rules" ||
+    t === "coverage" ||
+    t === "settings" ||
+    t === "retention"
     ? t
     : "overview";
 }
@@ -1636,13 +1646,141 @@ function SettingsTab() {
           </Field>
         </div>
         <p className="help-text">
-          Hits are kept, and their addresses truncated, like the firewall's
-          events: see the firewall settings.
+          Addresses in hits are truncated like the firewall's events. How long
+          hits are kept is under Retention.
         </p>
       </Panel>
       <div className="form-actions">
         <button type="submit" className="primary" disabled={busy}>
           Save Settings
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// RetentionTab sets how long each kind of security analytics data is kept
+// (docs/DETECTIONS.md#retention), for administrators.
+function RetentionTab() {
+  const [r, setR] = useState<RetentionView | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<RetentionView>("/detections/retention")
+      .then(setR)
+      .catch((e) => setError(message(e)));
+  }, []);
+  if (!r)
+    return error ? (
+      <ErrorBox error={error} />
+    ) : (
+      <LoadingPlaceholder label="Loading retention…" kind="card" />
+    );
+  const problems = retentionProblems(r);
+  async function save() {
+    if (!r || problems.length) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const {
+        eventDays: _e,
+        fullAddressDays: _f,
+        caseKeepClosedDays: _c,
+        ...body
+      } = r;
+      setR(await api<RetentionView>("/detections/retention", "PUT", body));
+      setNotice("Retention saved. The hourly upkeep applies it.");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const set = (key: RetentionKey, v: number) => setR({ ...r, [key]: v });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      <Panel title="How Long Data Is Kept">
+        <p className="help-text">
+          Open hits and open secret findings are never removed. Security events
+          are kept {r.eventDays.toLocaleString("en")} days and addresses are
+          kept whole {r.fullAddressDays.toLocaleString("en")} days (firewall
+          settings). Closed Cases:{" "}
+          {r.caseKeepClosedDays
+            ? `${r.caseKeepClosedDays.toLocaleString("en")} days`
+            : "kept"}{" "}
+          (Case settings).
+        </p>
+        <div className="form-grid">
+          {retentionKinds.map((k) => {
+            const follows = k.follows && r[k.key] === 0;
+            return (
+              <fieldset key={k.key} className="retention-kind">
+                <legend>{k.label}</legend>
+                {k.follows && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={follows}
+                      onChange={(e) =>
+                        set(
+                          k.key,
+                          e.target.checked ? 0 : Math.max(k.min, r.eventDays),
+                        )
+                      }
+                    />{" "}
+                    As Long as Security Events
+                  </label>
+                )}
+                {!follows && (
+                  <Field
+                    label="Days"
+                    hint={`${k.min.toLocaleString("en")} to ${k.max.toLocaleString("en")}.`}
+                  >
+                    <input
+                      type="number"
+                      min={k.min}
+                      max={k.max}
+                      step={1}
+                      value={r[k.key]}
+                      onChange={(e) => set(k.key, Number(e.target.value))}
+                    />
+                  </Field>
+                )}
+                <small className="help-text">
+                  Kept: {retentionText(r[k.key], k.follows, r.eventDays)}
+                </small>
+              </fieldset>
+            );
+          })}
+        </div>
+        {problems.length > 0 && (
+          <ul className="form-problems" role="alert">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <div className="form-actions">
+        <button
+          type="submit"
+          className="primary"
+          disabled={busy || problems.length > 0}
+        >
+          Save Retention
         </button>
       </div>
     </form>
@@ -1855,7 +1993,12 @@ export default function DetectionsPage({ user }: { user: User }) {
     { id: "hits", label: "Hits" },
     { id: "rules", label: "Rules" },
     { id: "coverage", label: "Coverage" },
-    ...(admin ? [{ id: "settings", label: "Settings" }] : []),
+    ...(admin
+      ? [
+          { id: "settings", label: "Settings" },
+          { id: "retention", label: "Retention" },
+        ]
+      : []),
   ];
   const canManage = overview?.canManage ?? false;
   const canAudit = overview?.canAudit ?? admin;
@@ -1928,6 +2071,7 @@ export default function DetectionsPage({ user }: { user: User }) {
         )}
         {tab === "coverage" && <CoverageTab version={version} />}
         {tab === "settings" && admin && <SettingsTab />}
+        {tab === "retention" && admin && <RetentionTab />}
       </Tabs>
       {hit && (
         <HitDialog

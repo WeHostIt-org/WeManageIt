@@ -47,6 +47,7 @@ are escaped. Downloads are audited (`security.report.download`). The API also re
 rules, at most once a minute. Under **Schedule**, administrators can send the last 7 days every week, on a day and hour
 in a time zone (Monday 08:00 UTC by default). The weekly digest is **off** by default. Every sent report is listed
 under **Sent** for administrators, by hand or by schedule, and audited (`security.report.send`, `security.report.settings`).
+The list keeps a year of sent reports by default ([Retention](DETECTIONS.md#retention): 30 to 1,095 days).
 
 A notification channel gets the digest as Markdown, cut at 30,000 characters.
 

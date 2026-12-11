@@ -178,7 +178,25 @@ its last error says how many it left out.
 
 Hits follow the firewall's settings: their samples and groups keep full addresses for **Keep Full Addresses** days
 (30 at most), then only the address's /24 or /48 network, in samples and in log text alike. Closed hits are removed
-after **Keep Events** days. Values a new value rule remembers are removed once older than its baseline.
+after **Keep Events** days unless the **Retention** tab sets a period of their own. Values a new value rule remembers
+are removed once older than its baseline.
+
+## Retention
+
+Administrators choose under **Retention** how long Security analytics keeps each kind of data it makes. The hourly
+upkeep on the active Core applies the periods.
+
+| Data | Kept | Choices |
+| --- | --- | --- |
+| Closed detection hits | As long as security events (the firewall's **Keep Events**, 90 days by default) | That, or 7 to 730 days |
+| [File changes](FILE-INTEGRITY.md) | As long as security events | That, or 7 to 730 days |
+| Resolved and false-positive [secret findings](SECRET-SCANNING.md) | As long as security events | That, or 7 to 730 days |
+| Daily [assessment](ASSESSMENTS.md) scores | 365 days | 30 to 1,095 days |
+| Sent [security reports](SECURITY-REPORTS.md) | 365 days | 30 to 1,095 days |
+
+Open hits and open secret findings are never removed, however old. Closed [Cases](CASES.md) follow the Case settings'
+own period, which the tab shows. Addresses are truncated to their network after the full-address period whatever is
+chosen here. Changes are audited (`security.retention`) with the periods before and after.
 
 ## Settings
 
@@ -199,10 +217,10 @@ runs, not skipped.
 | Read the overview, hits, rules, coverage and fields; test a rule | Sign-in; hits, coverage and tests cover the Servers you can read |
 | Write, import, enable and disable rules; add and end suppressions; mark false positives | The **Detection rules** right (`detections.manage`) or administrator |
 | Write, test or change rules over the audit trail | Administrator |
-| Change the settings | Administrator |
+| Change the settings and the retention | Administrator |
 
 Every change is audited (`detections.rule.create`, `detections.rule.save`, `detections.suppression.add`,
-`detections.suppression.end`, `detections.hit.false_positive`, `detections.settings`).
+`detections.suppression.end`, `detections.hit.false_positive`, `detections.settings`, `security.retention`).
 
 ## Editions
 
@@ -212,5 +230,6 @@ are listed as waiting for their source there.
 ## API
 
 The routes are under `/api/detections` in the [API reference](openapi.json): the overview, hits, rules with their
-versions and suppressions, tests, Sigma conversion, fields, ATT&CK coverage and settings. [Hunting](HUNTING.md) is under `/api/hunt`. Request bodies are limited (128 KiB for a rule
+versions and suppressions, tests, Sigma conversion, fields, ATT&CK coverage, settings and retention
+(`/api/detections/retention`). [Hunting](HUNTING.md) is under `/api/hunt`. Request bodies are limited (128 KiB for a rule
 with its Sigma YAML, 64 KiB otherwise).

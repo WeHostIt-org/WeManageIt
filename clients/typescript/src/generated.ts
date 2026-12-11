@@ -1215,6 +1215,8 @@ export type SecurityReportDelivery = { actor: string; at: string; days: number; 
 export type SecurityReportSend = { days?: number; };
 export type SecurityReportSent = { sent: string; };
 export type SecurityReportSettings = { day?: number; hour?: number; timezone?: string; version: number; weekly?: boolean; };
+export type SecurityRetentionSettings = { assessmentHistoryDays?: number; detectionDays?: number; fileChangeDays?: number; reportDays?: number; secretFindingDays?: number; version: number; };
+export type SecurityRetentionView = { assessmentHistoryDays: number; caseKeepClosedDays: number; detectionDays: number; eventDays: number; fileChangeDays: number; fullAddressDays: number; reportDays: number; secretFindingDays: number; version: number; };
 export type SecuritySummary = { activeElevations: number; activeWithoutMfa: number; administrators: number; adminsFromMappings: string[] | null; adminsWithoutMfa: string[] | null; dormantAdmins: string[] | null; emergencyAccounts: ({ active: boolean; hasFactor: boolean; username: string; verifiedAt: string | null; })[] | null; findings: string[] | null; localAdmins: number; mfaRequiredMissing: string[] | null; pendingElevations: number; staleProviders: string[] | null; suspiciousSignIns: number; unusedApiKeys: string[] | null; };
 export type ServerRisk = { config: { errors: number; failed: number; failedCritical: number; failedHigh: number; notApplicable: number; passed: number; score: number | null; waived: number; } | null; environmentId: string; exposure: { checkedAt: string | null; high: number; open: number; }; level: string; name: string; rank: number; reasons: string[] | null; vulns: { fixAvailable: number; kev: number; open: number; overdue: number; p1: number; p2: number; scannedAt: string | null; } | null; };
 export type ServiceAccount = { createdAt: string; expiresAt: string | null; id: string; keys: number; lastUsed: string | null; name: string; owner: string; ownerId: string; purpose: string; role: string; roleSource: string; status: string; };
@@ -3987,6 +3989,18 @@ export interface Operations {
    * `PUT /api/detections/settings` · requires administrator.
    */
   saveDetectionSettings(body: DetectionSettings): Promise<DetectionSettings>;
+  /**
+   * Read the security analytics retention.
+   * How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.
+   * `GET /api/detections/retention` · requires administrator.
+   */
+  readSecurityAnalyticsRetention(query?: Query): Promise<SecurityRetentionView>;
+  /**
+   * Save the security analytics retention.
+   * detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.
+   * `PUT /api/detections/retention` · requires administrator.
+   */
+  saveSecurityAnalyticsRetention(body: SecurityRetentionSettings): Promise<SecurityRetentionView>;
   /**
    * Read the File Integrity overview.
    * Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
@@ -13889,6 +13903,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readSecretScanningOverview: ["GET","/api/secret-scanning",[],false],
   readSecretScanningSettings: ["GET","/api/secret-scanning/settings",[],false],
   readSectionSettings: ["GET","/api/sections/policies",[],false],
+  readSecurityAnalyticsRetention: ["GET","/api/detections/retention",[],false],
   readSecurityDigest: ["GET","/api/security-reports/digest",[],false],
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
   readSecurityReportSchedule: ["GET","/api/security-reports/settings",[],false],
@@ -14213,6 +14228,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveSearch: ["POST","/api/search/saved",[],true],
   saveSearchSettings: ["PUT","/api/search/settings",[],true],
   saveSecretScanningSettings: ["PUT","/api/secret-scanning/settings",[],true],
+  saveSecurityAnalyticsRetention: ["PUT","/api/detections/retention",[],true],
   saveSecurityReportSchedule: ["PUT","/api/security-reports/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],

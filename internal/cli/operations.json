@@ -5785,6 +5785,30 @@
     "Status": 200
   },
   {
+    "Name": "readSecurityAnalyticsRetention",
+    "Method": "GET",
+    "Path": "/api/detections/retention",
+    "Title": "Read the security analytics retention",
+    "Note": "How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityRetentionView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecurityAnalyticsRetention",
+    "Method": "PUT",
+    "Path": "/api/detections/retention",
+    "Title": "Save the security analytics retention",
+    "Note": "detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.",
+    "Access": "admin",
+    "Input": "SecurityRetentionSettings",
+    "Output": "SecurityRetentionView",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readFileIntegrityOverview",
     "Method": "GET",
     "Path": "/api/fim",

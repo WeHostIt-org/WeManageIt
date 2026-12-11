@@ -265,6 +265,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/detections/coverage", m.coverageView)
 	mux.HandleFunc("GET /api/detections/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/detections/settings", m.saveSettings)
+	mux.HandleFunc("GET /api/detections/retention", m.getRetention)
+	mux.HandleFunc("PUT /api/detections/retention", m.saveRetention)
 	m.registerFIM(mux)
 	m.registerCases(mux)
 	m.registerAssess(mux)
@@ -429,16 +431,23 @@ func (m *Module) Run(ctx context.Context) {
 // Upkeep truncates addresses past the full-address period and removes
 // detections and remembered values past retention.
 func (m *Module) Upkeep(ctx context.Context) error {
-	eventDays, fullIPDays := m.retention(ctx)
+	// Each kind's period (retention.go): by default as long as security
+	// events, and a year for scores and sent reports.
+	p, err := m.periods(ctx)
+	if err != nil {
+		return err
+	}
 	now := m.now()
-	if _, err := m.truncateOld(ctx, now.Add(-time.Duration(fullIPDays)*24*time.Hour)); err != nil {
+	if _, err := m.truncateOld(ctx, now.Add(-p.fullIP)); err != nil {
 		return err
 	}
-	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_detections WHERE updated_at < $1 AND NOT open`, now.Add(-time.Duration(eventDays)*24*time.Hour)); err != nil {
+	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_detections WHERE updated_at < $1 AND NOT open`, now.Add(-p.detections)); err != nil {
 		return err
 	}
-	// File changes are kept as long as security events.
-	if _, err := m.DB.Exec(ctx, `DELETE FROM fim_changes WHERE detected_at < $1`, now.Add(-time.Duration(eventDays)*24*time.Hour)); err != nil {
+	if _, err := m.DB.Exec(ctx, `DELETE FROM fim_changes WHERE detected_at < $1`, now.Add(-p.fileChanges)); err != nil {
+		return err
+	}
+	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_reports WHERE at < $1`, now.Add(-p.reports)); err != nil {
 		return err
 	}
 	if err := m.ensureStarter(ctx); err != nil {
@@ -447,17 +456,16 @@ func (m *Module) Upkeep(ctx context.Context) error {
 	if err := m.caseUpkeep(ctx); err != nil {
 		return err
 	}
-	if err := m.secretUpkeep(ctx); err != nil {
+	if err := m.secretUpkeep(ctx, p); err != nil {
 		return err
 	}
-	// A year of daily assessment scores is kept for the trend.
-	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_assess_history WHERE day < $1::date`, now.AddDate(-1, 0, 0).Format("2006-01-02")); err != nil {
+	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_assess_history WHERE day < $1::date`, now.Add(-p.assessHistory).Format("2006-01-02")); err != nil {
 		return err
 	}
 	if m.ExpireWaivers != nil {
 		m.ExpireWaivers(ctx)
 	}
-	_, err := m.DB.Exec(ctx, `DELETE FROM sec_rule_seen s USING sec_rules r WHERE r.id=s.rule_id
+	_, err = m.DB.Exec(ctx, `DELETE FROM sec_rule_seen s USING sec_rules r WHERE r.id=s.rule_id
  AND s.last_seen < $1::timestamptz - make_interval(days => GREATEST(1, LEAST(90, COALESCE((r.definition->>'baselineDays')::int, 30))))`, now)
 	return err
 }

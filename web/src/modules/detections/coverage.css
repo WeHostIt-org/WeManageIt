@@ -38,3 +38,23 @@
 .coverage-rules {
   font-size: 0.85rem;
 }
+
+/* The Retention tab: one group per kind of data. */
+.retention-kind {
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-inset);
+  padding: 8px 12px 12px;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.retention-kind legend {
+  font-weight: 600;
+  padding: 0 4px;
+}
+.form-problems {
+  margin: 12px 0 0;
+  padding-left: 20px;
+  font-weight: 600;
+}

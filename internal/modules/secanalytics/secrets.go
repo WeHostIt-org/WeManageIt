@@ -584,13 +584,12 @@ func (m *Module) recordSecret(ctx context.Context, s SecretSettings, x secretFou
 
 // secretUpkeep removes findings past retention that nobody needs any more
 // and truncates addresses in excerpts past the full-address period.
-func (m *Module) secretUpkeep(ctx context.Context) error {
-	eventDays, fullIPDays := m.retention(ctx)
+func (m *Module) secretUpkeep(ctx context.Context, p periods) error {
 	now := m.now()
-	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_secret_findings WHERE status<>'open' AND updated_at < $1`, now.Add(-time.Duration(eventDays)*24*time.Hour)); err != nil {
+	if _, err := m.DB.Exec(ctx, `DELETE FROM sec_secret_findings WHERE status<>'open' AND updated_at < $1`, now.Add(-p.secrets)); err != nil {
 		return err
 	}
-	cutoff := now.Add(-time.Duration(fullIPDays) * 24 * time.Hour)
+	cutoff := now.Add(-p.fullIP)
 	for {
 		rows, err := m.DB.Query(ctx, `SELECT id,excerpt FROM sec_secret_findings WHERE NOT ip_truncated AND last_at < $1 ORDER BY id LIMIT 500`, cutoff)
 		if err != nil {
