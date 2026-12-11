@@ -28,9 +28,12 @@ type Change struct {
 	Actor                 platform.User
 }
 type Module struct {
-	DB       *pgxpool.Pool
-	Vault    *platform.Vault
-	handlers map[string]Handler
+	DB    *pgxpool.Pool
+	Vault *platform.Vault
+	// handlersMu guards handlers and limits: tests register handlers while
+	// the dispatcher runs.
+	handlersMu sync.RWMutex
+	handlers   map[string]Handler
 	// limits are the execution timeouts of handlers that bound their own
 	// work (HandleLong).
 	limits       map[string]time.Duration
@@ -109,13 +112,34 @@ func (m *Module) Heartbeat() time.Time {
 	return time.Time{}
 }
 
-func (m *Module) Handle(kind string, h Handler) { m.handlers[kind] = h }
+func (m *Module) Handle(kind string, h Handler) {
+	m.handlersMu.Lock()
+	defer m.handlersMu.Unlock()
+	m.handlers[kind] = h
+}
+
+// handler is the handler registered for kind.
+func (m *Module) handler(kind string) (Handler, bool) {
+	m.handlersMu.RLock()
+	defer m.handlersMu.RUnlock()
+	h, ok := m.handlers[kind]
+	return h, ok
+}
+
+// limit is the execution timeout HandleLong set for kind; zero for others.
+func (m *Module) limit(kind string) time.Duration {
+	m.handlersMu.RLock()
+	defer m.handlersMu.RUnlock()
+	return m.limits[kind]
+}
 
 // HandleLong registers a handler that bounds its own work, such as a
 // remediation run whose every step has a time limit: its executions get
 // limit instead of the execution timeout when that is longer. Register
 // handlers before the worker runs.
 func (m *Module) HandleLong(kind string, h Handler, limit time.Duration) {
+	m.handlersMu.Lock()
+	defer m.handlersMu.Unlock()
 	m.handlers[kind] = h
 	if m.limits == nil {
 		m.limits = map[string]time.Duration{}
@@ -251,7 +275,7 @@ func (m *Module) poll(ctx context.Context, workerID string, workers *sync.WaitGr
 			defer m.track(id, false)
 			// The execution runs as the tenant it was queued for, read from
 			// its row: the dispatcher's own context carries none.
-			m.execute(tenant.With(ctx, owner), workerID, id, kind, payload, max(timeout, m.limits[kind]))
+			m.execute(tenant.With(ctx, owner), workerID, id, kind, payload, max(timeout, m.limit(kind)))
 		}()
 	}
 	return nil
@@ -372,7 +396,7 @@ func (m *Module) execute(parent context.Context, owner, id, kind, encrypted stri
 			done <- errors.New("Execution payload could not be decrypted")
 			return
 		}
-		handler, ok := m.handlers[kind]
+		handler, ok := m.handler(kind)
 		if !ok {
 			done <- errors.New("Execution type is no longer available")
 			return
@@ -525,6 +549,8 @@ func (m *Module) save(owner, id, state string, interrupted, abandoned bool, outp
 
 // Kinds lists the execution kinds with a handler, sorted.
 func (m *Module) Kinds() []string {
+	m.handlersMu.RLock()
+	defer m.handlersMu.RUnlock()
 	out := make([]string, 0, len(m.handlers))
 	for k := range m.handlers {
 		out = append(out, k)
