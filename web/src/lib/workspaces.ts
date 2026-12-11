@@ -200,14 +200,17 @@ export const pageAreas = {
   "Logs browser": "Observe",
   Traces: "Observe",
   Profiles: "Observe",
+  "Query Library": "Observe",
   "Alert rules": "Observe",
   Silences: "Observe",
+  "Notification policies": "Observe",
   SLOs: "Observe",
   "Data sources": "Observe",
   Ingestion: "Observe",
   "Telemetry storage": "Observe",
   Correlations: "Observe",
   Snapshots: "Observe",
+  "Grafana migration": "Observe",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -296,6 +299,7 @@ export const adminPages: Page[] = [
   "Ingestion",
   "Telemetry storage",
   "Correlations",
+  "Grafana migration",
   "Channels",
   "Deliveries",
 ];
@@ -303,8 +307,16 @@ export const adminPages: Page[] = [
 // Other words people search for a page by. scripts/search-static.mjs reads
 // these, with the page names, into the palette's static index.
 export const pageKeywords: Partial<Record<Page, string[]>> = {
-  Dashboard: ["home", "widgets"],
+  Dashboard: ["home", "widgets", "kiosk", "tv mode"],
+  "Manage dashboards": ["playlists", "library panels", "folders"],
   Profiles: ["pyroscope", "profiling", "flame graph", "pprof", "cpu"],
+  "Query Library": [
+    "saved queries",
+    "promql",
+    "logql",
+    "traceql",
+    "shared queries",
+  ],
   Overview: ["home", "summary", "health"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
@@ -404,6 +416,17 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "drift",
     "adopt",
     "apply rules",
+    "threat intel",
+    "feeds",
+    "blocklist",
+    "spamhaus",
+    "tor exits",
+    "abuseipdb",
+    "active response",
+    "auto ban",
+    "dry run",
+    "under attack",
+    "access rules",
   ],
   Detections: [
     "security analytics",
@@ -608,8 +631,10 @@ export const observeSlugs: Record<string, Page> = {
   logs: "Logs browser",
   traces: "Traces",
   profiles: "Profiles",
+  queries: "Query Library",
   rules: "Alert rules",
   silences: "Silences",
+  policies: "Notification policies",
   slos: "SLOs",
   datasources: "Data sources",
   ingestion: "Ingestion",
@@ -617,6 +642,7 @@ export const observeSlugs: Record<string, Page> = {
   correlations: "Correlations",
   snapshots: "Snapshots",
   snapshot: "Snapshots",
+  migration: "Grafana migration",
 };
 
 // pageHash is the link of a page: #observe/<slug> for Observe pages, and

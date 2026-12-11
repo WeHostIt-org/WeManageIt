@@ -60,6 +60,7 @@ The Approval is for exactly what it showed. If the node's targets come out diffe
 | [Start Runbook](flow-nodes/start-runbook.md) | Starts a Runbook run for people to work through, optionally on a Server or Stack and for an incident. The run's steps keep their own Approvals and gates. | `{run, link}` |
 | [Check Change Calendar](flow-nodes/check-change-calendar.md) | Says whether a change to some Servers and Stacks may run now. | Its item, with `change` (the decision), on **allowed** or **blocked** |
 | [Query Observe](flow-nodes/query-observe.md) | A PromQL metrics query (range, or latest value only) or a LogQL logs query, over a time range such as `now-1h` to `now`. | One per series `{name, labels, points, value}`, or per log line |
+| [Write to Observe](flow-nodes/write-observe.md) | Writes a metric sample or a log line to Observe, labelled with a Server the run may change. | Its items, each with `observe.accepted` |
 | [Search Inventory](flow-nodes/search-inventory.md) | Search assets (text, kinds, tag, other filters), Get one, its Relationships (to depth 4), or the Impact of an operation such as stop or reboot. | One per asset or relationship, or the impact |
 
 **Choosing targets.** Procedures, Stacks and Servers can be named by name or ID, and names can come from expressions. If a name matches more than one, the node fails and asks for the ID.

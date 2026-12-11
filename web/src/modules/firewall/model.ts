@@ -137,6 +137,19 @@ export type CloudflareConnection = {
   okAt: string | null;
   revision: number;
   zones: CloudflareZone[];
+  writes: boolean;
+  sync: CloudflareSync;
+};
+
+export type CloudflareSync = {
+  enabled: boolean;
+  zones: string[];
+  mode: string;
+  max: number;
+  by?: string;
+  pushed: number;
+  message?: string;
+  at?: string;
 };
 
 export type CloudflareView = {
@@ -388,6 +401,15 @@ export type FirewallSettings = {
   ruleSelfApproval: boolean;
   managementSources: string[];
   sshPorts: number[];
+  activeResponse: boolean;
+  responseApproval: "always" | "never";
+  responseApprovalGroups: string[];
+  responseSelfApproval: boolean;
+  cloudflareWrites: boolean;
+  cloudflareApproval: "always" | "never";
+  cloudflareApprovalGroups: string[];
+  cloudflareSelfApproval: boolean;
+  underAttackHours: number;
   version: number;
 };
 

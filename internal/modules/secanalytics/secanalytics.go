@@ -367,7 +367,7 @@ func (m *Module) lookup(addr string) (string, int64, string) {
 	if m.Firewall == nil {
 		return "", 0, ""
 	}
-	return m.Firewall.Lookup(addr)
+	return m.Firewall.GeoLookup(addr)
 }
 
 // Run is the leader's loop: rules every interval, upkeep every hour. It

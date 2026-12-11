@@ -697,12 +697,14 @@
             "Profiles",
             "Alert rules",
             "Silences",
+            "Notification policies",
             "SLOs",
             "Data sources",
             "Ingestion",
             "Telemetry storage",
             "Correlations",
-            "Snapshots"
+            "Snapshots",
+            "Grafana migration"
           ]
         }
       ]

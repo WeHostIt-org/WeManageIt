@@ -46,7 +46,7 @@ type fwOverview struct {
 // exposure, findings, rule sets and rule changes. It changes nothing on
 // any Server: changes are previewed and confirmed on the Firewall page.
 func (c *CLI) firewall(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json] | rulesets [--json] | changes [--server NAME] [--json]")
+	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json] | rulesets [--json] | changes [--server NAME] [--json] | feeds [--json] | responses [--rule NAME] [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -58,6 +58,7 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 	interval := fs.Int("interval", 2, "seconds between reads, 1-5")
 	hours := fs.Int("hours", 1, "traffic period in hours: 1, 24 or 168")
 	status := fs.String("status", "active", "findings: active, open, acknowledged, suppressed or resolved")
+	rule := fs.String("rule", "", "responses: only this active response rule (name)")
 	rest, err := parse(fs, args[1:])
 	if err != nil {
 		return err
@@ -121,6 +122,10 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 		return c.firewallRuleSets(ctx, *asJSON)
 	case "changes":
 		return c.firewallChanges(ctx, *server, *asJSON)
+	case "feeds":
+		return c.firewallFeeds(ctx, *asJSON)
+	case "responses":
+		return c.firewallResponses(ctx, *rule, *asJSON)
 	}
 	return usage
 }
@@ -505,6 +510,118 @@ func (c *CLI) firewallChanges(ctx context.Context, server string, asJSON bool) e
 		rows = append(rows, []string{ch.CreatedAt.Local().Format("2006-01-02 15:04"), ch.Server, dash(what), state, ch.RequestedBy})
 	}
 	c.table("WHEN\tSERVER\tCHANGE\tSTATE\tBY", rows)
+	return nil
+}
+
+// firewallFeeds prints threat intel feeds and their state.
+func (c *CLI) firewallFeeds(ctx context.Context, asJSON bool) error {
+	var v struct {
+		Feeds []struct {
+			Name       string     `json:"name"`
+			Kind       string     `json:"kind"`
+			Enabled    bool       `json:"enabled"`
+			Action     string     `json:"action"`
+			Confidence int        `json:"confidence"`
+			State      string     `json:"state"`
+			Message    string     `json:"message"`
+			Entries    int        `json:"entries"`
+			Matched24h int64      `json:"matched24h"`
+			SyncedAt   *time.Time `json:"syncedAt"`
+		} `json:"feeds"`
+	}
+	if err := c.api(ctx, "GET", "/api/firewall/threat-intel", nil, &v); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(v.Feeds)
+	}
+	rows := [][]string{}
+	for _, f := range v.Feeds {
+		on, synced := "off", "-"
+		if f.Enabled {
+			on = "on"
+		}
+		if f.SyncedAt != nil {
+			synced = f.SyncedAt.Local().Format("2006-01-02 15:04")
+		}
+		state := strings.ReplaceAll(dash(f.State), "_", " ")
+		if f.Message != "" {
+			state += ": " + f.Message
+		}
+		rows = append(rows, []string{f.Name, strings.ReplaceAll(f.Kind, "_", " "), on, f.Action, strconv.Itoa(f.Confidence), strconv.Itoa(f.Entries), strconv.FormatInt(f.Matched24h, 10), synced, state})
+	}
+	c.table("FEED\tKIND\tENABLED\tACTION\tCONFIDENCE\tENTRIES\tMATCHED 24H\tSYNCED\tSTATE", rows)
+	return nil
+}
+
+// firewallResponses prints active response rules and recent responses.
+func (c *CLI) firewallResponses(ctx context.Context, rule string, asJSON bool) error {
+	type ruleRow struct {
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Mode       string `json:"mode"`
+		Text       string `json:"text"`
+		Bans24h    int    `json:"bans24h"`
+		DryRuns24h int    `json:"dryRuns24h"`
+		Message    string `json:"message"`
+	}
+	var v struct {
+		On        bool      `json:"on"`
+		Rules     []ruleRow `json:"rules"`
+		Responses []struct {
+			RuleName  string    `json:"ruleName"`
+			Address   string    `json:"address"`
+			State     string    `json:"state"`
+			Events    int64     `json:"events"`
+			Message   string    `json:"message"`
+			CreatedAt time.Time `json:"createdAt"`
+			ExpiresAt time.Time `json:"expiresAt"`
+		} `json:"responses"`
+	}
+	path := "/api/firewall/response"
+	if rule != "" {
+		if err := c.api(ctx, "GET", path, nil, &v); err != nil {
+			return err
+		}
+		id := ""
+		for _, r := range v.Rules {
+			if strings.EqualFold(r.Name, rule) || r.ID == rule {
+				id = r.ID
+			}
+		}
+		if id == "" {
+			return fmt.Errorf("no active response rule named %q", rule)
+		}
+		path += "?rule=" + url.QueryEscape(id)
+	}
+	if err := c.api(ctx, "GET", path, nil, &v); err != nil {
+		return err
+	}
+	if asJSON {
+		return c.printJSON(v)
+	}
+	if !v.On {
+		fmt.Fprintln(c.Stdout, "Active response is off: rules only run in Dry Run.")
+	}
+	rows := [][]string{}
+	for _, r := range v.Rules {
+		mode := strings.ReplaceAll(r.Mode, "_", " ")
+		if r.Message != "" {
+			mode += ": " + r.Message
+		}
+		rows = append(rows, []string{r.Name, mode, strconv.Itoa(r.Bans24h), strconv.Itoa(r.DryRuns24h), r.Text})
+	}
+	c.table("RULE\tMODE\tBANS 24H\tDRY RUNS 24H\tCONDITION", rows)
+	fmt.Fprintln(c.Stdout)
+	rows = [][]string{}
+	for _, x := range v.Responses {
+		state := strings.ReplaceAll(x.State, "_", " ")
+		if x.Message != "" {
+			state += ": " + x.Message
+		}
+		rows = append(rows, []string{x.CreatedAt.Local().Format("2006-01-02 15:04"), x.RuleName, x.Address, strconv.FormatInt(x.Events, 10), state, x.ExpiresAt.Local().Format("2006-01-02 15:04")})
+	}
+	c.table("WHEN\tRULE\tADDRESS\tEVENTS\tSTATE\tUNTIL", rows)
 	return nil
 }
 

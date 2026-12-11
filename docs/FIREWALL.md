@@ -7,11 +7,13 @@ of your services, Cloudflare's security events for your zones, and, where you tu
 processes and containers each Server talks to. **Exposure** compares what each Server is declared to expose with what it
 actually exposes, raises findings with an owner and an expiry, and can test it from outside with an external scan.
 
-Reading changes nothing. The one thing this page can change is WeManageIt's own nftables table on a Server, through
-[Rule Sets and Changes](#rule-sets-and-changes), which are off until an administrator turns them on. No other rule is
-ever added, removed or reordered: not UFW's, firewalld's, Docker's or yours, and nothing in a proxy or Cloudflare
-zone. The [external scan](#external-scan) is off until an administrator turns it on and only connects to ports. Banning
-and unbanning stay on the [Fail2ban](FAIL2BAN.md) and [CrowdSec](CROWDSEC.md) pages, with their own checks.
+Reading changes nothing. This page changes only three things, each off until an administrator turns it on:
+WeManageIt's own nftables table on a Server, through [Rule Sets and Changes](#rule-sets-and-changes); bans made by
+[Active Response](#active-response), which go only through the [CrowdSec](CROWDSEC.md) and [Fail2ban](FAIL2BAN.md)
+modules' own checks; and [Cloudflare changes](#cloudflare-changes): IP access rules and Under Attack mode that
+WeManageIt made, each with an end date. No other rule is ever added, removed or reordered: not UFW's, firewalld's,
+Docker's or yours, nothing in a proxy, and nothing else in a Cloudflare zone. The [external scan](#external-scan) is
+off until an administrator turns it on and only connects to ports.
 
 [Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
 long as, and with addresses truncated like, the events.
@@ -90,6 +92,38 @@ path, rule and action. The first read goes back an hour; later reads continue wh
 back. Each event is kept once, by its Ray ID. Cloudflare keeps these events for a time that depends on the zone's plan.
 
 **Read Now** reads a connection at once. A token Cloudflare refuses is shown as **Read failed** with the reason.
+
+### Cloudflare changes
+
+With **Cloudflare Changes** on in the settings and **Allow Changes** on for a connection (confirmed by typing its
+name, after a recent sign-in), administrators can, on the **Cloudflare** tab:
+
+- **Block Address**: add an IP access rule that blocks or challenges an address or a range on chosen zones, for 1 to
+  720 hours (24 by default). Cloudflare takes single addresses, IPv4 /16 and /24, and IPv6 /32, /48 and /64.
+- **Under Attack**: turn on Under Attack mode on chosen zones for up to 24 hours (a setting, at most 168). Every visitor
+  sees a check first, so API clients and monitors that cannot pass it fail meanwhile.
+- **Push CrowdSec Bans**: keep CrowdSec's active bans as access rules on chosen zones, at most 1,000, each removed when
+  CrowdSec's decision ends. Simulated decisions, community blocklists, protected addresses and ranges wider than an
+  IPv4 /24 or an IPv6 /48 are left out (use **Block Address** for a wider range). A ban Cloudflare refuses, such as an
+  address the zone already has its own rule for, is asked for again only after an hour. CrowdSec also offers its own Cloudflare bouncer, which uses Cloudflare Workers; use one or the
+  other on a zone.
+- **Remove**: remove access rules WeManageIt made, restore a zone WeManageIt put in Under Attack mode, or stop pushing.
+
+Every change shows a preview first and is confirmed by typing the address, the zone or the connection it names. It
+needs a recent sign-in, the change calendar and, for changes that block more, an approval (always by default; a
+setting). Addresses on the Never Ban list, your own, WeManageIt's, Core's, your Servers', those administrators and
+operators signed in from, the management networks and Cloudflare's own edge ranges are never blocked; a block that
+waited for approval is checked again before it runs. Each zone's outcome is audited.
+
+Every access rule WeManageIt makes carries a note starting `WeManageIt` with its own ID and end date. At the end date,
+WeManageIt removes the rule, but only while the note is unchanged: a rule edited or removed in Cloudflare is left
+alone and marked **Changed in Cloudflare**. Under Attack mode is restored to the level it replaced, but only while the
+zone is still in Under Attack mode. Nothing else in a zone is ever changed.
+
+The token then needs **Zone Firewall Services Edit** (access rules) and **Zone Settings Edit** (security level) as
+well as the read permissions above. Turning **Cloudflare Changes** or a connection's **Allow Changes** off is the kill
+switch: changes waiting are refused and pushing stops. Rules already made stay until their end date, when they are
+removed as usual. A connection with WeManageIt rules still active cannot be removed.
 
 ## Traffic
 
@@ -364,6 +398,130 @@ waiting for approval are refused with a message saying so. See [Agent Setup](AGE
 The **Firewall Rule Changes** right lets someone who is not an administrator manage rule sets and apply changes on
 Servers they may run things on.
 
+## Threat Intel
+
+**Threat Intel** (a tab) keeps lists of addresses known for attacks, called feeds, and shows which of those addresses
+your Servers, proxies and Cloudflare zones have seen. A feed never bans anything by itself.
+
+### Feeds
+
+Administrators add feeds with **Add Feed**:
+
+| Feed | Where from | Default action | Confidence | Synced every |
+| --- | --- | --- | --- | --- |
+| Spamhaus DROP | `drop_v4.json` and `drop_v6.json` from spamhaus.org | Block | 95 | 12 hours |
+| Tor Exit Nodes | The Tor Project's bulk exit list | Alert | 50 | 1 hour |
+| AbuseIPDB Blocklist | AbuseIPDB's blocklist (confidence 90 and above), with your own API key | Block | 90 | 24 hours |
+| Your Own Feed | Any HTTPS address serving one address or range per line, or JSON lines with a `cidr` or `ip` field, optionally with a bearer token | Alert | 70 | 6 hours |
+| Your Own List | Up to 1,000 addresses and ranges kept in WeManageIt, each with a note and an optional end date | Block | 80 | |
+
+Each feed has:
+
+- **Action**: **Alert** raises a **Firewall Threat Intel Match** alert when one of its addresses is seen; **Block** lets
+  [active response rules](#active-response) use the feed (it raises no match alert itself).
+- **Confidence**, 1 to 100: how sure you are that what it lists is hostile. Rules can ask for a minimum.
+- **Sync Every**, 60 to 10,080 minutes. Providers limit how often their lists may be downloaded: Spamhaus asks for at
+  most once an hour, and AbuseIPDB's free plan allows a few downloads a day.
+- **Entries Expire**, 1 to 720 hours: an entry not seen again in a successful sync stops counting after this long, so a
+  feed that cannot be downloaded fades out instead of matching forever.
+
+A feed is turned off until you turn it on. **Sync Now** downloads it at once. Downloads go over HTTPS only, at most
+16 MiB, and never to private or internal addresses. With a token (AbuseIPDB's key, or your own feed's bearer token),
+redirects are refused, so the token reaches only the address you gave. Tokens are stored encrypted, never shown again,
+never written to the audit trail or the logs.
+
+At most 50 feeds and 100,000 entries per feed are kept. A failed download's message, which everyone signed in sees,
+never names your own feed's address. Entries that do not read, ranges wider than a /8 (IPv4) or /16 (IPv6), and
+private, shared, loopback, link-local and multicast ranges are skipped and counted, so a feed listing `10.0.0.0/8` or
+`0.0.0.0/0` cannot match your own networks.
+
+Commercial feeds such as CrowdSec's CTI are not offered here: their terms need checking per installation. Use **Your
+Own Feed** for one you are licensed to use.
+
+### Matches
+
+Every 10 seconds, new security events and each finished minute of [traffic](#traffic) are compared with the live
+entries of the feeds turned on. A match keeps the address, the feed and the narrowest range that listed it, the
+Servers and sources it was seen on, the number of hits, and when it was first and last seen. Matching starts when the
+first feed is turned on; older events are not matched.
+
+**Look Up** on the tab shows which feeds list an address now.
+
+### Alerts
+
+An alerting feed with a match raises one **Firewall Threat Intel Match** alert (warning), counting the addresses it
+matched in the last hour. It resolves after an hour without a match. See [Alerts](ALERTS.md).
+
+## Active Response
+
+An active response rule bans an address that keeps being refused. For example: an address refused 20 times in 10
+minutes, by at least 2 sources, is banned for 4 hours by CrowdSec on the web Servers.
+
+A rule counts refusals (`block`, `ban`, `denied`, `auth_failed`, `rate_limited`, and optionally `challenge`, `reject`
+and `drop`) from the sources you choose, within a window of 1 to 1,440 minutes. It can also require that a blocking
+[threat intel](#threat-intel) feed lists the address with a minimum confidence. Only single, full addresses are banned:
+never a whole feed, a range or a truncated address. It bans through one or more of:
+
+- **CrowdSec**: a decision on chosen Servers and Local API connections, through the CrowdSec module's
+  [Block Address](CROWDSEC.md) path, with the rule's duration.
+- **Fail2ban**: a ban in a named jail on chosen Servers, through the Fail2ban module's [Ban Address](FAIL2BAN.md) path.
+  Fail2ban bans for the jail's own ban time; WeManageIt lifts the ban when the rule's duration ends.
+- **Cloudflare** (administrators): an access rule on chosen zones, as in [Cloudflare changes](#cloudflare-changes),
+  ending with the ban.
+
+### Dry Run, then Enforce
+
+A new rule is in **Dry Run**: every 30 seconds it records whom it would ban and whom it spared, and bans nothing.
+**Preview** shows the addresses its condition holds for now, where it would ban and what to watch out for.
+
+**Enforce** needs **Active Response** on in the settings (off by default), the preview's digest, the rule's name typed
+back, a recent sign-in, the change calendar and, by default, an approval from someone else with the right. Whoever
+enforces a rule owns its bans: each ban goes through the engine's own checks as that person (the CrowdSec or Fail2ban
+right, the Servers they may run things on, the engine's approval policy). If the owner is disabled or loses the right or
+access, the rule pauses itself and raises a **Firewall Active Response Problem** alert.
+
+A rule that enforces cannot be changed; **Back to Dry Run** first. Each ban asks the change calendar again; a ban it
+refuses is recorded as **Held**.
+
+### Limits
+
+- Addresses on the Never Ban list, the management networks, WeManageIt's public address, the addresses of the
+  machine Core runs on, the public addresses your Servers' agents report or connect from, the addresses administrators
+  and operators signed in from in the last day, and Cloudflare's edge ranges are never banned; they are recorded as
+  **Protected**.
+- A rule made or last changed by someone who is not an administrator counts only the events of its own Servers. An
+  administrator's rule counts every Server's events and Cloudflare's. A response is shown to those who may read the
+  rule's Servers and the Servers whose events made it.
+- A rule whose threat intel feed was removed, turned off or switched to Alert keeps running on its other feeds (or
+  matches nothing); its preview and its last run say so, and an enforcing rule raises an alert.
+- A rule bans at most its hourly cap (50 by default, 1 to 1,000). At the cap it stops for the hour and raises an
+  alert.
+- A ban lasts 1 minute to 30 days. An address a rule acted on is not acted on again until that ends.
+- **Undo** lifts a ban at once through each engine, as the person undoing it, after they type the address.
+- Turning **Active Response** off is the kill switch: rules stop banning, and bans already made end with their
+  duration.
+
+### What a ban covers
+
+CrowdSec's firewall bouncer and Fail2ban usually ban in the host's input chain. Ports Docker publishes are forwarded,
+not input, so such a ban does not stop traffic to containers unless the bouncer or the jail's action also writes the
+`DOCKER-USER` chain. Check your bouncer and jail configuration; the preview says so too.
+
+### Forged addresses
+
+Some sources record an address that anyone can forge, so a rule built only on them can be made to ban an address
+that never attacked you:
+
+| Source | Forgeable | Why |
+| --- | --- | --- |
+| Host firewall (`host_fw`), IDS (`ids`), traffic (`netflow`) | Yes | They log single packets (a dropped SYN, a UDP packet) before any connection exists. |
+| Traefik, Pangolin | When the proxy trusts forwarded headers | The client is read from `X-Forwarded-For` when the proxy is set to trust it; trust it only from your own load balancers or Cloudflare. |
+| Fail2ban, CrowdSec | As their logs are | SSH and other logins need a connection; web logs behind a proxy are as good as the proxy's forwarded header setting. |
+| Cloudflare | No | Cloudflare records the address that connected to it. |
+
+The preview warns when forgeable sources alone can meet a rule's condition. Ask for a second source that needs a
+connection (**Minimum Sources** 2) or a threat intel feed.
+
 ## How fresh it is
 
 Live views stay within 5 seconds of the Server:
@@ -398,9 +556,14 @@ When a read fails, the last rules stay on the page, marked with the failure and 
 - **Exposure**: see [Exposure](#exposure) above: findings, the map and its table, expected ports and external scans.
 - **Rule Sets**: see [Rule Sets and Changes](#rule-sets-and-changes) above: rule sets, the Servers they are bound to and
   recent changes.
+- **Threat Intel**: see [Threat Intel](#threat-intel) above: feeds, their state and entries, recent matches and
+  **Look Up**.
+- **Active Response**: see [Active Response](#active-response) above: rules with their mode and last run, bans in force,
+  and every response (banned, would ban, protected, held, expired, undone) with **Undo**. It updates as bans happen;
+  **Pause** stops that.
 - **Cloudflare** (administrators): connections and their zones with status, plan and security level; blocked,
   challenged and rate-limited requests and their hourly trend over 24 hours; top rules, countries, hosts, paths and
-  sources; the latest events.
+  sources; the latest events; [Cloudflare changes](#cloudflare-changes) and the rules WeManageIt made.
 - **Settings** (administrators): see below.
 
 ### Conflicts
@@ -437,6 +600,10 @@ counts for the ones left out. Each source can be turned off in the settings.
 - Per-minute traffic is kept as long as per-minute proxy counts; hourly traffic as long as events. Remote addresses in
   traffic are truncated like events after the full-address period, merging the records of a network, and names from
   DNS answers are kept no longer than full addresses. Known destinations are kept by network only.
+- Threat intel matches are truncated like events after the full-address period, merging the matches of a network,
+  and kept as long as events.
+- Active responses and Cloudflare change records that have ended are truncated the same way after the full-address
+  period and kept as long as events. A ban in force keeps its full address until it ends.
 - Searching for an address still finds truncated events in its network.
 
 ## GeoIP
@@ -478,6 +645,15 @@ download at another HTTPS address holding the same files; private and internal a
 | Requester May Approve Rule Changes | Off | |
 | Management Networks | None | Up to 32 addresses or networks SSH must stay open from; none means from everywhere |
 | SSH Ports | 22 | Up to 8, besides the ports sshd is seen listening on |
+| Active Response | Off | The kill switch: off, rules only run in Dry Run |
+| Enforcing Needs Approval | Always | Always or never |
+| Active Response Approval Groups | Administrators and operators | Up to 20 groups |
+| Owner May Approve | Off | |
+| Cloudflare Changes | Off | The kill switch: turning it off refuses changes waiting and stops pushing CrowdSec's bans |
+| Cloudflare Changes Need Approval | Always | Always or never; only changes that block more wait |
+| Cloudflare Approval Groups | Administrators | Up to 20 groups |
+| Requester May Approve Cloudflare Changes | Off | |
+| Longest Under Attack Period | 24 hours | 1–168 |
 
 Saving needs the version you opened (another administrator's change in between is refused) and is audited, as is
 **Update GeoIP Now**.
@@ -493,6 +669,15 @@ covers and its vantage point). DNS records pointing at no Server of yours are fo
 
 Rule sets list only the bound Servers you may read; changes are listed only for Servers you may read.
 
+Everyone signed in sees the threat intel feeds, without their addresses, and may look an address up. Matches are shown
+only when seen on Servers you may read; a match seen only in Cloudflare events is for administrators. Adding, changing,
+syncing and removing feeds is for administrators.
+
+Active response rules and their responses are shown when you may read every Server the rule bans on; rules that ban
+only on Cloudflare zones or Local API connections are for administrators. Managing rules and undoing bans needs the
+**Firewall Active Response** right (or an administrator) and run access to the rule's Servers. Cloudflare changes are
+for administrators.
+
 ## Command line
 
 ```sh
@@ -504,15 +689,18 @@ wmi firewall exposure [--server NAME]  # verified addresses and ports, declared 
 wmi firewall findings [--server NAME] [--status open]  # exposure findings
 wmi firewall rulesets          # rule sets, their Servers and drift
 wmi firewall changes [--server NAME]  # recent rule changes and their outcome
+wmi firewall feeds             # threat intel feeds and their state
+wmi firewall responses [--rule NAME]  # active response rules and recent responses
 ```
 
-The command line only reads rule sets and changes; applying a change needs the preview and confirmation on the page.
+The command line only reads rule sets, changes, feeds and responses; applying a change, enforcing a rule and changing
+Cloudflare need the preview and confirmation on the page.
 
 `watch` follows every event source, refused proxy requests and Cloudflare events included.
 
 ## Editions
 
 Firewall is in the full WeManageIt and in [WeSecureIt](WESECUREIT.md). In WeSecureIt, which has no Fail2ban module,
-Fail2ban's bans are not a source.
+Fail2ban's bans are not a source and active response bans through CrowdSec and Cloudflare only.
 
 See [Firewall Engines](FIREWALL-ENGINES.md) for engine support and for adding sources.

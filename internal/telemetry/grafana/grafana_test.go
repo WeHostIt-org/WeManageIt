@@ -465,7 +465,10 @@ func TestKindFor(t *testing.T) {
 		"cloudwatch": "cloudwatch", "alexanderzobnin-zabbix-datasource": "zabbix", "yesoreyeram-infinity-datasource": "json",
 		"marcusolsson-json-datasource": "json", "jaeger": "jaeger", "tempo": "tempo", "-- Mixed --": "mixed",
 		"-- Dashboard --": "dashboard", "grafana": "wmi-annotations", "grafana-testdata-datasource": "wmi-annotations",
-		"some-plugin": "",
+		"mssql": "mssql", "grafana-mssql-datasource": "mssql", "graphite": "graphite", "grafana-clickhouse-datasource": "clickhouse",
+		"grafana-azure-monitor-datasource": "azuremonitor", "stackdriver": "cloudmonitoring", "zipkin": "zipkin",
+		"frser-sqlite-datasource": "sqlite", "marcusolsson-csv-datasource": "csv", "grafana-googlesheets-datasource": "googlesheets",
+		"vertamedia-clickhouse-datasource": "", "some-plugin": "",
 	}
 	for id, want := range cases {
 		if got := KindFor(id); got != want {
@@ -486,8 +489,8 @@ func TestConvertModern(t *testing.T) {
 		"p1=obs.timeseries", "p2=obs.stat", "p3=obs.gauge", "p4=obs.bargauge", "p5=obs.barchart", "p6=obs.table",
 		"p7=obs.heatmap", "p8=obs.histogram", "p9=obs.logs", "p10=obs.traces", "p11=obs.nodegraph", "p12=obs.geomap",
 		"p13=obs.statetimeline", "p14=obs.statushistory", "p15=obs.text", "p16=obs.alertlist", "p17=obs.piechart",
-		"p18=obs.dashlist", "p19=obs.annolist", "p20=obs.timeseries", "p21=obs.timeseries", "p22=feed",
-		"p23=obs.placeholder", "p24=obs.flamegraph", "p25=obs.placeholder", "p26=obs.placeholder", "p27=obs.timeseries",
+		"p18=obs.dashlist", "p19=obs.annolist", "p20=obs.xychart", "p21=obs.trend", "p22=feed",
+		"p23=obs.canvas", "p24=obs.flamegraph", "p25=obs.placeholder", "p26=obs.placeholder", "p27=obs.timeseries",
 		"p28=obs.timeseries", "p29=obs.row", "p30=obs.timeseries", "p31=obs.stat", "p32=obs.row", "p33=obs.table",
 	}
 	if !reflect.DeepEqual(types, want) {
@@ -531,9 +534,9 @@ func TestConvertModern(t *testing.T) {
 	if rp.Outcome != OutcomeChanged || !hasNote(rp.Notes, "#FF0000 → red") || !hasNote(rp.Notes, "semi-dark-blue → blue") || !hasNote(rp.Notes, "#73BF69 → green") {
 		t.Errorf("p1 report %+v", rp)
 	}
-	// PromQL against the native subset: holt_winters is reported, the
+	// PromQL against the native subset: a native histogram function is reported, the
 	// templated query A parses.
-	if !hasNote(rp.Notes, "Query B: ") || !hasNote(rp.Notes, "holt_winters") || hasNote(rp.Notes, "Query A") {
+	if !hasNote(rp.Notes, "Query B: ") || !hasNote(rp.Notes, "histogram_count") || hasNote(rp.Notes, "Query A") {
 		t.Errorf("p1 query notes %v", rp.Notes)
 	}
 
@@ -556,7 +559,6 @@ func TestConvertModern(t *testing.T) {
 
 	// Placeholders.
 	for id, reason := range map[string]string{
-		"p23": "Canvas panels aren't supported yet. The original is kept.",
 		"p25": `Panel plugin "grafana-clock-panel" isn't supported`,
 		"p26": "library panel Old latency panel not found",
 	} {
@@ -569,10 +571,12 @@ func TestConvertModern(t *testing.T) {
 			t.Errorf("%s report %+v", id, rp)
 		}
 	}
+	// Canvas panels import as canvas panels, with their elements.
 	_, canvas := widget(t, r, "p23")
-	eq(t, "canvas type", canvas["grafanaType"], `"canvas"`)
-	eq(t, "canvas original colour kept", get(canvas, "original.options.root.elements.0.background.color.fixed"), `"#FF00FF"`)
-	eq(t, "canvas original id", get(canvas, "original.id"), `23`)
+	eq(t, "canvas element colour kept", get(canvas, "options.root.elements.0.background.color.fixed"), `"purple"`)
+	if rp := report(t, r, "p23"); rp.Outcome == OutcomePlaceholder {
+		t.Errorf("p23 report %+v", rp)
+	}
 	eq(t, "library type", report(t, r, "p26").GrafanaType, `"library-panel"`)
 
 	// Library panel from __elements, inlined.
@@ -586,12 +590,11 @@ func TestConvertModern(t *testing.T) {
 		t.Errorf("p27 report %+v", rp)
 	}
 
-	// XY chart, trend, news.
-	if rp := report(t, r, "p20"); rp.Outcome != OutcomeChanged || !hasNote(rp.Notes, "XY chart panels are shown as a time series") {
-		t.Errorf("p20 report %+v", rp)
-	}
-	if rp := report(t, r, "p21"); !hasNote(rp.Notes, "Trend panels") {
-		t.Errorf("p21 report %+v", rp)
+	// XY chart and trend import as their own panels, news as a feed.
+	for _, id := range []string{"p20", "p21"} {
+		if rp := report(t, r, id); rp.Outcome == OutcomePlaceholder {
+			t.Errorf("%s report %+v", id, rp)
+		}
 	}
 	_, news := widget(t, r, "p22")
 	eq(t, "feed url", news["url"], `"https://status.example.test/feed.xml"`)
@@ -612,7 +615,7 @@ func TestConvertModern(t *testing.T) {
 		t.Errorf("state timeline already uses palette names: %+v", rp)
 	}
 
-	if r.Report.Placeholders != 3 || r.Report.AsIs+r.Report.Changed+r.Report.Placeholders != len(r.Report.Panels) {
+	if r.Report.Placeholders != 2 || r.Report.AsIs+r.Report.Changed+r.Report.Placeholders != len(r.Report.Panels) {
 		t.Errorf("counts %d as-is, %d changed, %d placeholders of %d", r.Report.AsIs, r.Report.Changed, r.Report.Placeholders, len(r.Report.Panels))
 	}
 }
@@ -864,8 +867,8 @@ func TestExportRoundTrip(t *testing.T) {
 				}
 				// Second-generation panels are imported as they are.
 				for _, pr := range r2.Report.Panels {
-					if pr.Outcome == OutcomeChanged && !hasNote(pr.Notes, "Library panel") && !hasNote(pr.Notes, "XY chart") &&
-						!hasNote(pr.Notes, "Trend") && !hasNote(pr.Notes, "Feed widget") {
+					if pr.Outcome == OutcomeChanged && !hasNote(pr.Notes, "Library panel") && !hasNote(pr.Notes, "canvas elements") &&
+						!hasNote(pr.Notes, "Feed widget") {
 						t.Errorf("re-import changed %s: %v", pr.WidgetID, pr.Notes)
 					}
 				}

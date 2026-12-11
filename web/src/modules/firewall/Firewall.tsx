@@ -1,6 +1,8 @@
-// Firewall Management (docs/FIREWALL.md), phases FW1 to FW5: read-only, but
+// Firewall Management (docs/FIREWALL.md), phases FW1 to FW6: read-only, but
 // for the external scan (Exposure), which only connects, and rule sets
-// (Managed.tsx), which write WeManageIt's own nftables table. Overview
+// (Managed.tsx), which write WeManageIt's own nftables table, active
+// response (Response.tsx), which bans through CrowdSec's and Fail2ban's
+// guarded paths, and Cloudflare changes (CloudflareChanges.tsx). Overview
 // of every Server's firewall, blocked addresses merged across sources, a
 // Server's engines and rules, traffic, proxies (Pangolin and Traefik),
 // exposure, Cloudflare and the settings. Live views are read again every 1 to 5
@@ -45,6 +47,8 @@ import { TrafficTab } from "./Traffic";
 import { ExposureTab } from "./Exposure";
 import { ManagedPanel, RuleChangesSettings, RuleSetsTab } from "./Managed";
 import { LiveBar, useLiveRead, useNow } from "./live";
+import { ThreatIntelTab } from "./ThreatIntel";
+import { ResponseSettings, ResponseTab } from "./Response";
 
 type TabId =
   | "overview"
@@ -54,6 +58,8 @@ type TabId =
   | "proxy"
   | "exposure"
   | "rulesets"
+  | "threat"
+  | "response"
   | "cloudflare"
   | "settings";
 
@@ -65,6 +71,8 @@ function tabFromHash(): TabId {
     t === "proxy" ||
     t === "exposure" ||
     t === "rulesets" ||
+    t === "threat" ||
+    t === "response" ||
     t === "cloudflare" ||
     t === "settings"
     ? t
@@ -1044,6 +1052,7 @@ function SettingsTab() {
         </fieldset>
       </Panel>
       <RuleChangesSettings s={s} set={set} />
+      <ResponseSettings s={s} set={set} />
       <Panel title="GeoIP">
         <div className="form-grid">
           <label className="check">
@@ -1147,6 +1156,8 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "proxy", label: "Pangolin and Proxy" },
     { id: "exposure", label: "Exposure" },
     { id: "rulesets", label: "Rule Sets" },
+    { id: "threat", label: "Threat Intel" },
+    { id: "response", label: "Active Response" },
     ...(admin
       ? [
           { id: "cloudflare", label: "Cloudflare" },
@@ -1169,7 +1180,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure and Cloudflare events across your Servers, and rule sets for WeManageIt's own firewall table."
+        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure, threat intel and Cloudflare events across your Servers, rule sets for WeManageIt's own firewall table, and active response."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1233,6 +1244,8 @@ export default function FirewallPage({ user }: { user: User }) {
           />
         )}
         {tab === "proxy" && <ProxyTab />}
+        {tab === "threat" && <ThreatIntelTab admin={admin} />}
+        {tab === "response" && <ResponseTab admin={admin} />}
         {tab === "exposure" && <ExposureTab user={user} />}
         {tab === "rulesets" && (
           <RuleSetsTab

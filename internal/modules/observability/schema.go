@@ -78,6 +78,37 @@ CREATE TABLE obs_migrations(id uuid PRIMARY KEY, source_url text NOT NULL, seale
 	// Profile Targets: Go pprof endpoints the Alloy Gateway scrapes.
 	`CREATE TABLE obs_profile_targets(id uuid PRIMARY KEY, service text NOT NULL, url text NOT NULL, environment_id uuid,
  enabled boolean NOT NULL DEFAULT true, created_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1)`,
+	// Ingest sources: push protocols beyond OTLP and remote write (Loki,
+	// InfluxDB, bulk, HTTP endpoints) and the gateway's StatsD and Graphite
+	// listener definitions, each bound to an ingest token.
+	`CREATE TABLE obs_ingest_sources(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, protocol text NOT NULL, slug text UNIQUE,
+ token_id uuid NOT NULL REFERENCES obs_ingest_tokens(id), enabled boolean NOT NULL DEFAULT true, config jsonb NOT NULL DEFAULT '{}',
+ relabel jsonb NOT NULL DEFAULT '[]', max_body_bytes integer NOT NULL DEFAULT 0, bytes_per_s integer NOT NULL DEFAULT 0,
+ signing_secret text NOT NULL DEFAULT '', created_by text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
+CREATE UNIQUE INDEX obs_ingest_sources_token ON obs_ingest_sources(token_id, protocol) WHERE protocol <> 'http';`,
+	// O18: the query library.
+	`CREATE TABLE obs_saved_queries(id uuid PRIMARY KEY, owner_id text NOT NULL, title text NOT NULL, description text NOT NULL DEFAULT '',
+ datasource_uid text NOT NULL, datasource_type text NOT NULL DEFAULT '', queries jsonb NOT NULL, tags text[] NOT NULL DEFAULT '{}',
+ created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now(), version integer NOT NULL DEFAULT 1);
+CREATE INDEX obs_saved_queries_owner ON obs_saved_queries(owner_id);
+CREATE TABLE obs_saved_query_shares(query_id uuid NOT NULL REFERENCES obs_saved_queries(id) ON DELETE CASCADE, principal text NOT NULL,
+ can_edit boolean NOT NULL DEFAULT false, PRIMARY KEY(query_id, principal));
+CREATE INDEX obs_saved_query_shares_principal ON obs_saved_query_shares(principal);`,
+	// O20: public dashboard links. The key is kept only as a digest; scope
+	// is the sharer's reach when the link was made.
+	`CREATE TABLE obs_public_dashboards(id uuid PRIMARY KEY, key_digest bytea NOT NULL UNIQUE, dashboard_id uuid NOT NULL,
+ created_by text NOT NULL, created_by_name text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz,
+ revoked_at timestamptz, revoked_by text NOT NULL DEFAULT '', scope jsonb NOT NULL, variables jsonb NOT NULL DEFAULT '{}',
+ max_range_s integer NOT NULL, default_range_s integer NOT NULL, refresh_s integer NOT NULL DEFAULT 0,
+ views bigint NOT NULL DEFAULT 0, last_view_at timestamptz);
+CREATE INDEX obs_public_dashboards_dashboard ON obs_public_dashboards(dashboard_id);`,
+	// O20: notification policies (one tree) and time intervals.
+	`CREATE TABLE obs_time_intervals(id uuid PRIMARY KEY, name text NOT NULL UNIQUE, intervals jsonb NOT NULL DEFAULT '[]',
+ provisioned_from text NOT NULL DEFAULT '', version integer NOT NULL DEFAULT 1, created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE obs_notification_policies(id integer PRIMARY KEY CHECK(id = 1), tree jsonb NOT NULL DEFAULT '{}', version integer NOT NULL DEFAULT 1,
+ updated_by text NOT NULL DEFAULT '', provisioned_from text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now());`,
 }
 
 // migrate applies the module's migrations.

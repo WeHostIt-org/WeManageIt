@@ -175,6 +175,31 @@ func TestAddons(t *testing.T) {
 		t.Fatalf("status %s %+v", view.Status, view.Installations)
 	}
 
+	// Update in place: same Stack and generated secret, new setting.
+	call(operator, "PUT", "/api/addons/garage/installations/"+inst.ID, map[string]any{"values": map[string]string{"S3_PORT": "3911"}}, 403)
+	call(admin, "PUT", "/api/addons/ntfy/installations/"+inst.ID, map[string]any{"values": map[string]string{}}, 404)
+	call(admin, "PUT", "/api/addons/garage/installations/"+inst.ID, map[string]any{"values": map[string]string{"NOPE": "1"}}, 400)
+	call(admin, "PUT", "/api/addons/garage/installations/"+inst.ID, map[string]any{"values": map[string]string{"RPC_SECRET": strings.Repeat("a", 64)}}, 400)
+	var upd struct{ JobID string }
+	json.Unmarshal(call(admin, "PUT", "/api/addons/garage/installations/"+inst.ID, map[string]any{"values": map[string]string{"S3_PORT": "3911"}}, 202), &upd)
+	if upd.JobID == "" || upd.JobID == inst.JobID {
+		t.Fatalf("update job %q", upd.JobID)
+	}
+	waitJob(t, call, admin, upd.JobID)
+	db.QueryRow(ctx, `SELECT definition FROM stacks WHERE environment_id::text=$1 AND name='wmi-garage'`, env).Scan(&sealed)
+	if def, err = vault.Open(sealed); err != nil || !strings.Contains(def, "3911:3900") || !strings.Contains(def, secret[1]) {
+		t.Fatalf("updated definition %v %s", err, def)
+	}
+	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='addon.update' AND resource LIKE 'garage/%'`).Scan(&audited)
+	if audited != 1 {
+		t.Fatalf("update audit entries %d", audited)
+	}
+	var stacksNamed int
+	db.QueryRow(ctx, `SELECT count(*) FROM stacks WHERE environment_id::text=$1 AND name='wmi-garage'`, env).Scan(&stacksNamed)
+	if stacksNamed != 1 {
+		t.Fatalf("stacks %d", stacksNamed)
+	}
+
 	// Uninstall: only through its own add-on.
 	call(admin, "DELETE", "/api/addons/ntfy/installations/"+inst.ID, nil, 404)
 	call(operator, "DELETE", "/api/addons/garage/installations/"+inst.ID, nil, 403)

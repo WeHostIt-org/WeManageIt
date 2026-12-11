@@ -472,6 +472,75 @@ func (m *Module) removeDeployment(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, d)
 }
 
+// AddonValues returns the values an add-on deployment was made with, for
+// an in-place update to start from. Callers never show them: some are
+// secrets.
+func (m *Module) AddonValues(ctx context.Context, id string) (map[string]string, error) {
+	_, s, err := m.open(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for k, v := range s.Values {
+		out[k] = v
+	}
+	return out, nil
+}
+
+// UpdateAddon redeploys an active Core add-on deployment in place with new
+// values and the add-on's current definition: the same Stack, name and
+// volumes, through the same governance checks as an install. Errors carry
+// an HTTP status (ErrorStatus).
+func (m *Module) UpdateAddon(ctx context.Context, u platform.User, id string, values map[string]string) (Deployment, error) {
+	if u.Role != "admin" {
+		return Deployment{}, &problem{403, "Only administrators update add-ons"}
+	}
+	d, err := m.get(ctx, id)
+	if err != nil || !strings.HasPrefix(d.TemplateID, "addon:") {
+		return Deployment{}, &problem{404, "Installation not found"}
+	}
+	if d.State != "active" {
+		return Deployment{}, &problem{409, "Only a running installation can be updated"}
+	}
+	if d.Kind != "compose" {
+		return Deployment{}, &problem{400, "Only Compose add-ons update in place"}
+	}
+	t, ok := Template{}, false
+	if m.Addon != nil {
+		t, ok = m.Addon(strings.TrimPrefix(d.TemplateID, "addon:"))
+	}
+	if !ok {
+		return Deployment{}, &problem{404, "Add-on not found"}
+	}
+	resolved, err := resolve(t, nil, values, true)
+	if err != nil {
+		return Deployment{}, err
+	}
+	rendered, err := Render(t.Definition, resolved)
+	if err != nil {
+		return Deployment{}, err
+	}
+	findings, err := m.Fleets.Check(ctx, d.EnvironmentID, "compose", rendered)
+	if err != nil {
+		return Deployment{}, err
+	}
+	if len(findings) > 0 {
+		msgs := []string{}
+		for _, f := range findings {
+			msgs = append(msgs, strings.TrimSpace(f.Resource+": "+f.Message))
+		}
+		return Deployment{}, errors.New("Blocked by governance policy: " + strings.Join(msgs, "; "))
+	}
+	b, _ := json.Marshal(stored{resolved, rendered})
+	if _, err := m.DB.Exec(ctx, `UPDATE app_deployments SET parameters=$2, template_title=$3, updated_at=now() WHERE id::text=$1`, id, m.Vault.Seal(string(b)), t.Title); err != nil {
+		return Deployment{}, err
+	}
+	if err := m.start(ctx, id, u); err != nil {
+		return Deployment{}, err
+	}
+	return m.get(ctx, id)
+}
+
 // Deployment loads one deployment.
 func (m *Module) Deployment(ctx context.Context, id string) (Deployment, error) {
 	return m.get(ctx, id)

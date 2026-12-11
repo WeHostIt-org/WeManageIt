@@ -17,7 +17,7 @@ func fimOwner(fi os.FileInfo) (uid, gid int, ctime int64) {
 	if !ok {
 		return 0, 0, fi.ModTime().Unix()
 	}
-	return int(st.Uid), int(st.Gid), st.Ctim.Sec
+	return int(st.Uid), int(st.Gid), int64(st.Ctim.Sec) //nolint:unconvert // int32 on 32-bit platforms
 }
 
 // fimInode is a file's device, inode and link count.

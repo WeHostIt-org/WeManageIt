@@ -194,3 +194,51 @@ func TestFirewallRuleSets(t *testing.T) {
 		t.Fatalf("changes:\n%s", out.String())
 	}
 }
+
+// TestFirewallFeedsAndResponses prints threat intel feeds, and active
+// response rules and responses of the rule named; it only reads.
+func TestFirewallFeedsAndResponses(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != "GET" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		switch r.URL.Path {
+		case "/api/firewall/threat-intel":
+			w.Write([]byte(`{"feeds":[{"name":"Spamhaus DROP","kind":"spamhaus_drop","enabled":true,"action":"block","confidence":95,"state":"ok","entries":1200,"matched24h":3,"syncedAt":"2026-12-10T12:00:00Z"}],"matches":[]}`))
+		case "/api/firewall/response":
+			rules := `[{"id":"r1","name":"SSH Brute Force","mode":"dry_run","text":"20 refusals within 10 minutes: ban for 4 hours by CrowdSec","bans24h":0,"dryRuns24h":2}]`
+			responses := `[]`
+			if r.URL.Query().Get("rule") == "r1" {
+				responses = `[{"ruleName":"SSH Brute Force","address":"203.0.113.10","state":"dry_run","events":24,"createdAt":"2026-12-10T12:00:00Z","expiresAt":"2026-12-10T16:00:00Z"}]`
+			}
+			w.Write([]byte(`{"on":false,"rules":` + rules + `,"responses":` + responses + `}`))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+	}))
+	defer srv.Close()
+	var out, errOut bytes.Buffer
+	c := &CLI{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Getenv: func(k string) string {
+		return map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test"}[k]
+	}}
+	if code := c.Run(context.Background(), []string{"firewall", "feeds"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "Spamhaus DROP") || !strings.Contains(out.String(), "spamhaus drop") {
+		t.Fatalf("feeds:\n%s", out.String())
+	}
+	out.Reset()
+	if code := c.Run(context.Background(), []string{"firewall", "responses", "--rule", "ssh brute force"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	s := out.String()
+	for _, want := range []string{"Active response is off", "dry run", "203.0.113.10", "ban for 4 hours"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q:\n%s", want, s)
+		}
+	}
+	if code := c.Run(context.Background(), []string{"firewall", "responses", "--rule", "nope"}); code == 0 {
+		t.Fatal("an unknown rule was accepted")
+	}
+}
