@@ -42,7 +42,6 @@ import {
   mitreURL,
   retentionKinds,
   retentionProblems,
-  retentionText,
   ruleProblems,
   severities,
   severityLabel,
@@ -1741,7 +1740,8 @@ function RetentionTab() {
                         )
                       }
                     />{" "}
-                    As Long as Security Events
+                    As Long as Security Events (
+                    {r.eventDays.toLocaleString("en")} Days)
                   </label>
                 )}
                 {!follows && (
@@ -1759,9 +1759,6 @@ function RetentionTab() {
                     />
                   </Field>
                 )}
-                <small className="help-text">
-                  Kept: {retentionText(r[k.key], k.follows, r.eventDays)}
-                </small>
               </fieldset>
             );
           })}
