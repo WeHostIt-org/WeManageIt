@@ -82,7 +82,9 @@ type Module struct {
 	tenantGate   atomic.Pointer[TenantGate]
 	tenantSignIn atomic.Pointer[TenantSignIn]
 	tenantDomain atomic.Pointer[TenantDomain]
-	tenantStaff  atomic.Pointer[TenantStaff]
+	// tenantSession binds a session issued on a tenant's domain (TN6).
+	tenantSession atomic.Pointer[TenantSession]
+	tenantStaff   atomic.Pointer[TenantStaff]
 }
 
 // Settle waits for the work finished after answering a request, such as
@@ -388,7 +390,12 @@ func (m *Module) createSession(w http.ResponseWriter, r *http.Request, u platfor
 	if !opts.AuthenticatedAt.IsZero() {
 		authenticated = opts.AuthenticatedAt
 	}
-	_, err = tx.Exec(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch,host_cookie,client,device,authenticated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2),$10,$11,$12,COALESCE($13::timestamptz,now()))", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), method, amrOf(r.Context()), providerArg, truncate(sid, 256), m.SecureCookie, opts.Client, truncate(opts.Device, 100), authenticated)
+	var sessionID string
+	err = tx.QueryRow(r.Context(), "INSERT INTO sessions(token_hash,user_id,expires_at,user_agent,address,method,amr,provider_id,sso_sid,privilege_epoch,host_cookie,client,device,authenticated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,(SELECT privilege_epoch FROM users WHERE id=$2),$10,$11,$12,COALESCE($13::timestamptz,now())) RETURNING id::text", digest(token), u.ID, time.Now().Add(life), truncate(r.UserAgent(), 200), clientAddress(r), method, amrOf(r.Context()), providerArg, truncate(sid, 256), m.SecureCookie, opts.Client, truncate(opts.Device, 100), authenticated).Scan(&sessionID)
+	// A session issued on a tenant's own domain is that domain's only (TN6).
+	if err == nil {
+		err = m.bindSession(r.Context(), tx, sessionID, r)
+	}
 	if err != nil {
 		platform.Error(w, 500, "Session creation failed")
 		return "", 0, false

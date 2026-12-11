@@ -11,7 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/net/idna"
+	"golang.org/x/net/publicsuffix"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -107,7 +109,18 @@ func NormalizeDomain(raw string) (string, error) {
 	if last == "localhost" || last == "local" || last == "internal" || last == "arpa" {
 		return "", errors.New("Use a public domain")
 	}
+	// A public suffix (co.uk) or a shared hosting suffix (github.io) is
+	// nobody's own name: under it every customer of that registry or host
+	// would be the tenant's.
+	if suffix, _ := publicsuffix.PublicSuffix(a); suffix == a {
+		return "", errors.New("Give a name under your own domain, such as panel.example.co.uk")
+	}
 	return a, nil
+}
+
+// relatedName reports whether a is b, a name under b, or a name above b.
+func relatedName(a, b string) bool {
+	return a == b || strings.HasSuffix(a, "."+b) || strings.HasSuffix(b, "."+a)
 }
 
 // RequestHost is a request's Host as domains are stored: lower case,
@@ -121,7 +134,9 @@ func RequestHost(host string) string {
 		host = host[:i]
 	}
 	host = strings.ToLower(strings.TrimSuffix(host, "."))
-	if host == "" || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
+	// No stored domain is longer than DNS allows, so a longer Host is no
+	// tenant's and costs no lookup.
+	if host == "" || len(host) > 253 || !strings.Contains(host, ".") || net.ParseIP(host) != nil {
 		return ""
 	}
 	for i := 0; i < len(host); i++ {
@@ -151,12 +166,15 @@ func domainToken() string {
 func recordValue(token string) string { return "wmi-tenant=" + token }
 
 // domainInUse reports a domain that belongs to the installation itself:
-// one of Core's own names, or a name a status page or File Sharing serves.
+// one of Core's own names, a name under one or above one (the shared
+// address's parent zone, or a name the platform's own certificate or
+// previews may cover), or a name a status page or File Sharing serves.
 // Such a name is refused for every tenant, whatever its DNS says.
 func (m *Module) domainInUse(ctx context.Context, d string) bool {
 	if m.CoreNames != nil {
 		for _, n := range m.CoreNames() {
-			if strings.EqualFold(strings.TrimSuffix(n, "."), d) {
+			n = strings.ToLower(strings.TrimPrefix(strings.TrimSuffix(n, "."), "*."))
+			if n != "" && relatedName(d, n) {
 				return true
 			}
 		}
@@ -469,6 +487,37 @@ func (m *Module) PlatformRemoveDomain(w http.ResponseWriter, r *http.Request) {
 	m.removeDomain(w, r, id, d)
 }
 
+// domainSessionsTable records the browser sessions issued on a tenant's
+// verified domain. Such a session is good on that domain only (the gate's
+// wrongAddress): whoever controls the domain's DNS could point it elsewhere
+// and receive its cookie. Platform-global, removed with its session.
+const domainSessionsTable = `CREATE TABLE IF NOT EXISTS tenant_domain_sessions(
+ session_id uuid PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
+ tenant_id bigint NOT NULL REFERENCES tenants(id) ON DELETE CASCADE CHECK(tenant_id<>1),
+ domain text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now())`
+
+// BindSession is auth's TenantSession hook: a browser session issued on a
+// tenant's verified domain is recorded, in the transaction that makes it,
+// as that domain's. A lookup error fails the sign-in rather than issue a
+// session that would be good everywhere.
+func (m *Module) BindSession(ctx context.Context, tx pgx.Tx, sessionID string, r *http.Request) error {
+	host := m.domainHost(r)
+	if host == "" {
+		return nil
+	}
+	var h hostHit
+	err := tx.QueryRow(tenant.AsPlatform(ctx), domainSQL, host).Scan(&h.Tenant, &h.Slug, &h.Name)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO tenant_domain_sessions(session_id,tenant_id,domain) VALUES($1::uuid,$2,$3)`, sessionID, int64(h.Tenant), host)
+	return err
+}
+
 // hostHit is the tenant a verified domain belongs to.
 type hostHit struct {
 	Tenant tenant.ID
@@ -498,15 +547,14 @@ func (m *Module) HostTenant(r *http.Request) (hostHit, bool) {
 	return h, err == nil
 }
 
-// domainHost is r's Host when the cache says it may be a tenant's verified
-// domain, "" otherwise, so requests to every other host cost no query. The
-// cache only filters: whether the domain maps is read from the database.
+// domainHost is r's Host as domains are stored, "" for an address or a
+// name with no dot. Decisions (the gate, sign-in, the brand, invitations)
+// look it up in the database every time: the cache is never asked, so a
+// domain verified on another Core, or a moment ago, pins at once instead
+// of serving the platform until the cache's next refresh. The gate sends
+// the lookup in the batch it already makes, so it costs no round trip.
 func (m *Module) domainHost(r *http.Request) string {
-	host := RequestHost(r.Host)
-	if host == "" || !m.cachedDomain(r.Context(), host) {
-		return ""
-	}
-	return host
+	return RequestHost(r.Host)
 }
 
 // DomainSlug is HostTenant's slug, for the sign-in check (auth's
@@ -678,7 +726,15 @@ func DomainPublic() []string {
 // of the pages and their files), the API behind sign-in (pattern "/api/",
 // where the gate pins the tenant) and domainPublic. Everything else Core
 // serves without sign-in answers 404 there. pattern is the public mux's
-// pattern for a request. Other hosts go to next unchanged.
+// pattern for a request. Other hosts go to next unchanged. A request it
+// lets through carries OnDomain, so the status page, File Sharing and
+// preview host routers leave a tenant's domain alone even when one of
+// them was later given the same name: the tenant who proved the name
+// keeps it.
+//
+// This filter reads the cache, so for up to domainRefresh after a domain
+// is verified on another Core the other public routes still answer there
+// (each needs its own secret); decisions never read the cache.
 func (m *Module) DomainHosts(next http.Handler, pattern func(*http.Request) string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := RequestHost(r.Host)
@@ -689,9 +745,19 @@ func (m *Module) DomainHosts(next http.Handler, pattern func(*http.Request) stri
 		p := pattern(r)
 		page := p == "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !strings.HasPrefix(r.URL.Path, "/api/")
 		if p == "/api/" || domainPublic[p] || page {
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), onDomainKey{}, true)))
 			return
 		}
 		platform.Error(w, 404, "Not found")
 	})
+}
+
+type onDomainKey struct{}
+
+// OnDomain reports a request DomainHosts let through on a tenant's
+// verified domain. The host routers of other modules (status pages, File
+// Sharing, website previews) are skipped for it (server.go).
+func OnDomain(ctx context.Context) bool {
+	on, _ := ctx.Value(onDomainKey{}).(bool)
+	return on
 }

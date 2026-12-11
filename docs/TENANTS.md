@@ -70,7 +70,7 @@ Tenant Owners and Tenant Admins brand their tenant on its **Branding** tab:
 - **Logo**: a PNG or JPEG of up to 256 KB, 16 to 1024 pixels a side and at most eight times as wide as it is tall. It shows beside WeManageIt's mark at the top of your pages and on your domain's sign-in page.
 - **Icon**: a square PNG or JPEG, 16 to 512 pixels, shown as the browser tab's icon on your pages.
 - **Light theme accent** and **Dark theme accent**: the colour of links, focus rings and checked controls in each theme, as `#rrggbb`. Each must reach a contrast of 4.5:1 on every background of its theme, so text stays readable; the tab says by how much a colour falls short. Leave one empty to keep WeManageIt's.
-- **Sign-in text**: up to 500 characters of plain text for your domain's sign-in page, such as who to ask for access.
+- **Sign-in text**: up to 500 characters of plain text for your domain's sign-in page, such as who to ask for access. Control characters and invisible formatting characters (such as right-to-left overrides) are refused.
 
 Images are checked and stored again as PNG; anything else is refused. Changes need a recent sign-in in the browser and are recorded in your **Activity**. The tenant's name is the one your provider gave it, and WeManageIt's own name always stays. Branding shows only to your members and on your own domain, never on the usual sign-in page or at `/t/<slug>`. Your provider can withhold Branding; it then shows nowhere.
 
@@ -83,9 +83,11 @@ Tenant Owners and Tenant Admins can give their members their own address for WeM
 3. At your DNS provider, add the TXT record the tab shows: the name `_wemanageit-tenant.<domain>` with the value `wmi-tenant=…`.
 4. Select **Verify**. DNS changes can take a while to appear; try again later if the record is not found yet.
 
-Once verified, everything at that domain is your tenant: people sign in there as your members only, and every page and API request there acts in your tenant, whatever else it names. Only the pages, sign-in and the API work there. **Remove** disconnects a domain at once; adding it again needs a new record. A domain that another tenant, or your provider, already uses cannot be connected.
+Once verified, everything at that domain is your tenant: people sign in there as your members only, and every page and API request there acts in your tenant, whatever else it names. Only the pages, sign-in and the API work there. **Remove** disconnects a domain at once; adding it again needs a new record. A domain that another tenant, or your provider, already uses cannot be connected, nor can a name under or above your provider's own address, or a shared suffix such as `co.uk` or `github.io`.
 
-Platform staff see each tenant's domains, removed ones included, on its **Domains** tab in **Security & access → Tenants**, and can **Disconnect** one; withholding the Domains section disconnects them all. Route only domains shown as verified to WeManageIt in your reverse proxy, with the Host header unchanged; WeManageIt issues no certificates for them.
+A sign-in on your domain works on that domain only: the same browser session does not open the usual address or another domain, and it ends when the domain is removed or disconnected. People who also belong to other tenants, or work for your provider, sign in at the usual address for those.
+
+Platform staff see each tenant's domains, removed ones included, on its **Domains** tab in **Security & access → Tenants**, and can **Disconnect** one; withholding the Domains section disconnects them all. Route only domains shown as verified to WeManageIt in your reverse proxy, with the Host header unchanged; do not route other names to WeManageIt (no catch-all route or on-demand certificates), since any other name is served as the usual address. WeManageIt reads the Host header only, never `X-Forwarded-Host`, and issues no certificates for tenant domains.
 
 ## Notifications
 

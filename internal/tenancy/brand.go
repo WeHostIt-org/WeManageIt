@@ -166,13 +166,25 @@ func accentProblem(colour, theme string) string {
 }
 
 // signInText checks the sign-in page's text: plain text of up to 500
-// characters, line breaks allowed, no other control characters.
+// characters, line breaks allowed, no other control characters and no
+// invisible format characters (bidirectional overrides and isolates,
+// zero-width spaces, line and paragraph separators), which could make the
+// text read differently from what it holds, such as reversing an address.
+// The zero-width joiner and non-joiner stay: scripts and emoji need them.
 func signInText(s string) (string, bool) {
 	s = strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 	if len([]rune(s)) > 500 {
 		return s, false
 	}
-	return s, strings.IndexFunc(s, func(r rune) bool { return r != '\n' && unicode.IsControl(r) }) < 0
+	return s, strings.IndexFunc(s, func(r rune) bool {
+		switch {
+		case r == '\n' || r == '\u200c' || r == '\u200d':
+			return false
+		case r == unicode.ReplacementChar:
+			return true
+		}
+		return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+	}) < 0
 }
 
 // Image limits. An upload is at most 256 KiB; it is decoded (PNG or JPEG

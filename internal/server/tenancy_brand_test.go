@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/png"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 )
@@ -177,6 +178,13 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 		f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": d}, nil, 400, "")
 	}
 	f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "Core.Example.NET."}, nil, 409, domainCannot)
+	// Names under Core's or above it are the installation's too, and a
+	// public or shared hosting suffix is nobody's.
+	f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "alpha.core.example.net"}, nil, 409, domainCannot)
+	f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "example.net"}, nil, 409, domainCannot)
+	for _, d := range []string{"co.uk", "github.io"} {
+		f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": d}, nil, 400, "")
+	}
 	type domain struct {
 		ID, Domain, Status, RecordName, RecordValue, CheckError string
 	}
@@ -281,7 +289,40 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "ben", "password": "ben-long-password"}, host, 401, badSignIn)
 	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "ben", "password": "ben-long-password", "tenant": "bravo"}, host, 401, badSignIn)
 	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "infra-admin", "password": "infra-long-password"}, host, 401, badSignIn)
-	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "ann", "password": "ann-long-password", "tenant": "bravo"}, host, 200, "")
+	annDomain := anonymous()
+	f.expect(annDomain, "POST", "/api/auth/login", map[string]string{"username": "ann", "password": "ann-long-password", "tenant": "bravo"}, host, 200, "")
+	// A session issued on alpha's domain is good there only: whoever holds
+	// the domain's DNS could point it elsewhere and take its cookie, so the
+	// cookie is worth nothing on the shared address or another domain. The
+	// client's jar files the cookie under alpha's domain; a thief copies it.
+	f.expect(annDomain, "GET", "/api/tenant", nil, host, 200, "")
+	stolen := annDomain.Jar.Cookies(&url.URL{Scheme: "http", Host: "panel.alpha.example"})
+	if len(stolen) == 0 {
+		t.Fatal("no session cookie on alpha's domain")
+	}
+	for _, to := range []string{f.srv.URL, "http://p2.alpha.example"} {
+		u, _ := url.Parse(to)
+		annDomain.Jar.SetCookies(u, stolen)
+	}
+	const elsewhere = "This session was started at another address. Sign in here."
+	f.expect(annDomain, "GET", "/api/tenant", nil, nil, 401, elsewhere)
+	f.expect(annDomain, "GET", "/api/me/sessions", nil, nil, 401, elsewhere)
+	f.expect(annDomain, "GET", "/api/tenancy/me", nil, map[string]string{"Host": "p2.alpha.example"}, 401, elsewhere)
+	f.expect(annDomain, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 401, elsewhere)
+	// The gate reads the domain from the database, not the cache: a domain
+	// verified a moment ago (here, behind the cache's back) pins at once.
+	if _, err := tm.DB.Exec(f.ctx, `UPDATE tenant_domains SET status='verified' WHERE domain='p3.alpha.example'`); err != nil {
+		t.Fatal(err)
+	}
+	fresh := map[string]string{"Host": "p3.alpha.example"}
+	f.expect(f.admin, "GET", "/api/users", nil, fresh, 403, noTenantAccess)
+	f.expect(anonymous(), "POST", "/api/auth/login", map[string]string{"username": "infra-admin", "password": "infra-long-password"}, fresh, 401, badSignIn)
+	if body := f.expect(anonymous(), "GET", "/api/tenancy/brand", nil, fresh, 200, ""); !strings.Contains(string(body), `"slug":"alpha"`) {
+		t.Fatalf("a just-verified domain's brand: %s", body)
+	}
+	if _, err := tm.DB.Exec(f.ctx, `UPDATE tenant_domains SET status='pending' WHERE domain='p3.alpha.example'`); err != nil {
+		t.Fatal(err)
+	}
 	// Only sign-in, the brand, invitations and the API behind sign-in answer
 	// there; Core's other public routes do not.
 	f.expect(anonymous(), "POST", "/api/auth/register", map[string]string{"username": "x"}, host, 404, "")
@@ -405,10 +446,14 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 	f.expect(f.admin, "DELETE", fmt.Sprintf("/api/tenants/%d/domains/%s", bravoID, alphaDomain.ID), nil, nil, 404, "Domain not found")
 	f.expect(f.admin, "DELETE", fmt.Sprintf("/api/tenants/%d/domains/%s", bravoID, bravoClaim.ID), nil, nil, 200, "")
 	f.expect(ben, "GET", "/api/tenants/"+fmt.Sprint(bravoID)+"/domains", nil, nil, 404, "")
+	f.expect(annDomain, "GET", "/api/tenant", nil, host, 200, "")
 	f.expect(ann, "DELETE", "/api/tenant/domains/"+alphaDomain.ID, nil, nil, 200, "")
 	if body := strings.TrimSpace(string(f.expect(anonymous(), "GET", "/api/tenancy/brand", nil, host, 200, ""))); body != "{}" {
 		t.Fatalf("a removed domain still maps: %s", body)
 	}
+	// Its sessions end with it, on every address.
+	f.expect(annDomain, "GET", "/api/tenant", nil, host, 401, elsewhere)
+	f.expect(annDomain, "GET", "/api/tenant", nil, nil, 401, elsewhere)
 	f.expect(ben, "GET", "/api/tenant", nil, host, 200, "")
 	f.decode(f.expect(f.admin, "GET", fmt.Sprintf("/api/tenants/%d/domains", alphaID), nil, nil, 200, ""), &listed)
 	removed := 0

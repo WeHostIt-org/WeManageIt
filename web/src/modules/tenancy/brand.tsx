@@ -145,7 +145,7 @@ function AccentField({
           <span style={{ color: valid ? value.trim() : undefined }}>Link</span>
         </span>
         {valid && (
-          <p className="help-text">
+          <p className="muted" role="status">
             Contrast{" "}
             {worstContrast(value.trim().toLowerCase(), theme).toFixed(1)}:1 or
             more on the {theme} theme.

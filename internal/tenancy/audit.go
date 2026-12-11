@@ -82,7 +82,7 @@ BEGIN
  END LOOP;
 END $$;
 DROP TABLE IF EXISTS tenant_billing_signals, tenant_billing_links, tenant_billing_settings;
-DROP TABLE IF EXISTS tenant_branding, tenant_domains, tenant_onboarding;
+DROP TABLE IF EXISTS tenant_domain_sessions, tenant_branding, tenant_domains, tenant_onboarding;
 DROP TABLE IF EXISTS tenant_nodes, tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;
 DROP TABLE IF EXISTS tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access, tenant_sections;
 DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;

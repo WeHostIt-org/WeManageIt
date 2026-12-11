@@ -375,6 +375,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.RegisterPublic(route("plugins", public))
 	pluginModule.Host.StepUp = a.Recent
+	pluginModule.Host.Session, pluginModule.Host.SessionAlive = auth.SessionOf, a.SessionAlive
 	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
 		_, _, err := env.Get(ctx, id)
 		return err
@@ -2035,7 +2036,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	pluginModule.Host.HoldsRight = a.UserHoldsRight
 	pluginModule.Host.ChangeGate = func(context.Context, platform.User, string, string, []string) error { return nil }
 	if has("changes") {
-		pluginModule.Host.ChangeGate = crowdsecModule.ChangeGate
+		// The origin is the call's: a person's on a page, an automation's
+		// for a Flow's guarded node operation, so a freeze on automatic
+		// changes holds the latter.
+		pluginModule.Host.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: platform.ChangeOrigin(ctx)})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
 	}
 	a.PluginRights = func(ctx context.Context) []auth.Right {
 		var out []auth.Right
@@ -2620,14 +2633,27 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(
 	// uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern).
 	outer := auditModule.Outer(Security(public))
+	// A tenant's verified domain (TN6) stays the tenant's: the host routers
+	// are skipped there even when a status page, File Sharing or a preview
+	// was later given the same name (tenancy.OnDomain).
+	hostRouter := func(route func(http.Handler) http.Handler, next http.Handler) http.Handler {
+		routed := route(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tenancy.OnDomain(r.Context()) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			routed.ServeHTTP(w, r)
+		})
+	}
 	if has("uptime") {
-		outer = uptimeModule.StatusHosts(outer)
+		outer = hostRouter(uptimeModule.StatusHosts, outer)
 	}
 	if has("fileshare") {
-		outer = fileshareModule.FileHosts(outer)
+		outer = hostRouter(fileshareModule.FileHosts, outer)
 	}
 	if has("websites") {
-		outer = websiteModule.PreviewHosts(outer)
+		outer = hostRouter(websiteModule.PreviewHosts, outer)
 	}
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(outer)), pattern)
 	// Public status pages may be listed by search engines.
@@ -2717,6 +2743,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	a.SetTenantSignIn(tenancyModule.SignIn)
 	a.SetTenantStaff(tenancyModule.Staff)
 	a.SetTenantDomain(tenancyModule.DomainSlug)
+	a.SetTenantSession(tenancyModule.BindSession)
 	// A tenant's verified domain serves the web app, sign-in and the API
 	// behind sign-in only (TN6); the public mux's pattern says which.
 	publicPattern := func(r *http.Request) string {

@@ -67,7 +67,20 @@ func TestExecutionQueue(t *testing.T) {
 	}
 	core, gpu := q.Pools[0], q.Pools[1]
 	if core.Name != "core" || core.Pending != 1 || core.Running != 1 || core.Slots != 3 || !core.Paused || core.OldestSeconds < 29 {
-		t.Fatalf("core %+v", core)
+		// Name the executions the queue holds, so a failure says where any
+		// work the test did not queue came from.
+		var held []string
+		rows, err := db.Query(f.ctx, `SELECT concat_ws(' ',kind,state,'tag='||COALESCE(tag,''),'actor='||COALESCE(actor,''),'resource='||COALESCE(resource,'')) FROM jobs WHERE state IN ('pending','running') ORDER BY created_at`)
+		if err == nil {
+			for rows.Next() {
+				var s string
+				if rows.Scan(&s) == nil {
+					held = append(held, s)
+				}
+			}
+			rows.Close()
+		}
+		t.Fatalf("core %+v; executions held: %q", core, held)
 	}
 	if gpu.Name != "gpu" || gpu.Pending != 2 || gpu.Running != 1 || gpu.Workers != 1 || gpu.Lost != 1 || gpu.Slots != 4 || gpu.OldestSeconds < 299 {
 		t.Fatalf("gpu %+v", gpu)

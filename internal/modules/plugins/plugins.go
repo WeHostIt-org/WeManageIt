@@ -126,6 +126,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/plugins/{id}/connection", m.saveConnection)
 	mux.HandleFunc("POST /api/plugins/{id}/connection/test", m.testConnection)
 	mux.HandleFunc("POST /api/plugins/{id}/call/{handler}", m.call)
+	m.consoleRoutes(mux)
 	mux.HandleFunc("POST /api/plugin-runtime/relay", m.relayCall)
 	mux.HandleFunc("GET /api/plugins/{id}/icons/{path...}", m.icon)
 	mux.HandleFunc("GET /api/plugins/{id}/node-connections", m.nodeConnections)

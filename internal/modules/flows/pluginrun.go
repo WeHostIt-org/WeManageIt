@@ -3,6 +3,8 @@ package flows
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -106,8 +108,16 @@ func (r *graphRun) pluginOperation(ctx context.Context, c *NodeCall, t apiNode, 
 	if o.Mode == "once" {
 		in = in[:1]
 	}
-	if action == "infra" {
-		if _, err := r.pluginGate(ctx, c, t, o, len(in)); err != nil {
+	if o.Guarded() {
+		// API 12: a guarded operation's right, switch and Change Calendar,
+		// for the run's owner, before anyone is asked to approve it. The
+		// plugins module checks them again when the handler runs.
+		if err := r.m.Plugins.GuardNode(ctx, use.access, t.node.ID, o.ID); err != nil {
+			return nil, err
+		}
+	}
+	if action == "infra" || o.Approval != nil {
+		if _, err := r.pluginGate(ctx, c, t, o, in); err != nil {
 			return nil, err
 		}
 	}
@@ -126,29 +136,72 @@ func (r *graphRun) pluginOperation(ctx context.Context, c *NodeCall, t apiNode, 
 	return out, err
 }
 
-// pluginGate asks for an Approval of an infrastructure operation, as
-// WeManageIt's own infrastructure nodes do, on every run.
-func (r *graphRun) pluginGate(ctx context.Context, c *NodeCall, t apiNode, o pluginkit.Operation, n int) (approved, error) {
+// pluginGate asks for an Approval of an infrastructure operation (or one
+// whose manifest asks for an approval), as WeManageIt's own infrastructure
+// nodes do, on every run and every pass of a loop. The Approval is bound
+// to every item's parameters and JSON, as evaluated now: the run checks
+// them again when it resumes, so what runs is exactly what was approved.
+// An operation's own approval (its manifest's approvers) replaces the
+// node's Approval settings, and whoever started the run never approves it.
+func (r *graphRun) pluginGate(ctx context.Context, c *NodeCall, t apiNode, o pluginkit.Operation, in []Item) (approved, error) {
 	u, err := r.runUser(ctx)
 	if err != nil {
 		return approved{}, err
 	}
+	n := len(in)
 	var ops []gateOp
-	for i := range min(n, 20) {
+	all := make([]any, 0, n)
+	for i := range n {
 		p, err := c.ParamsFor(i)
 		if err != nil {
 			return approved{}, err
 		}
-		ops = append(ops, gateOp{Label: o.Title + " " + describeParams(t, o, p)})
+		all = append(all, map[string]any{"parameters": p, "json": in[i].JSON})
+		if i < 20 {
+			ops = append(ops, gateOp{Label: o.Title + " " + describeParams(t, o, p)})
+		}
 	}
 	if n > 20 {
 		ops = append(ops, gateOp{Label: fmt.Sprintf("and %d more", n-20)})
 	}
-	return r.gate(ctx, c, u, t.plugin.Manifest.Name+": "+o.Title, ops)
+	ops = append(ops, gateOp{Label: "Inputs " + inputDigest(all)})
+	return r.gateWith(ctx, c, u, t.plugin.Manifest.Name+": "+o.Title, ops, pluginGateRule(o, r.pass(c.Path)))
+}
+
+// inputDigest names a node's inputs by a hash of all of them.
+func inputDigest(v any) string {
+	b, _ := json.Marshal(v)
+	sum := sha256.Sum256(b)
+	return "sha256 " + hex.EncodeToString(sum[:8])
+}
+
+// pluginGateRule is the gate's rule for an operation at a loop's pass.
+func pluginGateRule(o pluginkit.Operation, pass int) gateRule {
+	rule := gateRule{Pass: pass}
+	if a := o.Approval; a != nil {
+		rule.Fixed, rule.Timeout = true, a.Timeout()
+		if g, ok := strings.CutPrefix(a.Approvers, "group:"); ok && g != "" {
+			rule.Groups = []string{g}
+		} else {
+			rule.Roles = []string{"admin"}
+		}
+	}
+	return rule
+}
+
+// pass is the pass of a loop a node is in, 0 outside loops.
+func (r *graphRun) pass(path string) int {
+	r.store.mu.Lock()
+	defer r.store.mu.Unlock()
+	if rec := r.store.recs[path]; rec != nil {
+		return rec.RunIndex
+	}
+	return 0
 }
 
 // describeParams says what an operation acts on for an Approval: its
-// parameters' values, briefly.
+// parameters' values, a long or multi-line one cut with a hash of the
+// whole, so the Approval still covers exactly it.
 func describeParams(t apiNode, o pluginkit.Operation, p map[string]any) string {
 	var parts []string
 	for _, x := range append(slices.Clone(t.node.Parameters), o.Parameters...) {
@@ -156,11 +209,7 @@ func describeParams(t apiNode, o pluginkit.Operation, p map[string]any) string {
 		if !ok || v == nil || v == "" {
 			continue
 		}
-		s := str(v)
-		if len(s) > 60 {
-			s = s[:60] + "…"
-		}
-		parts = append(parts, cmpOr(x.Label, x.Name)+" "+s)
+		parts = append(parts, cmpOr(x.Label, x.Name)+" "+shortText(str(v)))
 	}
 	if len(parts) == 0 {
 		return ""
