@@ -451,13 +451,13 @@ func TestApprovals(t *testing.T) {
 	if c.fake.callCount("POST ") != 0 {
 		t.Fatal("a create ran before approval")
 	}
-	c.m.ApprovalResolved(c.ctx, approvals.Approval{RunID: o.ID, State: "approved", Responder: "lee"})
+	c.approve(o, "approved")
 	c.m.execute(c.ctx)
 	if c.op(o.ID).State != "done" {
 		t.Fatal("not run after approval")
 	}
 	_, o2 := c.create("ap-2", "cx22")
-	c.m.ApprovalResolved(c.ctx, approvals.Approval{RunID: o2.ID, State: "rejected", Responder: "lee"})
+	c.approve(o2, "rejected")
 	if c.op(o2.ID).State != "rejected" || c.serverOf(o2).State != "failed" {
 		t.Fatal("rejection not recorded")
 	}

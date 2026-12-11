@@ -355,12 +355,17 @@ func (m *Module) ApprovalPermit(_ context.Context, _ approvals.Approval, u platf
 }
 
 // ApprovalResolved queues an approved change, or closes a rejected one.
+// The answer counts only for the approval opened for that change: the
+// change's server and action never change after it is asked for.
 func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 	now := m.now().UTC()
+	if a.ID == "" || (a.Kind != "" && a.Kind != ApprovalKind) {
+		return
+	}
 	if a.State != "approved" {
 		var server, kind string
-		if m.DB.QueryRow(ctx, `UPDATE cloud_operations SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE id::text=$1 AND state='approval' RETURNING server_id::text,kind`,
-			a.RunID, clip(a.Failure(), 300), a.Responder, now).Scan(&server, &kind) == nil {
+		if m.DB.QueryRow(ctx, `UPDATE cloud_operations SET state='rejected',message=$2,answered_by=$3,finished_at=$4 WHERE id::text=$1 AND state='approval' AND approval_id=$5 RETURNING server_id::text,kind`,
+			a.RunID, clip(a.Failure(), 300), a.Responder, now, a.ID).Scan(&server, &kind) == nil {
 			if kind == "create" {
 				_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state='failed',message='Not approved' WHERE id::text=$1 AND state='requested'`, server)
 			}
@@ -368,7 +373,7 @@ func (m *Module) ApprovalResolved(ctx context.Context, a approvals.Approval) {
 		}
 		return
 	}
-	if tag, err := m.DB.Exec(ctx, `UPDATE cloud_operations SET state='queued',answered_by=$2 WHERE id::text=$1 AND state='approval'`, a.RunID, a.Responder); err == nil && tag.RowsAffected() > 0 {
+	if tag, err := m.DB.Exec(ctx, `UPDATE cloud_operations SET state='queued',answered_by=$2 WHERE id::text=$1 AND state='approval' AND approval_id=$3`, a.RunID, a.Responder, a.ID); err == nil && tag.RowsAffected() > 0 {
 		_ = live.Publish(ctx, m.DB, "/cloud")
 		m.syncSoon("")
 	}
@@ -715,8 +720,13 @@ func (m *Module) claim(ctx context.Context, tx pgx.Tx, id string) (opRow, bool, 
 func (m *Module) finish(ctx context.Context, o opRow, state, serverState, message, answer string) {
 	now := m.now().UTC()
 	message, answer = clip(message, 300), clip(answer, 300)
-	_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state=$2,message=$3,answer=$4,finished_at=CASE WHEN $2 IN ('done','failed','unknown') THEN $5 ELSE finished_at END WHERE id::text=$1`,
-		o.id, state, message, answer, now)
+	// Only an open change closes: one already done, failed, unknown,
+	// rejected or cancelled is never changed or audited again.
+	tag, err := m.DB.Exec(ctx, `UPDATE cloud_operations SET state=$2,message=$3,answer=$4,finished_at=CASE WHEN $2 IN ('done','failed','unknown') THEN $5 ELSE finished_at END
+ WHERE id::text=$1 AND state IN ('queued','sending','sent')`, o.id, state, message, answer, now)
+	if err != nil || tag.RowsAffected() == 0 {
+		return
+	}
 	if serverState != "" {
 		_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state=$2,message=$3 WHERE id::text=$1`, o.server, serverState, message)
 	}

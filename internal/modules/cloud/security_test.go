@@ -160,6 +160,33 @@ func TestCopiedTagsNeverBind(t *testing.T) {
 	}
 }
 
+// TestApprovalBoundToItsChange: an answer counts only from the approval
+// opened for that change, and a closed change never changes again.
+func TestApprovalBoundToItsChange(t *testing.T) {
+	c := newChanges(t, true)
+	_, o := c.create("bound-1", "cx22")
+	for _, a := range []approvals.Approval{
+		{RunID: o.ID, Kind: ApprovalKind, State: "approved", Responder: "lee"},
+		{ID: platform.ID(), RunID: o.ID, Kind: ApprovalKind, State: "approved", Responder: "lee"},
+	} {
+		c.m.ApprovalResolved(c.ctx, a)
+		if c.op(o.ID).State != "approval" {
+			t.Fatal("another approval's answer queued the change")
+		}
+	}
+	code, body := c.call("user", "POST", "/api/cloud/operations/"+o.ID+"/cancel", nil)
+	c.decode(code, 200, body, nil)
+	c.approve(o, "approved")
+	var row opRow
+	row.id, row.server, row.kind, row.request = o.ID, o.ServerID, "create", map[string]string{"name": "bound-1"}
+	c.m.finish(c.ctx, row, "done", "booting", "", "")
+	var audits int
+	_ = c.m.DB.QueryRow(c.ctx, `SELECT count(*) FROM audit WHERE action LIKE 'cloud.server.create.%'`).Scan(&audits)
+	if got := c.op(o.ID); got.State != "cancelled" || audits != 0 || c.serverOf(o).State != "failed" {
+		t.Fatal("a cancelled change moved on:", got.State, audits, c.serverOf(o).State)
+	}
+}
+
 // TestCalendarWhenRun: a freeze that begins while a change waits for its
 // approval stops it when it runs; nothing is sent.
 func TestCalendarWhenRun(t *testing.T) {
