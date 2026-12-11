@@ -469,6 +469,22 @@ Not namespaced by tenant in TN1. With the Valkey add-on, every key and channel s
 | `jobs.wake` (channel) | Wakes the execution dispatcher | Carries no data |
 | Client names `core:<id>` and `cache` | Connection names | None |
 
+## What TN5 puts in place
+
+TN5 (this branch) is the data plane: what a tenant's work may do on a node, enforced by Core and again by the agent. It starts with the threat model below, which was written first.
+
+### The workload policy
+
+One policy, in [`internal/tenancy/workload`](../internal/tenancy/workload), used by every path that sends work to a node, not per module:
+
+- **Core** runs `workload.Prepare` on every agent task sent for a tenant, in the one place every task passes (`agents.Module.start`, which queues tasks for agents). It sets the task's tenant, names what the task creates (`t<tenant>-<name>`, from the tenant's short name; never a full name from the tenant), adds the tenant's label (`io.wemanageit.tenant`), forces list filters to that label, refuses labels under reserved prefixes (`io.wemanageit.`, `com.docker.` and the like), and then checks the result exactly as the agent will. A task is a tenant task when its context's tenant (`tenant.Of`) is not the platform, so a module cannot forget it.
+- **The agent** runs `workload.Check` on every task that carries a tenant before anything runs, whatever Core sent, and then checks on the node what Core cannot: every existing container, network or volume the task touches must carry the tenant's label (an object of another tenant or of the platform answers exactly as a missing one), and a published host port must not be one that a running container of anyone else publishes. A tenant task must be signed: an agent with no pinned task key refuses tenant work.
+- **The task carries the tenant.** `agentprotocol.Task.Tenant` is covered by Core's task signature as a new message version (`wmi-task/2`); platform tasks keep version 1. An agent from before TN5 ignores the field, so it cannot verify a tenant task and refuses it; Core does not send it one anyway (below).
+
+What the policy allows, and nothing else: Docker requests to list, inspect, read the logs, statistics and processes of, start, stop, restart, kill, pause, unpause, wait for and delete the tenant's containers; create containers; create, inspect, list, connect, disconnect and delete the tenant's bridge networks; create, inspect, list and delete the tenant's local volumes; pull images; and Compose files sent inline (`compose` tasks: validate, deploy, create, pull, images, down) under a project named `t<tenant>-<name>`. A container must set a memory, CPU and process limit and join only the tenant's networks or none; the full list of what is refused is the threat model's table. Compose files are validated against an allow-list of settings; a setting not on it is refused, so a Compose feature added later is refused until it is reviewed.
+
+**Older agents.** Agents report the policy version they enforce (`X-WMI-Agent-Tenancy`); Core sends tenant work only to agents that report at least the current one, so an older agent never receives it.
+
 ## Shared nodes: threat model (TN5)
 
 Nodes are shared by default: one Docker server may run containers of several tenants and of the platform. This section says what WeManageIt can and cannot protect two tenants on one node from. It was written before any enforcement, and every row names where the rule lives. Where isolation on a shared node cannot be guaranteed, the answer is a dedicated node or a refusal inside the tenant, never a softer promise.

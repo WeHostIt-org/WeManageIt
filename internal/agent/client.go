@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ import (
 	"wemanageit/internal/imagebuild"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/tenancy/workload"
 )
 
 type Config struct {
@@ -352,6 +354,7 @@ func New(config Config) (*Client, error) {
 		agentprotocol.Restrictions = "docker"
 	}
 	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -1046,6 +1049,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			}
 		}
 	}()
+	// Tenant work is checked against the tenant workload policy before
+	// anything runs, whatever Core sent (tenantpolicy.go).
+	checked, terr := c.tenantTask(ctx, task)
+	if terr != nil {
+		c.refuse(ctx, task, terr)
+		return
+	}
+	task = checked
 	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 200, header: http.Header{}}
 	var err error
 	switch task.Kind {
