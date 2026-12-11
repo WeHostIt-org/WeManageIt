@@ -709,6 +709,81 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/tenants/{id}/quota", {"id": id}), None, body)
 
+    def read_billing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read billing settings.
+
+        Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.
+
+        ``GET /api/tenancy/billing`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/billing", query, None)
+
+    def change_billing_settings(self, body: Any) -> Any:
+        """Change billing settings.
+
+        Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+
+        ``PUT /api/tenancy/billing`` · requires administrator.
+        Body schema: ``TenantBillingSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tenancy/billing", None, body)
+
+    def make_or_rotate_signing_secret(self) -> Any:
+        """Make or rotate the signing secret.
+
+        Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. The secret before is still accepted for 24 hours (previousUntil). Audited as tenancy.billing.secret, never with the secret.
+
+        ``POST /api/tenancy/billing/secret`` · requires administrator.
+        """
+        return self.call("POST", "/api/tenancy/billing/secret", None, None)
+
+    def list_billing_links(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List billing links.
+
+        Needs tenants.billing. Every tenant, archived ones last, with its billing link: the opaque link ID signals name it by, the outside system's customer and subscription references, the billing status (none without a link, current or overdue), since when it is overdue, when automatic suspension would make it read-only (suspendsAt), any hold and whether billing suspended it.
+
+        ``GET /api/tenancy/billing/links`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/billing/links", query, None)
+
+    def export_usage_for_billing(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export usage for billing.
+
+        Needs tenants.billing; an API key of platform staff may read it. The usage of every tenant (or tenant=<id>) for one period: month=YYYY-MM, or from and to (YYYY-MM-DD, the last 31 days by default, at most 366). Per tenant its ID, billing link, references, plan ID and billing status, and per metered kind the days recorded, the highest and last daily value, the sum of daily values and, for Flow runs and AI tokens, the period's total. IDs and numbers only: no names, addresses, prices or money. The figures are tenant_usage_daily's, recorded every 15 minutes.
+
+        ``GET /api/tenancy/billing/usage`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/billing/usage", query, None)
+
+    def read_tenant_s_billing_link(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's billing link.
+
+        Needs tenants.billing. The tenant's billing link as in the list, with its 20 latest signals (ID, status, when it occurred and was received, outcome and why). 404 for the platform tenant and for IDs that do not exist.
+
+        ``GET /api/tenants/{id}/billing`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/billing", {"id": id}), query, None)
+
+    def set_tenant_s_billing_references(self, id: str, body: Any) -> Any:
+        """Set a tenant's billing references.
+
+        Needs tenants.billing and a recent sign-in (an API key of platform staff may set them). customerRef and subscriptionRef are the outside system's identifiers: up to 100 letters, digits, dots, colons, underscores and hyphens, never a name or an address. version is the link's (0 to create it; 409 when it changed). The first save makes the link ID, which never changes. No two tenants share references (409). Signals can never change references. 409 for an archived tenant. Audited in both trails; the tenant's own trail does not show the references.
+
+        ``PUT /api/tenants/{id}/billing`` · requires administrator.
+        Body schema: ``TenantBillingLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/billing", {"id": id}), None, body)
+
+    def override_billing_for_tenant(self, id: str, body: Any) -> Any:
+        """Override billing for a tenant.
+
+        Needs tenants.billing and a browser session with a recent sign-in. action hold (days 1 to 90: automatic suspension does not apply until then, and a tenant billing suspended is resumed at once), release (the hold ends) or current (marks the tenant paid up and resumes it if billing suspended it). reason 5 to 500 characters. A suspension made by platform staff for another reason is never lifted here. Audited in both trails.
+
+        ``POST /api/tenants/{id}/billing/override`` · requires administrator.
+        Body schema: ``TenantBillingOverride`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/billing/override", {"id": id}), None, body)
+
     def check_provider_s_connection(self, id: str) -> Any:
         """Check a provider's connection.
 

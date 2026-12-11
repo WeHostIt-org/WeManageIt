@@ -485,6 +485,10 @@
           "pages": ["Tenants"]
         },
         {
+          "file": "BILLING-INTEGRATION.md",
+          "label": "Billing integration"
+        },
+        {
           "file": "FIREWALL.md",
           "label": "Firewall",
           "pages": ["Firewall"]

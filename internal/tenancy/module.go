@@ -85,6 +85,8 @@ type Module struct {
 	kinds map[string]bool
 	// rates counts API requests per tenant and minute (rate.go).
 	rates rateCounter
+	// signals counts billing signals per address and minute (signal.go).
+	signals signalLimiter
 }
 
 // New adopts the tables (Adopt) and prepares the tenant audit index. Call

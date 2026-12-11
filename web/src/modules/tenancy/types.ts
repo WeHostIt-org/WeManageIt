@@ -190,6 +190,7 @@ export const tenantSectionKeys = [
   "tenant/policy",
   "tenant/sections",
   "tenant/usage",
+  "tenant/billing",
   "tenant/branding",
   "tenant/domains",
   "tenant/api-keys",

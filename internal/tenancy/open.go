@@ -116,6 +116,9 @@ var opened = []Opened{
 			{"GET /api/tenant/sections", "viewer"},
 			{"PUT /api/tenant/sections", "admin"},
 			{"GET /api/tenant/usage", "viewer"},
+			// TN7: the tenant's billing status, read-only; the handler lets
+			// Owners, Admins and Billing members read it.
+			{"GET /api/tenant/billing", "viewer"},
 			// TN5 part three: the servers offered to the tenant, its own
 			// containers on them, and their logs and metrics.
 			{"GET /api/tenant/servers", "viewer"},
@@ -202,6 +205,7 @@ var tenantSections = map[string]string{
 	"GET /api/tenant/policy":                                        "tenant/policy",
 	"PUT /api/tenant/policy":                                        "tenant/policy",
 	"GET /api/tenant/usage":                                         "tenant/usage",
+	"GET /api/tenant/billing":                                       "tenant/billing",
 	"GET /api/tenant/servers":                                       "tenant/servers",
 	"GET /api/tenant/servers/{id}/containers":                       "tenant/servers",
 	"GET /api/tenant/logs":                                          "tenant/logs",

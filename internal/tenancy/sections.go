@@ -52,6 +52,9 @@ var SectionCatalog = []Section{
 	{Key: "tenant/policy", Label: "Security Policy", Managers: true},
 	{Key: "tenant/sections", Label: "Sections", Managers: true, Fixed: true},
 	{Key: "tenant/usage", Label: "Usage", Managers: true, Billing: true},
+	// TN7: the tenant's billing status as the platform's billing sees it,
+	// read-only.
+	{Key: "tenant/billing", Label: "Billing", Managers: true, Billing: true},
 	// TN6: the tenant's branding and its own domains. Withholding Branding
 	// takes the branding down everywhere; withholding Domains disconnects
 	// every domain of the tenant at once.

@@ -13,17 +13,18 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations, offer servers to tenants |
 | Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
 | Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
+| Platform staff with the **Tenant Billing Links** right | Link tenants to an outside billing system, export usage for billing, turn billing signals and automatic suspension on or off, and hold or clear a tenant's overdue status |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
 | **Tenant Admin** | Members, invitations, the security policy, sections, branding and domains of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
-| **Billing** | Read their tenant's overview, members and usage; their own notifications; read-only API keys |
+| **Billing** | Read their tenant's overview, members, usage and billing status; their own notifications; read-only API keys |
 | **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
 
 Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
 
 An API key made in a tenant never manages it: a key with the operator role acts as an Operator and a viewer key as a Viewer, even when an Owner or Admin made it. Members, invitations, the security policy and sections are changed in the browser. A key follows its maker: when their role is lowered the key is lowered at once, and when they leave the tenant it stops working there.
 
-All three rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
+All four rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
 
 ## Turn Tenancy On
 
@@ -185,7 +186,19 @@ To set them, open **Security & access → Tenants**:
 
 Use is counted from what each tenant has, every 15 minutes, and kept for 400 days. When a tenant first reaches a warning level or a limit, its Owners get a notification in the tenant, and platform administrators get a **Tenant Quota Reached** notification ([Notifications](NOTIFICATIONS.md)).
 
-Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily`; WeManageIt itself holds no prices or invoices.
+Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily` or the usage export below; WeManageIt itself holds no prices or invoices.
+
+## Billing
+
+WeManageIt does not bill. A billing system you choose prices usage and collects payment; WeManageIt holds no prices, invoices or payment details. Platform staff with the **Tenant Billing Links** right connect the two on the **Billing** tab of the Tenants page and on each tenant's **Billing** tab. The billing system's side is described in [Connecting a billing system](BILLING-INTEGRATION.md).
+
+- **Edit Link** on a tenant's Billing tab stores the billing system's customer reference (and subscription reference, if any) for the tenant and gives it a link ID. References are identifiers, never names or addresses, and no two tenants share them. Plans are still set on the Quota tab.
+- **Usage export**: `GET /api/tenancy/billing/usage?month=2026-11` gives each tenant's usage for the month, by ID and link, in numbers only. A platform staff API key may read it.
+- **Billing signals**: the billing system tells WeManageIt that a tenant is paid up or overdue with a signed request. **Make Secret** shows the signing secret once; **Edit Settings** turns signals on. Unsigned, stale, repeated or unknown signals change nothing.
+- **Automatic suspension** is off until you turn it on in **Edit Settings**. Then a tenant overdue for longer than the grace period (14 days unless you change it, 1 to 90) is suspended as by hand: read-only, with its servers and running work still going, and nothing deleted. Its members see "Payment overdue since" and the date, and platform administrators are notified.
+- **Override**: **Hold** postpones automatic suspension for 1 to 90 days, **Mark Current** clears the overdue status, and **Resume** on the tenant works as always. Each resumes a tenant billing suspended, needs a reason and is recorded in both trails. A suspension you made for another reason is never lifted by billing.
+
+Inside a tenant, Owners, Admins and Billing members see the **Billing** tab, read-only: the plan's name, whether billing is current or overdue, and from when the tenant would become read-only. They never see references or other tenants. The platform can withhold the tab like any section.
 
 ## Servers for Tenants
 

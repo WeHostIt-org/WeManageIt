@@ -47,6 +47,16 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("GET /api/tenancy/usage/daily", m.GetDailyUsage)
 	private.HandleFunc("GET /api/tenants/{id}/quota", m.GetQuota)
 	private.HandleFunc("PUT /api/tenants/{id}/quota", m.PutQuota)
+	// Billing links, the usage export, signals and overrides: platform
+	// staff with tenants.billing (TN7).
+	private.HandleFunc("GET /api/tenancy/billing", m.GetBillingSettings)
+	private.HandleFunc("PUT /api/tenancy/billing", m.PutBillingSettings)
+	private.HandleFunc("POST /api/tenancy/billing/secret", m.RotateBillingSecret)
+	private.HandleFunc("GET /api/tenancy/billing/links", m.ListBillingLinks)
+	private.HandleFunc("GET /api/tenancy/billing/usage", m.ExportUsage)
+	private.HandleFunc("GET /api/tenants/{id}/billing", m.GetTenantBilling)
+	private.HandleFunc("PUT /api/tenants/{id}/billing", m.PutTenantBilling)
+	private.HandleFunc("POST /api/tenants/{id}/billing/override", m.OverrideBilling)
 	// Anyone signed in, in any tenant or while choosing one.
 	private.HandleFunc("GET /api/tenancy/me", m.GetMe)
 	private.HandleFunc("POST /api/tenancy/switch", m.SwitchTenant)
@@ -66,6 +76,7 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("GET /api/tenant/sections", m.OwnSections)
 	private.HandleFunc("PUT /api/tenant/sections", m.PutOwnSections)
 	private.HandleFunc("GET /api/tenant/usage", m.OwnUsage)
+	private.HandleFunc("GET /api/tenant/billing", m.GetOwnBilling)
 	// The tenant's servers and containers, and their logs and metrics (TN5).
 	private.HandleFunc("GET /api/tenant/servers", m.OwnServers)
 	private.HandleFunc("GET /api/tenant/servers/{id}/containers", m.OwnServerContainers)
@@ -104,4 +115,7 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	// from the Host; every other host gets nothing (TN6).
 	public.HandleFunc("GET /api/tenancy/brand", m.PublicBrand)
 	public.HandleFunc("GET /api/tenancy/brand/{asset}", m.PublicBrandAsset)
+	// Signed billing signals from an outside billing system (TN7): verified,
+	// rate limited and size limited before anything else.
+	public.HandleFunc("POST /api/tenancy/billing/signal", m.BillingSignal)
 }

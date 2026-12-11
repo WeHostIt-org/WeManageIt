@@ -66,9 +66,10 @@ func (m *Module) platformStaff(w http.ResponseWriter, r *http.Request, right str
 		return false
 	}
 	if m.HoldsRight == nil || !m.HoldsRight(r, right) {
-		label := "Tenant administration"
-		if right == "tenants.support" {
-			label = "Tenant support access"
+		label := map[string]string{"tenants.support": "Tenant support access", "tenants.quotas": "Tenant plans and quotas",
+			billingRight: "Tenant billing links"}[right]
+		if label == "" {
+			label = "Tenant administration"
 		}
 		platform.Error(w, 403, "This needs the "+label+" right")
 		return false
@@ -485,7 +486,11 @@ func (m *Module) ResumeTenant(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
 		return
 	}
-	m.transition(w, r, id, "suspended,pending", "active", "", "tenancy.tenant.resume", nil, nil)
+	// Resuming a tenant that billing suspended is a manual override: the
+	// overdue period that led to it is not acted on again (billing.go).
+	m.transition(w, r, id, "suspended,pending", "active", "", "tenancy.tenant.resume", nil, func(tx pgx.Tx) error {
+		return clearBillingSuspension(r.Context(), tx, id)
+	})
 }
 
 // archiveTenant closes a tenant for good: nobody can enter it again, its
