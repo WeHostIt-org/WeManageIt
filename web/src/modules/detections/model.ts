@@ -202,6 +202,103 @@ export type Settings = {
   version: number;
 };
 
+/** Retention is how long Security analytics keeps each kind of data, in
+ * days (docs/DETECTIONS.md#retention). 0 for the first three follows the
+ * firewall's event store. */
+export type Retention = {
+  detectionDays: number;
+  fileChangeDays: number;
+  secretFindingDays: number;
+  assessmentHistoryDays: number;
+  reportDays: number;
+  version: number;
+};
+
+/** RetentionView is the retention with what it follows, read only. */
+export type RetentionView = Retention & {
+  eventDays: number;
+  fullAddressDays: number;
+  caseKeepClosedDays: number;
+};
+
+export type RetentionKey = Exclude<keyof Retention, "version">;
+
+/** retentionKinds are the kinds the Retention tab lists, with their bounds;
+ * follows says 0 means "as long as security events". */
+export const retentionKinds: {
+  key: RetentionKey;
+  label: string;
+  min: number;
+  max: number;
+  follows: boolean;
+}[] = [
+  {
+    key: "detectionDays",
+    label: "Closed Detection Hits",
+    min: 7,
+    max: 730,
+    follows: true,
+  },
+  {
+    key: "fileChangeDays",
+    label: "File Changes",
+    min: 7,
+    max: 730,
+    follows: true,
+  },
+  {
+    key: "secretFindingDays",
+    label: "Closed Secret Findings",
+    min: 7,
+    max: 730,
+    follows: true,
+  },
+  {
+    key: "assessmentHistoryDays",
+    label: "Daily Assessment Scores",
+    min: 30,
+    max: 1095,
+    follows: false,
+  },
+  {
+    key: "reportDays",
+    label: "Sent Security Reports",
+    min: 30,
+    max: 1095,
+    follows: false,
+  },
+];
+
+/** retentionProblems lists what is out of bounds, as the server checks it. */
+export function retentionProblems(r: Retention): string[] {
+  const out: string[] = [];
+  for (const k of retentionKinds) {
+    const v = r[k.key];
+    if (!Number.isInteger(v)) {
+      out.push(`${k.label}: a whole number of days`);
+      continue;
+    }
+    if (k.follows && v === 0) continue;
+    if (v < k.min || v > k.max)
+      out.push(
+        `${k.label}: ${k.min.toLocaleString("en")} to ${k.max.toLocaleString("en")} days` +
+          (k.follows ? ", or as long as security events" : ""),
+      );
+  }
+  return out;
+}
+
+/** retentionText words a kind's period. */
+export function retentionText(
+  days: number,
+  follows: boolean,
+  eventDays: number,
+): string {
+  if (follows && days === 0)
+    return `As long as security events (${eventDays.toLocaleString("en")} days)`;
+  return `${days.toLocaleString("en")} days`;
+}
+
 /** severityLabel is a severity in Title Case. */
 export function severityLabel(s: Severity): string {
   return s === "informational"
@@ -398,4 +495,88 @@ function quote(v: string): string {
   if (/^-?\d+(\.\d+)?$/.test(v)) return v;
   if (/^[0-9a-fA-F:.]+(\/\d+)?$/.test(v) && /[.:]/.test(v)) return v;
   return '"' + v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+}
+
+export type CoverageRule = {
+  id: string;
+  name: string;
+  state: RuleState;
+  tag: string;
+  hits30d: number;
+};
+export type CoverageStatus = "covered" | "drafted" | "gap";
+export type CoverageTechnique = {
+  id: string;
+  name: string;
+  status: CoverageStatus;
+  enabled: number;
+  rules: CoverageRule[];
+  hits30d: number;
+};
+export type CoverageTactic = {
+  id: string;
+  name: string;
+  techniques: CoverageTechnique[];
+  covered: number;
+};
+export type Coverage = {
+  tactics: CoverageTactic[];
+  other: CoverageTechnique[];
+  totals: {
+    techniques: number;
+    covered: number;
+    drafted: number;
+    gaps: number;
+    withHits: number;
+  };
+};
+
+/** coverageText says a technique's coverage in words, so it never rests on
+ * colour alone. */
+export function coverageText(t: CoverageTechnique): {
+  text: string;
+  tone: Tone;
+} {
+  switch (t.status) {
+    case "covered":
+      return {
+        text:
+          t.enabled === 1
+            ? "Covered by 1 rule"
+            : `Covered by ${t.enabled} rules`,
+        tone: "good",
+      };
+    case "drafted":
+      return { text: "Rules not enabled", tone: "warn" };
+    default:
+      return { text: "Gap", tone: "bad" };
+  }
+}
+
+/** coverageFilter keeps the techniques a view asks for. */
+export function coverageFilter(
+  c: Coverage,
+  show: "all" | "gaps" | "covered" | "hits",
+): CoverageTactic[] {
+  return c.tactics
+    .map((ta) => ({
+      ...ta,
+      techniques: ta.techniques.filter((t) =>
+        show === "all"
+          ? true
+          : show === "gaps"
+            ? t.status !== "covered"
+            : show === "covered"
+              ? t.status === "covered"
+              : t.hits30d > 0,
+      ),
+    }))
+    .filter((ta) => ta.techniques.length > 0);
+}
+
+/** coveragePercent is the share of the catalogue's techniques covered. */
+export function coveragePercent(c: Coverage): number {
+  return c.totals.techniques
+    ? Math.round((c.totals.covered / c.totals.techniques) * 100)
+    : 0;
 }

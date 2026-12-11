@@ -161,6 +161,18 @@ are checked against hardening packs (SSH, kernel settings, Docker, sudo, file pe
 scores, a daily trend, exceptions and a ranking of Servers by risk that joins vulnerabilities and exposure findings.
 WeSecureIt has no Compliance pages, so exceptions are asked for on Assessments and approved on **Approvals**.
 
+## Hunting, Coverage, Secret Scanning and Security Reports
+
+WeSecureIt includes [Hunt](HUNTING.md) over security events, traffic, the audit trail and file changes, with saved
+queries, pivots, exports and rules made from hunts; the ATT&CK **Coverage** tab of [Detections](DETECTIONS.md#coverage);
+and the [security digest](SECURITY-REPORTS.md), downloaded or sent to the Alerters. [Secret Scanning](SECRET-SCANNING.md)
+reads Observe's logs, which WeSecureIt does not keep, so its page says the scanner is not available there.
+
+Detections' [Retention](DETECTIONS.md#retention) tab and the read-only [`wmi security`](CLI.md) commands work in
+WeSecureIt as in the full WeManageIt. WeSecureIt serves no MCP endpoint, so the
+[MCP tools](MCP.md#security-analytics) for Security analytics need the full WeManageIt. See
+[Security analytics](SECURITY-ANALYTICS.md) for how the parts fit together and what is off by default.
+
 ## CrowdSec
 
 WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:

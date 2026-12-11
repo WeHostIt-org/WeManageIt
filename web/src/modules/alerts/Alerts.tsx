@@ -134,6 +134,8 @@ export const alertTypes: [string, string][] = [
   ["notify_source", "Notification source rejecting requests"],
   ["security_detection", "Detection rule hit"],
   ["security_case_overdue", "Security Case overdue"],
+  ["security_secret_leak", "Secret seen in logs"],
+  ["security_report", "Security report"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as

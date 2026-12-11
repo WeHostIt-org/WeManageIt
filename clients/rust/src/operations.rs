@@ -4622,6 +4622,15 @@ impl Client {
         self.call("GET", "/api/detections/fields", query, None).await
     }
 
+    /// Read MITRE ATT&CK coverage.
+    ///
+    /// The ATT&CK tactics and techniques that apply to Linux Servers, containers and WeManageIt, each covered (an enabled or tuned rule names it), drafted (rules name it, none enabled) or a gap, with its rules and their hits in the last 30 days on the Servers the reader may read. Sub-techniques count toward their technique; techniques rules name outside the catalogue are under other.
+    ///
+    /// `GET /api/detections/coverage` · requires any role.
+    pub async fn read_m_i_t_r_e_a_t_t_c_k_coverage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/coverage", query, None).await
+    }
+
     /// Read the detection settings.
     ///
     /// Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.
@@ -4640,6 +4649,26 @@ impl Client {
     /// Body schema: `DetectionSettings` in the OpenAPI contract.
     pub async fn save_detection_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/detections/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the security analytics retention.
+    ///
+    /// How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.
+    ///
+    /// `GET /api/detections/retention` · requires administrator.
+    pub async fn read_security_analytics_retention(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/detections/retention", query, None).await
+    }
+
+    /// Save the security analytics retention.
+    ///
+    /// detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.
+    ///
+    /// `PUT /api/detections/retention` · requires administrator.
+    ///
+    /// Body schema: `SecurityRetentionSettings` in the OpenAPI contract.
+    pub async fn save_security_analytics_retention<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/detections/retention", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Read the File Integrity overview.
@@ -4805,6 +4834,166 @@ impl Client {
     /// `GET /api/environments/{id}/assessment/results` · requires any role.
     pub async fn read_server_s_assessment_results(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/environments/{id}/assessment/results", &[("id", id)]), query, None).await
+    }
+
+    /// Run a hunt.
+    ///
+    /// A condition in the rules' language over one source (events, flows, logs, fim; audit for administrators) in the last 1-168 hours, on the Servers the reader may read (one with server). Reads up to 200,000 records per period within 20 seconds (504 past it); lists up to 500 matches (limit, 200 by default, newest first, credentials in free text masked); counts matches in 24 slices and, with compare, the period before; counts the 10 most common values of up to 3 fields (facets). Four hunts run at once per Core and two per person (429 past either). logs need Observe (409).
+    ///
+    /// `POST /api/hunt/run` · requires any role.
+    ///
+    /// Body schema: `HuntRun` in the OpenAPI contract.
+    pub async fn run_hunt<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/hunt/run", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Export a hunt.
+    ///
+    /// format=csv (default) or json: up to 10,000 matches of the hunt, newest first, as the reader may see them, credentials in free text masked and CSV cells that could be read as formulas quoted. Same limits as running it. Written as it is made and cut at 32 MiB. Audited (hunt.export).
+    ///
+    /// `POST /api/hunt/export` · requires any role.
+    ///
+    /// Body schema: `HuntRun` in the OpenAPI contract.
+    pub async fn export_hunt<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/hunt/export", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List saved hunts.
+    ///
+    /// The reader's own queries and those shared with everyone; queries over the audit trail only for administrators. A shared query runs over each reader's own Servers. [] when there are none.
+    ///
+    /// `GET /api/hunt/queries` · requires any role.
+    pub async fn list_saved_hunts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/hunt/queries", query, None).await
+    }
+
+    /// Save a hunt.
+    ///
+    /// name, source and a condition that compiles; hours 1-168 and up to 3 facets. Sharing (shared) needs the Detection Rules right (detections.manage) or an administrator. At most 200 per person (409). Audited (hunt.query.create).
+    ///
+    /// `POST /api/hunt/queries` · requires any role.
+    ///
+    /// Body schema: `HuntQueryInput` in the OpenAPI contract.
+    pub async fn save_hunt<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/hunt/queries", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a saved hunt.
+    ///
+    /// Its owner or an administrator. Current version required (409). Keeping it shared needs no right; sharing it does. Audited (hunt.query.save).
+    ///
+    /// `PUT /api/hunt/queries/{id}` · requires any role.
+    ///
+    /// Body schema: `HuntQueryInput` in the OpenAPI contract.
+    pub async fn change_saved_hunt<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/hunt/queries/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a saved hunt.
+    ///
+    /// Its owner or an administrator. Audited (hunt.query.delete) with the query.
+    ///
+    /// `DELETE /api/hunt/queries/{id}` · requires any role.
+    pub async fn delete_saved_hunt(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/hunt/queries/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the Secret Scanning overview.
+    ///
+    /// Whether the scanner and masking at ingest are on, whether Observe keeps logs here, counts of findings (open, new in 24 hours, resolved, false positives, open per kind) on the Servers the reader may read (findings of no Server for administrators), the kinds detected, how the last scan went and what the reader may do.
+    ///
+    /// `GET /api/secret-scanning` · requires any role.
+    pub async fn read_secret_scanning_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-scanning", query, None).await
+    }
+
+    /// List secret findings.
+    ///
+    /// Newest sighting first, 100 by default and at most 500 (limit); before (a finding id) pages. status (open by default, resolved, false_positive, all), kind and server narrow it. Only Servers the reader may read. Never the secret: its kind, where it came from, when and how often, and the line with every secret masked.
+    ///
+    /// `GET /api/secret-scanning/findings` · requires any role.
+    pub async fn list_secret_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-scanning/findings", query, None).await
+    }
+
+    /// Mark a secret finding.
+    ///
+    /// open, resolved (the secret was rotated) or false_positive, with a note of up to 500 characters (credentials in it masked). Needs an operator, the Detection Rules or Security Analysis right, or an administrator, read access to the finding's Server (404 otherwise) and write access to it (403 otherwise; findings of no Server need an administrator). Resolves its alert. A resolved secret seen again opens again. Audited (secrets.finding.status).
+    ///
+    /// `POST /api/secret-scanning/findings/{id}/status` · requires any role.
+    ///
+    /// Body schema: `SecretStatusInput` in the OpenAPI contract.
+    pub async fn mark_secret_finding<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/secret-scanning/findings/{id}/status", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the secret scanning settings.
+    ///
+    /// Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).
+    ///
+    /// `GET /api/secret-scanning/settings` · requires administrator.
+    pub async fn read_secret_scanning_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/secret-scanning/settings", query, None).await
+    }
+
+    /// Save the secret scanning settings.
+    ///
+    /// alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.
+    ///
+    /// `PUT /api/secret-scanning/settings` · requires administrator.
+    ///
+    /// Body schema: `SecretSettings` in the OpenAPI contract.
+    pub async fn save_secret_scanning_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/secret-scanning/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the security digest.
+    ///
+    /// days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.
+    ///
+    /// `GET /api/security-reports/digest` · requires any role.
+    pub async fn read_security_digest(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/security-reports/digest", query, None).await
+    }
+
+    /// Send the security digest.
+    ///
+    /// Builds the digest over every Server for days 7 (default) or 30 and sends it to the Alerters as a security_report alert (info). One send a minute (429). Recorded under deliveries and audited (security.report.send).
+    ///
+    /// `POST /api/security-reports/send` · requires administrator.
+    ///
+    /// Body schema: `SecurityReportSend` in the OpenAPI contract.
+    pub async fn send_security_digest<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/security-reports/send", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List sent security reports.
+    ///
+    /// The last 100 reports sent to the Alerters, by hand or on schedule, with a one-line summary (counts of every Server). [] when there are none.
+    ///
+    /// `GET /api/security-reports/deliveries` · requires administrator.
+    pub async fn list_sent_security_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/security-reports/deliveries", query, None).await
+    }
+
+    /// Read the security report schedule.
+    ///
+    /// Whether the weekly digest is sent (off by default), and on which day (0 Sunday to 6) and hour in which time zone (Monday 08:00 UTC by default).
+    ///
+    /// `GET /api/security-reports/settings` · requires administrator.
+    pub async fn read_security_report_schedule(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/security-reports/settings", query, None).await
+    }
+
+    /// Save the security report schedule.
+    ///
+    /// Current version required (409). Audited (security.report.settings).
+    ///
+    /// `PUT /api/security-reports/settings` · requires administrator.
+    ///
+    /// Body schema: `SecurityReportSettings` in the OpenAPI contract.
+    pub async fn save_security_report_schedule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/security-reports/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List security Cases.
@@ -14772,7 +14961,7 @@ impl Client {
 
     /// Model Context Protocol.
     ///
-    /// JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
+    /// JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
     ///
     /// `POST /api/mcp` · requires administrator.
     ///

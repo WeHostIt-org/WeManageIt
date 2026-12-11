@@ -163,6 +163,23 @@ Firewall (read-only):
   firewall findings [--server NAME] [--status S] [--json]
                               Exposure findings (active by default)
 
+Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
+  security overview [--json]  Rule counts, hits in 24 hours and the latest hits
+  security hits [--rule ID] [--severity S] [--server ID] [--status S] [--limit N] [--json]
+                              Detection hits, newest first
+  security hit ID [--json]    One hit with its group and samples
+  security rules [--json]     Detection rules with their state and hits
+  security cases [--status S] [--severity S] [--search TEXT] [--limit N] [--json]
+                              Cases you can open (open ones by default)
+  security case ID|NUMBER [--json]
+                              One Case
+  security coverage [--json]  ATT&CK techniques and the rules covering them
+  security secrets [--status S] [--kind K] [--server ID] [--json]
+                              Secret findings, masked (open ones by default)
+  security digest [--days 7|30] [--format json|md|csv]
+                              The security digest (Markdown by default)
+  security retention [--json] How long each kind of data is kept (administrators)
+
 Change Calendar (see docs/CHANGE-CALENDAR.md):
   changes ical-token create [--kinds K] [--classes C] [--servers IDS] [--stacks IDS]
                               Make your iCal feed address (shown once; revokes the old one)
@@ -273,6 +290,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.reports(ctx, args[1:])
 	case "firewall":
 		err = c.firewall(ctx, args[1:])
+	case "security":
+		err = c.security(ctx, args[1:])
 	case "backups", "backup":
 		err = c.backups(ctx, args[1:])
 	case "backup-policies", "backup-policy":

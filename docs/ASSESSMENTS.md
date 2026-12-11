@@ -68,7 +68,8 @@ once with **Assess Now**.
 **Results** shows each pack's last run and its checks: whether each passed, failed, does not apply or could not be
 checked, the evidence, why it matters and how to fix it. The score is the weighted share of passing checks (critical
 10, high 5, medium 3, low 1), the same as Compliance's; waived failures count as neither passed nor failed. The chart
-shows the last 90 days of daily scores; a year is kept.
+shows the last 90 days of daily scores; a year is kept by default ([Retention](DETECTIONS.md#retention): 30 to 1,095
+days).
 
 To accept a failing check for a while, choose **Ask for an Exception**: give a reason, the kind (accepted risk,
 compensating control or false positive), an owner and an end date. An exception is a Compliance waiver of that check

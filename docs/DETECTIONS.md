@@ -7,6 +7,9 @@ Observe collects. Rules are written here or imported from
 Sigma, tested against the last hours, then enabled. Each new hit raises an [alert](ALERTS.md), so it reaches the alert
 rules, channels and incidents you already have.
 
+To explore the same records before writing a rule, use [Hunt](HUNTING.md); its **Make a Rule** opens this page's rule
+editor with a draft.
+
 Nothing here collects new data, and nothing here acts on a Server. A hit never bans, blocks or isolates anything: to
 ban an address, use [CrowdSec](CROWDSEC.md) or [Fail2ban](FAIL2BAN.md), with their own rights, protected addresses and
 approvals.
@@ -135,6 +138,25 @@ linked to a Server) are shown to administrators only, and so are rules' counts o
 - **Suppress Similar** keeps records meeting a condition, suggested from the hit's group, out of the rule for 1 hour
   to 90 days, with a reason. Each record kept out is counted on the suppression, and you can end it early.
 
+## Coverage
+
+**Coverage** maps the rules to the MITRE ATT&CK matrix: the tactics from Initial Access to Impact, with the techniques
+that can happen on Linux Servers, containers and WeManageIt itself (Reconnaissance and Resource Development happen
+outside your Servers and are left out). A rule counts toward the techniques its `attack.tNNNN` tags name; a
+sub-technique such as `attack.t1548.003` counts toward its technique. Each technique says, in words and with an edge
+colour that only repeats it:
+
+- **Covered by N rules**: an enabled (or enabled and tuned) rule names it.
+- **Rules not enabled**: rules name it, but none is enabled, such as the starter pack's drafts.
+- **Gap**: no rule names it.
+
+It also shows each technique's hits in the last 30 days on the Servers you can read, and lists techniques rules name
+outside the matrix. **Show** narrows it to gaps, covered techniques or those with hits. Coverage says what rules look
+for, not how well: a covered technique can still be missed by a rule's condition. To fill a gap, write a rule, convert
+a Sigma rule, or make one from a [hunt](HUNTING.md).
+
+ATT&CK is a registered trademark of The MITRE Corporation.
+
 ## Alerts
 
 Each new hit raises an alert of type **Detection rule hit** (`security_detection`), unless the rule has **Raise an
@@ -156,7 +178,25 @@ its last error says how many it left out.
 
 Hits follow the firewall's settings: their samples and groups keep full addresses for **Keep Full Addresses** days
 (30 at most), then only the address's /24 or /48 network, in samples and in log text alike. Closed hits are removed
-after **Keep Events** days. Values a new value rule remembers are removed once older than its baseline.
+after **Keep Events** days unless the **Retention** tab sets a period of their own. Values a new value rule remembers
+are removed once older than its baseline.
+
+## Retention
+
+Administrators choose under **Retention** how long Security analytics keeps each kind of data it makes. The hourly
+upkeep on the active Core applies the periods.
+
+| Data | Kept | Choices |
+| --- | --- | --- |
+| Closed detection hits | As long as security events (the firewall's **Keep Events**, 90 days by default) | That, or 7 to 730 days |
+| [File changes](FILE-INTEGRITY.md) | As long as security events | That, or 7 to 730 days |
+| Resolved and false-positive [secret findings](SECRET-SCANNING.md) | As long as security events | That, or 7 to 730 days |
+| Daily [assessment](ASSESSMENTS.md) scores | 365 days | 30 to 1,095 days |
+| Sent [security reports](SECURITY-REPORTS.md) | 365 days | 30 to 1,095 days |
+
+Open hits and open secret findings are never removed, however old. Closed [Cases](CASES.md) follow the Case settings'
+own period, which the tab shows. Addresses are truncated to their network after the full-address period whatever is
+chosen here. Changes are audited (`security.retention`) with the periods before and after.
 
 ## Settings
 
@@ -174,13 +214,13 @@ runs, not skipped.
 
 | Action | Needs |
 | --- | --- |
-| Read the overview, hits, rules and fields; test a rule | Sign-in; hits and tests cover the Servers you can read |
+| Read the overview, hits, rules, coverage and fields; test a rule | Sign-in; hits, coverage and tests cover the Servers you can read |
 | Write, import, enable and disable rules; add and end suppressions; mark false positives | The **Detection rules** right (`detections.manage`) or administrator |
 | Write, test or change rules over the audit trail | Administrator |
-| Change the settings | Administrator |
+| Change the settings and the retention | Administrator |
 
 Every change is audited (`detections.rule.create`, `detections.rule.save`, `detections.suppression.add`,
-`detections.suppression.end`, `detections.hit.false_positive`, `detections.settings`).
+`detections.suppression.end`, `detections.hit.false_positive`, `detections.settings`, `security.retention`).
 
 ## Editions
 
@@ -190,5 +230,6 @@ are listed as waiting for their source there.
 ## API
 
 The routes are under `/api/detections` in the [API reference](openapi.json): the overview, hits, rules with their
-versions and suppressions, tests, Sigma conversion, fields and settings. Request bodies are limited (128 KiB for a rule
+versions and suppressions, tests, Sigma conversion, fields, ATT&CK coverage, settings and retention
+(`/api/detections/retention`). [Hunting](HUNTING.md) is under `/api/hunt`. Request bodies are limited (128 KiB for a rule
 with its Sigma YAML, 64 KiB otherwise).

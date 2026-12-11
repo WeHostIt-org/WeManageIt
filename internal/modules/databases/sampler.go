@@ -122,14 +122,22 @@ func (s *sampler) poke() {
 }
 
 // get returns the instance's sampler, making it (and starting its loop)
-// when there is none.
-func (h *hub) get(id string) *sampler {
+// when there is none. setup runs on the sampler, under its lock, before
+// the loop can look at it: a loop started for a viewer or a background
+// interval that is not there yet would find no work and retire at once,
+// leaving the viewer with a sampler that never reads.
+func (h *hub) get(id string, setup func(s *sampler)) *sampler {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s, ok := h.samplers[id]
 	if !ok {
 		s = &sampler{h: h, id: id, watchers: map[*watcher]struct{}{}, wake: make(chan struct{}, 1)}
 		h.samplers[id] = s
+	}
+	if setup != nil {
+		s.mu.Lock()
+		setup(s)
+		s.mu.Unlock()
 	}
 	if !s.running {
 		s.running = true
@@ -171,19 +179,19 @@ func (h *hub) watch(id string, interval time.Duration) (*watcher, []Sample, func
 	if !watched && h.m.MaxFast > 0 && h.fastCount() >= h.m.MaxFast {
 		return nil, nil, nil, ErrBusy
 	}
-	s := h.get(id)
 	w := &watcher{interval: interval, ch: make(chan Sample, 4)}
-	s.mu.Lock()
-	s.watchers[w] = struct{}{}
-	history := append([]Sample(nil), s.history...)
-	// A viewer without a recent sample with live detail is read for at
-	// once: waiting for the next tick of a slower schedule (the background
-	// interval, or one kept after the last viewer left) would leave it
-	// without sessions for up to that interval.
-	if n := len(history); n == 0 || !history[n-1].hasDetail() || h.now().Sub(history[n-1].At) >= interval {
-		s.hurry = true
-	}
-	s.mu.Unlock()
+	var history []Sample
+	s := h.get(id, func(s *sampler) {
+		s.watchers[w] = struct{}{}
+		history = append([]Sample(nil), s.history...)
+		// A viewer without a recent sample with live detail is read for at
+		// once: waiting for the next tick of a slower schedule (the
+		// background interval, or one kept after the last viewer left)
+		// would leave it without sessions for up to that interval.
+		if n := len(history); n == 0 || !history[n-1].hasDetail() || h.now().Sub(history[n-1].At) >= interval {
+			s.hurry = true
+		}
+	})
 	s.poke()
 	stop := func() {
 		s.mu.Lock()
@@ -221,11 +229,11 @@ func (h *hub) changed(id string) {
 // samples in the background; the others lose theirs.
 func (h *hub) setBackground(intervals map[string]time.Duration) {
 	for id, iv := range intervals {
-		s := h.get(id)
-		s.mu.Lock()
-		changed := s.background != iv
-		s.background = iv
-		s.mu.Unlock()
+		changed := false
+		s := h.get(id, func(s *sampler) {
+			changed = s.background != iv
+			s.background = iv
+		})
 		if changed {
 			s.poke()
 		}

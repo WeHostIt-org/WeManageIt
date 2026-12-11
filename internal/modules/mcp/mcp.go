@@ -163,7 +163,9 @@ func (m *Module) handle(r *http.Request, req request) (response, bool) {
 		res.Result = map[string]any{"protocolVersion": v, "capabilities": map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo": map[string]any{"name": "wemanageit", "title": "WeManageIt", "version": version.Version},
 			"instructions": "Tools named run_* run deployed Actions and Flows. Management tools list, read, save and delete workspace items in the " +
-				"definitions format (the same YAML as wmi sync and Git), and read runs. Saving deploys a new version; protected workspaces refuse it."}
+				"definitions format (the same YAML as wmi sync and Git), and read runs. Saving deploys a new version; protected workspaces refuse it. " +
+				"Security tools (security_*, list_detection_*, get_detection_hit, list_security_cases, get_security_case, list_secret_findings) only read " +
+				"detections, Cases, coverage, secret findings and the digest, of the Servers the client may read."}
 	case "ping":
 		res.Result = map[string]any{}
 	case "tools/list":
@@ -374,6 +376,9 @@ func (m *Module) tools(r *http.Request) ([]Tool, error) {
 			out = append(out, t)
 		}
 	}
+	if !member(r) {
+		out = append(out, securityTools...)
+	}
 	for _, x := range run {
 		out = append(out, x.tool)
 	}
@@ -470,6 +475,9 @@ func (m *Module) call(r *http.Request, name string, a map[string]any) (any, erro
 		return out, err
 	case "get_run":
 		return m.run(r, arg(a, "id"))
+	}
+	if out, ok, err := m.security(r, name, a); ok {
+		return out, err
 	}
 	run, err := m.runnables(r)
 	if err != nil {

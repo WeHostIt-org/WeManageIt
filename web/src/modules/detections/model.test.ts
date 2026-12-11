@@ -5,6 +5,8 @@ import {
   emptyRule,
   groupText,
   mitreURL,
+  retentionProblems,
+  retentionText,
   ruleProblems,
   severityLabel,
   severityTone,
@@ -12,6 +14,30 @@ import {
   stateText,
   suggestSuppression,
 } from "./model";
+
+test("retention is checked with the server's bounds", () => {
+  const ok = {
+    detectionDays: 0,
+    fileChangeDays: 7,
+    secretFindingDays: 730,
+    assessmentHistoryDays: 365,
+    reportDays: 30,
+    version: 0,
+  };
+  assert.deepEqual(retentionProblems(ok), []);
+  assert.equal(retentionProblems({ ...ok, detectionDays: 3 }).length, 1);
+  assert.equal(
+    retentionProblems({ ...ok, assessmentHistoryDays: 0 }).length,
+    1,
+  );
+  assert.equal(retentionProblems({ ...ok, reportDays: 1096 }).length, 1);
+  assert.equal(retentionProblems({ ...ok, fileChangeDays: 7.5 }).length, 1);
+  assert.equal(
+    retentionText(0, true, 90),
+    "As long as security events (90 days)",
+  );
+  assert.equal(retentionText(1095, false, 90), "1,095 days");
+});
 
 test("severities have a label and a tone, never a colour alone", () => {
   assert.equal(severityLabel("critical"), "Critical");
@@ -118,4 +144,51 @@ test("suppressions are suggested from a hit's group, quoted", () => {
     suggestSuppression({ net: "203.0.113.0/24" }),
     "net = 203.0.113.0/24",
   );
+});
+
+test("coverage says its state in words and filters the matrix", async () => {
+  const { coverageText, coverageFilter, coveragePercent } =
+    await import("./model");
+  const tech = (
+    id: string,
+    status: "covered" | "drafted" | "gap",
+    hits = 0,
+  ) => ({
+    id,
+    name: id,
+    status,
+    enabled: status === "covered" ? 2 : 0,
+    rules: [],
+    hits30d: hits,
+  });
+  const c = {
+    tactics: [
+      {
+        id: "TA1",
+        name: "One",
+        covered: 1,
+        techniques: [tech("T1", "covered", 3), tech("T2", "gap")],
+      },
+      {
+        id: "TA2",
+        name: "Two",
+        covered: 0,
+        techniques: [tech("T3", "drafted")],
+      },
+    ],
+    other: [],
+    totals: { techniques: 3, covered: 1, drafted: 1, gaps: 1, withHits: 1 },
+  };
+  assert.equal(coverageText(tech("T1", "covered")).text, "Covered by 2 rules");
+  assert.equal(coverageText(tech("T2", "gap")).text, "Gap");
+  assert.equal(coverageText(tech("T3", "drafted")).tone, "warn");
+  assert.deepEqual(
+    coverageFilter(c, "gaps").map((t) => t.techniques.map((x) => x.id)),
+    [["T2"], ["T3"]],
+  );
+  assert.deepEqual(
+    coverageFilter(c, "hits").map((t) => t.id),
+    ["TA1"],
+  );
+  assert.equal(coveragePercent(c), 33);
 });

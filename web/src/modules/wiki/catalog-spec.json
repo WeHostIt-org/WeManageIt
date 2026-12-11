@@ -489,6 +489,10 @@
           "label": "Firewall Engines"
         },
         {
+          "file": "SECURITY-ANALYTICS.md",
+          "label": "Security Analytics Overview"
+        },
+        {
           "file": "DETECTIONS.md",
           "label": "Detections",
           "pages": ["Detections"]
@@ -507,6 +511,21 @@
           "file": "ASSESSMENTS.md",
           "label": "Assessments",
           "pages": ["Assessments"]
+        },
+        {
+          "file": "HUNTING.md",
+          "label": "Hunting",
+          "pages": ["Hunt"]
+        },
+        {
+          "file": "SECRET-SCANNING.md",
+          "label": "Secret Scanning",
+          "pages": ["Secret Scanning"]
+        },
+        {
+          "file": "SECURITY-REPORTS.md",
+          "label": "Security Reports",
+          "pages": ["Security Reports"]
         },
         {
           "file": "CROWDSEC.md",
