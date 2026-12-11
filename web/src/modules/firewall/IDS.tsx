@@ -50,7 +50,7 @@ const hourChoices = [
 ] as const;
 
 // useNarrow follows whether tables show as cards (phones).
-function useNarrow() {
+export function useNarrow() {
   const [narrow, setNarrow] = useState(
     () =>
       typeof window.matchMedia === "function" &&
@@ -68,7 +68,7 @@ function useNarrow() {
 
 // FirstRows renders a long table's first rows (5 on phones, 25 wider) with
 // Show All for the rest, so the tab stays short where rows are cards.
-function FirstRows<T>({
+export function FirstRows<T>({
   items,
   noun,
   children,
