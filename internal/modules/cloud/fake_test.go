@@ -40,6 +40,48 @@ type fakeCloud struct {
 	errorText string
 	// clock dates the servers the fake creates (the module's clock).
 	clock func() time.Time
+	// hook, when set, sees every request before it is answered.
+	hook func(method, path string)
+	// actionMode makes power and resize actions misbehave: "drop" makes the
+	// change and answers 504 (the answer is lost), "fail" answers 503
+	// without changing anything, "ignore" accepts and changes nothing (a
+	// system that ignores the shutdown).
+	actionMode string
+}
+
+// action makes a power or resize action on a server, as the providers do:
+// a resize of a running server is refused. It answers false when it has
+// already written the answer.
+func (f *fakeCloud) action(w http.ResponseWriter, s *fakeServer, kind, typ string, refused func(code int, id, msg string)) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch f.actionMode {
+	case "fail":
+		refused(503, "unavailable", "try again")
+		return false
+	case "ignore":
+		return true
+	}
+	switch kind {
+	case "stop":
+		s.Status = "off"
+	case "start":
+		s.Status = "running"
+	case "resize":
+		if s.Status != "off" {
+			refused(422, "server_not_stopped", "server must be stopped")
+			return false
+		}
+		s.Type = typ
+	default:
+		refused(422, "invalid_input", "unknown action")
+		return false
+	}
+	if f.actionMode == "drop" {
+		w.WriteHeader(504)
+		return false
+	}
+	return true
 }
 
 func (f *fakeCloud) time() time.Time {
@@ -150,8 +192,11 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 	f.bodies = append(f.bodies, string(body))
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
-	failAll, text, deleteMode := f.failAll, f.errorText, f.deleteMode
+	failAll, text, deleteMode, hook := f.failAll, f.errorText, f.deleteMode, f.hook
 	f.mu.Unlock()
+	if hook != nil {
+		hook(r.Method, r.URL.Path)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == "DELETE" && deleteMode == "fail" {
 		w.WriteHeader(503)
@@ -261,6 +306,33 @@ func (f *fakeCloud) hetzner(w http.ResponseWriter, r *http.Request, path string,
 		}
 		w.WriteHeader(201)
 		_ = enc.Encode(map[string]any{"server": hzJSON(s), "action": map[string]any{"id": 1, "status": "running"}})
+	case r.Method == "POST" && strings.HasPrefix(path, "/servers/") && strings.Contains(path, "/actions/"):
+		idText, verb, _ := strings.Cut(strings.TrimPrefix(path, "/servers/"), "/actions/")
+		id, _ := strconv.ParseInt(idText, 10, 64)
+		s := f.get(Hetzner, id)
+		refused := func(code int, id, msg string) {
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(`{"error":{"code":"` + id + `","message":"` + msg + `"}}`))
+		}
+		if s == nil {
+			refused(404, "not_found", "server not found")
+			return
+		}
+		var in struct {
+			ServerType  string `json:"server_type"`
+			UpgradeDisk *bool  `json:"upgrade_disk"`
+		}
+		_ = json.Unmarshal(body, &in)
+		kind := map[string]string{"shutdown": "stop", "poweron": "start", "change_type": "resize"}[verb]
+		if kind == "resize" && (in.UpgradeDisk == nil || *in.UpgradeDisk) {
+			refused(422, "invalid_input", "upgrade_disk must be given")
+			return
+		}
+		if !f.action(w, s, kind, in.ServerType, refused) {
+			return
+		}
+		w.WriteHeader(201)
+		_ = enc.Encode(map[string]any{"action": map[string]any{"id": 3, "command": verb, "status": "running"}})
 	case r.Method == "DELETE" && strings.HasPrefix(path, "/servers/"):
 		id, _ := strconv.ParseInt(strings.TrimPrefix(path, "/servers/"), 10, 64)
 		s := f.get(Hetzner, id)
@@ -341,6 +413,33 @@ func (f *fakeCloud) digitalocean(w http.ResponseWriter, r *http.Request, path st
 		}
 		w.WriteHeader(202)
 		_ = enc.Encode(map[string]any{"droplet": doJSON(s)})
+	case r.Method == "POST" && strings.HasPrefix(path, "/droplets/") && strings.HasSuffix(path, "/actions"):
+		id, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(path, "/droplets/"), "/actions"), 10, 64)
+		s := f.get(DigitalOcean, id)
+		refused := func(code int, id, msg string) {
+			w.WriteHeader(code)
+			_, _ = w.Write([]byte(`{"id":"` + id + `","message":"` + msg + `"}`))
+		}
+		if s == nil {
+			refused(404, "not_found", "The resource you were accessing could not be found.")
+			return
+		}
+		var in struct {
+			Type string `json:"type"`
+			Size string `json:"size"`
+			Disk *bool  `json:"disk"`
+		}
+		_ = json.Unmarshal(body, &in)
+		kind := map[string]string{"shutdown": "stop", "power_on": "start", "resize": "resize"}[in.Type]
+		if kind == "resize" && (in.Disk == nil || *in.Disk) {
+			refused(422, "unprocessable_entity", "disk must be false")
+			return
+		}
+		if !f.action(w, s, kind, in.Size, refused) {
+			return
+		}
+		w.WriteHeader(201)
+		_ = enc.Encode(map[string]any{"action": map[string]any{"id": 4, "type": in.Type, "status": "in-progress"}})
 	case r.Method == "DELETE" && strings.HasPrefix(path, "/droplets/"):
 		id, _ := strconv.ParseInt(strings.TrimPrefix(path, "/droplets/"), 10, 64)
 		if f.get(DigitalOcean, id) == nil {

@@ -163,6 +163,14 @@ Firewall (read-only):
   firewall findings [--server NAME] [--status S] [--json]
                               Exposure findings (active by default)
 
+Cloud (read-only; see docs/CLOUD.md):
+  cloud overview [--json]     Kill switch, connections with their rails, server counts
+  cloud servers [--kind K] [--connection NAME] [--json]
+                              Servers in the connected accounts
+  cloud pools [--json]        Pools with their size, mode and state
+  cloud activity [--json]     Creates, destroys, resizes, stops and starts
+  cloud findings [--json]     Billed servers that may not be needed
+
 Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
   security overview [--json]  Rule counts, hits in 24 hours and the latest hits
   security hits [--rule ID] [--severity S] [--server ID] [--status S] [--limit N] [--json]
@@ -319,6 +327,8 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "changes", "change":
 		err = c.changes(ctx, args[1:])
+	case "cloud":
+		err = c.cloud(ctx, args[1:])
 	case "instance":
 		err = c.instance(ctx, args[1:])
 	case "operator":

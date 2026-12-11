@@ -56,23 +56,33 @@ type Server struct {
 	// ProviderProtected is the provider's own delete protection;
 	// Protected is WeManageIt's. Either keeps the server from being
 	// destroyed through WeManageIt.
-	ProviderProtected bool       `json:"providerProtected"`
-	Protected         bool       `json:"protected"`
-	Volumes           int        `json:"volumes"`
-	EnvironmentID     string     `json:"environmentId"`
-	EnvironmentName   string     `json:"environmentName"`
-	PoolID            string     `json:"poolId"`
-	ProviderCreated   *time.Time `json:"providerCreated"`
-	SeenAt            *time.Time `json:"seenAt"`
-	GoneAt            *time.Time `json:"goneAt"`
-	CreatedBy         string     `json:"createdBy"`
-	CreatedAt         time.Time  `json:"createdAt"`
-	Version           int        `json:"version"`
+	ProviderProtected bool   `json:"providerProtected"`
+	Protected         bool   `json:"protected"`
+	Volumes           int    `json:"volumes"`
+	EnvironmentID     string `json:"environmentId"`
+	EnvironmentName   string `json:"environmentName"`
+	// PoolID is the pool that asked for the server, from WeManageIt's own
+	// record (never from the provider's wmi-pool tag, which anyone with the
+	// provider's console can edit). Bound says how the record learned the
+	// provider's ID: answer (the create's own answer) or tag (recovered by
+	// its tags after the answer was lost). DrainAt is when the autoscaler
+	// chose it for scale-in.
+	PoolID          string     `json:"poolId"`
+	PoolName        string     `json:"poolName"`
+	Bound           string     `json:"bound"`
+	DrainAt         *time.Time `json:"drainAt"`
+	ProviderCreated *time.Time `json:"providerCreated"`
+	SeenAt          *time.Time `json:"seenAt"`
+	GoneAt          *time.Time `json:"goneAt"`
+	CreatedBy       string     `json:"createdBy"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	Version         int        `json:"version"`
 }
 
 const serverColumns = `s.id::text,s.provider_id::text,p.provider,p.name,s.external_id,s.name,s.origin,s.ownership,s.state,s.status,s.type,s.location,s.image,
  s.vcpus,s.memory_mb,s.disk_gb,s.monthly,p.currency,s.ipv4,s.ipv6,s.tags,s.provider_protected,s.protected,s.volumes,
- COALESCE(s.environment_id::text,''),COALESCE((SELECT e.name FROM environments e WHERE e.id=s.environment_id),''),COALESCE(s.tags->>'` + tagPool + `',''),
+ COALESCE(s.environment_id::text,''),COALESCE((SELECT e.name FROM environments e WHERE e.id=s.environment_id),''),COALESCE(s.pool_id::text,''),
+ COALESCE((SELECT l.name FROM cloud_pools l WHERE l.id=s.pool_id),''),s.bound,s.drain_at,
  s.provider_created,s.seen_at,s.gone_at,s.created_by,s.created_at,s.version`
 
 func scanServer(row pgx.Row) (Server, error) {
@@ -81,7 +91,7 @@ func scanServer(row pgx.Row) (Server, error) {
 	var tags []byte
 	err := row.Scan(&s.ID, &s.ProviderID, &s.Provider, &s.Connection, &s.ExternalID, &s.Name, &s.Origin, &s.Ownership, &s.State, &s.Status, &s.Type, &s.Location, &s.Image,
 		&s.VCPUs, &s.MemoryMB, &s.DiskGB, &monthly, &s.Currency, &s.IPv4, &s.IPv6, &tags, &s.ProviderProtected, &s.Protected, &s.Volumes,
-		&s.EnvironmentID, &s.EnvironmentName, &s.PoolID, &s.ProviderCreated, &s.SeenAt, &s.GoneAt, &s.CreatedBy, &s.CreatedAt, &s.Version)
+		&s.EnvironmentID, &s.EnvironmentName, &s.PoolID, &s.PoolName, &s.Bound, &s.DrainAt, &s.ProviderCreated, &s.SeenAt, &s.GoneAt, &s.CreatedBy, &s.CreatedAt, &s.Version)
 	s.Monthly = formatMicros(monthly)
 	s.Tags = map[string]string{}
 	_ = json.Unmarshal(tags, &s.Tags)
@@ -129,7 +139,7 @@ func (m *Module) servers(ctx context.Context, f ServerFilter, readable []string)
 	}
 	if f.Pool != "" {
 		args = append(args, f.Pool)
-		q += ` AND s.tags->>'` + tagPool + `' = $` + itoa(len(args))
+		q += ` AND s.pool_id::text = $` + itoa(len(args))
 	}
 	if !f.Gone {
 		q += ` AND s.state NOT IN ('gone','destroyed','failed')`
@@ -415,7 +425,9 @@ func (m *Module) storeServers(ctx context.Context, id string, list []Machine) er
 		if rowID != "" {
 			// Created here: bind the provider's ID (the recovery after a
 			// create whose answer was lost) and refresh what it reports.
-			if _, err = tx.Exec(ctx, `UPDATE cloud_servers SET external_id=$2,ownership='this',status=$3,type=$4,location=$5,image=$6,vcpus=$7,memory_mb=$8,disk_gb=$9,
+			// A record bound here for the first time was recovered by its
+			// tags, not by the create's own answer.
+			if _, err = tx.Exec(ctx, `UPDATE cloud_servers SET bound=CASE WHEN external_id='' THEN 'tag' ELSE bound END,external_id=$2,ownership='this',status=$3,type=$4,location=$5,image=$6,vcpus=$7,memory_mb=$8,disk_gb=$9,
  monthly=CASE WHEN $10>0 THEN $10 ELSE monthly END,ipv4=$11,ipv6=$12,tags=$13,provider_protected=$14,volumes=$15,provider_created=$16,seen_at=$17,gone_at=NULL,
  state=CASE WHEN state IN ('requested','creating','lost') THEN 'booting' ELSE state END WHERE id::text=$1`,
 				rowID, x.ID, x.Status, x.Type, x.Location, x.Image, x.VCPUs, x.MemoryMB, x.DiskGB, monthly, x.IPv4, x.IPv6, tags, x.Protected, x.Volumes, x.Created, now); err != nil {
@@ -543,8 +555,12 @@ func (m *Module) round(ctx context.Context, due map[string]time.Time) {
 	m.afterSync(ctx)
 }
 
-// afterSync runs what follows a round of reads.
-func (m *Module) afterSync(ctx context.Context) { m.execute(ctx) }
+// afterSync runs what follows a round of reads: the changes asked for,
+// then the autoscaler, whose changes run in the next round.
+func (m *Module) afterSync(ctx context.Context) {
+	m.execute(ctx)
+	m.autoscale(ctx)
+}
 
 // InventorySource gives the inventory every cloud server, with its cloud
 // instance ID (which merges it with the Server its agent reports) and its

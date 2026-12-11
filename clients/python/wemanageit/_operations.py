@@ -5650,6 +5650,17 @@ class Operations:
         """
         return self.call("POST", self._path("/api/cloud/servers/{id}/destroy", {"id": id}), None, body)
 
+    def resize_stop_or_start_cloud_server(self, id: str, body: Any) -> Any:
+        """Resize, stop or start a cloud server.
+
+        kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).
+
+        ``POST /api/cloud/servers/{id}/change`` · requires any role.
+        Body schema: ``CloudChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/cloud/servers/{id}/change", {"id": id}), None, body)
+
     def protect_cloud_server(self, id: str, body: Any) -> Any:
         """Protect a cloud server.
 
@@ -5663,11 +5674,20 @@ class Operations:
     def list_cloud_activity(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Cloud activity.
 
-        Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+        Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
 
         ``GET /api/cloud/operations`` · requires any role.
         """
         return self.call("GET", "/api/cloud/operations", query, None)
+
+    def list_cloud_housekeeping_findings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud housekeeping findings.
+
+        Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+
+        ``GET /api/cloud/findings`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/findings", query, None)
 
     def cancel_cloud_change(self, id: str) -> Any:
         """Cancel a Cloud change.
@@ -5681,12 +5701,87 @@ class Operations:
     def change_cloud_settings(self, body: Any) -> Any:
         """Change the Cloud settings.
 
-        Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+        Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).
 
         ``PUT /api/cloud/settings`` · requires administrator.
         Body schema: ``CloudSettings`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/cloud/settings", None, body)
+
+    def list_cloud_pools(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud pools.
+
+        Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+
+        ``GET /api/cloud/pools`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/pools", query, None)
+
+    def add_cloud_pool(self, body: Any) -> Any:
+        """Add a cloud pool.
+
+        A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+
+        ``POST /api/cloud/pools`` · requires administrator.
+        Body schema: ``CloudPoolInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/cloud/pools", None, body)
+
+    def estimate_cloud_pool(self, body: Any) -> Any:
+        """Estimate a cloud pool.
+
+        What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=<id> when changing a pool. Changes nothing.
+
+        ``POST /api/cloud/pools/estimate`` · requires administrator.
+        Body schema: ``CloudPoolInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/cloud/pools/estimate", None, body)
+
+    def read_cloud_pool(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a cloud pool.
+
+        Needs View Cloud.
+
+        ``GET /api/cloud/pools/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cloud/pools/{id}", {"id": id}), query, None)
+
+    def change_cloud_pool(self, id: str, body: Any) -> Any:
+        """Change a cloud pool.
+
+        Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in on needs the Destroy Cloud Servers right; turning it off ends any drain at once. Audited (cloud.pool.change).
+
+        ``PUT /api/cloud/pools/{id}`` · requires administrator.
+        Body schema: ``CloudPoolInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/cloud/pools/{id}", {"id": id}), None, body)
+
+    def archive_cloud_pool(self, id: str) -> Any:
+        """Archive a cloud pool.
+
+        Refused (409) while the pool still has servers. Audited.
+
+        ``POST /api/cloud/pools/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/pools/{id}/archive", {"id": id}), None, None)
+
+    def list_pool_s_decisions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a pool's decisions.
+
+        The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
+
+        ``GET /api/cloud/pools/{id}/events`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cloud/pools/{id}/events", {"id": id}), query, None)
+
+    def resume_stopped_cloud_pool(self, id: str) -> Any:
+        """Resume a stopped cloud pool.
+
+        Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.
+
+        ``POST /api/cloud/pools/{id}/resume`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/pools/{id}/resume", {"id": id}), None, None)
 
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.

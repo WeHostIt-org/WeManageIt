@@ -69,9 +69,7 @@ CREATE INDEX cloud_operations_provider ON cloud_operations(provider_id, created_
 ALTER TABLE cloud_servers ADD COLUMN key_id text NOT NULL DEFAULT '', ADD COLUMN enrol_by timestamptz, ADD COLUMN message text NOT NULL DEFAULT '';
 INSERT INTO module_migrations VALUES('cloud',2);`
 
-func init() { migrations = append(migrations, schemaV2) }
-
-// Operation is one create or destroy.
+// Operation is one create, destroy, resize, stop or start.
 type Operation struct {
 	ID         string `json:"id"`
 	ProviderID string `json:"providerId"`
@@ -174,13 +172,22 @@ type CreateInput struct {
 func usage(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, provider, exclude string) (count int, monthly int64, err error) {
-	err = q.QueryRow(ctx, `SELECT count(*),COALESCE(sum(monthly),0) FROM cloud_servers WHERE provider_id::text=$1 AND origin='created' AND id::text<>$2 AND state = ANY($3)`,
+	// A server with a resize waiting counts at the larger of its price and
+	// the new one, from the moment it is asked for until it is done: a
+	// create in between cannot use the headroom the resize will take.
+	err = q.QueryRow(ctx, `SELECT count(*),COALESCE(sum(GREATEST(s.monthly,COALESCE((SELECT max(o.monthly) FROM cloud_operations o
+ WHERE o.server_id=s.id AND o.kind='resize' AND o.state IN ('approval','queued','sending','sent')),0))),0)
+ FROM cloud_servers s WHERE s.provider_id::text=$1 AND s.origin='created' AND s.id::text<>$2 AND s.state = ANY($3)`,
 		provider, exclude, liveStates).Scan(&count, &monthly)
 	return
 }
 
-// railError is a request the rails or settings refuse.
-type railError struct{ msg string }
+// railError is a request the rails or settings refuse; price says the
+// price is unknown or too old, which stops a pool's autoscaler.
+type railError struct {
+	msg   string
+	price bool
+}
 
 func (e railError) Error() string { return e.msg }
 
@@ -189,26 +196,26 @@ func (e railError) Error() string { return e.msg }
 func (m *Module) checkRails(ctx context.Context, tx pgx.Tx, c Connection, typ, location, exclude string) (monthly int64, vcpus, memoryMB int, err error) {
 	price, vcpus, memoryMB, known := m.priceOf(ctx, tx, c.ID, typ, location)
 	if !known {
-		return 0, 0, 0, railError{"The price of " + typ + " at " + location + " is not known; read the catalog again"}
+		return 0, 0, 0, railError{"The price of " + typ + " at " + location + " is not known; read the catalog again", true}
 	}
 	// A price read long ago may no longer be the provider's.
 	var readAt time.Time
 	if err := tx.QueryRow(ctx, `SELECT read_at FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind='type' AND item=$2`, c.ID, typ).Scan(&readAt); err != nil || m.now().Sub(readAt) > catalogMaxAge {
-		return 0, 0, 0, railError{"The catalog's prices were last read more than a day ago; read the catalog again"}
+		return 0, 0, 0, railError{"The catalog's prices were last read more than a day ago; read the catalog again", true}
 	}
 	if vcpus > c.MaxVCPUs || memoryMB > c.MaxMemoryGB*1024 {
-		return 0, 0, 0, railError{fmt.Sprintf("%s is larger than the connection allows (%d vCPU, %d GB)", typ, c.MaxVCPUs, c.MaxMemoryGB)}
+		return 0, 0, 0, railError{msg: fmt.Sprintf("%s is larger than the connection allows (%d vCPU, %d GB)", typ, c.MaxVCPUs, c.MaxMemoryGB)}
 	}
 	count, total, err := usage(ctx, tx, c.ID, exclude)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	if count+1 > c.MaxServers {
-		return 0, 0, 0, railError{fmt.Sprintf("The connection allows at most %d servers created by WeManageIt", c.MaxServers)}
+		return 0, 0, 0, railError{msg: fmt.Sprintf("The connection allows at most %d servers created by WeManageIt", c.MaxServers)}
 	}
 	max, _ := parseMicros(c.MaxMonthly)
 	if total+price > max {
-		return 0, 0, 0, railError{fmt.Sprintf("This would bring the estimated monthly cost to %s %s, above the connection's %s", formatMicros(total+price), c.Currency, c.MaxMonthly)}
+		return 0, 0, 0, railError{msg: fmt.Sprintf("This would bring the estimated monthly cost to %s %s, above the connection's %s", formatMicros(total+price), c.Currency, c.MaxMonthly)}
 	}
 	return price, vcpus, memoryMB, nil
 }
@@ -689,9 +696,12 @@ func (m *Module) execute(ctx context.Context) {
 	for _, o := range todo {
 		c, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		var err error
-		if o.kind == "create" {
+		switch {
+		case o.kind == "create":
 			err = m.runCreate(c, o.id)
-		} else {
+		case changeKinds[o.kind]:
+			err = m.runChange(c, o.id)
+		default:
 			err = m.runDestroy(c, o.id)
 		}
 		cancel()
@@ -749,6 +759,7 @@ func (m *Module) finish(ctx context.Context, o opRow, state, serverState, messag
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: actor, ActorID: o.requestedByID, Action: "cloud.server." + o.kind + "." + state, Resource: o.server, Outcome: outcome,
 		Details: map[string]any{"operation": o.id, "name": o.request["name"], "provider": answer, "message": message}})
 	_ = live.Publish(ctx, m.DB, "/cloud")
+	m.poolOutcome(ctx, o, state, message)
 }
 
 func (m *Module) alert(ctx context.Context, key, level, title, msg string) {
@@ -806,6 +817,16 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	if err != nil || !c.Actions {
 		return refuse("The connection no longer allows changes; nothing was sent")
 	}
+	// The hourly cap on creates, manual and automatic together, counted by
+	// the creates actually sent and under the connection's lock.
+	var sent int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM cloud_operations WHERE provider_id::text=$1 AND kind='create' AND id::text<>$2 AND sent_at > $3`,
+		o.provider, o.id, m.now().UTC().Add(-time.Hour)).Scan(&sent); err != nil {
+		return err
+	}
+	if sent >= createCap {
+		return refuse(fmt.Sprintf("At most %d servers are created on a connection in an hour; nothing was sent", createCap))
+	}
 	// The change calendar again: a freeze that began while the change
 	// waited for its approval is obeyed.
 	label := "Create cloud server " + o.request["name"] + " (" + o.request["type"] + ", " + o.request["location"] + ") on " + c.Name
@@ -819,6 +840,14 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 			return refuse(re.msg + "; nothing was sent")
 		}
 		return err
+	}
+	// A pool's create, asked for by the autoscaler, again against the pool
+	// as it is now: one approved after the pool was stopped, turned to Off
+	// or Simulate, given a smaller maximum or another size is not sent.
+	if o.origin == "autoscale" {
+		if why := m.poolMayCreate(ctx, tx, o); why != "" {
+			return refuse(why + "; nothing was sent")
+		}
 	}
 	if m.Install == nil {
 		return refuse("New servers cannot enrol in this edition; nothing was sent")
@@ -864,7 +893,7 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	}
 	x, err := p.Create(ctx, CreateRequest{Name: name, Type: o.request["type"], Location: o.request["location"], Image: o.request["image"], Tags: tags, UserData: ud})
 	if err == nil {
-		return m.bindCreated(ctx, o, x, "Created server "+x.ID)
+		return m.bindCreated(ctx, o, x, "Created server "+x.ID, "answer")
 	}
 	var pe *ProviderError
 	if errors.As(err, &pe) && pe.Definite {
@@ -888,12 +917,14 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 }
 
 // bindCreated records the provider's server on WeManageIt's record.
-func (m *Module) bindCreated(ctx context.Context, o opRow, x Machine, answer string) error {
+// how is answer (from the create's own answer) or tag (found by its tags
+// after the answer was lost); only answer servers are chosen for scale-in.
+func (m *Module) bindCreated(ctx context.Context, o opRow, x Machine, answer, how string) error {
 	tags, _ := json.Marshal(x.Tags)
 	if _, err := m.DB.Exec(ctx, `UPDATE cloud_servers SET external_id=$2,ownership='this',state='booting',status=$3,ipv4=$4,ipv6=$5,tags=$6,provider_protected=$7,volumes=$8,
- provider_created=$9,seen_at=$10,gone_at=NULL,
+ provider_created=$9,seen_at=$10,gone_at=NULL,bound=$14,
  vcpus=CASE WHEN $11>0 THEN $11 ELSE vcpus END,memory_mb=CASE WHEN $12>0 THEN $12 ELSE memory_mb END,disk_gb=CASE WHEN $13>0 THEN $13 ELSE disk_gb END
- WHERE id::text=$1`, o.server, x.ID, x.Status, x.IPv4, x.IPv6, tags, x.Protected, x.Volumes, x.Created, m.now().UTC(), x.VCPUs, x.MemoryMB, x.DiskGB); err != nil {
+ WHERE id::text=$1`, o.server, x.ID, x.Status, x.IPv4, x.IPv6, tags, x.Protected, x.Volumes, x.Created, m.now().UTC(), x.VCPUs, x.MemoryMB, x.DiskGB, how); err != nil {
 		return err
 	}
 	m.finish(ctx, o, "done", "", "", answer)
@@ -944,6 +975,10 @@ func (m *Module) reconcileOne(ctx context.Context, id string) {
 		m.reconcileDestroy(ctx, p, o)
 		return
 	}
+	if changeKinds[o.kind] {
+		m.reconcileChange(ctx, p, o)
+		return
+	}
 	_, installation, err := m.settings(ctx)
 	if err != nil {
 		return
@@ -962,7 +997,7 @@ func (m *Module) reconcileOne(ctx context.Context, id string) {
 	}
 	for _, x := range list {
 		if x.Tags[tagOp] == o.id && x.Tags[tagInstall] == installation && x.Tags[tagServer] == o.server && tagProof(x, o.request["name"], o.sentAt) {
-			_ = m.bindCreated(ctx, o, x, "Found server "+x.ID+" by its tag after the answer was lost")
+			_ = m.bindCreated(ctx, o, x, "Found server "+x.ID+" by its tag after the answer was lost", "tag")
 			return
 		}
 	}
@@ -1058,6 +1093,11 @@ func (m *Module) mayDestroy(ctx context.Context, o opRow, sv Server) string {
 	if sv.ID != o.server || sv.ExternalID == "" || sv.ExternalID != o.request["externalId"] {
 		return "The server's record no longer names the server this change was asked for"
 	}
+	if o.origin == "autoscale" {
+		if why := m.poolMayRemove(ctx, o, sv, false); why != "" {
+			return why
+		}
+	}
 	servers := []string{}
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)
@@ -1111,6 +1151,23 @@ func (m *Module) sendDestroy(ctx context.Context, p Provider, o opRow) error {
 		}
 		m.stopDestroy(ctx, o, sv, clip(err.Error(), 300))
 		return nil
+	}
+	// A pool's removal: the last check, after the provider's answer above,
+	// from the record read again and the Server's engine asked afresh, so
+	// nothing slower than the DELETE itself separates it from the send.
+	if o.origin == "autoscale" {
+		last, err := m.server(ctx, o.server)
+		if err != nil {
+			m.stopDestroy(ctx, o, sv, "The server's record is gone")
+			return nil
+		}
+		if last.State == "destroying" {
+			last.State = o.request["priorState"]
+		}
+		if why := m.poolMayRemove(ctx, o, last, true); why != "" {
+			m.stopDestroy(ctx, o, sv, why)
+			return nil
+		}
 	}
 	if sv.State != "destroying" {
 		// The state to go back to, kept with the change for a second try.
