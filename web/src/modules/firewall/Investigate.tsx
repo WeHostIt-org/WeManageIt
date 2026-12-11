@@ -784,7 +784,12 @@ function PersonPage({ data }: { data: PersonInvestigation }) {
             { label: "Not Successful", value: failed },
             {
               label: "Last",
-              value: formatDateTime(data.actions[0].at),
+              value: formatDateTime(
+                data.actions.reduce(
+                  (last, a) => (a.at > last ? a.at : last),
+                  data.actions[0].at,
+                ),
+              ),
             },
           ]}
         />
