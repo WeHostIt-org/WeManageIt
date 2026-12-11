@@ -28,6 +28,7 @@ import {
   InvitationsPanel,
   MembersPanel,
 } from "./panels";
+import { PlatformSectionsPanel } from "./open";
 import {
   statusLabels,
   statusTone,
@@ -456,6 +457,7 @@ function TenantDetail({
             badge: tenant.usage.pendingInvitations,
           },
           { id: "activity", label: "Activity" },
+          { id: "sections", label: "Sections" },
         ]}
       >
         {tab === "overview" && (
@@ -508,6 +510,9 @@ function TenantDetail({
           />
         )}
         {tab === "activity" && <ActivityPanel base={base} />}
+        {tab === "sections" && (
+          <PlatformSectionsPanel base={base} readOnly={archived} />
+        )}
       </Tabs>
       {dialog === "member" && (
         <AddMemberDialog
@@ -773,7 +778,6 @@ function SupportAccess({
     setBusy(true);
     try {
       await api(`/tenants/${tenant.id}/support`, "POST", {
-        role: f.get("role"),
         reason: f.get("reason"),
         minutes: Number(f.get("minutes")),
       });
@@ -788,17 +792,11 @@ function SupportAccess({
     <Modal title={`Support Access to “${tenant.name}”`} onClose={onClose}>
       <form onSubmit={submit}>
         <p>
-          You enter the tenant as one of its members would, for a limited time.
-          Its owners and admins see who entered, why and until when in their
-          Activity.
+          You enter the tenant read-only, seeing what its Viewers see, for a
+          limited time. Its owners and admins see who entered, why and until
+          when in their Activity.
         </p>
         <ErrorBox error={errs.error} stay />
-        <Field label="Access">
-          <select name="role" defaultValue="viewer">
-            <option value="viewer">Viewer: Read Only</option>
-            <option value="admin">Tenant Admin</option>
-          </select>
-        </Field>
         <Field label="Duration">
           <select name="minutes" defaultValue="60">
             <option value="15">15 Minutes</option>

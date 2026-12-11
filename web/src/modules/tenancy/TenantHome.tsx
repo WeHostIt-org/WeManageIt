@@ -10,6 +10,7 @@ import { Brand, ErrorBox, Field, StateIcon } from "../../components/ui";
 import { Facts, Status, Tabs } from "../../components/workspace";
 import Security from "../auth/Security";
 import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
+import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
 import {
   roleLabel,
   statusLabels,
@@ -137,6 +138,20 @@ export function TenantSwitcher({ me }: { me: TenancyMe }) {
   );
 }
 
+/** tenantTabs are the tenant view's tabs, one per section
+ * (internal/tenancy/sections.go), in order. */
+const tenantTabs: { id: string; label: string; badge?: number }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "notifications", label: "Notifications" },
+  { id: "members", label: "Members" },
+  { id: "invitations", label: "Invitations" },
+  { id: "activity", label: "Activity" },
+  { id: "policy", label: "Security Policy" },
+  { id: "sections", label: "Sections" },
+  { id: "api-keys", label: "API Keys" },
+  { id: "account", label: "Your Account" },
+];
+
 /** TenantShell is a tenant's own pages, for its members. */
 export function TenantShell({
   me,
@@ -151,13 +166,17 @@ export function TenantShell({
   const [view, setView] = useState<TenantView | null>(null),
     [error, setError] = useState(""),
     [tab, setTab] = useState("overview");
+  // Support access sees what a viewer sees and changes nothing (TN3).
   const manage =
-    current.role === "owner" || current.role === "admin" || !!current.support;
+    !current.support && (current.role === "owner" || current.role === "admin");
   const suspended = current.status === "suspended";
-  useEffect(() => {
+  const readOnly = suspended || !!current.support;
+  const loadView = () =>
     api<TenantView>("/tenant")
       .then(setView)
       .catch((e) => setError(message(e)));
+  useEffect(() => {
+    void loadView();
   }, []);
   async function endSupport() {
     try {
@@ -167,18 +186,14 @@ export function TenantShell({
       setError(message(e));
     }
   }
-  const tabs = [
-    { id: "overview", label: "Overview" },
-    { id: "members", label: "Members", badge: view?.members },
-    ...(manage
-      ? [
-          { id: "invitations", label: "Invitations" },
-          { id: "activity", label: "Activity" },
-          { id: "policy", label: "Security Policy" },
-        ]
-      : []),
-    ...(current.support ? [] : [{ id: "account", label: "Your Account" }]),
-  ];
+  // The tabs are the sections the server says this person sees: what the
+  // platform withheld and what the tenant hid from their role are gone.
+  const shown = new Set<string>(view?.sections ?? ["tenant/overview"]);
+  const tabs = tenantTabs
+    .filter((t) => shown.has("tenant/" + t.id))
+    .filter((t) => t.id !== "account" || !current.support)
+    .map((t) => (t.id === "members" ? { ...t, badge: view?.members } : t));
+  const active = tabs.some((t) => t.id === tab) ? tab : "overview";
   return (
     <div className="tenancy-shell">
       <header className="tenancy-topbar">
@@ -201,9 +216,10 @@ export function TenantShell({
           >
             <StateIcon state="warn" />
             <span>
-              Support access as {roleLabel(current.role)} until{" "}
+              Support access, read-only, until{" "}
               {formatDateTime(current.support.expiresAt)}. Reason:{" "}
-              {current.support.reason}. The tenant sees everything you do here.
+              {current.support.reason}. You see what a Viewer sees, and the
+              tenant&apos;s Activity records that you entered.
             </span>
             <button type="button" onClick={() => void endSupport()}>
               End Support Access
@@ -228,8 +244,8 @@ export function TenantShell({
         )}
         <h1>{current.name}</h1>
         <ErrorBox error={error} />
-        <Tabs label="Tenant" tabs={tabs} active={tab} onChange={setTab}>
-          {tab === "overview" && (
+        <Tabs label="Tenant" tabs={tabs} active={active} onChange={setTab}>
+          {active === "overview" && (
             <section className="panel tenancy-panel">
               <h2>Overview</h2>
               <Facts
@@ -260,24 +276,39 @@ export function TenantShell({
               />
             </section>
           )}
-          {tab === "members" && (
+          {active === "notifications" && (
+            <NotificationsPanel readOnly={readOnly} />
+          )}
+          {active === "members" && (
             <MembersPanel
               base="/tenant"
-              actorRole={current.support ? "admin" : current.role}
+              actorRole={current.role}
               manage={manage && !suspended}
               selfId={user.id}
             />
           )}
-          {tab === "invitations" && (
+          {active === "invitations" && (
             <InvitationsPanel
               base="/tenant"
-              actorRole={current.support ? "admin" : current.role}
-              writable={!suspended}
+              actorRole={current.role}
+              writable={!readOnly}
             />
           )}
-          {tab === "activity" && <ActivityPanel base="/tenant" />}
-          {tab === "policy" && <PolicyPanel readOnly={suspended} />}
-          {tab === "account" && <Security user={user} limited />}
+          {active === "activity" && <ActivityPanel base="/tenant" />}
+          {active === "policy" && <PolicyPanel readOnly={readOnly} />}
+          {active === "sections" && (
+            <SectionsPanel
+              readOnly={readOnly}
+              onSaved={() => void loadView()}
+            />
+          )}
+          {active === "api-keys" && (
+            <APIKeysPanel
+              readOnly={readOnly}
+              canChange={["owner", "admin", "operator"].includes(current.role)}
+            />
+          )}
+          {active === "account" && <Security user={user} limited />}
         </Tabs>
       </main>
     </div>

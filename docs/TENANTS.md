@@ -4,7 +4,7 @@ Tenants let one WeManageIt installation serve several customers or teams, each w
 
 Tenancy is off until you turn it on. Until then, and until you create a tenant, nothing changes: everyone signs in and works as before, as the platform's people.
 
-This release covers who belongs to which tenant and how they sign in. A tenant's members see their tenant's overview, members, invitations, activity and security policy. Servers, stacks and the rest of WeManageIt become available inside tenants as each part is made tenant-aware in later releases. The engineering record is [TENANCY.md](TENANCY.md).
+A tenant's members see their tenant's overview, members, invitations, activity and security policy, their own notifications and API keys for the tenant, and the sections their owners chose for them. Servers, stacks and the rest of WeManageIt become available inside tenants as each part is made tenant-aware in later releases; until then they do not exist for a tenant's members, in the pages or the API. The engineering record is [TENANCY.md](TENANCY.md).
 
 ## Who Can Do What
 
@@ -12,9 +12,12 @@ This release covers who belongs to which tenant and how they sign in. A tenant's
 | --- | --- |
 | Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations |
 | Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
-| **Tenant Owner** | Everything about their tenant, including other owners |
-| **Tenant Admin** | Members, invitations and the security policy of their tenant; not owners |
-| **Operator**, **Billing**, **Viewer** (tenant roles) | Read their tenant's overview and members |
+| **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
+| **Tenant Admin** | Members, invitations, the security policy and sections of their tenant; not owners |
+| **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
+| **Billing**, **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
+
+Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
 
 Both rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
 
@@ -48,7 +51,21 @@ People can sign in two ways:
 - **At the usual address.** After signing in, someone with one tenant goes straight to it; someone with several chooses one; platform staff go to the platform. Switch tenants at any time with the tenant name at the top of the page.
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
 
-Inside a tenant, its members see the tenant's own pages: **Overview** and **Members** for everyone, and **Invitations**, **Activity** and **Security Policy** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+Inside a tenant, its members see the tenant's own pages: **Overview**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+
+## Notifications
+
+The **Notifications** tab is your inbox in this tenant: mark items read or unread, archive them, or mark everything read. Notifications of another tenant you belong to show only in that tenant, and the platform's only on the platform.
+
+## API Keys
+
+On the **API Keys** tab, make a key for a script or tool that works with this tenant: give it a name, choose **Read Only** or **Read and Change** (Operators, Admins and Owners), and how many days it lasts (1 to 365). The key is shown once. A key made in a tenant works in that tenant only and never does more than your role there allows. Revoke a key with **Revoke**. Making a key needs a recent sign-in.
+
+## Sections
+
+Tenant Owners and Tenant Admins choose, on the **Sections** tab, which sections Operators, Billing members and Viewers see. Overview, Sections and Your Account are always shown, and Invitations, Activity and Security Policy are only ever for Owners and Admins. Hiding a section tidies the view; it does not take away what the role may do.
+
+Platform staff can also **withhold** sections from a tenant, on the tenant's **Sections** tab in **Security & access → Tenants**. A withheld section is gone for every member of that tenant, Owners included, in the pages and the API. Withholding needs a recent sign-in, and both the platform's and the tenant's Activity record it.
 
 ## Members and Roles
 
@@ -66,7 +83,7 @@ The policy applies to every member from their next request.
 
 ## Suspend and Resume
 
-Suspend a tenant (for example, an unpaid invoice) from its page with **Suspend**, giving a reason its members will see. From the next click of every open session the tenant is read-only: members can look but not change anything, and its servers and running work keep going. **Resume** makes it active again.
+Suspend a tenant (for example, an unpaid invoice) from its page with **Suspend**, giving a reason its members will see. From the next click of every open session the tenant is read-only: members can look but not change anything, including their notifications, API keys and sections, and its servers and running work keep going. API keys made in the tenant still read. **Resume** makes it active again.
 
 ## Archive
 
@@ -78,7 +95,7 @@ Archive closes a tenant for good: nobody can enter it, its invitations are revok
 
 ## Support Access
 
-To help a tenant, platform staff with the Tenant Support Access right select **Support Access** on the tenant's page, choose **Viewer** or **Admin**, how long (15 minutes to 8 hours) and give a reason, then **Enter Tenant**. A banner shows while you are inside, with **End Support Access**. The tenant's owners and admins see who entered, why and until when in their **Activity**. Support access is not held to the tenant's network list or session lifetime; it is recorded instead. It cannot create invitations, and it works only after **Enter Tenant**, so the tenant always sees when it was used.
+To help a tenant, platform staff with the Tenant Support Access right select **Support Access** on the tenant's page, choose how long (15 minutes to 8 hours) and give a reason, then **Enter Tenant**. Support access is read-only: you see what the tenant's Viewers see and change nothing. A banner shows while you are inside, with **End Support Access**. The tenant's owners and admins see who entered, why and until when in their **Activity**. Support access is not held to the tenant's network list or session lifetime; it is recorded instead. It works only after **Enter Tenant**, so the tenant always sees when it was used.
 
 ## Activity
 
@@ -86,8 +103,8 @@ Every change to a tenant is recorded twice: in the platform's audit trail and in
 
 ## From the Command Line
 
-Platform staff can list, create, suspend, resume, invite to and export tenants with `wmi tenant` and an API key ([CLI](CLI.md)). API keys act in the platform only.
+Platform staff can list, create, suspend, resume, invite to and export tenants, and list a tenant's sections (`wmi tenant sections <tenant>`), with `wmi tenant` and an API key made on the platform ([CLI](CLI.md)). A key made inside a tenant acts in that tenant only.
 
 ## API
 
-Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant and accepting invitations. API keys send no tenant; inside the platform, the `X-WMI-Tenant` header names a tenant for one request and is accepted only for tenants the person may enter.
+Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant and accepting invitations. An API key acts in the tenant it was made in and needs no tenant header; a header naming any other tenant is refused. A browser session may send the `X-WMI-Tenant` header to name a tenant for one request; it is accepted only for tenants the person may enter.

@@ -140,3 +140,54 @@
   padding: 0;
   border: 0;
 }
+
+/* Opened modules inside a tenant (open.tsx). */
+.tenancy-inbox,
+.tenancy-section-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-inbox li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+}
+.tenancy-inbox li > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenancy-inbox li.unread {
+  border-inline-start-width: 4px;
+}
+.tenancy-inbox p {
+  margin: var(--space-4) 0 0;
+}
+.tenancy-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.tenancy-key-form {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 32rem;
+}
+.tenancy-key-form h3 {
+  margin: var(--space-8) 0 0;
+  font-size: 1rem;
+}
+.tenancy-section-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
