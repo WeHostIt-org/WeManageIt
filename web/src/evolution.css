@@ -231,6 +231,18 @@ td {
   gap: var(--gap);
   align-items: start;
 }
+/* Small panels side by side, as many as fit, one column on a phone
+   (Firewall: an address's counts by source, action, rule and port). */
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.panel-grid > * {
+  margin-block: 0;
+  min-width: 0;
+}
 .rpanel {
   background: var(--panel);
   border: 1px solid var(--edge);
@@ -2544,11 +2556,20 @@ a.button {
     .workspace-columns,
     .table-wrap,
     .card-grid,
+    .panel-grid,
     .empty,
     form,
     .settings-grid
   )
-  + :is(.panel, .rpanel, .workspace-columns, .table-wrap, .card-grid, .empty) {
+  + :is(
+    .panel,
+    .rpanel,
+    .workspace-columns,
+    .table-wrap,
+    .card-grid,
+    .panel-grid,
+    .empty
+  ) {
   margin-top: var(--gap);
 }
 /* A stat-tile strip ends on its rule; what follows keeps the page gap
@@ -3542,6 +3563,46 @@ input[type="file"]::file-selector-button {
   font-size: 0.875rem;
   white-space: nowrap;
 }
+/* The live values' wrapper only marks them stale: its panels stay in the
+   tab panel's stack, spaced by its gap. */
+.db-live {
+  display: contents;
+}
+/* A panel's parts (a strip, charts, notes, tables) stack with the page
+   gap, like the panels themselves, and nothing else between them. */
+.db-page .rpanel-body:not(.flush) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+.db-page .rpanel-body:not(.flush) > *,
+.db-page .rpanel-body > .db-live > * {
+  margin-block: 0;
+}
+/* A strip that wraps (the Live summary's eight values) keeps its rows
+   apart, as it does on a phone. */
+.db-page .metric-strip {
+  row-gap: var(--space-16);
+}
+/* A strip of more than four values (the Live summary, Throughput, Cache
+   And Conflicts and others) sits in even rows of four, each row starting
+   at the panel's inset like the first, not one row of five and a ragged
+   second row that starts on a rule. */
+@media (min-width: 801px) {
+  .db-page .metric-strip:has(> div:nth-child(5)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .db-page .metric-strip:has(> div:nth-child(5)) > div:nth-child(4n + 1) {
+    border-left: 0;
+    padding-left: 0;
+  }
+}
+/* A strip that ends a panel needs no rule against the panel's own edge. */
+.db-page .rpanel-body > .metric-strip:last-child,
+.db-page .rpanel-body > .db-live:last-child > .metric-strip:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
 /* Stale values stay readable; the Stale status says why they are dimmed. */
 .db-stale .metric-strip {
   opacity: 0.72;
@@ -3576,7 +3637,7 @@ input[type="file"]::file-selector-button {
 .db-alert-rules {
   border: 1px solid var(--edge);
   border-radius: var(--radius-inset);
-  padding: var(--space-12) var(--space-16);
+  padding: var(--space-12) var(--panel-pad);
   margin-block: var(--space-16);
 }
 .db-alert-rule {
@@ -3588,6 +3649,9 @@ input[type="file"]::file-selector-button {
 }
 .db-alert-rule .help-text {
   flex-basis: 100%;
+  margin: 0;
+}
+.db-alert-rule > .check {
   margin: 0;
 }
 .db-alert-threshold {

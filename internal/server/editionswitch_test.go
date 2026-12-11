@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/edition"
+	"wemanageit/internal/modules/health"
 	"wemanageit/internal/platform"
 )
 
@@ -104,8 +105,22 @@ func TestEditionSwitchDowngrade(t *testing.T) {
 		}
 		return app
 	}
+	// Core always reports its health conditions (tenancy adds its own);
+	// these are the edition's.
+	editionWarnings := func(app *App) []health.Condition {
+		if app.Health.Conditions == nil {
+			return nil
+		}
+		var out []health.Condition
+		for _, c := range app.Health.Conditions(ctx) {
+			if c.Key == editionHealthKey {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
 	full := newApp(edition.Full)
-	if full.Health.Conditions != nil {
+	if len(editionWarnings(full)) != 0 {
 		t.Fatal("the full edition warns about inactive data")
 	}
 	full.Close()
@@ -113,10 +128,10 @@ func TestEditionSwitchDowngrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := newApp(edition.Status)
-	if status.Health.Conditions == nil {
+	c := editionWarnings(status)
+	if len(c) == 0 {
 		t.Fatal("WeMonitorIt does not warn about the cluster it does not run")
 	}
-	c := status.Health.Conditions(ctx)
 	if len(c) != 1 || !strings.Contains(c[0].Detail, "kubernetes") || !strings.Contains(c[0].Detail, "which last ran WeManageIt") {
 		t.Fatalf("conditions %+v", c)
 	}
@@ -134,7 +149,7 @@ func TestEditionSwitchDowngrade(t *testing.T) {
 	}
 	up := newApp(edition.Full)
 	defer up.Close()
-	if up.Health.Conditions != nil {
+	if len(editionWarnings(up)) != 0 {
 		t.Fatal("moving up to the full edition warns")
 	}
 }

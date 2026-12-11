@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ import (
 	"wemanageit/internal/imagebuild"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/tenancy/workload"
 )
 
 type Config struct {
@@ -138,6 +140,11 @@ type Config struct {
 	// WeManageIt's own nftables table, with the agent's own checks and its
 	// automatic rollback (fwmanage.go). Core cannot turn it on.
 	FirewallManage bool
+	// IDSManage lets Core change the Suricata add-on's rules on this
+	// server, only in WeManageIt's own rule files, while Suricata runs as a
+	// passive IDS, with the agent's automatic rollback (idsmanage.go). Core
+	// cannot turn it on.
+	IDSManage bool
 }
 
 // Options names the opt-in options this agent runs with, by flag name
@@ -172,6 +179,7 @@ func (c Config) Options() []string {
 	add(c.Uptime, "uptime")
 	add(c.ExposureScanner, "exposure-scanner")
 	add(c.FirewallManage, "firewall-manage")
+	add(c.IDSManage, "ids-manage")
 	add(c.SystemRoots, "system-roots")
 	add(c.RequireSignedTasks, "require-signed-tasks")
 	return out
@@ -262,6 +270,9 @@ type Client struct {
 	// fw keeps a firewall change waiting for confirmation (fwmanage.go).
 	fw     *fwManager
 	fwOnce sync.Once
+	// ids is the intrusion detection rule change manager (idsmanage.go).
+	ids     *idsManager
+	idsOnce sync.Once
 }
 
 // coreState reports when Core last answered and the last failure.
@@ -335,6 +346,7 @@ func New(config Config) (*Client, error) {
 	// if its window passed, or when it does: Core need not answer, and the
 	// agent need not still run with -firewall-manage.
 	c.recoverFirewall()
+	c.recoverIDS()
 	c.cleanHostScripts()
 	c.install = agentprotocol.Install
 	agentprotocol.Restrictions = "none"
@@ -342,6 +354,7 @@ func New(config Config) (*Client, error) {
 		agentprotocol.Restrictions = "docker"
 	}
 	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -1036,6 +1049,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			}
 		}
 	}()
+	// Tenant work is checked against the tenant workload policy before
+	// anything runs, whatever Core sent (tenantpolicy.go).
+	checked, terr := c.tenantTask(ctx, task)
+	if terr != nil {
+		c.refuse(ctx, task, terr)
+		return
+	}
+	task = checked
 	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 200, header: http.Header{}}
 	var err error
 	switch task.Kind {
@@ -1091,7 +1112,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
+			env := c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket})
+			if task.Tenant != "" {
+				// A tenant's file is also checked as Compose itself resolves
+				// it before anything runs (tenantpolicy.go, tenantCompose).
+				env = tenantProject(env)
+			}
+			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, env, nil, out)
 		}
 	// v3 may carry a Stack command (agentprotocol.ComposeV3Task), which
 	// runs in the Stack's working directory below WMI_STACK_DIRS and is
@@ -1190,6 +1217,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.FIMScanTask:
+		// Read-only: metadata and hashes of files below allowed paths, never
+		// their contents (internal/agent/fim.go).
+		var body []byte
+		if body, err = json.Marshal(c.fimScan(ctx, task)); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
 	case agentprotocol.FirewallApplyTask, agentprotocol.FirewallConfirmTask, agentprotocol.FirewallRollbackTask:
 		// Changes to WeManageIt's own nftables table only, with -firewall-
 		// manage, the agent's own checks and its automatic rollback
@@ -1199,6 +1234,25 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			result = c.firewallApply(ctx, task)
 		} else {
 			result = c.firewallChange(ctx, task)
+		}
+		var body []byte
+		if body, err = json.Marshal(result); err == nil {
+			out.header.Set("Content-Type", "application/json")
+			_, err = out.Write(body)
+		}
+	case agentprotocol.IDSReadTask, agentprotocol.IDSApplyTask, agentprotocol.IDSConfirmTask, agentprotocol.IDSRollbackTask:
+		// Reads Suricata's and Zeek's logs in WeManageIt's own directories
+		// (internal/agent/ids.go); rule changes go only to WeManageIt's own
+		// rule files, with -ids-manage, the agent's own checks and its
+		// automatic rollback (internal/agent/idsmanage.go).
+		var result any
+		switch task.Kind {
+		case agentprotocol.IDSReadTask:
+			result = c.idsRead(ctx, task)
+		case agentprotocol.IDSApplyTask:
+			result = c.idsApply(ctx, task)
+		default:
+			result = c.idsChange(ctx, task)
 		}
 		var body []byte
 		if body, err = json.Marshal(result); err == nil {

@@ -40,6 +40,11 @@ func (m *Module) evaluateCheck(ctx context.Context, ch Check, facts map[string]a
 	r := Result{Check: ch.ID, Title: ch.Title, Severity: ch.Severity}
 	for _, f := range ch.Facts {
 		if msg, failed := errs[f]; failed {
+			if msg == "unknown fact family" {
+				// An agent from before the family existed.
+				r.Status, r.Evidence = "error", map[string]any{"error": "The agent is too old to collect " + f + "; upgrade it"}
+				return r
+			}
 			r.Status, r.Evidence = "error", map[string]any{"error": "Could not collect " + f + ": " + msg}
 			return r
 		}

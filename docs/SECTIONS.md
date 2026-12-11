@@ -82,6 +82,7 @@ Each event type belongs to the section of the page it is about:
 | Vulnerability reports | Security & Access → Vulnerabilities |
 | Compliance findings | Security & Access → Compliance |
 | Fail2ban | Security & Access → Fail2ban |
+| Tenant quota reached | Security & Access → Tenants |
 | CrowdSec | Security & Access → CrowdSec |
 | Intrusion protection | Security & Access → Intrusion Protection |
 | Uptime monitors, certificates and domains, unreachable services | Status → Monitors |

@@ -102,6 +102,7 @@ export const alertTypes: [string, string][] = [
   ["backup_run", "Backup run"],
   ["backup_maintenance", "Repository maintenance"],
   ["identity", "Account security"],
+  ["tenant_quota", "Tenant quota reached"],
   ["swarm_health", "Swarm degraded or down"],
   ["proxmox_health", "Proxmox cluster, node or storage problem"],
   ["uptime_monitor", "Uptime monitor down"],
@@ -124,6 +125,7 @@ export const alertTypes: [string, string][] = [
   ["firewall_exposure", "Firewall exposure finding"],
   ["firewall_drift", "Firewall rules drifted"],
   ["firewall_threat_match", "Firewall threat intel match"],
+  ["firewall_ids", "Firewall intrusion detection alert"],
   ["firewall_response", "Firewall active response problem"],
   ["database", "Database alert rule"],
   ["change_freeze", "Change freeze started or overridden"],
@@ -131,6 +133,10 @@ export const alertTypes: [string, string][] = [
   ["ai_usage", "AI usage limit"],
   ["run_blocked", "Unreviewed run blocked"],
   ["notify_source", "Notification source rejecting requests"],
+  ["security_detection", "Detection rule hit"],
+  ["security_case_overdue", "Security Case overdue"],
+  ["security_secret_leak", "Secret seen in logs"],
+  ["security_report", "Security report"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -458,6 +464,16 @@ function AlertsView({
                           >
                             Resolve
                           </button>
+                        )}
+                        {/^(security_detection|fail2ban|crowdsec_)/.test(
+                          a.type,
+                        ) && (
+                          <a
+                            className="button"
+                            href={`#Cases?from=alert&id=${a.id}`}
+                          >
+                            Open Case
+                          </a>
                         )}
                       </td>
                     </tr>

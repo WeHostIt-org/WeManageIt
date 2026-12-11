@@ -342,6 +342,8 @@ SAML providers (`saml.go`) are `auth_providers` rows of kind `saml` whose sealed
 
 `internal/modules/costs` is the Cost view: what Servers, Stacks, environments, tags and providers cost, with month to date, forecast and trend, budgets that raise alerts through Alerters, and each Server's cost split over its Stacks and containers by CPU, memory or evenly. Costs come from plugins that declare `contributes.costs`, read every few hours, and from manual costs. See [COST.md](COST.md).
 
+`internal/modules/cloud` is Cloud Provisioning: connections to Hetzner Cloud and DigitalOcean with sealed tokens and fixed endpoints, the servers in their accounts (classified by the tags WeManageIt writes and its own records), the providers' catalogs, budget rails and a kill switch. Only the active Core reads providers. Provider adapters are Core code, like Builders' EC2 client, so ownership and idempotency checks never depend on a plugin. See [CLOUD.md](CLOUD.md).
+
 ## Change Calendar
 
 `internal/modules/changes` keeps freeze windows, emergency overrides, change requests and a durable ledger of changes, made and refused. Every execution passes one gate, whatever started it, and a freeze window blocks it, holds it for an [Approval](APPROVALS.md) or lets it through with a warning. See [CHANGE-CALENDAR.md](CHANGE-CALENDAR.md).

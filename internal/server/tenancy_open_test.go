@@ -1,0 +1,614 @@
+package server
+
+import (
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/tenancy"
+)
+
+// TestTenancyOpenModules is the isolation suite for the modules opened
+// inside tenants (phase TN3, docs/TENANCY.md "Open and closed modules").
+// Two tenants, alpha and bravo, each get members and data; then members of
+// alpha (an owner, an operator, a viewer, someone who belongs to both, an
+// API key, platform staff on support access) try every opened route to
+// reach bravo's data or the platform's: lists, gets and changes by guessed
+// IDs, the timing of those answers, the sections of the tenant view,
+// suspension, and what the database lets confined work read.
+//
+// Every route on the allow-list must be named by a cover call below: a
+// route added to internal/tenancy/open.go without an isolation check here
+// fails this test.
+func TestTenancyOpenModules(t *testing.T) {
+	f := tenancyFixture{newInfraFixture(t, "tenancyopen", nil)}
+	db := f.app.Auth.DB
+	if _, err := db.Exec(f.ctx, `UPDATE auth_settings SET trusted_proxies='{127.0.0.1/32}'`); err != nil {
+		t.Fatal(err)
+	}
+	nets, err := platform.ParseTrustedProxies([]string{"127.0.0.1/32"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	platform.SetTrustedProxies(nets)
+	t.Cleanup(func() { platform.SetTrustedProxies(nil) })
+
+	covered := map[string]bool{}
+	cover := func(patterns ...string) {
+		for _, p := range patterns {
+			covered[p] = true
+		}
+	}
+
+	var settings struct{ Version int }
+	f.decode(f.expect(f.admin, "GET", "/api/tenancy/settings", nil, nil, 200, ""), &settings)
+	f.expect(f.admin, "PUT", "/api/tenancy/settings", map[string]any{"enabled": true, "version": settings.Version}, nil, 200, "")
+	alpha := f.createTenant("alpha")
+	bravo := f.createTenant("bravo")
+	f.accept(alpha.Invitation.Token, "ann")
+	f.accept(bravo.Invitation.Token, "ben")
+	ann := f.login("ann", "", 200)
+	ben := f.login("ben", "", 200)
+	invite := func(c *http.Client, role string) string {
+		var out struct{ Token string }
+		f.decode(f.expect(c, "POST", "/api/tenant/invitations", map[string]any{"role": role}, nil, 201, ""), &out)
+		return out.Token
+	}
+	f.accept(invite(ann, "operator"), "otto")
+	f.accept(invite(ann, "viewer"), "vera")
+	f.accept(invite(ben, "viewer"), "bill")
+	f.accept(invite(ann, "viewer"), "duo")
+	otto := f.login("otto", "", 200)
+	vera := f.login("vera", "", 200)
+	bill := f.login("bill", "", 200)
+	duo := f.login("duo", "", 200)
+	f.expect(duo, "POST", "/api/tenancy/invitations/join", map[string]string{"token": invite(ben, "operator")}, nil, 200, "")
+	userID := func(name string) string {
+		var id string
+		if err := db.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username=$1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	// Data in both tenants and on the platform. Every value of bravo's and
+	// the platform's carries a marker that must never reach alpha.
+	note := func(user string, tenantID int64, title string) int64 {
+		var id int64
+		if err := db.QueryRow(f.ctx, `INSERT INTO user_notifications(user_id,event_id,event,title,body,severity,tenant_id) VALUES($1::uuid,0,'event',$2,$2,'warning',$3) RETURNING id`,
+			userID(user), title, tenantID).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	annNote := note("ann", alpha.Tenant.ID, "alpha disk almost full")
+	bravoNote := note("ben", bravo.Tenant.ID, "bravo-secret backup failed")
+	note("bill", bravo.Tenant.ID, "bravo-secret for bill")
+	duoBravoNote := note("duo", bravo.Tenant.ID, "bravo-secret for duo")
+	duoAlphaNote := note("duo", alpha.Tenant.ID, "alpha note for duo")
+	note("ann", 1, "platform-secret note") // a platform row about a tenant member
+	staffPlatformNote := note("infra-admin", 1, "platform note for staff")
+	staffBravoNote := note("infra-admin", bravo.Tenant.ID, "bravo-secret for staff")
+
+	newKey := func(c *http.Client, name, role string) (string, string) {
+		var out struct{ ID, Key string }
+		f.decode(f.expect(c, "POST", "/api/me/api-keys", map[string]any{"name": name, "role": role, "days": 1}, nil, 201, ""), &out)
+		return out.ID, out.Key
+	}
+	cover("POST /api/me/api-keys")
+	bravoKeyID, bravoKey := newKey(ben, "bravo-secret key", "operator")
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "bravo"}, nil, 200, "")
+	duoBravoKeyID, duoBravoKey := newKey(duo, "bravo-secret duo key", "viewer")
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
+	annKeyID, annKey := newKey(ann, "alpha automation", "operator")
+	staffPlatformKeyID, _ := newKey(f.admin, "platform-secret key", "admin")
+	for _, k := range []struct {
+		id     string
+		tenant int64
+	}{{bravoKeyID, bravo.Tenant.ID}, {duoBravoKeyID, bravo.Tenant.ID}, {annKeyID, alpha.Tenant.ID}, {staffPlatformKeyID, 1}} {
+		var got int64
+		if err := db.QueryRow(f.ctx, `SELECT tenant_id FROM auth_api_keys WHERE id::text=$1`, k.id).Scan(&got); err != nil || got != k.tenant {
+			t.Fatalf("key %s belongs to tenant %d, want %d (%v)", k.id, got, k.tenant, err)
+		}
+	}
+	// A key may not be above its maker's role in the tenant.
+	f.expect(vera, "POST", "/api/me/api-keys", map[string]any{"name": "too much", "role": "operator", "days": 1}, nil, 400, "")
+	f.expect(ann, "POST", "/api/me/api-keys", map[string]any{"name": "too much", "role": "admin", "days": 1}, nil, 400, "")
+
+	markers := []string{"bravo", "platform-secret", userID("ben"), userID("bill"), bravoKeyID, duoBravoKeyID, staffPlatformKeyID}
+	clean := func(who, what string, body []byte) {
+		t.Helper()
+		low := strings.ToLower(string(body))
+		for _, m := range markers {
+			if strings.Contains(low, strings.ToLower(m)) {
+				t.Errorf("%s: %s shows %q: %s", who, what, m, body)
+			}
+		}
+	}
+	bearer := func(key string, extra ...string) map[string]string {
+		h := map[string]string{"Authorization": "Bearer " + key}
+		for i := 0; i+1 < len(extra); i += 2 {
+			h[extra[i]] = extra[i+1]
+		}
+		return h
+	}
+
+	// Lists: alpha's members see alpha's rows only, whoever asks and
+	// however (session or alpha's API key).
+	type inbox struct {
+		Unread int
+		Items  []struct {
+			ID    int64
+			Title string
+		}
+	}
+	titles := func(c *http.Client, h map[string]string) []string {
+		var in inbox
+		body := f.expect(c, "GET", "/api/notifications", nil, h, 200, "")
+		clean("alpha", "GET /api/notifications", body)
+		f.decode(body, &in)
+		out := []string{}
+		for _, i := range in.Items {
+			out = append(out, i.Title)
+		}
+		sort.Strings(out)
+		return out
+	}
+	cover("GET /api/notifications")
+	if got := titles(ann, nil); len(got) != 1 || got[0] != "alpha disk almost full" {
+		t.Fatalf("ann's inbox %v", got)
+	}
+	if got := titles(duo, nil); len(got) != 1 || got[0] != "alpha note for duo" {
+		t.Fatalf("duo's inbox in alpha %v", got)
+	}
+	if got := titles(anonymous(), bearer(annKey)); len(got) != 1 {
+		t.Fatalf("ann's key's inbox %v", got)
+	}
+	var keys []struct{ ID, Name string }
+	cover("GET /api/me/api-keys")
+	for _, c := range []*http.Client{ann, otto, vera, duo} {
+		body := f.expect(c, "GET", "/api/me/api-keys", nil, nil, 200, "")
+		clean("alpha", "GET /api/me/api-keys", body)
+		f.decode(body, &keys)
+		if c == duo && len(keys) != 0 {
+			t.Fatalf("duo in alpha lists keys %+v", keys)
+		}
+	}
+	if strings.TrimSpace(string(f.expect(vera, "GET", "/api/me/api-keys", nil, nil, 200, ""))) != "[]" {
+		t.Fatal("an empty key list is not []")
+	}
+	// The same person sees each tenant's notifications and keys only there;
+	// platform staff see the platform's on the platform.
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "bravo"}, nil, 200, "")
+	body := f.expect(duo, "GET", "/api/me/api-keys", nil, nil, 200, "")
+	if !strings.Contains(string(body), duoBravoKeyID) || strings.Contains(string(body), annKeyID) {
+		t.Fatalf("duo's keys in bravo: %s", body)
+	}
+	f.expect(duo, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/members", bravo.Tenant.ID), map[string]string{"username": "infra-admin", "role": "viewer"}, nil, 201, "")
+	var staffInbox inbox
+	f.decode(f.expect(f.admin, "GET", "/api/notifications", nil, nil, 200, ""), &staffInbox)
+	if len(staffInbox.Items) != 1 || staffInbox.Items[0].ID != staffPlatformNote {
+		t.Fatalf("staff's platform inbox %+v", staffInbox)
+	}
+	body = f.expect(f.admin, "GET", "/api/me/api-keys", nil, nil, 200, "")
+	if !strings.Contains(string(body), staffPlatformKeyID) || strings.Contains(string(body), bravoKeyID) {
+		t.Fatalf("staff's platform keys: %s", body)
+	}
+
+	// Changes by guessed IDs: bravo's rows answer exactly as rows that do
+	// not exist, change nothing, and take as long.
+	actions := []string{"read", "unread", "archive", "unarchive", "snooze"}
+	for _, a := range actions {
+		cover("POST /api/notifications/{id}/" + a)
+	}
+	for _, a := range actions {
+		var body any
+		if a == "snooze" {
+			body = map[string]int{"minutes": 5}
+		}
+		for _, id := range []int64{bravoNote, duoBravoNote, staffBravoNote, 999999999} {
+			got := f.expect(ann, "POST", fmt.Sprintf("/api/notifications/%d/%s", id, a), body, nil, 404, "Notification not found")
+			clean("alpha", "a guessed notification", got)
+		}
+		f.expect(ann, "POST", fmt.Sprintf("/api/notifications/%d/%s", annNote, a), body, nil, 200, "")
+		// duo's own bravo notification is not reachable from alpha either.
+		f.expect(duo, "POST", fmt.Sprintf("/api/notifications/%d/%s", duoBravoNote, a), body, nil, 404, "Notification not found")
+		f.expect(duo, "POST", fmt.Sprintf("/api/notifications/%d/%s", duoAlphaNote, a), body, nil, 200, "")
+	}
+	cover("POST /api/notifications/read")
+	f.expect(duo, "POST", "/api/notifications/read", nil, nil, 200, "")
+	var unreadBravo int
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM user_notifications WHERE tenant_id=$1 AND read_at IS NULL AND archived_at IS NULL`, bravo.Tenant.ID).Scan(&unreadBravo); err != nil || unreadBravo != 4 {
+		t.Fatalf("alpha's read-all touched bravo's inbox: %d unread left of 4 (%v)", unreadBravo, err)
+	}
+	cover("DELETE /api/me/api-keys/{id}")
+	for _, id := range []string{bravoKeyID, duoBravoKeyID, staffPlatformKeyID, "00000000-0000-0000-0000-000000000000"} {
+		f.expect(duo, "DELETE", "/api/me/api-keys/"+id, nil, nil, 404, "API key not found")
+		f.expect(ann, "DELETE", "/api/me/api-keys/"+id, nil, nil, 404, "API key not found")
+	}
+	var left int
+	if err := db.QueryRow(f.ctx, `SELECT count(*) FROM auth_api_keys WHERE id::text=ANY($1)`, []string{bravoKeyID, duoBravoKeyID, staffPlatformKeyID}).Scan(&left); err != nil || left != 3 {
+		t.Fatalf("keys deleted across tenants: %d of 3 left (%v)", left, err)
+	}
+	timing := func(name string, fn func(int) time.Duration) {
+		t.Helper()
+		const rounds = 9
+		ds := make([]time.Duration, rounds)
+		for i := range ds {
+			ds[i] = fn(i)
+		}
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		t.Logf("%s: median %v", name, ds[rounds/2])
+	}
+	var existing, missing time.Duration
+	timing("guessing bravo's notification", func(int) time.Duration {
+		start := time.Now()
+		f.expect(ann, "POST", fmt.Sprintf("/api/notifications/%d/read", bravoNote), nil, nil, 404, "")
+		d := time.Since(start)
+		existing += d
+		start = time.Now()
+		f.expect(ann, "POST", "/api/notifications/999999998/read", nil, nil, 404, "")
+		missing += time.Since(start)
+		return d
+	})
+	t.Logf("guessed IDs: bravo's %v, none %v over 9 each", existing, missing)
+	if !raceEnabled && (existing > 3*missing+100*time.Millisecond || missing > 3*existing+100*time.Millisecond) {
+		t.Errorf("a guessed ID of bravo's answers in %v, one that does not exist in %v", existing, missing)
+	}
+
+	// API keys act only in their own tenant.
+	var view struct {
+		Tenant   struct{ Slug, Role string }
+		Sections []string
+	}
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annKey), 200, ""), &view)
+	if view.Tenant.Slug != "alpha" {
+		t.Fatalf("ann's key acts in %q", view.Tenant.Slug)
+	}
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annKey, "X-WMI-Tenant", "bravo"), 403, noTenantAccess)
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annKey, "X-WMI-Tenant", "platform"), 403, noTenantAccess)
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(duoBravoKey, "X-WMI-Tenant", "alpha"), 403, noTenantAccess)
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(duoBravoKey), 200, ""), &view)
+	if view.Tenant.Slug != "bravo" {
+		t.Fatalf("duo's bravo key acts in %q", view.Tenant.Slug)
+	}
+	// A key acts with no more than its own role, in the tenant as well as
+	// on the instance: ann owns alpha, but neither her viewer key nor her
+	// operator key manages it.
+	annViewerKeyID, annViewerKey := newKey(ann, "alpha viewer key", "viewer")
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annViewerKey), 200, ""), &view)
+	if view.Tenant.Role != "viewer" || contains(view.Sections, "tenant/sections") {
+		t.Fatalf("ann's viewer key acts as %q with sections %v", view.Tenant.Role, view.Sections)
+	}
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annKey), 200, ""), &view)
+	if view.Tenant.Role != "operator" {
+		t.Fatalf("ann's operator key acts as %q", view.Tenant.Role)
+	}
+	for _, k := range []string{annViewerKey, annKey} {
+		f.expect(anonymous(), "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"viewer": {}}}, bearer(k), 403, "")
+		f.expect(anonymous(), "POST", "/api/tenant/invitations", map[string]any{"role": "owner"}, bearer(k), 403, "")
+		f.expect(anonymous(), "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 1, "version": 0}, bearer(k), 403, "")
+		f.expect(anonymous(), "DELETE", "/api/tenant/members/"+userID("vera"), nil, bearer(k), 403, "")
+		var sec struct{ Roles map[string][]string }
+		f.decode(f.expect(anonymous(), "GET", "/api/tenant/sections", nil, bearer(k), 200, ""), &sec)
+		if len(sec.Roles) != 0 {
+			t.Fatalf("a key of ann's reads the role settings %v", sec.Roles)
+		}
+	}
+	// A member's key loses power with its maker: lowered at once, refused
+	// once the maker is removed.
+	f.accept(invite(ann, "operator"), "olga")
+	olga := f.login("olga", "", 200)
+	_, olgaKey := newKey(olga, "olga automation", "operator")
+	f.expect(ann, "PUT", "/api/tenant/members/"+userID("olga"), map[string]string{"role": "viewer"}, nil, 200, "")
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(olgaKey), 200, ""), &view)
+	if view.Tenant.Role != "viewer" {
+		t.Fatalf("olga's key acts as %q after she became a viewer", view.Tenant.Role)
+	}
+	var olgaMe struct{ Role string }
+	f.decode(f.expect(anonymous(), "GET", "/api/me", nil, bearer(olgaKey), 200, ""), &olgaMe)
+	if olgaMe.Role != "viewer" {
+		t.Fatalf("olga's operator key acts as %q on the instance after she became a viewer", olgaMe.Role)
+	}
+	f.expect(ann, "DELETE", "/api/tenant/members/"+userID("olga"), nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(olgaKey), 403, "")
+	f.expect(anonymous(), "GET", "/api/me/api-keys", nil, bearer(olgaKey), 403, "")
+	// One's own key is revoked, inside a tenant and on the platform, and
+	// stops working at once.
+	f.expect(ann, "DELETE", "/api/me/api-keys/"+annViewerKeyID, nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annViewerKey), 401, "")
+	staffKeyID, staffKey := newKey(f.admin, "short-lived platform key", "viewer")
+	f.expect(f.admin, "DELETE", "/api/me/api-keys/"+staffKeyID, nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/me", nil, bearer(staffKey), 401, "")
+
+	// Closed modules answer 404 to a tenant's key; routes no key may use
+	// at all (account security) refuse earlier, with the same answer for
+	// every key.
+	for _, path := range []string{"/api/tenants", "/api/users", "/api/environments", "/api/audit", "/api/search?q=bravo"} {
+		if code, data := f.do(anonymous(), "GET", path, nil, bearer(annKey)); code != 404 && code != 403 {
+			t.Errorf("GET %s with alpha's key: %d", path, code)
+		} else {
+			clean("alpha's key", path, data)
+		}
+	}
+	f.expect(anonymous(), "GET", "/api/tenants", nil, bearer(bravoKey), 404, "")
+
+	// Every other module stays closed inside tenants, websockets and
+	// event streams included.
+	for _, path := range []string{"/api/notifications/settings", "/api/events", "/api/ws", "/api/search?q=bravo", "/api/search/saved", "/api/me/quick-access", "/api/me/sections", "/api/users", "/api/environments", "/api/stacks", "/api/flows", "/api/audit", "/api/mcp"} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
+
+	// Usage (TN4): a tenant reads its own plan, limits and counts only, never
+	// another tenant's or the platform's; viewers and operators not at all;
+	// the platform's usage routes stay closed.
+	cover("GET /api/tenant/usage")
+	var bravoPlan struct{ ID int64 }
+	f.decode(f.expect(f.admin, "POST", "/api/tenancy/plans", map[string]any{"name": "bravo-secret plan", "limits": map[string]any{"members": map[string]any{"soft": 1, "hard": 50}}}, nil, 201, ""), &bravoPlan)
+	f.expect(f.admin, "PUT", fmt.Sprintf("/api/tenants/%d/quota", bravo.Tenant.ID), map[string]any{"planId": bravoPlan.ID, "version": 0}, nil, 200, "")
+	if _, err := db.Exec(f.ctx, `INSERT INTO tenant_usage_daily(tenant_id,day,kind,value) VALUES($1,current_date,'servers',987654)`, bravo.Tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	markers = append(markers, "987654")
+	var usage struct {
+		Plan  string
+		Usage []struct {
+			Kind string
+			Used int64
+			Hard *int64
+		}
+	}
+	body = f.expect(ann, "GET", "/api/tenant/usage", nil, nil, 200, "")
+	clean("alpha", "GET /api/tenant/usage", body)
+	f.decode(body, &usage)
+	for _, u := range usage.Usage {
+		if u.Kind == "members" && (u.Used < 1 || u.Hard != nil) {
+			t.Fatalf("alpha's members %+v", u)
+		}
+	}
+	// A key acts as an Operator at most, so it never reads usage.
+	f.expect(anonymous(), "GET", "/api/tenant/usage", nil, bearer(annKey), 403, "")
+	f.expect(vera, "GET", "/api/tenant/usage", nil, nil, 403, "")
+	f.expect(otto, "GET", "/api/tenant/usage", nil, nil, 403, "")
+	f.decode(f.expect(ben, "GET", "/api/tenant/usage", nil, nil, 200, ""), &usage)
+	if usage.Plan != "bravo-secret plan" {
+		t.Fatalf("bravo's plan %q", usage.Plan)
+	}
+	for _, path := range []string{"/api/tenancy/plans", "/api/tenancy/usage", "/api/tenancy/usage/daily", fmt.Sprintf("/api/tenants/%d/quota", alpha.Tenant.ID)} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
+
+	// Sections: what the platform withholds closes the module's routes in
+	// that tenant only; what an owner hides from a role is a view
+	// preference. Viewers cannot change sections.
+	cover("GET /api/tenant/sections", "PUT /api/tenant/sections", "GET /api/tenant")
+	f.decode(f.expect(vera, "GET", "/api/tenant", nil, nil, 200, ""), &view)
+	if !contains(view.Sections, "tenant/api-keys") || contains(view.Sections, "tenant/sections") {
+		t.Fatalf("vera's sections %v", view.Sections)
+	}
+	f.expect(vera, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"viewer": {}}}, nil, 403, "Your role in this tenant does not allow this")
+	f.expect(otto, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"viewer": {}}}, nil, 403, "")
+	f.expect(ann, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"viewer": {"tenant/sections"}}}, nil, 400, "")
+	f.expect(ann, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"admin": {"tenant/api-keys"}}}, nil, 400, "")
+	body = f.expect(ann, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"viewer": {"tenant/api-keys", "tenant/members"}}}, nil, 200, "")
+	clean("alpha", "PUT /api/tenant/sections", body)
+	f.decode(f.expect(vera, "GET", "/api/tenant", nil, nil, 200, ""), &view)
+	if contains(view.Sections, "tenant/api-keys") || contains(view.Sections, "tenant/members") || !contains(view.Sections, "tenant/notifications") {
+		t.Fatalf("vera's sections after ann hid two %v", view.Sections)
+	}
+	f.expect(vera, "GET", "/api/me/api-keys", nil, nil, 200, "") // a preference, not a permission
+	f.decode(f.expect(bill, "GET", "/api/tenant", nil, nil, 200, ""), &view)
+	if !contains(view.Sections, "tenant/api-keys") {
+		t.Fatalf("alpha's choice reached bravo's viewer: %v", view.Sections)
+	}
+	var sec struct{ Roles map[string][]string }
+	f.decode(f.expect(otto, "GET", "/api/tenant/sections", nil, nil, 200, ""), &sec)
+	if len(sec.Roles) != 0 {
+		t.Fatalf("an operator reads the role settings %v", sec.Roles)
+	}
+	body = f.expect(ben, "GET", "/api/tenant/sections", nil, nil, 200, "")
+	if strings.Contains(string(body), "tenant/members\"],\"viewer") || strings.Contains(string(body), "api-keys\",\"tenant/members") {
+		t.Fatalf("bravo reads alpha's settings: %s", body)
+	}
+	f.expect(f.admin, "PUT", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), map[string]any{"withheld": []string{"tenant/overview"}}, nil, 400, "")
+	f.expect(f.admin, "PUT", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), map[string]any{"withheld": []string{"tenant/api-keys", "tenant/notifications"}}, nil, 200, "")
+	f.expect(ann, "GET", "/api/me/api-keys", nil, nil, 404, "")
+	f.expect(ann, "GET", "/api/notifications", nil, nil, 404, "")
+	f.expect(anonymous(), "GET", "/api/notifications", nil, bearer(annKey), 404, "")
+	f.decode(f.expect(ann, "GET", "/api/tenant", nil, nil, 200, ""), &view)
+	if contains(view.Sections, "tenant/api-keys") || contains(view.Sections, "tenant/notifications") {
+		t.Fatalf("withheld sections still show to ann: %v", view.Sections)
+	}
+	f.expect(ben, "GET", "/api/me/api-keys", nil, nil, 200, "")
+	f.expect(ben, "GET", "/api/notifications", nil, nil, 200, "")
+	var withheld struct{ Withheld []string }
+	f.decode(f.expect(f.admin, "GET", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), nil, nil, 200, ""), &withheld)
+	if len(withheld.Withheld) != 2 {
+		t.Fatalf("withheld %v", withheld.Withheld)
+	}
+	f.expect(ann, "GET", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), nil, nil, 404, "")
+	f.expect(f.admin, "PUT", fmt.Sprintf("/api/tenants/%d/sections", alpha.Tenant.ID), map[string]any{"withheld": []string{}}, nil, 200, "")
+	f.expect(ann, "GET", "/api/me/api-keys", nil, nil, 200, "")
+
+	// The tenancy module's own pages (TN2), from alpha: nothing of bravo.
+	cover("GET /api/tenant/members", "PUT /api/tenant/members/{user}", "DELETE /api/tenant/members/{user}",
+		"GET /api/tenant/invitations", "POST /api/tenant/invitations", "DELETE /api/tenant/invitations/{invitation}",
+		"GET /api/tenant/activity", "GET /api/tenant/policy", "PUT /api/tenant/policy")
+	for _, path := range []string{"/api/tenant/members", "/api/tenant/invitations", "/api/tenant/activity", "/api/tenant/policy", "/api/tenant/sections", "/api/tenancy/me", "/api/me"} {
+		clean("alpha", path, f.expect(ann, "GET", path, nil, nil, 200, ""))
+	}
+	f.expect(ann, "PUT", "/api/tenant/members/"+userID("ben"), map[string]string{"role": "viewer"}, nil, 404, "Member not found")
+	f.expect(ann, "DELETE", "/api/tenant/members/"+userID("bill"), nil, nil, 404, "Member not found")
+	var bravoInvitation struct{ ID string }
+	f.decode(f.expect(ben, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 201, ""), &bravoInvitation)
+	f.expect(ann, "DELETE", "/api/tenant/invitations/"+bravoInvitation.ID, nil, nil, 404, "")
+	f.expect(ann, "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 8, "version": 0}, nil, 200, "")
+	var bravoPolicy struct{ SessionHours int }
+	f.decode(f.expect(ben, "GET", "/api/tenant/policy", nil, nil, 200, ""), &bravoPolicy)
+	if bravoPolicy.SessionHours != 0 {
+		t.Fatalf("alpha's policy reached bravo: %+v", bravoPolicy)
+	}
+	// Every allow-listed read, by every alpha role: nothing of bravo's.
+	for _, c := range []*http.Client{ann, otto, vera, duo} {
+		for _, p := range tenancy.OpenRoutes() {
+			method, path, _ := strings.Cut(p, " ")
+			if method != "GET" || strings.Contains(path, "{") {
+				continue
+			}
+			code, data := f.do(c, method, path, nil, nil)
+			if code != 200 && code != 403 {
+				t.Errorf("%s as an alpha member: %d %s", p, code, data)
+			}
+			clean("alpha", p, data)
+		}
+	}
+
+	// The database: the opened modules' tables are enforced, and the
+	// application role with no tenant set reads and writes nothing there.
+	for _, table := range tenancy.OpenTables() {
+		var mode string
+		if err := db.QueryRow(f.ctx, `SELECT mode FROM tenancy_tables WHERE name=$1`, table).Scan(&mode); err != nil || mode != "enforce" {
+			t.Fatalf("%s is in mode %q (%v)", table, mode, err)
+		}
+		err := pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(f.ctx, `SET LOCAL ROLE `+pgx.Identifier{tenancy.AppRoleName()}.Sanitize()+`;SELECT set_config('app.tenant_id','',true)`); err != nil {
+				return err
+			}
+			var n int
+			if err := tx.QueryRow(f.ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+				return err
+			}
+			if n != 0 {
+				t.Errorf("the application role with no tenant reads %d rows of %s", n, table)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The application role reaches nothing else of Core: no closed module's
+	// table, no platform table it does not need, no secret column.
+	for _, sql := range []string{
+		`SELECT has_table_privilege($1,'stacks','SELECT')`, `SELECT has_table_privilege($1,'audit','INSERT')`,
+		`SELECT has_table_privilege($1,'tenant_members','SELECT')`, `SELECT has_table_privilege($1,'tenants','UPDATE')`,
+		`SELECT has_table_privilege($1,'search_docs','SELECT')`, `SELECT has_column_privilege($1,'users','password_hash','SELECT')`,
+		`SELECT has_table_privilege($1,'auth_api_keys','TRUNCATE')`,
+	} {
+		var granted bool
+		if err := db.QueryRow(f.ctx, sql, tenancy.AppRoleName()).Scan(&granted); err != nil || granted {
+			t.Errorf("%s: %v (%v)", sql, granted, err)
+		}
+	}
+	var refused bool
+	_ = pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(f.ctx, `SET LOCAL ROLE `+pgx.Identifier{tenancy.AppRoleName()}.Sanitize()+`;SELECT set_config('app.tenant_id','',true);
+INSERT INTO user_notifications(user_id,event_id,event,title) VALUES('`+userID("ann")+`'::uuid,0,'event','x')`)
+		refused = err != nil
+		return nil
+	})
+	if !refused {
+		t.Fatal("the application role with no tenant wrote a notification")
+	}
+
+	// Suspension: reads work, every opened module's writes are refused with
+	// the notice, and bravo is untouched.
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/suspend", alpha.Tenant.ID), map[string]string{"reason": "Invoice overdue"}, nil, 200, "")
+	f.expect(ann, "GET", "/api/notifications", nil, nil, 200, "")
+	f.expect(ann, "GET", "/api/me/api-keys", nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/notifications", nil, bearer(annKey), 200, "")
+	for _, w := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/api/notifications/read", nil},
+		{"POST", fmt.Sprintf("/api/notifications/%d/archive", annNote), nil},
+		{"POST", "/api/me/api-keys", map[string]any{"name": "late", "role": "viewer", "days": 1}},
+		{"DELETE", "/api/me/api-keys/" + annKeyID, nil},
+		{"PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{}}},
+	} {
+		body := f.expect(ann, w.method, w.path, w.body, nil, 403, "This tenant is suspended, so it is read-only. Its servers keep running. Contact your provider to restore it.")
+		if !strings.Contains(string(body), `"suspended":true`) {
+			t.Fatalf("%s %s: %s", w.method, w.path, body)
+		}
+	}
+	f.expect(ben, "POST", "/api/notifications/read", nil, nil, 200, "")
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/resume", alpha.Tenant.ID), nil, nil, 200, "")
+
+	// Support access sees what a viewer sees and changes nothing.
+	var grant struct{ ID string }
+	f.decode(f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", alpha.Tenant.ID), map[string]any{"reason": "Ticket 77: notifications", "minutes": 15}, nil, 201, ""), &grant)
+	f.expect(f.admin, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
+	f.decode(f.expect(f.admin, "GET", "/api/tenant", nil, nil, 200, ""), &view)
+	if view.Tenant.Role != "viewer" || contains(view.Sections, "tenant/sections") {
+		t.Fatalf("support access sees %+v", view)
+	}
+	clean("support in alpha", "GET /api/notifications", f.expect(f.admin, "GET", "/api/notifications", nil, nil, 200, ""))
+	f.expect(f.admin, "GET", "/api/me/api-keys", nil, nil, 200, "")
+	f.expect(f.admin, "POST", "/api/me/api-keys", map[string]any{"name": "support", "role": "viewer", "days": 1}, nil, 403, "Support access is read-only")
+	f.expect(f.admin, "POST", "/api/notifications/read", nil, nil, 403, "Support access is read-only")
+	f.expect(f.admin, "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{}}, nil, 403, "")
+	f.expect(f.admin, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
+
+	// Platform staff who are members of a tenant act there as their tenant
+	// role, never as administrators.
+	staff := anonymous()
+	f.expect(staff, "POST", "/api/auth/login", map[string]string{"username": "infra-admin", "password": "infra-long-password"}, nil, 200, "")
+	f.expect(staff, "POST", "/api/tenancy/switch", map[string]string{"tenant": "bravo"}, nil, 200, "")
+	var me struct{ Role string }
+	f.decode(f.expect(staff, "GET", "/api/me", nil, nil, 200, ""), &me)
+	if me.Role != "viewer" {
+		t.Fatalf("platform staff act in bravo as %q", me.Role)
+	}
+	var bravoStaff inbox
+	f.decode(f.expect(staff, "GET", "/api/notifications", nil, nil, 200, ""), &bravoStaff)
+	if len(bravoStaff.Items) != 1 || bravoStaff.Items[0].ID != staffBravoNote {
+		t.Fatalf("staff's inbox in bravo %+v", bravoStaff)
+	}
+	f.expect(staff, "GET", "/api/users", nil, nil, 404, "")
+
+	// The gate's and the database guard's cost: the same confined read
+	// inside a tenant and unconfined on the platform.
+	median := func(c *http.Client) time.Duration {
+		ds := make([]time.Duration, 41)
+		for i := range ds {
+			start := time.Now()
+			f.expect(c, "GET", "/api/me/api-keys", nil, nil, 200, "")
+			ds[i] = time.Since(start)
+		}
+		sort.Slice(ds, func(i, j int) bool { return ds[i] < ds[j] })
+		return ds[len(ds)/2]
+	}
+	platformCost, tenantCost := median(f.admin), median(ann)
+	t.Logf("GET /api/me/api-keys: platform %v, inside a tenant (gate, confined) %v; median of 41", platformCost, tenantCost)
+	if budget := 100 * time.Millisecond; !raceEnabled && tenantCost > budget {
+		t.Errorf("confined requests take %v, budget %v", tenantCost, budget)
+	}
+
+	// Every route on the allow-list was tried above.
+	for _, p := range tenancy.OpenRoutes() {
+		if !covered[p] {
+			t.Errorf("%s is open inside tenants but no isolation check covers it: add one to TestTenancyOpenModules", p)
+		}
+	}
+	for p := range covered {
+		if !contains(tenancy.OpenRoutes(), p) {
+			t.Errorf("TestTenancyOpenModules covers %s, which is not open", p)
+		}
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}

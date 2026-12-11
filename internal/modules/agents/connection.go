@@ -169,6 +169,11 @@ var apiVersion = regexp.MustCompile(`^/v1\.\d+/`)
 
 // fromSnapshot answers a read for a sleeping asynchronous agent.
 func (m *Module) fromSnapshot(ctx context.Context, id, kind, path string) (*http.Response, bool) {
+	// A snapshot is the whole server's; tenant work always goes to the
+	// agent, through the workload policy (tenantwork.go).
+	if _, ok := tenantWork(ctx); ok {
+		return nil, false
+	}
 	c, err := m.connection(ctx, id)
 	if err != nil || !m.asleep(c, id) {
 		return nil, false

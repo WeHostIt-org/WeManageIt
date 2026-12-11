@@ -40,6 +40,21 @@ func startCore(t *testing.T, db *pgxpool.Pool) *App {
 	return app
 }
 
+// startCoreIdle starts Core without the active-Core work (inventory
+// collection, exchange rates, cost rollups and the rest of StartLeader).
+// Close cancels that work but does not wait for it, so a collection still
+// running writes rows after Close returns; a Core that never starts it
+// leaves the rows as New left them.
+func startCoreIdle(t *testing.T, db *pgxpool.Pool) *App {
+	t.Helper()
+	vault, _ := platform.NewVault(bytes.Repeat([]byte{2}, 32))
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{HighAvailability: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
 // TestTenancyInventory is the classification check: every table Core
 // creates is in tenancy.Registry (platform-global, tenant-owned or
 // shared-readable), every table the registry adopts exists, and every one
@@ -71,14 +86,17 @@ func TestTenancyInventory(t *testing.T) {
 	if len(app.Tenancy.Report.Skipped) != 0 {
 		t.Fatalf("tables skipped: %v", app.Tenancy.Report.Skipped)
 	}
-	t.Logf("new install: %d tables adopted in %v; application role ready %v %s", len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took, app.Tenancy.Report.AppRoleReady, app.Tenancy.Report.AppRoleProblem)
+	// Adopted counts every table in tenancy_tables; Changed leaves out
+	// those whose module already gave them tenant_id (tenancy.Own: jobs,
+	// schedules), which Adopt only records.
+	t.Logf("new install: %d tables adopted, %d changed by Adopt, in %v; application role ready %v %s", app.Tenancy.Report.Adopted, len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took, app.Tenancy.Report.AppRoleReady, app.Tenancy.Report.AppRoleProblem)
 	if r, err := tenancy.Adopt(ctx, db); err != nil || len(r.Changed) != 0 {
 		t.Fatalf("restart: %+v %v", r, err)
 	} else {
 		t.Logf("restart: nothing to change, %v", r.Took)
 	}
 	var missing []string
-	rows, err := db.Query(ctx, `SELECT t.name FROM tenancy_tables t WHERE NOT EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=to_regclass(quote_ident(t.name)) AND p.polname='tenant_audit')
+	rows, err := db.Query(ctx, `SELECT t.name FROM tenancy_tables t WHERE NOT EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=to_regclass(quote_ident(t.name)) AND p.polname=CASE t.mode WHEN 'enforce' THEN 'tenant_enforce' ELSE 'tenant_audit' END)
  OR NOT EXISTS(SELECT 1 FROM information_schema.columns c WHERE c.table_schema=current_schema() AND c.table_name=t.name AND c.column_name='tenant_id' AND c.data_type='bigint' AND c.is_nullable='NO')`)
 	if err != nil {
 		t.Fatal(err)
@@ -92,8 +110,8 @@ func TestTenancyInventory(t *testing.T) {
 			adopted++
 		}
 	}
-	if app.Tenancy.Report.Adopted != adopted || app.Tenancy.Enabled() {
-		t.Fatalf("adopted %d of %d; switch on %v", app.Tenancy.Report.Adopted, adopted, app.Tenancy.Enabled())
+	if app.Tenancy.Report.Adopted != adopted || app.Tenancy.Enabled(ctx) {
+		t.Fatalf("adopted %d of %d; switch on %v", app.Tenancy.Report.Adopted, adopted, app.Tenancy.Enabled(ctx))
 	}
 	if findings, err := tenancy.Check(ctx, db); err != nil || len(findings) != 0 {
 		t.Fatalf("rows outside the platform tenant after a start: %v %v", findings, err)
@@ -152,7 +170,7 @@ func TestTenancyUpgrade(t *testing.T) {
 	defer cancel()
 	db, done := editionTestDatabase(t, ctx, raw)
 	defer done()
-	startCore(t, db).Close()
+	startCoreIdle(t, db).Close()
 	for _, sql := range []string{
 		`INSERT INTO environments(id,name,endpoint) SELECT gen_random_uuid(),'env-'||g,'agent://'||g FROM generate_series(1,20) g`,
 		`INSERT INTO stacks(id,environment_id,name,definition) SELECT gen_random_uuid(),e.id,'stack-'||e.name,'services: {}' FROM environments e`,
@@ -163,7 +181,7 @@ func TestTenancyUpgrade(t *testing.T) {
 		}
 	}
 	first := contents(t, db)
-	startCore(t, db).Close()
+	startCoreIdle(t, db).Close()
 	second := contents(t, db)
 	noisy := map[string]bool{}
 	for _, name := range changed(first, second) {
@@ -179,10 +197,10 @@ func TestTenancyUpgrade(t *testing.T) {
 	before := contents(t, db)
 	// The upgrade runs inside New, before the leader's background work
 	// starts. That work (inventory collection, exchange rates, cost
-	// rollups) writes on its own timer, so it is stopped before the rows
-	// are compared, as for the restart that found the noisy tables above;
-	// otherwise the result depends on how long the comparison takes.
-	app := startCore(t, db)
+	// rollups) writes on its own timer and is not waited for by Close, so
+	// it never starts here, as for the restart that found the noisy tables
+	// above; otherwise the result depends on how long it runs.
+	app := startCoreIdle(t, db)
 	app.Close()
 	after := contents(t, db)
 	for _, name := range changed(before, after) {
@@ -193,7 +211,7 @@ func TestTenancyUpgrade(t *testing.T) {
 	if app.Tenancy.Report.Adopted == 0 || len(app.Tenancy.Report.Skipped) != 0 {
 		t.Fatalf("upgrade: %+v", app.Tenancy.Report)
 	}
-	t.Logf("upgrade: %d tables adopted in %v", len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took)
+	t.Logf("upgrade: %d tables adopted, %d changed by Adopt, in %v", app.Tenancy.Report.Adopted, len(app.Tenancy.Report.Changed), app.Tenancy.Report.Took)
 	if findings, err := tenancy.Check(ctx, db); err != nil || len(findings) != 0 {
 		t.Fatalf("rows outside the platform tenant after the upgrade: %v %v", findings, err)
 	}
@@ -203,29 +221,54 @@ func TestTenancyUpgrade(t *testing.T) {
 	}
 }
 
-// routeIsolation records, per route, how its tenant isolation is tested.
-// TN1 has no second tenant to test with, so it is empty and every route
-// is skipped; TN3 fills it in as each module's queries are scoped, with a
-// test that a request as tenant B cannot read, change or learn of tenant
-// A's item through the route.
-var routeIsolation = map[string]func(t *testing.T){}
-
-// TestTenancyRouteIsolation is the per-route isolation suite, generated
-// from the API catalog the OpenAPI document is built from: one subtest
-// per route, so a new route appears here by itself.
+// TestTenancyRouteIsolation is the per-route isolation index, generated
+// from the API catalog the OpenAPI document is built from: one subtest per
+// route the clients call, so a new route appears here by itself (routes for
+// browser sessions only are not in it). A route opened inside
+// tenants (internal/tenancy/open.go) is tried by TestTenancyOpenModules,
+// which fails when one is not; every other route is closed inside tenants,
+// where the gate answers 404 (TestTenancyIdentity and
+// TestTenancyOpenModules check that), and is skipped here.
 func TestTenancyRouteIsolation(t *testing.T) {
 	ops := api.Operations()
 	if len(ops) < 100 {
 		t.Fatalf("only %d operations in the API catalog", len(ops))
 	}
+	open := map[string]bool{}
+	for _, r := range tenancy.OpenRoutes() {
+		open[r] = true
+	}
+	// Cloud is installation-wide and its rights are platform-only: none of
+	// its routes may open inside a tenant.
+	cloudRoutes := 0
+	for _, op := range ops {
+		if strings.HasPrefix(op.Path, "/api/cloud") {
+			cloudRoutes++
+			if open[op.Method+" "+op.Path] {
+				t.Errorf("Cloud route %s %s is open inside tenants", op.Method, op.Path)
+			}
+		}
+	}
+	if cloudRoutes == 0 {
+		t.Error("no Cloud routes in the API catalog")
+	}
+	// A plugin's live console reaches a plugin's servers with the platform's
+	// connection: its ticket and socket routes stay closed inside tenants.
+	for _, key := range []string{
+		"POST /api/plugins/{id}/consoles/{console}/tickets",
+		"GET /api/plugins/{id}/consoles/{console}/socket/{ticket}",
+	} {
+		if open[key] {
+			t.Errorf("plugin console route %s is open inside tenants", key)
+		}
+	}
 	for _, op := range ops {
 		key := op.Method + " " + op.Path
 		t.Run(key, func(t *testing.T) {
-			test, ok := routeIsolation[key]
-			if !ok {
-				t.Skip("TN3: queries are not scoped by tenant yet (docs/TENANCY.md)")
+			if !open[key] {
+				t.Skip("closed inside tenants: the gate answers 404 (docs/TENANCY.md, Open and closed modules)")
 			}
-			test(t)
+			t.Log("open inside tenants; isolation is tried by TestTenancyOpenModules")
 		})
 	}
 }

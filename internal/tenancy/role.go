@@ -3,8 +3,10 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -32,8 +34,10 @@ func AppRoleName() string {
 
 // ensureAppRole creates the application role when Core's login role may
 // create roles (a superuser, as in the bundled Compose database, or a
-// role with CREATEROLE), makes Core's role a member of it, and grants it
-// the use of every table and sequence of Core's schema that it lacks. It
+// role with CREATEROLE), makes Core's role a member of it, and gives it
+// exactly the privileges confined work needs (AppGrants) and none on any
+// other table of Core's schema. It refuses a role that can log in, is a
+// member of another role, owns tables or gets default privileges. It
 // reports whether the role is ready and, if not, why. Nothing here fails
 // Core's start: enforcement stays off until the role is ready.
 func ensureAppRole(ctx context.Context, db *pgxpool.Pool, role string) (bool, string) {
@@ -50,12 +54,29 @@ func ensureAppRole(ctx context.Context, db *pgxpool.Pool, role string) (bool, st
 			return false, "Creating the role failed: " + err.Error()
 		}
 	}
-	var bypass, member bool
-	if err := db.QueryRow(ctx, `SELECT rolsuper OR rolbypassrls,pg_has_role(current_user,oid,'MEMBER') FROM pg_roles WHERE rolname=$1`, role).Scan(&bypass, &member); err != nil {
+	var bypass, member, login, inherits, owns bool
+	if err := db.QueryRow(ctx, `SELECT r.rolsuper OR r.rolbypassrls,pg_has_role(current_user,r.oid,'MEMBER'),r.rolcanlogin,
+ EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid),
+ EXISTS(SELECT 1 FROM pg_class c WHERE c.relowner=r.oid AND c.relnamespace=current_schema()::regnamespace)
+ FROM pg_roles r WHERE r.rolname=$1`, role).Scan(&bypass, &member, &login, &inherits, &owns); err != nil {
 		return false, "Could not read the role: " + err.Error()
 	}
 	if bypass {
 		return false, "The role is a superuser or bypasses row-level security, so policies would not apply to it"
+	}
+	// The role must have no other way in and nothing more than its grants:
+	// a role that can log in is a door into the database, a member of
+	// another role (Core's own above all, which owns the tables and so is
+	// never filtered) may hold that role's privileges, and an owner is not
+	// filtered by row-level security.
+	if login {
+		return false, "The role can log in. Run as a superuser: ALTER ROLE " + ident + " NOLOGIN;"
+	}
+	if inherits {
+		return false, "The role is a member of another role and may hold its privileges. Revoke those memberships, so that it is a member of nothing"
+	}
+	if owns {
+		return false, "The role owns tables of Core's schema, and owners are not filtered by row-level security. Give them back to Core's role"
 	}
 	if !member {
 		if _, err := db.Exec(ctx, `GRANT `+ident+` TO CURRENT_USER`); err != nil && !duplicate(err) {
@@ -72,34 +93,157 @@ func ensureAppRole(ctx context.Context, db *pgxpool.Pool, role string) (bool, st
 			return false, "Granting the schema failed: " + err.Error()
 		}
 	}
-	if err := grantMissing(ctx, db, role, `relkind IN ('r','p') AND NOT (has_table_privilege($1,c.oid,'SELECT') AND has_table_privilege($1,c.oid,'INSERT')
- AND has_table_privilege($1,c.oid,'UPDATE') AND has_table_privilege($1,c.oid,'DELETE'))`, `SELECT,INSERT,UPDATE,DELETE ON TABLE`); err != nil {
-		return false, "Granting tables failed: " + err.Error()
+	// Default privileges that grant the role anything would open every
+	// table created later; closed by default means no such entry.
+	var defaults bool
+	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_default_acl d, aclexplode(d.defaclacl) x WHERE x.grantee=(SELECT oid FROM pg_roles WHERE rolname=$1))`, role).Scan(&defaults); err != nil {
+		return false, "Could not read the default privileges: " + err.Error()
 	}
-	if err := grantMissing(ctx, db, role, `relkind='S' AND NOT (has_sequence_privilege($1,c.oid,'USAGE') AND has_sequence_privilege($1,c.oid,'SELECT') AND has_sequence_privilege($1,c.oid,'UPDATE'))`,
-		`USAGE,SELECT,UPDATE ON SEQUENCE`); err != nil {
-		return false, "Granting sequences failed: " + err.Error()
+	if defaults {
+		return false, "Default privileges grant the role access to tables created later. Remove them with ALTER DEFAULT PRIVILEGES ... REVOKE ALL ... FROM " + ident
+	}
+	if err := applyGrants(ctx, db, role); err != nil {
+		return false, "Granting tables failed: " + err.Error()
 	}
 	return true, ""
 }
 
-// grantMissing grants privileges on the relations of Core's schema that
-// match where, in one statement.
-func grantMissing(ctx context.Context, db *pgxpool.Pool, role, where, privileges string) error {
-	rows, err := db.Query(ctx, `SELECT c.relname::text FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND `+where+` ORDER BY 1`, role)
+// applyGrants makes the role's privileges on the relations of Core's
+// schema exactly AppGrants: what confined work needs, and nothing on any
+// other table, view or sequence. Only relations whose privileges differ
+// are changed, so a start with nothing to change writes nothing.
+func applyGrants(ctx context.Context, db *pgxpool.Pool, role string) error {
+	want := map[string][]string{}
+	dml := []string{}
+	for t, p := range AppGrants() {
+		want[t] = privilegeTokens(p)
+		if strings.Contains(p, "INSERT") {
+			dml = append(dml, t)
+		}
+	}
+	// Column privileges name only columns this schema has (an edition or
+	// an older schema may lack one).
+	rows, err := db.Query(ctx, `SELECT c.relname::text||'.'||a.attname::text FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+ WHERE c.relnamespace=current_schema()::regnamespace AND a.attnum>0 AND NOT a.attisdropped AND c.relname=ANY($1)`, slices.Collect(maps.Keys(want)))
 	if err != nil {
 		return err
 	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(names) == 0 {
+	columns, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
 		return err
 	}
-	quoted := make([]string, len(names))
-	for i, n := range names {
-		quoted[i] = pgx.Identifier{n}.Sanitize()
+	for t, tokens := range want {
+		want[t] = slices.DeleteFunc(tokens, func(tok string) bool {
+			_, col, ok := strings.Cut(tok, "(")
+			return ok && !slices.Contains(columns, t+"."+strings.TrimSuffix(col, ")"))
+		})
 	}
-	_, err = db.Exec(ctx, `GRANT `+privileges+` `+strings.Join(quoted, ",")+` TO `+pgx.Identifier{role}.Sanitize())
-	return err
+	// The sequences of tables confined work inserts into: nextval only.
+	rows, err = db.Query(ctx, `SELECT DISTINCT s.relname::text FROM pg_class s JOIN pg_depend d ON d.classid='pg_class'::regclass AND d.objid=s.oid AND d.deptype IN ('a','i')
+ JOIN pg_class t ON t.oid=d.refobjid WHERE s.relkind='S' AND t.relnamespace=current_schema()::regnamespace AND t.relname=ANY($1)`, dml)
+	if err != nil {
+		return err
+	}
+	seqs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, s := range seqs {
+		want[s] = []string{"USAGE"}
+	}
+	type rel struct {
+		name, kind string
+		have       []string
+	}
+	rows, err = db.Query(ctx, `SELECT c.relname::text,c.relkind::text,ARRAY(
+ SELECT x.privilege_type FROM aclexplode(c.relacl) x WHERE x.grantee=r.oid
+ UNION SELECT x.privilege_type||'('||a.attname||')' FROM pg_attribute a, aclexplode(a.attacl) x WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped AND x.grantee=r.oid)
+ FROM pg_class c, pg_roles r WHERE r.rolname=$1 AND c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p','v','m','f','S')`, role)
+	if err != nil {
+		return err
+	}
+	rels, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (rel, error) {
+		var r rel
+		err := row.Scan(&r.name, &r.kind, &r.have)
+		return r, err
+	})
+	if err != nil {
+		return err
+	}
+	ident := pgx.Identifier{role}.Sanitize()
+	for _, r := range rels {
+		w := want[r.name]
+		slices.Sort(r.have)
+		if slices.Equal(r.have, w) {
+			continue
+		}
+		object := `TABLE `
+		if r.kind == "S" {
+			object = `SEQUENCE `
+		}
+		object += pgx.Identifier{r.name}.Sanitize()
+		// Revoking a table's privileges revokes its columns' too.
+		if len(r.have) > 0 {
+			if _, err := db.Exec(ctx, `REVOKE ALL ON `+object+` FROM `+ident); err != nil {
+				return err
+			}
+		}
+		if len(w) > 0 {
+			if _, err := db.Exec(ctx, `GRANT `+grantList(w)+` ON `+object+` TO `+ident); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// privilegeTokens splits a GRANT privilege list ("SELECT(a,b),UPDATE(c)",
+// "SELECT,DELETE") into sorted tokens, one per privilege and column, as
+// applyGrants reads them from the catalog.
+func privilegeTokens(list string) []string {
+	out := []string{}
+	for list != "" {
+		list = strings.TrimLeft(list, ", ")
+		i := strings.IndexAny(list, ",(")
+		if i < 0 {
+			out = append(out, strings.TrimSpace(list))
+			break
+		}
+		name := strings.TrimSpace(list[:i])
+		if list[i] == ',' {
+			out = append(out, name)
+			list = list[i+1:]
+			continue
+		}
+		end := strings.IndexByte(list, ')')
+		for _, col := range strings.Split(list[i+1:end], ",") {
+			out = append(out, name+"("+strings.TrimSpace(col)+")")
+		}
+		list = list[end+1:]
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// grantList is tokens as a GRANT privilege list.
+func grantList(tokens []string) string {
+	cols := map[string][]string{}
+	var order, out []string
+	for _, t := range tokens {
+		name, col, ok := strings.Cut(t, "(")
+		if !ok {
+			out = append(out, name)
+			continue
+		}
+		if _, seen := cols[name]; !seen {
+			order = append(order, name)
+		}
+		cols[name] = append(cols[name], pgx.Identifier{strings.TrimSuffix(col, ")")}.Sanitize())
+	}
+	for _, name := range order {
+		out = append(out, name+"("+strings.Join(cols[name], ",")+")")
+	}
+	return strings.Join(out, ",")
 }
 
 // duplicate reports a role or membership that another Core (or test

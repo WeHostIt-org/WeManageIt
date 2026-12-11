@@ -76,6 +76,15 @@ var recreated = map[string]bool{
 	"trigger vuln_links_live":       true,
 }
 
+// quotaObject reports the tenant quota functions and triggers (wmi_quota_*,
+// docs/TENANCY.md "Quotas"), which Core also installs again on every start.
+// A snapshot leaves them out, so a restore loads every row without counting
+// it against a limit (a snapshot may hold more than a limit lowered since),
+// and Core puts them back when it next starts.
+func quotaObject(kind, name string) bool {
+	return (kind == "function" || kind == "trigger") && strings.HasPrefix(name, "wmi_quota_")
+}
+
 // derived are tables Core rebuilds from the others (the search index):
 // snapshots leave them out, with their sequences and indexes, and Core
 // recreates them empty on start and rebuilds them.
@@ -124,7 +133,7 @@ func unsupported(ctx context.Context, tx pgx.Tx) error {
 		if err = rows.Scan(&kind, &name); err != nil {
 			return err
 		}
-		if !recreated[kind+" "+name] {
+		if !recreated[kind+" "+name] && !quotaObject(kind, name) {
 			return fmt.Errorf("the schema contains a %s (%s), which snapshots do not cover", kind, name)
 		}
 	}
@@ -183,19 +192,21 @@ func sequences(ctx context.Context, tx pgx.Tx) ([]sequence, error) {
 	return out, rows.Err()
 }
 
-// definitions returns constraints (primary, unique, check and exclusion
-// before foreign keys) and the indexes that do not back a constraint.
+// definitions returns constraints (primary, unique, check and exclusion),
+// then unique indexes that back no constraint, then foreign keys, then the
+// other indexes. A foreign key may reference columns whose uniqueness comes
+// from a plain unique index (sessions.id), so those indexes come first.
 func definitions(ctx context.Context, tx pgx.Tx) ([]string, error) {
 	tables, suffixes := skipped()
 	rows, err := tx.Query(ctx, `SELECT stmt FROM (
- SELECT CASE WHEN co.contype='f' THEN 2 ELSE 1 END AS phase,c.relname AS rel,co.conname AS name,
+ SELECT CASE WHEN co.contype='f' THEN 3 ELSE 1 END AS phase,c.relname AS rel,co.conname AS name,
   'ALTER TABLE ONLY '||quote_ident(c.relname)||' ADD CONSTRAINT '||quote_ident(co.conname)||' '||pg_get_constraintdef(co.oid)||';' AS stmt
   FROM pg_constraint co JOIN pg_class c ON c.oid=co.conrelid
   WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r' AND co.contype IN ('p','u','c','x','f')
  UNION ALL
  -- Index definitions always name the table with its schema; snapshots
  -- restore into whatever schema is current.
- SELECT 3,c.relname,i.relname,replace(pg_get_indexdef(x.indexrelid),' ON '||quote_ident(current_schema())||'.',' ON ')||';'
+ SELECT CASE WHEN x.indisunique THEN 2 ELSE 4 END,c.relname,i.relname,replace(pg_get_indexdef(x.indexrelid),' ON '||quote_ident(current_schema())||'.',' ON ')||';'
   FROM pg_index x JOIN pg_class i ON i.oid=x.indexrelid JOIN pg_class c ON c.oid=x.indrelid
   WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind='r'
   AND NOT EXISTS(SELECT 1 FROM pg_constraint co WHERE co.conindid=x.indexrelid AND co.contype IN ('p','u','x'))

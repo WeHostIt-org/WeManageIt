@@ -77,6 +77,11 @@ type Module struct {
 	oidcCache    providerCache
 	// background tracks work finished after answering, such as reset mail.
 	background sync.WaitGroup
+	// tenantGate and tenantSignIn are the tenancy module's (see
+	// tenancyhooks.go), set once it exists.
+	tenantGate   atomic.Pointer[TenantGate]
+	tenantSignIn atomic.Pointer[TenantSignIn]
+	tenantStaff  atomic.Pointer[TenantStaff]
 }
 
 // Settle waits for the work finished after answering a request, such as
@@ -87,6 +92,9 @@ type credentials struct {
 	Username   string `json:"username"`
 	Password   string `json:"password"`
 	SetupToken string `json:"setupToken"`
+	// Tenant is the slug of a tenant's own sign-in address (/t/<slug>),
+	// for a password sign-in there (docs/TENANCY.md).
+	Tenant string `json:"tenant,omitempty"`
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -231,11 +239,27 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		hash = dummyHash()
 	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil || !found {
+	passwordOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) == nil && found
+	// At a tenant's own sign-in address the person must belong to that
+	// tenant. Someone who does not, an unknown address and a wrong password
+	// all get the same answer, counted the same way, so the address says
+	// nothing about which tenants or accounts exist.
+	// The membership is looked up whatever the password, so a wrong
+	// password and a wrong tenant take the same time.
+	tenantOK := true
+	if c.Tenant != "" {
+		member := m.tenantMember(r.Context(), u.ID, c.Tenant)
+		tenantOK = passwordOK && member
+	}
+	if !passwordOK || !tenantOK {
 		label := "Password sign-in for " + truncate(strings.TrimSpace(c.Username), 64)
 		m.accountFailed(r.Context(), local, factorPassword, u.ID, label+" from "+m.limitKey(r))
 		m.accountFailedAt(r.Context(), subject, factorPassword, u.ID, label, lockAccountAfter)
-		platform.Audit(m.DB, r, "auth.login", "local", "failed")
+		outcome := "failed"
+		if passwordOK {
+			outcome = "refused: not a member of the tenant at this sign-in address"
+		}
+		platform.Audit(m.DB, r, "auth.login", "local", outcome)
 		platform.Error(w, 401, "Invalid username or password")
 		return
 	}
@@ -379,7 +403,7 @@ func (m *Module) logout(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 func (m *Module) Protect(next http.Handler) http.Handler {
-	next = m.Authorized(next)
+	next = m.tenantGated(m.Authorized(next))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if authorization := r.Header.Get("Authorization"); authorization != "" {
 			m.protectAPI(next, w, r)

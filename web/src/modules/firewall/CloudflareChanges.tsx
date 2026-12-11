@@ -30,6 +30,7 @@ export function CloudflareChangeDialog({
   connection,
   rules = [],
   maxHours,
+  initialValue = "",
   onClose,
   onDone,
 }: {
@@ -37,13 +38,15 @@ export function CloudflareChangeDialog({
   connection: CloudflareConnection;
   rules?: CloudflareRule[];
   maxHours: number;
+  /** initialValue fills the address (from the Investigate tab). */
+  initialValue?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
   const [zones, setZones] = useState<string[]>(
       connection.zones.length === 1 ? [connection.zones[0].id] : [],
     ),
-    [value, setValue] = useState(""),
+    [value, setValue] = useState(initialValue),
     [mode, setMode] = useState("block"),
     [hours, setHours] = useState(
       kind === "under_attack" ? Math.min(4, maxHours) : 24,

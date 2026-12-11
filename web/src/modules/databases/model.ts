@@ -352,6 +352,73 @@ export type Settings = {
   updatedAt: string | null;
 };
 
+/** list is a list from the API, or an empty one when it came as null or
+ * was left out (an older Core sends null for some empty lists). */
+const list = <T>(v: T[] | null | undefined): T[] => (Array.isArray(v) ? v : []);
+
+/** readInstance is an instance as the page uses it: every list is a list. */
+export function readInstance(i: Instance): Instance {
+  return i.setup
+    ? { ...i, setup: { ...i.setup, commands: list(i.setup.commands) } }
+    : i;
+}
+
+/** readSample is a sample as the page uses it, whatever Core sent: every
+ * list in it is a list (empty when it came as null or was left out), and
+ * a live section that is there has all its parts. A missing section stays
+ * missing, so the page shows that it waits for a live reading. */
+export function readSample(s: Sample): Sample {
+  const out: Sample = { ...s, missing: list(s.missing) };
+  const p = s.postgres;
+  if (p) {
+    out.postgres = {
+      ...p,
+      sessions: list(p.sessions),
+      sessionsTotal: p.sessionsTotal ?? list(p.sessions).length,
+      standbys: list(p.standbys),
+      // No io means the server has no pg_stat_io; that is not an empty list.
+      io: p.io ?? undefined,
+      receiver: p.receiver ?? undefined,
+      statements: p.statements
+        ? {
+            ...p.statements,
+            items: list(p.statements.items),
+            setup: list(p.statements.setup),
+          }
+        : undefined,
+    };
+  } else out.postgres = undefined;
+  const v = s.valkey;
+  if (v) {
+    const slow = v.slowLog ?? { entries: [], length: 0 };
+    out.valkey = {
+      ...v,
+      commands: list(v.commands),
+      clients: list(v.clients),
+      clientsTotal: v.clientsTotal ?? list(v.clients).length,
+      slowLog: {
+        ...slow,
+        entries: list(slow.entries).map((e) => ({ ...e, args: list(e.args) })),
+        length: slow.length ?? 0,
+      },
+      latency: list(v.latency),
+      pubsub: {
+        ...v.pubsub,
+        channels: v.pubsub?.channels ?? 0,
+        patterns: v.pubsub?.patterns ?? 0,
+        top: list(v.pubsub?.top),
+      },
+      replicas: list(v.replicas),
+    };
+  } else out.valkey = undefined;
+  return out;
+}
+
+/** readLiveOpen is a live stream's first event with its history read. */
+export function readLiveOpen(o: LiveOpen): LiveOpen {
+  return { ...o, history: list(o.history).map(readSample) };
+}
+
 export const engineLabel = (e: Engine) =>
   ({ postgres: "PostgreSQL", valkey: "Valkey", redis: "Redis" })[e] ?? e;
 

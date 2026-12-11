@@ -97,6 +97,8 @@ func (a *App) LeaderLoops(tlsOn bool, stop func()) []Loop {
 	run("workspaces", "workspace-error-handlers", func(ctx context.Context) { a.Workspaces.RunErrorHandlers(ctx, 5*time.Second) })
 	// The audit trail is sealed, forwarded and pruned in the background.
 	run("audit", "audit", func(ctx context.Context) { a.Audit.Run(ctx) })
+	// Tenants' usage is recorded, and quota notices sent (TN4).
+	run("tenancy", "tenant-usage", func(ctx context.Context) { a.Tenancy.RunUsage(ctx) })
 	run("jobs", "dispatcher", func(ctx context.Context) {
 		if err := a.Jobs.Run(ctx); err != nil {
 			slog.ErrorContext(ctx, "Background worker stopped", "error", err)

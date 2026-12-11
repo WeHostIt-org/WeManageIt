@@ -12,8 +12,19 @@ import (
 
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sections"
 )
+
+// ofTenant keeps the inbox rows n of the request's tenant (tenant.Of): a
+// person in several tenants, or platform staff who are also members of a
+// tenant, see each tenant's notifications only there. Inside a tenant the
+// database confines the query to the tenant anyway (docs/TENANCY.md). The
+// column is read through to_jsonb so a schema without tenancy (this
+// package's own tests) reads every row as the platform's.
+func ofTenant(r *http.Request) string {
+	return ` AND COALESCE((to_jsonb(n)->>'tenant_id')::bigint,1)=` + tenant.Of(r.Context()).String() + ` `
+}
 
 const inboxSchema = `CREATE TABLE user_notifications(id bigserial PRIMARY KEY,user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
  alert_id bigint NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,event text NOT NULL CHECK(event IN ('open','resolve')),
@@ -112,28 +123,60 @@ func (m *Module) inbox(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 	}
 	var err error
 	var tag pgconn.CommandTag
+	// An account-security notice about a tenant member who is not platform
+	// staff, raised inside their tenant, goes to their tenant's inbox (as
+	// a self-contained item: the alert itself is the platform's); everyone
+	// else's rows are the platform's.
+	member := ""
+	if origin := originOf(ctx); e.Type == Identity && origin != tenant.Platform && e.Details["userId"] != "" {
+		var n int64
+		n, err = m.tenantInbox(ctx, tx, origin, e)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			member = e.Details["userId"]
+		}
+	}
 	if m.Prefs != nil {
 		var users []string
 		if users, err = m.Prefs.InboxUsers(ctx, tx, e.Level, e.Type); err != nil {
 			return err
 		}
 		tag, err = tx.Exec(ctx, `INSERT INTO user_notifications(user_id,alert_id,event,created_at)
- SELECT u.id,$1,$2,$3 FROM users u WHERE u.id::text=ANY($4) AND u.status='active' AND ($5::text<>'identity' OR u.role='admin' OR u.id::text=$6)`,
-			id, event, m.now(), users, e.Type, e.Details["userId"])
+ SELECT u.id,$1,$2,$3 FROM users u WHERE u.id::text=ANY($4) AND u.status='active' AND ($5::text NOT IN ('identity','tenant_quota') OR u.role='admin' OR ($5::text='identity' AND u.id::text=$6))
+ AND u.id::text<>$7`,
+			id, event, m.now(), users, e.Type, e.Details["userId"], member)
 	} else {
 		tag, err = tx.Exec(ctx, `INSERT INTO user_notifications(user_id,alert_id,event,created_at)
  SELECT u.id,$1,$2,$5 FROM users u LEFT JOIN user_notification_settings s ON s.user_id=u.id
  WHERE u.status='active' AND array_position(ARRAY['info','warning','critical'],$3::text)>=array_position(ARRAY['info','warning','critical'],COALESCE(s.min_level,'warning'))
  AND (s.types IS NULL OR cardinality(s.types)=0 OR $4::text=ANY(s.types))
- AND ($4::text<>'identity' OR u.role='admin' OR u.id::text=$6)`, id, event, e.Level, e.Type, m.now(), e.Details["userId"])
+ AND ($4::text NOT IN ('identity','tenant_quota') OR u.role='admin' OR ($4::text='identity' AND u.id::text=$6)) AND u.id::text<>$7`, id, event, e.Level, e.Type, m.now(), e.Details["userId"], member)
 	}
-	if err != nil || tag.RowsAffected() == 0 {
+	if err != nil || tag.RowsAffected() == 0 && member == "" {
 		return err
 	}
 	// Alerts are raised in the background, not through an API write, so the
 	// inbox says itself that it changed: open bells and the desktop app's
 	// notifications refresh on commit.
 	return live.Publish(ctx, tx, "/notifications")
+}
+
+// tenantInbox puts an account-security notice in its subject's inbox in
+// the tenant it was raised in, when the subject is an active member of
+// that tenant and not platform staff. It reports the rows written.
+func (m *Module) tenantInbox(ctx context.Context, tx pgx.Tx, origin tenant.ID, e Event) (int64, error) {
+	tag, err := tx.Exec(ctx, `INSERT INTO user_notifications(user_id,event_id,event,title,body,link,severity,context,created_at,tenant_id)
+ SELECT u.id,0,'event',$2,$3,'',$4,'Account security',$5,$6 FROM users u
+ WHERE u.id::text=$1 AND u.status='active' AND u.role<>'admin'
+ AND EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.tenant_id=$6 AND x.removed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.tenant_id=1 AND x.removed_at IS NULL)`,
+		e.Details["userId"], clipText(e.Title, 500), clipText(e.Message, 4000), e.Level, m.now(), int64(origin))
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 // inboxVisible says whether reach lets a person see an inbox item: an
@@ -210,7 +253,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 		return inboxVisible(i, reach) && !hidden.Silenced(t, i.Level)
 	}
 	now := m.now()
-	const from = ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 `
+	from := ` FROM user_notifications n LEFT JOIN alerts a ON a.id=n.alert_id LEFT JOIN environments e ON e.id=a.environment_id WHERE n.user_id::text=$1 ` + ofTenant(r)
 	const active = ` AND n.archived_at IS NULL AND (n.snoozed_until IS NULL OR n.snoozed_until<=$2) `
 	fail := func() { platform.Error(w, 500, "Could not load notifications") }
 	rows, err := m.DB.Query(ctx, `SELECT `+m.inboxSelect()+from+active+` AND n.read_at IS NULL ORDER BY n.created_at DESC LIMIT 1000`, u.ID, now)
@@ -256,7 +299,7 @@ func (m *Module) listInbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) readOne(w http.ResponseWriter, r *http.Request) {
-	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications SET read_at=COALESCE(read_at,$3) WHERE id::text=$1 AND user_id::text=$2`, r.PathValue("id"), platform.CurrentUser(r).ID, m.now())
+	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=COALESCE(read_at,$3) WHERE id::text=$1 AND user_id::text=$2`+ofTenant(r), r.PathValue("id"), platform.CurrentUser(r).ID, m.now())
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "Notification not found")
 		return
@@ -265,7 +308,7 @@ func (m *Module) readOne(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) readAll(w http.ResponseWriter, r *http.Request) {
-	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications SET read_at=$2 WHERE user_id::text=$1 AND read_at IS NULL AND archived_at IS NULL`, platform.CurrentUser(r).ID, m.now())
+	tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET read_at=$2 WHERE user_id::text=$1 AND read_at IS NULL AND archived_at IS NULL`+ofTenant(r), platform.CurrentUser(r).ID, m.now())
 	if err != nil {
 		platform.Error(w, 500, "Could not mark notifications read")
 		return
@@ -306,7 +349,7 @@ func (m *Module) inboxAction(action string) http.HandlerFunc {
 			set = `snoozed_until=$3,read_at=NULL`
 			args = append(args, now.Add(time.Duration(in.Minutes)*time.Minute))
 		}
-		tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications SET `+set+` WHERE id::text=$1 AND user_id::text=$2`,
+		tag, err := m.DB.Exec(r.Context(), `UPDATE user_notifications n SET `+set+` WHERE id::text=$1 AND user_id::text=$2`+ofTenant(r),
 			append([]any{r.PathValue("id"), platform.CurrentUser(r).ID}, args...)...)
 		if err != nil || tag.RowsAffected() == 0 {
 			platform.Error(w, 404, "Notification not found")

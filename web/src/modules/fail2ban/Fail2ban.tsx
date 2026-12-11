@@ -126,20 +126,22 @@ function requested(r: Fail2banRequest) {
 }
 
 /** BanDialog bans an address in a jail on one Server, or on several. */
-function BanDialog({
+export function BanDialog({
   environment,
+  address: initial,
   jails,
   servers,
   onClose,
   onDone,
 }: {
   environment?: string;
+  address?: string;
   jails: string[];
   servers?: { id: string; name: string }[];
   onClose: () => void;
   onDone: (r: Fail2banRequest) => void;
 }) {
-  const [address, setAddress] = useState(""),
+  const [address, setAddress] = useState(initial ?? ""),
     [jail, setJail] = useState(
       jails.includes("sshd") ? "sshd" : (jails[0] ?? ""),
     ),
