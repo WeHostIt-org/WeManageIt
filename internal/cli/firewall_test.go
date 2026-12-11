@@ -242,3 +242,36 @@ func TestFirewallFeedsAndResponses(t *testing.T) {
 		t.Fatal("an unknown rule was accepted")
 	}
 }
+
+func TestFirewallIDS(t *testing.T) {
+	var hours string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != "GET" || r.URL.Path != "/api/firewall/ids" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+		}
+		hours = r.URL.Query().Get("hours")
+		w.Write([]byte(`{"servers":[{"name":"web-1","state":"ok","engines":[{"engine":"suricata","state":"running","mode":"ids"}],"ruleSetName":"Web Servers","drift":"none"}],
+"totals":{"alerts":3,"high":1,"medium":2,"low":0},"signatures":[{"sid":2001219,"signature":"ET SCAN Potential SSH Scan","severity":1,"alerts":3,"sources":2}],"coverage":"Suricata blocks nothing."}`))
+	}))
+	defer srv.Close()
+	var out, errOut bytes.Buffer
+	c := &CLI{Stdin: strings.NewReader(""), Stdout: &out, Stderr: &errOut, Getenv: func(k string) string {
+		return map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test"}[k]
+	}}
+	if code := c.Run(context.Background(), []string{"firewall", "ids"}); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	s := out.String()
+	for _, want := range []string{"web-1", "suricata running ids", "Web Servers", "3 alerts in 24 hours: 1 high", "2001219", "blocks nothing"} {
+		if !strings.Contains(s, want) {
+			t.Fatalf("missing %q:\n%s", want, s)
+		}
+	}
+	if hours != "24" {
+		t.Fatalf("hours %q", hours)
+	}
+	if code := c.Run(context.Background(), []string{"firewall", "ids", "--hours", "5"}); code == 0 {
+		t.Fatal("--hours 5 was accepted")
+	}
+}

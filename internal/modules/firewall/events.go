@@ -149,7 +149,9 @@ func (m *Module) write(ctx context.Context, tx pgx.Tx, s Settings, source string
 	}
 	cutoff := m.now().Add(-time.Duration(s.FullIPDays) * 24 * time.Hour)
 	geo := m.geoLookup()
-	written := 0
+	// One round trip per batch, not per event: at realistic rates (see
+	// TestIngestBudget) a row-by-row insert was most of the cost.
+	batch := &pgx.Batch{}
 	for _, e := range chosen {
 		if e.At.IsZero() {
 			e.At = m.now()
@@ -177,16 +179,22 @@ func (m *Module) write(ctx context.Context, tx pgx.Tx, s Settings, source string
 		if e.ASN > 0 {
 			asn = e.ASN
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO sec_events(at,source,action,src_ip,dst_ip,ip_truncated,port,proto,rule,environment_id,geo,asn,as_org,confidence,weight,ref,host,method,path,status,user_agent)
+		batch.Queue(`INSERT INTO sec_events(at,source,action,src_ip,dst_ip,ip_truncated,port,proto,rule,environment_id,geo,asn,as_org,confidence,weight,ref,host,method,path,status,user_agent)
  VALUES($1,$2,$3,$4::inet,$5::inet,$6,NULLIF($7,0),$8,$9,$10::uuid,$11,$12,$13,$14,$15,$16,$17,$18,$19,NULLIF($20,0),$21) ON CONFLICT (source,ref) WHERE ref<>'' DO NOTHING`,
 			e.At.UTC(), source, clip(e.Action, 40), src, dst, truncated, e.Port, clip(e.Proto, 16), clip(e.Rule, 200), env, clip(e.Geo, 2), asn, clip(e.ASOrg, 200), e.Confidence, w, clip(e.Ref, 200),
 			clip(e.Host, 200), clip(e.Method, 16), clip(stripQuery(e.Path), 200), e.Status, clip(e.UserAgent, 200))
+	}
+	br := tx.SendBatch(ctx, batch)
+	written := 0
+	for range batch.Len() {
+		tag, err := br.Exec()
 		if err != nil {
+			br.Close()
 			return written, err
 		}
 		written += int(tag.RowsAffected())
 	}
-	return written, nil
+	return written, br.Close()
 }
 
 // stripQuery drops a path's query string and fragment, which can carry

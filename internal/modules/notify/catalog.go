@@ -63,6 +63,7 @@ var alertLabels = map[string]string{
 	alerts.FirewallExposure:        "Firewall Exposure Finding",
 	alerts.FirewallDrift:           "Firewall Rules Drifted",
 	alerts.FirewallThreatMatch:     "Firewall Threat Intel Match",
+	alerts.FirewallIDS:             "Firewall Intrusion Detection Alert",
 	alerts.FirewallResponse:        "Firewall Active Response Problem",
 	alerts.Database:                "Database Alert Rule",
 	alerts.ChangeFreeze:            "Change Freeze Started or Overridden",

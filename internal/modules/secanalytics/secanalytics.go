@@ -118,7 +118,7 @@ type Module struct {
 	// choose what a Server's agent reads need it besides their right, which
 	// alone the gateway does not tie to the Server. Nil refuses everyone
 	// but administrators.
-	CanWrite func(ctx context.Context, userID, kind, id string) bool
+	CanWrite func(ctx context.Context, userID, envID string) bool
 	// HasRight checks a feature right (ManageRight).
 	HasRight func(ctx context.Context, userID, right string) bool
 	// Raise and Resolve open and close alerts (the alerts module).

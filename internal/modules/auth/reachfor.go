@@ -56,31 +56,6 @@ func (m *Module) CanRead(ctx context.Context, userID, kind, id string) bool {
 	return m.permits(ctx, e, policy, target2(kind, id, "read"))
 }
 
-// CanWrite reports whether a person may change one resource of a
-// permission kind, for handlers whose route a right reaches: a right
-// matched by the gateway serves the request without the resource check,
-// so a route documented as "needs write access to the Server" checks it
-// here. Outside resource mode operators and administrators write; viewers
-// do not.
-func (m *Module) CanWrite(ctx context.Context, userID, kind, id string) bool {
-	var role string
-	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
-		return false
-	}
-	if role == "admin" {
-		return true
-	}
-	policy := m.accessSettings(ctx)
-	if policy.Mode != "resources" {
-		return role == "operator"
-	}
-	e, err := m.effectiveFor(ctx, userID)
-	if err != nil {
-		return false
-	}
-	return m.permits(ctx, e, policy, target2(kind, id, "write"))
-}
-
 // CanExecute reports whether a person may run things on one resource of a
 // permission kind (a server an agent field of a plugin connection names),
 // for checks made outside a request's own route. Outside resource mode
@@ -102,4 +77,28 @@ func (m *Module) CanExecute(ctx context.Context, userID, kind, id string) bool {
 		return false
 	}
 	return m.permits(ctx, e, policy, target2(kind, id, "execute"))
+}
+
+// CanWrite reports whether a person may change one Server (environment),
+// for routes a right opens: the gateway lets a right's holder through
+// without the Server's own resource check, so the route asks this too.
+// Outside resource mode operators and administrators write; anyone else
+// writes where a permission grants it.
+func (m *Module) CanWrite(ctx context.Context, userID, envID string) bool {
+	var role string
+	if err := m.DB.QueryRow(ctx, `SELECT role FROM users WHERE id::text=$1 AND status='active' AND kind<>'share'`, userID).Scan(&role); err != nil {
+		return false
+	}
+	if role == "admin" {
+		return true
+	}
+	policy := m.accessSettings(ctx)
+	if policy.Mode != "resources" && role == "operator" {
+		return true
+	}
+	e, err := m.effectiveFor(ctx, userID)
+	if err != nil {
+		return false
+	}
+	return m.permits(ctx, e, policy, target2("server", envID, "write"))
 }

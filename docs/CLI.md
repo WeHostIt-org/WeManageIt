@@ -103,6 +103,14 @@ wmi firewall rulesets                       # rule sets, their Servers and drift
 wmi firewall changes --server web-1         # recent rule changes and their outcome
 wmi firewall feeds                          # threat intel feeds and their state
 wmi firewall responses --rule "SSH Brute Force"  # active response rules and recent responses
+wmi firewall ids --hours 24                  # intrusion detection: sensors, alert counts and top signatures
+wmi firewall ip 203.0.113.7                 # investigate an address: events, Servers, blocks, feeds, alerts
+wmi firewall host web-1                      # investigate a Server
+wmi firewall attackers --hours 24           # top attackers
+wmi firewall hunt --source traefik --address 203.0.113.0/24 --format csv > hunt.csv  # search events
+wmi firewall hunts                          # saved hunts
+wmi firewall report attacks --days 30 --format pdf --out attacks.pdf  # build a report
+wmi firewall reports                        # report schedules and kept reports
 ```
 
 Security analytics (read-only; see [Security analytics](SECURITY-ANALYTICS.md)):

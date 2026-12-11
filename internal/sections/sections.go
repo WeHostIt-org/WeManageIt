@@ -320,6 +320,7 @@ var eventSections = map[string]string{
 	"alert.firewall_exposure":         "security-access/firewall",
 	"alert.firewall_drift":            "security-access/firewall",
 	"alert.firewall_threat_match":     "security-access/firewall",
+	"alert.firewall_ids":              "security-access/firewall",
 	"alert.firewall_response":         "security-access/firewall",
 	"alert.database":                  "infrastructure/databases",
 	"alert.change_freeze":             "automation/change-calendar",
@@ -329,6 +330,7 @@ var eventSections = map[string]string{
 	"alert.flow":                      "automation/flows",
 	"alert.notify_source":             "notifications/sources",
 	"update.available":                "infrastructure/image-updates",
+	"firewall.report":                 "security-access/firewall",
 }
 
 // eventPrefixes map the other families of event types by their prefix.

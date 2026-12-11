@@ -124,6 +124,7 @@ export const alertTypes: [string, string][] = [
   ["firewall_exposure", "Firewall exposure finding"],
   ["firewall_drift", "Firewall rules drifted"],
   ["firewall_threat_match", "Firewall threat intel match"],
+  ["firewall_ids", "Firewall intrusion detection alert"],
   ["firewall_response", "Firewall active response problem"],
   ["database", "Database alert rule"],
   ["change_freeze", "Change freeze started or overridden"],

@@ -1,0 +1,54 @@
+services:
+  suricata:
+    image: jasonish/suricata:8.0.8@sha256:d5a3a1785299ab40918d465e54fedf8e3afeeedba76bb64b0cc74dbc20bda2c3
+    restart: unless-stopped
+    # A passive sensor: af-packet in IDS mode, never inline, so no rule can
+    # drop traffic. Raw sockets need the host's network namespace.
+    command:
+      - -i
+      - ${INTERFACE}
+      - --include
+      - /etc/suricata/wmi-overrides.yaml
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    security_opt:
+      - no-new-privileges:true
+    configs:
+      - source: overrides
+        target: /etc/suricata/wmi-overrides.yaml
+    volumes:
+      # WeManageIt's own directories: logs the agent reads, rule files the
+      # agent writes when rule changes are on, and the merged rules.
+      - /var/log/wmi-suricata:/var/log/suricata
+      - /etc/wmi-suricata:/etc/suricata/wmi:ro
+      - /var/lib/wmi-suricata:/var/lib/suricata
+configs:
+  overrides:
+    content: |
+      %YAML 1.1
+      ---
+      threshold-file: /etc/suricata/wmi/threshold.config
+      outputs:
+        - eve-log:
+            enabled: yes
+            filetype: regular
+            filename: eve-%Y%m%d-%H.json
+            rotate-interval: hour
+            types:
+              - alert:
+                  payload: no
+                  packet: yes
+                  metadata: yes
+              - flow
+              - dns
+              - tls:
+                  extended: yes
+              - http:
+                  extended: yes
+              - stats:
+                  totals: yes

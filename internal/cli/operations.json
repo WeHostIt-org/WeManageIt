@@ -5741,6 +5741,204 @@
     "Status": 200
   },
   {
+    "Name": "readIntrusionDetection",
+    "Method": "GET",
+    "Path": "/api/firewall/ids",
+    "Title": "Read intrusion detection",
+    "Note": "Suricata and Zeek on the Servers the caller may read: each Server's engine, mode, interface and freshness, alert counts by severity, a timeline, top signatures, TLS fingerprints and DNS anomalies over hours (1, 24 or 168; default 1), and what the sensor covers. Passive: it blocks nothing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDS",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listIntrusionDetectionAlerts",
+    "Method": "GET",
+    "Path": "/api/firewall/ids/alerts",
+    "Title": "List intrusion detection alerts",
+    "Note": "Newest first, at most 200, on Servers the caller may read. hours (1, 24 or 168), server, severity (1-3), sid and q (a signature, address or name) filter. Addresses older than the full-address period come truncated.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSAlert[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readIntrusionDetectionAlert",
+    "Method": "GET",
+    "Path": "/api/firewall/ids/alerts/{id}",
+    "Title": "Read an intrusion detection alert",
+    "Note": "The alert with the DNS, TLS and HTTP records of the same addresses around it, and whether the caller may download its packet. 404 for Servers the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSAlertDetail",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadAlertSPacket",
+    "Method": "GET",
+    "Path": "/api/firewall/ids/alerts/{id}/packet",
+    "Title": "Download an alert's packet",
+    "Note": "The packet Suricata kept with the alert as a libpcap file (at most 16 KiB), when the Server's collection keeps packets. Needs the Intrusion Detection Evidence right (firewall.ids.evidence) or administrator and read access to the Server. Downloads and refusals are audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSPacket",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIntrusionDetectionRecords",
+    "Method": "GET",
+    "Path": "/api/firewall/ids/records",
+    "Title": "List intrusion detection records",
+    "Note": "DNS, TLS and HTTP records from Suricata and Zeek on Servers the caller may read, newest first, at most 200. kind (dns, tls or http), server, hours (1, 24 or 168) and q (a name, fingerprint or address) filter.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSRecord[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readServerSIntrusionDetectionNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/ids/refresh",
+    "Title": "Read a Server's intrusion detection now",
+    "Note": "Reads Suricata's and Zeek's logs through the agent now and keeps what is new. Changes nothing on the Server.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listIntrusionDetectionRuleSets",
+    "Method": "GET",
+    "Path": "/api/firewall/ids/rulesets",
+    "Title": "List intrusion detection rule sets",
+    "Note": "Rule sets that disable rule groups or signatures, set thresholds and add custom rules, with the Servers bound to each (only those the caller may read).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSRuleSet[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createIntrusionDetectionRuleSet",
+    "Method": "POST",
+    "Path": "/api/firewall/ids/rulesets",
+    "Title": "Create an intrusion detection rule set",
+    "Note": "Needs the Intrusion Detection Rules right (firewall.ids) or administrator and execute access to every Server bound. Custom rules are typed fields Core and the agent render themselves; free text is refused. Applies nothing. Audited.",
+    "Access": "user",
+    "Input": "FirewallIDSRuleSetInput",
+    "Output": "FirewallIDSRuleSet",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeIntrusionDetectionRuleSet",
+    "Method": "PUT",
+    "Path": "/api/firewall/ids/rulesets/{id}",
+    "Title": "Change an intrusion detection rule set",
+    "Note": "As creating, with the current version (409 when it changed). Applies nothing. Audited with the rule set before and after.",
+    "Access": "user",
+    "Input": "FirewallIDSRuleSetInput",
+    "Output": "FirewallIDSRuleSet",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveIntrusionDetectionRuleSet",
+    "Method": "POST",
+    "Path": "/api/firewall/ids/rulesets/{id}/archive",
+    "Title": "Archive an intrusion detection rule set",
+    "Note": "Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "previewIntrusionDetectionRuleChange",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/ids/changes/preview",
+    "Title": "Preview an intrusion detection rule change",
+    "Note": "What applying the Server's rule set would change in Suricata's rules: groups and signatures turned off or on, thresholds and custom rules, whether it is broad, the digest and the names to type back. Refused when changes are off, when Suricata runs inline (a rule could drop traffic) or is not running, or when the agent does not allow it (409). Needs the right and execute access to the Server. Changes nothing.",
+    "Access": "user",
+    "Input": "FirewallIDSChangeInput",
+    "Output": "FirewallIDSChangePreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "applyIntrusionDetectionRuleChange",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/firewall/ids/changes",
+    "Title": "Apply an intrusion detection rule change",
+    "Note": "Needs the preview's digest and the Server's and rule set's names typed back (400 otherwise, 409 when the digest changed), a recent sign-in, the change calendar and, when the policy asks, an approval. The agent writes only WeManageIt's own rule files, reloads Suricata and rolls back by itself unless Core confirms in time on a fresh connection. Audited.",
+    "Access": "user",
+    "Input": "FirewallIDSChangeInput",
+    "Output": "FirewallIDSChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listIntrusionDetectionRuleChanges",
+    "Method": "GET",
+    "Path": "/api/firewall/ids/changes",
+    "Title": "List intrusion detection rule changes",
+    "Note": "Newest first, at most 100, on Servers the caller may read. server filters.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "keepIntrusionDetectionRuleChange",
+    "Method": "POST",
+    "Path": "/api/firewall/ids/changes/{id}/keep",
+    "Title": "Keep an intrusion detection rule change",
+    "Note": "Confirms a change waiting for manual confirmation before the agent rolls it back. Needs the right and execute access to the Server. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollBackIntrusionDetectionRuleChange",
+    "Method": "POST",
+    "Path": "/api/firewall/ids/changes/{id}/rollback",
+    "Title": "Roll back an intrusion detection rule change",
+    "Note": "Restores the rules the Server had before a change still waiting for confirmation. Needs the requester, the right or administrator, and execute access to the Server. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallIDSChange",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listSecurityEvents",
     "Method": "GET",
     "Path": "/api/firewall/events",
@@ -5781,7 +5979,7 @@
     "Method": "PUT",
     "Path": "/api/firewall/settings",
     "Title": "Save the firewall settings",
-    "Note": "Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.",
+    "Note": "Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. summaryDays (hourly event counts, which hold no addresses) is 30-730; reverseDns lets investigators look up reverse DNS names and is off by default. Audited.",
     "Access": "admin",
     "Input": "FirewallSettings",
     "Output": "FirewallSettings",
@@ -5798,6 +5996,252 @@
     "Input": "",
     "Output": "GeoIPDatabase[]",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listTopAttackers",
+    "Method": "GET",
+    "Path": "/api/firewall/attackers",
+    "Title": "List top attackers",
+    "Note": "Addresses with the most blocked, banned, denied, rate-limited or challenged events over hours (1, 24 or 168; 24 by default), at most limit (1-100, 20), on Servers the caller may read (Cloudflare's for administrators), with the Servers and sources that saw them. Addresses older than the full-address days are their networks.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallAttacker[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "investigateAddress",
+    "Method": "GET",
+    "Path": "/api/firewall/investigate/address",
+    "Title": "Investigate an address",
+    "Note": "Everything kept about address (one address, or a range of at most a /16 or IPv6 /32) on Servers the caller may read: first and last seen, events by source, action, rule and port, Servers touched, recent events and HTTP requests (Cloudflare's for administrators), names from observed DNS answers, blocks now, active response bans, threat feed entries and matches, intrusion detection alerts and traffic. Notes for administrators and holders of the Firewall Investigations right (firewall.investigate); protection (Never Ban and other guards) and Cloudflare rules for administrators only. Changes nothing. 400 for anything else.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallAddressInvestigation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "lookUpAddressSReverseDNS",
+    "Method": "POST",
+    "Path": "/api/firewall/investigate/address/reverse-dns",
+    "Title": "Look up an address's reverse DNS",
+    "Note": "Asks Core's resolver for the address's PTR names (at most 10, cleaned). Needs Reverse DNS Lookups on in the firewall settings (409 otherwise) and the Firewall Investigations right or administrator; at most 30 lookups an hour a person (429). The address's DNS servers see the question. Audited.",
+    "Access": "user",
+    "Input": "FirewallReverseDNSInput",
+    "Output": "FirewallReverseDNS",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addNoteOnAddress",
+    "Method": "POST",
+    "Path": "/api/firewall/investigate/notes",
+    "Title": "Add a note on an address",
+    "Note": "Needs the Firewall Investigations right or administrator. text is cleaned of control and direction characters and capped at 2,000 characters. After the full-address days the note keeps the address's network only, and addresses in its text become networks. Audited.",
+    "Access": "user",
+    "Input": "FirewallNoteInput",
+    "Output": "FirewallNote",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "archiveNote",
+    "Method": "POST",
+    "Path": "/api/firewall/investigate/notes/{id}/archive",
+    "Title": "Archive a note",
+    "Note": "Hides a note; its author or an administrator, with the right. It is kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "investigatePersonSFirewallActions",
+    "Method": "GET",
+    "Path": "/api/firewall/investigate/people",
+    "Title": "Investigate a person's firewall actions",
+    "Note": "Firewall, CrowdSec and Fail2ban actions from the audit log over 30 days of the person user names (a name or ID): counts by action and the last 200.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FirewallPersonInvestigation",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "investigateServerSFirewall",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/firewall/investigation",
+    "Title": "Investigate a Server's firewall",
+    "Note": "The Server's firewall state, managed rule set and drift, open exposure findings, events and blocked events over 24 hours by source, top attackers, blocks, intrusion detection alerts and top signatures, traffic totals, active bans and recent rule changes. 404 when the caller may not read it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallHostInvestigation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "huntSecurityEvents",
+    "Method": "GET",
+    "Path": "/api/firewall/hunt",
+    "Title": "Hunt security events",
+    "Note": "Events on Servers the caller may read (Cloudflare's for administrators), newest first, filtered by sources and actions (comma-separated), address (address or range, as source or destination), port, server (403 for a Server the caller may not read), rule and text (parts of the rule, or of the HTTP host, path or user agent), status and hours (1, 24, 168 or 720), with facets by source, action and Server and the total. limit 1-1000 (200); before pages. format csv or json downloads at most 10,000 events (cells that would be formulas are quoted) and is audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallHuntResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedHunts",
+    "Method": "GET",
+    "Path": "/api/firewall/hunts",
+    "Title": "List saved hunts",
+    "Note": "The caller's own hunts and the shared ones. Running a shared hunt shows only what the runner may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallHunt[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveHunt",
+    "Method": "POST",
+    "Path": "/api/firewall/hunts",
+    "Title": "Save a hunt",
+    "Note": "A name, a description and the hunt's filters. Anyone may keep up to 100; sharing needs the Firewall Investigations right or administrator. Audited.",
+    "Access": "user",
+    "Input": "FirewallHuntInput",
+    "Output": "FirewallHunt",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSavedHunt",
+    "Method": "PUT",
+    "Path": "/api/firewall/hunts/{id}",
+    "Title": "Change a saved hunt",
+    "Note": "Its owner or an administrator, with the current version (409 when it changed). Audited.",
+    "Access": "user",
+    "Input": "FirewallHuntInput",
+    "Output": "FirewallHunt",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveSavedHunt",
+    "Method": "POST",
+    "Path": "/api/firewall/hunts/{id}/archive",
+    "Title": "Archive a saved hunt",
+    "Note": "Its owner or an administrator; refused (409) while a report schedule uses it. Kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listFirewallReports",
+    "Method": "GET",
+    "Path": "/api/firewall/reports",
+    "Title": "List firewall reports",
+    "Note": "Report kinds, the caller's report schedules and their last 50 kept runs (every one for administrators), and whether the caller may schedule.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallReports",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "buildFirewallReport",
+    "Method": "GET",
+    "Path": "/api/firewall/reports/{kind}",
+    "Title": "Build a firewall report",
+    "Note": "attacks, exposure, bans or hunt (hunt names a saved hunt) over days (1, 7, 30, 90 or 365; 7), built with the caller's access. format json, csv, pdf or html; X-WMI-Report-SHA256 is the body's digest. Periods beyond the event retention come from hourly summaries, which hold no addresses. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallReport",
+    "Params": [
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scheduleFirewallReport",
+    "Method": "POST",
+    "Path": "/api/firewall/reports/schedules",
+    "Title": "Schedule a firewall report",
+    "Note": "Needs the Firewall Investigations right or administrator. Runs daily, weekly (Mondays) or monthly (the 1st) at 06:00 UTC as its owner, skipped while the owner is inactive; each run is kept 90 days and raises a Firewall Report Ready notification with counts only. At most 20 a person. Audited.",
+    "Access": "user",
+    "Input": "FirewallReportScheduleInput",
+    "Output": "FirewallReportSchedule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeReportSchedule",
+    "Method": "PUT",
+    "Path": "/api/firewall/reports/schedules/{id}",
+    "Title": "Change a report schedule",
+    "Note": "Its owner or an administrator, with the right and the current version (409 when it changed). Audited.",
+    "Access": "user",
+    "Input": "FirewallReportScheduleInput",
+    "Output": "FirewallReportSchedule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveReportSchedule",
+    "Method": "POST",
+    "Path": "/api/firewall/reports/schedules/{id}/archive",
+    "Title": "Archive a report schedule",
+    "Note": "Stops it; kept, not deleted. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "runReportScheduleNow",
+    "Method": "POST",
+    "Path": "/api/firewall/reports/schedules/{id}/run",
+    "Title": "Run a report schedule now",
+    "Note": "Builds and keeps its report now as its owner, without moving its next run. 409 when the owner is inactive or building fails. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallReportRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readKeptReport",
+    "Method": "GET",
+    "Path": "/api/firewall/reports/runs/{id}",
+    "Title": "Read a kept report",
+    "Note": "A kept run for its owner or an administrator (404 otherwise), as json, csv, pdf or html. Addresses in runs older than the full-address days are networks. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FirewallReport",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   },
   {
@@ -6315,7 +6759,7 @@
     "Status": 200
   },
   {
-    "Name": "listSavedHunts",
+    "Name": "listSavedHunts2",
     "Method": "GET",
     "Path": "/api/hunt/queries",
     "Title": "List saved hunts",
@@ -6327,7 +6771,7 @@
     "Status": 200
   },
   {
-    "Name": "saveHunt",
+    "Name": "saveHunt2",
     "Method": "POST",
     "Path": "/api/hunt/queries",
     "Title": "Save a hunt",
@@ -6339,7 +6783,7 @@
     "Status": 201
   },
   {
-    "Name": "changeSavedHunt",
+    "Name": "changeSavedHunt2",
     "Method": "PUT",
     "Path": "/api/hunt/queries/{id}",
     "Title": "Change a saved hunt",

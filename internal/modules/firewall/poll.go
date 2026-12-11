@@ -51,6 +51,8 @@ func (m *Module) Run(ctx context.Context) {
 		m.reopenExpired(ctx)
 		m.failStaleScans(ctx)
 		m.settleChanges(ctx)
+		m.readIDSDue(ctx)
+		m.settleIDSChanges(ctx)
 		m.syncFeedsDue(ctx)
 		m.matchThreats(ctx)
 		m.runResponses(ctx, false)
@@ -58,6 +60,11 @@ func (m *Module) Run(ctx context.Context) {
 		m.syncCloudflare(ctx, false)
 		if m.now().Sub(minute) >= time.Minute {
 			m.resolveThreats(ctx)
+			m.resolveIDS(ctx)
+			if err := m.rollup(ctx); err != nil && ctx.Err() == nil {
+				slog.ErrorContext(ctx, "Firewall: summarising events by hour failed", "error", err)
+			}
+			m.runDueSchedules(ctx)
 			minute = m.now()
 		}
 		if m.now().Sub(daily) > time.Hour {
@@ -66,6 +73,10 @@ func (m *Module) Run(ctx context.Context) {
 					slog.ErrorContext(ctx, "Firewall: truncating old addresses failed", "error", err)
 				} else if n > 0 {
 					slog.InfoContext(ctx, "Firewall: truncated addresses older than the full-address period", "events", n)
+				}
+				// Counted before they go.
+				if err := m.rollup(ctx); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: summarising events by hour failed", "error", err)
 				}
 				if err := m.prune(ctx, s); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Firewall: pruning events failed", "error", err)
@@ -87,8 +98,23 @@ func (m *Module) Run(ctx context.Context) {
 				if err := m.pruneResponses(ctx, s); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Firewall: pruning active responses failed", "error", err)
 				}
+				if _, err := m.truncateIDS(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: truncating old intrusion detection addresses failed", "error", err)
+				}
+				if err := m.pruneIDS(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning intrusion detection records failed", "error", err)
+				}
 				if err := m.pruneCloudflareRules(ctx, s); err != nil && ctx.Err() == nil {
 					slog.ErrorContext(ctx, "Firewall: pruning Cloudflare change records failed", "error", err)
+				}
+				if err := m.pruneSummaries(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: pruning hourly summaries failed", "error", err)
+				}
+				if err := m.truncateNotes(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: truncating addresses in notes failed", "error", err)
+				}
+				if err := m.truncateReportRuns(ctx, s); err != nil && ctx.Err() == nil {
+					slog.ErrorContext(ctx, "Firewall: truncating addresses in kept reports failed", "error", err)
 				}
 				if s.GeoIP && m.geoDue(ctx) {
 					if err := m.refreshGeo(ctx, false); err != nil && ctx.Err() == nil {
