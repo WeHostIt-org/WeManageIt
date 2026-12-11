@@ -10,6 +10,13 @@ import (
 	"wemanageit/internal/platform"
 )
 
+// SessionOf names the browser session r came with, or "" for a request
+// without one (an API key), so a single-use ticket can be bound to it.
+func SessionOf(r *http.Request) string {
+	id, _ := r.Context().Value(sessionKey{}).(string)
+	return id
+}
+
 // SessionAlive returns a check for a long-lived stream opened by r (Observe
 // panel streams): it fails once the browser session behind r has ended
 // (signed out, expired, revoked or replaced by a sign-out elsewhere), and

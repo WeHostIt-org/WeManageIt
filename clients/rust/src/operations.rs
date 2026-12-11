@@ -3120,6 +3120,17 @@ impl Client {
         self.call("POST", &crate::path("/api/plugins/{id}/call/{handler}", &[("id", id), ("handler", handler)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Ask for a plugin console.
+    ///
+    /// API 12: needs the connection's operator role, the console's right and its switch on the connection. Returns a single-use ticket valid for one minute; input says whether you may also send lines (the input's right and switch). Non-administrators get 403 for a plugin that is not installed.
+    ///
+    /// `POST /api/plugins/{id}/consoles/{console}/tickets` · requires any role.
+    ///
+    /// Body schema: `PluginConsoleTicketInput` in the OpenAPI contract.
+    pub async fn ask_for_plugin_console<B: Serialize + ?Sized>(&self, id: &str, console: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/plugins/{id}/consoles/{console}/tickets", &[("id", id), ("console", console)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List what plugins add outside their pages.
     ///
     /// Container panels, Identity & Access tabs, Procedure steps, Resource Sync tables, containment and alert types that installed API 3 plugins add, and the Flow steps (with their inputs and outputs) and events (with their fields and alert level) of API 4 plugins, with each plugin's configured connections. Others than administrators see container panels only.

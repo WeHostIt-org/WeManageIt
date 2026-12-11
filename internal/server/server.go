@@ -374,6 +374,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.RegisterPublic(route("plugins", public))
 	pluginModule.Host.StepUp = a.Recent
+	pluginModule.Host.Session, pluginModule.Host.SessionAlive = auth.SessionOf, a.SessionAlive
 	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
 		_, _, err := env.Get(ctx, id)
 		return err
