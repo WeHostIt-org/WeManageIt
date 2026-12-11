@@ -86,6 +86,7 @@ In **Tenants**, open **Billing**, choose **Make Secret**, and copy the signing s
 ```http
 POST /api/tenancy/billing/signal
 Content-Type: application/json
+X-WMI-Request: 1
 X-WMI-Billing-Timestamp: 1796115600
 X-WMI-Billing-Signature: v1=<signature>
 
@@ -100,7 +101,7 @@ X-WMI-Billing-Signature: v1=<signature>
 | `status` | `current` (paid up) or `overdue` |
 | `occurredAt` | When it happened in the billing system (RFC 3339), within the last 400 days |
 
-No other field is accepted, and no field may appear twice. The body is at most 8 KB.
+No other field is accepted, and no field may appear twice. The body is at most 8 KB. Like every request to the API that changes something, it carries `X-WMI-Request: 1` (403 without it).
 
 ### The signature
 

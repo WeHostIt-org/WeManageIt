@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -114,7 +115,10 @@ func (l *signalLimiter) allow(source string, now time.Time) bool {
 // BillingSignal receives one billing signal (public route).
 func (m *Module) BillingSignal(w http.ResponseWriter, r *http.Request) {
 	ctx := tenant.AsPlatform(r.Context())
-	source := r.RemoteAddr
+	source, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		source = r.RemoteAddr
+	}
 	if m.LimitKey != nil {
 		source = m.LimitKey(r)
 	}
