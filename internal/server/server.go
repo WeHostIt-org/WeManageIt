@@ -213,7 +213,8 @@ type App struct {
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
 	// Addons is the Core add-on catalog and runs the OpenBao lifecycle;
-	// RunValkey connects every Core to the Valkey add-on when it is in use.
+	// RunValkey connects every Core to Core's own Valkey (or, without one,
+	// to the retired Valkey add-on when its Use for Core setting is on).
 	Addons *addons.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
