@@ -59,29 +59,71 @@ type pattern struct {
 	group int
 	// check, when set, must accept the value.
 	check func(string) bool
+	// need lists lower-case text one of which the pattern's matches always
+	// hold: without any of them the pattern is not run (most lines hold
+	// none, and each pattern skipped is a pass over the text saved).
+	need []string
 }
 
 var patterns = []pattern{
-	{PrivateKey, regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)`), 0, nil},
-	{CloudKey, regexp.MustCompile(`\b((?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16})\b`), 1, nil},
-	{CloudKey, regexp.MustCompile(`\b(AIza[0-9A-Za-z_-]{35})\b`), 1, nil},
-	{GitToken, regexp.MustCompile(`\b((?:gh[pousr]_[A-Za-z0-9]{30,})|(?:github_pat_[A-Za-z0-9_]{40,})|(?:glpat-[A-Za-z0-9_-]{20,})|(?:gl(?:dt|rt|cbt|ptt|ft|imt|agent|oas|soat)-[A-Za-z0-9_-]{20,}))\b`), 1, nil},
-	{ChatToken, regexp.MustCompile(`\b(xox[abposr]-[A-Za-z0-9-]{10,})\b`), 1, nil},
-	{ChatToken, regexp.MustCompile(`(https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,})`), 1, nil},
-	{PaymentKey, regexp.MustCompile(`\b((?:sk|rk)_live_[A-Za-z0-9]{20,})\b`), 1, nil},
-	{APIKey, regexp.MustCompile(`\b(sk-(?:proj-|ant-[a-z0-9]+-)?[A-Za-z0-9_-]{32,})\b`), 1, nil},
-	{PlatformToken, regexp.MustCompile(`\b(wmi_[A-Za-z0-9_-]{16,})\b`), 1, nil},
-	{JWT, regexp.MustCompile(`\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,})\b`), 1, nil},
-	{Bearer, regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{16,})`), 1, opaque},
-	{BasicAuth, regexp.MustCompile(`(?i)\bauthorization\s*[:=]\s*["']?basic\s+([A-Za-z0-9+/=]{8,})`), 1, nil},
-	{URLPassword, regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]{1,20}://[^/\s:@"']{1,128}:([^@\s/"']{1,256})@`), 1, realValue},
-	{Password, regexp.MustCompile(`(?i)(?:^|\s)--?(?:password|passwd|pass|pwd|secret|token|api-key|access-key|client-secret)(?:\s+|=)("[^"]{4,}"|'[^']{4,}'|[^\s"'-][^\s"']{3,})`), 1, realValue},
-	{Password, regexp.MustCompile(`(?i)\bmysql(?:dump|admin)?\b[^\n]*?\s-p([^\s-][^\s]{3,})`), 1, realValue},
-	{Password, regexp.MustCompile(`(?i)\b[A-Za-z0-9_.-]*(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?)["']?\s*[:=]\s*("[^"\n]{4,}"|'[^'\n]{4,}'|[^\s,;"'}\]][^\s,;"'}\]]{3,})`), 1, realValue},
+	{PrivateKey, regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----|$)`), 0, nil, []string{"private key"}},
+	{CloudKey, regexp.MustCompile(`\b((?:AKIA|ASIA|AGPA|AIDA|AROA|ANPA)[A-Z0-9]{16})\b`), 1, nil, []string{"akia", "asia", "agpa", "aida", "aroa", "anpa"}},
+	{CloudKey, regexp.MustCompile(`\b(AIza[0-9A-Za-z_-]{35})\b`), 1, nil, []string{"aiza"}},
+	{GitToken, regexp.MustCompile(`\b((?:gh[pousr]_[A-Za-z0-9]{30,})|(?:github_pat_[A-Za-z0-9_]{40,})|(?:glpat-[A-Za-z0-9_-]{20,})|(?:gl(?:dt|rt|cbt|ptt|ft|imt|agent|oas|soat)-[A-Za-z0-9_-]{20,}))\b`), 1, nil, []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-", "gldt-", "glrt-", "glcbt-", "glptt-", "glft-", "glimt-", "glagent-", "gloas-", "glsoat-"}},
+	{ChatToken, regexp.MustCompile(`\b(xox[abposr]-[A-Za-z0-9-]{10,})\b`), 1, nil, []string{"xox"}},
+	{ChatToken, regexp.MustCompile(`(https://hooks\.slack\.com/services/[A-Za-z0-9/_-]{20,})`), 1, nil, []string{"hooks.slack.com"}},
+	{PaymentKey, regexp.MustCompile(`\b((?:sk|rk)_live_[A-Za-z0-9]{20,})\b`), 1, nil, []string{"_live_"}},
+	{APIKey, regexp.MustCompile(`\b(sk-(?:proj-|ant-[a-z0-9]+-)?[A-Za-z0-9_-]{32,})\b`), 1, nil, []string{"sk-"}},
+	{PlatformToken, regexp.MustCompile(`\b(wmi_[A-Za-z0-9_-]{16,})\b`), 1, nil, []string{"wmi_"}},
+	{JWT, regexp.MustCompile(`\b(eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,})\b`), 1, nil, []string{"eyj"}},
+	{Bearer, regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{16,})`), 1, opaque, []string{"bearer"}},
+	{BasicAuth, regexp.MustCompile(`(?i)\bauthorization\s*[:=]\s*["']?basic\s+([A-Za-z0-9+/=]{8,})`), 1, nil, []string{"authorization"}},
+	{URLPassword, regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]{1,20}://[^/\s:@"']{1,128}:([^@\s/"']{1,256})@`), 1, realValue, []string{"://"}},
+	{Password, regexp.MustCompile(`(?i)(?:^|\s)--?(?:password|passwd|pass|pwd|secret|token|api-key|access-key|client-secret)(?:\s+|=)("[^"]{4,}"|'[^']{4,}'|[^\s"'-][^\s"']{3,})`), 1, realValue, []string{"pass", "pwd", "secret", "token", "api-key", "access-key"}},
+	{Password, regexp.MustCompile(`(?i)\bmysql(?:dump|admin)?\b[^\n]*?\s-p([^\s-][^\s]{3,})`), 1, realValue, []string{"mysql"}},
+	{Password, regexp.MustCompile(`(?i)\b[A-Za-z0-9_.-]*(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?)["']?\s*[:=]\s*("[^"\n]{4,}"|'[^'\n]{4,}'|[^\s,;"'}\]][^\s,;"'}\]]{3,})`), 1, realValue, []string{"pass", "pwd", "secret", "token", "key", "credential"}},
 }
 
-// entropyToken finds long runs of token characters, for the entropy check.
-var entropyToken = regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,512}`)
+// tokenRuns finds long runs of token characters, for the entropy check: as
+// the expression [A-Za-z0-9+/_=-]{32,512} would, at most n of them, in one
+// pass (a counted repetition of 512 makes the expression itself slow).
+func tokenRuns(text string, n int) [][2]int {
+	var out [][2]int
+	for i := 0; i < len(text) && len(out) < n; {
+		if !isTokenByte(text[i]) {
+			i++
+			continue
+		}
+		j := i
+		for j < len(text) && isTokenByte(text[j]) {
+			j++
+		}
+		for s := i; j-s >= 32 && len(out) < n; {
+			e := min(j, s+512)
+			out = append(out, [2]int{s, e})
+			s = e
+		}
+		i = j
+	}
+	return out
+}
+
+func isTokenByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '+' || c == '/' || c == '_' || c == '=' || c == '-'
+}
+
+// containsAny says whether s holds one of subs; none listed is always.
+func containsAny(s string, subs []string) bool {
+	if len(subs) == 0 {
+		return true
+	}
+	for _, x := range subs {
+		if strings.Contains(s, x) {
+			return true
+		}
+	}
+	return false
+}
 
 // placeholders are values that are not secrets: masked, empty or
 // templated.
@@ -204,7 +246,11 @@ func Find(text string) []Match {
 		}
 		return false
 	}
+	lower := strings.ToLower(text)
 	for _, p := range patterns {
+		if !containsAny(lower, p.need) {
+			continue
+		}
 		for _, loc := range p.re.FindAllStringSubmatchIndex(text, 64) {
 			s, e := loc[2*p.group], loc[2*p.group+1]
 			if s < 0 || e <= s {
@@ -223,7 +269,7 @@ func Find(text string) []Match {
 			}
 		}
 	}
-	for _, loc := range entropyToken.FindAllStringIndex(text, 64) {
+	for _, loc := range tokenRuns(text, 64) {
 		s, e := loc[0], loc[1]
 		// A token inside a longer word (such as a path) is not one.
 		if s > 0 && isWordByte(text[s-1]) || e < len(text) && isWordByte(text[e]) {

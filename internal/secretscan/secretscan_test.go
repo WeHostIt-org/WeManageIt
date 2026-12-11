@@ -1,6 +1,8 @@
 package secretscan
 
 import (
+	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -94,6 +96,22 @@ func FuzzFind(f *testing.F) {
 		}
 		_ = Mask(s, true)
 	})
+}
+
+// TestTokenRuns: the one-pass scan finds the runs the expression it
+// replaces finds.
+func TestTokenRuns(t *testing.T) {
+	re := regexp.MustCompile(`[A-Za-z0-9+/_=-]{32,512}`)
+	for _, s := range []string{"", "short tokens only", strings.Repeat("a", 31) + " " + strings.Repeat("b", 32),
+		strings.Repeat("Ab1+/", 250) + ".x" + strings.Repeat("z", 40), "é" + strings.Repeat("k", 600) + "é" + strings.Repeat("q", 543)} {
+		var want [][2]int
+		for _, l := range re.FindAllStringIndex(s, 64) {
+			want = append(want, [2]int{l[0], l[1]})
+		}
+		if got := tokenRuns(s, 64); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%.40q: %v, want %v", s, got, want)
+		}
+	}
 }
 
 func TestMaskWithMarkers(t *testing.T) {
