@@ -215,6 +215,19 @@ Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x t
 
 Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the saved servers, **Backups** says they wait for the plugin, and installing it carries each one over as a read-only connection under its old ID.
 
+### Pterodactyl
+
+Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and changes nothing on them (version 2.0.0, plugin API 10). Its page, suggested for the Infrastructure area, has these tabs:
+
+- **Overview**: what needs attention, server and node counts, and memory and disk given to servers against capacity.
+- **Servers**: paged and searched, with each server's limits, live usage and ports.
+- **Nodes** and **Allocations**: nodes with their capacity, and free port ranges per node.
+- **Users**: user name, role, two-step sign-in and server count only.
+- **Locations** and **Eggs**.
+- **API Health**: the last read, backoff, the request budget and what each key may read.
+
+The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. The plugin also keeps its Notifications source from version 1. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+
 ### Cloudflare
 
 Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
