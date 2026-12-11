@@ -399,7 +399,7 @@ func TestConsoleRelay(t *testing.T) {
 	mu.Lock()
 	frozen = false
 	mu.Unlock()
-	send("two")
+	send("pwd=hunter2xy")
 	send("three")
 	send("four")
 	if f := until(c, func(f consoleFrame) bool { return f.Type == "error" }); !strings.Contains(f.Message, "Up to 3 lines a minute") {
@@ -409,6 +409,15 @@ func TestConsoleRelay(t *testing.T) {
 	_ = db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='plugin.console.input' AND resource LIKE '%server=s1 line=%'`).Scan(&lines)
 	if lines != 3 {
 		t.Fatalf("audited lines: %d", lines)
+	}
+	// A password typed in a line reaches the service, not the audit trail.
+	var leaked, masked int
+	_ = db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE resource LIKE '%hunter2%'), count(*) FILTER (WHERE resource LIKE '%line=pwd=[redacted]%') FROM audit WHERE action='plugin.console.input'`).Scan(&leaked, &masked)
+	if leaked != 0 || masked != 1 {
+		t.Fatalf("typed password in the audit trail: %d leaked, %d masked", leaked, masked)
+	}
+	if !strings.Contains(strings.Join(fake.received(), "\n"), "pwd=hunter2xy") {
+		t.Fatal("the line itself must still reach the service")
 	}
 
 	// 5. A renewal reruns the open handler and sends the new token.

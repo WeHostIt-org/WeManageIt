@@ -1225,7 +1225,7 @@ What an administrator should know: the remote service's answers, including its e
 
   Whatever it returns, such as a short-lived token, stays in Core. When a `renew` message arrives, Core runs the handler again (at most every 20 seconds) and sends the new `auth`; a renewed answer that names another host closes the console. Every string in `input` that is exactly `{line}` becomes the typed line, as a JSON string, so a line cannot change the message's shape.
 - **`right`** and **`enabledBy`**: who may watch, as for a guarded action. Both are required. The `input`'s own right and switch say who may type, and with `change` each line asks the Change Calendar.
-- **`audit`**: up to 8 of the open handler's inputs recorded with the console's entries: `plugin.console.open`, `plugin.console.end` (with how long it was open and how many lines were sent) and `plugin.console.input` for every line, with the line cut to 100 characters.
+- **`audit`**: up to 8 of the open handler's inputs recorded with the console's entries: `plugin.console.open`, `plugin.console.end` (with how long it was open and how many lines were sent) and `plugin.console.input` for every line, written before the line is sent. The line is recorded with what looks like a credential masked (`password=…`, bearer tokens, keys, long opaque strings, as search does) and cut to 100 characters; the service still gets the line as typed. Masking is a safety net, not a guarantee: a password typed on its own, such as a short one, may still be recorded.
 
 Core enforces, whatever the plugin returns:
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/pluginkit"
 )
@@ -773,7 +774,10 @@ func (s *consoleSession) input(ctx context.Context, c pluginkit.Console, line st
 	for k, v := range s.t.args {
 		args[k] = v
 	}
-	args["line"] = line
+	// Staff may type a password into a console (a game's RCON password, a
+	// user's): the audit keeps the line with what looks like a credential
+	// masked, then cut to 100 characters.
+	args["line"] = search.RedactText(line)
 	audit := pluginkit.Handler{Audit: append(append([]string{}, c.Audit...), "line")}
 	platform.Audit(s.m.DB, s.r, "plugin.console.input", truncate(s.t.plugin+"/console:"+c.ID+" "+audit.AuditDetail(args), 500), "success")
 	wctx, stop := context.WithTimeout(ctx, 15*time.Second)
