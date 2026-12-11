@@ -304,17 +304,6 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 			platform.Error(w, 403, tokensPlatform)
 			return r, false
 		}
-		// The tenant's API rate (quota api_requests), counted per Core for
-		// every request but the person's own account and the choice of
-		// tenant, sessions and keys alike.
-		if acc.apiLimit >= 0 && !own {
-			if within, wait := m.rates.take(acc.Tenant, acc.apiLimit, time.Now()); !within {
-				w.Header().Set("Retry-After", strconv.Itoa(wait))
-				platform.JSON(w, 429, map[string]any{"error": "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute. Try again shortly.",
-					"quota": platform.QuotaHit{Kind: "api_requests", Limit: acc.apiLimit, Message: "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute."}, "request_id": w.Header().Get(platform.RequestIDHeader)})
-				return r, false
-			}
-		}
 		// Support access sees what a viewer sees, whatever role an older
 		// grant names.
 		if acc.Support != nil {
@@ -374,6 +363,21 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		if acc.Status == "suspended" && !safeMethod(r.Method) && !own {
 			platform.JSON(w, 403, map[string]any{"error": suspendedNotice, "suspended": true, "request_id": w.Header().Get(platform.RequestIDHeader)})
 			return r, false
+		}
+		// The tenant's API rate (quota api_requests), counted per Core for
+		// the requests the gate lets through, sessions and keys alike. A
+		// request the gate refuses (a refused address or second factor, a
+		// closed route, a role too low) does not count, so nobody spends the
+		// tenant's minute with requests it would refuse anyway; the person's
+		// own account, the choice of tenant and the platform's support
+		// access (read-only) neither count nor are refused.
+		if acc.apiLimit >= 0 && !own && acc.Support == nil {
+			if within, wait := m.rates.take(acc.Tenant, acc.apiLimit, time.Now()); !within {
+				w.Header().Set("Retry-After", strconv.Itoa(wait))
+				platform.JSON(w, 429, map[string]any{"error": "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute. Try again shortly.",
+					"quota": platform.QuotaHit{Kind: "api_requests", Limit: acc.apiLimit, Message: "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute."}, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				return r, false
+			}
 		}
 		if open && !own && route.confined {
 			if platform.AppRole() == "" {

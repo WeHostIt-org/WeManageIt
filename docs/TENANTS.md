@@ -107,9 +107,9 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 
 | Quantity | At the limit |
 | --- | --- |
-| Members, Servers, Stacks, Flows, API Keys | New ones are refused, from every page, the API, imports and restores |
+| Members, Servers, Stacks, Flows, API Keys | New ones are refused, from every page, the API, imports and restores from the trash. Restoring a database snapshot of WeManageIt loads everything in it |
 | Flow Runs per Month | New runs are refused until the month ends (UTC) |
-| API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server |
+| API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
 
 Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused.

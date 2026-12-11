@@ -369,7 +369,7 @@ A limit has a **warning level** (soft) and a **limit** (hard), each a whole numb
 | `backup_storage` (bytes) | `backup_snapshots.bytes` | Warns only |
 | `ai_tokens` (per calendar month) | `ai_usage` input and output tokens this month | Warns only |
 | `sessions` | Active sessions of the tenant's members | Warns only |
-| `api_requests` (per minute) | Requests through the tenancy gate, per Core | Yes, in the gate (429 with `Retry-After`) |
+| `api_requests` (per minute) | Requests the tenancy gate lets through, per Core, per calendar minute; requests it refuses (address, second factor, closed route, role, suspension), the person's own account, choosing a tenant and the platform's support access are not counted | Yes, in the gate (429 with `Retry-After`, the seconds left in the minute); support access is never refused |
 
 ### Where quotas are enforced
 

@@ -199,6 +199,11 @@ func TestTenancyQuotas(t *testing.T) {
 	// person's own account stays reachable.
 	f.decode(f.expect(f.admin, "GET", quotaPath, nil, nil, 200, ""), &q.Quota)
 	f.expect(f.admin, "PUT", quotaPath, map[string]any{"planId": nil, "overrides": map[string]any{"api_requests": map[string]any{"hard": 3}}, "version": q.Version}, nil, 200, "")
+	// Requests the gate refuses (here a route closed inside tenants) do not
+	// spend the tenant's minute: nobody can lock the tenant out with them.
+	for i := 0; i < 5; i++ {
+		f.expect(ann, "GET", "/api/environments", nil, nil, 404, "")
+	}
 	limited := 0
 	for i := 0; i < 6; i++ {
 		req, _ := http.NewRequest("GET", f.srv.URL+"/api/tenant", nil)
@@ -218,4 +223,11 @@ func TestTenancyQuotas(t *testing.T) {
 		t.Fatalf("%d of 6 requests limited", limited)
 	}
 	f.expect(ann, "GET", "/api/tenancy/me", nil, nil, 200, "")
+	// Platform staff's support access to the tenant is never limited (it
+	// is how they look at a tenant that is over its rate).
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", alpha.Tenant.ID), map[string]any{"reason": "Ticket 7: API rate", "minutes": 15}, nil, 201, "")
+	f.expect(f.admin, "POST", "/api/tenancy/switch", map[string]string{"tenant": "alpha"}, nil, 200, "")
+	for i := 0; i < 5; i++ {
+		f.expect(f.admin, "GET", "/api/tenant", nil, nil, 200, "")
+	}
 }
