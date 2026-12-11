@@ -3563,14 +3563,15 @@ input[type="file"]::file-selector-button {
 .db-page .metric-strip {
   row-gap: var(--space-16);
 }
-/* The Live summary's seven or eight values sit in two even rows of four,
-   each row starting at the panel's inset like the first, not one row of
-   five and a ragged second row that starts on a rule. */
+/* A strip of more than four values (the Live summary, Throughput, Cache
+   And Conflicts and others) sits in even rows of four, each row starting
+   at the panel's inset like the first, not one row of five and a ragged
+   second row that starts on a rule. */
 @media (min-width: 801px) {
-  .db-live > .metric-strip {
+  .db-page .metric-strip:has(> div:nth-child(5)) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .db-live > .metric-strip > div:nth-child(4n + 1) {
+  .db-page .metric-strip:has(> div:nth-child(5)) > div:nth-child(4n + 1) {
     border-left: 0;
     padding-left: 0;
   }
