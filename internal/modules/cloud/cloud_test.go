@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS audit(id bigserial PRIMARY KEY,at timestamptz NOT NUL
 		rights: map[string]bool{}, read: map[string]bool{}, stepUp: true}
 	m.Client = f.fake.srv.Client()
 	m.Now = func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
+	f.fake.clock = m.now
 	m.HasRight = func(_ context.Context, _ string, right string) bool {
 		f.mu.Lock()
 		defer f.mu.Unlock()

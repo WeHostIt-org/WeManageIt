@@ -120,6 +120,46 @@ func TestDestroyBoundToItsServer(t *testing.T) {
 	}
 }
 
+// TestCopiedTagsNeverBind: while a create's answer is lost, someone with
+// access to the provider's console copies its tags (and name) onto a
+// server that already existed. Neither the executor's lookup nor the
+// periodic read binds it, so it can never be destroyed through WeManageIt.
+func TestCopiedTagsNeverBind(t *testing.T) {
+	c := newChanges(t, false)
+	_, installation, _ := c.m.settings(c.ctx)
+	c.fake.createMode = "fail"
+	_, o := c.create("copy-1", "cx22")
+	c.m.execute(c.ctx)
+	if c.op(o.ID).State != "sent" {
+		t.Fatal(c.op(o.ID).State)
+	}
+	old := c.fake.add(Hetzner, "copy-1", map[string]string{tagInstall: installation, tagServer: o.ServerID, tagOp: o.ID})
+	c.fake.get(Hetzner, old).Created = c.now.Add(-30 * 24 * time.Hour)
+	c.m.execute(c.ctx)
+	c.sync(c.conn.ID)
+	if got := c.serverOf(o); got.ExternalID != "" || c.op(o.ID).State != "sent" {
+		t.Fatalf("a server tagged by hand was bound: %+v", got)
+	}
+	c.advance(16 * time.Minute)
+	c.m.execute(c.ctx)
+	c.sync(c.conn.ID)
+	if got := c.serverOf(o); got.ExternalID != "" || got.State != "lost" {
+		t.Fatalf("a server tagged by hand was adopted: %+v", got)
+	}
+	var id, kind string
+	_ = c.m.DB.QueryRow(c.ctx, `SELECT id::text,origin FROM cloud_servers WHERE external_id=$1`, itoa(int(old))).Scan(&id, &kind)
+	if kind != "found" {
+		t.Fatal("the copied server is not kept as found:", kind)
+	}
+	c.fake.createMode = ""
+	if code, _ := c.call("user", "POST", "/api/cloud/servers/"+id+"/destroy", DestroyInput{Confirm: "copy-1"}); code != 409 {
+		t.Fatal("the copied server was accepted for destroy:", code)
+	}
+	if c.fake.callCount("DELETE ") != 0 {
+		t.Fatal("a DELETE was sent")
+	}
+}
+
 // TestCalendarWhenRun: a freeze that begins while a change waits for its
 // approval stops it when it runs; nothing is sent.
 func TestCalendarWhenRun(t *testing.T) {

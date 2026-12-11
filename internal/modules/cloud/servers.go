@@ -343,6 +343,25 @@ func (m *Module) noteState(ctx context.Context, id string, err error) {
 	}
 }
 
+// tagSkew is how much earlier than WeManageIt's clock a provider may date
+// a server it created.
+const tagSkew = 10 * time.Minute
+
+// tagProofSQL binds an unbound record s ($4 the server's name, $5 its
+// wmi-op tag, $6 when the provider created it) only to a server the
+// record's own create could have made: that create was sent (the record
+// is creating, or lost), the server carries its wmi-op tag and the
+// record's name, and the provider created it no earlier than tagSkew
+// before the create was sent. A server that existed before, tagged by hand
+// with copied tags, is never bound, so it can never be destroyed.
+const tagProofSQL = `s.external_id='' AND s.state IN ('creating','lost') AND s.name=$4 AND EXISTS(SELECT 1 FROM cloud_operations o
+ WHERE o.server_id=s.id AND o.kind='create' AND o.id::text=$5 AND o.sent_at IS NOT NULL AND $6::timestamptz >= o.sent_at - interval '10 minutes')`
+
+// tagProof is tagProofSQL for the executor's own lookup by wmi-op tag.
+func tagProof(x Machine, name string, sentAt *time.Time) bool {
+	return x.Name == name && x.Created != nil && sentAt != nil && !x.Created.Before(sentAt.Add(-tagSkew))
+}
+
 // storeServers writes what the provider listed: new servers, changes,
 // and servers no longer listed. A server carrying this installation's
 // tags is matched to the record that created it; one whose record is
@@ -374,11 +393,14 @@ func (m *Module) storeServers(ctx context.Context, id string, list []Machine) er
 			if in == installation {
 				ownership = "claimed"
 				// A record this WeManageIt keeps for a server it asked for:
-				// the server tag names it, and the record is on this
-				// connection and not yet bound to another server.
-				var ext string
-				if tx.QueryRow(ctx, `SELECT id::text,external_id FROM cloud_servers WHERE id::text=$1 AND provider_id::text=$2 AND origin='created'`, x.Tags[tagServer], id).Scan(&rowID, &ext) == nil &&
-					(ext == "" || ext == x.ID) {
+				// the server tag names it, on this connection, and either it
+				// is already bound to this server (by the provider's ID from
+				// the create's answer), or it is a create whose answer was
+				// lost and the server proves it is that create (tagProof).
+				// Tags alone prove nothing: anyone who can edit them in the
+				// provider's console can copy them onto another server.
+				if tx.QueryRow(ctx, `SELECT s.id::text FROM cloud_servers s WHERE s.id::text=$1 AND s.provider_id::text=$2 AND s.origin='created' AND (s.external_id=$3 OR (`+tagProofSQL+`))`,
+					x.Tags[tagServer], id, x.ID, x.Name, x.Tags[tagOp], x.Created).Scan(&rowID) == nil {
 					ownership = "this"
 				} else {
 					rowID = ""

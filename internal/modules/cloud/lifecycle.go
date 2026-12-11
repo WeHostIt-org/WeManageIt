@@ -926,7 +926,7 @@ func (m *Module) reconcileOne(ctx context.Context, id string) {
 		return
 	}
 	for _, x := range list {
-		if x.Tags[tagOp] == o.id && x.Tags[tagInstall] == installation && x.Tags[tagServer] == o.server {
+		if x.Tags[tagOp] == o.id && x.Tags[tagInstall] == installation && x.Tags[tagServer] == o.server && tagProof(x, o.request["name"], o.sentAt) {
 			_ = m.bindCreated(ctx, o, x, "Found server "+x.ID+" by its tag after the answer was lost")
 			return
 		}

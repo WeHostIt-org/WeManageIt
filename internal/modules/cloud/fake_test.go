@@ -38,6 +38,22 @@ type fakeCloud struct {
 	// failAll answers every request 500 with errorText.
 	failAll   bool
 	errorText string
+	// clock dates the servers the fake creates (the module's clock).
+	clock func() time.Time
+}
+
+func (f *fakeCloud) time() time.Time {
+	if f.clock != nil {
+		return f.clock()
+	}
+	return time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+}
+
+func createdOf(s *fakeServer) string {
+	if s.Created.IsZero() {
+		return time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).Format(time.RFC3339)
+	}
+	return s.Created.UTC().Format(time.RFC3339)
 }
 
 type fakeServer struct {
@@ -51,6 +67,8 @@ type fakeServer struct {
 	Volumes   int
 	UserData  string
 	Status    string
+	// Created is when the provider says it created the server.
+	Created time.Time
 }
 
 func newFake(t *testing.T) *fakeCloud {
@@ -80,7 +98,7 @@ func (f *fakeCloud) add(provider, name string, labels map[string]string) int64 {
 	if labels == nil {
 		labels = map[string]string{}
 	}
-	f.servers[provider][f.next] = &fakeServer{ID: f.next, Name: name, Type: "cx22", Location: "nbg1", Image: "ubuntu-24.04", Labels: labels, Status: "running"}
+	f.servers[provider][f.next] = &fakeServer{ID: f.next, Name: name, Type: "cx22", Location: "nbg1", Image: "ubuntu-24.04", Labels: labels, Status: "running", Created: f.time()}
 	if provider == DigitalOcean {
 		f.servers[provider][f.next].Type, f.servers[provider][f.next].Location = "s-1vcpu-1gb", "fra1"
 	}
@@ -171,7 +189,7 @@ func (f *fakeCloud) create(provider string, w http.ResponseWriter, s *fakeServer
 	}
 	f.mu.Lock()
 	f.next++
-	s.ID, s.Status = f.next, "initializing"
+	s.ID, s.Status, s.Created = f.next, "initializing", f.time()
 	f.servers[provider][s.ID] = s
 	f.mu.Unlock()
 	if mode == "drop" {
@@ -260,7 +278,7 @@ func (f *fakeCloud) hetzner(w http.ResponseWriter, r *http.Request, path string,
 }
 
 func hzJSON(s *fakeServer) map[string]any {
-	return map[string]any{"id": s.ID, "name": s.Name, "status": s.Status, "created": "2026-12-01T10:00:00+00:00",
+	return map[string]any{"id": s.ID, "name": s.Name, "status": s.Status, "created": createdOf(s),
 		"server_type": map[string]any{"name": s.Type, "cores": 2, "memory": 4.0, "disk": 40},
 		"datacenter":  map[string]any{"location": map[string]any{"name": s.Location}},
 		"image":       map[string]any{"name": s.Image, "description": "Ubuntu 24.04"},
@@ -355,7 +373,7 @@ func doJSON(s *fakeServer) map[string]any {
 		vols = append(vols, "vol-"+strconv.Itoa(i))
 	}
 	return map[string]any{"id": s.ID, "name": s.Name, "status": status, "vcpus": 1, "memory": 1024, "disk": 25, "size_slug": s.Type,
-		"created_at": time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC).Format(time.RFC3339), "tags": tags, "volume_ids": vols,
+		"created_at": createdOf(s), "tags": tags, "volume_ids": vols,
 		"region": map[string]any{"slug": s.Location}, "image": map[string]any{"slug": s.Image, "name": "24.04 (LTS) x64"},
 		"size":     map[string]any{"price_monthly": 6.0},
 		"networks": map[string]any{"v4": []any{map[string]any{"ip_address": "198.51.100." + strconv.FormatInt(s.ID%250, 10), "type": "public"}, map[string]any{"ip_address": "10.10.0.5", "type": "private"}}, "v6": []any{}}}
