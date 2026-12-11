@@ -93,6 +93,30 @@ func IsPrivate(ip netip.Addr) bool {
 		ip.IsMulticast() || ip.IsUnspecified() || sharedAddrs.Contains(ip)
 }
 
+// IsLocal says whether ip is this machine or its own link: loopback,
+// unspecified, "this network" (0.0.0.0/8) or link-local, also when written
+// as an IPv4-mapped, NAT64 or 6to4 address. A private network switch never
+// reaches these by name (plugins, API 10 review): only an address typed
+// as loopback reaches loopback.
+func IsLocal(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if v4, ok := embeddedV4(ip); ok {
+		ip = v4
+	}
+	return ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsInterfaceLocalMulticast() || specialAddrs[0].Contains(ip)
+}
+
+// IsLoopback is ip.IsLoopback, also when written as an IPv4-mapped, NAT64
+// or 6to4 address.
+func IsLoopback(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if v4, ok := embeddedV4(ip); ok {
+		ip = v4
+	}
+	return ip.IsLoopback()
+}
+
 var (
 	errMetadata        = errors.New("cloud metadata address blocked")
 	errPrivateRedirect = errors.New("redirect from a public address to a private one blocked")

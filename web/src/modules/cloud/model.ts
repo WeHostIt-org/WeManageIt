@@ -1,0 +1,361 @@
+// Cloud page model (docs/CLOUD.md): the API's shapes and the pure helpers
+// the page uses, kept apart so they can be tested without a browser.
+import type { Tone } from "../../components/workspace";
+
+export type ProviderKind = {
+  id: string;
+  label: string;
+  currency: string;
+  endpoint: string;
+  scope: string;
+  protection: boolean;
+};
+
+export type Connection = {
+  id: string;
+  name: string;
+  provider: string;
+  currency: string;
+  sync: boolean;
+  actions: boolean;
+  destroy: boolean;
+  maxServers: number;
+  maxVcpus: number;
+  maxMemoryGb: number;
+  maxMonthly: string;
+  state: string;
+  message: string;
+  checkedAt: string | null;
+  okAt: string | null;
+  servers: number;
+  created: number;
+  createdMonthly: string;
+  revision: number;
+  createdBy: string;
+};
+
+export type ConnectionInput = {
+  name: string;
+  provider: string;
+  token?: string;
+  sync: boolean;
+  actions: boolean;
+  destroy: boolean;
+  maxServers: number;
+  maxVcpus: number;
+  maxMemoryGb: number;
+  maxMonthly: string;
+  revision: number;
+};
+
+export type Kind = "managed" | "agent" | "unmanaged" | "unknown";
+
+export type CloudServer = {
+  id: string;
+  providerId: string;
+  provider: string;
+  connection: string;
+  externalId: string;
+  name: string;
+  origin: string;
+  kind: Kind;
+  ownership: string;
+  state: string;
+  status: string;
+  type: string;
+  location: string;
+  image: string;
+  vcpus: number;
+  memoryMb: number;
+  diskGb: number;
+  monthly: string;
+  currency: string;
+  ipv4: string;
+  ipv6: string;
+  tags: Record<string, string>;
+  providerProtected: boolean;
+  protected: boolean;
+  volumes: number;
+  environmentId: string;
+  environmentName: string;
+  poolId: string;
+  providerCreated: string | null;
+  seenAt: string | null;
+  goneAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  version: number;
+};
+
+export type ServerList = { servers: CloudServer[]; restricted: boolean };
+
+export type Settings = {
+  paused: boolean;
+  pausedBy: string;
+  pausedAt: string | null;
+  pauseReason: string;
+  approveCreate: boolean;
+  approveDestroy: boolean;
+  selfApproval: boolean;
+  approvalGroups: string[];
+  enrolMinutes: number;
+  version: number;
+};
+
+export type Overview = {
+  settings: Settings;
+  connections: Connection[];
+  kinds: Record<Kind, number>;
+  monthly: Record<string, string>;
+  createdMonthly: Record<string, string>;
+  failing: number;
+  restricted: boolean;
+  generatedAt: string;
+};
+
+export type CatalogType = {
+  id: string;
+  name: string;
+  vcpus: number;
+  memoryMb: number;
+  diskGb: number;
+  monthly: string;
+  hourly: string;
+  prices: Record<string, string>;
+  deprecated: boolean;
+  allowed: boolean;
+};
+
+export type Place = { id: string; name: string };
+
+export type Catalog = {
+  types: CatalogType[];
+  locations: Place[];
+  images: Place[];
+  currency: string;
+  readAt: string | null;
+};
+
+export const kindLabels: Record<Kind, string> = {
+  managed: "Managed",
+  agent: "Agent Only",
+  unmanaged: "Unmanaged",
+  unknown: "Unknown",
+};
+
+export const kindHelp: Record<Kind, string> = {
+  managed: "WeManageIt created it, and the provider's tags agree.",
+  agent: "Found in the account, with a WeManageIt agent.",
+  unmanaged: "Found in the account; no agent WeManageIt knows of.",
+  unknown:
+    "Tagged as a WeManageIt installation's, but no record here proves it. Never changed.",
+};
+
+export const kindTone = (k: Kind): Tone =>
+  k === "managed"
+    ? "good"
+    : k === "agent"
+      ? "neutral"
+      : k === "unknown"
+        ? "warn"
+        : "unknown";
+
+export const statusLabel = (s: string) =>
+  ({
+    running: "Running",
+    starting: "Starting",
+    off: "Off",
+    deleting: "Deleting",
+    gone: "Gone",
+  })[s] ?? "Unknown";
+
+export const statusTone = (s: string): Tone =>
+  s === "running"
+    ? "good"
+    : s === "starting" || s === "deleting"
+      ? "warn"
+      : s === "off" || s === "gone"
+        ? "neutral"
+        : "unknown";
+
+export const connectionTone = (c: Connection): Tone =>
+  c.state === "ok" ? "good" : c.state === "failing" ? "bad" : "unknown";
+
+export const connectionState = (c: Connection) =>
+  c.state === "ok"
+    ? "Answering"
+    : c.state === "failing"
+      ? "Failing"
+      : c.sync
+        ? "Not Read Yet"
+        : "Not Read";
+
+/** money shows an amount with its currency, or Unknown. */
+export const money = (amount: string | undefined, currency: string) =>
+  amount && amount !== "0.00" ? `${amount} ${currency}` : "Unknown";
+
+/** totals joins per-currency totals ("12.00 EUR, 6.00 USD"). */
+export const totals = (m: Record<string, string>) =>
+  Object.keys(m)
+    .sort()
+    .map((c) => `${m[c]} ${c}`)
+    .join(", ") || "None";
+
+export const memory = (mb: number) =>
+  mb >= 1024
+    ? `${Number.isInteger(mb / 1024) ? mb / 1024 : (mb / 1024).toFixed(1)} GB`
+    : `${mb} MB`;
+
+export const size = (s: { vcpus: number; memoryMb: number; diskGb: number }) =>
+  `${s.vcpus} vCPU · ${memory(s.memoryMb)} · ${s.diskGb} GB disk`;
+
+export type ServerFilters = {
+  search: string;
+  connection: string;
+  kind: "" | Kind;
+};
+
+export const noFilters: ServerFilters = {
+  search: "",
+  connection: "",
+  kind: "",
+};
+
+export function filterServers(list: CloudServer[], f: ServerFilters) {
+  const q = f.search.trim().toLowerCase();
+  return list.filter(
+    (s) =>
+      (!f.connection || s.providerId === f.connection) &&
+      (!f.kind || s.kind === f.kind) &&
+      (!q ||
+        [s.name, s.externalId, s.ipv4, s.ipv6, s.type, s.location]
+          .concat(s.environmentName)
+          .some((v) => v.toLowerCase().includes(q))),
+  );
+}
+
+/** railsSet says whether every rail is above zero, which changes need. */
+export const railsSet = (c: {
+  maxServers: number;
+  maxVcpus: number;
+  maxMemoryGb: number;
+  maxMonthly: string;
+}) =>
+  c.maxServers > 0 &&
+  c.maxVcpus > 0 &&
+  c.maxMemoryGb > 0 &&
+  Number(c.maxMonthly) > 0;
+
+/** PHONE_ROWS is how many rows a long table shows on a phone before
+ * Show All. */
+export const PHONE_ROWS = 20;
+
+/** firstPage is the rows a table shows: all on a wide screen or after
+ * Show All, else the first PHONE_ROWS. */
+export const firstPage = <T>(rows: T[], phone: boolean, all: boolean) =>
+  phone && !all ? rows.slice(0, PHONE_ROWS) : rows;
+
+export type OpState =
+  | "approval"
+  | "queued"
+  | "sending"
+  | "sent"
+  | "done"
+  | "failed"
+  | "unknown"
+  | "rejected"
+  | "cancelled";
+
+/** Operation is one create or destroy (Activity). */
+export type Operation = {
+  id: string;
+  providerId: string;
+  connection: string;
+  serverId: string;
+  serverName: string;
+  kind: "create" | "destroy";
+  origin: string;
+  state: OpState;
+  request: Record<string, string>;
+  approvalId: string;
+  monthly: string;
+  currency: string;
+  requestedBy: string;
+  answeredBy: string;
+  message: string;
+  answer: string;
+  poolId: string;
+  createdAt: string;
+  sentAt: string | null;
+  finishedAt: string | null;
+};
+
+export type CreateInput = {
+  connection: string;
+  name: string;
+  type: string;
+  location: string;
+  image: string;
+};
+
+export const opStateLabels: Record<OpState, string> = {
+  approval: "Waiting for Approval",
+  queued: "Queued",
+  sending: "Sending",
+  sent: "Checking at Provider",
+  done: "Done",
+  failed: "Failed",
+  unknown: "Outcome Unknown",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+};
+
+export const opStateTone = (s: OpState): Tone =>
+  s === "done"
+    ? "good"
+    : s === "failed" || s === "unknown"
+      ? "bad"
+      : s === "rejected" || s === "cancelled"
+        ? "neutral"
+        : "warn";
+
+/** cancellable says whether a change has not started yet. */
+export const cancellable = (o: Operation) =>
+  o.state === "approval" || o.state === "queued";
+
+/** HOST_NAME is the name rule for a server WeManageIt creates. */
+export const HOST_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** lifecycleLabel names what WeManageIt is doing with a server it created. */
+export const lifecycleLabel = (s: string) =>
+  ({
+    requested: "Requested",
+    creating: "Creating",
+    booting: "Waiting for Agent",
+    enrolled: "Enrolled",
+    enrol_failed: "Agent Did Not Enrol",
+    lost: "Outcome Unknown",
+    failed: "Not Created",
+    destroying: "Destroying",
+    destroyed: "Destroyed",
+  })[s] ?? "";
+
+/** destroyBlock says why a server cannot be destroyed through WeManageIt,
+ * from what the page knows (Core checks again, and at the provider), or
+ * "" when it may be. */
+export function destroyBlock(
+  s: CloudServer,
+  c: Connection | undefined,
+  paused: boolean,
+) {
+  if (s.kind !== "managed")
+    return "WeManageIt destroys only servers it created itself.";
+  if (s.protected || s.providerProtected) return "This server is protected.";
+  if (s.volumes > 0)
+    return "This server has data volumes attached; WeManageIt does not destroy it.";
+  if (!c?.destroy) return "This connection does not allow destroying servers.";
+  if (paused) return "Cloud changes are stopped by the kill switch.";
+  if (!["booting", "enrolled", "enrol_failed"].includes(s.state))
+    return "This server cannot be destroyed in its current state.";
+  return "";
+}

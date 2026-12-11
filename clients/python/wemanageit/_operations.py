@@ -5527,6 +5527,167 @@ class Operations:
         """
         return self.call("PUT", "/api/intrusion/never-ban", None, body)
 
+    def read_cloud_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cloud overview.
+
+        Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).
+
+        ``GET /api/cloud`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud", query, None)
+
+    def list_cloud_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud providers.
+
+        Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+
+        ``GET /api/cloud/provider-kinds`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/provider-kinds", query, None)
+
+    def list_provider_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List provider connections.
+
+        Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.
+
+        ``GET /api/cloud/providers`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/providers", query, None)
+
+    def add_provider_connection(self, body: Any) -> Any:
+        """Add a provider connection.
+
+        The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.
+
+        ``POST /api/cloud/providers`` · requires administrator.
+        Body schema: ``CloudConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/cloud/providers", None, body)
+
+    def change_provider_connection(self, id: str, body: Any) -> Any:
+        """Change a provider connection.
+
+        Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.
+
+        ``PUT /api/cloud/providers/{id}`` · requires administrator.
+        Body schema: ``CloudConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/cloud/providers/{id}", {"id": id}), None, body)
+
+    def archive_provider_connection(self, id: str) -> Any:
+        """Archive a provider connection.
+
+        Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.
+
+        ``POST /api/cloud/providers/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/providers/{id}/archive", {"id": id}), None, None)
+
+    def read_provider_account_now(self, id: str) -> Any:
+        """Read a provider account now.
+
+        Reads the account's servers and catalog at once; changes nothing at the provider. Audited.
+
+        ``POST /api/cloud/providers/{id}/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/providers/{id}/refresh", {"id": id}), None, None)
+
+    def read_provider_s_catalog(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a provider's catalog.
+
+        Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.
+
+        ``GET /api/cloud/providers/{id}/catalog`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cloud/providers/{id}/catalog", {"id": id}), query, None)
+
+    def list_cloud_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud servers.
+
+        Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+
+        ``GET /api/cloud/servers`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/servers", query, None)
+
+    def read_cloud_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a cloud server.
+
+        404 when the caller may not read its Server.
+
+        ``GET /api/cloud/servers/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cloud/servers/{id}", {"id": id}), query, None)
+
+    def read_cloud_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cloud settings.
+
+        The kill switch, approval policy and enrolment window. Needs View Cloud.
+
+        ``GET /api/cloud/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/settings", query, None)
+
+    def create_cloud_server(self, body: Any) -> Any:
+        """Create a cloud server.
+
+        Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+
+        ``POST /api/cloud/servers`` · requires any role.
+        Body schema: ``CloudCreateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/cloud/servers", None, body)
+
+    def destroy_cloud_server(self, id: str, body: Any) -> Any:
+        """Destroy a cloud server.
+
+        Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+
+        ``POST /api/cloud/servers/{id}/destroy`` · requires any role.
+        Body schema: ``CloudDestroyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/cloud/servers/{id}/destroy", {"id": id}), None, body)
+
+    def protect_cloud_server(self, id: str, body: Any) -> Any:
+        """Protect a cloud server.
+
+        Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
+
+        ``POST /api/cloud/servers/{id}/protect`` · requires any role.
+        Body schema: ``CloudProtectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cloud/servers/{id}/protect", {"id": id}), None, body)
+
+    def list_cloud_activity(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Cloud activity.
+
+        Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+
+        ``GET /api/cloud/operations`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/operations", query, None)
+
+    def cancel_cloud_change(self, id: str) -> Any:
+        """Cancel a Cloud change.
+
+        Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+
+        ``POST /api/cloud/operations/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/cloud/operations/{id}/cancel", {"id": id}), None, None)
+
+    def change_cloud_settings(self, body: Any) -> Any:
+        """Change the Cloud settings.
+
+        Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+
+        ``PUT /api/cloud/settings`` · requires administrator.
+        Body schema: ``CloudSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/cloud/settings", None, body)
+
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.
 

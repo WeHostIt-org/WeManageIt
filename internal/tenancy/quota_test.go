@@ -285,7 +285,7 @@ func TestQuotaInstall(t *testing.T) {
 	}
 	installQuotas(ctx, db)
 	var enabled string
-	if err := db.QueryRow(ctx, `SELECT tgenabled::text FROM pg_trigger WHERE tgname='wmi_quota_servers'`).Scan(&enabled); err != nil || enabled != "O" {
+	if err := db.QueryRow(ctx, `SELECT tgenabled::text FROM pg_trigger WHERE tgname='wmi_quota_servers' AND tgrelid='environments'::regclass`).Scan(&enabled); err != nil || enabled != "O" {
 		t.Fatalf("trigger state %q %v", enabled, err)
 	}
 	if _, err := db.Exec(ctx, RollbackSQL); err != nil {

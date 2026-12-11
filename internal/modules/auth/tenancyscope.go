@@ -58,12 +58,18 @@ var rightScopes = map[string]Scope{
 	"changes.override":      TenantSafe,
 	"costs.read":            TenantSafe,
 	"costs.manage":          PlatformOnly, // currency rates and Cost settings are platform-wide
-	"restore.destructive":   TenantSafe,
-	"backup.delete":         TenantSafe,
-	"recovery.export":       PlatformOnly, // database backups hold every tenant
-	"remediation.approve":   TenantSafe,
-	"auth.policy":           PlatformOnly,
-	"databases.sensitive":   TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
+	// Cloud is installation-wide until it is tenant-aware: one kill switch,
+	// settings and installation ID, every connection listed to readers,
+	// and provision and destroy acting on any connection's servers.
+	"cloud.read":          PlatformOnly,
+	"cloud.provision":     PlatformOnly,
+	"cloud.destroy":       PlatformOnly,
+	"restore.destructive": TenantSafe,
+	"backup.delete":       TenantSafe,
+	"recovery.export":     PlatformOnly, // database backups hold every tenant
+	"remediation.approve": TenantSafe,
+	"auth.policy":         PlatformOnly,
+	"databases.sensitive": TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
 }
 
 // TenantRoleRights are the rights each tenant role holds inside its
@@ -88,9 +94,15 @@ var TenantRoleRights = map[string][]string{
 }
 
 // ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.
+// A plugin's own rights (plugin API 11) are TenantSafe: they only add to
+// what a person may already do with a connection they can use, and a
+// tenant reaches only its own workspaces' connections.
 func ScopeOf(right string) Scope {
 	if s, ok := rightScopes[right]; ok {
 		return s
+	}
+	if pluginRightName.MatchString(right) {
+		return TenantSafe
 	}
 	return PlatformOnly
 }

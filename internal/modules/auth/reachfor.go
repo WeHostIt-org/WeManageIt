@@ -36,6 +36,26 @@ func (m *Module) HasRight(ctx context.Context, userID, right string) bool {
 	return held
 }
 
+// UserHoldsRight is HasRight for rights separated from administration, such
+// as a plugin's (plugin API 11): when separation of duties is on, an
+// administrator who is not a super administrator holds one only when it
+// is granted to them.
+func (m *Module) UserHoldsRight(ctx context.Context, userID, right string) bool {
+	if !m.HasRight(ctx, userID, right) {
+		return false
+	}
+	r, ok := rightOf(right)
+	if !ok || !r.Separated || !m.accessSettings(ctx).SeparateDuties || m.isSuperAdmin(ctx, userID) {
+		return true
+	}
+	e, err := m.effectiveFor(ctx, userID)
+	if err != nil {
+		return false
+	}
+	_, held := e.Rights[right]
+	return held
+}
+
 // CanRead reports whether a person may read one resource of a permission
 // kind, for checks made without their request (such as whether someone
 // added to an incident can see what it names). Outside resource mode every

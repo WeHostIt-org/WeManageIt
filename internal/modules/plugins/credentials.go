@@ -9,9 +9,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 
 	"wemanageit/internal/pluginkit"
@@ -67,10 +70,10 @@ func (m *Module) dropSessions(ctx context.Context, plugin, conn string) {
 // administrator typed, item 1), without a proxy, and never following
 // redirects, so a credential stays with its host. pin, when set, is the
 // only certificate trusted.
-func egressClient(pin string, allowPrivate bool) (*http.Client, error) {
+func egressClient(pin string, allowPrivate bool, host string) (*http.Client, error) {
 	transport := &http.Transport{
 		Proxy:                 nil,
-		DialContext:           probe.GuardedDialer(allowPrivate, 15*time.Second).DialContext,
+		DialContext:           egressDialer(allowPrivate, typedLoopback(host)).DialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,
 		DisableKeepAlives:     true,
@@ -85,6 +88,50 @@ func egressClient(pin string, allowPrivate bool) (*http.Client, error) {
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	return &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, nil
+}
+
+var errLocal = errors.New("this machine and link-local addresses are blocked")
+
+// egressDialer checks each connection Core makes for a plugin against the
+// address it actually connects to, after name resolution, so a name that
+// resolves elsewhere on a later lookup (DNS rebinding) cannot slip past:
+// cloud metadata never; this machine (loopback, unspecified) and
+// link-local addresses never, unless the address typed is itself
+// loopback (loopback); private ones only when allowPrivate.
+func egressDialer(allowPrivate, loopback bool) *net.Dialer {
+	return &net.Dialer{Timeout: 15 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return err
+		}
+		switch {
+		case probe.IsMetadata(ip):
+			return errors.New("cloud metadata address blocked")
+		case probe.IsLocal(ip) && !(allowPrivate && loopback && probe.IsLoopback(ip)):
+			return errLocal
+		case !allowPrivate && probe.IsPrivate(ip):
+			return errors.New("private network address blocked")
+		}
+		return nil
+	}}
+}
+
+// typedLoopback says whether a request's host is written as this machine:
+// localhost or a loopback address literal.
+func typedLoopback(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && probe.IsLoopback(ip)
 }
 
 // egressFor is what Core needs to make a relayed request for a token:
@@ -160,11 +207,21 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 	if e.Plugin.Manifest.API < 6 {
 		return false, nil
 	}
-	i, a := e.Plugin.Manifest.AuthForRequest(req.URL.Host, req.URL.Path, e.Values)
+	i, a := e.Plugin.Manifest.AuthForRequest(req.URL.Host, pluginkit.CredentialPath(req.URL), e.Values)
+	if a != nil {
+		// Never over plain http unless the address typed is http (API 10
+		// review): a handler cannot downgrade the request to read the key.
+		if err := e.Plugin.Manifest.CheckAuthScheme(a, req.URL.Scheme, e.Values); err != nil {
+			return false, err
+		}
+	}
 	if a == nil {
 		// A session whose login named its API's base address (B2) covers
 		// that host too.
 		i, a = m.sessionFor(ctx, e, req.URL.Host)
+		if a != nil && !strings.EqualFold(req.URL.Scheme, "https") {
+			return false, errors.New("Core adds the connection's session only to https requests")
+		}
 	}
 	if a == nil {
 		return false, nil
@@ -262,7 +319,7 @@ func (m *Module) exchange(ctx context.Context, e *egressFor, i int, a *pluginkit
 	if a.Style == "basic" {
 		req.SetBasicAuth(url.QueryEscape(id), url.QueryEscape(secret))
 	}
-	client, err := egressClient("", e.Private && e.named(req.URL.Host))
+	client, err := egressClient("", e.Private && e.named(req.URL.Host), req.URL.Host)
 	if err != nil {
 		return "", err
 	}
@@ -370,7 +427,7 @@ func (m *Module) coreRequest(ctx context.Context, e *egressFor, pin, method, tar
 	if pin != "" && u.Scheme != "https" {
 		return nil, errors.New("A pinned host is reached over https")
 	}
-	client, err := egressClient(pin, e.Private && e.named(u.Host))
+	client, err := egressClient(pin, e.Private && e.named(u.Host), u.Host)
 	if err != nil {
 		return nil, err
 	}
