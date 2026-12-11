@@ -2671,6 +2671,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, nil
 	}
+	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
+		return agentModule.TenantContainers(ctx, id)
+	}
+	tenancyModule.Logs, tenancyModule.Metrics = obsModule.TenantLogs, obsModule.TenantMetrics
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
 	a.SetTenantGate(tenancyModule.Gate)
 	a.SetTenantSignIn(tenancyModule.SignIn)

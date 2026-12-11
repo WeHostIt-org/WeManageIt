@@ -129,6 +129,8 @@ export type TenantView = {
  * its tabs show them. */
 export const tenantSectionKeys = [
   "tenant/overview",
+  "tenant/servers",
+  "tenant/logs",
   "tenant/notifications",
   "tenant/members",
   "tenant/invitations",

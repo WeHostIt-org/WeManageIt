@@ -279,3 +279,38 @@
 .tenancy-choice p {
   margin: 0 0 0 var(--space-24);
 }
+
+/* A tenant's servers and logs (workloads.tsx). */
+.tenancy-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.tenancy-log-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: end;
+  gap: var(--space-12);
+}
+.tenancy-log-form .form-actions {
+  margin: 0;
+}
+.tenancy-log-lines {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-log-lines li {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+}
+.tenancy-log-lines pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

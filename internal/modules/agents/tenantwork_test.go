@@ -265,6 +265,69 @@ func TestTenantWorkDelivered(t *testing.T) {
 	}
 }
 
+// TestTenantContainers: a tenant's container list is asked of the agent as
+// the tenant (filtered to its label), and what comes back is filtered again
+// by ownership: another tenant's container, a platform container that
+// carries the tenant's label, and one named like the tenant's without it
+// never show. Servers not offered to the tenant answer as missing ones.
+func TestTenantContainers(t *testing.T) {
+	h := newTenantHarness(t)
+	m := h.m
+	agentprotocol.Tenancy = "1"
+	ctx, cancel := context.WithTimeout(as(tenantA), 10*time.Second)
+	defer cancel()
+	type result struct {
+		list []TenantContainer
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		l, err := m.TenantContainers(ctx, h.shared.ID)
+		done <- result{l, err}
+	}()
+	var task agentprotocol.Task
+	if err := json.Unmarshal(signed(t, h.mux, h.shared, h.sharedKey, "poll", nil, 200), &task); err != nil {
+		t.Fatal(err)
+	}
+	if task.Tenant != "7" || !strings.Contains(task.Path, "io.wemanageit.tenant%3D7") {
+		t.Fatalf("the list was not asked as the tenant: %s %s", task.Tenant, task.Path)
+	}
+	answer, _ := json.Marshal([]any{
+		map[string]any{"Id": "a1", "Names": []string{"/t7-web"}, "Image": "nginx", "State": "running", "Labels": map[string]string{workload.Label: "7", "com.docker.compose.project": "t7-shop"},
+			"Ports": []any{map[string]any{"PrivatePort": 80, "PublicPort": 8080, "Type": "tcp", "IP": "10.0.0.5"}}, "Mounts": []any{map[string]any{"Source": "/srv/secret"}}},
+		map[string]any{"Id": "b1", "Names": []string{"/t8-db"}, "Labels": map[string]string{workload.Label: "8"}},
+		map[string]any{"Id": "p1", "Names": []string{"/proxy"}, "Labels": map[string]string{workload.Label: "7"}},
+		map[string]any{"Id": "p2", "Names": []string{"/t7-squat"}},
+	})
+	signed(t, h.mux, h.shared, h.sharedKey, "result", agentprotocol.Result{ID: task.ID, Status: 200, Body: answer, Done: true}, 200)
+	r := <-done
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	if len(r.list) != 1 || r.list[0].ID != "a1" || r.list[0].Name != "web" || r.list[0].Project != "shop" || len(r.list[0].Ports) != 1 {
+		t.Fatalf("tenant containers %+v", r.list)
+	}
+	if b, _ := json.Marshal(r.list); strings.Contains(string(b), "10.0.0.5") || strings.Contains(string(b), "/srv/secret") {
+		t.Fatalf("a host fact reached the tenant: %s", b)
+	}
+	for name, c := range map[string]struct {
+		ctx context.Context
+		id  string
+	}{
+		"dedicated to another": {as(tenantB), h.dedicated.ID},
+		"platform only":        {as(tenantA), h.closed.ID},
+		"missing":              {as(tenantA), "00000000-0000-0000-0000-000000000000"},
+		"the platform":         {context.Background(), h.shared.ID},
+	} {
+		if _, err := m.TenantContainers(c.ctx, c.id); err == nil || err.Error() != errNoServer.Error() {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if m.pending() != 0 {
+		t.Fatal("a refused list reached an agent")
+	}
+}
+
 // BenchmarkPlatformTaskGate is what the gate costs a single-tenant
 // installation per agent task: one context lookup, no query.
 func BenchmarkPlatformTaskGate(b *testing.B) {

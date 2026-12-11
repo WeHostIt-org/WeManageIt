@@ -47,6 +47,15 @@ type Module struct {
 	// as the platform (nodes.go); the server sets it from the agents
 	// module.
 	NodeContainers func(ctx context.Context, id string) ([]NodeContainer, error)
+	// TenantContainers lists the containers of the context's tenant on a
+	// server, asked of its agent as the tenant (servers.go); the server sets
+	// it from the agents module. Its error is "Server not found" for a
+	// server not offered to the tenant.
+	TenantContainers func(ctx context.Context, id string) (any, error)
+	// Logs and Metrics answer the tenant's log and metric queries; the
+	// server sets them from the observability module, which builds the
+	// tenant's scope itself.
+	Logs, Metrics http.HandlerFunc
 
 	// kinds are the metered kinds whose tables this Core has (quota.go).
 	kinds map[string]bool

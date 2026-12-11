@@ -116,6 +116,12 @@ var opened = []Opened{
 			{"GET /api/tenant/sections", "viewer"},
 			{"PUT /api/tenant/sections", "admin"},
 			{"GET /api/tenant/usage", "viewer"},
+			// TN5 part three: the servers offered to the tenant, its own
+			// containers on them, and their logs and metrics.
+			{"GET /api/tenant/servers", "viewer"},
+			{"GET /api/tenant/servers/{id}/containers", "viewer"},
+			{"GET /api/tenant/logs", "viewer"},
+			{"GET /api/tenant/metrics", "viewer"},
 		},
 	},
 	{
@@ -170,6 +176,10 @@ var tenantSections = map[string]string{
 	"GET /api/tenant/policy":                      "tenant/policy",
 	"PUT /api/tenant/policy":                      "tenant/policy",
 	"GET /api/tenant/usage":                       "tenant/usage",
+	"GET /api/tenant/servers":                     "tenant/servers",
+	"GET /api/tenant/servers/{id}/containers":     "tenant/servers",
+	"GET /api/tenant/logs":                        "tenant/logs",
+	"GET /api/tenant/metrics":                     "tenant/logs",
 }
 
 // OpenedModules lists the modules open inside tenants.

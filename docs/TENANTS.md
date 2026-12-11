@@ -55,11 +55,21 @@ People can sign in two ways:
 - **At the usual address.** After signing in, someone with one tenant goes straight to it; someone with several chooses one; platform staff go to the platform. Switch tenants at any time with the tenant name at the top of the page.
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
 
-Inside a tenant, its members see the tenant's own pages: **Overview**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
 
 ## Notifications
 
 The **Notifications** tab is your inbox in this tenant: mark items read or unread, archive them, or mark everything read. Notifications of another tenant you belong to show only in that tenant, and the platform's only on the platform.
+
+## Servers
+
+The **Servers** tab lists the servers your provider offers your tenant: **Shared** ones, where other tenants run work too, and **Dedicated** ones, for your tenant alone. Each shows whether its agent is connected and whether it can run your work yet. Select a server to see your own containers on it: their names, images, state, Compose project and ports. Other tenants' containers and the provider's own never show, and nothing about the server itself (its address, operating system or what else runs there) is shown. A server that is not offered to your tenant answers **Server not found**, exactly as one that does not exist.
+
+## Logs
+
+The **Logs** tab searches the lines your containers wrote, newest first, on the servers offered to your tenant. Narrow it by server, by container or by text, and choose how far back to look (up to seven days). Only your own containers' lines are ever read: WeManageIt adds the filter itself, from which tenant created each container, and never from anything a container writes. Logs show only when your provider has Observe turned on.
+
+For scripts, `GET /api/tenant/metrics?query=<PromQL>` returns your containers' metrics (such as CPU and memory) the same way: the filter to your containers is added to every part of the query, and queries that could reach anything else are refused.
 
 ## API Keys
 
@@ -133,6 +143,8 @@ A server takes no tenant work until platform staff with **Tenant Administration*
 - **Dedicated**: only one tenant runs work there. Use it for tenants that need private images, fixed ports or guaranteed capacity.
 
 Before saving, WeManageIt asks the server's agent what runs there, so the server must be online. A server with another tenant's containers cannot be dedicated. Ending a dedication, or taking a server back, while tenant containers run there asks you to type the server's name; those containers keep running. Each change needs a recent sign-in and is recorded in the platform's trail and in the Activity of a tenant that gains or loses a dedication.
+
+Tenant containers run only from images already on the server: tenants cannot pull images, so a tenant cannot make a server fetch from an internal address, and the platform's registry credentials never reach a tenant's work. Pull the images a tenant needs as the platform first.
 
 Tenant work goes only to servers whose agent enforces the tenant rules; the Servers tab marks older agents **Needs an upgrade for tenants**. Upgrading the agent is enough.
 

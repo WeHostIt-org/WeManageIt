@@ -384,6 +384,8 @@ func TestTenancyOpenModules(t *testing.T) {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
+	f.tenantServersAndTelemetry(cover, clean, &markers, alpha.Tenant.ID, bravo.Tenant.ID, ann, vera, ben, annKey)
+
 	// Sections: what the platform withholds closes the module's routes in
 	// that tenant only; what an owner hides from a role is a view
 	// preference. Viewers cannot change sections.
@@ -492,7 +494,8 @@ func TestTenancyOpenModules(t *testing.T) {
 				continue
 			}
 			code, data := f.do(c, method, path, nil, nil)
-			if code != 200 && code != 403 {
+			// Metrics need a query; without one the answer is 400.
+			if code != 200 && code != 403 && !(code == 400 && path == "/api/tenant/metrics") {
 				t.Errorf("%s as an alpha member: %d %s", p, code, data)
 			}
 			clean("alpha", p, data)
