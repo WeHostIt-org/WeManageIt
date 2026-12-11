@@ -422,7 +422,10 @@
           "properties": { "size": { "type": "integer", "minimum": 1 }, "interval": { "type": "string" } }
         },
         "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" } } }] },
-        "workspaceRole": { "enum": ["operator", "admin"] }
+        "workspaceRole": { "enum": ["operator", "admin"] },
+        "right": { "type": "string", "description": "A declared right the run's owner must hold (API 12; infra handler operations only)." },
+        "enabledBy": { "type": "string", "description": "A boolean connection field that must be on (API 12; infra handler operations only)." },
+        "change": { "type": "boolean", "description": "Ask the Change Calendar before the Approval and before the handler runs (API 12)." }
       }
     },
     "node": {

@@ -106,6 +106,14 @@ func (r *graphRun) pluginOperation(ctx context.Context, c *NodeCall, t apiNode, 
 	if o.Mode == "once" {
 		in = in[:1]
 	}
+	if o.Guarded() {
+		// API 12: a guarded operation's right, switch and Change Calendar,
+		// for the run's owner, before anyone is asked to approve it. The
+		// plugins module checks them again when the handler runs.
+		if err := r.m.Plugins.GuardNode(ctx, use.access, t.node.ID, o.ID); err != nil {
+			return nil, err
+		}
+	}
 	if action == "infra" {
 		if _, err := r.pluginGate(ctx, c, t, o, len(in)); err != nil {
 			return nil, err

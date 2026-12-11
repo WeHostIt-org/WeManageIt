@@ -313,6 +313,7 @@ func (m *Manifest) api12Problems(conn map[string]Field, bad func(string, ...any)
 	if len(m.Consoles) > 4 {
 		bad("consoles: up to 4")
 	}
+	m.nodeGuardProblems(conn, bad)
 	rights := map[string]bool{}
 	for _, r := range m.Rights {
 		rights[r.ID] = true

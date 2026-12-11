@@ -44866,8 +44866,12 @@ pub struct MarketplaceInstalledItemManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<MarketplaceInstalledItemManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<MarketplaceInstalledItemManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -44882,6 +44886,8 @@ pub struct MarketplaceInstalledItemManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<MarketplaceInstalledItemManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -46557,8 +46563,12 @@ pub struct MarketplaceOffersItemManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<MarketplaceOffersItemManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<MarketplaceOffersItemManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -46573,6 +46583,8 @@ pub struct MarketplaceOffersItemManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<MarketplaceOffersItemManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -56684,8 +56696,12 @@ pub struct PluginManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<PluginManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<PluginManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -56700,6 +56716,8 @@ pub struct PluginManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<PluginManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]
@@ -58661,8 +58679,12 @@ pub struct PluginUploadManifestNodesItemOperationsItem {
     pub approval: ::std::option::Option<PluginUploadManifestNodesItemOperationsItemApproval>,
     #[serde(rename = "batch", skip_serializing_if = "::std::option::Option::is_none")]
     pub batch: ::std::option::Option<PluginUploadManifestNodesItemOperationsItemBatch>,
+    #[serde(rename = "change")]
+    pub change: bool,
     #[serde(rename = "description")]
     pub description: ::std::string::String,
+    #[serde(rename = "enabledBy")]
+    pub enabled_by: ::std::string::String,
     #[serde(rename = "handler")]
     pub handler: ::std::string::String,
     #[serde(rename = "id")]
@@ -58677,6 +58699,8 @@ pub struct PluginUploadManifestNodesItemOperationsItem {
     pub resource: ::std::string::String,
     #[serde(rename = "response", skip_serializing_if = "::std::option::Option::is_none")]
     pub response: ::std::option::Option<PluginUploadManifestNodesItemOperationsItemResponse>,
+    #[serde(rename = "right")]
+    pub right: ::std::string::String,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "workspaceRole")]

@@ -1190,8 +1190,9 @@ Core guarantees, for every plugin, including one written by someone you do not t
 
 A plugin author must still:
 
-- Put every change to the remote service behind a guarded handler. Core guards handlers, not the service: any handler of a plugin, read handlers included, can send any request the connection's credentials allow. Guards protect against people with partial access, not against the plugin's own code, which is why an administrator reviews a plugin before installing it.
+- Put every change to the remote service behind a guarded handler, or, for a Flow, a guarded node operation (API 12). Core guards handlers, not the service: any handler of a plugin, read handlers included, can send any request the connection's credentials allow. Guards protect against people with partial access, not against the plugin's own code, which is why an administrator reviews a plugin before installing it.
 - Check that the target belongs to the connection (a server the connection listed, not any ID the caller sends), read it back before changing it, and refuse an answer about another target.
+- Ask `ctx.rights.holds` for the other rights an action's input implies (API 12), and refuse what the person does not hold.
 - Count and de-duplicate the bulk list it uses; Core caps the list's length, not what each item means (a nested list or a comma-separated string inside one item counts as one).
 - Never retry a change, and keep a repeat guard for destructive ones.
 - Treat everything the remote service returns as untrusted text, and keep secrets out of the store, search documents, logs and results.
@@ -1242,6 +1243,24 @@ Core enforces, whatever the plugin returns:
 What an administrator should know about a plugin with a console: while someone watches it, Core holds a WebSocket open to the host the open handler names, within the rules above, and sends it the handler's `auth` and `after` messages (up to five JSON text messages of up to 8 KiB each) and every line typed by people with the input right. The plugin chooses that host from what its service tells it, such as a game panel naming its nodes, so a service that lies can point the console at another host on a declared port; Core still keeps it off this machine, link-local and cloud metadata addresses, and off private addresses unless the connection's private switch is on. A failed handshake tells the person only that it failed and the HTTP status. Watching a console is not a change and does not ask the Change Calendar; with `change`, each typed line does, as a guarded action does.
 
 The page's console section has Open Console, Pause and Resume (new lines wait while paused), Clear and Close Console, shows the server's state as words, and shows the Command box only to people who may type.
+
+### Guarded Flow nodes and further rights (API 12)
+
+API 11 guards keep a handler from running from a Flow: a guarded handler named by a Builder node or Flow step is refused. API 12 lets a Flow do such a change all the same, with the same guards, through a guarded node operation:
+
+```json
+"nodes": [{ "id": "server", "title": "Game Server",
+  "credentials": [{ "name": "panel", "types": ["connection"], "required": true }],
+  "operations": [{ "id": "power", "title": "Power", "action": "infra", "handler": "powerNode",
+                   "right": "power", "enabledBy": "allowPower", "change": true }] }]
+```
+
+- **`right`**, **`enabledBy`** and **`change`** on an operation mean what they mean on a handler, checked for the run's owner: whom the run acts as (who started it, or whoever last saved the Flow for its own triggers; see [Flows](FLOWS.md)). Core checks them before the operation asks for its Approval, so a run its owner could not do is refused before anyone is asked, and again when the handler runs, since a switch, a right or a freeze may change while the Approval waits. The Change Calendar hears `plugin.<plugin>.<node>.<operation>`.
+- A guarded operation must be `infra`, so someone approves every run (by default someone other than whoever started it, after a recent sign-in), and a trigger, webhook or poll never runs it by itself.
+- It runs a `node` handler that nothing else names (no other operation, `optionsFrom` or trigger), since Core finds the guards by the handler, and its node takes only the plugin's own connection (`"types": ["connection"]`), whose switch Core reads. Its node handler is refused when run any other way.
+- The node handler's run is audited as `plugin.node` with the Flow, node and run; refusals are too.
+
+A guarded action may also need more than its own right when its input decides what it changes, such as a game server schedule whose tasks may stop the server. `await ctx.rights.holds("power")` tells a guarded action's run (a write or job handler with a `right`, `enabledBy` or `change`, or a guarded node operation's handler) whether its person also holds another of the plugin's declared rights. It answers only those runs, only about the person Core checked, and only for rights the manifest declares; anything else is refused. The plugin then refuses what the person may not do. Core does not know what the input means, so this check is the plugin's own, as checking that a target belongs to the connection is.
 
 ## API
 | Route | Does |

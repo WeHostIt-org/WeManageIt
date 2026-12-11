@@ -285,6 +285,18 @@ func (m *Module) RunNode(ctx context.Context, a NodeAccess, handler string, inpu
 	if !ok {
 		return nil, fmt.Errorf("%s has no handler %q", p.Manifest.Name, handler)
 	}
+	if n, o, guarded := p.Manifest.GuardedOperation(handler); guarded && p.Manifest.API >= 12 {
+		// A guarded operation's handler runs only after its guards pass
+		// for the run's owner, at the moment it runs (API 12).
+		if a.Credential != nil {
+			return nil, fmt.Errorf("%s: %s runs only with the plugin's connection", p.Manifest.Name, o.Title)
+		}
+		if err := m.guardNode(ctx, p, values, n, o, platform.ContextUser(ctx)); err != nil {
+			m.auditNode(ctx, a, p, handler, err)
+			return nil, err
+		}
+		inv.Guarded = true
+	}
 	inv.Tier, inv.Mode = p.Tier, h.Mode
 	if h.Mode == "node" {
 		// Host functions see a node handler as a change, as a write's.
@@ -313,6 +325,63 @@ func (m *Module) RunNode(ctx context.Context, a NodeAccess, handler string, inpu
 		return nil, err
 	}
 	return res.Result, nil
+}
+
+// GuardNode checks a guarded operation's guards (API 12, api12nodes.go)
+// for the run's owner before the Flow asks for its Approval, so a run its
+// owner could not do is refused before anyone is asked. RunNode checks
+// them again when the handler runs.
+func (m *Module) GuardNode(ctx context.Context, a NodeAccess, node, operation string) error {
+	ctx, p, _, values, _, err := m.nodeConnection(ctx, a)
+	if err != nil {
+		return err
+	}
+	for _, n := range p.Manifest.Nodes {
+		for _, o := range n.Operations {
+			if n.ID == node && o.ID == operation && o.Guarded() && p.Manifest.API >= 12 {
+				return m.guardNode(ctx, p, values, n, o, platform.ContextUser(ctx))
+			}
+		}
+	}
+	return nil
+}
+
+// guardNode is a guarded operation's checks for u: the connection's
+// switch, the plugin's right and the Change Calendar, as guard does for a
+// handler a person calls.
+func (m *Module) guardNode(ctx context.Context, p *Installed, values map[string]string, n pluginkit.Node, o pluginkit.Operation, u platform.User) error {
+	label := p.Manifest.Name + ": " + o.Title
+	if o.EnabledBy != "" && strings.TrimSpace(values[o.EnabledBy]) != "true" {
+		field := o.EnabledBy
+		for _, f := range p.Manifest.Connection.Fields {
+			if f.ID == o.EnabledBy {
+				field = f.Label
+			}
+		}
+		return refuse(403, "%s is off for this connection. An administrator turns on %s in the connection's settings.", label, field)
+	}
+	if o.Right != "" {
+		r, _ := p.Manifest.RightOf(o.Right)
+		if u.ID == "" || m.Host.HoldsRight == nil || !m.Host.HoldsRight(ctx, u.ID, pluginkit.RightName(p.ID, o.Right)) {
+			return refuse(403, "%s needs the %s right (%s), which %s does not hold", label, r.Label, pluginkit.RightName(p.ID, o.Right), orUser(u.Username))
+		}
+	}
+	if o.Change {
+		if m.Host.ChangeGate == nil {
+			return refuse(503, "The Change Calendar is unavailable, so %s cannot run", label)
+		}
+		if err := m.Host.ChangeGate(ctx, u, "plugin."+p.ID+"."+n.ID+"."+o.ID, truncate(label, 300), nil); err != nil {
+			return refuse(409, "The Change Calendar does not allow this now: %s", err.Error())
+		}
+	}
+	return nil
+}
+
+func orUser(name string) string {
+	if name == "" {
+		return "whoever runs it"
+	}
+	return name
 }
 
 // auditNode records a node's change in Activity as plugin.node.

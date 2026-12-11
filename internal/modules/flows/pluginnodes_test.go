@@ -31,6 +31,8 @@ type fakePlugins struct {
 	audits   []string
 	steps    []string
 	result   string
+	guards   []string
+	guardErr error
 }
 
 func (f *fakePlugins) CheckFlowStep(context.Context, string, string) error { return nil }
@@ -58,6 +60,12 @@ func (f *fakePlugins) AuditNodeRequest(_ context.Context, a plugins.NodeAccess, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.audits = append(f.audits, op+"/"+a.Action)
+}
+func (f *fakePlugins) GuardNode(_ context.Context, a plugins.NodeAccess, node, op string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.guards = append(f.guards, node+"/"+op)
+	return f.guardErr
 }
 func (f *fakePlugins) VerifyNodeHook(pluginkit.WebhookTrigger, string, *http.Request, []byte) bool {
 	return true
@@ -465,5 +473,30 @@ func TestPluginNodeFiles(t *testing.T) {
 	if _, err := r.pluginPages(context.Background(), c, nt, use, &base, o.Parameters, map[string]any{"project": "p1"},
 		&pluginkit.Response{}, vars, 0, false); err == nil || !strings.Contains(err.Error(), "binary data store") {
 		t.Fatalf("file without files: %v", err)
+	}
+}
+
+// TestGuardedPluginOperation: an API 12 guarded operation is checked for
+// the run's owner before anyone is asked to approve it (the gate after it
+// is tested with the infrastructure nodes); a refusal stops the node before
+// the Approval and before the handler.
+func TestGuardedPluginOperation(t *testing.T) {
+	f := usePlugins(t)
+	mf := pluginkit.Manifest{ID: "dev.example.panel", Name: "Panel", API: 12, Summary: "A game panel.",
+		Connection: pluginkit.Connection{Multiple: true, Fields: []pluginkit.Field{{ID: "allowPower", Label: "Allow Power Actions", Type: "boolean"}}},
+		Rights:     []pluginkit.PluginRight{{ID: "power", Label: "Power"}},
+		Handlers:   map[string]pluginkit.Handler{"powerNode": {File: "h.ts", Export: "powerNode", Mode: "node"}},
+		Nodes: []pluginkit.Node{{ID: "server", Title: "Game Server", Credentials: []pluginkit.NodeCredential{{Name: "panel", Types: []string{"connection"}, Required: true}},
+			Operations: []pluginkit.Operation{{ID: "power", Title: "Power", Action: "infra", Handler: "powerNode", Right: "power", EnabledBy: "allowPower", Change: true}}}}}
+	f.list = append(f.list, plugins.NodePlugin{ID: mf.ID, Name: mf.Name, Version: "1.0.0", Manifest: mf})
+	refreshPluginNodes(true)
+	typ := "plugin:dev.example.panel:server"
+	f.guardErr = fmt.Errorf("Panel: Power needs the Power right")
+	_, _, err := runPlugin(t, f, nil, typ, map[string]any{"operation": "power"}, map[string]string{"panel": "connection:c1"})
+	if err == nil || !strings.Contains(err.Error(), "needs the Power right") {
+		t.Fatalf("a refused guard stops the node: %v", err)
+	}
+	if strings.Join(f.guards, ",") != "server/power" || len(f.handlers) != 0 {
+		t.Fatalf("guards %v, handlers %v", f.guards, f.handlers)
 	}
 }

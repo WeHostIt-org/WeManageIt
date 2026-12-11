@@ -248,6 +248,12 @@ type Operation struct {
 	Batch         *Batch    `json:"batch,omitempty"`
 	Approval      *Approval `json:"approval,omitempty"`
 	WorkspaceRole string    `json:"workspaceRole,omitempty"`
+	// Right, EnabledBy and Change guard an infra handler operation as API
+	// 11 guards a handler, checked for the run's owner (API 12,
+	// api12nodes.go).
+	Right     string `json:"right,omitempty"`
+	EnabledBy string `json:"enabledBy,omitempty"`
+	Change    bool   `json:"change,omitempty"`
 }
 
 // Batch limits a declarative operation's request rate.
