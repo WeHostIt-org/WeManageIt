@@ -100,6 +100,8 @@ type Module struct {
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
 	// OpenApproval holds a change for Approvals.
 	OpenApproval func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	// CloseApproval withdraws an approval whose change was cancelled.
+	CloseApproval func(ctx context.Context, kind, run string)
 	// ChangeGate asks the Change Calendar whether a change may go ahead;
 	// automatic is set for the autoscaler's own changes.
 	ChangeGate func(ctx context.Context, u platform.User, kind, label string, servers []string, automatic bool) error
@@ -198,6 +200,11 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/cloud/servers/{id}", m.getServer)
 	mux.HandleFunc("GET /api/cloud/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/cloud/settings", m.saveSettings)
+	mux.HandleFunc("POST /api/cloud/servers", m.createServer)
+	mux.HandleFunc("POST /api/cloud/servers/{id}/destroy", m.destroyServer)
+	mux.HandleFunc("POST /api/cloud/servers/{id}/protect", m.protectServer)
+	mux.HandleFunc("GET /api/cloud/operations", m.listOperations)
+	mux.HandleFunc("POST /api/cloud/operations/{id}/cancel", m.cancelOperation)
 }
 
 // viewer is who reads: administrators see everything, holders of View

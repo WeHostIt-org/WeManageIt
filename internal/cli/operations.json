@@ -6353,6 +6353,72 @@
     "Status": 200
   },
   {
+    "Name": "createCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers",
+    "Title": "Create a cloud server",
+    "Note": "Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.",
+    "Access": "user",
+    "Input": "CloudCreateInput",
+    "Output": "CloudOperation",
+    "Params": [],
+    "Status": 202
+  },
+  {
+    "Name": "destroyCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/destroy",
+    "Title": "Destroy a cloud server",
+    "Note": "Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.",
+    "Access": "user",
+    "Input": "CloudDestroyInput",
+    "Output": "CloudOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "protectCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/protect",
+    "Title": "Protect a cloud server",
+    "Note": "Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.",
+    "Access": "user",
+    "Input": "CloudProtectInput",
+    "Output": "CloudServer",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCloudActivity",
+    "Method": "GET",
+    "Path": "/api/cloud/operations",
+    "Title": "List Cloud activity",
+    "Note": "Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudOperation[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "cancelCloudChange",
+    "Method": "POST",
+    "Path": "/api/cloud/operations/{id}/cancel",
+    "Title": "Cancel a Cloud change",
+    "Note": "Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "changeCloudSettings",
     "Method": "PUT",
     "Path": "/api/cloud/settings",

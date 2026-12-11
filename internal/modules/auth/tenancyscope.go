@@ -49,6 +49,8 @@ var rightScopes = map[string]Scope{
 	"costs.read":           TenantSafe,
 	"costs.manage":         PlatformOnly, // currency rates and Cost settings are platform-wide
 	"cloud.read":           TenantSafe,   // the tenant's provider connections and the cloud servers of its Servers
+	"cloud.provision":      TenantSafe,   // within the tenant's own connections' rails
+	"cloud.destroy":        TenantSafe,   // only servers WeManageIt created on the tenant's connections
 	"restore.destructive":  TenantSafe,
 	"backup.delete":        TenantSafe,
 	"recovery.export":      PlatformOnly, // database backups hold every tenant

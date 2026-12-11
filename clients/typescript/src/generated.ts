@@ -199,7 +199,11 @@ export type ClientError = { app_version?: string; component_stack?: string; mess
 export type CloudCatalog = { currency: string; images: ({ id: string; name: string; })[] | null; locations: ({ id: string; name: string; })[] | null; readAt: string | null; types: ({ allowed: boolean; deprecated: boolean; diskGb: number; hourly: string; id: string; memoryMb: number; monthly: string; name: string; prices: Record<string, string> | null; vcpus: number; })[] | null; };
 export type CloudConnection = { actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; };
 export type CloudConnectionInput = { actions?: boolean; destroy?: boolean; maxMemoryGb?: number; maxMonthly?: string; maxServers?: number; maxVcpus?: number; name: string; provider?: string; revision?: number; sync?: boolean; token?: string; };
+export type CloudCreateInput = { connection: string; image: string; location: string; name: string; type: string; };
+export type CloudDestroyInput = { confirm: string; };
+export type CloudOperation = { answer: string; answeredBy: string; approvalId: string; connection: string; createdAt: string; currency: string; finishedAt: string | null; id: string; kind: string; message: string; monthly: string; origin: string; poolId: string; providerId: string; request: Record<string, string> | null; requestedBy: string; sentAt: string | null; serverId: string; serverName: string; state: string; };
 export type CloudOverview = { connections: ({ actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; })[] | null; createdMonthly: Record<string, string> | null; failing: number; generatedAt: string; kinds: Record<string, number> | null; monthly: Record<string, string> | null; restricted: boolean; settings: { approvalGroups: string[] | null; approveCreate: boolean; approveDestroy: boolean; enrolMinutes: number; pauseReason: string; paused: boolean; pausedAt: string | null; pausedBy: string; selfApproval: boolean; version: number; }; };
+export type CloudProtectInput = { protected: boolean; version: number; };
 export type CloudProviderKind = { currency: string; endpoint: string; id: string; label: string; protection: boolean; scope: string; };
 export type CloudServer = { connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; };
 export type CloudServerList = { restricted: boolean; servers: ({ connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; })[] | null; };
@@ -4252,6 +4256,36 @@ export interface Operations {
    * `GET /api/cloud/settings` · requires any role.
    */
   readCloudSettings(query?: Query): Promise<CloudSettings>;
+  /**
+   * Create a cloud server.
+   * Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+   * `POST /api/cloud/servers` · requires any role.
+   */
+  createCloudServer(body: CloudCreateInput): Promise<Job>;
+  /**
+   * Destroy a cloud server.
+   * Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+   * `POST /api/cloud/servers/{id}/destroy` · requires any role.
+   */
+  destroyCloudServer(id: string, body: CloudDestroyInput): Promise<Job>;
+  /**
+   * Protect a cloud server.
+   * Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
+   * `POST /api/cloud/servers/{id}/protect` · requires any role.
+   */
+  protectCloudServer(id: string, body: CloudProtectInput): Promise<CloudServer>;
+  /**
+   * List Cloud activity.
+   * Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+   * `GET /api/cloud/operations` · requires any role.
+   */
+  listCloudActivity(query?: Query): Promise<CloudOperation[]>;
+  /**
+   * Cancel a Cloud change.
+   * Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+   * `POST /api/cloud/operations/{id}/cancel` · requires any role.
+   */
+  cancelCloudChange(id: string): Promise<CloudOperation>;
   /**
    * Change the Cloud settings.
    * Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
@@ -12745,6 +12779,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelChangeRequest: ["POST","/api/changes/requests/{id}/cancel",["id"],false],
+  cancelCloudChange: ["POST","/api/cloud/operations/{id}/cancel",["id"],false],
   cancelEdgeJobRun: ["POST","/api/fleets/edge-runs/{id}/cancel",["id"],false],
   cancelEvaluationRun: ["POST","/api/flows/{id}/evaluation-runs/{run}/cancel",["id","run"],false],
   cancelExecution: ["POST","/api/jobs/{id}/cancel",["id"],false],
@@ -12895,6 +12930,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createBuilder: ["POST","/api/builders",[],true],
   createCatalog: ["POST","/api/templates/catalogs",[],true],
   createCheckout: ["POST","/api/checkouts",[],true],
+  createCloudServer: ["POST","/api/cloud/servers",[],true],
   createClusterVolume: ["POST","/api/swarms/{id}/volumes",["id"],true],
   createConfigMap: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps",["id","ns"],true],
   createConnectionResource: ["POST","/api/connection-resources",[],true],
@@ -13085,6 +13121,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deploySwarmStack: ["POST","/api/swarms/{id}/stacks",["id"],true],
   deployWebsiteRelease: ["POST","/api/websites/sites/{id}/releases/{release}/deploy",["id","release"],false],
   deployWorkspaceFromGitNow: ["POST","/api/workspaces/{id}/git/pull",["id"],false],
+  destroyCloudServer: ["POST","/api/cloud/servers/{id}/destroy",["id"],true],
   detachSignal: ["DELETE","/api/incidents/{id}/signals/{signal}",["id","signal"],false],
   detachVolumeClaimFromWorkload: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/workloads/{kind}/{name}/claims/{claim}",["id","ns","kind","name","claim"],false],
   diffDriftedFile: ["GET","/api/stacks/{id}/drift/file",["id"],false],
@@ -13246,6 +13283,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
+  listCloudActivity: ["GET","/api/cloud/operations",[],false],
   listCloudProviders: ["GET","/api/cloud/provider-kinds",[],false],
   listCloudServers: ["GET","/api/cloud/servers",[],false],
   listCloudflareChanges: ["GET","/api/firewall/cloudflare/changes",[],false],
@@ -13648,6 +13686,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   prometheusCompatibleSeriesForm: ["POST","/api/prom/api/v1/series",[],false],
   proposeAction: ["POST","/api/incidents/{id}/proposals",["id"],true],
   proposeContentFilesWithAI: ["POST","/api/websites/sites/{id}/extractions",["id"],false],
+  protectCloudServer: ["POST","/api/cloud/servers/{id}/protect",["id"],true],
   provisionStorageThroughPlugin: ["POST","/api/plugins/{id}/provisioners/{prov}",["id","prov"],true],
   provisionTalosClusterWithOmni: ["POST","/api/kubernetes/omni/clusters",[],true],
   pruneRunHistoryNow: ["POST","/api/jobs/prune",[],false],

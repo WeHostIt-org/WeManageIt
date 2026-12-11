@@ -2062,6 +2062,31 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	cloudModule.CanRead, cloudModule.HasRight, cloudModule.StepUp = a.CanRead, a.HasRight, a.Recent
 	cloudModule.Raise, cloudModule.Resolve = alertModule.Raise, alertModule.Resolve
+	// Creates and destroys: a single-use key per new server, Approvals and
+	// the change calendar as for other changes to infrastructure.
+	cloudModule.Install = func(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (cloud.MachineInstall, error) {
+		in, err := agentModule.IssueMachineInstall(ctx, keyName, serverName, ttl, autoApprove)
+		return cloud.MachineInstall{KeyID: in.KeyID, Token: in.Token, Core: in.Core, CASHA256: in.CASHA256, SystemRoots: in.SystemRoots, ExpiresAt: in.ExpiresAt}, err
+	}
+	cloudModule.RevokeKey = agentModule.RevokeKey
+	cloudModule.OpenApproval, cloudModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind(cloud.ApprovalKind, approvals.Kind{Permit: cloudModule.ApprovalPermit, Resolved: cloudModule.ApprovalResolved})
+	if has("changes") {
+		cloudModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string, automatic bool) error {
+			origin := platform.OriginManual
+			if automatic {
+				origin = platform.OriginAutomation
+			}
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: origin})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
 	cloudModule.LinkFound = func(ctx context.Context, provider, externalID, ipv4 string) string {
 		// The inventory's Server asset carrying the cloud instance ID (from
 		// an agent that reports it), or else the public address.

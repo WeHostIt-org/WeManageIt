@@ -4526,6 +4526,59 @@ impl Client {
         self.call("GET", "/api/cloud/settings", query, None).await
     }
 
+    /// Create a cloud server.
+    ///
+    /// Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+    ///
+    /// `POST /api/cloud/servers` · requires any role.
+    ///
+    /// Body schema: `CloudCreateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_cloud_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/servers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Destroy a cloud server.
+    ///
+    /// Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/destroy` · requires any role.
+    ///
+    /// Body schema: `CloudDestroyInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn destroy_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/destroy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Protect a cloud server.
+    ///
+    /// Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/protect` · requires any role.
+    ///
+    /// Body schema: `CloudProtectInput` in the OpenAPI contract.
+    pub async fn protect_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/protect", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Cloud activity.
+    ///
+    /// Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/operations` · requires any role.
+    pub async fn list_cloud_activity(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/operations", query, None).await
+    }
+
+    /// Cancel a Cloud change.
+    ///
+    /// Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+    ///
+    /// `POST /api/cloud/operations/{id}/cancel` · requires any role.
+    pub async fn cancel_cloud_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/operations/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
     /// Change the Cloud settings.
     ///
     /// Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).

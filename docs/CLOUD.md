@@ -54,6 +54,42 @@ Names, tags, images and anything else read from a provider are treated as untrus
 
 The estimated monthly cost comes from the provider's price for the server where it reports one (DigitalOcean), or else from the catalog price of its type at its location (Hetzner, before tax).
 
+## Creating a server
+
+**Create Server** (at the top of the page, when a connection allows changes and the kill switch is off) asks for a connection, a name, a size the rails allow, a location and an image, and shows the estimated monthly cost and what the connection has left.
+
+- **The name** is a host name (lower-case letters, digits and hyphens). The new server's agent enrols under it, so no Server or cloud server may have it already.
+- **The rails** are checked when you ask, and again just before the request is sent: the number of servers, the size, the estimated monthly cost with this server added, and a known price. Servers whose create is waiting, running or has an unknown outcome all count. A type with no known price at that location is refused.
+- **Checks**: you may be asked to sign in again; the change calendar is asked as for other changes (a freeze refuses it); and when **Creating a server needs an approval** is on in Settings, it waits in Approvals until an administrator approves it.
+- **Once**: only the active Core sends creates. Each create carries its request ID as a tag. Before the request goes out it is recorded as sending; if the answer is lost, the Core crashes or another Core takes over, WeManageIt looks the server up by that tag and never sends the create again. When nothing is found after 15 minutes the outcome is **Unknown**: the record keeps counting against the rails, a critical alert asks you to check the account, and if the server turns up later with its tags it is adopted.
+
+### Enrolment
+
+The new server boots with user data that installs the agent with a **single-use key**:
+
+- The key enrols only a Server of that name, once, and expires after **Minutes to Enrol** (20 by default, at most 120). It is approved automatically.
+- The user data writes it to a root-only file in memory, reads it into the installer and deletes the file. When Core's certificate is not publicly trusted, the script pins Core's authority by its digest, like the install command.
+- The key is never in the provider's tags, WeManageIt's records, the audit trail, alerts or logs. Only its ID is kept, to revoke it.
+
+When the agent does not enrol in time, the server is marked **Agent Did Not Enrol**, the key is revoked and an alert raised. The server is left running for you to look at; it is never destroyed for it. When a create fails, its key is revoked.
+
+## Destroying a server
+
+**Destroy Server** in a server's details is offered only for servers WeManageIt created (Managed), on connections that allow destroying, and needs the **Destroy Cloud Servers** right, which administrators do not hold by default. You type the server's name to confirm, may be asked to sign in again, and the change calendar and (when Settings ask) Approvals are asked as for a create.
+
+WeManageIt never destroys:
+
+- a server it did not create: one found in the account, or one marked Unknown;
+- a server whose tags at the provider do not match WeManageIt's record (both this installation's ID and the record ID must match). This is checked on a fresh read from the provider when you ask and again just before the delete is sent; a mismatch sends nothing, raises a critical alert and stops treating the server as WeManageIt's;
+- a server with delete protection at the provider, **Protect** on in WeManageIt, or data volumes attached;
+- more than five servers per connection in an hour, together.
+
+**Protect** in a server's details marks a server WeManageIt created so that it is never destroyed through WeManageIt. Removing protection asks you to sign in again.
+
+## Activity
+
+**Cloud → Activity** lists every create and destroy with who asked, its state (Waiting for Approval, Queued, Sending, Checking at Provider, Done, Failed, Outcome Unknown, Rejected or Cancelled), who answered the approval, and the provider's answer. A change that has not started can be cancelled by the person who asked or an administrator.
+
 ## Catalog
 
 **Cloud → Catalog** shows each connection's server types with their vCPUs, memory, disk and monthly and hourly price per location, plus its locations and images. **Within Rails** marks the sizes the connection's rails allow.
@@ -68,15 +104,19 @@ The estimated monthly cost comes from the provider's price for the server where 
 | --- | --- |
 | Administrators | Everything: connections, rails, settings and the kill switch. |
 | View Cloud (`cloud.read`) | The Cloud page: connections (never their tokens), catalogs, rails and settings, and the cloud servers linked to Servers they can read. The filter is applied in the database query. |
+| Create Cloud Servers (`cloud.provision`) | Create servers on connections that allow changes, within their rails; protect servers; cancel their own waiting changes. Administrators hold it. |
+| Destroy Cloud Servers (`cloud.destroy`) | Destroy servers WeManageIt created, as above. A separated right: administrators need it too. |
 
 ## Alerts
 
-**Cloud Provisioning Needs Attention** (`cloud_provisioning`) is raised when a connection has failed to answer for an hour. It closes when the provider answers again. Send it to an Alerter or a notification route like any other alert.
+**Cloud Provisioning Needs Attention** (`cloud_provisioning`) is raised when a connection has failed to answer for an hour (it closes when the provider answers again), when a create or destroy is refused by the provider, when a create's outcome is unknown, when a server's tags no longer prove it is WeManageIt's, and when a new server's agent did not enrol in time. Send it to an Alerter or a notification route like any other alert.
 
 ## Audit
 
-Every change is audited with who, what and the outcome, never the token: `cloud.provider.add`, `cloud.provider.change`, `cloud.provider.archive`, `cloud.provider.refresh`, `cloud.settings.change`, `cloud.killswitch.on` and `cloud.killswitch.off`.
+Every change is audited with who, what and the outcome, never the token: `cloud.provider.add`, `cloud.provider.change`, `cloud.provider.archive`, `cloud.provider.refresh`, `cloud.settings.change`, `cloud.killswitch.on`, `cloud.killswitch.off`, `cloud.server.create`, `cloud.server.destroy` (when asked), `cloud.server.protect`, `cloud.server.unprotect` and `cloud.operation.cancel`. When a change finishes, `cloud.server.create.done` (or `.failed`, `.unknown`) and `cloud.server.destroy.done` (or `.failed`) record the person who asked and the provider's answer.
 
 ## What a provider can see
 
 The provider sees what its API is sent: the token, and for servers WeManageIt creates, their name, type, location, image and tags. The tags hold this installation's random ID, WeManageIt's record ID for the server, and the request ID. They never hold a key or a secret.
+
+The provider also keeps a new server's **user data**, readable through its API and console and, on the server, by root and the metadata service. It holds Core's address, the server's name, Core's authority digest and the single-use enrolment key, which is useless once used or expired. It never holds a long-lived secret.

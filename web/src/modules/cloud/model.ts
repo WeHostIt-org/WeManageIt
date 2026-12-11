@@ -254,3 +254,108 @@ export const PHONE_ROWS = 20;
  * Show All, else the first PHONE_ROWS. */
 export const firstPage = <T>(rows: T[], phone: boolean, all: boolean) =>
   phone && !all ? rows.slice(0, PHONE_ROWS) : rows;
+
+export type OpState =
+  | "approval"
+  | "queued"
+  | "sending"
+  | "sent"
+  | "done"
+  | "failed"
+  | "unknown"
+  | "rejected"
+  | "cancelled";
+
+/** Operation is one create or destroy (Activity). */
+export type Operation = {
+  id: string;
+  providerId: string;
+  connection: string;
+  serverId: string;
+  serverName: string;
+  kind: "create" | "destroy";
+  origin: string;
+  state: OpState;
+  request: Record<string, string>;
+  approvalId: string;
+  monthly: string;
+  currency: string;
+  requestedBy: string;
+  answeredBy: string;
+  message: string;
+  answer: string;
+  poolId: string;
+  createdAt: string;
+  sentAt: string | null;
+  finishedAt: string | null;
+};
+
+export type CreateInput = {
+  connection: string;
+  name: string;
+  type: string;
+  location: string;
+  image: string;
+};
+
+export const opStateLabels: Record<OpState, string> = {
+  approval: "Waiting for Approval",
+  queued: "Queued",
+  sending: "Sending",
+  sent: "Checking at Provider",
+  done: "Done",
+  failed: "Failed",
+  unknown: "Outcome Unknown",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+};
+
+export const opStateTone = (s: OpState): Tone =>
+  s === "done"
+    ? "good"
+    : s === "failed" || s === "unknown"
+      ? "bad"
+      : s === "rejected" || s === "cancelled"
+        ? "neutral"
+        : "warn";
+
+/** cancellable says whether a change has not started yet. */
+export const cancellable = (o: Operation) =>
+  o.state === "approval" || o.state === "queued";
+
+/** HOST_NAME is the name rule for a server WeManageIt creates. */
+export const HOST_NAME = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** lifecycleLabel names what WeManageIt is doing with a server it created. */
+export const lifecycleLabel = (s: string) =>
+  ({
+    requested: "Requested",
+    creating: "Creating",
+    booting: "Waiting for Agent",
+    enrolled: "Enrolled",
+    enrol_failed: "Agent Did Not Enrol",
+    lost: "Outcome Unknown",
+    failed: "Not Created",
+    destroying: "Destroying",
+    destroyed: "Destroyed",
+  })[s] ?? "";
+
+/** destroyBlock says why a server cannot be destroyed through WeManageIt,
+ * from what the page knows (Core checks again, and at the provider), or
+ * "" when it may be. */
+export function destroyBlock(
+  s: CloudServer,
+  c: Connection | undefined,
+  paused: boolean,
+) {
+  if (s.kind !== "managed")
+    return "WeManageIt destroys only servers it created itself.";
+  if (s.protected || s.providerProtected) return "This server is protected.";
+  if (s.volumes > 0)
+    return "This server has data volumes attached; WeManageIt does not destroy it.";
+  if (!c?.destroy) return "This connection does not allow destroying servers.";
+  if (paused) return "Cloud changes are stopped by the kill switch.";
+  if (!["booting", "enrolled", "enrol_failed"].includes(s.state))
+    return "This server cannot be destroyed in its current state.";
+  return "";
+}

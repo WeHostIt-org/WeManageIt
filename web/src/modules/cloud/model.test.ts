@@ -1,5 +1,12 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  cancellable,
+  destroyBlock,
+  HOST_NAME,
+  opStateLabels,
+  opStateTone,
+  type Connection,
+  type Operation,
   filterServers,
   firstPage,
   kindLabels,
@@ -109,4 +116,35 @@ test("phones see a first page until Show All", () => {
   assert.equal(firstPage(rows, true, false).length, PHONE_ROWS);
   assert.equal(firstPage(rows, true, true).length, 50);
   assert.equal(firstPage(rows, false, false).length, 50);
+});
+
+test("destroyBlock allows only an unprotected managed server", () => {
+  const conn = { destroy: true } as Connection;
+  const ok = server({ kind: "managed", state: "enrolled", origin: "created" });
+  assert.equal(destroyBlock(ok, conn, false), "");
+  assert.ok(destroyBlock(server({ state: "present" }), conn, false));
+  assert.ok(destroyBlock({ ...ok, protected: true }, conn, false));
+  assert.ok(destroyBlock({ ...ok, providerProtected: true }, conn, false));
+  assert.ok(destroyBlock({ ...ok, volumes: 1 }, conn, false));
+  assert.ok(destroyBlock(ok, { destroy: false } as Connection, false));
+  assert.ok(destroyBlock(ok, undefined, false));
+  assert.ok(destroyBlock(ok, conn, true));
+  assert.ok(destroyBlock({ ...ok, state: "destroying" }, conn, false));
+});
+
+test("operation states have labels and are not told by colour alone", () => {
+  for (const s of Object.keys(opStateLabels) as Operation["state"][]) {
+    assert.ok(opStateLabels[s].length > 0);
+    assert.ok(opStateTone(s));
+  }
+  const op = { state: "queued" } as Operation;
+  assert.ok(cancellable(op));
+  assert.ok(!cancellable({ ...op, state: "sending" }));
+  assert.ok(!cancellable({ ...op, state: "done" }));
+});
+
+test("host names follow the DNS label rule", () => {
+  for (const ok of ["web-1", "a", "app2"]) assert.ok(HOST_NAME.test(ok), ok);
+  for (const bad of ["Web-1", "-web", "web-", "web_1", "web.1", ""])
+    assert.ok(!HOST_NAME.test(bad), bad);
 });
