@@ -33,6 +33,8 @@ type Section struct {
 	Managers bool `json:"managers"`
 	// Fixed sections are never withheld or hidden.
 	Fixed bool `json:"fixed"`
+	// Billing shows a Managers section to Billing members as well.
+	Billing bool `json:"billing"`
 }
 
 // SectionCatalog lists the tenant view's sections in the order its tabs
@@ -46,6 +48,7 @@ var SectionCatalog = []Section{
 	{Key: "tenant/activity", Label: "Activity", Managers: true},
 	{Key: "tenant/policy", Label: "Security Policy", Managers: true},
 	{Key: "tenant/sections", Label: "Sections", Managers: true, Fixed: true},
+	{Key: "tenant/usage", Label: "Usage", Managers: true, Billing: true},
 	{Key: "tenant/api-keys", Label: "API Keys"},
 	{Key: "tenant/account", Label: "Your Account", Fixed: true},
 }
@@ -70,7 +73,7 @@ func visibleSections(role string, withheld, hidden []string) []string {
 	manager := manages(role)
 	for _, s := range SectionCatalog {
 		switch {
-		case s.Managers && !manager:
+		case s.Managers && !manager && !(s.Billing && role == "billing"):
 		case s.Fixed:
 			out = append(out, s.Key)
 		case slices.Contains(withheld, s.Key):

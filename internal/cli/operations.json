@@ -850,6 +850,96 @@
     "Status": 200
   },
   {
+    "Name": "listPlans",
+    "Method": "GET",
+    "Path": "/api/tenancy/plans",
+    "Title": "List plans",
+    "Note": "Needs tenants.quotas. Every plan, archived ones last, with its limits and how many open tenants are on it (docs/TENANTS.md, \"Plans, quotas and usage\"). Plans hold limits only, never prices.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantPlan[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createPlan",
+    "Method": "POST",
+    "Path": "/api/tenancy/plans",
+    "Title": "Create a plan",
+    "Note": "Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.",
+    "Access": "admin",
+    "Input": "TenantPlanInput",
+    "Output": "TenantPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changePlan",
+    "Method": "PUT",
+    "Path": "/api/tenancy/plans/{plan}",
+    "Title": "Change a plan",
+    "Note": "Needs tenants.quotas and a recent sign-in. Current version required (409 when it changed). Every tenant on the plan gets the new limits at once and an entry in its activity; lowering a limit never removes or stops anything, it only refuses new ones. archived hides it from new choices. Plans are never deleted. Audited as tenancy.plan.update.",
+    "Access": "admin",
+    "Input": "TenantPlanInput",
+    "Output": "TenantPlan",
+    "Params": [
+      "plan"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readEveryTenantSUsage",
+    "Method": "GET",
+    "Path": "/api/tenancy/usage",
+    "Title": "Read every tenant's usage",
+    "Note": "Needs tenants.quotas. For each metered kind, the 20 open tenants using most, by share of their limit and then by use, counted from their rows now.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantUsageOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDailyUsage",
+    "Method": "GET",
+    "Path": "/api/tenancy/usage/daily",
+    "Title": "Read daily usage",
+    "Note": "Needs tenants.quotas. The usage API for billing and reports: one row per tenant, kind and day (UTC) from from to to (YYYY-MM-DD; the last 31 days by default, at most 366), optionally of one tenant (tenant). Counts are the highest seen that day, Flow runs those started that day, monthly kinds the month so far. At most 100000 rows; 400 days are kept.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantUsageRow[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readTenantSQuota",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/quota",
+    "Title": "Read a tenant's quota",
+    "Note": "Needs tenants.quotas. The tenant's plan, its overrides, the limits that apply (an override replaces the plan's limits for its kind) and its usage of every kind with state ok, near, at or over.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantQuota",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setTenantSPlanAndLimits",
+    "Method": "PUT",
+    "Path": "/api/tenants/{id}/quota",
+    "Title": "Set a tenant's plan and limits",
+    "Note": "Needs tenants.quotas and a recent sign-in. planId (null for none), overrides and the quota's version (0 the first time; 409 when it changed). An archived plan cannot be newly chosen. Lowering a limit below use removes and stops nothing: below lists the kinds now over their limit, where new ones are refused. Audited in both trails as tenancy.quota.update.",
+    "Access": "admin",
+    "Input": "TenantQuotaInput",
+    "Output": "TenantQuotaSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "checkProviderSConnection",
     "Method": "POST",
     "Path": "/api/authentication/providers/{id}/check",

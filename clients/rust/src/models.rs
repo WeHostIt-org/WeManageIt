@@ -43997,6 +43997,8 @@ pub struct PlatformTenantSections {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct PlatformTenantSectionsCatalogItem {
+    #[serde(rename = "billing")]
+    pub billing: bool,
     #[serde(rename = "fixed")]
     pub fixed: bool,
     #[serde(rename = "key")]
@@ -59700,6 +59702,110 @@ pub struct TenantOffer {
     pub tenant: ::std::string::String,
 }
 
+/// `TenantOwnUsage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOwnUsage {
+    #[serde(rename = "history", skip_serializing_if = "::std::option::Option::is_none")]
+    pub history: ::std::option::Option<::std::vec::Vec<TenantOwnUsageHistoryItem>>,
+    #[serde(rename = "plan")]
+    pub plan: ::std::string::String,
+    #[serde(rename = "usage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub usage: ::std::option::Option<::std::vec::Vec<TenantOwnUsageUsageItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOwnUsageHistoryItem {
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
+    pub values: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOwnUsageUsageItem {
+    #[serde(rename = "enforced")]
+    pub enforced: bool,
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "period")]
+    pub period: ::std::string::String,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+    #[serde(rename = "used")]
+    pub used: i64,
+}
+
+/// `TenantPlan` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantPlan {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantPlanLimitsValue>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "tenants")]
+    pub tenants: i64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantPlanInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantPlanInput {
+    #[serde(rename = "archived", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived: ::std::option::Option<bool>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantPlanInputLimitsValue>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantPlanInputLimitsValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantPlanLimitsValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
 /// `TenantPolicy` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -59712,6 +59818,159 @@ pub struct TenantPolicy {
     pub session_hours: ::std::option::Option<i64>,
     #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
     pub version: ::std::option::Option<i64>,
+}
+
+/// `TenantQuota` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuota {
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantQuotaLimitsValue>>,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantQuotaOverridesValue>>,
+    #[serde(rename = "planId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_id: ::std::option::Option<i64>,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "usage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub usage: ::std::option::Option<::std::vec::Vec<TenantQuotaUsageItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantQuotaInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaInput {
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantQuotaInputOverridesValue>>,
+    #[serde(rename = "planId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_id: ::std::option::Option<i64>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaInputOverridesValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaLimitsValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaOverridesValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
+/// `TenantQuotaSaved` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaSaved {
+    #[serde(rename = "below", skip_serializing_if = "::std::option::Option::is_none")]
+    pub below: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantQuotaSavedLimitsValue>>,
+    #[serde(rename = "overrides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overrides: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, TenantQuotaSavedOverridesValue>>,
+    #[serde(rename = "planId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_id: ::std::option::Option<i64>,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "usage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub usage: ::std::option::Option<::std::vec::Vec<TenantQuotaSavedUsageItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaSavedLimitsValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaSavedOverridesValue {
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaSavedUsageItem {
+    #[serde(rename = "enforced")]
+    pub enforced: bool,
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "period")]
+    pub period: ::std::string::String,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+    #[serde(rename = "used")]
+    pub used: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantQuotaUsageItem {
+    #[serde(rename = "enforced")]
+    pub enforced: bool,
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "period")]
+    pub period: ::std::string::String,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+    #[serde(rename = "used")]
+    pub used: i64,
 }
 
 /// `TenantReason` in the OpenAPI contract.
@@ -59796,6 +60055,8 @@ pub struct TenantSections {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct TenantSectionsCatalogItem {
+    #[serde(rename = "billing")]
+    pub billing: bool,
     #[serde(rename = "fixed")]
     pub fixed: bool,
     #[serde(rename = "key")]
@@ -59844,6 +60105,80 @@ pub struct TenantSupportInput {
 pub struct TenantSwitch {
     #[serde(rename = "tenant")]
     pub tenant: ::std::string::String,
+}
+
+/// `TenantUsageOverview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageOverview {
+    #[serde(rename = "consumers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub consumers: ::std::option::Option<::std::vec::Vec<TenantUsageOverviewConsumersItem>>,
+    #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kinds: ::std::option::Option<::std::vec::Vec<TenantUsageOverviewKindsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageOverviewConsumersItem {
+    #[serde(rename = "enforced")]
+    pub enforced: bool,
+    #[serde(rename = "hard", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hard: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "period")]
+    pub period: ::std::string::String,
+    #[serde(rename = "plan")]
+    pub plan: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "soft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub soft: ::std::option::Option<i64>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+    #[serde(rename = "used")]
+    pub used: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageOverviewKindsItem {
+    #[serde(rename = "enforced")]
+    pub enforced: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "period")]
+    pub period: ::std::string::String,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+}
+
+/// `TenantUsageRow` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageRow {
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "value")]
+    pub value: i64,
 }
 
 /// `TenantView` in the OpenAPI contract.

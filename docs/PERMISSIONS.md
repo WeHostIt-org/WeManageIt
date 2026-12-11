@@ -117,8 +117,9 @@ Rights grant features rather than resources:
 | Manage costs | Every cost, including account-level and unattached costs; manual costs, budgets, assigning costs to Servers, currency rates and Cost settings |
 | Tenant administration | Turning [tenancy](TENANTS.md) on or off; creating, editing, suspending, resuming, archiving and exporting tenants; their members, invitations and activity. Platform staff only |
 | Tenant support access | Entering a tenant read-only, as a viewer, for 15 minutes to 8 hours with a reason the tenant sees in its activity. Platform staff only |
+| Tenant plans and quotas | Creating and changing [plans](TENANTS.md#plans-quotas-and-usage), setting each tenant's plan and limits, and reading every tenant's usage and the usage API. Platform staff only |
 
-Ten rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans), compliance approval, compliance remediation, freeze override, the authentication policy (the security policy, authentication settings and the permission mode), tenant administration and tenant support access. With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
+Eleven rights are **separated from administration**: destructive restores, backup deletion, recovery-material export (backup downloads and repository passwords), remediation approval (reviewing and running vulnerability remediation plans), compliance approval, compliance remediation, freeze override, the authentication policy (the security policy, authentication settings and the permission mode), tenant administration, tenant support access and tenant plans and quotas. With **Separate duties** on, administrators need these rights too; super administrators keep them so nobody is locked out. Nobody but a super administrator gives themselves a separated right.
 
 ## Role templates
 

@@ -123,28 +123,60 @@ func (m *Module) inbox(ctx context.Context, tx pgx.Tx, id int64, e Event, event 
 	}
 	var err error
 	var tag pgconn.CommandTag
+	// An account-security notice about a tenant member who is not platform
+	// staff, raised inside their tenant, goes to their tenant's inbox (as
+	// a self-contained item: the alert itself is the platform's); everyone
+	// else's rows are the platform's.
+	member := ""
+	if origin := originOf(ctx); e.Type == Identity && origin != tenant.Platform && e.Details["userId"] != "" {
+		var n int64
+		n, err = m.tenantInbox(ctx, tx, origin, e)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			member = e.Details["userId"]
+		}
+	}
 	if m.Prefs != nil {
 		var users []string
 		if users, err = m.Prefs.InboxUsers(ctx, tx, e.Level, e.Type); err != nil {
 			return err
 		}
 		tag, err = tx.Exec(ctx, `INSERT INTO user_notifications(user_id,alert_id,event,created_at)
- SELECT u.id,$1,$2,$3 FROM users u WHERE u.id::text=ANY($4) AND u.status='active' AND ($5::text<>'identity' OR u.role='admin' OR u.id::text=$6)`,
-			id, event, m.now(), users, e.Type, e.Details["userId"])
+ SELECT u.id,$1,$2,$3 FROM users u WHERE u.id::text=ANY($4) AND u.status='active' AND ($5::text NOT IN ('identity','tenant_quota') OR u.role='admin' OR ($5::text='identity' AND u.id::text=$6))
+ AND u.id::text<>$7`,
+			id, event, m.now(), users, e.Type, e.Details["userId"], member)
 	} else {
 		tag, err = tx.Exec(ctx, `INSERT INTO user_notifications(user_id,alert_id,event,created_at)
  SELECT u.id,$1,$2,$5 FROM users u LEFT JOIN user_notification_settings s ON s.user_id=u.id
  WHERE u.status='active' AND array_position(ARRAY['info','warning','critical'],$3::text)>=array_position(ARRAY['info','warning','critical'],COALESCE(s.min_level,'warning'))
  AND (s.types IS NULL OR cardinality(s.types)=0 OR $4::text=ANY(s.types))
- AND ($4::text<>'identity' OR u.role='admin' OR u.id::text=$6)`, id, event, e.Level, e.Type, m.now(), e.Details["userId"])
+ AND ($4::text NOT IN ('identity','tenant_quota') OR u.role='admin' OR ($4::text='identity' AND u.id::text=$6)) AND u.id::text<>$7`, id, event, e.Level, e.Type, m.now(), e.Details["userId"], member)
 	}
-	if err != nil || tag.RowsAffected() == 0 {
+	if err != nil || tag.RowsAffected() == 0 && member == "" {
 		return err
 	}
 	// Alerts are raised in the background, not through an API write, so the
 	// inbox says itself that it changed: open bells and the desktop app's
 	// notifications refresh on commit.
 	return live.Publish(ctx, tx, "/notifications")
+}
+
+// tenantInbox puts an account-security notice in its subject's inbox in
+// the tenant it was raised in, when the subject is an active member of
+// that tenant and not platform staff. It reports the rows written.
+func (m *Module) tenantInbox(ctx context.Context, tx pgx.Tx, origin tenant.ID, e Event) (int64, error) {
+	tag, err := tx.Exec(ctx, `INSERT INTO user_notifications(user_id,event_id,event,title,body,link,severity,context,created_at,tenant_id)
+ SELECT u.id,0,'event',$2,$3,'',$4,'Account security',$5,$6 FROM users u
+ WHERE u.id::text=$1 AND u.status='active' AND u.role<>'admin'
+ AND EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.tenant_id=$6 AND x.removed_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.tenant_id=1 AND x.removed_at IS NULL)`,
+		e.Details["userId"], clipText(e.Title, 500), clipText(e.Message, 4000), e.Level, m.now(), int64(origin))
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
 
 // inboxVisible says whether reach lets a person see an inbox item: an

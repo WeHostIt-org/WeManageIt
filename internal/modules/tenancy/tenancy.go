@@ -36,6 +36,14 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("POST /api/tenants/{id}/support", m.StartSupport)
 	private.HandleFunc("GET /api/tenants/{id}/sections", m.GetTenantSections)
 	private.HandleFunc("PUT /api/tenants/{id}/sections", m.PutTenantSections)
+	// Plans, quotas and usage: platform staff with tenants.quotas.
+	private.HandleFunc("GET /api/tenancy/plans", m.ListPlans)
+	private.HandleFunc("POST /api/tenancy/plans", m.CreatePlan)
+	private.HandleFunc("PUT /api/tenancy/plans/{plan}", m.UpdatePlan)
+	private.HandleFunc("GET /api/tenancy/usage", m.GetOverview)
+	private.HandleFunc("GET /api/tenancy/usage/daily", m.GetDailyUsage)
+	private.HandleFunc("GET /api/tenants/{id}/quota", m.GetQuota)
+	private.HandleFunc("PUT /api/tenants/{id}/quota", m.PutQuota)
 	// Anyone signed in, in any tenant or while choosing one.
 	private.HandleFunc("GET /api/tenancy/me", m.GetMe)
 	private.HandleFunc("POST /api/tenancy/switch", m.SwitchTenant)
@@ -54,6 +62,7 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("PUT /api/tenant/policy", m.PutPolicy)
 	private.HandleFunc("GET /api/tenant/sections", m.OwnSections)
 	private.HandleFunc("PUT /api/tenant/sections", m.PutOwnSections)
+	private.HandleFunc("GET /api/tenant/usage", m.OwnUsage)
 	// Invitation pages: rate limited per address, small bodies only.
 	public.HandleFunc("POST /api/tenancy/invitations/offer", m.GetOffer)
 	public.HandleFunc("POST /api/tenancy/invitations/accept", m.Accept)

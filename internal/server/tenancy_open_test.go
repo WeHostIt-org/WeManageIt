@@ -345,6 +345,45 @@ func TestTenancyOpenModules(t *testing.T) {
 		f.expect(ann, "GET", path, nil, nil, 404, "")
 	}
 
+	// Usage (TN4): a tenant reads its own plan, limits and counts only, never
+	// another tenant's or the platform's; viewers and operators not at all;
+	// the platform's usage routes stay closed.
+	cover("GET /api/tenant/usage")
+	var bravoPlan struct{ ID int64 }
+	f.decode(f.expect(f.admin, "POST", "/api/tenancy/plans", map[string]any{"name": "bravo-secret plan", "limits": map[string]any{"members": map[string]any{"soft": 1, "hard": 50}}}, nil, 201, ""), &bravoPlan)
+	f.expect(f.admin, "PUT", fmt.Sprintf("/api/tenants/%d/quota", bravo.Tenant.ID), map[string]any{"planId": bravoPlan.ID, "version": 0}, nil, 200, "")
+	if _, err := db.Exec(f.ctx, `INSERT INTO tenant_usage_daily(tenant_id,day,kind,value) VALUES($1,current_date,'servers',987654)`, bravo.Tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	markers = append(markers, "987654")
+	var usage struct {
+		Plan  string
+		Usage []struct {
+			Kind string
+			Used int64
+			Hard *int64
+		}
+	}
+	body = f.expect(ann, "GET", "/api/tenant/usage", nil, nil, 200, "")
+	clean("alpha", "GET /api/tenant/usage", body)
+	f.decode(body, &usage)
+	for _, u := range usage.Usage {
+		if u.Kind == "members" && (u.Used < 1 || u.Hard != nil) {
+			t.Fatalf("alpha's members %+v", u)
+		}
+	}
+	// A key acts as an Operator at most, so it never reads usage.
+	f.expect(anonymous(), "GET", "/api/tenant/usage", nil, bearer(annKey), 403, "")
+	f.expect(vera, "GET", "/api/tenant/usage", nil, nil, 403, "")
+	f.expect(otto, "GET", "/api/tenant/usage", nil, nil, 403, "")
+	f.decode(f.expect(ben, "GET", "/api/tenant/usage", nil, nil, 200, ""), &usage)
+	if usage.Plan != "bravo-secret plan" {
+		t.Fatalf("bravo's plan %q", usage.Plan)
+	}
+	for _, path := range []string{"/api/tenancy/plans", "/api/tenancy/usage", "/api/tenancy/usage/daily", fmt.Sprintf("/api/tenants/%d/quota", alpha.Tenant.ID)} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
+
 	// Sections: what the platform withholds closes the module's routes in
 	// that tenant only; what an owner hides from a role is a view
 	// preference. Viewers cannot change sections.

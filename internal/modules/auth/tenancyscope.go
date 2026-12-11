@@ -21,6 +21,7 @@ var rightScopes = map[string]Scope{
 	"identity.admin":       PlatformOnly, // providers, mappings and every user; a tenant's own members are managed by its Tenant Owners and Tenant Admins (TN2)
 	"tenants.manage":       PlatformOnly, // acts on every tenant
 	"tenants.support":      PlatformOnly, // enters any tenant
+	"tenants.quotas":       PlatformOnly, // every tenant's plan, limits and usage
 	"infrastructure.admin": PlatformOnly, // nodes are shared by default
 	"deployment.operate":   TenantSafe,
 	"security.analyze":     TenantSafe,

@@ -39,6 +39,7 @@ var alertLabels = map[string]string{
 	alerts.BackupRun:               "Backup Run",
 	alerts.BackupMaintenance:       "Repository Maintenance",
 	alerts.Identity:                "Account Security",
+	alerts.TenantQuota:             "Tenant Quota Reached",
 	alerts.SwarmHealth:             "Swarm Degraded or Down",
 	alerts.ProxmoxHealth:           "Proxmox Cluster, Node or Storage Problem",
 	alerts.UptimeMonitor:           "Uptime Monitor Down",

@@ -111,6 +111,7 @@ var opened = []Opened{
 			{"PUT /api/tenant/policy", "viewer"},
 			{"GET /api/tenant/sections", "viewer"},
 			{"PUT /api/tenant/sections", "admin"},
+			{"GET /api/tenant/usage", "viewer"},
 		},
 	},
 	{
@@ -152,6 +153,7 @@ var tenantSections = map[string]string{
 	"GET /api/tenant/activity":                    "tenant/activity",
 	"GET /api/tenant/policy":                      "tenant/policy",
 	"PUT /api/tenant/policy":                      "tenant/policy",
+	"GET /api/tenant/usage":                       "tenant/usage",
 }
 
 // OpenedModules lists the modules open inside tenants.

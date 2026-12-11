@@ -334,6 +334,10 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	// Every connection the pool hands out runs as the tenant of the work
 	// that takes it (docs/TENANCY.md).
 	config.PrepareConn = PrepareTenant
+	// A tenant quota's refusal becomes a clear answer (quota.go).
+	if config.ConnConfig.Tracer == nil {
+		config.ConnConfig.Tracer = QuotaTracer()
+	}
 	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err

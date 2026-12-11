@@ -51,6 +51,8 @@ type Access struct {
 	policy  Policy
 	// withheld are the sections the platform withheld from the tenant.
 	withheld []string
+	// apiLimit is the tenant's API requests a minute, -1 for no limit.
+	apiLimit int64
 }
 
 // SupportGrant is an open support access grant (support.go).
@@ -106,7 +108,8 @@ func (m *Module) load(ctx context.Context, userID, sessionID string) (standing, 
 		return row.Scan(&st.staff)
 	})
 	b.Queue(`SELECT t.id,t.slug,t.name,t.status,x.role,x.support_id,x.expires_at,x.reason,
- COALESCE(p.mfa_required,false),COALESCE(p.session_hours,0),COALESCE(p.ip_allow::text[],'{}')
+ COALESCE(p.mfa_required,false),COALESCE(p.session_hours,0),COALESCE(p.ip_allow::text[],'{}'),
+ COALESCE(wmi_quota_limit(t.id,'api_requests','hard'),-1)
  FROM (SELECT m.tenant_id,m.role,''::text support_id,NULL::timestamptz expires_at,''::text reason FROM tenant_members m WHERE m.user_id=$1::uuid AND m.removed_at IS NULL
   UNION ALL
   SELECT s.tenant_id,s.role,s.id::text,s.expires_at,s.reason FROM tenant_support_access s WHERE s.user_id=$1::uuid AND s.ended_at IS NULL AND s.expires_at>now()) x
@@ -117,7 +120,7 @@ func (m *Module) load(ctx context.Context, userID, sessionID string) (standing, 
 			var supportID, reason string
 			var expires *time.Time
 			var ips []string
-			if err := rows.Scan(&a.Tenant, &a.Slug, &a.Name, &a.Status, &a.Role, &supportID, &expires, &reason, &a.policy.MFARequired, &a.policy.SessionHours, &ips); err != nil {
+			if err := rows.Scan(&a.Tenant, &a.Slug, &a.Name, &a.Status, &a.Role, &supportID, &expires, &reason, &a.policy.MFARequired, &a.policy.SessionHours, &ips, &a.apiLimit); err != nil {
 				return err
 			}
 			a.policy.IPAllow = ips
@@ -300,6 +303,17 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		if token && !(keyed && key.Tenant == acc.Tenant) {
 			platform.Error(w, 403, tokensPlatform)
 			return r, false
+		}
+		// The tenant's API rate (quota api_requests), counted per Core for
+		// every request but the person's own account and the choice of
+		// tenant, sessions and keys alike.
+		if acc.apiLimit >= 0 && !own {
+			if within, wait := m.rates.take(acc.Tenant, acc.apiLimit, time.Now()); !within {
+				w.Header().Set("Retry-After", strconv.Itoa(wait))
+				platform.JSON(w, 429, map[string]any{"error": "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute. Try again shortly.",
+					"quota": platform.QuotaHit{Kind: "api_requests", Limit: acc.apiLimit, Message: "This tenant has reached its limit of " + strconv.FormatInt(acc.apiLimit, 10) + " API requests a minute."}, "request_id": w.Header().Get(platform.RequestIDHeader)})
+				return r, false
+			}
 		}
 		// Support access sees what a viewer sees, whatever role an older
 		// grant names.

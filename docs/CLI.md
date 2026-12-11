@@ -91,6 +91,8 @@ wmi tenant suspend acme --reason "Invoice overdue"         # read-only for its m
 wmi tenant resume acme
 wmi tenant invite acme --role admin --days 3
 wmi tenant export acme --out acme.json
+wmi tenant usage acme                                     # its plan, use and limits
+wmi tenant plans
 ```
 
 Archive and support access need a browser session with a fresh sign-in, so they are on the Tenants page only.

@@ -25,6 +25,7 @@
 | Certificate or domain expiring | warning; critical at the shortest warning day or once expired | A monitored certificate or domain registration crosses its first warning day (later days are reminders) | It is renewed |
 | Core or worker failure | critical or warning; see [Instance health](#instance-health) | A check of Core or its workers fails | The check passes again |
 | Account security | as the event | An account-security event, such as a new authenticator, a role change or an unfamiliar sign-in (see [Authentication](AUTHENTICATION.md)) | One-time event |
+| Tenant quota reached | warning at a warning level, critical at a limit | A tenant reached a warning level or a limit of its plan ([Tenants](TENANTS.md#plans-quotas-and-usage)); administrators only | One-time event |
 | Critical compliance findings | critical | An asset has critical open [compliance](COMPLIANCE.md#alerts-and-incidents) findings, one alert per asset | The findings are fixed or waived |
 | Incident nobody could be paged for | critical | An [incident](INCIDENTS.md#paging)'s escalation reached nobody who acknowledged | Someone takes the incident |
 | Observe alert rule | the instance's `severity` label (`critical`, `warning` or `info`; warning otherwise) | An [Observe alert rule](OBSERVABILITY.md#alerting) fires; its labels and annotations are in the alert's details as `label.<name>` and `annotation.<name>` | The rule stops firing |

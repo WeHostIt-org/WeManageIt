@@ -12,16 +12,18 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | --- | --- |
 | Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations |
 | Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
+| Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
 | **Tenant Admin** | Members, invitations, the security policy and sections of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
-| **Billing**, **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
+| **Billing** | Read their tenant's overview, members and usage; their own notifications; read-only API keys |
+| **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
 
 Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
 
 An API key made in a tenant never manages it: a key with the operator role acts as an Operator and a viewer key as a Viewer, even when an Owner or Admin made it. Members, invitations, the security policy and sections are changed in the browser. A key follows its maker: when their role is lowered the key is lowered at once, and when they leave the tenant it stops working there.
 
-Both rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
+All three rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
 
 ## Turn Tenancy On
 
@@ -99,13 +101,35 @@ Archive closes a tenant for good: nobody can enter it, its invitations are revok
 
 To help a tenant, platform staff with the Tenant Support Access right select **Support Access** on the tenant's page, choose how long (15 minutes to 8 hours) and give a reason, then **Enter Tenant**. Support access is read-only: you see what the tenant's Viewers see and change nothing. A banner shows while you are inside, with **End Support Access**. The tenant's owners and admins see who entered, why and until when in their **Activity**. Support access is not held to the tenant's network list or session lifetime; it is recorded instead. It works only after **Enter Tenant**, so the tenant always sees when it was used.
 
+## Plans, Quotas and Usage
+
+A **plan** is a named set of limits you give tenants. For each quantity it has a **warning level**, which tells the tenant's owners and the platform, and a **limit**, past which new ones are refused. A tenant can also have its own limits, which replace its plan's for those quantities. A tenant with no plan and no limits of its own has no limits, and the platform never has any.
+
+| Quantity | At the limit |
+| --- | --- |
+| Members, Servers, Stacks, Flows, API Keys | New ones are refused, from every page, the API, imports and restores |
+| Flow Runs per Month | New runs are refused until the month ends (UTC) |
+| API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server |
+| Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
+
+Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused.
+
+To set them, open **Security & access → Tenants**:
+
+- **Plans**: create a plan, or open one to change it. Tenants on a plan get its new limits at once, and their Activity records it. Archive a plan to stop offering it; plans are never deleted.
+- **Usage**: the tenants using most of each quantity, with their limits.
+- A tenant's **Quota** tab: its plan, its own limits and its use. **Change Plan and Limits** needs a recent sign-in, and both trails record it.
+
+Use is counted from what each tenant has, every 15 minutes, and kept for 400 days. When a tenant first reaches a warning level or a limit, its Owners get a notification in the tenant, and platform administrators get a **Tenant Quota Reached** notification ([Notifications](NOTIFICATIONS.md)).
+
+Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily`; WeManageIt itself holds no prices or invoices.
 ## Activity
 
 Every change to a tenant is recorded twice: in the platform's audit trail and in the tenant's own **Activity**, which its Owners and Admins read. A tenant's Activity never names another tenant.
 
 ## From the Command Line
 
-Platform staff can list, create, suspend, resume, invite to and export tenants, and list a tenant's sections (`wmi tenant sections <tenant>`), with `wmi tenant` and an API key made on the platform ([CLI](CLI.md)). A key made inside a tenant acts in that tenant only.
+Platform staff can list, create, suspend, resume, invite to and export tenants, and list a tenant's sections (`wmi tenant sections <tenant>`), read a tenant's usage (`wmi tenant usage <tenant>`) and list plans (`wmi tenant plans`), with `wmi tenant` and an API key made on the platform ([CLI](CLI.md)). A key made inside a tenant acts in that tenant only.
 
 ## API
 

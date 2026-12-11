@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -38,7 +39,7 @@ type tenantInvitation struct {
 	Path      string `json:"path,omitempty"`
 }
 
-const tenantUsage = "usage: wmi tenant list | show <tenant> | create <slug> --name NAME [--contact C] [--ref R] [--owner-invite] [--days N] | suspend <tenant> --reason R | resume <tenant> | members <tenant> | invite <tenant> --role ROLE [--note N] [--days N] | invitations <tenant> | export <tenant> [--out FILE] | sections <tenant>"
+const tenantUsage = "usage: wmi tenant list | show <tenant> | create <slug> --name NAME [--contact C] [--ref R] [--owner-invite] [--days N] | suspend <tenant> --reason R | resume <tenant> | members <tenant> | invite <tenant> --role ROLE [--note N] [--days N] | invitations <tenant> | export <tenant> [--out FILE] | sections <tenant> | usage <tenant> | plans"
 
 // tenants runs platform tenant administration (docs/TENANTS.md). It needs
 // an API key of someone with the Tenant administration right. Archive and
@@ -307,6 +308,78 @@ func (c *CLI) tenants(ctx context.Context, args []string) error {
 			rows = append(rows, []string{sec.Key, sec.Label, state})
 		}
 		c.table("SECTION\tNAME\tSTATE", rows)
+		return nil
+	case "usage":
+		t, err := one()
+		if err != nil {
+			return err
+		}
+		var q struct {
+			PlanName string `json:"planName"`
+			Usage    []struct {
+				Label string `json:"label"`
+				Unit  string `json:"unit"`
+				Used  int64  `json:"used"`
+				Soft  *int64 `json:"soft"`
+				Hard  *int64 `json:"hard"`
+				State string `json:"state"`
+			} `json:"usage"`
+		}
+		if err := c.api(ctx, "GET", path(t, "/quota"), nil, &q); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(q)
+		}
+		plan := q.PlanName
+		if plan == "" {
+			plan = "none"
+		}
+		fmt.Fprintf(c.Stdout, "Plan: %s\n", plan)
+		limit := func(p *int64) string {
+			if p == nil {
+				return "-"
+			}
+			return strconv.FormatInt(*p, 10)
+		}
+		rows := [][]string{}
+		for _, u := range q.Usage {
+			rows = append(rows, []string{u.Label, strconv.FormatInt(u.Used, 10), limit(u.Soft), limit(u.Hard), u.State})
+		}
+		c.table("QUANTITY\tUSED\tWARNING AT\tLIMIT\tSTATE", rows)
+		return nil
+	case "plans":
+		var plans []struct {
+			ID       int64  `json:"id"`
+			Name     string `json:"name"`
+			Archived bool   `json:"archived"`
+			Tenants  int    `json:"tenants"`
+			Limits   map[string]struct {
+				Hard *int64 `json:"hard"`
+			} `json:"limits"`
+		}
+		if err := c.api(ctx, "GET", "/api/tenancy/plans", nil, &plans); err != nil {
+			return err
+		}
+		if *asJSON {
+			return c.printJSON(plans)
+		}
+		rows := [][]string{}
+		for _, p := range plans {
+			var limits []string
+			for k, l := range p.Limits {
+				if l.Hard != nil {
+					limits = append(limits, k+"="+strconv.FormatInt(*l.Hard, 10))
+				}
+			}
+			sort.Strings(limits)
+			state := "active"
+			if p.Archived {
+				state = "archived"
+			}
+			rows = append(rows, []string{strconv.FormatInt(p.ID, 10), p.Name, state, strconv.Itoa(p.Tenants), strings.Join(limits, " ")})
+		}
+		c.table("ID\tPLAN\tSTATE\tTENANTS\tLIMITS", rows)
 		return nil
 	case "archive", "support":
 		return usageError("archive, support access and withholding sections need a browser session with a fresh sign-in: use Security & access, Tenants")

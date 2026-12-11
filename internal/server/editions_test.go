@@ -27,7 +27,7 @@ var fullLeaderLoops = []string{
 	"directory-sync", "schedules", "workflows", "flow-resumes", "flow-polls", "flow-listeners", "flow-listeners",
 	"flow-insights", "monitoring", "uptime", "automation", "terminals", "alerts", "incidents", "backups",
 	"backup-policies", "image-updates", "versions", "upgrades", "host-updates", "vulnerabilities", "software", "swarm",
-	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "dispatcher",
+	"plugins", "builders", "workspace-trash", "workspace-error-handlers", "audit", "tenant-usage", "dispatcher",
 }
 
 // fullLeaderModules is StartLeader's work in the full edition, in the order

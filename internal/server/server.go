@@ -1934,11 +1934,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// approval) with the decision, whatever error the handler wrote.
 	// Middleware of a module the edition does not serve is left out; in
 	// the full edition this is auditModule.Inner(searchModule.Watch(
-	// liveModule.Watch(changes.Refusals(guarded)))).
+	// liveModule.Watch(platform.QuotaRefusals(changes.Refusals(guarded))))).
 	watched := guarded
 	if has("changes") {
 		watched = changes.Refusals(watched)
 	}
+	// A change a tenant's quota refuses answers 409 with the limit, whatever
+	// error the handler wrote (docs/TENANCY.md, "Quotas").
+	watched = platform.QuotaRefusals(watched)
 	watched = liveModule.Watch(stateWrites(stateCache, watched))
 	if has("search") {
 		watched = searchModule.Watch(watched)
@@ -2297,6 +2300,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.ValidAccount = auth.ValidAccount
 	tenancyModule.HashPassword = auth.HashNewPassword
 	tenancyModule.HoldsRight = a.HoldsRight
+	// Tenant quota notices reach platform staff as alerts (TN4).
+	tenancyModule.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.TenantQuota, Level: level, Title: title, Message: message, Details: details})
+	}
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
 	a.SetTenantGate(tenancyModule.Gate)
 	a.SetTenantSignIn(tenancyModule.SignIn)
@@ -2308,11 +2315,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
 	switchCtx, cancelSwitch := context.WithTimeout(context.Background(), 15*time.Second)
-	if c := editionSwitch(switchCtx, db, opts.Edition); c != nil {
-		inactive := *c
-		healthModule.Conditions = func(context.Context) []health.Condition { return []health.Condition{inactive} }
-	}
+	inactive := editionSwitch(switchCtx, db, opts.Edition)
 	cancelSwitch()
+	// The edition's warning, and tenancy's while its database role is not
+	// ready (tenant members' confined pages answer 503 until it is).
+	healthModule.Conditions = func(ctx context.Context) []health.Condition {
+		var out []health.Condition
+		if inactive != nil {
+			out = append(out, *inactive)
+		}
+		if detail, action, ok := tenancyModule.AppRoleWarning(ctx); ok {
+			out = append(out, health.Condition{Key: "health:tenancy-app-role", Title: "Tenant Pages Unavailable", Level: "warning", Detail: detail, Action: action})
+		}
+		return out
+	}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

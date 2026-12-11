@@ -391,6 +391,9 @@ func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
 	// The new account's only membership is this tenant, so it is never
 	// platform staff (see standing).
 	if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_members(tenant_id,user_id,role,added_by) VALUES($1,$2::uuid,$3,'invitation')`, int64(o.tenant), userID, o.role); err != nil {
+		if refuseQuota(w, err) {
+			return
+		}
 		platform.Error(w, 500, "Could not accept the invitation")
 		return
 	}

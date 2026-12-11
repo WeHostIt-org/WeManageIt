@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
@@ -39,6 +40,14 @@ type Module struct {
 	// HoldsRight reports whether the request's person holds a right
 	// (tenants.manage, tenants.support).
 	HoldsRight func(r *http.Request, right string) bool
+	// Notify raises a platform notice (an alert of type tenant_quota, which
+	// reaches platform staff through Notifications); the server sets it.
+	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
+
+	// kinds are the metered kinds whose tables this Core has (quota.go).
+	kinds map[string]bool
+	// rates counts API requests per tenant and minute (rate.go).
+	rates rateCounter
 }
 
 // New adopts the tables (Adopt) and prepares the tenant audit index. Call
@@ -51,6 +60,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	m := &Module{DB: db, Report: r}
 	auditIndex(ctx, db)
 	enforceOpened(ctx, db)
+	m.kinds = installQuotas(ctx, db)
 	// Work confined to a tenant runs as the application role; until it is
 	// ready the gate serves no confined module inside a tenant.
 	if r.AppRoleReady {
@@ -105,6 +115,28 @@ func (m *Module) Enabled(ctx context.Context) bool {
 	var on bool
 	_ = m.DB.QueryRow(ctx, `SELECT enabled FROM tenancy_settings`).Scan(&on)
 	return on
+}
+
+// AppRoleWarning is the Health warning for an application role that is not
+// ready while tenancy is on or a tenant exists: inside a tenant, the pages
+// whose work is confined (Notifications, API keys) answer 503 until it is.
+// ok is false when there is nothing to warn about.
+func (m *Module) AppRoleWarning(ctx context.Context) (detail, action string, ok bool) {
+	if m == nil || platform.AppRole() != "" {
+		return "", "", false
+	}
+	var used bool
+	if err := m.DB.QueryRow(ctx, `SELECT (SELECT enabled FROM tenancy_settings) OR EXISTS(SELECT 1 FROM tenants WHERE id<>1)`).Scan(&used); err != nil || !used {
+		return "", "", false
+	}
+	role := AppRoleName()
+	detail = "Core could not prepare the database role " + role + " that work inside a tenant runs as, so tenant members' Notifications and API Keys pages are unavailable."
+	action = "As a database superuser, run: CREATE ROLE " + role + " NOLOGIN NOINHERIT; GRANT " + role + " TO <the role Core signs in as>;"
+	if p := m.Report.AppRoleProblem; p != "" {
+		action = strings.TrimRight(p, ".; ") + "."
+	}
+	action += " Then restart Core (docs/TENANCY.md, \"Database roles\")."
+	return detail, action, true
 }
 
 type provisional struct{}

@@ -287,6 +287,7 @@ func Policies(ctx context.Context, q Querier) ([]Policy, error) {
 // section and are never silenced.
 var eventSections = map[string]string{
 	"alert.server_usage":             "infrastructure/monitoring",
+	"alert.tenant_quota":             "security-access/tenants",
 	"alert.server_unreachable":       "infrastructure/environments",
 	"alert.container_state":          "infrastructure/containers",
 	"alert.stack_state":              "infrastructure/compose-stacks",

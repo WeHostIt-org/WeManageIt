@@ -215,9 +215,11 @@ var Rights = []Right{
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
 	{Name: "tenants.manage", Label: "Tenant administration", Separated: true, Description: "Turn tenancy on or off; create, edit, suspend, resume and archive tenants; manage their members, invitations and sections; read and export their activity. Platform staff only.",
-		match: []string{"* /api/tenants*", "!POST /api/tenants/{id}/support", "* /api/tenancy/settings"}},
+		match: []string{"* /api/tenants*", "!POST /api/tenants/{id}/support", "!* /api/tenants/{id}/quota", "* /api/tenancy/settings"}},
 	{Name: "tenants.support", Label: "Tenant support access", Separated: true, Description: "Start time-limited, read-only support access to a tenant, with a reason the tenant sees in its activity. Platform staff only.",
 		match: []string{"POST /api/tenants/{id}/support"}},
+	{Name: "tenants.quotas", Label: "Tenant plans and quotas", Separated: true, Description: "Create and change plans; set each tenant's plan and limits; read every tenant's usage and the usage API. Platform staff only.",
+		match: []string{"* /api/tenancy/plans*", "* /api/tenancy/usage*", "* /api/tenants/{id}/quota"}},
 }
 
 func rightOf(name string) (Right, bool) {

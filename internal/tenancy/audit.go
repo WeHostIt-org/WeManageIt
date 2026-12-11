@@ -56,7 +56,8 @@ func Check(ctx context.Context, q querier) ([]Finding, error) {
 // RollbackSQL undoes TN1 in one transaction: it drops the policies and
 // tenant_id of every adopted table (tenancy_tables lists exactly those, so
 // aci_connections' own tenant_id is never touched), turns row-level
-// security off again and drops the tenancy tables. docs/TENANCY.md quotes
+// security off again and drops the tenancy tables, with the quota
+// triggers and functions (TN4). docs/TENANCY.md quotes
 // it; TestTenancyUpgrade runs it. A Core of this version or later adopts
 // the tables again when it next starts; an earlier Core never reads them.
 // The application role is left in place: it is cluster-wide and harmless
@@ -64,6 +65,12 @@ func Check(ctx context.Context, q querier) ([]Finding, error) {
 const RollbackSQL = `DO $$
 DECLARE t record; p record;
 BEGIN
+ FOR p IN SELECT g.tgname, c.relname FROM pg_trigger g JOIN pg_class c ON c.oid=g.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND g.tgname LIKE 'wmi\_quota\_%' LOOP
+  EXECUTE format('DROP TRIGGER %I ON %I', p.tgname, p.relname);
+ END LOOP;
+ FOR p IN SELECT o.oid::regprocedure AS f FROM pg_proc o WHERE o.pronamespace=current_schema()::regnamespace AND o.proname LIKE 'wmi\_quota\_%' LOOP
+  EXECUTE format('DROP FUNCTION %s', p.f);
+ END LOOP;
  FOR t IN SELECT name FROM tenancy_tables LOOP
   IF to_regclass(quote_ident(t.name)) IS NULL THEN CONTINUE; END IF;
   FOR p IN SELECT polname FROM pg_policy WHERE polrelid=to_regclass(quote_ident(t.name)) AND polname LIKE 'tenant\_%' LOOP
@@ -72,6 +79,7 @@ BEGIN
   EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
  END LOOP;
 END $$;
+DROP TABLE IF EXISTS tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;
 DROP TABLE IF EXISTS tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access, tenant_sections;
 DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;
 DELETE FROM module_migrations WHERE module='tenancy';`

@@ -304,7 +304,7 @@ func (m *Module) createAPIKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not create API key")
 		return
 	}
-	platform.Audit(m.DB, r, "auth.api-key.create", id, "success")
+	auditAPIKey(m, r, "auth.api-key.create", id)
 	platform.JSON(w, 201, map[string]string{"id": id, "key": token})
 }
 func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
@@ -316,7 +316,7 @@ func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "API key not found")
 		return
 	}
-	platform.Audit(m.DB, r, "auth.api-key.revoke", r.PathValue("id"), "success")
+	auditAPIKey(m, r, "auth.api-key.revoke", r.PathValue("id"))
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -330,4 +330,13 @@ const revokeKeysSQL = `DELETE FROM auth_api_keys WHERE user_id::text=$1 AND sour
 func revokePersonalKeys(ctx context.Context, tx pgx.Tx, id string) error {
 	_, err := tx.Exec(ctx, revokeKeysSQL, id)
 	return err
+}
+
+// auditAPIKey records an API key made or revoked in the platform's trail,
+// with the tenant it was made in (a personal key acts only there), so the
+// platform's trail says which tenant a key belongs to.
+func auditAPIKey(m *Module, r *http.Request, action, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(tenant.With(r.Context(), tenant.Platform)), 3*time.Second)
+	defer cancel()
+	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, action, id, "success", map[string]any{"tenant": tenant.Of(r.Context()).String()}))
 }

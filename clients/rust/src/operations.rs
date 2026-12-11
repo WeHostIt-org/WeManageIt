@@ -636,6 +636,75 @@ impl Client {
         self.call("PUT", &crate::path("/api/tenants/{id}/sections", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List plans.
+    ///
+    /// Needs tenants.quotas. Every plan, archived ones last, with its limits and how many open tenants are on it (docs/TENANTS.md, "Plans, quotas and usage"). Plans hold limits only, never prices.
+    ///
+    /// `GET /api/tenancy/plans` · requires administrator.
+    pub async fn list_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/plans", query, None).await
+    }
+
+    /// Create a plan.
+    ///
+    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+    ///
+    /// `POST /api/tenancy/plans` · requires administrator.
+    ///
+    /// Body schema: `TenantPlanInput` in the OpenAPI contract.
+    pub async fn create_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/tenancy/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a plan.
+    ///
+    /// Needs tenants.quotas and a recent sign-in. Current version required (409 when it changed). Every tenant on the plan gets the new limits at once and an entry in its activity; lowering a limit never removes or stops anything, it only refuses new ones. archived hides it from new choices. Plans are never deleted. Audited as tenancy.plan.update.
+    ///
+    /// `PUT /api/tenancy/plans/{plan}` · requires administrator.
+    ///
+    /// Body schema: `TenantPlanInput` in the OpenAPI contract.
+    pub async fn change_plan<B: Serialize + ?Sized>(&self, plan: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenancy/plans/{plan}", &[("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read every tenant's usage.
+    ///
+    /// Needs tenants.quotas. For each metered kind, the 20 open tenants using most, by share of their limit and then by use, counted from their rows now.
+    ///
+    /// `GET /api/tenancy/usage` · requires administrator.
+    pub async fn read_every_tenant_s_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/usage", query, None).await
+    }
+
+    /// Read daily usage.
+    ///
+    /// Needs tenants.quotas. The usage API for billing and reports: one row per tenant, kind and day (UTC) from from to to (YYYY-MM-DD; the last 31 days by default, at most 366), optionally of one tenant (tenant). Counts are the highest seen that day, Flow runs those started that day, monthly kinds the month so far. At most 100000 rows; 400 days are kept.
+    ///
+    /// `GET /api/tenancy/usage/daily` · requires administrator.
+    pub async fn read_daily_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/usage/daily", query, None).await
+    }
+
+    /// Read a tenant's quota.
+    ///
+    /// Needs tenants.quotas. The tenant's plan, its overrides, the limits that apply (an override replaces the plan's limits for its kind) and its usage of every kind with state ok, near, at or over.
+    ///
+    /// `GET /api/tenants/{id}/quota` · requires administrator.
+    pub async fn read_tenant_s_quota(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/quota", &[("id", id)]), query, None).await
+    }
+
+    /// Set a tenant's plan and limits.
+    ///
+    /// Needs tenants.quotas and a recent sign-in. planId (null for none), overrides and the quota's version (0 the first time; 409 when it changed). An archived plan cannot be newly chosen. Lowering a limit below use removes and stops nothing: below lists the kinds now over their limit, where new ones are refused. Audited in both trails as tenancy.quota.update.
+    ///
+    /// `PUT /api/tenants/{id}/quota` · requires administrator.
+    ///
+    /// Body schema: `TenantQuotaInput` in the OpenAPI contract.
+    pub async fn set_tenant_s_plan_and_limits<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/quota", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Check a provider's connection.
     ///
     /// Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
