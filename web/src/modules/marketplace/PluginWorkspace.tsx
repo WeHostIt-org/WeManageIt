@@ -1462,7 +1462,7 @@ function TableView({
       {running && (
         <ActionDialog
           action={running.action}
-          subject={running.row ? label(running.row) : undefined}
+          subject={running.row ? subject(running.row) : undefined}
           row={running.row}
           options={actionOptions}
           confirmText={confirmWanted(
