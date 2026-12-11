@@ -90,6 +90,10 @@ CREATE TABLE items(id uuid PRIMARY KEY, owner_id uuid REFERENCES owners(id) ON D
 CREATE TABLE events(id bigserial PRIMARY KEY, item_id uuid NOT NULL REFERENCES items(id) ON DELETE CASCADE, state text NOT NULL, resolved timestamptz);
 CREATE UNIQUE INDEX events_open ON events(item_id) WHERE resolved IS NULL;
 CREATE INDEX events_state ON events(state DESC);
+-- A foreign key may rest on a unique index rather than a constraint.
+ALTER TABLE owners ADD COLUMN ref uuid;
+CREATE UNIQUE INDEX owners_ref ON owners(ref);
+ALTER TABLE items ADD COLUMN owner_ref uuid REFERENCES owners(ref);
 INSERT INTO owners VALUES ('11111111-1111-1111-1111-111111111111','alice','admin','{a,"b c"}'),('22222222-2222-2222-2222-222222222222','bob',DEFAULT,DEFAULT);
 INSERT INTO items VALUES ('33333333-3333-3333-3333-333333333333','11111111-1111-1111-1111-111111111111','{"k":"tab\tnew\nline","q":"\\."}',E'back\\slash\nand\ttab and \\. alone','1.5','2026-01-02T03:04:05Z'),
  ('44444444-4444-4444-4444-444444444444',NULL,'[]',NULL,NULL,'2026-02-03T04:05:06Z'),
