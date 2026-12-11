@@ -356,6 +356,7 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 	if owner != "" {
 		outcome += "; workspace " + owner
 	}
+	outcome += switchChanges(p.Manifest.Connection.Fields, old, values)
 	platform.Audit(m.DB, r, "plugin.connection", p.ID+"/"+id, outcome)
 	if p.Manifest.API >= 6 && p.Manifest.Connection.Scopes != nil {
 		// The connection's scopes are read again once it is saved.

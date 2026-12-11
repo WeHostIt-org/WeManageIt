@@ -110,6 +110,11 @@ func TestAPI10(t *testing.T) {
 	// 2. The switch on: each part of the API gets its own key, a path under
 	//    neither gets none, and the handler never sees either key.
 	save("true")
+	var outcome string
+	db.QueryRow(ctx, `SELECT outcome FROM audit WHERE action='plugin.connection' ORDER BY id DESC LIMIT 1`).Scan(&outcome)
+	if !strings.Contains(outcome, "turned on internal") {
+		t.Fatalf("the private switch is not in the audit trail: %q", outcome)
+	}
 	w, res = call()
 	if w.Code != 200 || res.Error != "" {
 		t.Fatalf("call: %d %s", w.Code, w.Body)

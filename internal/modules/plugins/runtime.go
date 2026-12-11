@@ -704,7 +704,7 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The plugin changed since you opened its settings; reload and try again")
 		return
 	}
-	platform.Audit(m.DB, r, "plugin.connection", id, "success")
+	platform.Audit(m.DB, r, "plugin.connection", id, "success"+switchChanges(p.Manifest.Connection.Fields, old, values))
 	platform.JSON(w, 200, map[string]int{"revision": in.Revision + 1})
 }
 

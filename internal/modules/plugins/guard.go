@@ -86,6 +86,33 @@ func auditResource(plugin, handler string, h pluginkit.Handler, args map[string]
 	return truncate(out, 500)
 }
 
+// switchChanges names the connection's boolean fields an edit turned on or
+// off, for its audit entry: so turning on an action's switch (enabledBy)
+// or an address's private switch (API 10) says who did it and when.
+func switchChanges(fields []pluginkit.Field, old, values map[string]string) string {
+	var on, off []string
+	for _, f := range fields {
+		if f.Type != "boolean" {
+			continue
+		}
+		was, is := old[f.ID] == "true", values[f.ID] == "true"
+		switch {
+		case is && !was:
+			on = append(on, f.ID)
+		case was && !is:
+			off = append(off, f.ID)
+		}
+	}
+	out := ""
+	if len(on) > 0 {
+		out += "; turned on " + strings.Join(on, ", ")
+	}
+	if len(off) > 0 {
+		out += "; turned off " + strings.Join(off, ", ")
+	}
+	return out
+}
+
 // PluginRight is a right an installed plugin declares, as Core's rights
 // list shows it.
 type PluginRight struct {
