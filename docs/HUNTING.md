@@ -47,9 +47,9 @@ over each reader's own Servers. Only its owner or an administrator changes or de
 
 ## Exports and rules
 
-- **Export CSV** and **Export JSON** download up to 10,000 matches, newest first, as you see them. Credentials in
-  free text are masked, and CSV cells that a spreadsheet could read as a formula are quoted. Exports are audited
-  (`hunt.export`).
+- **Export CSV** and **Export JSON** download up to 10,000 matches, newest first, as you see them, and at most
+  32 MiB. Credentials in free text are masked, and CSV cells that a spreadsheet could read as a formula are quoted,
+  also after leading spaces. Exports are audited (`hunt.export`).
 - **Make a Rule** opens the Detections rule editor with a draft: the same source and condition, grouped by the first
   counted field. Review the kind, window and severity, test it, then save it. Saving it needs the **Detection rules**
   right, like any rule.
@@ -65,7 +65,8 @@ period (30 days by default) are kept truncated to their network, and hunts show 
 - A hunt reads at most 200,000 records of the period (and as many of the period before when comparing) within 20
   seconds; past that it says the counts are of the newest records read, or stops and asks for a narrower hunt.
 - Traffic over more than 24 hours is read per hour.
-- Four hunts run at once on each Core; a fifth is asked to try again in a moment.
+- Four hunts and exports run at once on each Core, and at most two of them for one person, so one person cannot
+  keep others from hunting; past either limit you are asked to try again in a moment.
 - A condition is at most 4 KiB.
 
 ## API

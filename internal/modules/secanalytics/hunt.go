@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strings"
@@ -28,6 +29,10 @@ import (
 const (
 	// maxHunts is how many hunts run at once on one Core.
 	maxHunts = 4
+	// maxHuntsPerPerson is how many of them one person may run at once.
+	maxHuntsPerPerson = 2
+	// huntExportBytes is the most an export writes.
+	huntExportBytes = 32 << 20
 	// huntRead is the most records a hunt reads for each period.
 	huntRead = 200000
 	// huntTime is how long a hunt may take.
@@ -159,17 +164,39 @@ func (m *Module) huntCheck(ctx context.Context, u platform.User, in *HuntRun) (s
 	return sc, where, pushdowns(in.Source, node), 0, nil
 }
 
-// huntSlot takes one of the Core's hunt slots, or says there is none.
-func (m *Module) huntSlot() (func(), bool) {
+var errHuntMine = fmt.Errorf("You have %d hunts running; wait for one to finish", maxHuntsPerPerson)
+
+// huntSlot takes one of the Core's hunt slots for a person, or says why
+// there is none: a person runs at most maxHuntsPerPerson at once, so one
+// viewer cannot hold every slot.
+func (m *Module) huntSlot(user string) (func(), error) {
+	m.huntMu.Lock()
 	if m.hunts == nil {
 		m.hunts = make(chan struct{}, maxHunts)
 	}
+	if m.huntBy == nil {
+		m.huntBy = map[string]int{}
+	}
+	if m.huntBy[user] >= maxHuntsPerPerson {
+		m.huntMu.Unlock()
+		return nil, errHuntMine
+	}
 	select {
 	case m.hunts <- struct{}{}:
-		return func() { <-m.hunts }, true
 	default:
-		return nil, false
+		m.huntMu.Unlock()
+		return nil, errHuntBusy
 	}
+	m.huntBy[user]++
+	m.huntMu.Unlock()
+	return func() {
+		m.huntMu.Lock()
+		if m.huntBy[user]--; m.huntBy[user] <= 0 {
+			delete(m.huntBy, user)
+		}
+		m.huntMu.Unlock()
+		<-m.hunts
+	}, nil
 }
 
 // huntRead reads a period of a source for a hunt.
@@ -300,9 +327,9 @@ func (m *Module) runHunt(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, code, err.Error())
 		return
 	}
-	release, ok := m.huntSlot()
-	if !ok {
-		platform.Error(w, 429, errHuntBusy.Error())
+	release, err := m.huntSlot(u.ID)
+	if err != nil {
+		platform.Error(w, 429, err.Error())
 		return
 	}
 	defer release()
@@ -321,8 +348,11 @@ func (m *Module) runHunt(w http.ResponseWriter, r *http.Request) {
 }
 
 // csvCell keeps a value from being read as a formula by spreadsheets.
+// Spreadsheets skip leading spaces before reading a formula, and some read
+// a full-width equals sign as one.
 func csvCell(s string) string {
-	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+	t := strings.TrimLeft(s, "  ")
+	if t != "" && (strings.ContainsRune("=+-@\t\r\n", rune(t[0])) || strings.HasPrefix(t, "＝")) {
 		return "'" + s
 	}
 	return s
@@ -347,9 +377,9 @@ func (m *Module) exportHunt(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, code, err.Error())
 		return
 	}
-	release, ok := m.huntSlot()
-	if !ok {
-		platform.Error(w, 429, errHuntBusy.Error())
+	release, err := m.huntSlot(u.ID)
+	if err != nil {
+		platform.Error(w, 429, err.Error())
 		return
 	}
 	defer release()
@@ -377,9 +407,22 @@ func (m *Module) exportHunt(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "no-store")
+	// The file is written as it is made, and stops at huntExportBytes.
+	lw := &limitWriter{w: w, left: huntExportBytes}
 	if format == "json" {
 		h.Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(out)
+		_, _ = lw.Write([]byte("["))
+		for i, rec := range out {
+			b, _ := json.Marshal(rec)
+			if i > 0 {
+				b = append([]byte(","), b...)
+			}
+			if !lw.fits(len(b) + 1) {
+				break
+			}
+			_, _ = lw.Write(b)
+		}
+		_, _ = w.Write([]byte("]\n"))
 		return
 	}
 	cols := map[string]bool{}
@@ -398,19 +441,48 @@ func (m *Module) exportHunt(w http.ResponseWriter, r *http.Request) {
 	if len(names) > 40 {
 		names = names[:40]
 	}
+	h.Set("Content-Type", "text/csv; charset=utf-8")
 	var b bytes.Buffer
 	cw := csv.NewWriter(&b)
-	_ = cw.Write(append([]string{"at", "server"}, names...))
+	head := []string{"at", "server"}
+	for _, k := range names {
+		head = append(head, csvCell(k))
+	}
+	_ = cw.Write(head)
 	for _, rec := range out {
 		row := []string{rec.At.UTC().Format(time.RFC3339), csvCell(rec.Server)}
 		for _, k := range names {
 			row = append(row, csvCell(rec.Fields[k]))
 		}
 		_ = cw.Write(row)
+		cw.Flush()
+		if !lw.fits(b.Len()) {
+			break
+		}
+		_, _ = lw.Write(b.Bytes())
+		b.Reset()
 	}
 	cw.Flush()
-	h.Set("Content-Type", "text/csv; charset=utf-8")
-	_, _ = w.Write(b.Bytes())
+	if b.Len() > 0 && lw.fits(b.Len()) {
+		_, _ = lw.Write(b.Bytes())
+	}
+}
+
+// limitWriter writes up to left bytes.
+type limitWriter struct {
+	w    io.Writer
+	left int
+}
+
+// fits says whether n more bytes may be written.
+func (l *limitWriter) fits(n int) bool { return n <= l.left }
+
+func (l *limitWriter) Write(p []byte) (int, error) {
+	if len(p) > l.left {
+		return 0, io.ErrShortWrite
+	}
+	l.left -= len(p)
+	return l.w.Write(p)
 }
 
 // HuntQueryInput is a hunt kept to run again.

@@ -229,8 +229,31 @@ func numText(v *float64, unit string) string {
 	return strconv.FormatFloat(*v, 'f', -1, 64) + unit
 }
 
+// mdCell writes a name as plain Markdown text: every character Markdown
+// reads as markup (links, images, emphasis, code, tables, HTML) is
+// escaped, and "://" is broken so no renderer turns an address into a
+// link.
 func mdCell(s string) string {
-	return strings.NewReplacer("|", "\\|", "\n", " ", "\r", " ", "<", "&lt;", ">", "&gt;").Replace(s)
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r == '\n' || r == '\r' || r == '\t':
+			b.WriteByte(' ')
+		case r == '<':
+			b.WriteString("&lt;")
+		case r == '>':
+			b.WriteString("&gt;")
+		case r == '&':
+			b.WriteString("&amp;")
+		case strings.ContainsRune("\\`*_{}[]()#+-.!|~:/", r):
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r < 0x20 || r == 0x7f:
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }
 
 // Markdown writes the digest for people and notification channels.
@@ -430,6 +453,9 @@ func (m *Module) digestReport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// maxDigestText is the most of the digest's text a channel gets.
+const maxDigestText = 30000
+
 // SendInput sends the digest now.
 type SendInput struct {
 	Days int `json:"days"`
@@ -446,8 +472,8 @@ func (m *Module) sendDigestNow(ctx context.Context, days int, by string) (Securi
 		return d, err
 	}
 	text := d.Markdown()
-	if len(text) > 30000 {
-		text = text[:30000] + "\n\n… (download the full report from Security Reports)"
+	if len(text) > maxDigestText {
+		text = clipBytes(text, maxDigestText) + "\n\n… (download the full report from Security Reports)"
 	}
 	title := fmt.Sprintf("%s: %d hits, %d Cases open, %d secrets open", d.Title, d.Hits.Total, d.Cases.OpenNow, d.Other.SecretsOpen)
 	if err = m.Notify(ctx, "security_report:digest:"+d.GeneratedAt.Format(time.RFC3339), title, text); err != nil {

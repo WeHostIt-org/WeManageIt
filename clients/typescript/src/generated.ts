@@ -4091,13 +4091,13 @@ export interface Operations {
   readServerSAssessmentResults(id: string, query?: Query): Promise<AssessResults>;
   /**
    * Run a hunt.
-   * A condition in the rules' language over one source (events, flows, logs, fim; audit for administrators) in the last 1-168 hours, on the Servers the reader may read (one with server). Reads up to 200,000 records per period within 20 seconds (504 past it); lists up to 500 matches (limit, 200 by default, newest first, credentials in free text masked); counts matches in 24 slices and, with compare, the period before; counts the 10 most common values of up to 3 fields (facets). Four hunts run at once per Core (429 past it). logs need Observe (409).
+   * A condition in the rules' language over one source (events, flows, logs, fim; audit for administrators) in the last 1-168 hours, on the Servers the reader may read (one with server). Reads up to 200,000 records per period within 20 seconds (504 past it); lists up to 500 matches (limit, 200 by default, newest first, credentials in free text masked); counts matches in 24 slices and, with compare, the period before; counts the 10 most common values of up to 3 fields (facets). Four hunts run at once per Core and two per person (429 past either). logs need Observe (409).
    * `POST /api/hunt/run` · requires any role.
    */
   runHunt(body: HuntRun): Promise<HuntResult>;
   /**
    * Export a hunt.
-   * format=csv (default) or json: up to 10,000 matches of the hunt, newest first, as the reader may see them, credentials in free text masked and CSV cells that could be read as formulas quoted. Same limits as running it. Audited (hunt.export).
+   * format=csv (default) or json: up to 10,000 matches of the hunt, newest first, as the reader may see them, credentials in free text masked and CSV cells that could be read as formulas quoted. Same limits as running it. Written as it is made and cut at 32 MiB. Audited (hunt.export).
    * `POST /api/hunt/export` · requires any role.
    */
   exportHunt(body: HuntRun): Promise<HuntExport>;
@@ -4139,7 +4139,7 @@ export interface Operations {
   listSecretFindings(query?: Query): Promise<SecretFinding[]>;
   /**
    * Mark a secret finding.
-   * open, resolved (the secret was rotated) or false_positive, with a note of up to 500 characters (credentials in it masked). Needs an operator, the Detection Rules or Security Analysis right, or an administrator, and read access to the finding's Server (404 otherwise). Resolves its alert. A resolved secret seen again opens again. Audited (secrets.finding.status).
+   * open, resolved (the secret was rotated) or false_positive, with a note of up to 500 characters (credentials in it masked). Needs an operator, the Detection Rules or Security Analysis right, or an administrator, read access to the finding's Server (404 otherwise) and write access to it (403 otherwise; findings of no Server need an administrator). Resolves its alert. A resolved secret seen again opens again. Audited (secrets.finding.status).
    * `POST /api/secret-scanning/findings/{id}/status` · requires any role.
    */
   markSecretFinding(id: string, body: SecretStatusInput): Promise<SecretFinding>;

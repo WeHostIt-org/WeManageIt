@@ -37,8 +37,9 @@ reach. Sending it is for administrators.
 ## Downloads
 
 **Download Markdown** and **Download CSV** save the digest as you see it. The CSV has one row per figure (section,
-metric, value), then the top rules; cells that a spreadsheet could read as a formula are quoted. Downloads are
-audited (`security.report.download`). The API also returns it as JSON.
+metric, value), then the top rules; cells that a spreadsheet could read as a formula are quoted. In the Markdown,
+rule names are written as plain text: characters Markdown reads as links, images, emphasis, code, table cells or HTML
+are escaped. Downloads are audited (`security.report.download`). The API also returns it as JSON.
 
 ## Sending and the weekly digest
 
