@@ -83,7 +83,7 @@ func (m *Module) socket(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
-	client, err := egressClient(pin, e.Private && e.named(target.Host))
+	client, err := egressClient(pin, e.Private && e.named(target.Host), target.Host)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return

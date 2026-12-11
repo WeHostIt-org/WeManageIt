@@ -65,6 +65,39 @@ func TestCredentialScope(t *testing.T) {
 	}
 }
 
+// TestEgressDialer: with a private network switch on, Core still never
+// connects to this machine or a link-local or metadata address that a name
+// resolved to (however the address is written), and reaches loopback only
+// for an address typed as loopback.
+func TestEgressDialer(t *testing.T) {
+	control := func(private, loopback bool, addr string) error {
+		return egressDialer(private, loopback).Control("tcp", addr, nil)
+	}
+	for _, addr := range []string{"127.0.0.1:5432", "[::1]:8080", "[::ffff:127.0.0.1]:80", "[64:ff9b::7f00:1]:80", "[2002:7f00:1::]:80",
+		"0.0.0.0:80", "[::]:80", "169.254.10.1:80", "[fe80::1]:80", "169.254.169.254:80", "[::ffff:169.254.169.254]:80",
+		"[64:ff9b::a9fe:a9fe]:80", "[fd00:ec2::254]:80", "100.100.100.200:80"} {
+		if control(true, false, addr) == nil {
+			t.Errorf("%s reached with the private switch on", addr)
+		}
+	}
+	for _, addr := range []string{"10.0.0.5:443", "192.168.1.2:443", "[fd12::5]:443", "100.64.0.1:443"} {
+		if control(true, false, addr) != nil {
+			t.Errorf("%s refused with the private switch on", addr)
+		}
+		if control(false, false, addr) == nil {
+			t.Errorf("%s reached with the private switch off", addr)
+		}
+	}
+	if control(true, true, "127.0.0.1:8080") != nil || control(true, true, "169.254.10.1:80") == nil || control(false, true, "127.0.0.1:8080") == nil {
+		t.Error("an address typed as loopback reaches loopback only, and only with the switch on")
+	}
+	for host, want := range map[string]bool{"localhost:80": true, "127.0.0.1": true, "[::1]:8080": true, "panel.example": false, "10.0.0.1": false} {
+		if typedLoopback(host) != want {
+			t.Errorf("typedLoopback(%s) = %v", host, !want)
+		}
+	}
+}
+
 // TestRelayPort: a host Core reaches for a handler is reached on its own
 // port only.
 func TestRelayPort(t *testing.T) {
