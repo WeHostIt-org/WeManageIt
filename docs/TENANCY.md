@@ -458,7 +458,7 @@ After adoption Core's queries are unchanged (the differences are noise): the own
 
 With one tenant the hook never changes the setting after a connection's first use, so it adds nothing. A query on a connection last used by another tenant pays one extra round trip.
 
-Adoption of a full Core (`TestTenancyInventory` and `TestTenancyUpgrade` log it): 473 tables, of which Adopt changes 471 (`jobs` and `schedules` already have `tenant_id` from `tenancy.Own`, so Adopt only records them), in 1.4 s on a new installation and 2.3 s when upgrading a populated one, once; 33 ms on every later start, when it only reads the catalog. Each Core start in the server tests pays the first figure, which adds roughly two minutes across CI's server shards.
+Adoption of a full Core (`TestTenancyInventory` and `TestTenancyUpgrade` log it): 508 tables, of which Adopt changes 503 (the other five already have `tenant_id` from their own module, `jobs`, `schedules` and `flows` among them through `tenancy.Own`, so Adopt only records them), in 0.6 s on a new installation and 1.0 s when upgrading a populated one (measured on a busy shared machine), once; 33 ms on every later start, when it only reads the catalog. Each Core start in the server tests pays the first figure, which adds roughly two minutes across CI's server shards.
 
 ### TN5
 
