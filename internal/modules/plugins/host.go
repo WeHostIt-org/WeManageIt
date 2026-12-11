@@ -91,6 +91,9 @@ type invocation struct {
 	// (guard.go): a handler that needs a person's right, switch or Change
 	// Calendar answer runs only with it set.
 	Guarded bool
+	// Console says Core itself runs a console's open handler (API 12,
+	// consoles.go); no other path may run one.
+	Console bool
 }
 
 type invocationKey struct{}
@@ -184,6 +187,11 @@ type Host struct {
 	// actions are refused.
 	HoldsRight func(ctx context.Context, userID, right string) bool
 	ChangeGate func(ctx context.Context, u platform.User, kind, label string, servers []string) error
+	// API 12 (consoles.go). Session names the browser session a request
+	// came with ("" for a token); SessionAlive returns a check that fails
+	// once that session is signed out, revoked or expired.
+	Session      func(r *http.Request) string
+	SessionAlive func(r *http.Request) func(ctx context.Context) error
 }
 
 // hostCall is one request from a handler.

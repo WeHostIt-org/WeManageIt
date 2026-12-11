@@ -424,6 +424,12 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		// Flow step, a provisioner or a queued job that skipped call().
 		return Result{Error: fmt.Sprintf("%s runs only when a person calls it and Core's checks for it pass", name)}, nil
 	}
+	if b.Manifest.API >= 12 && b.Manifest.IsConsoleOpen(name) && !inv.Console {
+		// A console's open handler returns what Core dials with, such as a
+		// short-lived token: Core alone runs it (consoles.go), never the
+		// page, a Flow or anything else that would hand its answer on.
+		return Result{Error: fmt.Sprintf("%s opens a console; only WeManageIt runs it", name)}, nil
+	}
 	var g grant
 	if inv.NotifyHosts != nil {
 		// A Notifications handler reaches only the hosts its source or

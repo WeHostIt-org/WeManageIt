@@ -33,6 +33,7 @@ import { ErrorBox, Modal } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { PluginChart } from "./Chart";
 import { EventsPanel } from "./Events";
+import { PluginConsole } from "./Console";
 import {
   Ago,
   Facts,
@@ -777,6 +778,19 @@ function SectionBody({
       return <FactsView plugin={plugin} view={v} />;
     case "chart":
       return <ChartView plugin={plugin} view={v} />;
+    case "console": {
+      const c = plugin.manifest.consoles?.find((c) => c.id === v.console);
+      if (!c) return null;
+      return (
+        <PluginConsole
+          plugin={plugin.id}
+          console={c.id}
+          label={v.title ?? c.label}
+          connection={connection}
+          args={bound}
+        />
+      );
+    }
     case "view":
       return (
         <ViewBlocks

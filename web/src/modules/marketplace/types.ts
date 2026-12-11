@@ -90,7 +90,7 @@ export type Detail = {
 };
 
 export type View = {
-  type: "table" | "facts" | "form" | "view" | "chart";
+  type: "table" | "facts" | "form" | "view" | "chart" | "console";
   title?: string;
   source?: string;
   args?: Record<string, unknown>;
@@ -122,6 +122,8 @@ export type View = {
   danger?: boolean;
   confirm?: string;
   requires?: string;
+  // API 12: the declared console a console section shows.
+  console?: string;
 };
 
 // Tab is one tab of a plugin's page; requires names a capability (API 5).
@@ -229,6 +231,25 @@ export type Manifest = {
   // API 4: events and their sources.
   events?: PluginEvent[] | null;
   sources?: Source[] | null;
+  // API 12: live consoles Core relays; input is who may type a line.
+  consoles?: PluginConsoleDecl[] | null;
+};
+
+export type PluginConsoleDecl = {
+  id: string;
+  label: string;
+  open: string;
+  right: string;
+  enabledBy: string;
+  // Ports its socket may use on hosts other than the connection's own.
+  ports?: number[] | null;
+  input?: {
+    right: string;
+    enabledBy: string;
+    max?: number;
+    perMinute?: number;
+    change?: boolean;
+  };
 };
 
 export type Contributes = {
