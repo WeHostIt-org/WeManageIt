@@ -504,6 +504,21 @@
           "pages": ["Assessments"]
         },
         {
+          "file": "HUNTING.md",
+          "label": "Hunting",
+          "pages": ["Hunt"]
+        },
+        {
+          "file": "SECRET-SCANNING.md",
+          "label": "Secret Scanning",
+          "pages": ["Secret Scanning"]
+        },
+        {
+          "file": "SECURITY-REPORTS.md",
+          "label": "Security Reports",
+          "pages": ["Security Reports"]
+        },
+        {
           "file": "CROWDSEC.md",
           "label": "CrowdSec and Intrusion Protection",
           "pages": ["CrowdSec", "Intrusion protection"]

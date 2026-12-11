@@ -29,6 +29,9 @@ import { useLiveRead } from "../firewall/live";
 import {
   caseModes,
   cleanDefinition,
+  coverageFilter,
+  coveragePercent,
+  coverageText,
   emptyDefinition,
   emptyRule,
   groupText,
@@ -48,6 +51,7 @@ import {
   suggestSuppression,
   suppressionHours,
   type CaseMode,
+  type Coverage,
   type Detection,
   type Overview,
   type Rule,
@@ -59,12 +63,16 @@ import {
   type Suppression,
   type TestResult,
 } from "./model";
+import { draftKey } from "../hunt/model";
+import "./coverage.css";
 
-type TabId = "overview" | "hits" | "rules" | "settings";
+type TabId = "overview" | "hits" | "rules" | "coverage" | "settings";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
-  return t === "hits" || t === "rules" || t === "settings" ? t : "overview";
+  return t === "hits" || t === "rules" || t === "coverage" || t === "settings"
+    ? t
+    : "overview";
 }
 
 function setHash(tab: TabId) {
@@ -1641,6 +1649,145 @@ function SettingsTab() {
   );
 }
 
+function CoverageTab({ version }: { version: number }) {
+  const [data, setData] = useState<Coverage | null>(null),
+    [error, setError] = useState(""),
+    [show, setShow] = useState<"all" | "gaps" | "covered" | "hits">("all");
+  useEffect(() => {
+    api<Coverage>("/detections/coverage")
+      .then((c) => {
+        setData(c);
+        setError("");
+      })
+      .catch((e) => setError(message(e)));
+  }, [version]);
+  if (!data)
+    return error ? (
+      <ErrorBox error={error} />
+    ) : (
+      <LoadingPlaceholder label="Loading coverage…" kind="card" />
+    );
+  const tactics = coverageFilter(data, show);
+  return (
+    <>
+      <MetricStrip
+        label="ATT&CK coverage"
+        items={[
+          {
+            label: "Techniques Covered",
+            value: `${data.totals.covered} of ${data.totals.techniques}`,
+            detail: `${coveragePercent(data)}%`,
+          },
+          { label: "Rules Not Enabled", value: data.totals.drafted },
+          { label: "Gaps", value: data.totals.gaps },
+          {
+            label: "With Hits",
+            value: data.totals.withHits,
+            detail: "last 30 days",
+          },
+        ]}
+      />
+      <div className="toolbar" role="group" aria-label="Coverage view">
+        <Field label="Show">
+          <select
+            value={show}
+            onChange={(e) => setShow(e.target.value as typeof show)}
+          >
+            <option value="all">Every Technique</option>
+            <option value="gaps">Gaps and Rules Not Enabled</option>
+            <option value="covered">Covered</option>
+            <option value="hits">With Hits in 30 Days</option>
+          </select>
+        </Field>
+        <HelpTip as="span" doc="detections">
+          Rules count toward the techniques their attack.tNNNN tags name;
+          sub-techniques count toward their technique. Hits are of the Servers
+          you can read.
+        </HelpTip>
+      </div>
+      {tactics.length === 0 ? (
+        <Empty title="Nothing to Show">
+          No technique matches this view. Choose Every Technique to see the
+          whole matrix.
+        </Empty>
+      ) : (
+        <div className="coverage-matrix">
+          {tactics.map((ta) => (
+            <section
+              key={ta.id}
+              className="coverage-tactic"
+              aria-labelledby={`tactic-${ta.id}`}
+            >
+              <h3 id={`tactic-${ta.id}`}>
+                {ta.name}{" "}
+                <span className="muted">
+                  {ta.covered} of{" "}
+                  {data.tactics.find((t) => t.id === ta.id)?.techniques
+                    .length ?? 0}
+                </span>
+              </h3>
+              <ul className="plain-list">
+                {ta.techniques.map((t) => {
+                  const st = coverageText(t);
+                  return (
+                    <li key={t.id} className={`coverage-cell ${t.status}`}>
+                      <a
+                        href={mitreURL(t.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="coverage-name"
+                      >
+                        {t.id} {t.name}
+                      </a>
+                      <Status tone={st.tone}>{st.text}</Status>
+                      {t.hits30d > 0 && (
+                        <span className="muted">
+                          {t.hits30d.toLocaleString()} hits
+                        </span>
+                      )}
+                      {t.rules.length > 0 && (
+                        <ul className="plain-list coverage-rules">
+                          {t.rules.map((r) => (
+                            <li key={r.id + r.tag}>
+                              {r.name}
+                              {r.tag !== t.id && (
+                                <span className="muted"> ({r.tag})</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {data.other.length > 0 && show === "all" && (
+        <Panel title="Other Techniques Rules Name">
+          <ul className="plain-list">
+            {data.other.map((t) => (
+              <li key={t.id}>
+                <a href={mitreURL(t.id)} target="_blank" rel="noreferrer">
+                  {t.id}
+                </a>{" "}
+                {t.rules.map((r) => r.name).join(", ")}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <p className="help-text">
+        The matrix is the part of MITRE ATT&CK for Enterprise that can happen on
+        Linux Servers, containers and WeManageIt itself. ATT&CK is a registered
+        trademark of The MITRE Corporation.
+      </p>
+    </>
+  );
+}
+
 export default function DetectionsPage({ user }: { user: User }) {
   const admin = user.role === "admin";
   const [tab, setTab] = useState<TabId>(() => {
@@ -1683,6 +1830,18 @@ export default function DetectionsPage({ user }: { user: User }) {
   }, [load]);
   useLive(["api:/detections"], load);
   useLiveRead(load, 15, paused || tab !== "overview");
+  // A hunt's Make a Rule leaves a draft here (docs/HUNTING.md).
+  useEffect(() => {
+    const raw = sessionStorage.getItem(draftKey);
+    if (!raw) return;
+    sessionStorage.removeItem(draftKey);
+    try {
+      const start = JSON.parse(raw) as RuleInput;
+      setEditing({ start: { ...emptyRule(), ...start, status: "draft" } });
+    } catch {
+      /* a draft that does not read is dropped */
+    }
+  }, []);
   const changed = () => {
     setVersion((v) => v + 1);
     void load();
@@ -1695,6 +1854,7 @@ export default function DetectionsPage({ user }: { user: User }) {
     { id: "overview", label: "Overview" },
     { id: "hits", label: "Hits" },
     { id: "rules", label: "Rules" },
+    { id: "coverage", label: "Coverage" },
     ...(admin ? [{ id: "settings", label: "Settings" }] : []),
   ];
   const canManage = overview?.canManage ?? false;
@@ -1766,6 +1926,7 @@ export default function DetectionsPage({ user }: { user: User }) {
             onChanged={changed}
           />
         )}
+        {tab === "coverage" && <CoverageTab version={version} />}
         {tab === "settings" && admin && <SettingsTab />}
       </Tabs>
       {hit && (

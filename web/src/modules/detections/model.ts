@@ -399,3 +399,87 @@ function quote(v: string): string {
   if (/^[0-9a-fA-F:.]+(\/\d+)?$/.test(v) && /[.:]/.test(v)) return v;
   return '"' + v.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
 }
+
+export type CoverageRule = {
+  id: string;
+  name: string;
+  state: RuleState;
+  tag: string;
+  hits30d: number;
+};
+export type CoverageStatus = "covered" | "drafted" | "gap";
+export type CoverageTechnique = {
+  id: string;
+  name: string;
+  status: CoverageStatus;
+  enabled: number;
+  rules: CoverageRule[];
+  hits30d: number;
+};
+export type CoverageTactic = {
+  id: string;
+  name: string;
+  techniques: CoverageTechnique[];
+  covered: number;
+};
+export type Coverage = {
+  tactics: CoverageTactic[];
+  other: CoverageTechnique[];
+  totals: {
+    techniques: number;
+    covered: number;
+    drafted: number;
+    gaps: number;
+    withHits: number;
+  };
+};
+
+/** coverageText says a technique's coverage in words, so it never rests on
+ * colour alone. */
+export function coverageText(t: CoverageTechnique): {
+  text: string;
+  tone: Tone;
+} {
+  switch (t.status) {
+    case "covered":
+      return {
+        text:
+          t.enabled === 1
+            ? "Covered by 1 rule"
+            : `Covered by ${t.enabled} rules`,
+        tone: "good",
+      };
+    case "drafted":
+      return { text: "Rules not enabled", tone: "warn" };
+    default:
+      return { text: "Gap", tone: "bad" };
+  }
+}
+
+/** coverageFilter keeps the techniques a view asks for. */
+export function coverageFilter(
+  c: Coverage,
+  show: "all" | "gaps" | "covered" | "hits",
+): CoverageTactic[] {
+  return c.tactics
+    .map((ta) => ({
+      ...ta,
+      techniques: ta.techniques.filter((t) =>
+        show === "all"
+          ? true
+          : show === "gaps"
+            ? t.status !== "covered"
+            : show === "covered"
+              ? t.status === "covered"
+              : t.hits30d > 0,
+      ),
+    }))
+    .filter((ta) => ta.techniques.length > 0);
+}
+
+/** coveragePercent is the share of the catalogue's techniques covered. */
+export function coveragePercent(c: Coverage): number {
+  return c.totals.techniques
+    ? Math.round((c.totals.covered / c.totals.techniques) * 100)
+    : 0;
+}

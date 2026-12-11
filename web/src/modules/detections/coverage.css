@@ -1,0 +1,40 @@
+/* Detections' Coverage tab (docs/DETECTIONS.md): the ATT&CK matrix as
+   columns of tactics that wrap on narrow screens. Each technique says its
+   coverage in words; the edge colour only repeats it. */
+.coverage-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+  align-items: start;
+  margin: 12px 0;
+}
+.coverage-tactic h3 {
+  font-size: 0.95rem;
+  margin: 0 0 8px;
+}
+.coverage-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--divider);
+  border-left-width: 4px;
+  border-radius: 6px;
+}
+.coverage-cell.covered {
+  border-left-color: var(--status-good);
+}
+.coverage-cell.drafted {
+  border-left-color: var(--status-warn);
+}
+.coverage-cell.gap {
+  border-left-color: var(--status-bad);
+}
+.coverage-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.coverage-rules {
+  font-size: 0.85rem;
+}

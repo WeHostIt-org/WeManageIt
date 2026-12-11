@@ -1,0 +1,7 @@
+/* Security Reports (docs/SECURITY-REPORTS.md): the digest's panels. */
+.report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
