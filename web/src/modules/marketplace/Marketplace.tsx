@@ -64,6 +64,7 @@ import {
   sourceLabels,
   hostLabels,
 } from "./types";
+import { droppedNodeChecks, nodeGrants, nodeUnguarded } from "./nodegrants";
 import { LandsIn } from "./Preview";
 import {
   AddonDetail,
@@ -72,6 +73,7 @@ import {
   type AddonList,
 } from "./Addons";
 import AppearsIn from "./AppearsIn";
+import { consoleReach } from "./consoleState";
 import { categoryIcon } from "./categoryIcons";
 import { lucideIcon } from "../flows/builder/icons";
 import { areaById, areaIds, areaTitle } from "../../lib/workspaces";
@@ -1194,6 +1196,28 @@ function AccessList({
               : "None"}
         </Status>
       </li>
+      {m.api >= 12 && (m.consoles ?? []).length > 0 && (
+        <li>
+          <div>
+            <strong>Live Consoles</strong>
+            <span>
+              {(m.consoles ?? []).map(consoleReach).join("; ")}. WeManageIt
+              connects for the people allowed to watch.
+            </span>
+          </div>
+          <Status
+            tone={
+              (m.consoles ?? []).some((c) => (c.ports ?? []).length)
+                ? "warn"
+                : "neutral"
+            }
+          >
+            {(m.consoles ?? []).some((c) => (c.ports ?? []).length)
+              ? "Other hosts"
+              : "Own address"}
+          </Status>
+        </li>
+      )}
       <li>
         <div>
           <strong>Secrets</strong>
@@ -1468,6 +1492,17 @@ function grants(m: Manifest) {
   for (const f of c?.complianceFacts ?? []) out.push(`compliance:${f.family}`);
   if ((c?.complianceChecks ?? []).length > 0) out.push("compliance:checks");
   out.push(...unguarded(m));
+  // API 7 (pluginkit grants7): credential types and Flow node changes.
+  out.push(...nodeGrants(m));
+  // API 12 (pluginkit grants12): a console reaches the connection's own
+  // address, or a host its plugin names on a port it declares; a Flow
+  // operation names the guards it goes without.
+  if (m.api >= 12)
+    for (const c of m.consoles ?? []) {
+      out.push(`console:${c.id}`);
+      for (const p of c.ports ?? []) out.push(`console:${c.id}:port:${p}`);
+    }
+  out.push(...nodeUnguarded(m));
   return out.sort();
 }
 
@@ -1521,6 +1556,16 @@ function changes(
           `Drops a check from ${next.handlers[name].label ?? name}: ${checks[check]}`,
         );
     }
+  }
+  out.push(...droppedNodeChecks(next, prev));
+  const consoles = new Map((prev.consoles ?? []).map((c) => [c.id, c]));
+  for (const c of next.consoles ?? []) {
+    const was = consoles.get(c.id);
+    if (!was) out.push(`Opens a live console: ${consoleReach(c)}`);
+    else
+      for (const p of c.ports ?? [])
+        if (!(was.ports ?? []).includes(p))
+          out.push(`Console ${c.label} may now reach port ${p} of other hosts`);
   }
   const host = new Set(prev.host ?? []);
   for (const h of next.host ?? [])

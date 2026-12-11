@@ -170,6 +170,8 @@ function outline(s: View | undefined) {
       return `${s.title ?? "Chart"}: ${s.chart === "bar" ? "bar" : "line"} chart of ${(s.series ?? []).map((x) => x.label).join(" and ")}`;
     case "view":
       return `${s.title ?? "View"}: drawn by the plugin`;
+    case "console":
+      return `${s.title ?? "Console"}: a live console`;
   }
   return (
     parts.slice(0, 4).join(" · ") +
@@ -186,6 +188,7 @@ function MockSection({ view: v }: { view: View }) {
       form: "Form",
       chart: "Chart",
       view: "View",
+      console: "Console",
     }[v.type];
   return (
     <section className={"lands-section" + (v.danger ? " danger" : "")}>
@@ -231,6 +234,10 @@ function MockSection({ view: v }: { view: View }) {
         </div>
       ) : v.type === "chart" ? (
         <MockChart view={v} />
+      ) : v.type === "console" ? (
+        <p className="lands-drawn">
+          A live console WeManageIt connects to, shown as plain text.
+        </p>
       ) : (
         <p className="lands-drawn">
           The plugin draws this section when it runs, from what its{" "}

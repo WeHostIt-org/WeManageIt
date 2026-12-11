@@ -158,7 +158,7 @@ func cancelChildren(ctx context.Context, tx pgx.Tx, parent string) error {
 // registered handler, for work that coordinates several operations (such
 // as moving a stack). The caller holds the locks the operation needs.
 func (m *Module) RunNow(ctx context.Context, p Prepared, out io.Writer) error {
-	h, ok := m.handlers[p.Kind]
+	h, ok := m.handler(p.Kind)
 	if !ok {
 		return errors.New("Unknown operation " + p.Kind)
 	}

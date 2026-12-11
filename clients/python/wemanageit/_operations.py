@@ -3009,6 +3009,16 @@ class Operations:
         """
         return self.call("POST", self._path("/api/plugins/{id}/call/{handler}", {"id": id, "handler": handler}), None, body)
 
+    def ask_for_plugin_console(self, id: str, console: str, body: Any) -> Any:
+        """Ask for a plugin console.
+
+        API 12: needs the connection's operator role, the console's right and its switch on the connection. Returns a single-use ticket valid for one minute; input says whether you may also send lines (the input's right and switch). Non-administrators get 403 for a plugin that is not installed.
+
+        ``POST /api/plugins/{id}/consoles/{console}/tickets`` · requires any role.
+        Body schema: ``PluginConsoleTicketInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/consoles/{console}/tickets", {"id": id, "console": console}), None, body)
+
     def list_what_plugins_add_outside_their_pages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List what plugins add outside their pages.
 

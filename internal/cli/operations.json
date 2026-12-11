@@ -4487,6 +4487,21 @@
     "Status": 200
   },
   {
+    "Name": "askForPluginConsole",
+    "Method": "POST",
+    "Path": "/api/plugins/{id}/consoles/{console}/tickets",
+    "Title": "Ask for a plugin console",
+    "Note": "API 12: needs the connection's operator role, the console's right and its switch on the connection. Returns a single-use ticket valid for one minute; input says whether you may also send lines (the input's right and switch). Non-administrators get 403 for a plugin that is not installed.",
+    "Access": "user",
+    "Input": "PluginConsoleTicketInput",
+    "Output": "PluginConsoleTicket",
+    "Params": [
+      "id",
+      "console"
+    ],
+    "Status": 201
+  },
+  {
     "Name": "listWhatPluginsAddOutsideTheirPages",
     "Method": "GET",
     "Path": "/api/plugins/contributions",
