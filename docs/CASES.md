@@ -133,6 +133,8 @@ Ban actions on a Case are **off** by default. With **Offer Ban Actions** on in *
 offers **Ban with CrowdSec** and **Ban with Fail2ban** for an address. They open the same dialogs as the CrowdSec and
 Fail2ban pages and go through the same path: the **Block and unblock addresses** right, protected addresses, confirmation,
 approvals and audit. Cases only record the request and show its state; nothing is banned from Cases themselves.
+A Fail2ban ban offers the jails the chosen Server actually runs, as the Fail2ban page last read them. When that Server
+runs no jails, or they could not be read, the dialog says so and you choose another Server or CrowdSec.
 Isolating a Server, rotating a secret or disabling a user are not offered: Firewall Management is read-only.
 
 ## Editions
