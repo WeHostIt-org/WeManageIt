@@ -24,8 +24,11 @@ import (
 
 // Version is the policy version. Agents report the version they enforce
 // (agentprotocol.Tenancy); Core sends tenant tasks only to agents that
-// report at least this one.
-const Version = 1
+// report at least this one. Version 2 (TN5 part four review) adds the
+// CPU, process, health check, published port, replica, label and Compose
+// environment checks, so an agent that enforces only version 1 receives no
+// tenant work.
+const Version = 2
 
 // Label marks every object Core creates for a tenant on a node with the
 // tenant's ID. It is set by Core, never taken from the tenant, and the

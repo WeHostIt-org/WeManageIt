@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -48,14 +49,15 @@ func newTenantHarness(t *testing.T) *tenantHarness {
 	h.old, oldKey = enroll(t, mux, token, "old-agent")
 	saved := agentprotocol.Tenancy
 	t.Cleanup(func() { agentprotocol.Tenancy = saved })
-	agentprotocol.Tenancy = "1"
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	for _, a := range []struct {
 		id  agentprotocol.Identity
 		key ed25519.PrivateKey
 	}{{h.shared, h.sharedKey}, {h.dedicated, dedicatedKey}, {h.closed, closedKey}} {
 		signed(t, mux, a.id, a.key, "lease", map[string]string{"ID": "missing"}, 410)
 	}
-	agentprotocol.Tenancy = ""
+	// The old agent enforces the policy before this one.
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version - 1)
 	signed(t, mux, h.old, oldKey, "lease", map[string]string{"ID": "missing"}, 410)
 	ctx := context.Background()
 	if _, err := m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS tenant_nodes(environment_id uuid PRIMARY KEY,mode text NOT NULL,tenant_id bigint,version integer NOT NULL DEFAULT 1,changed_at timestamptz,changed_by text NOT NULL DEFAULT '')`); err != nil {
@@ -200,7 +202,7 @@ func TestTenantWorkDelivered(t *testing.T) {
 	m := h.m
 	// The shared server's agent keeps saying it enforces the policy (an
 	// agent that stops saying so stops receiving tenant work).
-	agentprotocol.Tenancy = "1"
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	ctx, cancel := context.WithTimeout(as(tenantA), 10*time.Second)
 	defer cancel()
 	body := `{"Image":"nginx","HostConfig":{"Memory":1000000,"NanoCpus":1000,"PidsLimit":10,"NetworkMode":"t7-net"}}`
@@ -273,7 +275,7 @@ func TestTenantWorkDelivered(t *testing.T) {
 func TestTenantContainers(t *testing.T) {
 	h := newTenantHarness(t)
 	m := h.m
-	agentprotocol.Tenancy = "1"
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	ctx, cancel := context.WithTimeout(as(tenantA), 10*time.Second)
 	defer cancel()
 	type result struct {

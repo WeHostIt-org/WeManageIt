@@ -504,7 +504,7 @@ What the policy allows, and nothing else: Docker requests to list, inspect, read
 
 **One gate.** `agents.Module.start` is the only function that queues agent tasks and the poll the only place that signs them; `TestTenantGateIsTheOnlyWayToAgents` reads the code and fails when a task is queued or signed anywhere else, so a new module, Flow step, plugin or scheduled job cannot reach agents around the gate. Work done for a tenant must run with the tenant in its context (`tenant.Of`): a job that runs a tenant's work as the platform is not gated.
 
-**Older agents.** Agents report the policy version they enforce (`X-WMI-Agent-Tenancy`); Core sends tenant work only to agents that report at least the current one, so an older agent never receives it.
+**Older agents.** Agents report the policy version they enforce (`X-WMI-Agent-Tenancy`); Core sends tenant work only to agents that report at least the current one, so an older agent never receives it. The policy is at version 2 since the TN5 part four review tightened it (CPU, process and health check limits, published port and replica counts, proxy labels, Compose variables without a value): agents that enforce version 1 receive no tenant work until they are upgraded.
 
 ### Dedicated nodes
 
