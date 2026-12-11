@@ -592,6 +592,9 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 		"tags":               svc("    image: !!binary aGVsbG8=\n"),
 		"volumes from":       svc("    volumes_from: [\"container:" + bravoMade.ID + "\"]\n"),
 		"logging off server": svc("    logging: {driver: syslog, options: {syslog-address: \"udp://10.0.0.1:514\"}}\n"),
+		"agent environment":  svc("    environment: [DOCKER_HOST]\n"),
+		"tight health check": svc("    healthcheck: {test: [CMD, \"true\"], interval: 1ms}\n"),
+		"volume subpath":     svc("    volumes: [{type: volume, source: v, target: /v, volume: {subpath: x}}]\nvolumes:\n  v: {}\n"),
 	}
 	var stackRows int
 	before = agent.recorded()

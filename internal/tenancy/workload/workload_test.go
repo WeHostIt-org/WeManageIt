@@ -80,6 +80,11 @@ func TestComposeHostile(t *testing.T) {
 		"container_name":          compose("    container_name: t8-web\n"),
 		"project name":            "name: t8-app\n" + compose(""),
 		"interpolation":           compose("    environment: [\"X=${HOME}\"]\n"),
+		"agent environment list":  compose("    environment: [DOCKER_HOST]\n"),
+		"agent environment map":   compose("    environment: {DOCKER_HOST: }\n"),
+		"tight health check":      compose("    healthcheck: {test: [CMD, \"true\"], interval: 1ms}\n"),
+		"health interval number":  compose("    healthcheck: {test: [CMD, \"true\"], start_interval: 5}\n"),
+		"volume subpath":          compose("    volumes: [{type: volume, source: v, target: /v, volume: {subpath: ../..}}]\nvolumes:\n  v: {}\n"),
 		"bare variable":           compose("    image: $IMAGE\n"),
 		"variable in key":         compose("    labels: {\"${X}\": y}\n"),
 		"anchor":                  "x-base: &b\n  image: nginx\nservices:\n  web:\n    <<: *b\n",
@@ -157,6 +162,8 @@ func TestComposeAllowed(t *testing.T) {
     image: postgres:18
     deploy: {resources: {limits: {cpus: "1", memory: 1g, pids: 200}}}
     network_mode: none
+    healthcheck: {test: [CMD, "true"], interval: 30s, start_interval: 1s}
+    environment: [MODE=primary, EMPTY=]
 networks:
   back:
     driver: bridge

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -516,6 +517,9 @@ func (v *validator) service(n *yaml.Node, services map[string]bool) error {
 	if err := healthcheck(get(n, "healthcheck")); err != nil {
 		return err
 	}
+	if err := environment(get(n, "environment")); err != nil {
+		return err
+	}
 	return v.limits(n)
 }
 
@@ -634,9 +638,46 @@ func healthcheck(n *yaml.Node) error {
 	}
 	for _, p := range ps {
 		switch p[0].Value {
-		case "test", "interval", "timeout", "retries", "start_period", "start_interval", "disable":
+		case "interval", "start_interval":
+			// Each check runs through the node's shared Docker daemon.
+			s, _ := scalar(p[1])
+			d, err := time.ParseDuration(strings.TrimSpace(s))
+			if err != nil || d < time.Duration(MinHealthInterval) {
+				return refuse("health checks more often than once a second (write the interval as 30s or 1m)")
+			}
+		case "test", "timeout", "retries", "start_period", "disable":
 		default:
 			return refuse("the health check setting " + strconv.Quote(p[0].Value))
+		}
+	}
+	return nil
+}
+
+// environment refuses a variable without a value: Compose fills it from
+// the environment it runs in, which is the agent's, not the tenant's.
+func environment(n *yaml.Node) error {
+	if n == nil {
+		return nil
+	}
+	if n.Kind == yaml.SequenceNode {
+		list, err := texts(n)
+		if err != nil {
+			return err
+		}
+		for _, e := range list {
+			if !strings.Contains(e, "=") {
+				return refuse("environment variables without a value (write NAME=value)")
+			}
+		}
+		return nil
+	}
+	ps, err := pairs(n, "environment")
+	if err != nil {
+		return err
+	}
+	for _, p := range ps {
+		if _, ok := scalar(p[1]); !ok {
+			return refuse("environment variables without a value (write NAME: value)")
 		}
 	}
 	return nil
@@ -766,8 +807,10 @@ func (v *validator) serviceVolumes(n *yaml.Node) error {
 				if err != nil {
 					return err
 				}
+				// Not subpath, which the Engine form refuses too
+				// (VolumeOptions.Subpath): one policy for both.
 				for _, o := range vp {
-					if o[0].Value != "nocopy" && o[0].Value != "subpath" {
+					if o[0].Value != "nocopy" {
 						return refuse("the volume option " + strconv.Quote(o[0].Value))
 					}
 				}
