@@ -105,7 +105,11 @@ func (m *Module) runJob(ctx context.Context, raw json.RawMessage, out io.Writer)
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return err
 	}
-	ctx = withInvocation(ctx, invocation{Connection: in.Connection, Caller: in.Caller, Log: out, Scope: in.Scope, WorkspaceRole: in.WorkspaceRole})
+	inv := invocation{Connection: in.Connection, Caller: in.Caller, Log: out, Scope: in.Scope, WorkspaceRole: in.WorkspaceRole}
+	if err := m.guardJob(ctx, in, &inv); err != nil {
+		return err
+	}
+	ctx = withInvocation(ctx, inv)
 	res, err := m.Run(ctx, in.Plugin, in.Handler, in.Args)
 	if err != nil {
 		return err
@@ -122,6 +126,33 @@ func (m *Module) runJob(ctx context.Context, raw json.RawMessage, out io.Writer)
 	if json.Unmarshal(res.Result, &outcome) == nil && outcome.Message != "" {
 		fmt.Fprintln(out, outcome.Message)
 	}
+	return nil
+}
+
+// guardJob checks a queued guarded job (API 11) again when it starts: the
+// person who queued it must still be active and hold its right, its switch
+// must still be on and the Change Calendar must allow it now, since any of
+// them may have changed while it waited in the queue.
+func (m *Module) guardJob(ctx context.Context, in jobPayload, inv *invocation) error {
+	p, own, err := m.Plugin(ctx, in.Plugin)
+	if err != nil {
+		return err
+	}
+	h, ok := p.Manifest.Handlers[in.Handler]
+	if !ok || p.Manifest.API < 11 || !h.NeedsPerson() {
+		return nil
+	}
+	if in.Caller == nil || in.Caller.ID == "" {
+		return errors.New("This action runs only for the person who asked for it, and the job names nobody")
+	}
+	var u platform.User
+	if err := m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active'`, in.Caller.ID).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+		return errors.New("The account that asked for this action is no longer active")
+	}
+	if err := m.guard(platform.WithUser(ctx, u), &p, in.Handler, h, in.Connection, own, in.Args, u); err != nil {
+		return err
+	}
+	inv.Guarded = true
 	return nil
 }
 

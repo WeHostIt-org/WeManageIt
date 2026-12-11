@@ -58,6 +58,36 @@ func TestAPI11Problems(t *testing.T) {
 	}
 }
 
+// TestAPI11PersonlessPaths refuses a guarded handler that Core would also
+// run from one of its own features, where no person's right, switch or
+// Change Calendar answer is checked.
+func TestAPI11PersonlessPaths(t *testing.T) {
+	files := map[string]bool{"h.ts": true}
+	for name, change := range map[string]func(m *Manifest){
+		"provisioner": func(m *Manifest) {
+			m.Contributes = &Contributes{Provisioners: []Provisioner{{ID: "bucket", Handler: "power"}}}
+		},
+		"import": func(m *Manifest) {
+			m.Contributes = &Contributes{Imports: []ImportProvider{{ID: "legacy", Scan: "power"}}}
+		},
+		"notify": func(m *Manifest) {
+			m.Contributes = &Contributes{Notify: &Notify{Providers: []NotifyProvider{{ID: "chat", Send: "power"}}}}
+		},
+		"node subscribe": func(m *Manifest) {
+			m.Nodes = []Node{{ID: "hook", Trigger: &NodeTrigger{Webhook: &WebhookTrigger{Subscribe: "power", Unsubscribe: "read"}}}}
+		},
+		"flow step": func(m *Manifest) {
+			m.Contributes = &Contributes{FlowSteps: []FlowStep{{ID: "power", Handler: "power"}}}
+		},
+	} {
+		m := api11Manifest()
+		change(&m)
+		if p := strings.Join(m.Problems(files), "\n"); !strings.Contains(p, `handler "power" runs from`) {
+			t.Errorf("%s: a guarded handler Core runs by itself was allowed: %s", name, p)
+		}
+	}
+}
+
 func TestAPI11Guards(t *testing.T) {
 	h := api11Manifest().Handlers["power"]
 	if err := h.CheckBulk(map[string]any{"servers": make([]any, 10)}); err != nil {

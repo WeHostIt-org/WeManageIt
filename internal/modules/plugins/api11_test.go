@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -259,6 +260,26 @@ func TestAPI11Guards(t *testing.T) {
 	frozen = false
 	if got, _ := m.StoreGet(ctx, p.ID, "destroy"); got == nil || string(got.Value) != "1" {
 		t.Fatalf("a refused approved call ran: %+v", got)
+	}
+
+	// 7b. A Core path that skips call() (a Builder node, a Flow step, a
+	// provisioner) cannot run a guarded handler, even for an administrator
+	// holding the right.
+	asAdmin := &Caller{ID: admin.ID, Username: admin.Username, Role: "admin"}
+	stop := map[string]any{"server": "s1", "signal": "stop"}
+	if res, err := m.Run(withInvocation(platform.WithUser(ctx, admin), invocation{Connection: on, Caller: asAdmin}), p.ID, "power", stop); err != nil || !strings.Contains(res.Error, "runs only when a person calls it") {
+		t.Fatalf("a guarded handler ran outside call(): %+v %v", res, err)
+	}
+	// 7c. A queued job is checked again when it starts: a right taken away
+	// while it waited stops it.
+	job, _ := json.Marshal(jobPayload{Plugin: p.ID, Handler: "power", Connection: on, Args: stop, Caller: asAdmin})
+	grant(admin, "power", false)
+	if err := m.runJob(ctx, job, io.Discard); err == nil || !strings.Contains(err.Error(), "needs the Power right") {
+		t.Fatalf("a queued job without the right: %v", err)
+	}
+	grant(admin, "power", true)
+	if err := m.runJob(ctx, job, io.Discard); err != nil {
+		t.Fatalf("a queued job with the right: %v", err)
 	}
 
 	// 8. Rights are listed for role templates.

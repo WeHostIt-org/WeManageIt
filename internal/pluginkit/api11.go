@@ -60,6 +60,55 @@ func (h Handler) Guarded() bool {
 	return h.Right != "" || h.EnabledBy != "" || h.Change || len(h.Audit) > 0 || h.Bulk != nil
 }
 
+// NeedsPerson reports whether a handler has a guard only a person's call
+// can answer: a right to hold, a switch to check for their connection, or
+// the Change Calendar. Core runs such a handler only after those checks,
+// never from a path that skips them (a schedule, a Builder node, a
+// provisioner and so on).
+func (h Handler) NeedsPerson() bool {
+	return h.Right != "" || h.EnabledBy != "" || h.Change
+}
+
+// personless lists the handlers Core runs other than for a person's call
+// to the handler, with where they are named: coreRuns, and the write and
+// job handlers Core's own features run (provisioners, imports,
+// Notifications providers, and Builder triggers). None of them may need a
+// person (NeedsPerson).
+func (m *Manifest) personless() map[string]string {
+	out := m.coreRuns()
+	add := func(name, where string) {
+		if _, ok := out[name]; name != "" && !ok {
+			out[name] = where
+		}
+	}
+	if c := m.Contributes; c != nil {
+		for _, p := range c.Provisioners {
+			add(p.Handler, "provisioner "+p.ID)
+		}
+		for _, x := range c.Imports {
+			add(x.Scan, "import "+x.ID)
+		}
+		if c.Notify != nil {
+			for _, p := range c.Notify.Providers {
+				add(p.Send, "notify provider "+p.ID)
+			}
+		}
+	}
+	for _, n := range m.Nodes {
+		if t := n.Trigger; t != nil {
+			if t.Poll != nil {
+				add(t.Poll.Handler, "node "+n.ID)
+			}
+			if w := t.Webhook; w != nil {
+				add(w.Handler, "node "+n.ID)
+				add(w.Subscribe, "node "+n.ID)
+				add(w.Unsubscribe, "node "+n.ID)
+			}
+		}
+	}
+	return out
+}
+
 // CheckBulk refuses a call whose capped list holds too many items.
 func (h Handler) CheckBulk(args map[string]any) error {
 	if h.Bulk == nil {
@@ -142,7 +191,7 @@ func (m *Manifest) api11Problems(conn map[string]Field, bad func(string, ...any)
 			bad("right %q: a description of up to 300 characters", r.ID)
 		}
 	}
-	core := m.coreRuns()
+	core := m.personless()
 	for name, h := range m.Handlers {
 		if !h.Guarded() {
 			continue

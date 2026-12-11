@@ -87,6 +87,10 @@ type invocation struct {
 	// NotifyHosts, when not nil, are the only hosts a Notifications
 	// handler reaches, as host:port (API 8, notify8.go).
 	NotifyHosts []string
+	// Guarded says the run's API 11 checks passed for the person calling
+	// (guard.go): a handler that needs a person's right, switch or Change
+	// Calendar answer runs only with it set.
+	Guarded bool
 }
 
 type invocationKey struct{}

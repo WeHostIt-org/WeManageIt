@@ -332,7 +332,7 @@ func (m *Module) runApproved(ctx context.Context, q ApprovalRequest, plugin, sea
 		finish("failed", nil, err.Error(), "")
 		return
 	}
-	inv := invocation{Connection: q.Connection, Caller: &Caller{ID: user.ID, Username: user.Username, Role: user.Role}, Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope}
+	inv := invocation{Connection: q.Connection, Caller: &Caller{ID: user.ID, Username: user.Username, Role: user.Role}, Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
 	}

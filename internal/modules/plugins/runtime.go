@@ -418,6 +418,12 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		}
 	}
 	inv, _ := invocationFrom(ctx)
+	if b.Manifest.API >= 11 && h.NeedsPerson() && !inv.Guarded {
+		// A guarded action runs only after Core checked it for the person
+		// calling (guard.go), whatever path reached it: a Builder node, a
+		// Flow step, a provisioner or a queued job that skipped call().
+		return Result{Error: fmt.Sprintf("%s runs only when a person calls it and Core's checks for it pass", name)}, nil
+	}
 	var g grant
 	if inv.NotifyHosts != nil {
 		// A Notifications handler reaches only the hosts its source or
@@ -608,7 +614,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
 		return
 	}
-	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope}
+	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
 	}
