@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+
+	"wemanageit/internal/tenancy/workload"
 )
 
 // previewLimit caps a relayed preview response body.
@@ -96,7 +98,9 @@ func (c *Client) previewRequest(ctx context.Context, task agentprotocol.Task) (*
 	if err != nil {
 		return nil, err
 	}
-	if ct.Config.Labels[agentprotocol.PreviewLabel] != task.Action {
+	// A tenant's container may carry any label from its image: it is never
+	// a website preview, whatever its labels say.
+	if workload.LabelsUntrusted(ct.Config.Labels, ct.Name) || ct.Config.Labels[agentprotocol.PreviewLabel] != task.Action {
 		return nil, errors.New("Not a website preview")
 	}
 	port, err := strconv.Atoi(ct.Config.Labels[agentprotocol.PreviewPortLabel])

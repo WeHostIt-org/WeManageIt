@@ -435,6 +435,11 @@ func resetRunArgs(cfg, host map[string]any, args []string) {
 }
 
 func readRunArgs(in *inspection, out *CreateInput) error {
+	if untrustedLabels(in) {
+		delete(out.Labels, argsLabel)
+		delete(out.Labels, buildLabel)
+		return nil
+	}
 	labels := object(in.Config["Labels"])
 	if raw := stringValue(labels[argsLabel]); raw != "" {
 		if len(raw) > 32768 || json.Unmarshal([]byte(raw), &out.Args) != nil {

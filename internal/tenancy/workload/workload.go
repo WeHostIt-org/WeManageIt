@@ -66,6 +66,25 @@ func OwnerOf(label, name string) int64 {
 	return t
 }
 
+// tenantName is a name in a tenant's form ("t<digits>-"), with or without
+// Docker's leading slash.
+var tenantName = regexp.MustCompile(`^/?t[0-9]+-`)
+
+// LabelsUntrusted reports whether an object's labels are tenant input, so
+// that no WeManageIt feature may act on its "wemanageit." or
+// "io.wemanageit." labels (shared bindings, run options, previews, profile
+// scraping, web addresses): it carries the tenant label at all, whatever
+// its value, or its name has a tenant's form. A tenant's Compose services
+// inherit their images' labels, which nobody checks before Compose pulls,
+// so such labels may say anything. Erring this way only costs a platform
+// container named like a tenant's its WeManageIt labels.
+func LabelsUntrusted(labels map[string]string, name string) bool {
+	if _, ok := labels[Label]; ok {
+		return true
+	}
+	return tenantName.MatchString(name)
+}
+
 // shortName is a name a tenant gives an object before Core prefixes it.
 var shortName = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 

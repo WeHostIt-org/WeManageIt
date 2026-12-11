@@ -24,6 +24,8 @@ import (
 	"wemanageit/internal/telemetry/query"
 	"wemanageit/internal/telemetry/sources"
 	"wemanageit/internal/telemetry/sources/pyroscope"
+
+	"wemanageit/internal/tenancy/workload"
 )
 
 // Profiles: the Pyroscope add-on is the profile store. Senders push to
@@ -412,7 +414,9 @@ func containerProfileTargets(rows []map[string]any, scrape bool) []profileSD {
 			out = append(out, profileSD{Targets: []string{name}, Labels: l})
 			continue
 		}
-		if !strings.EqualFold(labels[profileScrapeLabel], "true") {
+		// A tenant's container chooses its own labels (its image's): it is
+		// never scraped on their say.
+		if workload.LabelsUntrusted(labels, name) || !strings.EqualFold(labels[profileScrapeLabel], "true") {
 			continue
 		}
 		port, err := strconv.Atoi(labels[profilePortLabel])

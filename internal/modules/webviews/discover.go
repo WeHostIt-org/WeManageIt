@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"wemanageit/internal/tenancy/workload"
 )
 
 // App is a container that serves, or may serve, a web interface, with the
@@ -121,6 +123,12 @@ func discover(rows []map[string]any, address string, ingress map[string]string) 
 			// the server's address has no links yet.
 			URLs: []Link{}, Unaddressed: []int{}}
 		a.Health = health(a.Status)
+		// WeManageIt's own labels are ignored on a tenant's container,
+		// whose labels are its image's to choose.
+		if workload.LabelsUntrusted(labels, name) {
+			delete(labels, "wemanageit.web.name")
+			delete(labels, "wemanageit.web.url")
+		}
 		a.Name = firstOf(labels["wemanageit.web.name"], labels["homepage.name"], labels["org.opencontainers.image.title"], a.Service, name)
 		seen := map[string]bool{}
 		add := func(l Link) {

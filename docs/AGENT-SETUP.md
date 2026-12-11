@@ -187,6 +187,10 @@ Long polls last up to 20 seconds. Online means an authenticated request within 6
 
 Agents connect to the one active Core; with [high availability](HIGH-AVAILABILITY.md), standbys forward their requests to it. Pending jobs persist, but active agent requests are in memory and never replayed after disconnect, restart or takeover. Existing job recovery reports interrupted work. This is not exactly-once execution. Revocation/deleting an agent environment invalidates access even for old job snapshots.
 
+### Tenants
+
+Agents report the tenant policy they enforce (`X-WMI-Agent-Tenancy`), and Core sends work for a tenant only to agents that report the current one ([TENANCY.md](TENANCY.md#the-workload-policy)). The agent checks every tenant task again before it runs, and treats a container that carries a tenant label, or has a tenant's name, as the tenant's: its WeManageIt labels are never trusted, so it is never served as a website preview. Nothing changes for an installation without tenants.
+
 The adapter requires Docker API 1.41–1.47. `-socket /absolute/path.sock` targets another Docker-compatible local socket, such as Podman's `/run/podman/podman.sock`; see [PODMAN.md](PODMAN.md) for what differs. Compose also requires a Docker-compatible `docker compose` executable.
 
 ## Live acceptance

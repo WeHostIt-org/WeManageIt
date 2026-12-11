@@ -464,3 +464,26 @@ func TestOwnerOf(t *testing.T) {
 		}
 	}
 }
+
+// TestLabelsUntrusted: any tenant label, or a tenant-shaped name, makes an
+// object's WeManageIt labels tenant input.
+func TestLabelsUntrusted(t *testing.T) {
+	for _, c := range []struct {
+		labels map[string]string
+		name   string
+		want   bool
+	}{
+		{map[string]string{Label: "7"}, "t7-web", true},
+		{map[string]string{Label: ""}, "web", true},
+		{map[string]string{Label: "1"}, "web", true},
+		{nil, "/t12-x", true},
+		{nil, "t9-", true},
+		{map[string]string{"wemanageit.web.url": "http://x"}, "web", false},
+		{nil, "tea-web", false},
+		{nil, "web-t7-x", false},
+	} {
+		if got := LabelsUntrusted(c.labels, c.name); got != c.want {
+			t.Errorf("LabelsUntrusted(%v, %q) = %v", c.labels, c.name, got)
+		}
+	}
+}
