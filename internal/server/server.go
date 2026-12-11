@@ -83,6 +83,7 @@ import (
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
+	"wemanageit/internal/modules/secanalytics"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -2124,6 +2125,75 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	// Security analytics: detection rules over the firewall's event store,
+	// traffic, the audit trail and (where Observe runs) Observe's logs.
+	// A hit raises an alert; nothing here bans or blocks (docs/DETECTIONS.md).
+	secAnalytics, err := secanalytics.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
+	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
+	// The secret scanner's fingerprint key is sealed with the master key.
+	secAnalytics.Vault = vault
+	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
+	secAnalytics.FIMScan = agentModule.FIMScan
+	// Cases (docs/CASES.md) keep uploads in the binary data store Flows
+	// use, under an owner of their own, and link to Incidents as the person
+	// may see them.
+	secAnalytics.Files = caseFiles{flowModule}
+	// Configuration assessment (docs/ASSESSMENTS.md) runs Compliance's
+	// assessment packs through the agent's read-only facts and ranks
+	// Servers with Vulnerabilities' counts (as the reader may see them) and
+	// the firewall's exposure findings. Where the Compliance pages are not
+	// served (WeSecureIt), its waivers still expire on time from here.
+	secAnalytics.Assess = complianceModule
+	secAnalytics.VulnCounts = func(ctx context.Context, u platform.User, envs []string) (map[string]secanalytics.VulnCounts, error) {
+		in, err := vulnModule.ServerCounts(ctx, u, envs)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]secanalytics.VulnCounts, len(in))
+		for id, c := range in {
+			out[id] = secanalytics.VulnCounts(c)
+		}
+		return out, nil
+	}
+	if !has("compliance") {
+		secAnalytics.ExpireWaivers = complianceModule.ExpireWaivers
+	}
+	if has("incidents") {
+		secAnalytics.ReadIncident = func(r *http.Request, ref string) (secanalytics.IncidentRef, bool) {
+			i, _, ok := incidentModule.ReadIncident(r, ref)
+			if !ok {
+				return secanalytics.IncidentRef{}, false
+			}
+			return secanalytics.IncidentRef{ID: i.ID, Number: i.Number, Title: i.Title, State: i.State}, true
+		}
+	}
+	if has("observability") {
+		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
+		// Security analytics' secret scanner may mask secrets in log
+		// lines before Observe stores them (off by default).
+		obsModule.MaskLogs = secAnalytics.MaskLog
+	}
+	// Security reports go to the Alerters like Vulnerabilities' weekly
+	// report, and include its burn-down as the reader may see it.
+	secAnalytics.Notify = func(ctx context.Context, key, title, message string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.SecurityReport, Level: "info", Title: title, Message: message})
+	}
+	if has("vulnerabilities") {
+		secAnalytics.BurnDown = func(ctx context.Context, u platform.User, envs []string, from, to time.Time) (secanalytics.VulnBurnDown, bool, error) {
+			b, ok, err := vulnModule.BurnDown(ctx, u, envs, from, to)
+			out := secanalytics.VulnBurnDown{Days: make([]secanalytics.VulnBurnDay, 0, len(b.Days)), Opened: b.Opened, Fixed: b.Fixed, OpenAtStart: b.OpenAtStart, OpenNow: b.OpenNow}
+			for _, d := range b.Days {
+				out.Days = append(out.Days, secanalytics.VulnBurnDay(d))
+			}
+			return out, ok, err
+		}
+	}
+	secAnalytics.Register(route("secanalytics", private))
+	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),

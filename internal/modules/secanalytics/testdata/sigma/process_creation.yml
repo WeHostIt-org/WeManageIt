@@ -1,0 +1,13 @@
+# Written for WeManageIt's tests in the Sigma format: a process creation
+# rule, which WeManageIt cannot answer and refuses.
+title: Shell Spawned By Web Server
+id: 1f2e3d4c-5b6a-4978-8a9b-0c1d2e3f4a5b
+logsource:
+  product: linux
+  category: process_creation
+detection:
+  selection:
+    ParentImage|endswith: '/nginx'
+    Image|endswith: '/sh'
+  condition: selection
+level: high

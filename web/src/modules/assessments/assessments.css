@@ -1,0 +1,80 @@
+/* Assessments (docs/ASSESSMENTS.md): the score trend and check results. */
+.assess-fieldset,
+.assess-packs {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.assess-packs {
+  margin: 12px 0;
+}
+.assess-packs legend {
+  font-weight: 600;
+  padding: 0;
+}
+.assess-trend {
+  margin: 12px 0;
+}
+.assess-trend figcaption {
+  color: var(--text-detail);
+  margin-bottom: 4px;
+}
+.assess-trend svg {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+}
+.assess-trend-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+.assess-trend-axis {
+  fill: var(--text-detail);
+  font-size: 11px;
+  text-anchor: end;
+}
+.assess-trend-line {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 2;
+}
+.assess-trend-dot {
+  fill: var(--cyan);
+}
+.assess-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.assess-checks > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.assess-checks > li:last-child {
+  border-bottom: 0;
+}
+.assess-check-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.assess-check-pad {
+  display: inline-block;
+  width: 16px;
+}
+.assess-check-body {
+  margin-left: 24px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.assess-check-body p {
+  margin: 4px 0;
+}
+.assess-pre {
+  white-space: pre-wrap;
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}

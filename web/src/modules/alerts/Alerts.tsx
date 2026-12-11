@@ -131,6 +131,10 @@ export const alertTypes: [string, string][] = [
   ["ai_usage", "AI usage limit"],
   ["run_blocked", "Unreviewed run blocked"],
   ["notify_source", "Notification source rejecting requests"],
+  ["security_detection", "Detection rule hit"],
+  ["security_case_overdue", "Security Case overdue"],
+  ["security_secret_leak", "Secret seen in logs"],
+  ["security_report", "Security report"],
 ];
 
 // useAlertTypes adds the alert types installed plugins raise, such as
@@ -458,6 +462,16 @@ function AlertsView({
                           >
                             Resolve
                           </button>
+                        )}
+                        {/^(security_detection|fail2ban|crowdsec_)/.test(
+                          a.type,
+                        ) && (
+                          <a
+                            className="button"
+                            href={`#Cases?from=alert&id=${a.id}`}
+                          >
+                            Open Case
+                          </a>
                         )}
                       </td>
                     </tr>

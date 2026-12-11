@@ -28,6 +28,10 @@ var rightScopes = map[string]Scope{
 	"inventory.manage":     TenantSafe,
 	"intrusion.block":      TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
 	"firewall.collect":     TenantSafe,   // collection choices on the tenant's Servers
+	"detections.manage":    TenantSafe,   // the tenant's own detection rules, suppressions and hits
+	"fim.collect":          TenantSafe,   // file integrity choices on the tenant's Servers
+	"assessments.run":      TenantSafe,   // configuration assessment choices on the tenant's Servers
+	"cases.work":           TenantSafe,   // the tenant's own security Cases and their evidence
 	"firewall.exposure":    TenantSafe,   // expected ports and findings of the tenant's Servers
 	"firewall.scan":        TenantSafe,   // scans of the tenant's own Servers' verified addresses
 	"firewall.rules":       TenantSafe,   // WeManageIt's own firewall table on the tenant's Servers

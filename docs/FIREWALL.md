@@ -15,6 +15,9 @@ WeManageIt made, each with an end date. No other rule is ever added, removed or 
 Docker's or yours, nothing in a proxy, and nothing else in a Cloudflare zone. The [external scan](#external-scan) is
 off until an administrator turns it on and only connects to ports.
 
+[Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
+long as, and with addresses truncated like, the events.
+
 ## What is read
 
 The agent reads, on the host:
