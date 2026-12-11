@@ -341,7 +341,7 @@ function InstancePage({
     <ConnectionPanels instance={i} detail={detail} admin={admin} />
   );
   return (
-    <>
+    <div className="workspace-page db-page">
       <ResourceHeader
         crumbs={[
           { label: "Infrastructure" },
@@ -437,7 +437,9 @@ function InstancePage({
           {good ? (
             <div
               className={
-                fresh.label === "Live" || paused ? undefined : "db-stale"
+                fresh.label === "Live" || paused
+                  ? "db-live"
+                  : "db-live db-stale"
               }
             >
               <MetricStrip
@@ -498,7 +500,9 @@ function InstancePage({
           ) : (
             <div
               className={
-                fresh.label === "Live" || paused ? undefined : "db-stale"
+                fresh.label === "Live" || paused
+                  ? "db-live"
+                  : "db-live db-stale"
               }
             >
               {tab === "overview" && (
@@ -556,7 +560,9 @@ function InstancePage({
           ) : (
             <div
               className={
-                fresh.label === "Live" || paused ? undefined : "db-stale"
+                fresh.label === "Live" || paused
+                  ? "db-live"
+                  : "db-live db-stale"
               }
             >
               {tab === "commands" ? (
@@ -585,7 +591,7 @@ function InstancePage({
       ) : (
         connectionPanels
       )}
-    </>
+    </div>
   );
 }
 function postgresMetrics(s: Sample): Metric[] {
@@ -1037,7 +1043,7 @@ function AlertRuleFields({
               const id = `db-rule-${r.on}`;
               return (
                 <div key={r.on} className="db-alert-rule">
-                  <label className="checkbox">
+                  <label className="check">
                     <input
                       type="checkbox"
                       checked={rules[r.on] as boolean}
