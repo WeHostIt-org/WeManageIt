@@ -1,6 +1,7 @@
 package pluginkit
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -42,12 +43,44 @@ func TestNodeGuardProblems(t *testing.T) {
 			op(m).Handler = ""
 			op(m).Request = &Request{Method: "POST", URL: "https://panel.example.test/x"}
 		},
+		"approval approvers are": func(m *Manifest) { op(m).Approval = &Approval{Approvers: "anyone"} },
+		"has no when":            func(m *Manifest) { op(m).Approval = &Approval{Approvers: "admins", When: "check"} },
 	} {
 		m := guardedNodeManifest()
 		change(&m)
 		p := m.Problems(files)
 		if !strings.Contains(strings.Join(p, "\n"), want) {
 			t.Errorf("%s: got %v", want, p)
+		}
+	}
+}
+
+// TestNodeGuardGrants: an update that takes a guard or its own approval
+// off a Flow operation asks for more than the installed version, so it is
+// installed only with an administrator's consent.
+func TestNodeGuardGrants(t *testing.T) {
+	prev := guardedNodeManifest()
+	prev.Nodes[0].Operations[0].Approval = &Approval{Approvers: "admins"}
+	if g := strings.Join(prev.Grants(), " "); strings.Contains(g, "unguarded:node:") {
+		t.Fatalf("a fully guarded operation goes without nothing: %s", g)
+	}
+	for want, drop := range map[string]func(o *Operation){
+		"right":    func(o *Operation) { o.Right = "" },
+		"switch":   func(o *Operation) { o.EnabledBy = "" },
+		"change":   func(o *Operation) { o.Change = false },
+		"approval": func(o *Operation) { o.Approval = nil },
+	} {
+		next := guardedNodeManifest()
+		next.Nodes[0].Operations[0].Approval = &Approval{Approvers: "admins"}
+		drop(&next.Nodes[0].Operations[0])
+		var added []string
+		for _, g := range next.Grants() {
+			if !slices.Contains(prev.Grants(), g) {
+				added = append(added, g)
+			}
+		}
+		if len(added) != 1 || added[0] != "unguarded:node:server/power:"+want {
+			t.Errorf("dropping %s: %v", want, added)
 		}
 	}
 }

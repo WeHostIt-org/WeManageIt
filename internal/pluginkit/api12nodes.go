@@ -44,6 +44,42 @@ func (m *Manifest) GuardedOperation(handler string) (Node, Operation, bool) {
 	return Node{}, Operation{}, false
 }
 
+// nodeGuardGrants names, for each node operation of an API 12 plugin that
+// changes something, the guards it goes without, as grants11 does for
+// handlers: unguarded:node:<node>/<operation>:approval for one without its
+// own approval, and :right, :switch and :change for an infra handler
+// operation without them. An update that drops a guard from a Flow
+// operation therefore asks for more than the installed version, so it is
+// installed only with an administrator's consent.
+func (m *Manifest) nodeGuardGrants() []string {
+	out := []string{}
+	for _, n := range m.Nodes {
+		for _, o := range n.Operations {
+			action := m.DefaultAction(o)
+			if action == "read" {
+				continue
+			}
+			w := "unguarded:node:" + n.ID + "/" + o.ID + ":"
+			if o.Approval == nil {
+				out = append(out, w+"approval")
+			}
+			if action != "infra" || o.Handler == "" {
+				continue
+			}
+			if o.Right == "" {
+				out = append(out, w+"right")
+			}
+			if o.EnabledBy == "" {
+				out = append(out, w+"switch")
+			}
+			if !o.Change {
+				out = append(out, w+"change")
+			}
+		}
+	}
+	return out
+}
+
 // nodeGuardProblems checks guarded node operations.
 func (m *Manifest) nodeGuardProblems(conn map[string]Field, bad func(string, ...any)) {
 	rights := map[string]bool{}

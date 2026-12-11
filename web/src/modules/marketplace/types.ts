@@ -167,6 +167,20 @@ export type Source = {
   webhook?: { handler: string; verify: string; header?: string } | null;
 };
 
+// NodeOperation is a Flow node's operation (API 7) with its API 12 guards
+// and its own approval.
+export type NodeOperation = {
+  id: string;
+  title?: string;
+  action?: string;
+  handler?: string;
+  request?: { method?: string } | null;
+  right?: string;
+  enabledBy?: string;
+  change?: boolean;
+  approval?: unknown;
+};
+
 export type Manifest = {
   id: string;
   name: string;
@@ -185,7 +199,17 @@ export type Manifest = {
   // icon (an .svg in the bundle or lucide:<name>) and Flow Builder nodes
   // (plugin API 7).
   icon?: string;
-  nodes?: { id: string; title: string; description?: string }[] | null;
+  nodes?:
+    | {
+        id: string;
+        title: string;
+        description?: string;
+        trigger?: { webhook?: unknown } | null;
+        operations?: NodeOperation[] | null;
+      }[]
+    | null;
+  // Credential types (API 7) and the hosts each is sent to.
+  credentials?: { id: string; hosts?: string[] | null }[] | null;
   connection: { fields: Field[] | null; test?: string; multiple?: boolean };
   egress: string[] | null;
   permissions?: { operations?: string[] | null } | null;
@@ -200,7 +224,7 @@ export type Manifest = {
     {
       file: string;
       export: string;
-      mode: "read" | "write" | "job";
+      mode: "read" | "write" | "job" | "node";
       label?: string;
       timeout?: number;
       stepUp?: boolean;

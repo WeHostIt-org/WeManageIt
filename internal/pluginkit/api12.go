@@ -300,7 +300,7 @@ func (m *Manifest) grants12() []string {
 			out = append(out, fmt.Sprintf("console:%s:port:%d", c.ID, p))
 		}
 	}
-	return out
+	return append(out, m.nodeGuardGrants()...)
 }
 
 var consoleID = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
