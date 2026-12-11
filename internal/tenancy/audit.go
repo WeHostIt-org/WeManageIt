@@ -79,7 +79,7 @@ BEGIN
   EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
  END LOOP;
 END $$;
-DROP TABLE IF EXISTS tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;
+DROP TABLE IF EXISTS tenant_nodes, tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;
 DROP TABLE IF EXISTS tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access, tenant_sections;
 DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;
 DELETE FROM module_migrations WHERE module='tenancy';`

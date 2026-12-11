@@ -606,6 +606,25 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/tenants/{id}/sections", {"id": id}), None, body)
 
+    def list_servers_offered_to_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List servers offered to tenants.
+
+        Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").
+
+        ``GET /api/tenancy/nodes`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/nodes", query, None)
+
+    def offer_server_to_tenants(self, id: str, body: Any) -> Any:
+        """Offer a server to tenants.
+
+        Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+
+        ``PUT /api/tenancy/nodes/{id}`` · requires administrator.
+        Body schema: ``TenantNodeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenancy/nodes/{id}", {"id": id}), None, body)
+
     def list_plans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List plans.
 

@@ -2563,6 +2563,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	tenancyModule.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
 		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.TenantQuota, Level: level, Title: title, Message: message, Details: details})
 	}
+	// Servers offered to tenants: what runs on one decides whether it may
+	// be dedicated or taken back (TN5).
+	tenancyModule.NodeContainers = func(ctx context.Context, id string) ([]tenancy.NodeContainer, error) {
+		list, err := agentModule.Containers(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]tenancy.NodeContainer, len(list))
+		for i, c := range list {
+			out[i] = tenancy.NodeContainer{Name: c.Name, Labels: c.Labels}
+		}
+		return out, nil
+	}
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
 	a.SetTenantGate(tenancyModule.Gate)
 	a.SetTenantSignIn(tenancyModule.SignIn)

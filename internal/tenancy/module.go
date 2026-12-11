@@ -43,6 +43,10 @@ type Module struct {
 	// Notify raises a platform notice (an alert of type tenant_quota, which
 	// reaches platform staff through Notifications); the server sets it.
 	Notify func(ctx context.Context, key, level, title, message string, details map[string]string) error
+	// NodeContainers lists every container on a server, asked of its agent
+	// as the platform (nodes.go); the server sets it from the agents
+	// module.
+	NodeContainers func(ctx context.Context, id string) ([]NodeContainer, error)
 
 	// kinds are the metered kinds whose tables this Core has (quota.go).
 	kinds map[string]bool

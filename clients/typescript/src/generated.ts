@@ -1439,6 +1439,9 @@ export type TenantJoined = { slug: string; };
 export type TenantMember = { addedAt: string; addedBy: string; displayName: string; email: string; mfa: boolean; removedAt: string | null; removedBy: string; role: string; userId: string; username: string; };
 export type TenantMemberInput = { role: string; username: string; };
 export type TenantNewInvitation = { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; };
+export type TenantNode = { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; };
+export type TenantNodeInput = { confirm?: string; mode: string; tenantId?: number | null; version: number; };
+export type TenantNodeSaved = { node: { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; }; remaining: string[] | null; };
 export type TenantOffer = { expiresAt: string; note: string; role: string; slug: string; tenant: string; };
 export type TenantOwnUsage = { history: ({ day: string; values: Record<string, number> | null; })[] | null; plan: string; usage: ({ enforced: boolean; hard: number | null; kind: string; label: string; period: string; soft: number | null; state: string; unit: string; used: number; })[] | null; };
 export type TenantPlan = { archived: boolean; createdAt: string; description: string; id: number; limits: Record<string, { hard: number | null; soft: number | null; }> | null; name: string; tenants: number; updatedAt: string; updatedBy: string; version: number; };
@@ -2003,6 +2006,18 @@ export interface Operations {
    * `PUT /api/tenants/{id}/sections` · requires administrator.
    */
   withholdSectionsFromTenant(id: string, body: PlatformTenantSectionsInput): Promise<PlatformTenantSections>;
+  /**
+   * List servers offered to tenants.
+   * Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").
+   * `GET /api/tenancy/nodes` · requires administrator.
+   */
+  listServersOfferedToTenants(query?: Query): Promise<TenantNode[]>;
+  /**
+   * Offer a server to tenants.
+   * Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+   * `PUT /api/tenancy/nodes/{id}` · requires administrator.
+   */
+  offerServerToTenants(id: string, body: TenantNodeInput): Promise<TenantNodeSaved>;
   /**
    * List plans.
    * Needs tenants.quotas. Every plan, archived ones last, with its limits and how many open tenants are on it (docs/TENANTS.md, "Plans, quotas and usage"). Plans hold limits only, never prices.
@@ -14374,6 +14389,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServerSFileBaseline: ["GET","/api/environments/{id}/fim/baseline",["id"],false],
   listServersBackups: ["GET","/api/backup-servers",[],false],
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
+  listServersOfferedToTenants: ["GET","/api/tenancy/nodes",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
   listShareSGrants: ["GET","/api/file-shares/{id}/grants",["id"],false],
   listShareSPublicLinks: ["GET","/api/file-shares/{id}/links",["id"],false],
@@ -14495,6 +14511,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   moveWhatUsesRepositoryToAnother: ["POST","/api/git/repository-moves",[],true],
   moveWorkload: ["POST","/api/moves",[],true],
   muteYourNotifications: ["PUT","/api/me/notify/mute",[],true],
+  offerServerToTenants: ["PUT","/api/tenancy/nodes/{id}",["id"],true],
   openHostFile: ["GET","/api/environments/{id}/host/files/content",["id"],false],
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],

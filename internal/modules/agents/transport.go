@@ -110,6 +110,12 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	if !ok {
 		options = nil
 	}
+	// The tenant workload policy version it enforces; nil for an agent
+	// from before tenant work, which then never receives it.
+	var tenancyPolicy *int
+	if v, err := strconv.Atoi(r.Header.Get("X-WMI-Agent-Tenancy")); err == nil && v > 0 && v < 1000 {
+		tenancyPolicy = &v
+	}
 	// Where it connected from, when it reached Core's own TLS directly
 	// (Firewall Exposure's ownership proof); behind a proxy it is not kept.
 	transport := Transport(r)
@@ -122,8 +128,9 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
  mtls_seen=CASE WHEN $6='mtls' THEN now() ELSE mtls_seen END,trust_mode=CASE WHEN $7<>'' THEN $7 ELSE trust_mode END,trust_problem='',
  install=CASE WHEN $2<>'' THEN $8 ELSE install END,upgrade_note=CASE WHEN $2<>'' THEN $9 ELSE upgrade_note END,
  docker_restricted=CASE WHEN $2<>'' THEN $10 ELSE docker_restricted END,options=CASE WHEN $2<>'' THEN $11::text[] ELSE options END,
- peer_address=CASE WHEN $12::text IS NOT NULL THEN $12::inet ELSE peer_address END,peer_seen=CASE WHEN $12::text IS NOT NULL THEN now() ELSE peer_seen END WHERE id=$1 AND NOT revoked`,
-		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer)
+ peer_address=CASE WHEN $12::text IS NOT NULL THEN $12::inet ELSE peer_address END,peer_seen=CASE WHEN $12::text IS NOT NULL THEN now() ELSE peer_seen END,
+ tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked`,
+		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy)
 	if err != nil {
 		return "", invalid
 	}
@@ -466,6 +473,19 @@ func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, resul
 	}
 }
 func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) (*pending, error) {
+	// A tenant's task is prepared and checked against the workload policy
+	// (tenantwork.go), or refused before anything is queued. Core's own
+	// bookkeeping of it then runs as the platform; the task carries the
+	// tenant.
+	if t, ok := tenantWork(ctx); ok {
+		var err error
+		if task, err = m.tenantTask(ctx, id, t, task); err != nil {
+			return nil, err
+		}
+		ctx = asPlatform(ctx)
+	} else if task.Tenant != "" {
+		return nil, errors.New("Tenant tasks come only from work in that tenant")
+	}
 	// The agent checks a downloaded artifact against this digest, which the
 	// task's signature covers. Hashed before taking the lock: archives can
 	// be large.
@@ -589,7 +609,15 @@ type streamBody struct {
 
 func (b *streamBody) Close() error { b.cancel(); return b.PipeReader.Close() }
 func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task) (*http.Response, error) {
-	if err := m.reachable(ctx, id); err != nil {
+	// A server not offered to a tenant is not woken for it either.
+	reach := ctx
+	if t, ok := tenantWork(ctx); ok {
+		if err := m.TenantNode(ctx, id, t); err != nil {
+			return nil, err
+		}
+		reach = asPlatform(ctx)
+	}
+	if err := m.reachable(reach, id); err != nil {
 		return nil, err
 	}
 	p, err := m.start(ctx, id, task)

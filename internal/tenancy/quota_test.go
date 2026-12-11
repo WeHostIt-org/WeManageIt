@@ -291,7 +291,8 @@ func TestQuotaInstall(t *testing.T) {
 	if _, err := db.Exec(ctx, RollbackSQL); err != nil {
 		t.Fatalf("rollback: %v", err)
 	}
-	if n := count(t, db, `SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'wmi\_quota\_%'`); n != 0 {
+	// This test's schema only: the shared test database may hold others.
+	if n := count(t, db, `SELECT count(*) FROM pg_trigger g JOIN pg_class c ON c.oid=g.tgrelid WHERE c.relnamespace=current_schema()::regnamespace AND g.tgname LIKE 'wmi\_quota\_%'`); n != 0 {
 		t.Fatalf("%d quota triggers left", n)
 	}
 	if n := count(t, db, `SELECT count(*) FROM pg_proc WHERE proname LIKE 'wmi\_quota\_%' AND pronamespace=current_schema()::regnamespace`); n != 0 {

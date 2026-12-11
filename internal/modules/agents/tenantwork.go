@@ -1,0 +1,164 @@
+package agents
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"strconv"
+
+	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy/workload"
+)
+
+// Tenant work (docs/TENANCY.md, "The workload policy"). Every task queued
+// for an agent passes start; a task queued by work that acts for a tenant
+// other than the platform (tenant.Of) is a tenant task, and is sent only
+// when:
+//   - the server is offered to that tenant: shared with every tenant, or
+//     dedicated to it (tenant_nodes, which the tenancy module keeps);
+//   - its agent enforces the current workload policy (it reports it,
+//     agents.tenancy_policy), so an older agent never receives tenant work;
+//   - workload.Prepare names, labels and checks it, and no running
+//     container of anyone else publishes a host port it publishes.
+// Anything else is refused before it is queued, so nothing reaches the
+// agent. A server that is not offered to the tenant answers exactly as a
+// server that does not exist.
+
+// errNoServer is the one answer for a server that does not exist and one
+// that is not offered to the tenant.
+var errNoServer = errors.New("Server not found")
+
+// errOldAgent is a server offered to the tenant whose agent does not
+// enforce the workload policy yet.
+var errOldAgent = errors.New("This server's agent cannot run tenant work yet: ask your provider to upgrade it")
+
+// tenantWork reports whether ctx acts for a tenant other than the
+// platform, and which.
+func tenantWork(ctx context.Context) (tenant.ID, bool) {
+	t := tenant.Of(ctx)
+	return t, t != tenant.Platform
+}
+
+// asPlatform is ctx for Core's own bookkeeping of a task (queueing, the
+// agent's liveness): it runs as the platform, never confined, while the
+// task itself carries the tenant.
+func asPlatform(ctx context.Context) context.Context {
+	return tenant.With(ctx, tenant.Platform)
+}
+
+// TenantNode reports whether server id may run work of tenant t: it is
+// offered to t (shared, or dedicated to t) and its agent enforces the
+// workload policy. The error is errNoServer or errOldAgent.
+func (m *Module) TenantNode(ctx context.Context, id string, t tenant.ID) error {
+	var policy *int
+	var mode *string
+	var owner *int64
+	err := m.DB.QueryRow(asPlatform(ctx), `SELECT a.tenancy_policy,n.mode,n.tenant_id FROM agents a LEFT JOIN tenant_nodes n ON n.environment_id=a.id
+ WHERE a.id::text=$1 AND NOT a.revoked`, id).Scan(&policy, &mode, &owner)
+	if err != nil || mode == nil {
+		return errNoServer
+	}
+	switch *mode {
+	case "shared":
+	case "dedicated":
+		if owner == nil || *owner != int64(t) {
+			return errNoServer
+		}
+	default:
+		return errNoServer
+	}
+	if policy == nil || *policy < workload.Version {
+		return errOldAgent
+	}
+	return nil
+}
+
+// tenantTask prepares and checks a task for tenant t on server id, or
+// refuses it.
+func (m *Module) tenantTask(ctx context.Context, id string, t tenant.ID, task agentprotocol.Task) (agentprotocol.Task, error) {
+	if err := m.TenantNode(ctx, id, t); err != nil {
+		return task, err
+	}
+	prepared, need, err := workload.Prepare(int64(t), task)
+	if err != nil {
+		return task, err
+	}
+	if len(need.Ports) > 0 {
+		taken, err := m.othersPorts(asPlatform(ctx), id, int64(t))
+		if err != nil {
+			return task, err
+		}
+		if p := workload.Clash(need.Ports, taken); p != nil {
+			return task, &workload.Refused{What: "host port " + strconv.Itoa(p.Port) + "/" + p.Proto + ", which is in use on this server"}
+		}
+	}
+	return prepared, nil
+}
+
+// Containers lists every container on server id, running or not, with its
+// name and labels, asked of its agent as the platform (the tenancy
+// module's node offers read the tenant label from it).
+func (m *Module) Containers(ctx context.Context, id string) ([]Container, error) {
+	res, err := m.stream(asPlatform(ctx), id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json?all=true"})
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	var list []struct {
+		Names  []string
+		Labels map[string]string
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&list) != nil {
+		return nil, errors.New("Could not list the server's containers")
+	}
+	out := make([]Container, 0, len(list))
+	for _, c := range list {
+		name := ""
+		if len(c.Names) > 0 {
+			name = c.Names[0]
+		}
+		out = append(out, Container{Name: name, Labels: c.Labels})
+	}
+	return out, nil
+}
+
+// Container is a container on a server: its name and labels.
+type Container struct {
+	Name   string
+	Labels map[string]string
+}
+
+// othersPorts are the host ports running containers of anyone but tenant
+// publish on server id, asked of its agent as the platform.
+func (m *Module) othersPorts(ctx context.Context, id string, t int64) ([]workload.HostPort, error) {
+	res, err := m.stream(ctx, id, agentprotocol.Task{Kind: "docker", Method: "GET", Path: "/containers/json"})
+	if err != nil {
+		return nil, errors.New("Could not check the server's published ports")
+	}
+	defer res.Body.Close()
+	var list []struct {
+		Labels map[string]string
+		Ports  []struct {
+			PublicPort int
+			Type       string
+		}
+	}
+	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&list) != nil {
+		return nil, errors.New("Could not check the server's published ports")
+	}
+	own := strconv.FormatInt(t, 10)
+	var out []workload.HostPort
+	for _, c := range list {
+		if c.Labels[workload.Label] == own {
+			continue
+		}
+		for _, p := range c.Ports {
+			if p.PublicPort > 0 {
+				out = append(out, workload.HostPort{Port: p.PublicPort, Proto: p.Type})
+			}
+		}
+	}
+	return out, nil
+}

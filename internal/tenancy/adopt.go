@@ -255,6 +255,8 @@ type Report struct {
 	AppRole        string
 	AppRoleReady   bool
 	AppRoleProblem string
+	// Indexed are the tenant indexes (TenantIndexes) built this time.
+	Indexed []string
 	// Took is how long Adopt ran.
 	Took time.Duration
 }
@@ -350,6 +352,7 @@ func Adopt(ctx context.Context, db *pgxpool.Pool) (r Report, err error) {
 		r.AppRole, r.AppRoleReady, r.AppRoleProblem); err != nil {
 		return r, err
 	}
+	r.Indexed = ensureIndexes(ctx, db)
 	return r, nil
 }
 

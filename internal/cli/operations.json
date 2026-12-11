@@ -850,6 +850,32 @@
     "Status": 200
   },
   {
+    "Name": "listServersOfferedToTenants",
+    "Method": "GET",
+    "Path": "/api/tenancy/nodes",
+    "Title": "List servers offered to tenants",
+    "Note": "Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, \"Dedicated nodes\").",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantNode[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "offerServerToTenants",
+    "Method": "PUT",
+    "Path": "/api/tenancy/nodes/{id}",
+    "Title": "Offer a server to tenants",
+    "Note": "Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.",
+    "Access": "admin",
+    "Input": "TenantNodeInput",
+    "Output": "TenantNodeSaved",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listPlans",
     "Method": "GET",
     "Path": "/api/tenancy/plans",
