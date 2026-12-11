@@ -486,6 +486,33 @@ func TestConsoleRelay(t *testing.T) {
 		t.Fatalf("a ticket from another session opened: %v", err)
 	}
 	dialSession = ""
+	// A hostile page in the person's browser cannot open it with their
+	// cookie, even holding a fresh ticket: its Origin is not WeManageIt's,
+	// and without the console's subprotocol the upgrade is refused too.
+	if code, tk = ticket(conn); code != 201 {
+		t.Fatalf("ticket: %d", code)
+	}
+	for _, h := range []http.Header{{"Origin": {"https://evil.example"}}, {"Origin": {"null"}}, {}} {
+		c, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(core.URL, "http")+tk.Path, &websocket.DialOptions{HTTPHeader: h, Subprotocols: []string{consoleProtocol}})
+		if err == nil || res == nil || res.StatusCode != 403 {
+			if c != nil {
+				c.CloseNow()
+			}
+			t.Fatalf("origin %v: %v", h, err)
+		}
+	}
+	if c, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(core.URL, "http")+tk.Path, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {core.URL}}, Subprotocols: []string{"x" + consoleProtocol}}); err == nil || res == nil || res.StatusCode != 400 {
+		if c != nil {
+			c.CloseNow()
+		}
+		t.Fatalf("without the subprotocol: %v", err)
+	}
+	// The ticket was not used up by the refused tries.
+	if c, _, err := dial(tk); err != nil {
+		t.Fatalf("the person's own try: %v", err)
+	} else {
+		c.CloseNow()
+	}
 
 	// 8. A session that ends sends no further line, and the console closes
 	// at once rather than at the next check.
