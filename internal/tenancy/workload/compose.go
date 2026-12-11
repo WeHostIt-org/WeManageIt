@@ -663,6 +663,13 @@ func (v *validator) limits(n *yaml.Node) error {
 			return refuse("services without " + l.what)
 		}
 	}
+	for _, x := range []*yaml.Node{get(n, "pids_limit"), get(limits, "pids")} {
+		if s, ok := scalar(x); ok {
+			if f, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err != nil || f > MaxPids {
+				return refuse("a process limit above " + strconv.Itoa(MaxPids))
+			}
+		}
+	}
 	for _, k := range []string{"cpu_quota", "cpu_period", "mem_reservation", "cpu_shares"} {
 		if s, ok := scalar(get(n, k)); ok && strings.HasPrefix(strings.TrimSpace(s), "-") {
 			return refuse("negative resource settings")

@@ -443,6 +443,11 @@ var (
 	connectFields = map[string]rule{"Container": allowed, "EndpointConfig": allowed, "Force": allowed}
 )
 
+// MaxPids is the highest process limit of one tenant container: process
+// IDs are numbered across the whole node, so one container must not be
+// able to take them all.
+const MaxPids = 100000
+
 // MinHealthInterval is the shortest health check interval a tenant may set,
 // in nanoseconds (Docker's own floor is a millisecond).
 const MinHealthInterval = 1e9
@@ -619,8 +624,8 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 	if nano <= 0 && (quota <= 0 || period <= 0) {
 		return nil, refuse("containers without a CPU limit")
 	}
-	if num(h["PidsLimit"]) <= 0 {
-		return nil, refuse("containers without a process limit")
+	if p := num(h["PidsLimit"]); p <= 0 || p > MaxPids {
+		return nil, refuse("containers without a process limit up to " + strconv.Itoa(MaxPids))
 	}
 	// Published ports.
 	if pa, _ := h["PublishAllPorts"].(bool); pa {
