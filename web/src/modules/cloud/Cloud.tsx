@@ -1693,7 +1693,11 @@ function ActivityTab({
                 </td>
                 <td className="row-actions">
                   {cancellable(o) && (
-                    <button type="button" onClick={() => void cancel(o)}>
+                    <button
+                      type="button"
+                      aria-label={`Cancel ${o.kind === "create" ? "creating" : "destroying"} ${o.serverName}`}
+                      onClick={() => void cancel(o)}
+                    >
                       Cancel
                     </button>
                   )}
