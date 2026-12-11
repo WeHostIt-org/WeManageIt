@@ -67,18 +67,27 @@ import {
   type ConnectionInput,
   type Kind,
   type Overview,
+  type Pool,
   type ProviderKind,
   type ServerFilters,
   type ServerList,
   type Settings,
 } from "./model";
+import { PoolDetail, PoolDialog, PoolsTab } from "./Pools";
 
 type TabId =
-  "overview" | "providers" | "servers" | "activity" | "catalog" | "settings";
+  | "overview"
+  | "providers"
+  | "servers"
+  | "pools"
+  | "activity"
+  | "catalog"
+  | "settings";
 const tabIds: TabId[] = [
   "overview",
   "providers",
   "servers",
+  "pools",
   "activity",
   "catalog",
   "settings",
@@ -132,20 +141,27 @@ export default function Cloud({
     [editing, setEditing] = useState<Connection | null | undefined>(undefined),
     [detail, setDetail] = useState<CloudServer | null>(null),
     [ops, setOps] = useState<Operation[]>([]),
+    [pools, setPools] = useState<Pool[]>([]),
+    [editingPool, setEditingPool] = useState<Pool | null | undefined>(
+      undefined,
+    ),
+    [openPool, setOpenPool] = useState<Pool | null>(null),
     [creating, setCreating] = useState(false);
 
   async function load() {
     try {
-      const [o, s, k, a] = await Promise.all([
+      const [o, s, k, a, p] = await Promise.all([
         api<Overview>("/cloud"),
         api<ServerList>("/cloud/servers"),
         kinds.length
           ? Promise.resolve(kinds)
           : api<ProviderKind[]>("/cloud/provider-kinds"),
         api<Operation[]>("/cloud/operations"),
+        api<Pool[]>("/cloud/pools"),
       ]);
       setOverview(o);
       setOps(a);
+      setPools(p);
       setServers(s);
       setKinds(k);
       setError("");
@@ -225,6 +241,12 @@ export default function Cloud({
             { id: "providers", label: "Providers", badge: conns.length },
             { id: "servers", label: "Servers", badge: list.length },
             {
+              id: "pools",
+              label: "Pools",
+              badge:
+                pools.filter((p) => p.state === "stopped").length || undefined,
+            },
+            {
               id: "activity",
               label: "Activity",
               badge: ops.filter(cancellable).length || undefined,
@@ -261,6 +283,18 @@ export default function Cloud({
               onOpenServer={onOpenServer}
             />
           )}
+          {tab === "pools" && (
+            <PoolsTab
+              pools={pools}
+              conns={conns}
+              admin={admin}
+              onAdd={() => setEditingPool(null)}
+              onEdit={setEditingPool}
+              onOpen={setOpenPool}
+              onChanged={load}
+              setError={setError}
+            />
+          )}
           {tab === "activity" && <ActivityTab ops={ops} onChanged={load} />}
           {tab === "catalog" && <CatalogTab conns={conns} kinds={kinds} />}
           {tab === "settings" && (
@@ -290,6 +324,29 @@ export default function Cloud({
           paused={stopped}
           onClose={() => setDetail(null)}
           onOpenServer={onOpenServer}
+          onChanged={load}
+        />
+      )}
+      {editingPool !== undefined && (
+        <PoolDialog
+          pool={editingPool}
+          conns={conns}
+          onClose={() => setEditingPool(undefined)}
+          onSaved={() => {
+            setEditingPool(undefined);
+            setOpenPool(null);
+            void load();
+          }}
+        />
+      )}
+      {openPool && editingPool === undefined && (
+        <PoolDetail
+          pool={pools.find((p) => p.id === openPool.id) ?? openPool}
+          admin={admin}
+          onClose={() => setOpenPool(null)}
+          onEdit={() =>
+            setEditingPool(pools.find((p) => p.id === openPool.id) ?? openPool)
+          }
           onChanged={load}
         />
       )}
@@ -1300,6 +1357,14 @@ function ServerDialog({
           ["Status", statusLabel(s.status)],
           ...(lifecycleLabel(s.state)
             ? [["WeManageIt", lifecycleLabel(s.state)] as [string, string]]
+            : []),
+          ...(s.poolName
+            ? [
+                [
+                  "Pool",
+                  s.drainAt ? `${s.poolName} · Draining` : s.poolName,
+                ] as [string, string],
+              ]
             : []),
           ["Type", `${s.type} (${size(s)})`],
           ["Location", s.location],

@@ -89,6 +89,16 @@ Everything above, the kill switch, the change calendar and the connection's **Al
 
 **Protect** in a server's details marks a server WeManageIt created so that it is never destroyed through WeManageIt. Removing protection asks you to sign in again.
 
+## Pools
+
+**Cloud → Pools** lists pools: servers of one size, location and image on one connection, kept between a least and a most number. Administrators add, change and archive pools; holders of View Cloud read them.
+
+- **Its servers are its own.** A server belongs to a pool only when the pool itself asked for it: WeManageIt writes the pool on its own record when it asks for the server. The provider's `wmi-pool` tag is written too, for you to see in the provider's console, but anyone with that console can edit it, so WeManageIt never reads a server's pool from it. A server found in the account, or one someone tagged by hand, is never a pool's.
+- **The cost at its most is checked before saving.** **Add Pool** and **Edit Pool** show what the pool would cost a month at its most servers, and what the connection's other pools (each at its most) and its servers outside pools already take of the rails. A pool whose most servers would pass a rail of the connection (number of servers, size, or estimated monthly cost), or whose price is unknown or was read more than a day ago, cannot be saved.
+- **Its name** is a host name prefix of up to 32 characters; the pool's servers are named after it with a short suffix.
+- **Archive** is refused while the pool still has servers.
+- Raising the most or least servers, a new size or location, a higher mode or turning scale-in on asks you to sign in again. Every change is audited (`cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive`) and listed in the pool's **Decisions**.
+
 ## Activity
 
 **Cloud → Activity** lists every create and destroy with who asked, its state (Waiting for Approval, Queued, Sending, Checking at Provider, Done, Failed, Outcome Unknown, Rejected or Cancelled), who answered the approval, and the provider's answer. A change that has not started can be cancelled by the person who asked or an administrator.
@@ -105,8 +115,8 @@ Everything above, the kill switch, the change calendar and the connection's **Al
 
 | Who | What |
 | --- | --- |
-| Administrators | Everything: connections, rails, settings and the kill switch. |
-| View Cloud (`cloud.read`) | The Cloud page: connections (never their tokens), catalogs, rails and settings, and the cloud servers linked to Servers they can read. The filter is applied in the database query. |
+| Administrators | Everything: connections, rails, settings, the kill switch and pools. |
+| View Cloud (`cloud.read`) | The Cloud page: connections (never their tokens), catalogs, rails and settings, pools and their decisions, and the cloud servers linked to Servers they can read. The filter is applied in the database query. |
 | Create Cloud Servers (`cloud.provision`) | Create servers on connections that allow changes, within their rails; protect servers; cancel their own waiting changes. Administrators hold it. |
 | Destroy Cloud Servers (`cloud.destroy`) | Destroy servers WeManageIt created, as above. A separated right: administrators need it too. |
 

@@ -179,8 +179,12 @@ func usage(ctx context.Context, q interface {
 	return
 }
 
-// railError is a request the rails or settings refuse.
-type railError struct{ msg string }
+// railError is a request the rails or settings refuse; price says the
+// price is unknown or too old, which stops a pool's autoscaler.
+type railError struct {
+	msg   string
+	price bool
+}
 
 func (e railError) Error() string { return e.msg }
 
@@ -189,26 +193,26 @@ func (e railError) Error() string { return e.msg }
 func (m *Module) checkRails(ctx context.Context, tx pgx.Tx, c Connection, typ, location, exclude string) (monthly int64, vcpus, memoryMB int, err error) {
 	price, vcpus, memoryMB, known := m.priceOf(ctx, tx, c.ID, typ, location)
 	if !known {
-		return 0, 0, 0, railError{"The price of " + typ + " at " + location + " is not known; read the catalog again"}
+		return 0, 0, 0, railError{"The price of " + typ + " at " + location + " is not known; read the catalog again", true}
 	}
 	// A price read long ago may no longer be the provider's.
 	var readAt time.Time
 	if err := tx.QueryRow(ctx, `SELECT read_at FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind='type' AND item=$2`, c.ID, typ).Scan(&readAt); err != nil || m.now().Sub(readAt) > catalogMaxAge {
-		return 0, 0, 0, railError{"The catalog's prices were last read more than a day ago; read the catalog again"}
+		return 0, 0, 0, railError{"The catalog's prices were last read more than a day ago; read the catalog again", true}
 	}
 	if vcpus > c.MaxVCPUs || memoryMB > c.MaxMemoryGB*1024 {
-		return 0, 0, 0, railError{fmt.Sprintf("%s is larger than the connection allows (%d vCPU, %d GB)", typ, c.MaxVCPUs, c.MaxMemoryGB)}
+		return 0, 0, 0, railError{msg: fmt.Sprintf("%s is larger than the connection allows (%d vCPU, %d GB)", typ, c.MaxVCPUs, c.MaxMemoryGB)}
 	}
 	count, total, err := usage(ctx, tx, c.ID, exclude)
 	if err != nil {
 		return 0, 0, 0, err
 	}
 	if count+1 > c.MaxServers {
-		return 0, 0, 0, railError{fmt.Sprintf("The connection allows at most %d servers created by WeManageIt", c.MaxServers)}
+		return 0, 0, 0, railError{msg: fmt.Sprintf("The connection allows at most %d servers created by WeManageIt", c.MaxServers)}
 	}
 	max, _ := parseMicros(c.MaxMonthly)
 	if total+price > max {
-		return 0, 0, 0, railError{fmt.Sprintf("This would bring the estimated monthly cost to %s %s, above the connection's %s", formatMicros(total+price), c.Currency, c.MaxMonthly)}
+		return 0, 0, 0, railError{msg: fmt.Sprintf("This would bring the estimated monthly cost to %s %s, above the connection's %s", formatMicros(total+price), c.Currency, c.MaxMonthly)}
 	}
 	return price, vcpus, memoryMB, nil
 }
@@ -864,7 +868,7 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	}
 	x, err := p.Create(ctx, CreateRequest{Name: name, Type: o.request["type"], Location: o.request["location"], Image: o.request["image"], Tags: tags, UserData: ud})
 	if err == nil {
-		return m.bindCreated(ctx, o, x, "Created server "+x.ID)
+		return m.bindCreated(ctx, o, x, "Created server "+x.ID, "answer")
 	}
 	var pe *ProviderError
 	if errors.As(err, &pe) && pe.Definite {
@@ -888,12 +892,14 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 }
 
 // bindCreated records the provider's server on WeManageIt's record.
-func (m *Module) bindCreated(ctx context.Context, o opRow, x Machine, answer string) error {
+// how is answer (from the create's own answer) or tag (found by its tags
+// after the answer was lost); only answer servers are chosen for scale-in.
+func (m *Module) bindCreated(ctx context.Context, o opRow, x Machine, answer, how string) error {
 	tags, _ := json.Marshal(x.Tags)
 	if _, err := m.DB.Exec(ctx, `UPDATE cloud_servers SET external_id=$2,ownership='this',state='booting',status=$3,ipv4=$4,ipv6=$5,tags=$6,provider_protected=$7,volumes=$8,
- provider_created=$9,seen_at=$10,gone_at=NULL,
+ provider_created=$9,seen_at=$10,gone_at=NULL,bound=$14,
  vcpus=CASE WHEN $11>0 THEN $11 ELSE vcpus END,memory_mb=CASE WHEN $12>0 THEN $12 ELSE memory_mb END,disk_gb=CASE WHEN $13>0 THEN $13 ELSE disk_gb END
- WHERE id::text=$1`, o.server, x.ID, x.Status, x.IPv4, x.IPv6, tags, x.Protected, x.Volumes, x.Created, m.now().UTC(), x.VCPUs, x.MemoryMB, x.DiskGB); err != nil {
+ WHERE id::text=$1`, o.server, x.ID, x.Status, x.IPv4, x.IPv6, tags, x.Protected, x.Volumes, x.Created, m.now().UTC(), x.VCPUs, x.MemoryMB, x.DiskGB, how); err != nil {
 		return err
 	}
 	m.finish(ctx, o, "done", "", "", answer)
@@ -962,7 +968,7 @@ func (m *Module) reconcileOne(ctx context.Context, id string) {
 	}
 	for _, x := range list {
 		if x.Tags[tagOp] == o.id && x.Tags[tagInstall] == installation && x.Tags[tagServer] == o.server && tagProof(x, o.request["name"], o.sentAt) {
-			_ = m.bindCreated(ctx, o, x, "Found server "+x.ID+" by its tag after the answer was lost")
+			_ = m.bindCreated(ctx, o, x, "Found server "+x.ID+" by its tag after the answer was lost", "tag")
 			return
 		}
 	}

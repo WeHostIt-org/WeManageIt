@@ -6431,6 +6431,98 @@
     "Status": 200
   },
   {
+    "Name": "listCloudPools",
+    "Method": "GET",
+    "Path": "/api/cloud/pools",
+    "Title": "List cloud pools",
+    "Note": "Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudPool[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools",
+    "Title": "Add a cloud pool",
+    "Note": "A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying; both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).",
+    "Access": "admin",
+    "Input": "CloudPoolInput",
+    "Output": "CloudPool",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "estimateCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/estimate",
+    "Title": "Estimate a cloud pool",
+    "Note": "What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=\u003cid\u003e when changing a pool. Changes nothing.",
+    "Access": "admin",
+    "Input": "CloudPoolInput",
+    "Output": "CloudPoolBudget",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCloudPool",
+    "Method": "GET",
+    "Path": "/api/cloud/pools/{id}",
+    "Title": "Read a cloud pool",
+    "Note": "Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCloudPool",
+    "Method": "PUT",
+    "Path": "/api/cloud/pools/{id}",
+    "Title": "Change a cloud pool",
+    "Note": "Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in off ends any drain at once. Audited (cloud.pool.change).",
+    "Access": "admin",
+    "Input": "CloudPoolInput",
+    "Output": "CloudPool",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveCloudPool",
+    "Method": "POST",
+    "Path": "/api/cloud/pools/{id}/archive",
+    "Title": "Archive a cloud pool",
+    "Note": "Refused (409) while the pool still has servers. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "listPoolSDecisions",
+    "Method": "GET",
+    "Path": "/api/cloud/pools/{id}/events",
+    "Title": "List a pool's decisions",
+    "Note": "The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CloudScaleEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readCostOverview",
     "Method": "GET",
     "Path": "/api/costs/summary",

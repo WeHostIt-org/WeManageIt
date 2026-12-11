@@ -203,10 +203,14 @@ export type CloudCreateInput = { connection: string; image: string; location: st
 export type CloudDestroyInput = { confirm: string; };
 export type CloudOperation = { answer: string; answeredBy: string; approvalId: string; connection: string; createdAt: string; currency: string; finishedAt: string | null; id: string; kind: string; message: string; monthly: string; origin: string; poolId: string; providerId: string; request: Record<string, string> | null; requestedBy: string; sentAt: string | null; serverId: string; serverName: string; state: string; };
 export type CloudOverview = { connections: ({ actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; })[] | null; createdMonthly: Record<string, string> | null; failing: number; generatedAt: string; kinds: Record<string, number> | null; monthly: Record<string, string> | null; restricted: boolean; settings: { approvalGroups: string[] | null; approveCreate: boolean; approveDestroy: boolean; enrolMinutes: number; pauseReason: string; paused: boolean; pausedAt: string | null; pausedBy: string; selfApproval: boolean; version: number; }; };
+export type CloudPool = { atMax: string; backoffUntil: string | null; connection: string; cooldownInMinutes: number; cooldownOutMinutes: number; createdBy: string; currency: string; decision: string; drainMinutes: number; draining: number; enrolled: number; errors: number; evaluatedAt: string | null; id: string; image: string; inBelow: number; lastInAt: string | null; lastOutAt: string | null; location: string; maxSize: number; maxStep: number; metric: string; minSize: number; mode: string; monthly: string; name: string; outAbove: number; pending: number; providerId: string; scaleIn: boolean; signal: string; size: number; state: string; stopReason: string; stoppedAt: string | null; sustainMinutes: number; target: number; type: string; unitMonthly: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type CloudPoolBudget = { atMax: string; currency: string; maxMonthly: string; maxServers: number; othersMonthly: string; othersServers: number; problem: string; unitMonthly: string; };
+export type CloudPoolInput = { connection?: string; cooldownInMinutes?: number; cooldownOutMinutes?: number; drainMinutes?: number; image: string; inBelow?: number; location: string; maxSize: number; maxStep?: number; metric?: string; minSize?: number; mode?: string; name: string; outAbove?: number; scaleIn?: boolean; sustainMinutes?: number; type: string; version?: number; };
 export type CloudProtectInput = { protected: boolean; version: number; };
 export type CloudProviderKind = { currency: string; endpoint: string; id: string; label: string; protection: boolean; scope: string; };
-export type CloudServer = { connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; };
-export type CloudServerList = { restricted: boolean; servers: ({ connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; })[] | null; };
+export type CloudScaleEvent = { action: string; actor: string; at: string; count: number; id: number; mode: string; operations: string[] | null; reason: string; signal: string; size: number; target: number; };
+export type CloudServer = { bound: string; connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; drainAt: string | null; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; poolName: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; };
+export type CloudServerList = { restricted: boolean; servers: ({ bound: string; connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; drainAt: string | null; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; poolName: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; })[] | null; };
 export type CloudSettings = { approvalGroups?: string[] | null; approveCreate?: boolean; approveDestroy?: boolean; enrolMinutes: number; pauseReason?: string; paused?: boolean; pausedAt?: string | null; pausedBy?: string; selfApproval?: boolean; version: number; };
 export type CloudflareConnection = { checkedAt: string | null; id: string; message: string; name: string; okAt: string | null; revision: number; state: string; sync: { at: string | null; by: string; enabled: boolean; max: number; message: string; mode: string; pushed: number; zones: string[] | null; }; writes: boolean; zones: ({ checkedAt: string | null; cursor: string | null; events: number; id: string; message: string; name: string; paused: boolean; plan: string; securityLevel: string; status: string; })[] | null; };
 export type CloudflareInput = { name: string; revision?: number; token?: string; };
@@ -4292,6 +4296,48 @@ export interface Operations {
    * `PUT /api/cloud/settings` · requires administrator.
    */
   changeCloudSettings(body: CloudSettings): Promise<CloudSettings>;
+  /**
+   * List cloud pools.
+   * Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+   * `GET /api/cloud/pools` · requires any role.
+   */
+  listCloudPools(query?: Query): Promise<CloudPool[]>;
+  /**
+   * Add a cloud pool.
+   * A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying; both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+   * `POST /api/cloud/pools` · requires administrator.
+   */
+  addCloudPool(body: CloudPoolInput): Promise<CloudPool>;
+  /**
+   * Estimate a cloud pool.
+   * What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=<id> when changing a pool. Changes nothing.
+   * `POST /api/cloud/pools/estimate` · requires administrator.
+   */
+  estimateCloudPool(body: CloudPoolInput): Promise<CloudPoolBudget>;
+  /**
+   * Read a cloud pool.
+   * Needs View Cloud.
+   * `GET /api/cloud/pools/{id}` · requires any role.
+   */
+  readCloudPool(id: string, query?: Query): Promise<CloudPool>;
+  /**
+   * Change a cloud pool.
+   * Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in off ends any drain at once. Audited (cloud.pool.change).
+   * `PUT /api/cloud/pools/{id}` · requires administrator.
+   */
+  changeCloudPool(id: string, body: CloudPoolInput): Promise<CloudPool>;
+  /**
+   * Archive a cloud pool.
+   * Refused (409) while the pool still has servers. Audited.
+   * `POST /api/cloud/pools/{id}/archive` · requires administrator.
+   */
+  archiveCloudPool(id: string): Promise<unknown>;
+  /**
+   * List a pool's decisions.
+   * The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
+   * `GET /api/cloud/pools/{id}/events` · requires any role.
+   */
+  listPoolSDecisions(id: string, query?: Query): Promise<CloudScaleEvent[]>;
   /**
    * Read the Cost overview.
    * A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -12676,6 +12722,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],true],
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
+  addCloudPool: ["POST","/api/cloud/pools",[],true],
   addCloudflareConnection: ["POST","/api/firewall/cloudflare/connections",[],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
   addCrowdSecBouncer: ["POST","/api/environments/{id}/crowdsec/bouncers",["id"],true],
@@ -12738,6 +12785,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
   archiveActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/archive",["id"],false],
   archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
+  archiveCloudPool: ["POST","/api/cloud/pools/{id}/archive",["id"],false],
   archiveCostBudget: ["POST","/api/costs/budgets/{id}/archive",["id"],false],
   archiveEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/archive",["id","evaluation"],false],
   archiveFileShare: ["POST","/api/file-shares/{id}/archive",["id"],false],
@@ -12795,6 +12843,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeActiveResponseRule: ["PUT","/api/firewall/response/rules/{id}",["id"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
+  changeCloudPool: ["PUT","/api/cloud/pools/{id}",["id"],true],
   changeCloudSettings: ["PUT","/api/cloud/settings",[],true],
   changeCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}",["id"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
@@ -13163,6 +13212,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
   enforceActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/enforce",["id"],true],
+  estimateCloudPool: ["POST","/api/cloud/pools/estimate",[],true],
   excludeStepsOfRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/exclusions",["id"],true],
   expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
@@ -13284,6 +13334,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
   listCloudActivity: ["GET","/api/cloud/operations",[],false],
+  listCloudPools: ["GET","/api/cloud/pools",[],false],
   listCloudProviders: ["GET","/api/cloud/provider-kinds",[],false],
   listCloudServers: ["GET","/api/cloud/servers",[],false],
   listCloudflareChanges: ["GET","/api/firewall/cloudflare/changes",[],false],
@@ -13452,6 +13503,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPluginSScheduleRuns: ["GET","/api/plugins/{id}/schedules",["id"],false],
   listPolicies: ["GET","/api/compliance/policies",[],false],
   listPolicyTemplates: ["GET","/api/compliance/policies/templates",[],false],
+  listPoolSDecisions: ["GET","/api/cloud/pools/{id}/events",["id"],false],
   listProcedureTargets: ["GET","/api/procedures/targets",[],false],
   listProcedures: ["GET","/api/procedures",[],false],
   listProfileLabelNames: ["GET","/api/observe/profiles/labels",[],false],
@@ -13744,6 +13796,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readChatNodeSChat: ["GET","/api/flows/{id}/nodes/{node}/chat",["id","node"],false],
   readCloudOverview: ["GET","/api/cloud",[],false],
+  readCloudPool: ["GET","/api/cloud/pools/{id}",["id"],false],
   readCloudServer: ["GET","/api/cloud/servers/{id}",["id"],false],
   readCloudSettings: ["GET","/api/cloud/settings",[],false],
   readCloudflareConnectionNow: ["POST","/api/firewall/cloudflare/connections/{id}/refresh",["id"],false],

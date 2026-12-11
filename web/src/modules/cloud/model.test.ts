@@ -19,6 +19,17 @@ import {
   statusLabel,
   totals,
   type CloudServer,
+  emptyPool,
+  eventLabels,
+  eventTone,
+  modeHelp,
+  modeLabels,
+  modeTone,
+  poolProblem,
+  poolStatus,
+  type Pool,
+  type PoolMode,
+  type ScaleEvent,
 } from "./model";
 
 const server = (over: Partial<CloudServer>): CloudServer => ({
@@ -50,6 +61,9 @@ const server = (over: Partial<CloudServer>): CloudServer => ({
   environmentId: "",
   environmentName: "",
   poolId: "",
+  poolName: "",
+  bound: "",
+  drainAt: null,
   providerCreated: null,
   seenAt: null,
   goneAt: null,
@@ -147,4 +161,41 @@ test("host names follow the DNS label rule", () => {
   for (const ok of ["web-1", "a", "app2"]) assert.ok(HOST_NAME.test(ok), ok);
   for (const bad of ["Web-1", "-web", "web-", "web_1", "web.1", ""])
     assert.ok(!HOST_NAME.test(bad), bad);
+});
+
+test("pool states and decisions are named, not told by colour alone", () => {
+  const p = {
+    state: "ok",
+    mode: "act",
+    draining: 0,
+    pending: 0,
+  } as Pool;
+  assert.equal(poolStatus(p).label, "Watching");
+  assert.equal(poolStatus({ ...p, mode: "off" }).label, "Off");
+  assert.equal(poolStatus({ ...p, pending: 1 }).label, "Waiting for Servers");
+  assert.equal(poolStatus({ ...p, draining: 1 }).label, "Draining");
+  assert.equal(poolStatus({ ...p, state: "stopped" }).tone, "bad");
+  for (const m of Object.keys(modeLabels) as PoolMode[])
+    assert.ok(modeLabels[m] && modeHelp[m] && modeTone(m));
+  for (const a of Object.keys(eventLabels) as ScaleEvent["action"][])
+    assert.ok(eventLabels[a] && eventTone(a));
+});
+
+test("pool fields are checked as Core checks them", () => {
+  const ok = {
+    ...emptyPool("c1"),
+    name: "game-eu",
+    type: "cx22",
+    location: "nbg1",
+    image: "u",
+  };
+  assert.equal(poolProblem(ok), "");
+  assert.ok(poolProblem({ ...ok, name: "Game EU" }));
+  assert.ok(poolProblem({ ...ok, name: "a".repeat(33) }));
+  assert.ok(poolProblem({ ...ok, type: "" }));
+  assert.ok(poolProblem({ ...ok, minSize: 3, maxSize: 2 }));
+  assert.ok(poolProblem({ ...ok, maxSize: 0 }));
+  assert.ok(poolProblem({ ...ok, outAbove: 60, inBelow: 50 }));
+  assert.equal(emptyPool("c1").mode, "off");
+  assert.equal(emptyPool("c1").scaleIn, false);
 });

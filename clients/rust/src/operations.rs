@@ -4590,6 +4590,75 @@ impl Client {
         self.call("PUT", "/api/cloud/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List cloud pools.
+    ///
+    /// Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools` · requires any role.
+    pub async fn list_cloud_pools(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/pools", query, None).await
+    }
+
+    /// Add a cloud pool.
+    ///
+    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying; both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+    ///
+    /// `POST /api/cloud/pools` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn add_cloud_pool<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/pools", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Estimate a cloud pool.
+    ///
+    /// What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=<id> when changing a pool. Changes nothing.
+    ///
+    /// `POST /api/cloud/pools/estimate` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn estimate_cloud_pool<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/pools/estimate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a cloud pool.
+    ///
+    /// Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}` · requires any role.
+    pub async fn read_cloud_pool(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a cloud pool.
+    ///
+    /// Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in off ends any drain at once. Audited (cloud.pool.change).
+    ///
+    /// `PUT /api/cloud/pools/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn change_cloud_pool<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/pools/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a cloud pool.
+    ///
+    /// Refused (409) while the pool still has servers. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/archive` · requires administrator.
+    pub async fn archive_cloud_pool(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List a pool's decisions.
+    ///
+    /// The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}/events` · requires any role.
+    pub async fn list_pool_s_decisions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}/events", &[("id", id)]), query, None).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).

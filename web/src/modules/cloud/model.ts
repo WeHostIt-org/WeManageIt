@@ -79,6 +79,9 @@ export type CloudServer = {
   environmentId: string;
   environmentName: string;
   poolId: string;
+  poolName: string;
+  bound: string;
+  drainAt: string | null;
   providerCreated: string | null;
   seenAt: string | null;
   goneAt: string | null;
@@ -357,5 +360,212 @@ export function destroyBlock(
   if (paused) return "Cloud changes are stopped by the kill switch.";
   if (!["booting", "enrolled", "enrol_failed"].includes(s.state))
     return "This server cannot be destroyed in its current state.";
+  return "";
+}
+
+export type PoolMode = "off" | "simulate" | "propose" | "act";
+
+/** Pool is a group of servers of one size on one connection (CP3). */
+export type Pool = {
+  id: string;
+  name: string;
+  providerId: string;
+  connection: string;
+  currency: string;
+  type: string;
+  location: string;
+  image: string;
+  minSize: number;
+  maxSize: number;
+  mode: PoolMode;
+  metric: "cpu" | "memory";
+  outAbove: number;
+  inBelow: number;
+  sustainMinutes: number;
+  cooldownOutMinutes: number;
+  cooldownInMinutes: number;
+  maxStep: number;
+  scaleIn: boolean;
+  drainMinutes: number;
+  state: "ok" | "stopped";
+  stopReason: string;
+  stoppedAt: string | null;
+  errors: number;
+  backoffUntil: string | null;
+  lastOutAt: string | null;
+  lastInAt: string | null;
+  evaluatedAt: string | null;
+  decision: string;
+  signal: string;
+  target: number;
+  size: number;
+  enrolled: number;
+  pending: number;
+  draining: number;
+  unitMonthly: string;
+  atMax: string;
+  monthly: string;
+  version: number;
+  createdBy: string;
+  updatedBy: string;
+  updatedAt: string | null;
+};
+
+export type PoolInput = {
+  name: string;
+  connection: string;
+  type: string;
+  location: string;
+  image: string;
+  minSize: number;
+  maxSize: number;
+  mode: PoolMode;
+  metric: "cpu" | "memory";
+  outAbove: number;
+  inBelow: number;
+  sustainMinutes: number;
+  cooldownOutMinutes: number;
+  cooldownInMinutes: number;
+  maxStep: number;
+  scaleIn: boolean;
+  drainMinutes: number;
+  version: number;
+};
+
+export type PoolBudget = {
+  currency: string;
+  unitMonthly: string;
+  atMax: string;
+  othersServers: number;
+  othersMonthly: string;
+  maxServers: number;
+  maxMonthly: string;
+  problem: string;
+};
+
+export type ScaleEvent = {
+  id: number;
+  at: string;
+  mode: string;
+  action:
+    "none" | "out" | "in" | "drain" | "undrain" | "stop" | "resume" | "change";
+  count: number;
+  size: number;
+  target: number;
+  signal: string;
+  reason: string;
+  actor: string;
+  operations: string[];
+};
+
+export const modeLabels: Record<PoolMode, string> = {
+  off: "Off",
+  simulate: "Simulate",
+  propose: "Propose",
+  act: "Act",
+};
+
+export const modeHelp: Record<PoolMode, string> = {
+  off: "Nothing is evaluated.",
+  simulate: "Decisions are recorded; nothing is asked for.",
+  propose: "Each change waits in Approvals.",
+  act: "Changes run within the rails without an approval.",
+};
+
+export const modeTone = (m: PoolMode): Tone =>
+  m === "act" ? "warn" : m === "off" ? "neutral" : "good";
+
+/** poolStatus is a pool's state for its Status chip. */
+export const poolStatus = (p: Pool): { label: string; tone: Tone } =>
+  p.state === "stopped"
+    ? { label: "Stopped", tone: "bad" }
+    : p.mode === "off"
+      ? { label: "Off", tone: "neutral" }
+      : p.draining > 0
+        ? { label: "Draining", tone: "warn" }
+        : p.pending > 0
+          ? { label: "Waiting for Servers", tone: "warn" }
+          : { label: "Watching", tone: "good" };
+
+export const eventLabels: Record<ScaleEvent["action"], string> = {
+  none: "No Change",
+  out: "Scale Out",
+  in: "Scale In",
+  drain: "Drain",
+  undrain: "Drain Ended",
+  stop: "Stopped",
+  resume: "Resumed",
+  change: "Pool Changed",
+};
+
+export const eventTone = (a: ScaleEvent["action"]): Tone =>
+  a === "stop"
+    ? "bad"
+    : a === "out" || a === "in" || a === "drain"
+      ? "warn"
+      : a === "none"
+        ? "neutral"
+        : "good";
+
+export const emptyPool = (connection: string): PoolInput => ({
+  name: "",
+  connection,
+  type: "",
+  location: "",
+  image: "",
+  minSize: 0,
+  maxSize: 2,
+  mode: "off",
+  metric: "cpu",
+  outAbove: 75,
+  inBelow: 25,
+  sustainMinutes: 10,
+  cooldownOutMinutes: 15,
+  cooldownInMinutes: 60,
+  maxStep: 1,
+  scaleIn: false,
+  drainMinutes: 15,
+  version: 0,
+});
+
+export const poolToInput = (p: Pool): PoolInput => ({
+  name: p.name,
+  connection: p.providerId,
+  type: p.type,
+  location: p.location,
+  image: p.image,
+  minSize: p.minSize,
+  maxSize: p.maxSize,
+  mode: p.mode,
+  metric: p.metric,
+  outAbove: p.outAbove,
+  inBelow: p.inBelow,
+  sustainMinutes: p.sustainMinutes,
+  cooldownOutMinutes: p.cooldownOutMinutes,
+  cooldownInMinutes: p.cooldownInMinutes,
+  maxStep: p.maxStep,
+  scaleIn: p.scaleIn,
+  drainMinutes: p.drainMinutes,
+  version: p.version,
+});
+
+/** POOL_NAME is the rule for a pool's name; its servers are named after it. */
+export const POOL_NAME = /^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$/;
+
+/** poolProblem says what in a pool's own fields Core would refuse, or "". */
+export function poolProblem(v: PoolInput) {
+  if (!POOL_NAME.test(v.name))
+    return "The name is 1 to 32 lower-case letters, digits and hyphens.";
+  if (!v.type || !v.location || !v.image)
+    return "Choose a size, a location and an image.";
+  if (
+    v.maxSize < 1 ||
+    v.maxSize > 100 ||
+    v.minSize < 0 ||
+    v.minSize > v.maxSize
+  )
+    return "Keep the least servers at or below the most, and the most between 1 and 100.";
+  if (v.outAbove - v.inBelow < 20)
+    return "Keep the scale-out threshold at least 20 points above the scale-in threshold.";
   return "";
 }

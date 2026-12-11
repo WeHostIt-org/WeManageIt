@@ -207,6 +207,13 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cloud/servers/{id}/protect", m.protectServer)
 	mux.HandleFunc("GET /api/cloud/operations", m.listOperations)
 	mux.HandleFunc("POST /api/cloud/operations/{id}/cancel", m.cancelOperation)
+	mux.HandleFunc("GET /api/cloud/pools", m.listPools)
+	mux.HandleFunc("POST /api/cloud/pools", m.addPool)
+	mux.HandleFunc("POST /api/cloud/pools/estimate", m.estimatePool)
+	mux.HandleFunc("GET /api/cloud/pools/{id}", m.getPool)
+	mux.HandleFunc("PUT /api/cloud/pools/{id}", m.changePool)
+	mux.HandleFunc("POST /api/cloud/pools/{id}/archive", m.archivePool)
+	mux.HandleFunc("GET /api/cloud/pools/{id}/events", m.poolEvents)
 }
 
 // viewer is who reads: administrators see everything, holders of View
