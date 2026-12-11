@@ -479,3 +479,22 @@
     max-width: 96px;
   }
 }
+/* Billing links (TN7). Long references and IDs wrap rather than widen the
+   table on a phone. */
+.billing-table td.mono {
+  overflow-wrap: anywhere;
+}
+.billing-actions {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.billing-actions legend {
+  margin-bottom: var(--space-4);
+  font-weight: 600;
+}
+.billing-actions .help-text {
+  margin: 0 0 var(--space-8);
+}

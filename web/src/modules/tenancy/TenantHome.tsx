@@ -12,6 +12,7 @@ import Security from "../auth/Security";
 import { ActivityPanel, InvitationsPanel, MembersPanel } from "./panels";
 import { APIKeysPanel, NotificationsPanel, SectionsPanel } from "./open";
 import { OwnUsagePanel } from "./quotas";
+import { OwnBillingPanel } from "./billing";
 import { LogsPanel, ServersPanel } from "./workloads";
 import { StacksPanel } from "./stacks";
 import {
@@ -164,6 +165,7 @@ const tenantTabs: { id: string; label: string; badge?: number }[] = [
   { id: "policy", label: "Security Policy" },
   { id: "sections", label: "Sections" },
   { id: "usage", label: "Usage" },
+  { id: "billing", label: "Billing" },
   { id: "branding", label: "Branding" },
   { id: "domains", label: "Domains" },
   { id: "api-keys", label: "API Keys" },
@@ -344,6 +346,7 @@ export function TenantShell({
             />
           )}
           {active === "usage" && <OwnUsagePanel />}
+          {active === "billing" && <OwnBillingPanel />}
           {active === "branding" && (
             <BrandingPanel
               readOnly={readOnly}

@@ -254,6 +254,12 @@ export const actionLabels: Record<string, string> = {
   "tenancy.domain.verify": "Domain verification tried",
   "tenancy.domain.remove": "Domain removed",
   "tenancy.onboarding.update": "Getting started list changed",
+  "tenancy.billing.settings": "Billing settings changed",
+  "tenancy.billing.secret": "Billing signing secret made",
+  "tenancy.billing.link": "Billing link changed",
+  "tenancy.billing.signal": "Billing status reported",
+  "tenancy.billing.override": "Billing overridden",
+  "tenancy.billing.suspend": "Suspended for billing",
 };
 export const actionLabel = (a: string) => actionLabels[a] ?? a;
 
@@ -348,3 +354,74 @@ export type TenantNode = {
   changedBy: string;
 };
 export type TenantNodeSaved = { node: TenantNode; remaining: string[] };
+
+/** BillingSettings is the billing integration (internal/tenancy/billing.go).
+ * The signing secret itself is never returned after it is made. */
+export type BillingSettings = {
+  signals: boolean;
+  autoSuspend: boolean;
+  graceDays: number;
+  secretSet: boolean;
+  secretSetAt?: string;
+  previousUntil?: string;
+  refused: number;
+  lastRefusedAt?: string;
+  lastRefusedReason: string;
+  endpoint: string;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+};
+export type NewBillingSecret = {
+  secret: string;
+  previousUntil?: string;
+  settings: BillingSettings;
+};
+export type BillingStatus = "none" | "current" | "overdue";
+/** BillingLink is a tenant's link with an outside billing system. */
+export type BillingLink = {
+  tenantId: number;
+  slug: string;
+  name: string;
+  tenantStatus: TenantStatus;
+  linked: boolean;
+  link: string;
+  customerRef: string;
+  subscriptionRef: string;
+  status: BillingStatus;
+  overdueSince?: string;
+  suspendsAt?: string;
+  lastSignalAt?: string;
+  holdUntil?: string;
+  holdReason: string;
+  billingSuspended: boolean;
+  planId: number | null;
+  planName: string;
+  version: number;
+  updatedAt?: string;
+  updatedBy: string;
+};
+export type BillingSignal = {
+  signalId: string;
+  status: "" | "current" | "overdue";
+  occurredAt?: string;
+  receivedAt: string;
+  outcome: "applied" | "unchanged" | "ignored" | "refused";
+  detail: string;
+};
+export type TenantBilling = BillingLink & { signals: BillingSignal[] };
+/** OwnBilling is a tenant's billing status as its members read it. */
+export type OwnBilling = {
+  plan: string;
+  status: BillingStatus;
+  overdueSince?: string;
+  readOnlyFrom?: string;
+  suspendedForBilling: boolean;
+};
+export const billingStatusLabels: Record<BillingStatus, string> = {
+  none: "Not Linked",
+  current: "Current",
+  overdue: "Overdue",
+};
+export const billingStatusTone = (s: BillingStatus) =>
+  s === "current" ? "good" : s === "overdue" ? "warn" : "neutral";
