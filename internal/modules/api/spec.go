@@ -1828,7 +1828,7 @@ var catalog = []route{
 	{"PUT", "/api/ci-tests", "Associate a CI test", "CITest", "OK", "admin", 200, ""},
 	{"DELETE", "/api/ci-tests", "Remove a CI test", "CITest", "OK", "admin", 200, ""},
 	{"GET", "/api/ci-results", "Read CI results", "", "CIRun[]", "admin", 200, "The latest run of each test, by workspace, kind and name."},
-	{"POST", "/api/mcp", "Model Context Protocol", "MCPMessage", "MCPMessage", "admin", 200, "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces."},
+	{"POST", "/api/mcp", "Model Context Protocol", "MCPMessage", "MCPMessage", "admin", 200, "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces."},
 	{"GET", "/api/mcp", "MCP server stream", "", "OK", "admin", 405, "Not offered: the server answers each POST."},
 	{"GET", "/api/settings", "Read workspace settings", "", "Settings", "user", 200, ""},
 	{"GET", "/api/settings/datetime", "Read the date and time defaults", "", "DateTimePrefs", "user", 200, "The instance default each person's own date and time settings fall back to. Each field is auto (the browser's) or a choice."},

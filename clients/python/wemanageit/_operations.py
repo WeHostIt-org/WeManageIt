@@ -13435,7 +13435,7 @@ class Operations:
     def model_context_protocol(self, body: Any) -> Any:
         """Model Context Protocol.
 
-        JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
+        JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
 
         ``POST /api/mcp`` · requires administrator.
         Body schema: ``MCPMessage`` in the OpenAPI contract.
