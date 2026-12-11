@@ -146,13 +146,24 @@ Would-be violations are countable: `tenant.Stats()` counts database work that ra
 | Core's login role (the user in `DATABASE_URL`, `wmi` in the bundled database) | Migrations, adoption, maintenance, backups, and in TN1 everything else | Owns the tables, so it is not filtered in audit mode. In the bundled database it is a superuser, which no policy ever filters |
 | `wemanageit_app` (`WMI_DB_APP_ROLE` to rename it) | Confined work (TN3): requests of opened modules inside a tenant. Core runs `SET ROLE` on the pooled connection before such work and `RESET ROLE` before any other | `NOLOGIN NOBYPASSRLS`, owns nothing, so every policy applies |
 
-At each start `Adopt` prepares the application role: it creates it when Core's role may (superuser or `CREATEROLE`), makes Core's role a member, and grants it `USAGE` on the schema and `SELECT, INSERT, UPDATE, DELETE` on tables and `USAGE, SELECT, UPDATE` on sequences it lacks. Its state is in `tenancy_settings` (`app_role_ready`, `app_role_problem`). From TN3 Core switches to it for confined work only (below).
+At each start `Adopt` prepares the application role: it creates it when Core's role may (superuser or `CREATEROLE`), makes Core's role a member, grants it `USAGE` on the schema, and makes its privileges on Core's tables exactly `tenancy.AppGrants` (TN3; TN1 granted every table):
+
+| Tables | Privileges | Why |
+| --- | --- | --- |
+| `user_notifications`, `auth_api_keys` (the opened modules' tables, enforced) | `SELECT, INSERT, UPDATE, DELETE` | The opened modules' own data |
+| `alerts`, `environments`, `notify_events` (tenant-owned, filtered to the tenant) | `SELECT` | What an inbox entry is about |
+| `sessions`, `auth_settings`, `iam_settings`, `iam_groups`, `iam_group_members`, `iam_permissions`, `iam_roles`, `iam_role_assignments`, `section_policies` | `SELECT` | The sign-in, permission and section checks every confined request runs |
+| `auth_challenges` | `SELECT, DELETE` | Single-use step-up proofs |
+| `users` | `SELECT (id, username, status, role, section_prefs)`, `UPDATE (last_seen_at)` | The person's own row; `SELECT … FOR UPDATE` needs an update privilege on one column. Never password hashes or factors |
+| Sequences of the first row's tables | `USAGE` | `nextval` for inserts |
+
+Every other table, view and sequence of the schema has no privilege for it, and privileges it held from TN1 are revoked; a table created later is closed to it until a module that needs it is opened. The role is refused (not ready, so confined routes answer 503) when it can log in, is a member of any other role, owns tables of the schema, bypasses row-level security, or default privileges grant it anything. Its state is in `tenancy_settings` (`app_role_ready`, `app_role_problem`). From TN3 Core switches to it for confined work only (below).
 
 How installations get it:
 
 - **Docker Compose and the in-app upgrade** (bundled PostgreSQL, `wmi` is a superuser): automatic on the first start of this version.
 - **Kubernetes or an external database where Core's role has `CREATEROLE`**: automatic.
-- **Native installs and managed databases where Core's role only owns its database**: not automatic. Core starts normally, records why in `tenancy_settings.app_role_problem`, and keeps enforcement off. A superuser runs once: `CREATE ROLE wemanageit_app NOLOGIN NOINHERIT; GRANT wemanageit_app TO wmi;` and Core grants the rest on its next start. TN3 will surface this in Health before enforcement can be turned on.
+- **Native installs and managed databases where Core's role only owns its database**: not automatic. Core starts normally, records why in `tenancy_settings.app_role_problem`, and keeps enforcement off. Single-tenant use is unaffected; inside tenants, the confined modules (notifications, API keys) answer 503 until the role is ready, on every start. A superuser runs once: `CREATE ROLE wemanageit_app NOLOGIN NOINHERIT; GRANT wemanageit_app TO wmi;` and Core grants the rest on its next start. Several installations in one PostgreSQL cluster share the role name; give each its own with `WMI_DB_APP_ROLE`. A Health warning for a role that is not ready is still to come.
 
 
 
@@ -352,6 +363,8 @@ Every API call is still recorded by the audit module in the platform's trail, no
 | `TestTenancyRouteIsolation` | One subtest per API route, generated from the API catalog the OpenAPI document is built from: routes opened inside tenants are tried by `TestTenancyOpenModules`, the rest are closed (404) and skipped |
 | `TestTenancyOpenModules` (TN3) | Two tenants with owners, an operator, viewers, someone in both, API keys and platform staff, with data in both and on the platform: lists, guessed IDs (answer, effect and timing), read-all, key deletion and keys used across tenants; closed modules, the live socket and websocket answering 404; sections withheld by the platform (404) and hidden by an owner (view only); every allow-listed read by every role with no marker of the other tenant or the platform; the application role with no tenant reading and writing nothing in the opened tables; suspension (reads work, every write refused with the notice); support access seeing what a viewer sees and changing nothing; platform staff acting in a tenant as their tenant role; the gate's and the guard's cost. Fails when a route on the allow-list has no check |
 | `internal/tenancy` `TestConfined` (TN3) | Confined work runs as the application role and sees, changes and writes only its tenant's rows of an enforced table; other work and the platform's run as Core's role; a defaulted insert lands in the tenant; without the application role confined work fails |
+| `TestAppGrants` (TN3) | The application role ends with exactly `AppGrants` whatever it had before (no closed module's or platform table, no password column, no `setval`), a second start changes nothing in the catalog, and a role that can log in is refused |
+| `TestKeyTenantRole` (TN3) | No API key acts as a Tenant Owner or Tenant Admin; a key acts with its maker's tenant role lowered to its own |
 | `TestSectionCatalog` (TN3) | The web app names every section; who sees what with sections withheld and hidden |
 | `internal/modules/auth` `TestRightScopes` | Every right has a scope flag |
 | `TestAutomationWorkspaces` (extended) | A trash snapshot without `tenant_id` restores, owned by the platform |

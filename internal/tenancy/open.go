@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 )
@@ -30,7 +31,58 @@ type Opened struct {
 	// are not: they read and write the platform-global tenancy tables,
 	// always naming the tenant, and write both audit trails.
 	Confined bool
-	Routes   []Route
+	// Uses are the other tables a confined module's work reads or
+	// changes, with the privileges it needs (GRANT syntax). The
+	// application role gets these, its Tables and confinedBase, and
+	// nothing else (AppGrants).
+	Uses   map[string]string
+	Routes []Route
+}
+
+// confinedBase is what every confined request needs, whatever its module:
+// the authorization middleware and the account checks that run inside it
+// read the person's session, groups, permissions and section policies, and
+// the platform's security and access settings (which are cached for every
+// request, so a refused read here would loosen them). users is limited to
+// the columns read, and UPDATE on one harmless column, which SELECT ... FOR
+// UPDATE requires. Tenant-owned tables among them are filtered to the
+// tenant by their policies.
+var confinedBase = map[string]string{
+	"users":                "SELECT(id,username,status,role,section_prefs),UPDATE(last_seen_at)",
+	"sessions":             "SELECT",
+	"auth_challenges":      "SELECT,DELETE",
+	"auth_settings":        "SELECT",
+	"iam_settings":         "SELECT",
+	"iam_groups":           "SELECT",
+	"iam_group_members":    "SELECT",
+	"iam_permissions":      "SELECT",
+	"iam_roles":            "SELECT",
+	"iam_role_assignments": "SELECT",
+	"section_policies":     "SELECT",
+}
+
+// AppGrants are the application role's privileges, by table: the opened
+// confined modules' Tables in full, their Uses, and confinedBase. Every
+// other table, view and sequence of Core's schema is closed to it, so a
+// module that is not opened, or a table added later, cannot be reached by
+// confined work even through a query that forgets its tenant.
+func AppGrants() map[string]string {
+	out := map[string]string{}
+	for t, p := range confinedBase {
+		out[t] = p
+	}
+	for _, o := range opened {
+		if !o.Confined {
+			continue
+		}
+		for t, p := range o.Uses {
+			out[t] = p
+		}
+		for _, t := range o.Tables {
+			out[t] = "SELECT,INSERT,UPDATE,DELETE"
+		}
+	}
+	return out
 }
 
 // Route is one route of an opened module and the least tenant role that
@@ -64,6 +116,9 @@ var opened = []Opened{
 	{
 		Key: "notifications", Section: "tenant/notifications", Confined: true,
 		Tables: []string{"user_notifications"},
+		// The inbox shows the alert, server and Notifications event an
+		// entry is about.
+		Uses: map[string]string{"alerts": "SELECT", "environments": "SELECT", "notify_events": "SELECT"},
 		Routes: []Route{
 			{"GET /api/notifications", "viewer"},
 			{"POST /api/notifications/read", "viewer"},
@@ -105,6 +160,7 @@ func OpenedModules() []Opened {
 	for i, o := range opened {
 		o.Tables = slices.Clone(o.Tables)
 		o.Routes = slices.Clone(o.Routes)
+		o.Uses = maps.Clone(o.Uses)
 		out[i] = o
 	}
 	return out

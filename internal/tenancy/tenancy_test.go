@@ -61,6 +61,9 @@ func asApp(t *testing.T, db *pgxpool.Pool, of string, fn func(tx pgx.Tx) error) 
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
+	// These tests check the policies on tables the application role is not
+	// granted in production (AppGrants): grant them for this transaction.
+	grantAll(t, tx)
 	if _, err := tx.Exec(ctx, `SET LOCAL ROLE `+pgx.Identifier{AppRoleName()}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
@@ -68,6 +71,19 @@ func asApp(t *testing.T, db *pgxpool.Pool, of string, fn func(tx pgx.Tx) error) 
 		t.Fatal(err)
 	}
 	return fn(tx)
+}
+
+// grantAll gives the application role every table and sequence of the
+// test's schema, as TN1 did, for tests of the policies themselves.
+func grantAll(t *testing.T, q interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}) {
+	t.Helper()
+	role := pgx.Identifier{AppRoleName()}.Sanitize()
+	if _, err := q.Exec(context.Background(), `DO $$BEGIN EXECUTE format('GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA %I TO `+role+`', current_schema());
+ EXECUTE format('GRANT USAGE ON ALL SEQUENCES IN SCHEMA %I TO `+role+`', current_schema()); END$$`); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func count(t *testing.T, q interface {
@@ -292,6 +308,7 @@ func TestPoolSetsTenant(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
+	grantAll(t, tx)
 	if _, err := tx.Exec(ctx, `SET LOCAL ROLE `+pgx.Identifier{AppRoleName()}.Sanitize()); err != nil {
 		t.Fatal(err)
 	}
@@ -353,6 +370,74 @@ func TestEnforceSwitch(t *testing.T) {
 	}
 }
 
+// TestAppGrants: the application role gets exactly AppGrants on Core's
+// schema, whatever it had before (TN1 granted every table): nothing on
+// closed modules' or platform tables, only some columns of users, and a
+// second start changes nothing. A role that could log in is refused.
+func TestAppGrants(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	populate(t, db)
+	grantAll(t, db) // as TN1 left it
+	r, err := Adopt(ctx, db)
+	if err != nil || !r.AppRoleReady {
+		t.Fatalf("adopt: %v %s", err, r.AppRoleProblem)
+	}
+	app := AppRoleName()
+	has := func(sql string) bool {
+		t.Helper()
+		var ok bool
+		if err := db.QueryRow(ctx, sql, app).Scan(&ok); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+		return ok
+	}
+	for _, c := range []struct {
+		sql  string
+		want bool
+	}{
+		{`SELECT has_table_privilege($1,'stacks','SELECT')`, false},
+		{`SELECT has_table_privilege($1,'audit','SELECT') OR has_table_privilege($1,'audit','INSERT')`, false},
+		{`SELECT has_table_privilege($1,'settings','SELECT')`, false},
+		{`SELECT has_table_privilege($1,'environments','SELECT')`, true},
+		{`SELECT has_table_privilege($1,'environments','INSERT') OR has_table_privilege($1,'environments','UPDATE') OR has_table_privilege($1,'environments','DELETE')`, false},
+		{`SELECT has_table_privilege($1,'sessions','SELECT')`, true},
+		{`SELECT has_table_privilege($1,'sessions','DELETE')`, false},
+		{`SELECT has_column_privilege($1,'users','password_hash','SELECT')`, false},
+		{`SELECT has_column_privilege($1,'users','username','SELECT')`, true},
+		{`SELECT has_column_privilege($1,'users','role','UPDATE')`, false},
+		{`SELECT EXISTS(SELECT 1 FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND CASE WHEN c.relkind='S' THEN has_sequence_privilege($1,c.oid,'UPDATE') END)`, false},
+	} {
+		if got := has(c.sql); got != c.want {
+			t.Errorf("%s: %v, want %v", c.sql, got, c.want)
+		}
+	}
+	var xmin string
+	if err := db.QueryRow(ctx, `SELECT string_agg(xmin::text,',' ORDER BY oid) FROM pg_class WHERE relnamespace=current_schema()::regnamespace`).Scan(&xmin); err != nil {
+		t.Fatal(err)
+	}
+	if again, err := Adopt(ctx, db); err != nil || !again.AppRoleReady {
+		t.Fatalf("second adoption: %v %s", err, again.AppRoleProblem)
+	}
+	var xmin2 string
+	if err := db.QueryRow(ctx, `SELECT string_agg(xmin::text,',' ORDER BY oid) FROM pg_class WHERE relnamespace=current_schema()::regnamespace`).Scan(&xmin2); err != nil {
+		t.Fatal(err)
+	}
+	if xmin != xmin2 {
+		t.Fatal("a second start changed the catalog")
+	}
+	// A role that can log in is not used.
+	other := "wmi_test_login_" + strings.ReplaceAll(platform.ID(), "-", "")[:12]
+	if _, err := db.Exec(ctx, `CREATE ROLE `+other+` LOGIN`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Exec(context.Background(), `DROP ROLE `+other) })
+	t.Setenv("WMI_DB_APP_ROLE", other)
+	if r, err := Adopt(ctx, db); err != nil || r.AppRoleReady || !strings.Contains(r.AppRoleProblem, "can log in") {
+		t.Fatalf("a role that can log in: ready %v, %q (%v)", r.AppRoleReady, r.AppRoleProblem, err)
+	}
+}
+
 // TestConfined drives confined work through the pool, as an opened
 // module's request inside a tenant runs (phase TN3): it runs as the
 // application role, sees and changes only its tenant's rows of an
@@ -370,6 +455,7 @@ func TestConfined(t *testing.T) {
 	if err := SetMode(ctx, db, "environments", Enforce); err != nil {
 		t.Fatal(err)
 	}
+	grantAll(t, db)
 	for _, sql := range []string{
 		`INSERT INTO tenants(id,slug,name) VALUES(2,'acme','Acme'),(3,'globex','Globex') ON CONFLICT DO NOTHING`,
 		`INSERT INTO environments(id,name,endpoint,tenant_id) SELECT gen_random_uuid(),'acme-'||g,'agent://a'||g,2 FROM generate_series(1,3) g`,

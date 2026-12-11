@@ -454,6 +454,19 @@ func TestTenancyOpenModules(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The application role reaches nothing else of Core: no closed module's
+	// table, no platform table it does not need, no secret column.
+	for _, sql := range []string{
+		`SELECT has_table_privilege($1,'stacks','SELECT')`, `SELECT has_table_privilege($1,'audit','INSERT')`,
+		`SELECT has_table_privilege($1,'tenant_members','SELECT')`, `SELECT has_table_privilege($1,'tenants','UPDATE')`,
+		`SELECT has_table_privilege($1,'search_docs','SELECT')`, `SELECT has_column_privilege($1,'users','password_hash','SELECT')`,
+		`SELECT has_table_privilege($1,'auth_api_keys','TRUNCATE')`,
+	} {
+		var granted bool
+		if err := db.QueryRow(f.ctx, sql, tenancy.AppRoleName()).Scan(&granted); err != nil || granted {
+			t.Errorf("%s: %v (%v)", sql, granted, err)
+		}
+	}
 	var refused bool
 	_ = pgx.BeginFunc(f.ctx, db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(f.ctx, `SET LOCAL ROLE `+pgx.Identifier{tenancy.AppRoleName()}.Sanitize()+`;SELECT set_config('app.tenant_id','',true);
