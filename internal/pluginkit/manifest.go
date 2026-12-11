@@ -29,8 +29,10 @@ import (
 // version 7 adds Builder nodes, credential types and icons (see api7.go);
 // version 8 adds Notifications event types, sources, providers and
 // templates (see api8.go); version 9 adds the workspace area a plugin's
-// page suggests appearing in (see area.go).
-const API = 9
+// page suggests appearing in (see area.go); version 10 adds a path to
+// Core-held credentials and a switch that lets a typed address be private
+// (see api10.go).
+const API = 10
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -153,6 +155,10 @@ type Field struct {
 	MaxBytes    int              `json:"maxBytes,omitempty"`
 	// AllowAll lets a cidr field take 0.0.0.0/0 and ::/0 (API 6).
 	AllowAll bool `json:"allowAll,omitempty"`
+	// Private names a boolean connection field: this url field's address
+	// may be on a private network only while that field is on (API 10,
+	// api10.go). Without it, an address an administrator typed may be.
+	Private string `json:"private,omitempty"`
 }
 
 // Option is one choice of a select field.
@@ -404,6 +410,9 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			if f.AllowAll && f.Type != "cidr" {
 				bad("%s: allowAll is for cidr fields", w)
 			}
+			if f.Private != "" && (where != "connection" || f.Type != "url") {
+				bad("%s: private is for url fields of the connection", w)
+			}
 			m.fieldProblems5(where, w, f, seen, handler, fields, bad)
 			if f.OptionsFrom != "" {
 				handler(w+" optionsFrom", f.OptionsFrom, "read")
@@ -576,6 +585,7 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.api7Problems(files, handler, fields, bad)
 	m.api8Problems(files, handler, bad)
 	m.areaProblems(bad)
+	m.api10Problems(conn, bad)
 	sort.Strings(out)
 	return out
 }

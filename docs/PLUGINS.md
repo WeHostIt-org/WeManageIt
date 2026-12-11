@@ -215,6 +215,19 @@ Reads and manages [Proxmox Backup Server](https://pbs.proxmox.com) 3.x and 4.x t
 
 Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the saved servers, **Backups** says they wait for the plugin, and installing it carries each one over as a read-only connection under its old ID.
 
+### Pterodactyl
+
+Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and changes nothing on them (version 2.0.0, plugin API 10). Its page, suggested for the Infrastructure area, has these tabs:
+
+- **Overview**: what needs attention, server and node counts, and memory and disk given to servers against capacity.
+- **Servers**: paged and searched, with each server's limits, live usage and ports.
+- **Nodes** and **Allocations**: nodes with their capacity, and free port ranges per node.
+- **Users**: user name, role, two-step sign-in and server count only.
+- **Locations** and **Eggs**.
+- **API Health**: the last read, backoff, the request budget and what each key may read.
+
+The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. The plugin also keeps its Notifications source from version 1. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+
 ### Cloudflare
 
 Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cannot reach api.cloudflare.com itself, choose a server under **Reach Cloudflare through**; requests then leave from that server, whose agent must run with `-plugin-relay`. Its tabs:
@@ -225,7 +238,7 @@ Uses an API token with Zone:Read, DNS:Edit and Cache Purge:Purge. When Core cann
 
 ## What a plugin can and cannot do
 
-- **Network**: handlers reach only the hosts in the manifest's `egress`, each on one port (the one declared, else 80 for an `http://` setup address, else 443): fixed host names, or the host of an address entered in setup. Whatever a name resolves to, handlers never reach loopback, link-local or cloud metadata addresses, nor private ones unless setup names such a host. A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)). A host declared with `pin` is reached by Core, trusting only one certificate (see [Self-signed certificates](#self-signed-certificates)).
+- **Network**: handlers reach only the hosts in the manifest's `egress`, each on one port (the one declared, else 80 for an `http://` setup address, else 443): fixed host names, or the host of an address entered in setup. Whatever a name resolves to, handlers never reach loopback, link-local or cloud metadata addresses, nor private ones unless setup names such a host (and, with API 10, the field's private switch is on when it has one). A host declared `via` an agent field is reached from the server chosen in setup, through its agent (see [Reaching services through an agent](#reaching-services-through-an-agent)). A host declared with `pin` is reached by Core, trusting only one certificate (see [Self-signed certificates](#self-signed-certificates)).
 - **Inbound**: a webhook source (API 4) runs its handler only for requests that prove they know a secret WeManageIt generated and keeps; the handler never sees it. An API 3 hook runs only for requests to its connection's address, which carries a key WeManageIt generated; the handler may check the caller further. A hook acts for nobody unless its manifest asks (see `hooks` below).
 - **Files**: handlers read only the plugin's own files. They cannot write files.
 - **Environment**: handlers run in Deno with no environment variables, no subprocesses, no remote or npm imports, and a 512 MB heap. On Linux they run as the unprivileged user nobody, inside bubblewrap where it is installed (with no network when they reach no host).
@@ -259,7 +272,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes. WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
@@ -1100,9 +1113,36 @@ Which WeManageIt runs which plugin API:
 | 1.22 and earlier | 6 |
 | 1.23 to 1.25 | 7 |
 | 1.26 and 1.27 | 8 |
-| Later versions | 9 |
+| 1.28 to 1.33 | 9 |
+| Later versions | 10 |
 
-WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 9 version beside an API 8 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 32 MiB from 1.25; 1.24 and earlier read up to 4 MiB.
+WeManageIt leaves out catalog entries for a newer API than it implements, so a catalog can offer an API 10 version beside an API 9 one; each WeManageIt installs the newest it can run. Versions up to 1.27 refuse the whole catalog when an entry for an API they run is invalid for them, for example one with a category they do not know, so a plugin's API 8 and earlier versions keep the older categories and fields. WeManageIt reads catalog indexes up to 32 MiB from 1.25; 1.24 and earlier read up to 4 MiB.
+
+## Credentials per path and private addresses (API 10)
+
+`"api": 10` adds two things to the connection. Everything from API 9 still applies, and WeManageIt versions that implement API 9 or older leave API 10 plugins out.
+
+**A credential per part of an API.** A Core-held credential (`connection.auth`, API 6) may name a `path`. It is then added only to requests whose path starts with it. Some services take one key for their administration API and another for their user API on the same host, such as a game server panel:
+
+```json
+"auth": [
+  { "host": "{url}", "type": "bearer", "token": "{appKey}", "path": "/api/application/" },
+  { "host": "{url}", "type": "bearer", "token": "{clientKey}", "path": "/api/client/" }
+]
+```
+
+- A path starts and ends with `/`, without `.` or `..` segments, a query or spaces. A session (`"type": "session"`) covers its whole host and takes no path.
+- A request gets the entry with the longest path that starts its own, after `.` and `..` in the request's path are resolved. A request under neither path gets no credential.
+- A host may have several entries when each has its own path (or, as before, each has a `when`).
+
+**Private addresses only when an administrator says so.** By default, an address an administrator typed into a connection may be on a private network or this machine. A url field with `"private": "<field>"` may be only while that boolean connection field is on:
+
+```json
+{ "id": "url", "label": "Panel Address", "type": "url", "required": true, "private": "internal" },
+{ "id": "internal", "label": "Panel Is On A Private Network", "type": "boolean" }
+```
+
+While the switch is off, Core refuses to connect to a private, loopback or shared address for that host, whatever its name resolves to: for requests Core sends (Core-held credentials, pinned hosts), the address is checked as Core connects; for a handler's own requests, an address literal is refused before the handler starts and Deno's deny list keeps the private ranges. Cloud metadata addresses are never reached, switch or not.
 
 ## API
 

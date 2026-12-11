@@ -70,6 +70,21 @@ func denyNet(allowed []string, private bool) []string {
 	return out
 }
 
+// privateLiteral says whether host (with or without a port) is localhost or
+// an address literal on loopback, a private network or shared address
+// space: the ranges denyNet leaves out for such a host.
+func privateLiteral(host string) bool {
+	if x, _, err := net.SplitHostPort(host); err == nil {
+		host = x
+	}
+	host = strings.Trim(host, "[]")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || sharedSpace.Contains(ip) || ip.IsUnspecified())
+}
+
 // hostPort gives a host its port: 80 for the host of an http field, else
 // 443, so a handler reaches only the port it is meant to.
 func hostPort(host string, http bool) string {

@@ -65,7 +65,7 @@ if (core && core.relay.length > 0) {
     const body = req.method === "GET" || req.method === "HEAD" ? "" : toBase64(new Uint8Array(await req.arrayBuffer()));
     const res = await directFetch(core.base + "/api/plugin-runtime/relay", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + core.token, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + core.token, "Content-Type": "application/json", "X-WMI-Request": "1" },
       body: JSON.stringify({ method: req.method, url: req.url, headers: [...req.headers], body }),
       signal: req.signal,
     });
@@ -117,7 +117,9 @@ const wmiClient = () => {
         if (v === undefined || v === null) continue;
         for (const one of Array.isArray(v) ? v : [v]) query.append(k, String(one));
       }
-      const headers = { "Authorization": "Bearer " + core.token };
+      // X-WMI-Request: Core refuses other methods than GET without it
+      // (server.Security), bearer token or not.
+      const headers = { "Authorization": "Bearer " + core.token, "X-WMI-Request": "1" };
       if (body !== undefined) headers["Content-Type"] = "application/json";
       const qs = query.toString();
       const res = await directFetch(core.base + path + (qs ? "?" + qs : ""), { method: op.method, headers, body: body === undefined ? undefined : JSON.stringify(body) });

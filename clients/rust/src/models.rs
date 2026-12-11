@@ -43040,6 +43040,8 @@ pub struct MarketplaceInstalledItemManifestConnectionAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -43764,6 +43766,8 @@ pub struct MarketplaceInstalledItemManifestCredentialsItemAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -44655,6 +44659,8 @@ pub struct MarketplaceOffersItemManifestConnectionAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -45379,6 +45385,8 @@ pub struct MarketplaceOffersItemManifestCredentialsItemAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -54678,6 +54686,8 @@ pub struct PluginManifestConnectionAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -55402,6 +55412,8 @@ pub struct PluginManifestCredentialsItemAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -56579,6 +56591,8 @@ pub struct PluginUploadManifestConnectionAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
@@ -57303,6 +57317,8 @@ pub struct PluginUploadManifestCredentialsItemAuthItem {
     pub name: ::std::string::String,
     #[serde(rename = "password")]
     pub password: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
     #[serde(rename = "prefix", skip_serializing_if = "::std::option::Option::is_none")]
     pub prefix: ::std::option::Option<::std::string::String>,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
