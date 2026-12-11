@@ -4228,7 +4228,7 @@ impl Client {
 
     /// Save the firewall settings.
     ///
-    /// Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. Audited.
+    /// Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. summaryDays (hourly event counts, which hold no addresses) is 30-730; reverseDns lets investigators look up reverse DNS names and is off by default. Audited.
     ///
     /// `PUT /api/firewall/settings` · requires administrator.
     ///
@@ -4244,6 +4244,189 @@ impl Client {
     /// `POST /api/firewall/geoip/update` · requires administrator.
     pub async fn download_geo_i_p_databases_now(&self) -> Result<Value> {
         self.call("POST", "/api/firewall/geoip/update", &[], None).await
+    }
+
+    /// List top attackers.
+    ///
+    /// Addresses with the most blocked, banned, denied, rate-limited or challenged events over hours (1, 24 or 168; 24 by default), at most limit (1-100, 20), on Servers the caller may read (Cloudflare's for administrators), with the Servers and sources that saw them. Addresses older than the full-address days are their networks.
+    ///
+    /// `GET /api/firewall/attackers` · requires any role.
+    pub async fn list_top_attackers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/attackers", query, None).await
+    }
+
+    /// Investigate an address.
+    ///
+    /// Everything kept about address (one address, or a range of at most a /16 or IPv6 /32) on Servers the caller may read: first and last seen, events by source, action, rule and port, Servers touched, recent events and HTTP requests (Cloudflare's for administrators), names from observed DNS answers, blocks now, active response bans, threat feed entries and matches, intrusion detection alerts and traffic. Notes for administrators and holders of the Firewall Investigations right (firewall.investigate); protection (Never Ban and other guards) and Cloudflare rules for administrators only. Changes nothing. 400 for anything else.
+    ///
+    /// `GET /api/firewall/investigate/address` · requires any role.
+    pub async fn investigate_address(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/investigate/address", query, None).await
+    }
+
+    /// Look up an address's reverse DNS.
+    ///
+    /// Asks Core's resolver for the address's PTR names (at most 10, cleaned). Needs Reverse DNS Lookups on in the firewall settings (409 otherwise) and the Firewall Investigations right or administrator; at most 30 lookups an hour a person (429). The address's DNS servers see the question. Audited.
+    ///
+    /// `POST /api/firewall/investigate/address/reverse-dns` · requires any role.
+    ///
+    /// Body schema: `FirewallReverseDNSInput` in the OpenAPI contract.
+    pub async fn look_up_address_s_reverse_d_n_s<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/investigate/address/reverse-dns", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a note on an address.
+    ///
+    /// Needs the Firewall Investigations right or administrator. text is cleaned of control and direction characters and capped at 2,000 characters. After the full-address days the note keeps the address's network only, and addresses in its text become networks. Audited.
+    ///
+    /// `POST /api/firewall/investigate/notes` · requires any role.
+    ///
+    /// Body schema: `FirewallNoteInput` in the OpenAPI contract.
+    pub async fn add_note_on_address<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/investigate/notes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a note.
+    ///
+    /// Hides a note; its author or an administrator, with the right. It is kept, not deleted. Audited.
+    ///
+    /// `POST /api/firewall/investigate/notes/{id}/archive` · requires any role.
+    pub async fn archive_note(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/investigate/notes/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Investigate a person's firewall actions.
+    ///
+    /// Firewall, CrowdSec and Fail2ban actions from the audit log over 30 days of the person user names (a name or ID): counts by action and the last 200.
+    ///
+    /// `GET /api/firewall/investigate/people` · requires administrator.
+    pub async fn investigate_person_s_firewall_actions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/investigate/people", query, None).await
+    }
+
+    /// Investigate a Server's firewall.
+    ///
+    /// The Server's firewall state, managed rule set and drift, open exposure findings, events and blocked events over 24 hours by source, top attackers, blocks, intrusion detection alerts and top signatures, traffic totals, active bans and recent rule changes. 404 when the caller may not read it.
+    ///
+    /// `GET /api/environments/{id}/firewall/investigation` · requires any role.
+    pub async fn investigate_server_s_firewall(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/environments/{id}/firewall/investigation", &[("id", id)]), query, None).await
+    }
+
+    /// Hunt security events.
+    ///
+    /// Events on Servers the caller may read (Cloudflare's for administrators), newest first, filtered by sources and actions (comma-separated), address (address or range, as source or destination), port, server (403 for a Server the caller may not read), rule and text (parts of the rule, or of the HTTP host, path or user agent), status and hours (1, 24, 168 or 720), with facets by source, action and Server and the total. limit 1-1000 (200); before pages. format csv or json downloads at most 10,000 events (cells that would be formulas are quoted) and is audited.
+    ///
+    /// `GET /api/firewall/hunt` · requires any role.
+    pub async fn hunt_security_events(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/hunt", query, None).await
+    }
+
+    /// List saved hunts.
+    ///
+    /// The caller's own hunts and the shared ones. Running a shared hunt shows only what the runner may read.
+    ///
+    /// `GET /api/firewall/hunts` · requires any role.
+    pub async fn list_saved_hunts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/hunts", query, None).await
+    }
+
+    /// Save a hunt.
+    ///
+    /// A name, a description and the hunt's filters. Anyone may keep up to 100; sharing needs the Firewall Investigations right or administrator. Audited.
+    ///
+    /// `POST /api/firewall/hunts` · requires any role.
+    ///
+    /// Body schema: `FirewallHuntInput` in the OpenAPI contract.
+    pub async fn save_hunt<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/hunts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a saved hunt.
+    ///
+    /// Its owner or an administrator, with the current version (409 when it changed). Audited.
+    ///
+    /// `PUT /api/firewall/hunts/{id}` · requires any role.
+    ///
+    /// Body schema: `FirewallHuntInput` in the OpenAPI contract.
+    pub async fn change_saved_hunt<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/hunts/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a saved hunt.
+    ///
+    /// Its owner or an administrator; refused (409) while a report schedule uses it. Kept, not deleted. Audited.
+    ///
+    /// `POST /api/firewall/hunts/{id}/archive` · requires any role.
+    pub async fn archive_saved_hunt(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/hunts/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List firewall reports.
+    ///
+    /// Report kinds, the caller's report schedules and their last 50 kept runs (every one for administrators), and whether the caller may schedule.
+    ///
+    /// `GET /api/firewall/reports` · requires any role.
+    pub async fn list_firewall_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/firewall/reports", query, None).await
+    }
+
+    /// Build a firewall report.
+    ///
+    /// attacks, exposure, bans or hunt (hunt names a saved hunt) over days (1, 7, 30, 90 or 365; 7), built with the caller's access. format json, csv, pdf or html; X-WMI-Report-SHA256 is the body's digest. Periods beyond the event retention come from hourly summaries, which hold no addresses. Audited.
+    ///
+    /// `GET /api/firewall/reports/{kind}` · requires any role.
+    pub async fn build_firewall_report(&self, kind: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/firewall/reports/{kind}", &[("kind", kind)]), query, None).await
+    }
+
+    /// Schedule a firewall report.
+    ///
+    /// Needs the Firewall Investigations right or administrator. Runs daily, weekly (Mondays) or monthly (the 1st) at 06:00 UTC as its owner, skipped while the owner is inactive; each run is kept 90 days and raises a Firewall Report Ready notification with counts only. At most 20 a person. Audited.
+    ///
+    /// `POST /api/firewall/reports/schedules` · requires any role.
+    ///
+    /// Body schema: `FirewallReportScheduleInput` in the OpenAPI contract.
+    pub async fn schedule_firewall_report<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/firewall/reports/schedules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a report schedule.
+    ///
+    /// Its owner or an administrator, with the right and the current version (409 when it changed). Audited.
+    ///
+    /// `PUT /api/firewall/reports/schedules/{id}` · requires any role.
+    ///
+    /// Body schema: `FirewallReportScheduleInput` in the OpenAPI contract.
+    pub async fn change_report_schedule<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/firewall/reports/schedules/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a report schedule.
+    ///
+    /// Stops it; kept, not deleted. Audited.
+    ///
+    /// `POST /api/firewall/reports/schedules/{id}/archive` · requires any role.
+    pub async fn archive_report_schedule(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/reports/schedules/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Run a report schedule now.
+    ///
+    /// Builds and keeps its report now as its owner, without moving its next run. 409 when the owner is inactive or building fails. Audited.
+    ///
+    /// `POST /api/firewall/reports/schedules/{id}/run` · requires any role.
+    pub async fn run_report_schedule_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/firewall/reports/schedules/{id}/run", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a kept report.
+    ///
+    /// A kept run for its owner or an administrator (404 otherwise), as json, csv, pdf or html. Addresses in runs older than the full-address days are networks. Audited.
+    ///
+    /// `GET /api/firewall/reports/runs/{id}` · requires any role.
+    pub async fn read_kept_report(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/firewall/reports/runs/{id}", &[("id", id)]), query, None).await
     }
 
     /// Read a Server's firewall.

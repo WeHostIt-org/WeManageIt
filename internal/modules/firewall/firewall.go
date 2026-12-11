@@ -138,7 +138,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -239,6 +239,15 @@ type Module struct {
 	IDSApply    func(ctx context.Context, agent string, in agentprotocol.IDSApplyRequest) (agentprotocol.IDSApplyResult, error)
 	IDSConfirm  func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
 	IDSRollback func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
+
+	// FW8, investigations and reports. Notify records a finished scheduled
+	// report as a notification event (routes decide where it goes);
+	// LookupAddr resolves an address's reverse DNS names (tests replace
+	// it).
+	Notify     func(ctx context.Context, n ReportNotice)
+	LookupAddr func(ctx context.Context, addr string) ([]string, error)
+	rdnsMu     sync.Mutex
+	rdnsUsed   map[string][]time.Time
 
 	mu         sync.Mutex
 	blocks     []BlockSource
@@ -390,6 +399,28 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/firewall/ids/changes", m.listIDSChanges)
 	mux.HandleFunc("POST /api/firewall/ids/changes/{id}/keep", m.keepIDSChange)
 	mux.HandleFunc("POST /api/firewall/ids/changes/{id}/rollback", m.rollbackIDSChange)
+	// FW8: investigations, logs (hunts), reports and top attackers, all
+	// read-only but for notes, saved hunts and report schedules, which
+	// change nothing on any Server.
+	mux.HandleFunc("GET /api/firewall/attackers", m.attackers)
+	mux.HandleFunc("GET /api/firewall/investigate/address", m.investigateAddress)
+	mux.HandleFunc("POST /api/firewall/investigate/address/reverse-dns", m.reverseDNS)
+	mux.HandleFunc("POST /api/firewall/investigate/notes", m.addNote)
+	mux.HandleFunc("POST /api/firewall/investigate/notes/{id}/archive", m.archiveNote)
+	mux.HandleFunc("GET /api/firewall/investigate/people", m.investigatePerson)
+	mux.HandleFunc("GET /api/environments/{id}/firewall/investigation", m.investigateHost)
+	mux.HandleFunc("GET /api/firewall/hunt", m.hunt)
+	mux.HandleFunc("GET /api/firewall/hunts", m.listHunts)
+	mux.HandleFunc("POST /api/firewall/hunts", m.createHunt)
+	mux.HandleFunc("PUT /api/firewall/hunts/{id}", m.saveHunt)
+	mux.HandleFunc("POST /api/firewall/hunts/{id}/archive", m.archiveHunt)
+	mux.HandleFunc("GET /api/firewall/reports", m.listReports)
+	mux.HandleFunc("GET /api/firewall/reports/{kind}", m.report)
+	mux.HandleFunc("POST /api/firewall/reports/schedules", m.createSchedule)
+	mux.HandleFunc("PUT /api/firewall/reports/schedules/{id}", m.saveSchedule)
+	mux.HandleFunc("POST /api/firewall/reports/schedules/{id}/archive", m.archiveSchedule)
+	mux.HandleFunc("POST /api/firewall/reports/schedules/{id}/run", m.runScheduleNow)
+	mux.HandleFunc("GET /api/firewall/reports/runs/{id}", m.reportRun)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
@@ -508,7 +539,15 @@ type Settings struct {
 	// IDSAlertSeverity raises an alert for IDS alerts of this severity or
 	// worse (1 is the most severe, 3 the least).
 	IDSAlertSeverity int `json:"idsAlertSeverity"`
-	Version          int `json:"version"`
+	// SummaryDays is how long hourly event counts (sec_event_hours) are
+	// kept (30-730). They hold no addresses, so reports can show trends
+	// beyond the events' own retention.
+	SummaryDays int `json:"summaryDays"`
+	// ReverseDNS lets investigators ask Core's resolver for an address's
+	// reverse DNS names. Off by default: the address's owner can see the
+	// question arrive.
+	ReverseDNS bool `json:"reverseDns"`
+	Version    int  `json:"version"`
 }
 
 func defaultSettings() Settings {
@@ -516,7 +555,7 @@ func defaultSettings() Settings {
 		ExposureSeconds: 300, CertDays: 21, ScanRate: 10, ScanConcurrency: 4, ScanApproval: "broad", ScanApprovalGroups: []string{},
 		RuleWindowSeconds: 120, RuleApproval: "broad", RuleApprovalGroups: []string{}, ManagementSources: []string{}, SSHPorts: []int{22},
 		ResponseApproval: "always", ResponseApprovalGroups: []string{}, CloudflareApproval: "always", CloudflareApprovalGroups: []string{}, UnderAttackHours: 24,
-		IDSApproval: "broad", IDSApprovalGroups: []string{}, PacketDays: 7, IDSAlertSeverity: 1}
+		IDSApproval: "broad", IDSApprovalGroups: []string{}, PacketDays: 7, IDSAlertSeverity: 1, SummaryDays: 365}
 }
 
 func (s *Settings) normalize() {
@@ -607,6 +646,9 @@ func (s *Settings) normalize() {
 	if s.IDSAlertSeverity == 0 {
 		s.IDSAlertSeverity = d.IDSAlertSeverity
 	}
+	if s.SummaryDays == 0 {
+		s.SummaryDays = d.SummaryDays
+	}
 }
 
 func (s Settings) validate() error {
@@ -667,6 +709,8 @@ func (s Settings) validate() error {
 		return errors.New("Packets are kept 1–30 days, and no longer than full addresses")
 	case s.IDSAlertSeverity < 1 || s.IDSAlertSeverity > 3:
 		return errors.New("Intrusion detection alerts are raised from severity 1, 2 or 3")
+	case s.SummaryDays < 30 || s.SummaryDays > 730:
+		return errors.New("Hourly summaries are kept 30–730 days")
 	}
 	for _, src := range s.ManagementSources {
 		if _, err := fwrules.ParsePrefix(src); err != nil {

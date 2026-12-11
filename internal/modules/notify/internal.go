@@ -50,6 +50,7 @@ var internalTypes = []internalType{
 	{"runbook.abandoned", "Runbook Run Abandoned", "info", "A Runbook run was abandoned."},
 	{"approval.approved", "Approval Approved", "info", "An approval request was approved."},
 	{"approval.rejected", "Approval Rejected", "warning", "An approval request was rejected."},
+	{"firewall.report", "Firewall Report Ready", "info", "A scheduled firewall report was built; it carries counts, never addresses."},
 }
 
 // InternalTypeKeys are the keys of internalTypes.
@@ -124,6 +125,18 @@ func (m *Module) BackupEnded(ctx context.Context, policyID, policy, server, runI
 		Subject: Subject{Kind: "backup_policy", ID: policyID, Name: policy},
 		Fields:  map[string]string{"policy": policy, "policyId": policyID, "server": server, "run": runID, "status": status},
 		Link:    m.link(ctx, "#Backups")})
+}
+
+// FirewallReport records firewall.report for a scheduled report that was
+// built. Fields hold the summary's counts and the run; the report itself,
+// with its addresses, stays in WeManageIt for its owner.
+func (m *Module) FirewallReport(ctx context.Context, runID, scheduleID, schedule, kind, title string, summary map[string]string, link string) {
+	fields := map[string]string{"run": runID, "schedule": schedule, "scheduleId": scheduleID, "kind": kind}
+	for k, v := range summary {
+		fields[k] = v
+	}
+	m.RecordInternal(ctx, Mapped{Type: "firewall.report", Severity: "info", Title: title + " is ready",
+		Subject: Subject{Kind: "firewall_report", ID: scheduleID, Name: schedule}, Fields: fields, Link: m.link(ctx, link)})
 }
 
 // UpdateFound records update.available, once per new image digest.

@@ -7,6 +7,12 @@ of your services, Cloudflare's security events for your zones, and, where you tu
 processes and containers each Server talks to. **Intrusion Detection** shows what Suricata and Zeek see on the network.
 **Exposure** compares what each Server is declared to expose with what it
 actually exposes, raises findings with an owner and an expiry, and can test it from outside with an external scan.
+**Investigate**, **Logs**, **Reports** and **Alerts** bring it together: everything kept about one address, Server or
+person; a search through every security event with saved hunts and exports; reports to download or receive on a
+schedule; and the firewall's open alerts.
+
+This guide follows the page: what is read and from where, then each tab, then privacy, settings, who sees what and
+the command line.
 
 Reading changes nothing. This page changes only four things, each off until an administrator turns it on:
 WeManageIt's own nftables table on a Server, through [Rule Sets and Changes](#rule-sets-and-changes); WeManageIt's own
@@ -608,6 +614,101 @@ Applying a rule set to a Server uses the same guarded path as [firewall rule cha
 - **Keep** confirms a change set to wait for you; **Roll Back** restores the previous rules while it waits.
 
 Every change is audited with a bounded diff.
+
+## Investigate
+
+**Investigate** (a tab) answers "what do we know about this?" for an address or range, a Server, or (administrators)
+a person. With nothing chosen it shows the **Top Attackers**: the addresses refused or blocked most in the last hour,
+24 hours or 7 days, with their events, Servers, sources, country and network. Choose one to investigate it. Nothing
+on this tab changes a Server.
+
+### An address
+
+Type an address or a range (at most an IPv4 /16 or an IPv6 /32). The page shows, from the Servers you may read:
+
+- events, first and last seen, country and network, names DNS answers gave it, and its events by source, action,
+  rule (jails and scenarios included) and port;
+- the Servers that saw it, its traffic with each (ports, bytes and connections), its HTTP requests through the proxies
+  and its most recent events;
+- whether something blocks it now (blocks, active response bans and, for administrators, Cloudflare access rules),
+  the threat intel feeds that list it and their matches, and its intrusion detection alerts;
+- for administrators, whether it is **Protected**, that is never banned (see [Active Response](#limits)).
+
+Events older than the full-address period hold only the address's network; the page says how many of those there are
+and leaves them out of the totals. **Open in Logs** opens the [Logs](#logs) tab filtered to the address.
+
+**Block in Cloudflare** (administrators, with [Cloudflare changes](#cloudflare-changes) on) opens the usual block
+dialog with the address filled in: its preview, typed confirmation, sign-in, change calendar, approval and never-ban
+protection all apply. Bans through CrowdSec and Fail2ban stay with their modules and [Active Response](#active-response).
+
+**Notes.** Holders of the **Firewall Investigations** right and administrators see and add notes on an address (at
+most 2,000 characters, 50 an address). Their author or an administrator archives them; a note is kept, not deleted.
+After the full-address period a note keeps only the address's network, and addresses written in its text are
+shortened the same way. Adding and archiving are audited.
+
+**Reverse DNS.** With **Allow Reverse DNS Lookups** on in the settings (off by default), holders of the right may ask
+Core's resolver for an address's names: at most 30 lookups an hour each, 3 seconds each, audited. The address's DNS
+servers see the question, which can tell its owner that someone looked.
+
+### A Server
+
+Choose a Server you may read: its firewall state, controlling engine and rule count, its managed rule set and drift,
+events and refusals in 24 hours, blocked addresses, intrusion detection alerts and top signatures, active bans,
+traffic, open exposure findings, top attackers and recent rule changes.
+
+### A person
+
+Administrators can look up what a person did to the firewall over 30 days, from the audit trail: rule changes, bans,
+Cloudflare changes, notes, exports and reports, counted by kind and listed.
+
+## Logs
+
+**Logs** (a tab) hunts through every security event you may read. Filter by sources, address or range, port, Server,
+rule, text (host, path or user agent), HTTP status and period (an hour, 24 hours, 7 days or 30 days). The results show
+how many events match, counted by source, action and Server, and the newest events; **Load More** reads older ones.
+
+**Export CSV** and **Export JSON** download at most 10,000 matching events; each export is audited. Values a
+spreadsheet would run as a formula are prefixed with `'`.
+
+### Saved hunts
+
+**Save Hunt** keeps the filters under a name, with a description, at most 100 per person. **Run** applies one again;
+its owner or an administrator changes or archives it. Holders of the **Firewall Investigations** right and
+administrators can share a hunt with everyone who sees the firewall. A shared hunt always runs with the visibility of
+whoever runs it, so it never shows anyone a Server they may not read. A saved hunt a report schedule uses cannot be
+archived until the schedule is.
+
+## Reports
+
+**Reports** (a tab) builds a report now or on a schedule:
+
+| Report | What |
+| --- | --- |
+| Attacks | Events and refusals by day, by source and action, top attackers, top ports and top rules |
+| Exposure | Findings found and resolved in the period, open now, and each finding with its Server, severity and status |
+| Bans | Bans by day and source, and active responses by rule and state; for administrators, Cloudflare access rules |
+| Saved Hunt | The events a saved hunt matches in the period (at most 30 days), counted and listed |
+
+Choose a period of 1, 7, 30, 90 or 365 days. Totals for periods longer than the events are kept come from **hourly
+summaries**: counts by hour, Server, source and action, without addresses, kept for **Keep Hourly Summaries** (365
+days by default). **Build Report** shows it on the page; **CSV**, **PDF** and **HTML** download it. Each report is built
+with your access, names its scope, carries a SHA-256 of its content in the `X-WMI-Report-SHA256` header, and is audited.
+
+### Scheduled reports
+
+Holders of the **Firewall Investigations** right and administrators schedule a report daily, weekly (Mondays) or
+monthly (the 1st), at 06:00 UTC. Each run is built as the schedule's owner, with the owner's access at that moment; a
+run whose owner is disabled is skipped and says so. A run is kept 90 days (at most 1 MiB; longer tables are cut and
+say so) and raises a **Firewall Report Ready** notification that carries only counts, never addresses; see
+[Notifications](NOTIFICATIONS.md). Kept reports' addresses are shortened to networks after the full-address period.
+**Run Now** runs a schedule at once. Schedules are archived, not deleted. Their owner or an administrator changes them.
+
+## Alerts
+
+**Alerts** (a tab) lists the open alerts the firewall raises (exposure findings, drift, threat intel matches,
+intrusion detection and active response problems) and those of CrowdSec and Fail2ban, for the Servers you may read.
+Acknowledge and resolve them in [Alerts](ALERTS.md).
+
 ## How fresh it is
 
 Live views stay within 5 seconds of the Server:
@@ -648,6 +749,8 @@ When a read fails, the last rules stay on the page, marked with the failure and 
 - **Active Response**: see [Active Response](#active-response) above: rules with their mode and last run, bans in force,
   and every response (banned, would ban, protected, held, expired, undone) with **Undo**. It updates as bans happen;
   **Pause** stops that.
+- **Investigate**, **Logs**, **Reports** and **Alerts**: see [Investigate](#investigate), [Logs](#logs),
+  [Reports](#reports) and [Alerts](#alerts) above.
 - **Cloudflare** (administrators): connections and their zones with status, plan and security level; blocked,
   challenged and rate-limited requests and their hourly trend over 24 hours; top rules, countries, hosts, paths and
   sources; the latest events; [Cloudflare changes](#cloudflare-changes) and the rules WeManageIt made.
@@ -694,6 +797,9 @@ counts for the ones left out. Each source can be turned off in the settings.
 - Intrusion detection alerts, records and DNS anomalies are truncated like events after the full-address period and
   kept as long as events; packets behind alerts are kept for **Keep Packets** days (1 to 30, never longer than full
   addresses), and each download is audited.
+- Notes on addresses and kept reports are shortened to networks after the full-address period; kept reports are
+  removed after 90 days.
+- Hourly summaries hold no addresses and are kept for **Keep Hourly Summaries** (365 days by default, 30 to 730).
 - Searching for an address still finds truncated events in its network.
 
 ## GeoIP
@@ -715,6 +821,7 @@ download at another HTTPS address holding the same files; private and internal a
 | Keep Events | 90 days | 7–365 |
 | Keep Full Addresses | 30 days | 1–30 |
 | Events per Minute per Source | 6,000 | 100–100,000 |
+| Keep Hourly Summaries | 365 days | 30–730; counts without addresses, for long reports |
 | Keep Per-Minute Counts | 7 days | 1–30; per-minute proxy counts and traffic |
 | Read Cloudflare Every | 300 s | 60–3,600 s |
 | Event Sources | All on | Host firewall, Fail2ban, CrowdSec, Pangolin, Cloudflare, Traefik, intrusion detection, traffic. Turning off traffic stops all sampling. Turning off Traefik and Pangolin stops proxy reads; turning off Cloudflare keeps zone health but stops reading its events. |
@@ -750,6 +857,7 @@ download at another HTTPS address holding the same files; private and internal a
 | Requester May Approve Intrusion Detection Changes | Off | |
 | Keep Packets | 7 days | 1–30, at most Keep Full Addresses |
 | Alert On Severity | High | High, high and medium, or all |
+| Allow Reverse DNS Lookups | Off | 30 lookups an hour per person, for holders of Firewall Investigations |
 
 Saving needs the version you opened (another administrator's change in between is refused) and is audited, as is
 **Update GeoIP Now**.
@@ -775,6 +883,10 @@ Everyone signed in sees the threat intel feeds, without their addresses, and may
 only when seen on Servers you may read; a match seen only in Cloudflare events is for administrators. Adding, changing,
 syncing and removing feeds is for administrators.
 
+Investigate, Logs, Reports and Alerts show only events, Servers and alerts you may read; Cloudflare's events, protected
+status and Cloudflare access rules are for administrators. Notes, sharing hunts, scheduling reports and reverse DNS
+need the **Firewall Investigations** right (or an administrator); a person's audit history is for administrators.
+
 Active response rules and their responses are shown when you may read every Server the rule bans on; rules that ban
 only on Cloudflare zones or Local API connections are for administrators. Managing rules and undoing bans needs the
 **Firewall Active Response** right (or an administrator) and run access to the rule's Servers. Cloudflare changes are
@@ -794,10 +906,20 @@ wmi firewall changes [--server NAME]  # recent rule changes and their outcome
 wmi firewall feeds             # threat intel feeds and their state
 wmi firewall responses [--rule NAME]  # active response rules and recent responses
 wmi firewall ids [--server NAME] [--hours 24]  # intrusion detection sensors, alerts and top signatures
+wmi firewall ip ADDRESS        # investigate an address or range
+wmi firewall host NAME         # investigate a Server
+wmi firewall attackers [--hours 24]  # top attackers
+wmi firewall hunt [--source S] [--action A] [--address A] [--port N] [--server NAME] [--rule R] [--hours 24] [--format csv|json]
+wmi firewall hunts             # saved hunts
+wmi firewall report KIND [--days 7] [--hunt NAME] [--format csv|pdf|html|json] [--out FILE]  # build a report
+wmi firewall reports           # report schedules and kept reports
 ```
 
-The command line only reads rule sets, changes, feeds, responses and intrusion detection; applying a change, enforcing a rule and changing
-Cloudflare need the preview and confirmation on the page.
+The command line only reads; applying a change, enforcing a rule, changing Cloudflare, notes and schedules need the
+page. A PDF report needs `--out`.
+
+The [MCP server](MCP.md) offers read-only tools for the same questions: `firewall_blocks`,
+`firewall_exposure_findings`, `firewall_top_attackers` and `firewall_investigate_ip`, each with the caller's access.
 
 `watch` follows every event source, refused proxy requests and Cloudflare events included.
 
