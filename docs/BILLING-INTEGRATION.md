@@ -36,7 +36,7 @@ GET /api/tenancy/billing/usage?month=2026-11
 Authorization: Bearer <platform staff API key>
 ```
 
-Or `from=2026-11-01&to=2026-11-30` (at most 366 days), and `tenant=42` for one tenant. The answer:
+Or `from=2026-11-01&to=2026-11-30` (at most 366 days), and `tenant=42` for one tenant. The export comes a page at a time: up to `limit` tenants (1 to 200, 100 by default) in order of tenant ID. When `next` is not `null`, ask again with `after=<next>` and the same period until it is. The answer:
 
 ```json
 {
@@ -57,11 +57,12 @@ Or `from=2026-11-01&to=2026-11-30` (at most 366 days), and `tenant=42` for one t
         {"kind": "ai_tokens", "unit": "count", "days": 30, "max": 950000, "last": 950000, "daySum": 14100000, "total": 950000}
       ]
     }
-  ]
+  ],
+  "next": null
 }
 ```
 
-Only tenants with recorded usage in the period are listed (`[]` when none). The figures are WeManageIt's daily usage records, taken every 15 minutes and kept 400 days:
+Only tenants with recorded usage in the period are listed, so a page may hold fewer tenants than `limit`, or none, and still have a `next`. The figures are WeManageIt's daily usage records, taken every 15 minutes and kept 400 days:
 
 | Field | Meaning |
 | --- | --- |

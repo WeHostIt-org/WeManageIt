@@ -234,6 +234,9 @@ func TestTenancyBilling(t *testing.T) {
 	f.expect(f.admin, "GET", "/api/tenancy/billing/usage?month=2020-13", nil, nil, 400, "")
 	f.expect(f.admin, "GET", "/api/tenancy/billing/usage?tenant=1", nil, nil, 400, "")
 	f.expect(f.admin, "GET", "/api/tenancy/billing/usage?from=2020-01-01&to=2022-01-01", nil, nil, 400, "")
+	for _, q := range []string{"limit=0", "limit=201", "limit=x", "after=-1", "after=x"} {
+		f.expect(f.admin, "GET", "/api/tenancy/billing/usage?month=2020-01&"+q, nil, nil, 400, "")
+	}
 
 	// Settings and the secret: browser session only, versioned, checked.
 	var staffKey struct{ Key string }

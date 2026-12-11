@@ -671,7 +671,7 @@ func TestUsageExport(t *testing.T) {
 		t.Helper()
 		f, _ := time.Parse(time.DateOnly, from)
 		to2, _ := time.Parse(time.DateOnly, to)
-		out, err := m.usageExport(httptest.NewRequest("GET", "/", nil), f, to2, only)
+		out, err := m.usageExport(httptest.NewRequest("GET", "/", nil), f, to2, only, 0, exportPage)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -734,6 +734,29 @@ func TestUsageExport(t *testing.T) {
 	}
 	if out := run("2025-01-01", "2025-01-31", 0); out.Tenants == nil || len(out.Tenants) != 0 {
 		t.Fatalf("an empty period: %+v", out.Tenants)
+	}
+	// Pages: by tenant ID, a page at a time, next null on the last page.
+	page := func(after int64, limit int) UsageExport {
+		t.Helper()
+		f, _ := time.Parse(time.DateOnly, "2026-11-01")
+		to, _ := time.Parse(time.DateOnly, "2026-11-30")
+		out, err := m.usageExport(httptest.NewRequest("GET", "/", nil), f, to, 0, after, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if p := page(0, 1); len(p.Tenants) != 1 || p.Tenants[0].TenantID != 2 || p.Next == nil || *p.Next != 2 {
+		t.Fatalf("page 1: %+v", p)
+	}
+	if p := page(2, 1); len(p.Tenants) != 1 || p.Tenants[0].TenantID != 3 || p.Next == nil || *p.Next != 3 {
+		t.Fatalf("page 2: %+v", p)
+	}
+	if p := page(3, 1); len(p.Tenants) != 0 || p.Next != nil {
+		t.Fatalf("page 3: %+v", p)
+	}
+	if p := page(0, exportPage); len(p.Tenants) != 2 || p.Next != nil {
+		t.Fatalf("one page: %+v", p)
 	}
 	// IDs and numbers only: no slug, no name.
 	b, _ := json.Marshal(run("2026-11-01", "2026-12-31", 0))

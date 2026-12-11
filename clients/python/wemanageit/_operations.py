@@ -749,7 +749,7 @@ class Operations:
     def export_usage_for_billing(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export usage for billing.
 
-        Needs tenants.billing; an API key of platform staff may read it. The usage of every tenant (or tenant=<id>) for one period: month=YYYY-MM, or from and to (YYYY-MM-DD, the last 31 days by default, at most 366). Per tenant its ID, billing link, references, plan ID and billing status, and per metered kind the days recorded, the highest and last daily value, the sum of daily values and, for Flow runs and AI tokens, the period's total. IDs and numbers only: no names, addresses, prices or money. The figures are tenant_usage_daily's, recorded every 15 minutes.
+        Needs tenants.billing; an API key of platform staff may read it. The usage of every tenant (or tenant=<id>) for one period: month=YYYY-MM, or from and to (YYYY-MM-DD, the last 31 days by default, at most 366). One page at a time: up to limit tenants (1 to 200, 100 by default) by ascending ID after after (0 by default); next is the after of the next page, null on the last, and a page lists those of its tenants with usage. Per tenant its ID, billing link, references, plan ID and billing status, and per metered kind the days recorded, the highest and last daily value, the sum of daily values and, for Flow runs and AI tokens, the period's total. IDs and numbers only: no names, addresses, prices or money. The figures are tenant_usage_daily's, recorded every 15 minutes.
 
         ``GET /api/tenancy/billing/usage`` · requires administrator.
         """

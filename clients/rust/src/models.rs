@@ -72582,6 +72582,8 @@ pub struct TenantUsageExport {
     pub from: ::std::string::String,
     #[serde(rename = "generatedAt")]
     pub generated_at: ::std::string::String,
+    #[serde(rename = "next", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next: ::std::option::Option<i64>,
     #[serde(rename = "tenants", skip_serializing_if = "::std::option::Option::is_none")]
     pub tenants: ::std::option::Option<::std::vec::Vec<TenantUsageExportTenantsItem>>,
     #[serde(rename = "to")]

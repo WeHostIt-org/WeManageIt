@@ -51,7 +51,19 @@ type UsageExport struct {
 	To          string         `json:"to"`
 	GeneratedAt time.Time      `json:"generatedAt"`
 	Tenants     []ExportTenant `json:"tenants"`
+	// Next is the after of the next page, null on the last: a page covers
+	// up to limit tenants by ascending ID, and lists those of them with
+	// usage in the period.
+	Next *int64 `json:"next"`
 }
+
+// Export pages: tenants per page by default and at most. With at most 366
+// days and a few dozen kinds, a page reads a bounded number of rows
+// through tenant_usage_daily's primary key (tenant, day, kind).
+const (
+	exportPage    = 100
+	exportPageMax = 200
+)
 
 // exportRange reads ?month=YYYY-MM, or ?from= and ?to= as the usage API
 // does (dayRange).
@@ -89,7 +101,25 @@ func (m *Module) ExportUsage(w http.ResponseWriter, r *http.Request) {
 		}
 		only = id
 	}
-	out, err := m.usageExport(r, from, to, only)
+	var after int64
+	if v := r.URL.Query().Get("after"); v != "" {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id < 0 {
+			platform.Error(w, 400, "after must be the next of the page before")
+			return
+		}
+		after = id
+	}
+	limit := exportPage
+	if v := r.URL.Query().Get("limit"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > exportPageMax {
+			platform.Error(w, 400, "limit is 1 to "+strconv.Itoa(exportPageMax)+" tenants")
+			return
+		}
+		limit = n
+	}
+	out, err := m.usageExport(r, from, to, only, after, limit)
 	if err != nil {
 		platform.Error(w, 500, "Could not export usage")
 		return
@@ -97,7 +127,7 @@ func (m *Module) ExportUsage(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-func (m *Module) usageExport(r *http.Request, from, to time.Time, only int64) (UsageExport, error) {
+func (m *Module) usageExport(r *http.Request, from, to time.Time, only, after int64, limit int) (UsageExport, error) {
 	ctx := r.Context()
 	out := UsageExport{From: from.Format(time.DateOnly), To: to.Format(time.DateOnly), GeneratedAt: time.Now().UTC(), Tenants: []ExportTenant{}}
 	tx, err := m.DB.Begin(ctx)
@@ -111,10 +141,25 @@ func (m *Module) usageExport(r *http.Request, from, to time.Time, only int64) (U
 	if _, err := tx.Exec(ctx, `SET LOCAL statement_timeout='15s'`); err != nil {
 		return out, err
 	}
+	// The page: up to limit tenants after after, by ID.
+	rows, err := tx.Query(ctx, `SELECT id FROM tenants WHERE id>$1 AND id<>1 AND ($2::bigint=0 OR id=$2) ORDER BY id LIMIT $3`, after, only, limit)
+	if err != nil {
+		return out, err
+	}
+	page, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return out, err
+	}
+	if len(page) == limit {
+		out.Next = &page[len(page)-1]
+	}
+	if len(page) == 0 {
+		return out, tx.Commit(ctx)
+	}
 	// One row per tenant, kind and calendar month of the period.
-	rows, err := tx.Query(ctx, `SELECT u.tenant_id,u.kind,count(*),max(u.value),sum(u.value)::bigint,(array_agg(u.value ORDER BY u.day DESC))[1]
- FROM tenant_usage_daily u WHERE u.day BETWEEN $1 AND $2 AND u.tenant_id<>1 AND ($3::bigint=0 OR u.tenant_id=$3)
- GROUP BY u.tenant_id,u.kind,date_trunc('month',u.day) ORDER BY u.tenant_id,u.kind,date_trunc('month',u.day)`, from, to, only)
+	rows, err = tx.Query(ctx, `SELECT u.tenant_id,u.kind,count(*),max(u.value),sum(u.value)::bigint,(array_agg(u.value ORDER BY u.day DESC))[1]
+ FROM tenant_usage_daily u WHERE u.tenant_id=ANY($3) AND u.day BETWEEN $1 AND $2
+ GROUP BY u.tenant_id,u.kind,date_trunc('month',u.day) ORDER BY u.tenant_id,u.kind,date_trunc('month',u.day)`, from, to, page)
 	if err != nil {
 		return out, err
 	}
