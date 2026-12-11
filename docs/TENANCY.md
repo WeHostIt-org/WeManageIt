@@ -671,7 +671,7 @@ A tenant that platform staff suspended for another reason, and that went past it
 
 ### Inside the tenant
 
-`GET /api/tenant/billing` (the Billing section, Owners, Admins and Billing members, read-only) shows the plan's name, the billing status, since when it is overdue, from when the tenant would become read-only, and whether billing suspended it. Never the references, the link or the signals. The platform can withhold the section.
+`GET /api/tenant/billing` (the Billing section, Owners, Admins and Billing members, read-only) shows the plan's name, the billing status, since when it is overdue, from when the tenant would become read-only, and whether billing suspended it. Never the references, the link or the signals. The platform can withhold the section. The gate's allow-list names the same rule (minimum `billing`: Owners, Admins and Billing members) for this route and `GET /api/tenant/usage`, so Operators and Viewers are refused at the gate and again in the handler.
 
 ### Routes and rights
 

@@ -97,7 +97,7 @@ func Readable(ctx context.Context, path string) bool {
 			return false
 		}
 		if route, open := openRoute(r); open {
-			return (route.section == "" || !slices.Contains(a.withheld, route.section)) && roleRank(a.Role) >= roleRank(route.min)
+			return (route.section == "" || !slices.Contains(a.withheld, route.section)) && roleAllows(a.Role, route.min)
 		}
 	}
 	return false
@@ -515,7 +515,7 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 			platform.Error(w, 404, "Not found")
 			return r, false
 		}
-		if open && !own && roleRank(acc.Role) < roleRank(route.min) {
+		if open && !own && !roleAllows(acc.Role, route.min) {
 			platform.Error(w, 403, "Your role in this tenant does not allow this")
 			return r, false
 		}

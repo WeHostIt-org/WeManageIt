@@ -61,6 +61,28 @@ func TestSignalLimiter(t *testing.T) {
 	}
 }
 
+// TestBillingRouteRoles: the allow-list says who reads a tenant's usage
+// and billing status, the same rule as the handlers (Owners, Admins and
+// Billing members), so the gate refuses Operators and Viewers itself and
+// the isolation tests assert the real rule.
+func TestBillingRouteRoles(t *testing.T) {
+	for _, pattern := range []string{"GET /api/tenant/usage", "GET /api/tenant/billing"} {
+		r := httptest.NewRequest("GET", strings.TrimPrefix(pattern, "GET "), nil)
+		route, open := openRoute(r)
+		if !open || route.min != "billing" {
+			t.Fatalf("%s: open %v, min %q", pattern, open, route.min)
+		}
+		for _, role := range append(Roles, "", "platform") {
+			if roleAllows(role, route.min) != seesUsage(role) {
+				t.Errorf("%s: the gate and the handler disagree on %q", pattern, role)
+			}
+		}
+	}
+	if roleAllows("operator", "billing") || roleAllows("viewer", "billing") || !roleAllows("billing", "viewer") || roleAllows("billing", "operator") {
+		t.Fatal("roleAllows")
+	}
+}
+
 const testSecret = "wmibs_test-secret"
 
 // billingModule is a tenancy schema with tenants 2 (acme) and 3 (globex),

@@ -90,8 +90,9 @@ func AppGrants() map[string]string {
 }
 
 // Route is one route of an opened module and the least tenant role that
-// may use it ("viewer" for every member). The handler's own checks still
-// apply after the gate's.
+// may use it ("viewer" for every member; "billing" for Owners, Admins and
+// Billing members, see roleAllows). The handler's own checks still apply
+// after the gate's.
 type Route struct {
 	Pattern string
 	Min     string
@@ -115,10 +116,10 @@ var opened = []Opened{
 			{"PUT /api/tenant/policy", "viewer"},
 			{"GET /api/tenant/sections", "viewer"},
 			{"PUT /api/tenant/sections", "admin"},
-			{"GET /api/tenant/usage", "viewer"},
-			// TN7: the tenant's billing status, read-only; the handler lets
-			// Owners, Admins and Billing members read it.
-			{"GET /api/tenant/billing", "viewer"},
+			// Usage and the billing status (TN7), read-only: Owners, Admins
+			// and Billing members (roleAllows), as the handlers check again.
+			{"GET /api/tenant/usage", "billing"},
+			{"GET /api/tenant/billing", "billing"},
 			// TN5 part three: the servers offered to the tenant, its own
 			// containers on them, and their logs and metrics.
 			{"GET /api/tenant/servers", "viewer"},
@@ -289,6 +290,16 @@ func openRoute(r *http.Request) (served, bool) {
 		}
 	}
 	return served{}, false
+}
+
+// roleAllows reports whether a tenant role may use a route whose Min is
+// min. "billing" is not a rank but the readers of usage and billing:
+// Owners, Admins and Billing members, never Operators or Viewers.
+func roleAllows(role, min string) bool {
+	if min == "billing" {
+		return seesUsage(role)
+	}
+	return roleRank(role) >= roleRank(min)
 }
 
 // roleRank orders tenant roles for Route.Min: billing reads like a
