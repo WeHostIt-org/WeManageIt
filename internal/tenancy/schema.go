@@ -104,7 +104,11 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 	}
 	// The quota limit lookup the triggers and the gate call (quota.go),
 	// replaced on every start so it follows the code.
-	_, err := tx.Exec(ctx, limitFunction)
+	var schema string
+	if err := tx.QueryRow(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, limitFunction(schema))
 	return err
 }
 

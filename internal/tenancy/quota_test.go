@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wemanageit/internal/platform"
 )
@@ -172,6 +173,93 @@ func TestQuotaConcurrent(t *testing.T) {
 	}
 	if n := count(t, db, `SELECT count(*) FROM environments WHERE tenant_id=2`); n != 3 {
 		t.Fatalf("servers: %d", n)
+	}
+}
+
+// TestQuotaFunctionsHardened: the quota functions run with Core's schema
+// and the session's temporary schema last, so a temporary table cannot
+// stand in for the limits or the rows they count; nobody but their owner
+// may call them, yet the triggers still fire for every writer; a limited
+// tenant's row is refused outside read committed, where counting after the
+// lock would miss creations committed meanwhile.
+func TestQuotaFunctionsHardened(t *testing.T) {
+	db := quotaDB(t)
+	ctx := context.Background()
+	var schema string
+	if err := db.QueryRow(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Query(ctx, `SELECT p.proname::text,COALESCE(array_to_string(p.proconfig,';'),''),
+ has_function_privilege('public',p.oid,'EXECUTE') OR has_function_privilege($1,p.oid,'EXECUTE')
+ FROM pg_proc p WHERE p.pronamespace=current_schema()::regnamespace AND p.proname LIKE 'wmi\_quota\_%'`, AppRoleName())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for rows.Next() {
+		var name, config string
+		var open bool
+		if err := rows.Scan(&name, &config, &open); err != nil {
+			t.Fatal(err)
+		}
+		seen++
+		if config != "search_path="+schema+", pg_temp" {
+			t.Errorf("%s runs with %q", name, config)
+		}
+		if open {
+			t.Errorf("%s may be called by others than its owner", name)
+		}
+	}
+	rows.Close()
+	if seen < 4 {
+		t.Fatalf("%d quota functions", seen)
+	}
+	if err := asApp(t, db, "3", func(tx pgx.Tx) error {
+		var v *int64
+		return tx.QueryRow(ctx, `SELECT wmi_quota_limit(2,'servers','hard')`).Scan(&v)
+	}); err == nil || !strings.Contains(err.Error(), "permission denied for function") {
+		t.Fatalf("the application role read another tenant's limit: %v", err)
+	}
+	if err := addServers(ctx, poolExec{db}, 2, 3); err != nil {
+		t.Fatal(err)
+	}
+	// Temporary tables named like the tables the trigger reads.
+	for _, shadow := range []string{
+		`CREATE TEMP TABLE tenant_quotas(tenant_id bigint,plan_id bigint,overrides jsonb) ON COMMIT DROP`,
+		`CREATE TEMP TABLE environments(tenant_id bigint) ON COMMIT DROP`,
+	} {
+		tx, err := db.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, shadow); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO `+pgx.Identifier{schema, "environments"}.Sanitize()+`(id,name,endpoint,tenant_id) VALUES(gen_random_uuid(),'shadow','agent://x',2)`)
+		_ = tx.Rollback(ctx)
+		refused(t, err, "servers", 3)
+	}
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO stacks(id,environment_id,name,definition,tenant_id) SELECT gen_random_uuid(),id,'rr','x',2 FROM environments WHERE tenant_id=2 LIMIT 1`)
+	_ = tx.Rollback(ctx)
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) || pg.Code != "0A000" {
+		t.Fatalf("a limited tenant's row in a repeatable read transaction: %v", err)
+	}
+	// The platform's rows and an unlimited tenant's are not affected.
+	tx, err = db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if err := addServers(ctx, txExec{tx}, 1, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := addServers(ctx, txExec{tx}, 3, 1); err != nil {
+		t.Fatal(err)
 	}
 }
 

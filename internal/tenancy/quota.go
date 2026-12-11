@@ -208,13 +208,25 @@ CREATE TABLE tenant_quota_states(
  PRIMARY KEY(tenant_id,kind));
 INSERT INTO module_migrations VALUES('tenancy',4);`
 
+// pinnedPath is the search path every quota function runs with: Core's
+// schema, then the session's temporary schema last, so a temporary table
+// of the caller's (which PostgreSQL otherwise searches first) never stands
+// in for a table the function reads.
+func pinnedPath(schema string) string {
+	return `SET search_path = ` + pgx.Identifier{schema}.Sanitize() + `, pg_temp`
+}
+
 // limitFunction is a tenant's effective limit of one kind ('soft' or
-// 'hard'), NULL for none. The triggers and the gate call it. It runs with
-// the schema it was created in, whoever calls it.
-const limitFunction = `CREATE OR REPLACE FUNCTION wmi_quota_limit(t bigint, k text, which text) RETURNS bigint
- LANGUAGE sql STABLE SET search_path FROM CURRENT AS $f$
+// 'hard'), NULL for none. The triggers and the gate call it as Core's
+// role; nobody else may (the application role could not read the tables
+// anyway). It runs with schema whoever calls it.
+func limitFunction(schema string) string {
+	return `CREATE OR REPLACE FUNCTION wmi_quota_limit(t bigint, k text, which text) RETURNS bigint
+ LANGUAGE sql STABLE ` + pinnedPath(schema) + ` AS $f$
  SELECT CASE WHEN q.overrides ? k THEN (q.overrides->k->>which)::bigint ELSE (p.limits->k->>which)::bigint END
- FROM tenant_quotas q LEFT JOIN tenant_plans p ON p.id=q.plan_id WHERE q.tenant_id=t $f$`
+ FROM tenant_quotas q LEFT JOIN tenant_plans p ON p.id=q.plan_id WHERE q.tenant_id=t $f$;
+REVOKE EXECUTE ON FUNCTION wmi_quota_limit(bigint,text,text) FROM PUBLIC`
+}
 
 func (k Kind) live(row string) string {
 	if k.Live == "" {
@@ -226,13 +238,17 @@ func (k Kind) live(row string) string {
 // usedSQL is Used for tenant expression t.
 func (k Kind) usedSQL(t string) string { return strings.ReplaceAll(k.Used, "$T", t) }
 
-// triggerFunction is the SQL of an enforced kind's trigger function. It
-// runs as its owner (Core's role), so confined work, which runs as the
-// application role, is counted against every row of its tenant, and its
-// search path is the one it was created with.
-func (k Kind) triggerFunction() string {
+// triggerFunction is the SQL of an enforced kind's trigger function in
+// schema. It runs as its owner (Core's role), so confined work, which runs
+// as the application role, is counted against every row of its tenant, and
+// with pinnedPath, so nothing of the caller's session changes what it
+// reads. Counting after the lock sees the creations committed meanwhile only
+// in a read committed transaction (each statement takes a new snapshot), so
+// a limited tenant's row is refused in any other: Core writes in read
+// committed only.
+func (k Kind) triggerFunction(schema string) string {
 	name := "wmi_quota_" + k.Key
-	return `CREATE OR REPLACE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path FROM CURRENT AS $f$
+	return `CREATE OR REPLACE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER ` + pinnedPath(schema) + ` AS $f$
 DECLARE lim bigint; used bigint;
 BEGIN
  IF NOT (` + k.live("NEW") + `) THEN RETURN NEW; END IF;
@@ -241,6 +257,9 @@ BEGIN
  END IF;
  lim := wmi_quota_limit(NEW.tenant_id,'` + k.Key + `','hard');
  IF lim IS NULL THEN RETURN NEW; END IF;
+ IF current_setting('transaction_isolation')<>'read committed' THEN
+  RAISE EXCEPTION 'Rows that count against a tenant quota are written in read committed transactions only.' USING ERRCODE='0A000';
+ END IF;
  PERFORM pg_advisory_xact_lock(hashtextextended(current_schema()||':wmi.quota:` + k.Key + `:'||NEW.tenant_id::text,0));
  used := ` + k.usedSQL("NEW.tenant_id") + `;
  IF used+1>lim THEN
@@ -260,9 +279,15 @@ func (k Kind) trigger() string {
 
 // fingerprint identifies a trigger's definition, kept in its comment, so
 // a start that changes nothing takes no lock on the table.
-func (k Kind) fingerprint() string {
-	h := sha256.Sum256([]byte(k.triggerFunction() + "\n" + k.trigger()))
+func (k Kind) fingerprint(schema string) string {
+	h := sha256.Sum256([]byte(k.triggerFunction(schema) + "\n" + k.trigger() + "\n" + k.revoke()))
 	return "wmi:" + hex.EncodeToString(h[:8])
+}
+
+// revoke closes an enforced kind's trigger function to everyone but its
+// owner. A trigger runs it whoever writes the row.
+func (k Kind) revoke() string {
+	return `REVOKE EXECUTE ON FUNCTION wmi_quota_` + k.Key + `() FROM PUBLIC`
 }
 
 // available reports the kinds whose tables exist here.
@@ -306,6 +331,11 @@ func installQuotas(ctx context.Context, db *pgxpool.Pool) map[string]bool {
 		slog.WarnContext(ctx, "Tenancy: quotas were not installed; Core tries again on its next start", "error", err)
 		return map[string]bool{}
 	}
+	var schema string
+	if err := db.QueryRow(ctx, `SELECT current_schema()`).Scan(&schema); err != nil {
+		slog.WarnContext(ctx, "Tenancy: quotas were not installed; Core tries again on its next start", "error", err)
+		return map[string]bool{}
+	}
 	current := map[string]string{}
 	if rows, err := db.Query(ctx, `SELECT t.tgname::text,COALESCE(d.description,'')||CASE WHEN t.tgenabled='D' THEN ':disabled' ELSE '' END
  FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid LEFT JOIN pg_description d ON d.objoid=t.oid AND d.classoid='pg_trigger'::regclass
@@ -322,11 +352,11 @@ func installQuotas(ctx context.Context, db *pgxpool.Pool) map[string]bool {
 		if !k.Enforced || !have[k.Key] {
 			continue
 		}
-		fp := k.fingerprint()
+		fp := k.fingerprint(schema)
 		if current["wmi_quota_"+k.Key] == fp {
 			continue
 		}
-		if err := installTrigger(ctx, db, k, fp); err != nil {
+		if err := installTrigger(ctx, db, k, schema, fp); err != nil {
 			slog.WarnContext(ctx, "Tenancy: a quota trigger was not installed; Core tries again on its next start", "kind", k.Key, "table", k.Table, "error", err)
 		}
 	}
@@ -338,7 +368,7 @@ func installQuotas(ctx context.Context, db *pgxpool.Pool) map[string]bool {
 	return have
 }
 
-func installTrigger(ctx context.Context, db *pgxpool.Pool, k Kind, fp string) error {
+func installTrigger(ctx context.Context, db *pgxpool.Pool, k Kind, schema, fp string) error {
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		return err
@@ -350,7 +380,7 @@ func installTrigger(ctx context.Context, db *pgxpool.Pool, k Kind, fp string) er
 	if _, err = tx.Exec(ctx, `SET LOCAL lock_timeout='3s'`); err != nil {
 		return err
 	}
-	for _, sql := range []string{k.triggerFunction(), k.trigger(),
+	for _, sql := range []string{k.triggerFunction(schema), k.revoke(), k.trigger(),
 		fmt.Sprintf(`ALTER TABLE %s ENABLE TRIGGER wmi_quota_%s`, pgx.Identifier{k.Table}.Sanitize(), k.Key),
 		fmt.Sprintf(`COMMENT ON TRIGGER wmi_quota_%s ON %s IS '%s'`, k.Key, pgx.Identifier{k.Table}.Sanitize(), fp)} {
 		if _, err = tx.Exec(ctx, sql); err != nil {
