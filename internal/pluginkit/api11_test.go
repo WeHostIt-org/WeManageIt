@@ -88,6 +88,39 @@ func TestAPI11PersonlessPaths(t *testing.T) {
 	}
 }
 
+// TestAPI11GuardDropNeedsConsent: an update that takes a guard off an
+// action asks for more than the installed version, so it needs an
+// administrator's consent, as one that adds a host does.
+func TestAPI11GuardDropNeedsConsent(t *testing.T) {
+	old := api11Manifest()
+	if g := strings.Join(old.Grants(), " "); strings.Contains(g, "unguarded:") {
+		t.Fatalf("a fully guarded action or a read handler is listed: %s", g)
+	}
+	for guard, drop := range map[string]func(h *Handler){
+		"right":  func(h *Handler) { h.Right = "" },
+		"switch": func(h *Handler) { h.EnabledBy = "" },
+		"change": func(h *Handler) { h.Change = false },
+	} {
+		next := api11Manifest()
+		h := next.Handlers["power"]
+		drop(&h)
+		next.Handlers["power"] = h
+		had := map[string]bool{}
+		for _, g := range old.Grants() {
+			had[g] = true
+		}
+		added := []string{}
+		for _, g := range next.Grants() {
+			if !had[g] {
+				added = append(added, g)
+			}
+		}
+		if len(added) != 1 || added[0] != "unguarded:power:"+guard {
+			t.Errorf("dropping %s: the update adds %v", guard, added)
+		}
+	}
+}
+
 func TestAPI11Guards(t *testing.T) {
 	h := api11Manifest().Handlers["power"]
 	if err := h.CheckBulk(map[string]any{"servers": make([]any, 10)}); err != nil {

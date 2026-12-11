@@ -202,6 +202,10 @@ export type Manifest = {
       label?: string;
       timeout?: number;
       stepUp?: boolean;
+      // API 11 guards: a right, a connection switch and the Change Calendar.
+      right?: string;
+      enabledBy?: string;
+      change?: boolean;
     }
   >;
   // API 3: what the plugin may use in Core, what it runs on its own and

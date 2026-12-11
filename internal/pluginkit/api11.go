@@ -109,6 +109,33 @@ func (m *Manifest) personless() map[string]string {
 	return out
 }
 
+// grants11 names, for each write and job handler of an API 11 plugin, the
+// guards it goes without: unguarded:<handler>:right, :switch and :change.
+// An update that drops a guard from an action therefore asks for more than
+// the installed version, so it is installed only with an administrator's
+// consent (install.go).
+func (m *Manifest) grants11() []string {
+	out := []string{}
+	if m.API < 11 {
+		return out
+	}
+	for name, h := range m.Handlers {
+		if h.Mode != "write" && h.Mode != "job" {
+			continue
+		}
+		if h.Right == "" {
+			out = append(out, "unguarded:"+name+":right")
+		}
+		if h.EnabledBy == "" {
+			out = append(out, "unguarded:"+name+":switch")
+		}
+		if !h.Change {
+			out = append(out, "unguarded:"+name+":change")
+		}
+	}
+	return out
+}
+
 // CheckBulk refuses a call whose capped list holds too many items.
 func (h Handler) CheckBulk(args map[string]any) error {
 	if h.Bulk == nil {
