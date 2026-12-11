@@ -401,6 +401,11 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 	agent, ok := relay[target.Host]
 	if !ok {
 		agent, ok = relay[target.Hostname()]
+		if ok && (agent == corePrefix || strings.HasPrefix(agent, pinPrefix)) && !defaultPort(target) {
+			// A host Core reaches itself is reached on its own port only, as a
+			// handler's direct hosts are (hostPort), not on any port of it.
+			ok = false
+		}
 	}
 	if !ok {
 		platform.Error(w, 403, fmt.Sprintf("This plugin does not relay requests to %s", target.Host))
@@ -432,6 +437,12 @@ func (m *Module) relayCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.writeRelayed(w, res)
+}
+
+// defaultPort says a URL names no port or its scheme's own.
+func defaultPort(u *url.URL) bool {
+	p := u.Port()
+	return p == "" || (p == "443" && u.Scheme == "https") || (p == "80" && u.Scheme == "http")
 }
 
 // relayed makes a handler's request through Core or an agent; a nil

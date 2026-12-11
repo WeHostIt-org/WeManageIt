@@ -160,11 +160,21 @@ func (m *Module) authorizeRequest(ctx context.Context, e *egressFor, req *http.R
 	if e.Plugin.Manifest.API < 6 {
 		return false, nil
 	}
-	i, a := e.Plugin.Manifest.AuthForRequest(req.URL.Host, req.URL.Path, e.Values)
+	i, a := e.Plugin.Manifest.AuthForRequest(req.URL.Host, pluginkit.CredentialPath(req.URL), e.Values)
+	if a != nil {
+		// Never over plain http unless the address typed is http (API 10
+		// review): a handler cannot downgrade the request to read the key.
+		if err := e.Plugin.Manifest.CheckAuthScheme(a, req.URL.Scheme, e.Values); err != nil {
+			return false, err
+		}
+	}
 	if a == nil {
 		// A session whose login named its API's base address (B2) covers
 		// that host too.
 		i, a = m.sessionFor(ctx, e, req.URL.Host)
+		if a != nil && !strings.EqualFold(req.URL.Scheme, "https") {
+			return false, errors.New("Core adds the connection's session only to https requests")
+		}
 	}
 	if a == nil {
 		return false, nil
