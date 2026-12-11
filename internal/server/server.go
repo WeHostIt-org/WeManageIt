@@ -2127,6 +2127,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 		return out, rows.Err()
 	}
+	// Scale-in removes only Servers whose engine answered lately with no
+	// containers and no volumes.
+	cloudModule.Workloads = func(ctx context.Context, server string) (cloud.Workload, error) {
+		n, v, at, err := containerModule.Workload(ctx, server)
+		return cloud.Workload{Containers: n, Volumes: v, At: at}, err
+	}
 	cloudModule.Register(route("cloud", private))
 	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
 	if has("cloud") {

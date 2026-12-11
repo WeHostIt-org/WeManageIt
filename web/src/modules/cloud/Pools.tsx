@@ -681,7 +681,8 @@ export function PoolDialog({
             <p className="notice" role="note">
               The pool destroys one empty server at a time, after draining it. A
               server with containers, volumes, protection or no fresh state is
-              never destroyed.
+              never destroyed. Turning this on needs the Destroy Cloud Servers
+              right.
             </p>
           )}
           {v.scaleIn && !conn?.destroy && (

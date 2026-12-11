@@ -1075,6 +1075,11 @@ func (m *Module) mayDestroy(ctx context.Context, o opRow, sv Server) string {
 	if sv.ID != o.server || sv.ExternalID == "" || sv.ExternalID != o.request["externalId"] {
 		return "The server's record no longer names the server this change was asked for"
 	}
+	if o.origin == "autoscale" {
+		if why := m.poolMayRemove(ctx, o, sv); why != "" {
+			return why
+		}
+	}
 	servers := []string{}
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)

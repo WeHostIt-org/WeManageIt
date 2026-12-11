@@ -205,6 +205,44 @@ func (m *Module) HostState(ctx context.Context, server string) (map[string]json.
 	return bundle, res, nil
 }
 
+// Workload says how many containers (in any state) and volumes a Server's
+// engine has, from the state cache, and the time of the older of the two
+// reads. A read that failed is an error: the caller cannot tell the Server
+// is empty.
+func (m *Module) Workload(ctx context.Context, server string) (containers, volumes int, at time.Time, err error) {
+	host, err := m.readState(ctx, server, StateHost)
+	if err != nil {
+		return 0, 0, time.Time{}, err
+	}
+	vols, err := m.readState(ctx, server, StateVolumes)
+	if err != nil {
+		return 0, 0, time.Time{}, err
+	}
+	if host.Error != "" || vols.Error != "" {
+		return 0, 0, time.Time{}, errors.New("The Server's engine did not answer its last read")
+	}
+	bundle := map[string]json.RawMessage{}
+	var info struct{ Containers *int }
+	if json.Unmarshal(host.Data, &bundle) != nil || json.Unmarshal(bundle["/info"], &info) != nil || info.Containers == nil {
+		return 0, 0, time.Time{}, errors.New("Invalid engine response")
+	}
+	// Docker answers {"Volumes": [...] or null}; any other shape is not
+	// taken as empty.
+	var list map[string]json.RawMessage
+	var named []json.RawMessage
+	if json.Unmarshal(vols.Data, &list) != nil {
+		return 0, 0, time.Time{}, errors.New("Invalid engine response")
+	}
+	if raw, ok := list["Volumes"]; !ok || json.Unmarshal(raw, &named) != nil {
+		return 0, 0, time.Time{}, errors.New("Invalid engine response")
+	}
+	at = host.At
+	if vols.At.Before(at) {
+		at = vols.At
+	}
+	return *info.Containers, len(named), at, nil
+}
+
 // normalizeContainers leaves out the status text ("Up 5 minutes"), which
 // changes every minute, when deciding whether the containers changed; the
 // state (running, exited…) and health stay.

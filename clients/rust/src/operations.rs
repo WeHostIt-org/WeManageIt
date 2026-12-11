@@ -4601,7 +4601,7 @@ impl Client {
 
     /// Add a cloud pool.
     ///
-    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying; both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
     ///
     /// `POST /api/cloud/pools` · requires administrator.
     ///
@@ -4632,7 +4632,7 @@ impl Client {
 
     /// Change a cloud pool.
     ///
-    /// Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in off ends any drain at once. Audited (cloud.pool.change).
+    /// Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in on needs the Destroy Cloud Servers right; turning it off ends any drain at once. Audited (cloud.pool.change).
     ///
     /// `PUT /api/cloud/pools/{id}` · requires administrator.
     ///

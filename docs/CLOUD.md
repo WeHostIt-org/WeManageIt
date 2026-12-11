@@ -132,6 +132,14 @@ Propose and Act need a connection that allows changes, and turning either on ask
 
 It also raises a warning, without stopping, when a signal asks for more but the pool is at its most servers or the connection's rails refuse more.
 
+**Scale-in** is off for every pool until an administrator who also holds **Destroy Cloud Servers** turns it on (which asks you to sign in again), and needs a connection that allows destroying. WeManageIt cannot move containers off a plain Server, so a pool never empties a server: it only removes one that is already empty.
+
+- On a low signal (every minute of the window below **Scale In Below**), when the pool has more than its least servers and **Wait Before a Scale-In** has passed since its last scale-out or scale-in, it picks the newest server that is the pool's own and empty, and **drains** it: the server no longer counts in the signal, and is watched for **Drain For** (15 minutes by default).
+- **The pool's own** means: WeManageIt created it for this pool, learned its provider ID from the create's own answer (not recovered from tags), it is enrolled and linked to its Server, not protected at the provider or in WeManageIt, and has no data volumes.
+- **Empty** means its engine answered within the last 10 minutes with no containers, running or stopped, and no Docker volumes. A Server whose engine cannot be read is never empty.
+- If anything appears on it, or scale-in is turned off, the drain ends (**Stopped Draining** in Decisions). If it stays empty, the pool asks for one destroy, which goes through **Destroying a server** above, with the hourly cap and Approvals when Settings ask for them (Propose always asks). Just before the delete is sent, WeManageIt checks again that the pool still scales in and is not stopped, the server is still the pool's and drained, and still empty; otherwise nothing is sent. It is audited as `cloud.pool.scale_in`.
+- One server at a time, and never below the least servers.
+
 **Caps.** At most 10 creates per connection in an hour, a person's and the autoscaler's together, counted when they are sent; at most 5 creates for every pool together in one round.
 
 **Observe** reads `wmi_pool_size`, `wmi_pool_target`, `wmi_pool_max` and `wmi_pool_cost_per_hour` for each pool from Core's metrics.
@@ -142,7 +150,10 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 - It never adds a server past the pool's most servers, or past any rail of the connection: number of servers, size, estimated monthly cost or a known price.
 - It never acts on missing, old, out-of-range or all-zero metrics, or on a short spike.
 - It never acts while the kill switch is on or the change calendar refuses the change.
+- It never destroys a server unless an administrator turned scale-in on for that pool.
 - It never destroys a server it did not create for that pool. A server found in the account, adopted from its tags, tagged by hand or added to another pool is never the pool's.
+- It never destroys a server with containers (running or stopped), Docker volumes, data volumes or protection, or one whose engine it could not read in the last 10 minutes.
+- It never destroys more than one server at a time, or goes below the pool's least servers.
 - It never destroys a server because its agent did not enrol or its create's outcome is unknown. Those servers keep counting against the rails.
 - It never sends a change twice after a restart or when another Core takes over.
 - It never keeps going after repeated errors or an unknown outcome: it stops and tells you.
@@ -166,7 +177,7 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 | Administrators | Everything: connections, rails, settings, the kill switch and pools. |
 | View Cloud (`cloud.read`) | The Cloud page: connections (never their tokens), catalogs, rails and settings, pools and their decisions, and the cloud servers linked to Servers they can read. The filter is applied in the database query. |
 | Create Cloud Servers (`cloud.provision`) | Create servers on connections that allow changes, within their rails; protect servers; cancel their own waiting changes. Administrators hold it. |
-| Destroy Cloud Servers (`cloud.destroy`) | Destroy servers WeManageIt created, as above. A separated right: administrators need it too. |
+| Destroy Cloud Servers (`cloud.destroy`) | Destroy servers WeManageIt created, as above, and (as an administrator) turn scale-in on for a pool. A separated right: administrators need it too. |
 
 ## Alerts
 
@@ -174,7 +185,7 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 
 ## Audit
 
-Every change is audited with who, what and the outcome, never the token: `cloud.provider.add`, `cloud.provider.change`, `cloud.provider.archive`, `cloud.provider.refresh`, `cloud.settings.change`, `cloud.killswitch.on`, `cloud.killswitch.off`, `cloud.server.create`, `cloud.server.destroy` (when asked), `cloud.server.protect`, `cloud.server.unprotect`, `cloud.operation.cancel`, `cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive` and `cloud.pool.resume`. The autoscaler's own actions are audited as `autoscaler`: `cloud.pool.scale_out` and `cloud.pool.stop`. When a change finishes, `cloud.server.create.done` (or `.failed`, `.unknown`) and `cloud.server.destroy.done` (or `.failed`) record the person who asked and the provider's answer.
+Every change is audited with who, what and the outcome, never the token: `cloud.provider.add`, `cloud.provider.change`, `cloud.provider.archive`, `cloud.provider.refresh`, `cloud.settings.change`, `cloud.killswitch.on`, `cloud.killswitch.off`, `cloud.server.create`, `cloud.server.destroy` (when asked), `cloud.server.protect`, `cloud.server.unprotect`, `cloud.operation.cancel`, `cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive` and `cloud.pool.resume`. The autoscaler's own actions are audited as `autoscaler`: `cloud.pool.scale_out`, `cloud.pool.scale_in` and `cloud.pool.stop`. When a change finishes, `cloud.server.create.done` (or `.failed`, `.unknown`) and `cloud.server.destroy.done` (or `.failed`) record the person who asked and the provider's answer.
 
 ## What a provider can see
 

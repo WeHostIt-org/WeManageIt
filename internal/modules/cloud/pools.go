@@ -430,6 +430,12 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		platform.Error(w, 409, "The connection does not allow destroying servers, so the pool cannot scale in")
 		return
 	}
+	// Turning scale-in on lets the pool destroy servers: only an
+	// administrator who also holds the separated Destroy right may.
+	if in.ScaleIn && (before == nil || !before.ScaleIn) && !m.may(ctx, u, DestroyRight) {
+		platform.Error(w, 403, "Turning scale-in on needs the Destroy Cloud Servers right")
+		return
+	}
 	loosens := before == nil && (modeRank(in.Mode) >= modeRank("propose") || in.ScaleIn)
 	if before != nil {
 		loosens = modeRank(in.Mode) > modeRank(before.Mode) && modeRank(in.Mode) >= modeRank("propose") ||
