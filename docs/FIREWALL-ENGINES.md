@@ -22,7 +22,8 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | `read_logs` | Reads its log lines as events |
 | `read_bans` | Its blocked addresses come from another module (Fail2ban) or integration (CrowdSec) |
 
-No engine has a write capability in this version.
+No engine adapter has a write capability in this version. The one thing written on a host is WeManageIt's own nftables
+table, through [Rule Sets and Changes](FIREWALL.md#rule-sets-and-changes), beside whatever engine is in control.
 
 ## Freshness
 
