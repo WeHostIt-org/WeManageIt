@@ -214,12 +214,25 @@ func TestHostPackageUpdates(t *testing.T) {
 	if _, err := f.db.Exec(f.ctx, `UPDATE host_package_runs SET scheduled_for=now()-interval '1 minute' WHERE id::text=$1`, scheduled.ID); err != nil {
 		t.Fatal(err)
 	}
-	runCtx, stopRun := context.WithTimeout(f.ctx, 300*time.Millisecond)
-	f.app.Hosts.Run(runCtx, time.Hour)
-	stopRun()
+	// The scheduler's first pass starts the due run; it is stopped once the
+	// run has its job, not after a fixed time, so a slow machine still
+	// gets through the pass.
+	runCtx, stopRun := context.WithCancel(f.ctx)
+	runDone := make(chan struct{})
+	go func() { defer close(runDone); f.app.Hosts.Run(runCtx, time.Hour) }()
 	var job string
-	if err := f.db.QueryRow(f.ctx, `SELECT r.job_id::text FROM host_package_runs r JOIN jobs j ON j.id=r.job_id WHERE r.id::text=$1 AND j.actor='backup-admin'`, scheduled.ID).Scan(&job); err != nil {
-		t.Fatalf("scheduled run not started: %v", err)
+	var startErr error
+	for deadline := time.Now().Add(2 * time.Minute); ; {
+		startErr = f.db.QueryRow(f.ctx, `SELECT r.job_id::text FROM host_package_runs r JOIN jobs j ON j.id=r.job_id WHERE r.id::text=$1 AND j.actor='backup-admin'`, scheduled.ID).Scan(&job)
+		if startErr == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	stopRun()
+	<-runDone
+	if startErr != nil {
+		t.Fatalf("scheduled run not started: %v", startErr)
 	}
 	state, output = f.wait([]byte(`{"id":"` + job + `"}`))
 	if state != "failed" || !strings.Contains(output, "The verifying Procedure failed") || strings.Contains(output, "Restarting") {
