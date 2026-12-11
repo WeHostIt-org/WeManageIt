@@ -57,8 +57,15 @@ export const helpTips = {
 //   heading before it in the same card (sharing that heading's "?" when it
 //   has one, "join"), else on the line of the nearest label;
 // - else straight after the text (a sentence's or a field's help).
+//
+// Wherever it goes, the "?" stands to the right of the words it belongs
+// to, centred on their line (the first line, beside a label or a title
+// that wraps), a gap of --help-tip-gap away, and never on a line of its
+// own (accessibility.css). "beside" puts it at the end of target, the
+// words themselves: a label, or the title inside an item of a menu or a
+// list (a row whose button fills its width), so it is never under it.
 export type Placement = "append" | "after" | "beside" | "join";
-export type Place = { at: HTMLElement; how: Placement };
+export type Place = { at: HTMLElement; how: Placement; target?: HTMLElement };
 const headingSel = "h1, h2, h3, h4, h5, h6, legend";
 const holderSel =
   "label, button, a[href], summary, [role=button], [role=option], [role=tab], [role=menuitem], [role=radio], [role=checkbox], [role=switch]";
@@ -69,11 +76,17 @@ const cardSel =
   "section, article, aside, dialog, details, li, td, .panel, .card, [role=dialog], [role=group], [role=region], [role=tabpanel]";
 export function placeFor(text: HTMLElement): Place {
   const holder = text.parentElement?.closest<HTMLElement>(holderSel);
-  if (holder)
-    return {
-      at: holder,
-      how: holder instanceof HTMLLabelElement ? labelPlace(holder) : "after",
-    };
+  if (holder) {
+    const how =
+      holder instanceof HTMLLabelElement
+        ? labelPlace(holder)
+        : stacked(holder)
+          ? "beside"
+          : "after";
+    return how === "beside"
+      ? { at: holder, how, target: titleOf(holder) }
+      : { at: holder, how };
+  }
   // A text that is all its paragraph or its span holds (an empty state's,
   // a panel's note) counts as that paragraph or span.
   let el: HTMLElement = text;
@@ -110,7 +123,7 @@ function besideOf(prev: Element): Place | null {
     prev instanceof HTMLLabelElement &&
     !prev.parentElement?.closest(holderSel + ", " + headingSel)
   )
-    return { at: prev, how: labelPlace(prev) };
+    return labelAt(prev);
   if (prev.matches(fieldSel)) {
     const label = (prev as HTMLInputElement).labels?.[0];
     // Its own label, before it in the same container.
@@ -119,9 +132,40 @@ function besideOf(prev: Element): Place | null {
       !label.contains(prev) &&
       label.parentElement === prev.parentElement
     )
-      return { at: label, how: labelPlace(label) };
+      return labelAt(label);
   }
   return null;
+}
+function labelAt(label: HTMLElement): Place {
+  const how = labelPlace(label);
+  return how === "beside"
+    ? { at: label, how, target: titleOf(label) }
+    : { at: label, how };
+}
+
+// stacked: an item that takes its row's whole width, one under another (a
+// menu's or a list's button): a "?" after it would sit under it, so it
+// goes beside its title instead.
+function stacked(el: HTMLElement) {
+  const d = getComputedStyle(el).display;
+  if (d.startsWith("inline") || d === "contents" || d === "none") return false;
+  const parent = el.parentElement;
+  if (!parent || inRow(el)) return false;
+  const p = getComputedStyle(parent);
+  return !(
+    p.display.includes("grid") &&
+    p.gridTemplateColumns.trim().split(/\s+/).length > 1
+  );
+}
+
+// titleOf is the words a "?" beside an item belongs to: the item's title
+// (its strong or heading text) when it has one, else the item itself.
+export function titleOf(el: HTMLElement): HTMLElement {
+  for (const t of el.querySelectorAll<HTMLElement>(
+    "strong, b, h1, h2, h3, h4, h5, h6, [class*='title'], [class*='name']",
+  ))
+    if (!t.closest(".help-text, .help-tip") && textOf(t)) return t;
+  return el;
 }
 
 // labelPlace: beside a label, unless the label is one of a row of options
@@ -196,6 +240,15 @@ function backTo(el: HTMLElement): Place | null {
   return null;
 }
 
+// anchorPlace is the place for a "?" given where to go (Field's label
+// row): beside the label in it, else at its end.
+export function anchorPlace(at: HTMLElement): Place {
+  const label = at.querySelector<HTMLElement>(":scope > label");
+  return label
+    ? { at: label, how: "beside", target: label }
+    : { at, how: "append" };
+}
+
 // The help texts that share another's "?" (join), by that "?"'s span: its
 // pop-up shows them after its own.
 const joined = new WeakMap<HTMLElement, Set<HTMLElement>>();
@@ -226,35 +279,90 @@ function put(place: Place, span: HTMLElement, text: HTMLElement) {
   span.classList.remove("help-tip-joined");
   if (place.how === "append" || place.how === "join") place.at.append(span);
   else place.at.after(span);
-  if (place.how !== "beside") span.style.removeProperty("position-anchor");
-  else {
-    const at = place.at;
+  if (place.how !== "beside") {
+    span.style.removeProperty("position-anchor");
+    targets.delete(span);
+    flexGap(span);
+  } else {
+    const at = place.target ?? place.at;
     if (!at.dataset.helpBeside) {
       const d = getComputedStyle(at).display;
       at.dataset.helpBeside = d.includes("flex")
         ? "flex"
         : d.includes("grid")
           ? "grid"
-          : "block";
+          : d.startsWith("inline")
+            ? "inline"
+            : "block";
       at.style.setProperty("anchor-name", "--help-" + ++anchors);
     }
     span.style.setProperty(
       "position-anchor",
       at.style.getPropertyValue("anchor-name"),
     );
+    span.style.removeProperty("--help-tip-flex-gap");
+    targets.set(span, at);
+    lineOf(span, at);
   }
 }
 let anchors = 0;
+// The words each "?" placed beside stands at the end of (put).
+const targets = new WeakMap<HTMLElement, HTMLElement>();
+
+// flexGap: a "?" that became an item of a flex or grid row (a heading
+// laid out as a row, a row of options) gets the row's gap on top of its
+// own; --help-tip-flex-gap takes it back, so the gap is the same
+// everywhere.
+function flexGap(span: HTMLElement) {
+  const parent = span.parentElement;
+  span.style.removeProperty("--help-tip-flex-gap");
+  if (!parent) return;
+  const s = getComputedStyle(parent);
+  if (!/flex|grid/.test(s.display)) return;
+  const gap = parseFloat(s.columnGap);
+  if (gap > 0) span.style.setProperty("--help-tip-flex-gap", gap + "px");
+}
+
+// lineOf gives a "?" beside its words their font, so its height is one of
+// their lines (1lh) and it centres on the first, below their padding.
+function lineOf(span: HTMLElement, at: HTMLElement) {
+  const s = getComputedStyle(at);
+  span.style.fontFamily = s.fontFamily;
+  span.style.fontSize = s.fontSize;
+  span.style.lineHeight = s.lineHeight;
+  span.style.setProperty(
+    "--help-tip-top",
+    (parseFloat(s.paddingTop) || 0) +
+      (parseFloat(s.borderTopWidth) || 0) +
+      "px",
+  );
+}
+
+// Text size, spacing and fonts change the words' line: measure again.
+if (typeof window !== "undefined")
+  window.addEventListener("wmi-appearance", () =>
+    requestAnimationFrame(() =>
+      document.querySelectorAll<HTMLElement>(".help-tip").forEach((span) => {
+        const at = targets.get(span);
+        if (at) lineOf(span, at);
+        else if (!span.classList.contains("help-tip-joined")) flexGap(span);
+      }),
+    ),
+  );
+
 function unput(span: HTMLElement, text: HTMLElement | null) {
-  const label = span.previousElementSibling;
+  const label = targets.get(span) ?? span.previousElementSibling;
   span.parentElement
     ?.querySelectorAll<HTMLElement>(":scope > .help-tip")
     .forEach((o) => text && joined.get(o)?.delete(text));
   span.remove();
+  targets.delete(span);
   if (
     span.classList.contains("help-tip-beside") &&
     label instanceof HTMLElement &&
-    !label.nextElementSibling?.matches(".help-tip-beside")
+    ![...document.querySelectorAll<HTMLElement>(".help-tip-beside")].some(
+      (o) => targets.get(o) === label,
+    )
   ) {
     delete label.dataset.helpBeside;
     label.style.removeProperty("anchor-name");
@@ -380,10 +488,11 @@ export function HelpTip({
     const span = document.createElement("span");
     span.className = "help-tip";
     const place: Place = anchor?.current
-      ? { at: anchor.current, how: "append" }
+      ? anchorPlace(anchor.current)
       : placeFor(el);
     put(place, span, el);
-    setName(label ?? itemLabel(el, place.at));
+    // Named after the words it stands beside (a row's title, not its tags).
+    setName(label ?? itemLabel(el, place.target ?? place.at));
     setHost(span);
     return () => {
       unput(span, el);
@@ -395,11 +504,7 @@ export function HelpTip({
   useLayoutEffect(() => {
     const el = text.current;
     if (!host || !el || host.isConnected) return;
-    put(
-      anchor?.current ? { at: anchor.current, how: "append" } : placeFor(el),
-      host,
-      el,
-    );
+    put(anchor?.current ? anchorPlace(anchor.current) : placeFor(el), host, el);
   });
   // While open: place the pop-up, follow scrolling, close on a click
   // outside. Opening moves focus into it, so it is read out.
