@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -206,6 +207,10 @@ func (m *Module) TenantMetrics(w http.ResponseWriter, r *http.Request) {
 	if step < time.Second {
 		step = time.Second
 	}
+	if err := tenantWork(parsed, to.Sub(from), step); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	out := TenantMetrics{Series: []TenantSeries{}}
 	if !m.Current().Enabled || m.Engine == nil {
 		platform.JSON(w, 200, out)
@@ -217,11 +222,14 @@ func (m *Module) TenantMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	frames, err := m.Engine.Metrics(r.Context(), "A", query.MetricQuery{Expr: expr, Start: from, End: to, Step: step, Scope: sc})
+	ctx, cancel := context.WithTimeout(r.Context(), tenantTimeout(m.Current().Budgets.TimeoutSeconds))
+	defer cancel()
+	frames, err := m.Engine.Metrics(ctx, "A", query.MetricQuery{Expr: expr, Start: from, End: to, Step: step, Scope: sc})
 	if err != nil {
 		tenantQueryError(w, err)
 		return
 	}
+	points := 0
 	for _, f := range frames {
 		var times []any
 		for _, fd := range f.Fields {
@@ -255,6 +263,10 @@ func (m *Module) TenantMetrics(w http.ResponseWriter, r *http.Request) {
 				t, _ := times[i].(int64)
 				s.Points = append(s.Points, [2]float64{float64(t), fv})
 			}
+			if points += len(s.Points); points > tenantMaxResult {
+				platform.Error(w, 400, errTenantTooMuch.Error())
+				return
+			}
 			out.Series = append(out.Series, s)
 		}
 	}
@@ -272,6 +284,88 @@ func tenantQueryError(w http.ResponseWriter, err error) {
 	default:
 		platform.Error(w, 400, "Could not run this query")
 	}
+}
+
+// Bounds on a tenant's metrics query, so one tenant's members cannot keep
+// Core busy for everyone (the workspace's own budgets are the platform's to
+// set, and its people are the platform's staff).
+const (
+	// tenantMaxWork bounds the evaluations a query's range functions and
+	// subqueries make: for each, the steps it is evaluated at times the
+	// points in its window. Raw samples are counted as if every ten
+	// seconds, the finest the agent collects at.
+	tenantMaxWork = 20_000_000
+	// tenantMaxResult bounds the points a response carries.
+	tenantMaxResult = 500_000
+	// tenantMaxTimeout bounds how long a query runs.
+	tenantMaxTimeout = 30 * time.Second
+	tenantSampleGap  = 10 * time.Second
+)
+
+var errTenantTooMuch = errors.New("This query needs too much work; use a shorter range, a larger step, a shorter window or fewer series")
+
+// tenantTimeout is the workspace's query timeout, at most tenantMaxTimeout.
+func tenantTimeout(seconds int) time.Duration {
+	if d := time.Duration(seconds) * time.Second; d > 0 && d < tenantMaxTimeout {
+		return d
+	}
+	return tenantMaxTimeout
+}
+
+// tenantWork refuses a query whose range functions and subqueries would
+// evaluate more than tenantMaxWork points over span at step, before it runs.
+// Range functions walk their whole window at every step, so a long window
+// (or a subquery with a fine step) at many steps costs Core time that the
+// sample and series limits do not count.
+func tenantWork(e promql.Expr, span, step time.Duration) error {
+	if w := queryWork(e, span, step); w < 0 || w > tenantMaxWork {
+		return errTenantTooMuch
+	}
+	return nil
+}
+
+// queryWork is the estimate of tenantWork for e evaluated over span every step
+// (-1 when it overflows).
+func queryWork(e promql.Expr, span, step time.Duration) int64 {
+	if step <= 0 {
+		step = time.Minute
+	}
+	steps := int64(span/step) + 1
+	var total int64
+	add := func(n int64) {
+		if total < 0 || n < 0 || total+n < total {
+			total = -1
+			return
+		}
+		total += n
+	}
+	mul := func(a, b int64) int64 {
+		if a < 0 || b < 0 || b != 0 && a > math.MaxInt64/b {
+			return -1
+		}
+		return a * b
+	}
+	promql.Walk(e, func(n promql.Expr) bool {
+		switch x := n.(type) {
+		case *promql.MatrixSelector:
+			add(mul(steps, int64(x.Range/tenantSampleGap)+1))
+			return false
+		case *promql.SubqueryExpr:
+			sub := x.Step
+			if sub <= 0 {
+				sub = step
+			}
+			// Its function walks Range/sub points at every outer step; its
+			// expression is evaluated at every inner step, over the outer
+			// span widened by the window.
+			add(mul(steps, int64(x.Range/sub)+1))
+			add(int64((span+x.Range)/sub) + 1)
+			add(queryWork(x.Expr, span+x.Range, sub))
+			return false
+		}
+		return true
+	})
+	return total
 }
 
 func clip(s string) string {
