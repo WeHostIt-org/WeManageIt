@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Touch queues documents to be re-read: a type and an id, or a whole type
@@ -363,7 +364,9 @@ func (m *Module) Run(ctx context.Context) {
 // write has succeeded.
 func (m *Module) Watch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/search") {
+		// Writes confined to a tenant do not touch the index, which is the
+		// platform's until search is scoped by tenant (docs/TENANCY.md).
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || !strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/api/search") || tenant.Confined(r.Context()) {
 			next.ServeHTTP(w, r)
 			return
 		}

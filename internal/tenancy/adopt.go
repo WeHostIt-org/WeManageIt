@@ -31,15 +31,30 @@ const (
 	// application role in the isolation tests, sees only that tenant's
 	// rows. TN1 puts every table in this mode.
 	Audit Mode = "audit"
-	// Enforce: policies are forced on the owner too, and a session with no
-	// tenant sees nothing (deny by default). Superusers and roles with
-	// BYPASSRLS are never filtered, so enforcing needs Core to run as the
-	// application role (docs/TENANCY.md, "Database roles").
+	// Enforce: the policy has no exception for a session without a tenant,
+	// so the application role sees and writes nothing until a tenant is
+	// set (deny by default), and only that tenant's rows once it is.
+	// Row-level security is enabled but not forced: the owner (Core's own
+	// role, which runs migrations, maintenance, database snapshots and the
+	// platform's work) is not filtered, as the plan's maintenance role is
+	// not. Work inside a tenant is confined to the application role
+	// (tenant.Confine), which is (docs/TENANCY.md, "Confined work").
 	Enforce Mode = "enforce"
 )
 
 // Column is the tenant column every tenant-owned table gets.
 const Column = "tenant_id"
+
+// columnDefault is the tenant column's default: the session's tenant, or
+// the platform when none is set. A row written without naming its tenant
+// belongs to the tenant of the work that wrote it, so confined work never
+// has to name it (and cannot name another: the policies refuse that). For
+// Core's own role, the platform's work, connections with no setting and
+// every installation with one tenant it is 1, as the constant it replaces.
+const columnDefault = `COALESCE(NULLIF(current_setting('` + tenant.Setting + `',true),'')::bigint,1)`
+
+// defaultMark is in the catalog's text of columnDefault.
+const defaultMark = `current_setting('` + tenant.Setting + `'`
 
 // current is the session's tenant, NULL when none is set; unset is true
 // when the session has no tenant. Both are sub-selects so PostgreSQL
@@ -85,6 +100,7 @@ func policySQL(table, name string) string {
 type tableState struct {
 	exists      bool
 	columnType  string // "" when the table has no tenant_id
+	columnDef   string // the column's default as the catalog prints it
 	rls, forced bool
 	policies    []string
 }
@@ -101,7 +117,9 @@ type querier interface {
 func states(ctx context.Context, q querier, names []string) (map[string]tableState, error) {
 	rows, err := q.Query(ctx, `SELECT c.relname::text,c.relrowsecurity,c.relforcerowsecurity,
  COALESCE((SELECT format_type(a.atttypid,a.atttypmod) FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='`+Column+`' AND a.attnum>0 AND NOT a.attisdropped),''),
- COALESCE((SELECT array_agg(p.polname::text ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname LIKE 'tenant\_%'),'{}')
+ COALESCE((SELECT array_agg(p.polname::text ORDER BY p.polname) FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname LIKE 'tenant\_%'),'{}'),
+ COALESCE((SELECT pg_get_expr(d.adbin,d.adrelid) FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
+  WHERE a.attrelid=c.oid AND a.attname='`+Column+`' AND a.attnum>0 AND NOT a.attisdropped),'')
  FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace AND c.relkind IN ('r','p') AND (COALESCE(cardinality($1::text[]),0)=0 OR c.relname=ANY($1))`, names)
 	if err != nil {
 		return nil, err
@@ -111,7 +129,7 @@ func states(ctx context.Context, q querier, names []string) (map[string]tableSta
 	for rows.Next() {
 		var name string
 		s := tableState{exists: true}
-		if err := rows.Scan(&name, &s.rls, &s.forced, &s.columnType, &s.policies); err != nil {
+		if err := rows.Scan(&name, &s.rls, &s.forced, &s.columnType, &s.policies, &s.columnDef); err != nil {
 			return nil, err
 		}
 		out[name] = s
@@ -140,6 +158,12 @@ func plan(table string, class Class, mode Mode, s tableState) ([]string, error) 
 	default:
 		return nil, ErrColumnTaken
 	}
+	// The constant default comes first, so existing rows read 1 from the
+	// catalog; the session's tenant is the default for rows written from
+	// then on. Neither rewrites the table.
+	if !strings.Contains(s.columnDef, defaultMark) {
+		out = append(out, `ALTER TABLE `+t+` ALTER COLUMN `+Column+` SET DEFAULT `+columnDefault)
+	}
 	want := policyNames(class, mode)
 	for _, p := range s.policies {
 		if !slices.Contains(want, p) {
@@ -151,7 +175,8 @@ func plan(table string, class Class, mode Mode, s tableState) ([]string, error) 
 			out = append(out, policySQL(table, p))
 		}
 	}
-	enable, force := mode != Off, mode == Enforce
+	// No mode forces row-level security on the owner (see Enforce).
+	enable, force := mode != Off, false
 	if enable != s.rls {
 		out = append(out, `ALTER TABLE `+t+map[bool]string{true: ` ENABLE`, false: ` DISABLE`}[enable]+` ROW LEVEL SECURITY`)
 	}
@@ -206,7 +231,11 @@ func ownColumn(ctx context.Context, q querier, table string, s tableState) error
 	case "bigint":
 		return nil
 	case "":
-		_, err := q.Exec(ctx, `ALTER TABLE `+pgx.Identifier{table}.Sanitize()+` ADD COLUMN `+Column+` bigint NOT NULL DEFAULT `+tenant.Platform.String())
+		t := pgx.Identifier{table}.Sanitize()
+		if _, err := q.Exec(ctx, `ALTER TABLE `+t+` ADD COLUMN `+Column+` bigint NOT NULL DEFAULT `+tenant.Platform.String()); err != nil {
+			return err
+		}
+		_, err := q.Exec(ctx, `ALTER TABLE `+t+` ALTER COLUMN `+Column+` SET DEFAULT `+columnDefault)
 		return err
 	}
 	return ErrColumnTaken

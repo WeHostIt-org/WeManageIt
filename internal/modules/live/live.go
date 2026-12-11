@@ -29,6 +29,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Limits.
@@ -144,7 +145,10 @@ func Publish(ctx context.Context, q interface {
 // active Core, so each write is published once.
 func (m *Module) Watch(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || !strings.HasPrefix(r.URL.Path, "/api/") || quiet(r.URL.Path) {
+		// Writes confined to a tenant are not announced: open pages are the
+		// platform's (tenant members have no live socket), and they must not
+		// hear when or what a tenant changes.
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions || !strings.HasPrefix(r.URL.Path, "/api/") || quiet(r.URL.Path) || tenant.Confined(r.Context()) {
 			next.ServeHTTP(w, r)
 			return
 		}

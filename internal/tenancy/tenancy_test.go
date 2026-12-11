@@ -145,7 +145,7 @@ func TestAdopt(t *testing.T) {
  JOIN pg_attribute a ON a.attrelid=c.oid AND a.attname='tenant_id' JOIN pg_attrdef d ON d.adrelid=c.oid AND d.adnum=a.attnum WHERE c.oid='environments'::regclass`).Scan(&rls, &forced, &notNull, &def); err != nil {
 		t.Fatal(err)
 	}
-	if !rls || forced || !notNull || def != "1" {
+	if !rls || forced || !notNull || !strings.Contains(def, defaultMark) {
 		t.Fatalf("environments: rls %v forced %v not null %v default %q", rls, forced, notNull, def)
 	}
 	if n := count(t, db, `SELECT count(*) FROM pg_policy WHERE polrelid='environments'::regclass AND polname='tenant_audit'`); n != 1 {
@@ -218,13 +218,18 @@ func TestRowLevelSecurity(t *testing.T) {
 	if !errors.As(err, &pg) || pg.Code != "42501" {
 		t.Fatalf("cross-tenant insert: %v", err)
 	}
-	// A row written without naming its tenant takes the column's default
-	// (the platform), which tenant 2 may not write either.
+	// A row written without naming its tenant belongs to the session's
+	// tenant (the column's default), never to the platform.
 	err = asApp(t, db, "2", func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO environments(id,name,endpoint) VALUES(gen_random_uuid(),'intruder','agent://x')`)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO environments(id,name,endpoint) VALUES(gen_random_uuid(),'own','agent://x')`); err != nil {
+			return err
+		}
+		if n := count(t, tx, `SELECT count(*) FROM environments WHERE tenant_id=2 AND name='own'`); n != 1 {
+			t.Fatalf("defaulted insert as tenant 2 is not tenant 2's: %d", n)
+		}
+		return nil
 	})
-	if !errors.As(err, &pg) || pg.Code != "42501" {
+	if err != nil {
 		t.Fatalf("defaulted insert as tenant 2: %v", err)
 	}
 	// The right tenant sees everything; so does a session with no tenant
@@ -306,10 +311,15 @@ func TestEnforceSwitch(t *testing.T) {
 	if err := SetMode(ctx, db, "environments", Enforce); err != nil {
 		t.Fatal(err)
 	}
+	// Enforcement filters the application role only: Core's own role runs
+	// maintenance and snapshots, which must see every tenant.
 	var forced bool
 	db.QueryRow(ctx, `SELECT relforcerowsecurity FROM pg_class WHERE oid='environments'::regclass`).Scan(&forced)
-	if !forced {
-		t.Fatal("enforcement did not force row-level security")
+	if forced {
+		t.Fatal("enforcement forced row-level security on Core's own role")
+	}
+	if n := count(t, db, `SELECT count(*) FROM environments`); n != 25 {
+		t.Fatalf("Core's role sees %d environments under enforcement", n)
 	}
 	if n := count(t, db, `SELECT count(*) FROM pg_policy WHERE polrelid='environments'::regclass AND polname='tenant_enforce'`); n != 1 {
 		t.Fatal("no enforcement policy")
@@ -340,6 +350,101 @@ func TestEnforceSwitch(t *testing.T) {
 	}
 	if err := SetMode(ctx, db, "users", Enforce); err == nil {
 		t.Fatal("a platform table was given a mode")
+	}
+}
+
+// TestConfined drives confined work through the pool, as an opened
+// module's request inside a tenant runs (phase TN3): it runs as the
+// application role, sees and changes only its tenant's rows of an
+// enforced table, writes rows that default to its tenant, cannot write
+// another's, and leaves no role behind on the connection. Work that is
+// not confined, and the platform's, runs as Core's own role as before.
+func TestConfined(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	populate(t, db)
+	r, err := Adopt(ctx, db)
+	if err != nil || !r.AppRoleReady {
+		t.Fatalf("adopt: %v %s", err, r.AppRoleProblem)
+	}
+	if err := SetMode(ctx, db, "environments", Enforce); err != nil {
+		t.Fatal(err)
+	}
+	for _, sql := range []string{
+		`INSERT INTO tenants(id,slug,name) VALUES(2,'acme','Acme'),(3,'globex','Globex') ON CONFLICT DO NOTHING`,
+		`INSERT INTO environments(id,name,endpoint,tenant_id) SELECT gen_random_uuid(),'acme-'||g,'agent://a'||g,2 FROM generate_series(1,3) g`,
+		`INSERT INTO environments(id,name,endpoint,tenant_id) SELECT gen_random_uuid(),'globex-'||g,'agent://g'||g,3 FROM generate_series(1,4) g`,
+	} {
+		if _, err := db.Exec(ctx, sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	platform.SetAppRole(r.AppRole)
+	t.Cleanup(func() { platform.SetAppRole("") })
+	acme := tenant.Confine(tenant.With(ctx, 2))
+	whoami := func(c context.Context) string {
+		var u string
+		if err := db.QueryRow(c, `SELECT current_user::text`).Scan(&u); err != nil {
+			t.Fatal(err)
+		}
+		return u
+	}
+	for i := 0; i < 20; i++ {
+		if u := whoami(acme); u != r.AppRole {
+			t.Fatalf("confined work runs as %q", u)
+		}
+		if u := whoami(ctx); u == r.AppRole {
+			t.Fatal("ambient work kept the application role")
+		}
+		if u := whoami(tenant.With(ctx, 2)); u == r.AppRole {
+			t.Fatal("work in a tenant that is not confined runs as the application role")
+		}
+		if u := whoami(tenant.Confine(tenant.With(ctx, tenant.Platform))); u == r.AppRole {
+			t.Fatal("the platform's work was confined")
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM environments`); n != 32 {
+		t.Fatalf("Core's role sees %d environments", n)
+	}
+	var n int
+	if err := db.QueryRow(acme, `SELECT count(*) FROM environments`).Scan(&n); err != nil || n != 3 {
+		t.Fatalf("acme sees %d environments (%v)", n, err)
+	}
+	if err := db.QueryRow(acme, `SELECT count(*) FROM environments WHERE name LIKE 'globex-%' OR tenant_id<>2`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("acme sees %d of the others' environments (%v)", n, err)
+	}
+	for _, sql := range []string{`UPDATE environments SET name=name||'x' WHERE tenant_id=3`, `DELETE FROM environments WHERE tenant_id IN (1,3)`} {
+		if tag, err := db.Exec(acme, sql); err != nil || tag.RowsAffected() != 0 {
+			t.Fatalf("acme: %s changed %d rows (%v)", sql, tag.RowsAffected(), err)
+		}
+	}
+	if _, err := db.Exec(acme, `INSERT INTO environments(id,name,endpoint) VALUES(gen_random_uuid(),'acme-new','agent://n')`); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, db, `SELECT count(*) FROM environments WHERE name='acme-new' AND tenant_id=2`); got != 1 {
+		t.Fatal("a row acme wrote without naming its tenant is not acme's")
+	}
+	var pg *pgconn.PgError
+	for _, other := range []string{"1", "3"} {
+		_, err := db.Exec(acme, `INSERT INTO environments(id,name,endpoint,tenant_id) VALUES(gen_random_uuid(),'intruder','agent://i',`+other+`)`)
+		if !errors.As(err, &pg) || pg.Code != "42501" {
+			t.Fatalf("acme wrote a row of tenant %s: %v", other, err)
+		}
+	}
+	// A transaction is confined as a whole.
+	tx, err := db.Begin(acme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, tx, `SELECT count(*) FROM environments`); n != 4 {
+		t.Fatalf("acme's transaction sees %d environments", n)
+	}
+	tx.Rollback(ctx)
+	// Without the application role, confined work fails rather than run
+	// unfiltered.
+	platform.SetAppRole("")
+	if err := db.QueryRow(acme, `SELECT 1`).Scan(&n); !errors.Is(err, platform.ErrNoAppRole) {
+		t.Fatalf("confined work without the application role: %v", err)
 	}
 }
 
