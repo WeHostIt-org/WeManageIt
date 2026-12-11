@@ -14,6 +14,8 @@ import {
   Plus,
   RefreshCw,
   Archive,
+  Power,
+  Scaling,
 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -55,6 +57,10 @@ import {
   totals,
   cancellable,
   destroyBlock,
+  changeBlock,
+  changeLabels,
+  opVerbs,
+  type ChangeKind,
   HOST_NAME,
   lifecycleLabel,
   opStateLabels,
@@ -959,7 +965,7 @@ function SettingsTab({
             }
           : {
               title: "Allow Cloud Changes Again?",
-              body: "Connections with changes allowed may create and destroy servers within their rails again.",
+              body: "Connections with changes allowed may create, resize, stop, start and destroy servers within their rails again.",
               confirmLabel: "Allow Changes",
             },
       ))
@@ -1044,6 +1050,16 @@ function SettingsTab({
                 }
               />
               Destroying a server needs an approval
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={s.approveChange}
+                onChange={(e) =>
+                  setS({ ...s, approveChange: e.target.checked })
+                }
+              />
+              Resizing, stopping or starting a server needs an approval
             </label>
             <label className="check">
               <input
@@ -1313,10 +1329,14 @@ function ServerDialog({
 }) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
-    [destroying, setDestroying] = useState(false);
+    [destroying, setDestroying] = useState(false),
+    [changing, setChanging] = useState<ChangeKind | null>(null);
   const tags = Object.entries(s.tags).sort();
   const managed = s.kind === "managed";
   const blocked = destroyBlock(s, connection, paused);
+  const power: ChangeKind = s.status === "off" ? "start" : "stop";
+  const powerBlocked = changeBlock(s, connection, paused, power);
+  const resizeBlocked = changeBlock(s, connection, paused, "resize");
   async function protect(on: boolean) {
     setBusy(true);
     try {
@@ -1332,6 +1352,18 @@ function ServerDialog({
       setBusy(false);
     }
   }
+  if (changing)
+    return (
+      <ChangeDialog
+        server={s}
+        kind={changing}
+        onClose={() => setChanging(null)}
+        onDone={() => {
+          onClose();
+          void onChanged();
+        }}
+      />
+    );
   if (destroying)
     return (
       <DestroyDialog
@@ -1402,6 +1434,14 @@ function ServerDialog({
         <p className="muted">No tags.</p>
       )}
       {managed && blocked && <p className="help-text">Destroy: {blocked}</p>}
+      {managed && !s.poolId && powerBlocked && (
+        <p className="help-text">
+          {power === "stop" ? "Stop" : "Start"}: {powerBlocked}
+        </p>
+      )}
+      {managed && !s.poolId && !powerBlocked && resizeBlocked && (
+        <p className="help-text">Resize: {resizeBlocked}</p>
+      )}
       <div className="form-actions">
         {managed && (
           <button
@@ -1412,6 +1452,21 @@ function ServerDialog({
           >
             <ShieldCheck size={16} aria-hidden="true" />
             {s.protected ? "Remove Protection" : "Protect"}
+          </button>
+        )}
+        {managed && !powerBlocked && (
+          <button type="button" onClick={() => setChanging(power)}>
+            {power === "stop" ? (
+              <Power size={16} aria-hidden="true" />
+            ) : (
+              <Play size={16} aria-hidden="true" />
+            )}
+            {changeLabels[power]}
+          </button>
+        )}
+        {managed && !resizeBlocked && (
+          <button type="button" onClick={() => setChanging("resize")}>
+            <Scaling size={16} aria-hidden="true" /> Resize Server
           </button>
         )}
         {managed && !blocked && (
@@ -1497,6 +1552,144 @@ function DestroyDialog({
             disabled={busy || confirm !== s.name}
           >
             Destroy Server
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** ChangeDialog asks to stop, start or resize a server WeManageIt created.
+ * Stop and resize interrupt the server, so they ask for its name typed. */
+function ChangeDialog({
+  server: s,
+  kind,
+  onClose,
+  onDone,
+}: {
+  server: CloudServer;
+  kind: ChangeKind;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [confirm, setConfirm] = useState(""),
+    [type, setType] = useState(""),
+    [catalog, setCatalog] = useState<Catalog | null>(null),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (kind !== "resize") return;
+    api<Catalog>(`/cloud/providers/${s.providerId}/catalog`)
+      .then(setCatalog)
+      .catch((e) => setError(message(e)));
+  }, [kind, s.providerId]);
+  const sizes = (catalog?.types ?? []).filter(
+    (t) =>
+      t.allowed && !t.deprecated && t.id !== s.type && t.prices[s.location],
+  );
+  const chosen = sizes.find((t) => t.id === type);
+  const typed = kind === "start" || confirm === s.name;
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api(`/cloud/servers/${s.id}/change`, "POST", {
+        kind,
+        type: kind === "resize" ? type : "",
+        confirm,
+      });
+      onDone();
+    } catch (e) {
+      setError(message(e));
+      setBusy(false);
+    }
+  }
+  const title =
+    kind === "stop"
+      ? `Stop “${s.name}”?`
+      : kind === "start"
+        ? `Start “${s.name}”?`
+        : `Resize “${s.name}”`;
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form onSubmit={send}>
+        <ErrorBox error={error} />
+        {kind === "stop" && (
+          <p>
+            {s.connection} shuts the server down cleanly. Everything on it stops
+            until it is started again; the provider may still charge for it
+            while it is off.
+          </p>
+        )}
+        {kind === "start" && <p>{s.connection} powers the server on.</p>}
+        {kind === "resize" && (
+          <>
+            <p>
+              The server changes size at {s.connection} while it is stopped. Its
+              disk stays as it is, so it can be resized back. It stays stopped
+              afterwards.
+            </p>
+            <Field label="New Size">
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                required
+              >
+                <option value="">Choose a size</option>
+                {sizes.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.id} · {size(t)} · {t.prices[s.location]} {s.currency}
+                    /month
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Facts
+              items={[
+                [
+                  "Now",
+                  `${s.type} (${size(s)}) · ${money(s.monthly, s.currency)}/month`,
+                ],
+                [
+                  "After",
+                  chosen
+                    ? `${chosen.id} (${size(chosen)}) · ${chosen.prices[s.location]} ${s.currency}/month`
+                    : "Choose a size",
+                ],
+              ]}
+            />
+          </>
+        )}
+        <p className="help-text">
+          Before anything is sent, WeManageIt reads the server from the provider
+          and checks its tags and state again
+          {kind === "resize" &&
+            ", and the connection's rails with the new price"}
+          . The change calendar is asked, and an approval when Cloud settings
+          ask for one.
+          {kind !== "start" && " It may ask you to sign in again."}
+        </p>
+        {kind !== "start" && (
+          <Field label={`Type ${s.name} to Confirm`}>
+            <input
+              className="mono"
+              value={confirm}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(e) => setConfirm(e.target.value)}
+            />
+          </Field>
+        )}
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={kind === "start" ? "primary" : "danger"}
+            disabled={busy || !typed || (kind === "resize" && !chosen)}
+          >
+            {changeLabels[kind]}
           </button>
         </div>
       </form>
@@ -1682,14 +1875,14 @@ function ActivityTab({
   if (!ops.length)
     return (
       <Empty title="No Cloud Activity Yet">
-        Servers created and destroyed through WeManageIt are listed here with
-        the provider's answer.
+        Servers created, resized, stopped, started and destroyed through
+        WeManageIt are listed here with the provider's answer.
       </Empty>
     );
   async function cancel(o: Operation) {
     if (
       !(await confirmAction({
-        title: `Cancel ${o.kind === "create" ? "Creating" : "Destroying"} “${o.serverName}”?`,
+        title: `Cancel ${opVerbs[o.kind][1]} “${o.serverName}”?`,
         body: "Nothing has been sent to the provider yet.",
         confirmLabel: "Cancel Change",
       }))
@@ -1723,13 +1916,14 @@ function ActivityTab({
               <tr key={o.id}>
                 <td>
                   <strong>
-                    {o.kind === "create" ? "Create" : "Destroy"}{" "}
-                    <BreakableName name={o.serverName} />
+                    {opVerbs[o.kind][0]} <BreakableName name={o.serverName} />
                   </strong>
                   <small>
                     {o.connection}
                     {o.kind === "create" &&
                       ` · ${o.request.type ?? ""} · ${o.request.location ?? ""} · ${o.monthly} ${o.currency}/month`}
+                    {o.kind === "resize" &&
+                      ` · ${o.request.from ?? ""} to ${o.request.type ?? ""} · ${o.monthly} ${o.currency}/month`}
                   </small>
                 </td>
                 <td>
@@ -1760,7 +1954,7 @@ function ActivityTab({
                   {cancellable(o) && (
                     <button
                       type="button"
-                      aria-label={`Cancel ${o.kind === "create" ? "creating" : "destroying"} ${o.serverName}`}
+                      aria-label={`Cancel ${opVerbs[o.kind][1].toLowerCase()} ${o.serverName}`}
                       onClick={() => void cancel(o)}
                     >
                       Cancel

@@ -6379,6 +6379,20 @@
     "Status": 202
   },
   {
+    "Name": "resizeStopOrStartCloudServer",
+    "Method": "POST",
+    "Path": "/api/cloud/servers/{id}/change",
+    "Title": "Resize, stop or start a cloud server",
+    "Note": "kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).",
+    "Access": "user",
+    "Input": "CloudChangeInput",
+    "Output": "CloudOperation",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
     "Name": "protectCloudServer",
     "Method": "POST",
     "Path": "/api/cloud/servers/{id}/protect",
@@ -6397,7 +6411,7 @@
     "Method": "GET",
     "Path": "/api/cloud/operations",
     "Title": "List Cloud activity",
-    "Note": "Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.",
+    "Note": "Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.",
     "Access": "user",
     "Input": "",
     "Output": "CloudOperation[]",
@@ -6423,7 +6437,7 @@
     "Method": "PUT",
     "Path": "/api/cloud/settings",
     "Title": "Change the Cloud settings",
-    "Note": "Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).",
+    "Note": "Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).",
     "Access": "admin",
     "Input": "CloudSettings",
     "Output": "CloudSettings",

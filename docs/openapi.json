@@ -17214,6 +17214,24 @@
         },
         "type": "object"
       },
+      "CloudChangeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "CloudConnection": {
         "additionalProperties": false,
         "properties": {
@@ -17630,6 +17648,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "approveChange": {
+                "type": "boolean"
               },
               "approveCreate": {
                 "type": "boolean"
@@ -18393,6 +18414,9 @@
                 "type": "null"
               }
             ]
+          },
+          "approveChange": {
+            "type": "boolean"
           },
           "approveCreate": {
             "type": "boolean"
@@ -189188,7 +189212,7 @@
     },
     "/api/cloud/operations": {
       "get": {
-        "description": "Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.",
+        "description": "Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.",
         "operationId": "get_api_cloud_operations",
         "parameters": [],
         "responses": {
@@ -191911,6 +191935,166 @@
         "x-access": "user"
       }
     },
+    "/api/cloud/servers/{id}/change": {
+      "post": {
+        "description": "kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).",
+        "operationId": "post_api_cloud_servers_id_change",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CloudChangeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CloudOperation"
+                }
+              }
+            },
+            "description": "Accepted, not completed. Poll Location or subscribe to the job; never blindly retry.",
+            "headers": {
+              "Location": {
+                "description": "Job status URL",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Resize, stop or start a cloud server",
+        "tags": [
+          "cloud"
+        ],
+        "x-access": "user"
+      }
+    },
     "/api/cloud/servers/{id}/destroy": {
       "post": {
         "description": "Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.",
@@ -192345,7 +192529,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).",
+        "description": "Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).",
         "operationId": "put_api_cloud_settings",
         "parameters": [
           {

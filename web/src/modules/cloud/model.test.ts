@@ -1,7 +1,9 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   cancellable,
+  changeBlock,
   destroyBlock,
+  opVerbs,
   HOST_NAME,
   opStateLabels,
   opStateTone,
@@ -198,4 +200,27 @@ test("pool fields are checked as Core checks them", () => {
   assert.ok(poolProblem({ ...ok, outAbove: 60, inBelow: 50 }));
   assert.equal(emptyPool("c1").mode, "off");
   assert.equal(emptyPool("c1").scaleIn, false);
+});
+
+test("changeBlock follows the server's power state and pool", () => {
+  const conn = { actions: true } as Connection;
+  const on = server({
+    kind: "managed",
+    state: "enrolled",
+    origin: "created",
+    status: "running",
+    poolId: "",
+  });
+  const off = { ...on, status: "off" };
+  assert.equal(changeBlock(on, conn, false, "stop"), "");
+  assert.ok(changeBlock(on, conn, false, "start"));
+  assert.ok(changeBlock(on, conn, false, "resize"));
+  assert.equal(changeBlock(off, conn, false, "start"), "");
+  assert.equal(changeBlock(off, conn, false, "resize"), "");
+  assert.ok(changeBlock(off, conn, false, "stop"));
+  assert.ok(changeBlock({ ...on, poolId: "p" }, conn, false, "stop"));
+  assert.ok(changeBlock({ ...on, kind: "agent" }, conn, false, "stop"));
+  assert.ok(changeBlock(on, { actions: false } as Connection, false, "stop"));
+  assert.ok(changeBlock(on, conn, true, "stop"));
+  assert.equal(opVerbs.resize[1], "Resizing");
 });

@@ -55,7 +55,7 @@ func newChanges(t *testing.T, approve bool) *changes {
 	f.sync(c.conn.ID)
 	f.rights[ProvisionRight], f.rights[DestroyRight] = true, true
 	s, _, _ := f.m.settings(f.ctx)
-	s.ApproveCreate, s.ApproveDestroy = approve, approve
+	s.ApproveCreate, s.ApproveDestroy, s.ApproveChange = approve, approve, approve
 	code, body := f.call("admin", "PUT", "/api/cloud/settings", s)
 	f.decode(code, 200, body, nil)
 	f.m.Install = func(_ context.Context, keyName, serverName string, ttl time.Duration, auto bool) (MachineInstall, error) {

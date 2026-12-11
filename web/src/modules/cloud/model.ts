@@ -99,6 +99,7 @@ export type Settings = {
   pauseReason: string;
   approveCreate: boolean;
   approveDestroy: boolean;
+  approveChange: boolean;
   selfApproval: boolean;
   approvalGroups: string[];
   enrolMinutes: number;
@@ -276,7 +277,7 @@ export type Operation = {
   connection: string;
   serverId: string;
   serverName: string;
-  kind: "create" | "destroy";
+  kind: "create" | "destroy" | "resize" | "stop" | "start";
   origin: string;
   state: OpState;
   request: Record<string, string>;
@@ -342,6 +343,48 @@ export const lifecycleLabel = (s: string) =>
     destroying: "Destroying",
     destroyed: "Destroyed",
   })[s] ?? "";
+
+export type ChangeKind = "resize" | "stop" | "start";
+
+/** opVerbs name an operation's kind: the verb and its -ing form. */
+export const opVerbs: Record<Operation["kind"], [string, string]> = {
+  create: ["Create", "Creating"],
+  destroy: ["Destroy", "Destroying"],
+  resize: ["Resize", "Resizing"],
+  stop: ["Stop", "Stopping"],
+  start: ["Start", "Starting"],
+};
+
+export const changeLabels: Record<ChangeKind, string> = {
+  resize: "Resize Server",
+  stop: "Stop Server",
+  start: "Start Server",
+};
+
+/** changeBlock says why a server cannot be resized, stopped or started
+ * through WeManageIt, from what the page knows (Core reads the provider
+ * again before it asks, and before it sends), or "" when it may be. */
+export function changeBlock(
+  s: CloudServer,
+  c: Connection | undefined,
+  paused: boolean,
+  kind: ChangeKind,
+) {
+  if (s.kind !== "managed")
+    return "WeManageIt changes only servers it created itself.";
+  if (s.poolId) return "This server is its pool's; change the pool instead.";
+  if (!c?.actions) return "This connection does not allow changes.";
+  if (paused) return "Cloud changes are stopped by the kill switch.";
+  if (!["booting", "enrolled", "enrol_failed"].includes(s.state))
+    return "This server cannot be changed in its current state.";
+  if (kind === "stop" && s.status === "off")
+    return "The server is already stopped.";
+  if (kind === "start" && s.status !== "off")
+    return "The server is not stopped.";
+  if (kind === "resize" && s.status !== "off")
+    return "Stop the server before resizing it.";
+  return "";
+}
 
 /** destroyBlock says why a server cannot be destroyed through WeManageIt,
  * from what the page knows (Core checks again, and at the provider), or

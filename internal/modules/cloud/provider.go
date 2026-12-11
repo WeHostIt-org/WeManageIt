@@ -154,6 +154,12 @@ type Provider interface {
 	Create(ctx context.Context, in CreateRequest) (Machine, error)
 	// Delete deletes a server; one already gone is not an error.
 	Delete(ctx context.Context, id string) error
+	// Power asks the provider to stop (a clean shutdown) or start a
+	// server; the provider answers once it has accepted the action.
+	Power(ctx context.Context, id, action string) error
+	// Resize changes a stopped server's type, keeping its disk as it is
+	// (so it can be resized back).
+	Resize(ctx context.Context, id, typ string) error
 }
 
 // ProviderError is a provider's answer to a request it refused. Status is

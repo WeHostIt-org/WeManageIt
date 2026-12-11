@@ -25,7 +25,7 @@ Give each token only what WeManageIt needs:
 
 ### Changes and rails
 
-**Allow Changes** (create, and later resize and stop) and **Allow Destroy** are off for every new connection. An administrator turns them on per connection.
+**Allow Changes** (create, resize, stop and start) and **Allow Destroy** are off for every new connection. An administrator turns them on per connection.
 
 Before either can go on, every rail must be set:
 
@@ -88,6 +88,18 @@ WeManageIt never destroys:
 Everything above, the kill switch, the change calendar and the connection's **Allow Destroy** are checked again from fresh records immediately before every delete is sent, including a delete sent again after the provider's answer was lost. A destroy only ever deletes the provider server it was asked and approved for.
 
 **Protect** in a server's details marks a server WeManageIt created so that it is never destroyed through WeManageIt. Removing protection asks you to sign in again.
+
+## Resizing, stopping and starting a server
+
+**Stop Server**, **Start Server** and **Resize Server** in a server's details are offered for servers WeManageIt created (Managed) on connections that allow changes, and need the **Create Cloud Servers** right. They are never offered for a server found in the account, an Unknown server, or a pool's server (change the pool instead).
+
+- **Stop** asks the provider for a clean shutdown. Because it interrupts what runs on the server, you type the server's name to confirm and may be asked to sign in again.
+- **Resize** works only on a stopped server, and keeps the disk as it is, so the server can be resized back. You choose a size within the connection's rails; the rails are checked with the new price in place of the old when you ask and again just before the resize is sent. You type the server's name and may be asked to sign in again.
+- **Start** powers a stopped server on.
+
+The change calendar is asked as for a create, and **Resizing, stopping or starting a server needs an approval** in Cloud settings (on by default) sends each one to Approvals. A server has at most one change waiting at a time.
+
+Just before each request is sent, WeManageIt reads the server from the provider again: its tags must still prove WeManageIt created it, and its state must still allow the change (a server started meanwhile is not resized). The kill switch, the connection, the change calendar and, for a resize, the rails are checked again too. When the provider's answer is lost, WeManageIt reads the server: a change already made is done and never sent again; otherwise it waits two minutes and sends it again after every check, at most three times, then fails and raises an alert.
 
 ## Pools
 
@@ -168,7 +180,7 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 
 ## Activity
 
-**Cloud → Activity** lists every create and destroy with who asked, its state (Waiting for Approval, Queued, Sending, Checking at Provider, Done, Failed, Outcome Unknown, Rejected or Cancelled), who answered the approval, and the provider's answer. A change that has not started can be cancelled by the person who asked or an administrator.
+**Cloud → Activity** lists every create, destroy, resize, stop and start with who asked, its state (Waiting for Approval, Queued, Sending, Checking at Provider, Done, Failed, Outcome Unknown, Rejected or Cancelled), who answered the approval, and the provider's answer. A change that has not started can be cancelled by the person who asked or an administrator.
 
 ## Catalog
 
@@ -184,16 +196,16 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 | --- | --- |
 | Administrators | Everything: connections, rails, settings, the kill switch and pools. |
 | View Cloud (`cloud.read`) | The Cloud page: connections (never their tokens), catalogs, rails and settings, pools and their decisions, and the cloud servers linked to Servers they can read. The filter is applied in the database query. |
-| Create Cloud Servers (`cloud.provision`) | Create servers on connections that allow changes, within their rails; protect servers; cancel their own waiting changes. Administrators hold it. |
+| Create Cloud Servers (`cloud.provision`) | Create servers on connections that allow changes, within their rails; resize, stop and start servers WeManageIt created; protect servers; cancel their own waiting changes. Administrators hold it. |
 | Destroy Cloud Servers (`cloud.destroy`) | Destroy servers WeManageIt created, as above, and (as an administrator) turn scale-in on for a pool. A separated right: administrators need it too. |
 
 ## Alerts
 
-**Cloud Provisioning Needs Attention** (`cloud_provisioning`) is raised when a connection has failed to answer for an hour (it closes when the provider answers again), when a create or destroy is refused by the provider, when a create's outcome is unknown, when a server's tags no longer prove it is WeManageIt's, when a new server's agent did not enrol in time, and when a pool's autoscaler stops or is held at its most servers or by the rails. Send it to an Alerter or a notification route like any other alert.
+**Cloud Provisioning Needs Attention** (`cloud_provisioning`) is raised when a connection has failed to answer for an hour (it closes when the provider answers again), when a create, destroy, resize, stop or start is refused by the provider or not confirmed, when a create's outcome is unknown, when a server's tags no longer prove it is WeManageIt's, when a new server's agent did not enrol in time, and when a pool's autoscaler stops or is held at its most servers or by the rails. Send it to an Alerter or a notification route like any other alert.
 
 ## Audit
 
-Every change is audited with who, what and the outcome, never the token: `cloud.provider.add`, `cloud.provider.change`, `cloud.provider.archive`, `cloud.provider.refresh`, `cloud.settings.change`, `cloud.killswitch.on`, `cloud.killswitch.off`, `cloud.server.create`, `cloud.server.destroy` (when asked), `cloud.server.protect`, `cloud.server.unprotect`, `cloud.operation.cancel`, `cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive` and `cloud.pool.resume`. The autoscaler's own actions are audited as `autoscaler`: `cloud.pool.scale_out`, `cloud.pool.scale_in` and `cloud.pool.stop`. When a change finishes, `cloud.server.create.done` (or `.failed`, `.unknown`) and `cloud.server.destroy.done` (or `.failed`) record the person who asked and the provider's answer.
+Every change is audited with who, what and the outcome, never the token: `cloud.provider.add`, `cloud.provider.change`, `cloud.provider.archive`, `cloud.provider.refresh`, `cloud.settings.change`, `cloud.killswitch.on`, `cloud.killswitch.off`, `cloud.server.create`, `cloud.server.destroy`, `cloud.server.resize`, `cloud.server.stop`, `cloud.server.start` (when asked), `cloud.server.protect`, `cloud.server.unprotect`, `cloud.operation.cancel`, `cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive` and `cloud.pool.resume`. The autoscaler's own actions are audited as `autoscaler`: `cloud.pool.scale_out`, `cloud.pool.scale_in` and `cloud.pool.stop`. When a change finishes, `cloud.server.create.done` (or `.failed`, `.unknown`) `cloud.server.destroy.done` (or `.failed`) and the same for resize, stop and start record the person who asked and the provider's answer.
 
 ## What a provider can see
 

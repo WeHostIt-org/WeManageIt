@@ -59,8 +59,6 @@ ALTER TABLE cloud_servers ADD COLUMN pool_id uuid REFERENCES cloud_pools(id), AD
 CREATE INDEX cloud_servers_pool ON cloud_servers(pool_id) WHERE pool_id IS NOT NULL;
 INSERT INTO module_migrations VALUES('cloud',3);`
 
-func init() { migrations = append(migrations, schemaV3) }
-
 // Pool modes, from safest: off (nothing is evaluated), simulate (decisions
 // are recorded, nothing is asked), propose (each change waits in
 // Approvals) and act (changes run within the rails without an approval).

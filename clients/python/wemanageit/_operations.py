@@ -4366,6 +4366,17 @@ class Operations:
         """
         return self.call("POST", self._path("/api/cloud/servers/{id}/destroy", {"id": id}), None, body)
 
+    def resize_stop_or_start_cloud_server(self, id: str, body: Any) -> Any:
+        """Resize, stop or start a cloud server.
+
+        kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).
+
+        ``POST /api/cloud/servers/{id}/change`` · requires any role.
+        Body schema: ``CloudChangeInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/cloud/servers/{id}/change", {"id": id}), None, body)
+
     def protect_cloud_server(self, id: str, body: Any) -> Any:
         """Protect a cloud server.
 
@@ -4379,7 +4390,7 @@ class Operations:
     def list_cloud_activity(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Cloud activity.
 
-        Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+        Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
 
         ``GET /api/cloud/operations`` · requires any role.
         """
@@ -4397,7 +4408,7 @@ class Operations:
     def change_cloud_settings(self, body: Any) -> Any:
         """Change the Cloud settings.
 
-        Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+        Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).
 
         ``PUT /api/cloud/settings`` · requires administrator.
         Body schema: ``CloudSettings`` in the OpenAPI contract.

@@ -197,12 +197,13 @@ export type CheckoutInput = { builderId?: string; command?: string; env?: Record
 export type CheckoutRun = { command?: string; };
 export type ClientError = { app_version?: string; component_stack?: string; message?: string; stack?: string; url?: string; user_agent?: string; };
 export type CloudCatalog = { currency: string; images: ({ id: string; name: string; })[] | null; locations: ({ id: string; name: string; })[] | null; readAt: string | null; types: ({ allowed: boolean; deprecated: boolean; diskGb: number; hourly: string; id: string; memoryMb: number; monthly: string; name: string; prices: Record<string, string> | null; vcpus: number; })[] | null; };
+export type CloudChangeInput = { confirm?: string; kind: string; type?: string; };
 export type CloudConnection = { actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; };
 export type CloudConnectionInput = { actions?: boolean; destroy?: boolean; maxMemoryGb?: number; maxMonthly?: string; maxServers?: number; maxVcpus?: number; name: string; provider?: string; revision?: number; sync?: boolean; token?: string; };
 export type CloudCreateInput = { connection: string; image: string; location: string; name: string; type: string; };
 export type CloudDestroyInput = { confirm: string; };
 export type CloudOperation = { answer: string; answeredBy: string; approvalId: string; connection: string; createdAt: string; currency: string; finishedAt: string | null; id: string; kind: string; message: string; monthly: string; origin: string; poolId: string; providerId: string; request: Record<string, string> | null; requestedBy: string; sentAt: string | null; serverId: string; serverName: string; state: string; };
-export type CloudOverview = { connections: ({ actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; })[] | null; createdMonthly: Record<string, string> | null; failing: number; generatedAt: string; kinds: Record<string, number> | null; monthly: Record<string, string> | null; restricted: boolean; settings: { approvalGroups: string[] | null; approveCreate: boolean; approveDestroy: boolean; enrolMinutes: number; pauseReason: string; paused: boolean; pausedAt: string | null; pausedBy: string; selfApproval: boolean; version: number; }; };
+export type CloudOverview = { connections: ({ actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; })[] | null; createdMonthly: Record<string, string> | null; failing: number; generatedAt: string; kinds: Record<string, number> | null; monthly: Record<string, string> | null; restricted: boolean; settings: { approvalGroups: string[] | null; approveChange: boolean; approveCreate: boolean; approveDestroy: boolean; enrolMinutes: number; pauseReason: string; paused: boolean; pausedAt: string | null; pausedBy: string; selfApproval: boolean; version: number; }; };
 export type CloudPool = { atMax: string; backoffUntil: string | null; connection: string; cooldownInMinutes: number; cooldownOutMinutes: number; createdBy: string; currency: string; decision: string; drainMinutes: number; draining: number; enrolled: number; errors: number; evaluatedAt: string | null; id: string; image: string; inBelow: number; lastInAt: string | null; lastOutAt: string | null; location: string; maxSize: number; maxStep: number; metric: string; minSize: number; mode: string; monthly: string; name: string; outAbove: number; pending: number; providerId: string; scaleIn: boolean; signal: string; size: number; state: string; stopReason: string; stoppedAt: string | null; sustainMinutes: number; target: number; type: string; unitMonthly: string; updatedAt: string | null; updatedBy: string; version: number; };
 export type CloudPoolBudget = { atMax: string; currency: string; maxMonthly: string; maxServers: number; othersMonthly: string; othersServers: number; problem: string; unitMonthly: string; };
 export type CloudPoolInput = { connection?: string; cooldownInMinutes?: number; cooldownOutMinutes?: number; drainMinutes?: number; image: string; inBelow?: number; location: string; maxSize: number; maxStep?: number; metric?: string; minSize?: number; mode?: string; name: string; outAbove?: number; scaleIn?: boolean; sustainMinutes?: number; type: string; version?: number; };
@@ -211,7 +212,7 @@ export type CloudProviderKind = { currency: string; endpoint: string; id: string
 export type CloudScaleEvent = { action: string; actor: string; at: string; count: number; id: number; mode: string; operations: string[] | null; reason: string; signal: string; size: number; target: number; };
 export type CloudServer = { bound: string; connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; drainAt: string | null; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; poolName: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; };
 export type CloudServerList = { restricted: boolean; servers: ({ bound: string; connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; drainAt: string | null; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; poolName: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; })[] | null; };
-export type CloudSettings = { approvalGroups?: string[] | null; approveCreate?: boolean; approveDestroy?: boolean; enrolMinutes: number; pauseReason?: string; paused?: boolean; pausedAt?: string | null; pausedBy?: string; selfApproval?: boolean; version: number; };
+export type CloudSettings = { approvalGroups?: string[] | null; approveChange?: boolean; approveCreate?: boolean; approveDestroy?: boolean; enrolMinutes: number; pauseReason?: string; paused?: boolean; pausedAt?: string | null; pausedBy?: string; selfApproval?: boolean; version: number; };
 export type CloudflareConnection = { checkedAt: string | null; id: string; message: string; name: string; okAt: string | null; revision: number; state: string; sync: { at: string | null; by: string; enabled: boolean; max: number; message: string; mode: string; pushed: number; zones: string[] | null; }; writes: boolean; zones: ({ checkedAt: string | null; cursor: string | null; events: number; id: string; message: string; name: string; paused: boolean; plan: string; securityLevel: string; status: string; })[] | null; };
 export type CloudflareInput = { name: string; revision?: number; token?: string; };
 export type CloudflareSaved = { id: string; revision: number; };
@@ -4273,6 +4274,12 @@ export interface Operations {
    */
   destroyCloudServer(id: string, body: CloudDestroyInput): Promise<Job>;
   /**
+   * Resize, stop or start a cloud server.
+   * kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).
+   * `POST /api/cloud/servers/{id}/change` · requires any role.
+   */
+  resizeStopOrStartCloudServer(id: string, body: CloudChangeInput): Promise<Job>;
+  /**
    * Protect a cloud server.
    * Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
    * `POST /api/cloud/servers/{id}/protect` · requires any role.
@@ -4280,7 +4287,7 @@ export interface Operations {
   protectCloudServer(id: string, body: CloudProtectInput): Promise<CloudServer>;
   /**
    * List Cloud activity.
-   * Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+   * Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
    * `GET /api/cloud/operations` · requires any role.
    */
   listCloudActivity(query?: Query): Promise<CloudOperation[]>;
@@ -4292,7 +4299,7 @@ export interface Operations {
   cancelCloudChange(id: string): Promise<CloudOperation>;
   /**
    * Change the Cloud settings.
-   * Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+   * Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).
    * `PUT /api/cloud/settings` · requires administrator.
    */
   changeCloudSettings(body: CloudSettings): Promise<CloudSettings>;
@@ -14196,6 +14203,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   requestPromotion: ["POST","/api/promotions",[],true],
   requestWaiver: ["POST","/api/compliance/waivers",[],true],
   resetPersonSSecondFactors: ["POST","/api/users/{id}/mfa/reset",["id"],true],
+  resizeStopOrStartCloudServer: ["POST","/api/cloud/servers/{id}/change",["id"],true],
   resizeVolumeClaim: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/claims/{name}/size",["id","ns","name"],true],
   resolveAlert: ["POST","/api/alerts/{id}/resolve",["id"],false],
   resolveConnectionResource: ["GET","/api/connection-resources/value",[],false],

@@ -8336,6 +8336,18 @@ pub struct CloudCatalogTypesItem {
     pub vcpus: i64,
 }
 
+/// `CloudChangeInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct CloudChangeInput {
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "type", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#type: ::std::option::Option<::std::string::String>,
+}
+
 /// `CloudConnection` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -8552,6 +8564,8 @@ pub struct CloudOverviewConnectionsItem {
 pub struct CloudOverviewSettings {
     #[serde(rename = "approvalGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "approveChange")]
+    pub approve_change: bool,
     #[serde(rename = "approveCreate")]
     pub approve_create: bool,
     #[serde(rename = "approveDestroy")]
@@ -8957,6 +8971,8 @@ pub struct CloudServerListServersItem {
 pub struct CloudSettings {
     #[serde(rename = "approvalGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "approveChange", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approve_change: ::std::option::Option<bool>,
     #[serde(rename = "approveCreate", skip_serializing_if = "::std::option::Option::is_none")]
     pub approve_create: ::std::option::Option<bool>,
     #[serde(rename = "approveDestroy", skip_serializing_if = "::std::option::Option::is_none")]

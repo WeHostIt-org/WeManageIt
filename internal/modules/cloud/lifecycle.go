@@ -69,9 +69,7 @@ CREATE INDEX cloud_operations_provider ON cloud_operations(provider_id, created_
 ALTER TABLE cloud_servers ADD COLUMN key_id text NOT NULL DEFAULT '', ADD COLUMN enrol_by timestamptz, ADD COLUMN message text NOT NULL DEFAULT '';
 INSERT INTO module_migrations VALUES('cloud',2);`
 
-func init() { migrations = append(migrations, schemaV2) }
-
-// Operation is one create or destroy.
+// Operation is one create, destroy, resize, stop or start.
 type Operation struct {
 	ID         string `json:"id"`
 	ProviderID string `json:"providerId"`
@@ -693,9 +691,12 @@ func (m *Module) execute(ctx context.Context) {
 	for _, o := range todo {
 		c, cancel := context.WithTimeout(ctx, 3*time.Minute)
 		var err error
-		if o.kind == "create" {
+		switch {
+		case o.kind == "create":
 			err = m.runCreate(c, o.id)
-		} else {
+		case changeKinds[o.kind]:
+			err = m.runChange(c, o.id)
+		default:
 			err = m.runDestroy(c, o.id)
 		}
 		cancel()
@@ -967,6 +968,10 @@ func (m *Module) reconcileOne(ctx context.Context, id string) {
 	}
 	if o.kind == "destroy" {
 		m.reconcileDestroy(ctx, p, o)
+		return
+	}
+	if changeKinds[o.kind] {
+		m.reconcileChange(ctx, p, o)
 		return
 	}
 	_, installation, err := m.settings(ctx)

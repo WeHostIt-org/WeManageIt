@@ -180,6 +180,31 @@ func (d *digitalocean) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+// Power is POST /droplets/{id}/actions with type shutdown (a clean
+// shutdown) or power_on.
+func (d *digitalocean) Power(ctx context.Context, id, action string) error {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return errors.New("Not a Droplet ID")
+	}
+	verb := map[string]string{"stop": "shutdown", "start": "power_on"}[action]
+	if verb == "" {
+		return errors.New("Unknown power action")
+	}
+	_, err := d.do(ctx, "POST", "/droplets/"+id+"/actions", map[string]any{"type": verb}, nil)
+	return err
+}
+
+// Resize is POST /droplets/{id}/actions with type resize and disk false,
+// so the Droplet can be resized back; DigitalOcean refuses it while the
+// Droplet runs.
+func (d *digitalocean) Resize(ctx context.Context, id, typ string) error {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return errors.New("Not a Droplet ID")
+	}
+	_, err := d.do(ctx, "POST", "/droplets/"+id+"/actions", map[string]any{"type": "resize", "size": typ, "disk": false}, nil)
+	return err
+}
+
 func (d *digitalocean) Catalog(ctx context.Context) (Catalog, error) {
 	c := Catalog{Types: []ServerType{}, Locations: []Place{}, Images: []Place{}}
 	var sizes struct {

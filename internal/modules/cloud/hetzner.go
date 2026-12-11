@@ -162,6 +162,30 @@ func (h *hetzner) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+// Power is POST /servers/{id}/actions/shutdown (an ACPI shutdown, so the
+// system stops cleanly) or /poweron.
+func (h *hetzner) Power(ctx context.Context, id, action string) error {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return errors.New("Not a Hetzner server ID")
+	}
+	verb := map[string]string{"stop": "shutdown", "start": "poweron"}[action]
+	if verb == "" {
+		return errors.New("Unknown power action")
+	}
+	_, err := h.do(ctx, "POST", "/servers/"+id+"/actions/"+verb, nil, nil)
+	return err
+}
+
+// Resize is POST /servers/{id}/actions/change_type with upgrade_disk
+// false; Hetzner refuses it while the server runs.
+func (h *hetzner) Resize(ctx context.Context, id, typ string) error {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return errors.New("Not a Hetzner server ID")
+	}
+	_, err := h.do(ctx, "POST", "/servers/"+id+"/actions/change_type", map[string]any{"server_type": typ, "upgrade_disk": false}, nil)
+	return err
+}
+
 func (h *hetzner) Catalog(ctx context.Context) (Catalog, error) {
 	c := Catalog{Types: []ServerType{}, Locations: []Place{}, Images: []Place{}}
 	var types struct {

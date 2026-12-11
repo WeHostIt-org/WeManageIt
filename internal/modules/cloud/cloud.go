@@ -83,7 +83,8 @@ CREATE UNIQUE INDEX cloud_servers_external ON cloud_servers(provider_id, externa
 CREATE INDEX cloud_servers_env ON cloud_servers(environment_id) WHERE environment_id IS NOT NULL;
 INSERT INTO module_migrations VALUES('cloud',1);`
 
-var migrations = []string{schemaV1}
+// migrations are applied in this order: version n is migrations[n-1].
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
 
 // Module is Cloud Provisioning.
 type Module struct {
@@ -212,6 +213,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cloud/servers", m.createServer)
 	mux.HandleFunc("POST /api/cloud/servers/{id}/destroy", m.destroyServer)
 	mux.HandleFunc("POST /api/cloud/servers/{id}/protect", m.protectServer)
+	mux.HandleFunc("POST /api/cloud/servers/{id}/change", m.changeServer)
 	mux.HandleFunc("GET /api/cloud/operations", m.listOperations)
 	mux.HandleFunc("POST /api/cloud/operations/{id}/cancel", m.cancelOperation)
 	mux.HandleFunc("GET /api/cloud/pools", m.listPools)
@@ -278,8 +280,10 @@ type Settings struct {
 	PauseReason string     `json:"pauseReason"`
 	// ApproveCreate and ApproveDestroy send each manual create and
 	// destroy to Approvals.
-	ApproveCreate  bool     `json:"approveCreate"`
-	ApproveDestroy bool     `json:"approveDestroy"`
+	ApproveCreate  bool `json:"approveCreate"`
+	ApproveDestroy bool `json:"approveDestroy"`
+	// ApproveChange sends each resize, stop and start to Approvals.
+	ApproveChange  bool     `json:"approveChange"`
 	SelfApproval   bool     `json:"selfApproval"`
 	ApprovalGroups []string `json:"approvalGroups"`
 	// EnrolMinutes is how long a new server has to install the agent.
@@ -290,8 +294,8 @@ type Settings struct {
 func (m *Module) settings(ctx context.Context) (Settings, string, error) {
 	var s Settings
 	var installation string
-	err := m.DB.QueryRow(ctx, `SELECT installation,paused,paused_by,paused_at,pause_reason,approve_create,approve_destroy,self_approval,approval_groups,enrol_minutes,version FROM cloud_settings WHERE id`).
-		Scan(&installation, &s.Paused, &s.PausedBy, &s.PausedAt, &s.PauseReason, &s.ApproveCreate, &s.ApproveDestroy, &s.SelfApproval, &s.ApprovalGroups, &s.EnrolMinutes, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT installation,paused,paused_by,paused_at,pause_reason,approve_create,approve_destroy,approve_change,self_approval,approval_groups,enrol_minutes,version FROM cloud_settings WHERE id`).
+		Scan(&installation, &s.Paused, &s.PausedBy, &s.PausedAt, &s.PauseReason, &s.ApproveCreate, &s.ApproveDestroy, &s.ApproveChange, &s.SelfApproval, &s.ApprovalGroups, &s.EnrolMinutes, &s.Version)
 	if s.ApprovalGroups == nil {
 		s.ApprovalGroups = []string{}
 	}
@@ -315,10 +319,17 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	var in Settings
-	if !platform.Decode(w, r, &in) {
+	// ApproveChange is read apart: a client that does not know it (made
+	// before resize, stop and start) leaves it as it is, rather than
+	// turning it off.
+	var raw struct {
+		Settings
+		ApproveChange *bool `json:"approveChange"`
+	}
+	if !platform.Decode(w, r, &raw) {
 		return
 	}
+	in := raw.Settings
 	if in.EnrolMinutes < 5 || in.EnrolMinutes > 120 {
 		platform.Error(w, 400, "A new server has 5 to 120 minutes to install the agent")
 		return
@@ -340,13 +351,17 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the Cloud settings")
 		return
 	}
+	in.ApproveChange = before.ApproveChange
+	if raw.ApproveChange != nil {
+		in.ApproveChange = *raw.ApproveChange
+	}
 	if before.Version != in.Version {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return
 	}
 	// Loosening a guard (turning the kill switch off, or an approval off)
 	// asks for a recent sign-in; turning the kill switch on never waits.
-	loosens := (before.Paused && !in.Paused) || (before.ApproveCreate && !in.ApproveCreate) || (before.ApproveDestroy && !in.ApproveDestroy) || (!before.SelfApproval && in.SelfApproval)
+	loosens := (before.Paused && !in.Paused) || (before.ApproveCreate && !in.ApproveCreate) || (before.ApproveDestroy && !in.ApproveDestroy) || (before.ApproveChange && !in.ApproveChange) || (!before.SelfApproval && in.SelfApproval)
 	if loosens && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
@@ -365,8 +380,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		pausedBy, pausedAt, in.PauseReason = "", nil, ""
 	}
 	tag, err := tx.Exec(ctx, `UPDATE cloud_settings SET paused=$1,paused_by=$2,paused_at=$3,pause_reason=$4,approve_create=$5,approve_destroy=$6,self_approval=$7,approval_groups=$8,enrol_minutes=$9,
- version=version+1,updated_by=$10,updated_at=now() WHERE id AND version=$11`,
-		in.Paused, pausedBy, pausedAt, in.PauseReason, in.ApproveCreate, in.ApproveDestroy, in.SelfApproval, in.ApprovalGroups, in.EnrolMinutes, u.Username, in.Version)
+ approve_change=$12,version=version+1,updated_by=$10,updated_at=now() WHERE id AND version=$11`,
+		in.Paused, pausedBy, pausedAt, in.PauseReason, in.ApproveCreate, in.ApproveDestroy, in.SelfApproval, in.ApprovalGroups, in.EnrolMinutes, u.Username, in.Version, in.ApproveChange)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return
