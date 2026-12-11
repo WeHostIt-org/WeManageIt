@@ -309,6 +309,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			out = append(out, i)
 		}
 	}
+	fillLists(&out)
 	platform.JSON(w, 200, out)
 }
 
@@ -334,6 +335,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if realAdmin(r) {
 		i.Setup = m.setup(r.Context(), i)
 	}
+	fillLists(&i)
 	platform.JSON(w, 200, i)
 }
 
@@ -713,7 +715,7 @@ func (m *Module) setup(ctx context.Context, i Instance) *Setup {
 		return &Setup{Commands: []string{"CREATE ROLE wmi_monitor LOGIN PASSWORD '<password>';", "GRANT pg_monitor TO wmi_monitor;"},
 			Note: "Run as a superuser, choosing your own password. pg_monitor lets the login read activity and statistics; it cannot change data."}
 	case i.Source == "core":
-		return &Setup{Note: "Core reads its own Valkey with its own connection settings."}
+		return &Setup{Commands: []string{}, Note: "Core reads its own Valkey with its own connection settings."}
 	default:
 		return &Setup{Commands: []string{"ACL SETUSER wmi_monitor on ><password> " + valkey.MonitorACL},
 			Note: "Run with valkey-cli or redis-cli, choosing your own password, then ACL SAVE if the server keeps its users in an ACL file. The user may only run read commands and reaches no keys."}

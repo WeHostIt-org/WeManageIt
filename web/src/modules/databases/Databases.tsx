@@ -25,6 +25,7 @@ import {
   type Metric,
 } from "../../components/workspace";
 import CopyRow from "./CopyRow";
+import { ConnectionPanels } from "./Connection";
 import { DatabaseHistory } from "./History";
 import {
   PostgresActivity,
@@ -50,6 +51,9 @@ import {
   memoryUse,
   percent,
   rate,
+  readInstance,
+  readLiveOpen,
+  readSample,
   remember,
   databaseHash,
   routeFromHash,
@@ -75,7 +79,7 @@ export default function Databases({ admin }: { admin: boolean }) {
     [settingsOpen, setSettingsOpen] = useState(false);
   async function load() {
     try {
-      setItems(await api<Instance[]>("/databases"));
+      setItems((await api<Instance[]>("/databases")).map(readInstance));
       setError("");
     } catch (e) {
       // People who are not administrators and hold no permission on a
@@ -249,15 +253,17 @@ function useLiveSamples(
       { withCredentials: true },
     );
     es.addEventListener("open", (e) => {
-      const { history, ...rest } = JSON.parse(
-        (e as MessageEvent).data,
-      ) as LiveOpen;
-      setSamples(history ?? []);
+      // EventSource's own open event (the connection) shares the name of
+      // Core's first event and carries no data.
+      const data = (e as MessageEvent).data;
+      if (typeof data !== "string") return;
+      const { history, ...rest } = readLiveOpen(JSON.parse(data) as LiveOpen);
+      setSamples(history);
       setOpen(rest);
       setConnection("open");
     });
     es.addEventListener("sample", (e) => {
-      const s = JSON.parse((e as MessageEvent).data) as Sample;
+      const s = readSample(JSON.parse((e as MessageEvent).data) as Sample);
       setSamples((list) => remember(list, s));
     });
     es.onerror = () => setConnection("connecting");
@@ -294,7 +300,7 @@ function InstancePage({
   const samples = paused ?? live.samples;
   useEffect(() => {
     void api<Instance>(`/databases/${i.id}`)
-      .then(setDetail)
+      .then((d) => setDetail(readInstance(d)))
       .catch((e) => setError(message(e)));
   }, [i.id, i.revision]);
   // Freshness is judged against the clock, so it is re-read every second.
@@ -332,50 +338,10 @@ function InstancePage({
     }
   }
   const connectionPanels = (
-    <>
-      {admin &&
-        detail?.setup &&
-        (i.source === "core"
-          ? detail.setup.commands.length > 0
-          : !i.hasLogin) && (
-          <Panel
-            title={
-              i.source === "core" ? "Read Access" : "Monitoring Login Setup"
-            }
-          >
-            <p className="help-text">{detail.setup.note}</p>
-            {detail.setup.commands.map((c, n) => (
-              <CopyRow key={c} label={`Step ${n + 1}`} text={c} />
-            ))}
-          </Panel>
-        )}
-      <Panel title="Connection">
-        <Facts
-          items={[
-            ["Engine", engineLabel(i.engine)],
-            [
-              "Address",
-              i.source === "core" ? "Core's own connection" : address(i),
-            ],
-            ["Server", i.environmentName || undefined],
-            ["Container", i.container || undefined],
-            ["Stack", i.stackName || undefined],
-            ["Image", i.image || undefined],
-            ["TLS Mode", i.source === "core" ? undefined : i.tlsMode],
-            ["User", i.username || undefined],
-            ["Database", i.database || undefined],
-            [
-              "Background Interval",
-              `Every ${i.backgroundSecondsUsed} s${i.backgroundSeconds === null ? " (default)" : ""}`,
-            ],
-            ["Role", i.role || undefined],
-          ]}
-        />
-      </Panel>
-    </>
+    <ConnectionPanels instance={i} detail={detail} admin={admin} />
   );
   return (
-    <>
+    <div className="workspace-page db-page">
       <ResourceHeader
         crumbs={[
           { label: "Infrastructure" },
@@ -471,7 +437,9 @@ function InstancePage({
           {good ? (
             <div
               className={
-                fresh.label === "Live" || paused ? undefined : "db-stale"
+                fresh.label === "Live" || paused
+                  ? "db-live"
+                  : "db-live db-stale"
               }
             >
               <MetricStrip
@@ -532,7 +500,9 @@ function InstancePage({
           ) : (
             <div
               className={
-                fresh.label === "Live" || paused ? undefined : "db-stale"
+                fresh.label === "Live" || paused
+                  ? "db-live"
+                  : "db-live db-stale"
               }
             >
               {tab === "overview" && (
@@ -590,7 +560,9 @@ function InstancePage({
           ) : (
             <div
               className={
-                fresh.label === "Live" || paused ? undefined : "db-stale"
+                fresh.label === "Live" || paused
+                  ? "db-live"
+                  : "db-live db-stale"
               }
             >
               {tab === "commands" ? (
@@ -619,7 +591,7 @@ function InstancePage({
       ) : (
         connectionPanels
       )}
-    </>
+    </div>
   );
 }
 function postgresMetrics(s: Sample): Metric[] {
@@ -1071,7 +1043,7 @@ function AlertRuleFields({
               const id = `db-rule-${r.on}`;
               return (
                 <div key={r.on} className="db-alert-rule">
-                  <label className="checkbox">
+                  <label className="check">
                     <input
                       type="checkbox"
                       checked={rules[r.on] as boolean}
