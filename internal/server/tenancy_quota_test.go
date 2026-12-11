@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -119,6 +120,25 @@ func TestTenancyQuotas(t *testing.T) {
 	}
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM alerts WHERE type='tenant_quota' AND tenant_id=1`).Scan(&staff); err != nil || staff != 2 {
 		t.Fatalf("platform notices %d %v", staff, err)
+	}
+	// Two Cores metering at once (a leader handover) still tell each rise
+	// once: the level is recorded only by the round that changes it.
+	if _, err := db.Exec(ctx, `DELETE FROM tenant_quota_states WHERE tenant_id=$1`, alpha.Tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := f.app.Tenancy.MeterOnce(ctx, time.Now()); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM user_notifications n JOIN users u ON u.id=n.user_id WHERE u.username='ann' AND n.tenant_id=$1 AND n.title LIKE 'Limit Reached:%'`, alpha.Tenant.ID).Scan(&owners); err != nil || owners != 4 {
+		t.Fatalf("owner notices after concurrent rounds %d %v", owners, err)
 	}
 	var vicNotices int
 	if err := db.QueryRow(ctx, `SELECT count(*) FROM user_notifications n JOIN users u ON u.id=n.user_id WHERE u.username='vic' AND n.title LIKE 'Limit%'`).Scan(&vicNotices); err != nil || vicNotices != 0 {

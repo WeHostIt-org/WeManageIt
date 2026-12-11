@@ -195,11 +195,15 @@ func (m *Module) notices(ctx context.Context, used map[tenant.ID]map[string]int6
 			if (!known && now == "ok") || before == now {
 				continue
 			}
-			if _, err := m.DB.Exec(ctx, `INSERT INTO tenant_quota_states(tenant_id,kind,level) SELECT $1,$2,$3 WHERE EXISTS(SELECT 1 FROM tenants WHERE id=$1)
- ON CONFLICT(tenant_id,kind) DO UPDATE SET level=EXCLUDED.level,changed_at=now()`, int64(t.id), k.Key, now); err != nil {
+			// Only the round that changes the level tells: another Core
+			// metering at the same moment (a leader handover) finds it
+			// recorded and stays silent.
+			tag, err := m.DB.Exec(ctx, `INSERT INTO tenant_quota_states(tenant_id,kind,level) SELECT $1,$2,$3 WHERE EXISTS(SELECT 1 FROM tenants WHERE id=$1)
+ ON CONFLICT(tenant_id,kind) DO UPDATE SET level=EXCLUDED.level,changed_at=now() WHERE tenant_quota_states.level<>EXCLUDED.level`, int64(t.id), k.Key, now)
+			if err != nil {
 				return err
 			}
-			if levelRank[now] > levelRank[before] {
+			if tag.RowsAffected() == 1 && levelRank[now] > levelRank[before] {
 				m.tell(ctx, t, k, now, used[t.id][k.Key])
 			}
 		}
