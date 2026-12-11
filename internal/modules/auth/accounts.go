@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"wemanageit/internal/platform"
@@ -215,16 +216,19 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 
 type keyCapped struct{}
 
-// keyOfTenant keeps the API keys k of the tenant in $2 (the request's,
-// tenant.Of). The column is read through to_jsonb so the auth module's own
-// tests, whose schema has no tenancy, read every key as the platform's.
-const keyOfTenant = `COALESCE((to_jsonb(k)->>'tenant_id')::bigint,1)=$2`
+// keyOfTenant keeps the API keys k of the tenant in parameter $n (the
+// request's, tenant.Of). The column is read through to_jsonb so the auth
+// module's own tests, whose schema has no tenancy, read every key as the
+// platform's.
+func keyOfTenant(n int) string {
+	return `COALESCE((to_jsonb(k)->>'tenant_id')::bigint,1)=$` + strconv.Itoa(n)
+}
 
 func (m *Module) apiKeys(w http.ResponseWriter, r *http.Request) {
 	// A person's keys of the request's tenant only: inside a tenant the
 	// database confines this to the tenant's rows anyway; on the platform
 	// it leaves out keys the person made in tenants.
-	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,''),scopes FROM auth_api_keys k WHERE user_id=$1 AND `+keyOfTenant+` ORDER BY created_at DESC`, platform.CurrentUser(r).ID, int64(tenant.Of(r.Context())))
+	rows, err := m.DB.Query(r.Context(), `SELECT id,name,role,expires_at,COALESCE(last_used::text,''),scopes FROM auth_api_keys k WHERE user_id=$1 AND `+keyOfTenant(2)+` ORDER BY created_at DESC`, platform.CurrentUser(r).ID, int64(tenant.Of(r.Context())))
 	if err != nil {
 		platform.Error(w, 500, "Could not load API keys")
 		return
@@ -307,7 +311,7 @@ func (m *Module) removeAPIKey(w http.ResponseWriter, r *http.Request) {
 	if !m.recent(w, r) {
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `DELETE FROM auth_api_keys k WHERE id=$1 AND user_id=$2 AND `+keyOfTenant, r.PathValue("id"), platform.CurrentUser(r).ID, int64(tenant.Of(r.Context())))
+	tag, err := m.DB.Exec(r.Context(), `DELETE FROM auth_api_keys k WHERE id=$1 AND user_id=$2 AND `+keyOfTenant(3), r.PathValue("id"), platform.CurrentUser(r).ID, int64(tenant.Of(r.Context())))
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 404, "API key not found")
 		return
