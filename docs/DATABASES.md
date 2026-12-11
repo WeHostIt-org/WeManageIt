@@ -61,7 +61,7 @@ When the login lacks a permission, the page names what it cannot read and the co
 
 ## Watching live
 
-Open a monitored database to watch it. **Refresh Every** chooses 1, 2 or 5 seconds. Everyone watching the same database shares one sampler, at the fastest interval anyone chose, so watching does not multiply the load. When everyone leaves, it keeps that pace for 3 minutes, then returns to the background interval. If a reading takes longer than the interval, the next one is skipped rather than queued.
+Open a monitored database to watch it. **Refresh Every** chooses 1, 2 or 5 seconds. Everyone watching the same database shares one sampler, at the fastest interval anyone chose, so watching does not multiply the load. When everyone leaves, it keeps that pace for 3 minutes, then returns to the background interval. Opening a database that has no recent reading with sessions reads it at once, without waiting for the next tick. If a reading takes longer than the interval, the next one is skipped rather than queued.
 
 - **Live** with **Updated N s ago**: the newest sample is fresh.
 - **Stale**: no sample in three intervals. The last values stay visible, dimmed.
