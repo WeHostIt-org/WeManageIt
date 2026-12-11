@@ -116,8 +116,8 @@ func TestSecretTriageNeedsWrite(t *testing.T) {
 		t.Fatalf("triage with read access only: %d %s", code, b)
 	}
 	// reader-a2 may also change web-1.
-	f.m.CanWrite = func(_ context.Context, user, kind, id string) bool {
-		return kind == "server" && user == "reader-a2" && id == f.envA
+	f.m.CanWrite = func(_ context.Context, user, env string) bool {
+		return user == "reader-a2" && env == f.envA
 	}
 	f.rights["reader-a2|security.analyze"] = true
 	if code, b := f.call("reader-a2", "viewer", "POST", path, SecretStatusInput{Status: "resolved"}); code != 200 {
