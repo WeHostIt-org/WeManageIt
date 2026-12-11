@@ -258,12 +258,17 @@ export default function Security({
   );
   return (
     <>
-      <SectionTitle
-        helpDoc="auth"
-        eyebrow="YOUR ACCOUNT"
-        title="Security & Sign-In"
-        description="Protect your account, connect login methods, and manage access for your tools."
-      />
+      {limited ? (
+        // Inside a tenant's pages, whose heading is the page's h1.
+        <h2>Security & Sign-In</h2>
+      ) : (
+        <SectionTitle
+          helpDoc="auth"
+          eyebrow="YOUR ACCOUNT"
+          title="Security & Sign-In"
+          description="Protect your account, connect login methods, and manage access for your tools."
+        />
+      )}
       <ErrorBox error={error} />
       {conflict?.releasable && !conflict.movable && (
         <div
