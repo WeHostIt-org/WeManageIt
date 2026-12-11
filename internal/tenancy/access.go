@@ -306,6 +306,14 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 		if acc.Support != nil {
 			acc.Role = "viewer"
 		}
+		// A key acts in the tenant with no more than its own role: an
+		// owner's viewer key is a viewer there, for the route minimums, the
+		// tenancy module's own checks (members, invitations, policy,
+		// sections) and the rights the tenant role brings, as well as for
+		// the instance role below.
+		if token {
+			acc.Role = keyTenantRole(acc.Role, key.Role)
+		}
 		if acc.Support == nil {
 			// Reading one's tenants and switching away stay possible from an
 			// address the list refuses, so a session chosen for this tenant

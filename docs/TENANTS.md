@@ -19,6 +19,8 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 
 Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
 
+An API key made in a tenant never manages it: a key with the operator role acts as an Operator and a viewer key as a Viewer, even when an Owner or Admin made it. Members, invitations, the security policy and sections are changed in the browser. A key follows its maker: when their role is lowered the key is lowered at once, and when they leave the tenant it stops working there.
+
 Both rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
 
 ## Turn Tenancy On

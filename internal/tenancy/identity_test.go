@@ -219,6 +219,25 @@ func TestSectionCatalog(t *testing.T) {
 	}
 }
 
+// TestKeyTenantRole: an API key acts in its tenant with no more than its
+// own role, so no key is a Tenant Owner or Tenant Admin.
+func TestKeyTenantRole(t *testing.T) {
+	for _, c := range []struct{ tenant, key, want string }{
+		{"owner", "operator", "operator"}, {"owner", "viewer", "viewer"}, {"admin", "operator", "operator"},
+		{"admin", "admin", "operator"}, {"operator", "operator", "operator"}, {"operator", "viewer", "viewer"},
+		{"billing", "viewer", "billing"}, {"billing", "operator", "billing"}, {"viewer", "operator", "viewer"},
+		{"owner", "", "viewer"}, {"owner", "superuser", "viewer"},
+	} {
+		got := keyTenantRole(c.tenant, c.key)
+		if got != c.want {
+			t.Errorf("a %s's %q key acts as %q, want %q", c.tenant, c.key, got, c.want)
+		}
+		if manages(got) {
+			t.Errorf("a %s's %q key manages the tenant", c.tenant, c.key)
+		}
+	}
+}
+
 func TestPolicyAllows(t *testing.T) {
 	open := Policy{}
 	if !open.allows("203.0.113.9") || !open.allows("") {

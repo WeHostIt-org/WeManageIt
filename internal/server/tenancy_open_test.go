@@ -278,6 +278,55 @@ func TestTenancyOpenModules(t *testing.T) {
 	if view.Tenant.Slug != "bravo" {
 		t.Fatalf("duo's bravo key acts in %q", view.Tenant.Slug)
 	}
+	// A key acts with no more than its own role, in the tenant as well as
+	// on the instance: ann owns alpha, but neither her viewer key nor her
+	// operator key manages it.
+	annViewerKeyID, annViewerKey := newKey(ann, "alpha viewer key", "viewer")
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annViewerKey), 200, ""), &view)
+	if view.Tenant.Role != "viewer" || contains(view.Sections, "tenant/sections") {
+		t.Fatalf("ann's viewer key acts as %q with sections %v", view.Tenant.Role, view.Sections)
+	}
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annKey), 200, ""), &view)
+	if view.Tenant.Role != "operator" {
+		t.Fatalf("ann's operator key acts as %q", view.Tenant.Role)
+	}
+	for _, k := range []string{annViewerKey, annKey} {
+		f.expect(anonymous(), "PUT", "/api/tenant/sections", map[string]any{"roles": map[string][]string{"viewer": {}}}, bearer(k), 403, "")
+		f.expect(anonymous(), "POST", "/api/tenant/invitations", map[string]any{"role": "owner"}, bearer(k), 403, "")
+		f.expect(anonymous(), "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 1, "version": 0}, bearer(k), 403, "")
+		f.expect(anonymous(), "DELETE", "/api/tenant/members/"+userID("vera"), nil, bearer(k), 403, "")
+		var sec struct{ Roles map[string][]string }
+		f.decode(f.expect(anonymous(), "GET", "/api/tenant/sections", nil, bearer(k), 200, ""), &sec)
+		if len(sec.Roles) != 0 {
+			t.Fatalf("a key of ann's reads the role settings %v", sec.Roles)
+		}
+	}
+	// A member's key loses power with its maker: lowered at once, refused
+	// once the maker is removed.
+	f.accept(invite(ann, "operator"), "olga")
+	olga := f.login("olga", "", 200)
+	_, olgaKey := newKey(olga, "olga automation", "operator")
+	f.expect(ann, "PUT", "/api/tenant/members/"+userID("olga"), map[string]string{"role": "viewer"}, nil, 200, "")
+	f.decode(f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(olgaKey), 200, ""), &view)
+	if view.Tenant.Role != "viewer" {
+		t.Fatalf("olga's key acts as %q after she became a viewer", view.Tenant.Role)
+	}
+	var olgaMe struct{ Role string }
+	f.decode(f.expect(anonymous(), "GET", "/api/me", nil, bearer(olgaKey), 200, ""), &olgaMe)
+	if olgaMe.Role != "viewer" {
+		t.Fatalf("olga's operator key acts as %q on the instance after she became a viewer", olgaMe.Role)
+	}
+	f.expect(ann, "DELETE", "/api/tenant/members/"+userID("olga"), nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(olgaKey), 403, "")
+	f.expect(anonymous(), "GET", "/api/me/api-keys", nil, bearer(olgaKey), 403, "")
+	// One's own key is revoked, inside a tenant and on the platform, and
+	// stops working at once.
+	f.expect(ann, "DELETE", "/api/me/api-keys/"+annViewerKeyID, nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/tenant", nil, bearer(annViewerKey), 401, "")
+	staffKeyID, staffKey := newKey(f.admin, "short-lived platform key", "viewer")
+	f.expect(f.admin, "DELETE", "/api/me/api-keys/"+staffKeyID, nil, nil, 200, "")
+	f.expect(anonymous(), "GET", "/api/me", nil, bearer(staffKey), 401, "")
+
 	// Closed modules answer 404 to a tenant's key; routes no key may use
 	// at all (account security) refuse earlier, with the same answer for
 	// every key.

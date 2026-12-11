@@ -189,6 +189,23 @@ func InstanceRole(tenantRole string) string {
 	return "viewer"
 }
 
+// keyTenantRole is the tenant role an API key acts with: its maker's
+// tenant role, lowered to the key's own role. A key's role is an instance
+// role (viewer or operator inside a tenant); an operator key acts at most
+// as a tenant Operator and a viewer key as a Viewer (or Billing, which
+// ranks with it), so no key manages a tenant. A key of any other role
+// acts as a viewer.
+func keyTenantRole(tenantRole, keyRole string) string {
+	limit := "viewer"
+	if keyRole == "operator" || keyRole == "admin" {
+		limit = "operator"
+	}
+	if roleRank(tenantRole) <= roleRank(limit) {
+		return tenantRole
+	}
+	return limit
+}
+
 // instanceRank orders instance roles.
 func instanceRank(role string) int {
 	switch role {
