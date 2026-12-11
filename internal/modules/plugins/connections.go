@@ -305,7 +305,11 @@ func (m *Module) saveNamedConnection(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	err := secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
+	var values map[string]string
+	if err == nil {
+		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	}
 	if err == nil {
 		err = m.checkAgentsFor(ctx, &p, values, owner)
 	}

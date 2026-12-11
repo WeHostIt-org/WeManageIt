@@ -679,7 +679,11 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	err = secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
+	var values map[string]string
+	if err == nil {
+		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	}
 	if err == nil {
 		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
 	}
@@ -702,6 +706,39 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	platform.Audit(m.DB, r, "plugin.connection", id, "success")
 	platform.JSON(w, 200, map[string]int{"revision": in.Revision + 1})
+}
+
+// secretsFollowAddress refuses to keep a saved secret (a blank secret in
+// the input) when the input moves one of the connection's addresses to
+// another scheme, host or port: whoever may change the address would
+// otherwise send the keys someone else saved to a server of their choice.
+// Secrets are typed again with the new address.
+func secretsFollowAddress(fields []pluginkit.Field, in, old map[string]string) error {
+	moved := ""
+	for _, f := range fields {
+		if f.Type == "url" && old[f.ID] != "" && origin(old[f.ID]) != origin(in[f.ID]) {
+			moved = f.Label
+			break
+		}
+	}
+	if moved == "" {
+		return nil
+	}
+	for _, f := range fields {
+		if f.Type == "secret" && old[f.ID] != "" && strings.TrimSpace(in[f.ID]) == "" {
+			return fmt.Errorf("%s changed, so enter %s again: saved secrets are not sent to a new address", moved, f.Label)
+		}
+	}
+	return nil
+}
+
+// origin is an address's scheme, host and port, lowercased.
+func origin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return strings.TrimSpace(raw)
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
 // checkValues validates connection values against the fields. Blank
