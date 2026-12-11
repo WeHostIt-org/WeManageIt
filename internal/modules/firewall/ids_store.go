@@ -245,7 +245,8 @@ func (m *Module) resolveIDS(ctx context.Context) {
 
 // truncateIDS truncates addresses of alerts, records and DNS anomalies
 // older than FullIPDays; a packet holds addresses too, so it goes with
-// them.
+// them, and so do what is derived from whole addresses: an alert's
+// Community ID and flow ID, and an anomaly's reference.
 func (m *Module) truncateIDS(ctx context.Context, s Settings) (int64, error) {
 	cut := m.now().Add(-time.Duration(s.FullIPDays) * 24 * time.Hour)
 	var total int64
@@ -256,10 +257,11 @@ func (m *Module) truncateIDS(ctx context.Context, s Settings) (int64, error) {
 	total += tag.RowsAffected()
 	for _, q := range []string{
 		`UPDATE sec_ids_alerts SET src_ip=network(set_masklen(src_ip, CASE WHEN family(src_ip)=4 THEN 24 ELSE 48 END))::inet,
- dst_ip=network(set_masklen(dst_ip, CASE WHEN family(dst_ip)=4 THEN 24 ELSE 48 END))::inet,has_packet=false,ip_truncated=true WHERE NOT ip_truncated AND at < $1`,
+ dst_ip=network(set_masklen(dst_ip, CASE WHEN family(dst_ip)=4 THEN 24 ELSE 48 END))::inet,has_packet=false,community_id='',flow_id=0,ip_truncated=true WHERE NOT ip_truncated AND at < $1`,
 		`UPDATE sec_ids_records SET client=network(set_masklen(client, CASE WHEN family(client)=4 THEN 24 ELSE 48 END))::inet,
  server=network(set_masklen(server, CASE WHEN family(server)=4 THEN 24 ELSE 48 END))::inet,ip_truncated=true WHERE NOT ip_truncated AND at < $1`,
-		`UPDATE sec_dns_anomalies SET client=network(set_masklen(client, CASE WHEN family(client)=4 THEN 24 ELSE 48 END))::inet,ip_truncated=true WHERE NOT ip_truncated AND at < $1`,
+		// The reference names the client too: it becomes the row's own.
+		`UPDATE sec_dns_anomalies SET client=network(set_masklen(client, CASE WHEN family(client)=4 THEN 24 ELSE 48 END))::inet,ref='truncated:'||id::text,ip_truncated=true WHERE NOT ip_truncated AND at < $1`,
 	} {
 		tag, err := m.DB.Exec(ctx, q, cut)
 		if err != nil {

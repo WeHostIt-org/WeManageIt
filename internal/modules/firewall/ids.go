@@ -370,6 +370,7 @@ func (m *Module) applyIDS(ctx context.Context, t target, s Settings, c Collect, 
 		}
 		if at.Before(cutoff) {
 			row.src, row.dst, row.truncated = truncate(src), truncate(dst), true
+			a.CommunityID, a.FlowID = "", 0
 		}
 		hasPacket := c.IDSPackets && len(a.Packet) > 0 && len(a.Packet) <= agentprotocol.MaxIDSPacketBytes && !row.truncated && packets < packetRoom
 		if hasPacket {

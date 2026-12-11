@@ -232,6 +232,11 @@ func TestIDSReadViewAndEvidence(t *testing.T) {
 	if whole != 0 {
 		t.Fatal("whole addresses kept past FullIPDays")
 	}
+	// Nor in what is derived from them: an anomaly's reference.
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_dns_anomalies WHERE ref LIKE '%10.0.0.5%' OR NOT ip_truncated`).Scan(&whole)
+	if whole != 0 {
+		t.Fatal("a whole address kept in a DNS anomaly's reference")
+	}
 }
 
 // TestIDSRuleChanges: off by default; the right and execute access; a
