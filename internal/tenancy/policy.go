@@ -77,9 +77,14 @@ func (m *Module) PutPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	by := platform.CurrentUser(r).Username
-	tag, err := tx.Exec(r.Context(), `INSERT INTO tenant_policies(tenant_id,mfa_required,session_hours,ip_allow,updated_by) SELECT $1,$2,$3,$4::cidr[],$5 WHERE $6=0
- ON CONFLICT(tenant_id) DO UPDATE SET mfa_required=EXCLUDED.mfa_required,session_hours=EXCLUDED.session_hours,ip_allow=EXCLUDED.ip_allow,updated_by=EXCLUDED.updated_by,updated_at=now(),version=tenant_policies.version+1
- WHERE tenant_policies.version=$6`, int64(a.Tenant), next.MFARequired, next.SessionHours, clean, by, in.Version)
+	// Version 0 is a tenant without a saved policy; any other version must
+	// be the saved one. (One upsert guarded by "$6=0" could only ever save
+	// the first policy: every later save matched nothing.)
+	sql := `UPDATE tenant_policies SET mfa_required=$2,session_hours=$3,ip_allow=$4::cidr[],updated_by=$5,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND version=$6`
+	if in.Version == 0 {
+		sql = `INSERT INTO tenant_policies(tenant_id,mfa_required,session_hours,ip_allow,updated_by) SELECT $1,$2,$3,$4::cidr[],$5 WHERE $6=0 ON CONFLICT(tenant_id) DO NOTHING`
+	}
+	tag, err := tx.Exec(r.Context(), sql, int64(a.Tenant), next.MFARequired, next.SessionHours, clean, by, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the policy")
 		return
