@@ -152,6 +152,36 @@ func TestReverseDNSPublicOnly(t *testing.T) {
 	}
 }
 
+// TestNotesRedactAndNeedTheRight masks credentials pasted into a note,
+// shows notes only to holders of the right, and keeps a note's text as
+// text.
+func TestNotesRedactAndNeedTheRight(t *testing.T) {
+	f := newFixture(t)
+	f.m.HasRight = func(_ context.Context, id, right string) bool { return right == InvestigateRight && id != "nobody" }
+	kim := platform.User{ID: platform.ID(), Username: "kim", Role: "viewer"}
+	text := "Login with password=hunter2secret and header Bearer abcdefghijklmnop1234 <script>x</script>"
+	code, body := f.as(kim, "POST", "/api/firewall/investigate/notes", NoteInput{Address: "203.0.113.8", Text: text})
+	var n IPNote
+	json.Unmarshal(body, &n)
+	if code != 201 || strings.Contains(n.Text, "hunter2secret") || strings.Contains(n.Text, "abcdefghijklmnop1234") || !strings.Contains(n.Text, "[redacted]") {
+		t.Fatalf("note %d %q", code, n.Text)
+	}
+	if !strings.Contains(n.Text, "<script>x</script>") {
+		t.Fatalf("note text is changed beyond redaction: %q", n.Text)
+	}
+	// Someone without the right sees no notes on the page.
+	nobody := platform.User{ID: "nobody", Username: "nobody", Role: "viewer"}
+	_, body = f.as(nobody, "GET", "/api/firewall/investigate/address?address=203.0.113.8", nil)
+	var v AddressInvestigation
+	json.Unmarshal(body, &v)
+	if len(v.Notes) != 0 || v.CanNote || strings.Contains(string(body), "Login with") {
+		t.Fatalf("notes shown without the right: %s", body)
+	}
+	if code, _ := f.as(nobody, "POST", "/api/firewall/investigate/notes", NoteInput{Address: "203.0.113.8", Text: "x"}); code != 403 {
+		t.Fatalf("note written without the right: %d", code)
+	}
+}
+
 // TestReportHTMLIsInert serves the HTML report as a sandboxed attachment
 // that browsers may not sniff, with every value escaped.
 func TestReportHTMLIsInert(t *testing.T) {

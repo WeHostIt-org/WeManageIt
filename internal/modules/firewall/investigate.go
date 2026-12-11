@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/live"
+	"wemanageit/internal/modules/search"
 	"wemanageit/internal/platform"
 )
 
@@ -457,9 +458,13 @@ type NoteInput struct {
 // as networks once the note is older than the full-address days.
 var ipLiteral = regexp.MustCompile(`(?i)\b(?:\d{1,3}\.){3}\d{1,3}\b|\b[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7}\b`)
 
-// cleanNote drops control and direction characters and caps the length.
+// cleanNote masks what looks like a credential (people paste log lines),
+// drops control and direction characters and caps the length.
 func cleanNote(s string) string {
-	return strings.TrimSpace(printable(s, noteMaxLen))
+	if len(s) > 4*noteMaxLen {
+		s = s[:4*noteMaxLen]
+	}
+	return strings.TrimSpace(printable(search.RedactText(s), noteMaxLen))
 }
 
 func (m *Module) addNote(w http.ResponseWriter, r *http.Request) {
