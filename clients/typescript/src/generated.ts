@@ -66,7 +66,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "firewall_threat_match" | "firewall_response" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "firewall_threat_match" | "firewall_response" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -196,6 +196,14 @@ export type Checkout = { builderId: string; builderName: string; command: string
 export type CheckoutInput = { builderId?: string; command?: string; env?: Record<string, unknown>; environmentId?: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
 export type CheckoutRun = { command?: string; };
 export type ClientError = { app_version?: string; component_stack?: string; message?: string; stack?: string; url?: string; user_agent?: string; };
+export type CloudCatalog = { currency: string; images: ({ id: string; name: string; })[] | null; locations: ({ id: string; name: string; })[] | null; readAt: string | null; types: ({ allowed: boolean; deprecated: boolean; diskGb: number; hourly: string; id: string; memoryMb: number; monthly: string; name: string; prices: Record<string, string> | null; vcpus: number; })[] | null; };
+export type CloudConnection = { actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; };
+export type CloudConnectionInput = { actions?: boolean; destroy?: boolean; maxMemoryGb?: number; maxMonthly?: string; maxServers?: number; maxVcpus?: number; name: string; provider?: string; revision?: number; sync?: boolean; token?: string; };
+export type CloudOverview = { connections: ({ actions: boolean; checkedAt: string | null; created: number; createdBy: string; createdMonthly: string; currency: string; destroy: boolean; id: string; maxMemoryGb: number; maxMonthly: string; maxServers: number; maxVcpus: number; message: string; name: string; okAt: string | null; provider: string; revision: number; servers: number; state: string; sync: boolean; })[] | null; createdMonthly: Record<string, string> | null; failing: number; generatedAt: string; kinds: Record<string, number> | null; monthly: Record<string, string> | null; restricted: boolean; settings: { approvalGroups: string[] | null; approveCreate: boolean; approveDestroy: boolean; enrolMinutes: number; pauseReason: string; paused: boolean; pausedAt: string | null; pausedBy: string; selfApproval: boolean; version: number; }; };
+export type CloudProviderKind = { currency: string; endpoint: string; id: string; label: string; protection: boolean; scope: string; };
+export type CloudServer = { connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; };
+export type CloudServerList = { restricted: boolean; servers: ({ connection: string; createdAt: string; createdBy: string; currency: string; diskGb: number; environmentId: string; environmentName: string; externalId: string; goneAt: string | null; id: string; image: string; ipv4: string; ipv6: string; kind: string; location: string; memoryMb: number; monthly: string; name: string; origin: string; ownership: string; poolId: string; protected: boolean; provider: string; providerCreated: string | null; providerId: string; providerProtected: boolean; seenAt: string | null; state: string; status: string; tags: Record<string, string> | null; type: string; vcpus: number; version: number; volumes: number; })[] | null; };
+export type CloudSettings = { approvalGroups?: string[] | null; approveCreate?: boolean; approveDestroy?: boolean; enrolMinutes: number; pauseReason?: string; paused?: boolean; pausedAt?: string | null; pausedBy?: string; selfApproval?: boolean; version: number; };
 export type CloudflareConnection = { checkedAt: string | null; id: string; message: string; name: string; okAt: string | null; revision: number; state: string; sync: { at: string | null; by: string; enabled: boolean; max: number; message: string; mode: string; pushed: number; zones: string[] | null; }; writes: boolean; zones: ({ checkedAt: string | null; cursor: string | null; events: number; id: string; message: string; name: string; paused: boolean; plan: string; securityLevel: string; status: string; })[] | null; };
 export type CloudflareInput = { name: string; revision?: number; token?: string; };
 export type CloudflareSaved = { id: string; revision: number; };
@@ -4178,6 +4186,78 @@ export interface Operations {
    * `PUT /api/intrusion/never-ban` · requires administrator.
    */
   saveNeverBanList(body: NeverBanInput): Promise<NeverBan>;
+  /**
+   * Read the Cloud overview.
+   * Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).
+   * `GET /api/cloud` · requires any role.
+   */
+  readCloudOverview(query?: Query): Promise<CloudOverview>;
+  /**
+   * List cloud providers.
+   * Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+   * `GET /api/cloud/provider-kinds` · requires any role.
+   */
+  listCloudProviders(query?: Query): Promise<CloudProviderKind[]>;
+  /**
+   * List provider connections.
+   * Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.
+   * `GET /api/cloud/providers` · requires any role.
+   */
+  listProviderConnections(query?: Query): Promise<CloudConnection[]>;
+  /**
+   * Add a provider connection.
+   * The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.
+   * `POST /api/cloud/providers` · requires administrator.
+   */
+  addProviderConnection(body: CloudConnectionInput): Promise<CloudConnection>;
+  /**
+   * Change a provider connection.
+   * Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.
+   * `PUT /api/cloud/providers/{id}` · requires administrator.
+   */
+  changeProviderConnection(id: string, body: CloudConnectionInput): Promise<CloudConnection>;
+  /**
+   * Archive a provider connection.
+   * Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.
+   * `POST /api/cloud/providers/{id}/archive` · requires administrator.
+   */
+  archiveProviderConnection(id: string): Promise<unknown>;
+  /**
+   * Read a provider account now.
+   * Reads the account's servers and catalog at once; changes nothing at the provider. Audited.
+   * `POST /api/cloud/providers/{id}/refresh` · requires administrator.
+   */
+  readProviderAccountNow(id: string): Promise<CloudConnection>;
+  /**
+   * Read a provider's catalog.
+   * Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.
+   * `GET /api/cloud/providers/{id}/catalog` · requires any role.
+   */
+  readProviderSCatalog(id: string, query?: Query): Promise<CloudCatalog>;
+  /**
+   * List cloud servers.
+   * Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+   * `GET /api/cloud/servers` · requires any role.
+   */
+  listCloudServers(query?: Query): Promise<CloudServerList>;
+  /**
+   * Read a cloud server.
+   * 404 when the caller may not read its Server.
+   * `GET /api/cloud/servers/{id}` · requires any role.
+   */
+  readCloudServer(id: string, query?: Query): Promise<CloudServer>;
+  /**
+   * Read the Cloud settings.
+   * The kill switch, approval policy and enrolment window. Needs View Cloud.
+   * `GET /api/cloud/settings` · requires any role.
+   */
+  readCloudSettings(query?: Query): Promise<CloudSettings>;
+  /**
+   * Change the Cloud settings.
+   * Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+   * `PUT /api/cloud/settings` · requires administrator.
+   */
+  changeCloudSettings(body: CloudSettings): Promise<CloudSettings>;
   /**
    * Read the Cost overview.
    * A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -12587,6 +12667,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addPluginConnection: ["POST","/api/plugins/{id}/connections",["id"],true],
   addProfileTarget: ["POST","/api/observe/profiles/targets",[],true],
   addProposalToWebsiteDraft: ["POST","/api/websites/sites/{id}/extractions/{extraction}/apply",["id","extraction"],false],
+  addProviderConnection: ["POST","/api/cloud/providers",[],true],
   addProxmoxCluster: ["POST","/api/proxmox",[],true],
   addRelationship: ["POST","/api/inventory/edges",[],true],
   addRemoteInstance: ["POST","/api/remote-instances",[],true],
@@ -12630,6 +12711,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   archiveFlowTemplate: ["POST","/api/flow-templates/{id}/archive",["id"],false],
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
   archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
+  archiveProviderConnection: ["POST","/api/cloud/providers/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
@@ -12678,6 +12760,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeActiveResponseRule: ["PUT","/api/firewall/response/rules/{id}",["id"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
+  changeCloudSettings: ["PUT","/api/cloud/settings",[],true],
   changeCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}",["id"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
@@ -12719,6 +12802,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePluginConnection: ["PUT","/api/plugins/{id}/connections/{conn}",["id","conn"],true],
   changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
+  changeProviderConnection: ["PUT","/api/cloud/providers/{id}",["id"],true],
   changeProxmoxGuestSPowerState: ["POST","/api/proxmox/{id}/guests/{vmid}/power",["id","vmid"],true],
   changeSSHServerFileOrFolder: ["POST","/api/ssh-servers/{id}/files/change",["id"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
@@ -13162,6 +13246,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
+  listCloudProviders: ["GET","/api/cloud/provider-kinds",[],false],
+  listCloudServers: ["GET","/api/cloud/servers",[],false],
   listCloudflareChanges: ["GET","/api/firewall/cloudflare/changes",[],false],
   listCloudflareConnections: ["GET","/api/firewall/cloudflare/connections",[],false],
   listCollectors: ["GET","/api/observe/collectors",[],false],
@@ -13338,6 +13424,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listPromotions: ["GET","/api/promotions",[],false],
   listProposals: ["GET","/api/incidents/{id}/proposals",["id"],false],
   listProtectedContainersAndMachines: ["GET","/api/backup-recovery/items",[],false],
+  listProviderConnections: ["GET","/api/cloud/providers",[],false],
   listProviderMigrations: ["GET","/api/authentication/providers/{id}/migrations",["id"],false],
   listProxmoxBackups: ["GET","/api/proxmox/{id}/backups",["id"],false],
   listProxmoxClusters: ["GET","/api/proxmox",[],false],
@@ -13617,6 +13704,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readChangeCalendar: ["GET","/api/changes/calendar",[],false],
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readChatNodeSChat: ["GET","/api/flows/{id}/nodes/{node}/chat",["id","node"],false],
+  readCloudOverview: ["GET","/api/cloud",[],false],
+  readCloudServer: ["GET","/api/cloud/servers/{id}",["id"],false],
+  readCloudSettings: ["GET","/api/cloud/settings",[],false],
   readCloudflareConnectionNow: ["POST","/api/firewall/cloudflare/connections/{id}/refresh",["id"],false],
   readCloudflareView: ["GET","/api/firewall/cloudflare",[],false],
   readClusterSPlatformAndLifecycle: ["GET","/api/environments/{id}/kubernetes/lifecycle",["id"],false],
@@ -13780,6 +13870,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProfilingStatus: ["GET","/api/observe/profiles/status",[],false],
   readPrometheusMetricsSettings: ["GET","/api/metrics/settings",[],false],
   readPromotion: ["GET","/api/promotions/{id}",["id"],false],
+  readProviderAccountNow: ["POST","/api/cloud/providers/{id}/refresh",["id"],false],
+  readProviderSCatalog: ["GET","/api/cloud/providers/{id}/catalog",["id"],false],
   readProxmoxClusterSHealth: ["GET","/api/proxmox/{id}/status",["id"],false],
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],false],

@@ -216,6 +216,8 @@ var Rights = []Right{
 		match: []string{"GET /api/costs*", "!GET /api/costs/lines", "!GET /api/costs/manual", "!GET /api/costs/settings"}},
 	{Name: "costs.manage", Label: "Manage costs", Description: "Every cost, including account-level and unattached costs; manual costs, budgets, assigning costs to Servers, currency rates and Cost settings.",
 		match: []string{"* /api/costs*"}},
+	{Name: "cloud.read", Label: "View cloud", Description: "The Cloud page: provider connections (never their tokens), their catalogs and rails, pools, proposals and activity, and the cloud servers linked to Servers the person can read. Changes nothing.",
+		match: []string{"GET /api/cloud*"}},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
 		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
 	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",

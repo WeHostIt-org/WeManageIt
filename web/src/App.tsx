@@ -82,6 +82,7 @@ import {
   Hammer,
   Factory,
   Cloud,
+  CloudCog,
   BellRing,
   AlertOctagon as AlertOctagonIcon,
   Siren,
@@ -449,6 +450,7 @@ const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
+const CloudPage = lazy(() => import("./modules/cloud/Cloud"));
 const Import = lazy(() => import("./modules/imports/Import"));
 const Alerts = lazy(() => import("./modules/alerts/Alerts"));
 const ChannelDeliveries = named(
@@ -1889,6 +1891,7 @@ export default function App() {
     ["Firewall", BrickWall],
     ["CrowdSec", ShieldBan],
     ["Intrusion protection", ShieldCheck],
+    ["Cloud", CloudCog],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -2863,6 +2866,9 @@ export default function App() {
                   />
                 )}
                 {page === "Databases" && <Databases admin={admin} />}
+                {page === "Cloud" && (
+                  <CloudPage admin={admin} onOpenServer={openServer} />
+                )}
                 {page === "Proxmox" && admin && (
                   <Proxmox onOpenServer={openServer} />
                 )}

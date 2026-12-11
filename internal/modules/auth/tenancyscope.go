@@ -48,6 +48,7 @@ var rightScopes = map[string]Scope{
 	"changes.override":     TenantSafe,
 	"costs.read":           TenantSafe,
 	"costs.manage":         PlatformOnly, // currency rates and Cost settings are platform-wide
+	"cloud.read":           TenantSafe,   // the tenant's provider connections and the cloud servers of its Servers
 	"restore.destructive":  TenantSafe,
 	"backup.delete":        TenantSafe,
 	"recovery.export":      PlatformOnly, // database backups hold every tenant

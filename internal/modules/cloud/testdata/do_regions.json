@@ -1,0 +1,5 @@
+{"regions":[
+ {"slug":"fra1","name":"Frankfurt 1","available":true,"features":["backups","ipv6"],"sizes":["s-1vcpu-1gb"]},
+ {"slug":"ams3","name":"Amsterdam 3","available":true,"features":["backups","ipv6"],"sizes":["s-1vcpu-1gb"]},
+ {"slug":"nyc2","name":"New York 2","available":false,"features":[],"sizes":[]}
+],"links":{},"meta":{"total":3}}

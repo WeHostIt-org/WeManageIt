@@ -36,6 +36,7 @@ import (
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/clienterrors"
+	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
@@ -2050,6 +2051,30 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// CrowdSec's guarded decision path.
 		firewallModule.AddBanner(firewall.CrowdSecBanner(crowdsecModule, db))
 		firewallModule.SetCrowdSec(crowdsecModule)
+	}
+	// Cloud Provisioning (docs/CLOUD.md): provider connections with sealed
+	// tokens and fixed endpoints, the servers in their accounts, and
+	// creating, destroying and autoscaling servers inside budget rails.
+	// Only the active Core reads providers or acts on them.
+	cloudModule, err := cloud.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	cloudModule.CanRead, cloudModule.HasRight, cloudModule.StepUp = a.CanRead, a.HasRight, a.Recent
+	cloudModule.Raise, cloudModule.Resolve = alertModule.Raise, alertModule.Resolve
+	cloudModule.LinkFound = func(ctx context.Context, provider, externalID, ipv4 string) string {
+		// The inventory's Server asset carrying the cloud instance ID (from
+		// an agent that reports it), or else the public address.
+		var env string
+		_ = db.QueryRow(ctx, `SELECT substr(a.key,8) FROM inventory_identifiers i JOIN inventory_assets a ON a.id=i.asset_id
+ WHERE a.key LIKE 'server:%' AND i.trusted AND ((i.scheme=$1 AND i.value=$2) OR ($3<>'' AND i.scheme='ip' AND i.value=$3))
+ ORDER BY (i.scheme=$1) DESC LIMIT 1`, "cloud-instance:"+provider, externalID, ipv4).Scan(&env)
+		return env
+	}
+	cloudModule.Register(route("cloud", private))
+	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
+	if has("cloud") {
+		inventoryModule.AddSource(cloudModule.InventorySource())
 	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after

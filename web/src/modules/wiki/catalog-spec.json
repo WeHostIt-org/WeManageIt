@@ -169,6 +169,11 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
+          "file": "CLOUD.md",
+          "label": "Cloud",
+          "pages": ["Cloud"]
+        },
+        {
           "file": "CONTAINERS.md",
           "label": "Containers",
           "pages": ["Containers"]

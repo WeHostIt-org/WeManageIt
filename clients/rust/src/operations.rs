@@ -4423,6 +4423,120 @@ impl Client {
         self.call("PUT", "/api/intrusion/never-ban", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read the Cloud overview.
+    ///
+    /// Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).
+    ///
+    /// `GET /api/cloud` · requires any role.
+    pub async fn read_cloud_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud", query, None).await
+    }
+
+    /// List cloud providers.
+    ///
+    /// Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/provider-kinds` · requires any role.
+    pub async fn list_cloud_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/provider-kinds", query, None).await
+    }
+
+    /// List provider connections.
+    ///
+    /// Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/providers` · requires any role.
+    pub async fn list_provider_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/providers", query, None).await
+    }
+
+    /// Add a provider connection.
+    ///
+    /// The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.
+    ///
+    /// `POST /api/cloud/providers` · requires administrator.
+    ///
+    /// Body schema: `CloudConnectionInput` in the OpenAPI contract.
+    pub async fn add_provider_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/providers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a provider connection.
+    ///
+    /// Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.
+    ///
+    /// `PUT /api/cloud/providers/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudConnectionInput` in the OpenAPI contract.
+    pub async fn change_provider_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/providers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a provider connection.
+    ///
+    /// Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.
+    ///
+    /// `POST /api/cloud/providers/{id}/archive` · requires administrator.
+    pub async fn archive_provider_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/providers/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a provider account now.
+    ///
+    /// Reads the account's servers and catalog at once; changes nothing at the provider. Audited.
+    ///
+    /// `POST /api/cloud/providers/{id}/refresh` · requires administrator.
+    pub async fn read_provider_account_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/providers/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a provider's catalog.
+    ///
+    /// Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/providers/{id}/catalog` · requires any role.
+    pub async fn read_provider_s_catalog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/providers/{id}/catalog", &[("id", id)]), query, None).await
+    }
+
+    /// List cloud servers.
+    ///
+    /// Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+    ///
+    /// `GET /api/cloud/servers` · requires any role.
+    pub async fn list_cloud_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/servers", query, None).await
+    }
+
+    /// Read a cloud server.
+    ///
+    /// 404 when the caller may not read its Server.
+    ///
+    /// `GET /api/cloud/servers/{id}` · requires any role.
+    pub async fn read_cloud_server(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/servers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read the Cloud settings.
+    ///
+    /// The kill switch, approval policy and enrolment window. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/settings` · requires any role.
+    pub async fn read_cloud_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/settings", query, None).await
+    }
+
+    /// Change the Cloud settings.
+    ///
+    /// Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+    ///
+    /// `PUT /api/cloud/settings` · requires administrator.
+    ///
+    /// Body schema: `CloudSettings` in the OpenAPI contract.
+    pub async fn change_cloud_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/cloud/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read the Cost overview.
     ///
     /// A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
