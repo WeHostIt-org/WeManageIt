@@ -76,6 +76,15 @@ var recreated = map[string]bool{
 	"trigger vuln_links_live":       true,
 }
 
+// quotaObject reports the tenant quota functions and triggers (wmi_quota_*,
+// docs/TENANCY.md "Quotas"), which Core also installs again on every start.
+// A snapshot leaves them out, so a restore loads every row without counting
+// it against a limit (a snapshot may hold more than a limit lowered since),
+// and Core puts them back when it next starts.
+func quotaObject(kind, name string) bool {
+	return (kind == "function" || kind == "trigger") && strings.HasPrefix(name, "wmi_quota_")
+}
+
 // derived are tables Core rebuilds from the others (the search index):
 // snapshots leave them out, with their sequences and indexes, and Core
 // recreates them empty on start and rebuilds them.
@@ -124,7 +133,7 @@ func unsupported(ctx context.Context, tx pgx.Tx) error {
 		if err = rows.Scan(&kind, &name); err != nil {
 			return err
 		}
-		if !recreated[kind+" "+name] {
+		if !recreated[kind+" "+name] && !quotaObject(kind, name) {
 			return fmt.Errorf("the schema contains a %s (%s), which snapshots do not cover", kind, name)
 		}
 	}
