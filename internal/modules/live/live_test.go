@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // testDB opens a fresh schema with the tables the triggers watch, reduced
@@ -105,7 +106,7 @@ func TestChangesReachEveryCore(t *testing.T) {
 	writer, reader := open(), open()
 	core(t, writer)
 	other := core(t, reader)
-	s, _ := other.subscribe("u1")
+	s, _ := other.subscribe("u1", 0)
 	defer other.unsubscribe(s)
 	ctx := context.Background()
 	plan, run := platform.ID(), platform.ID()
@@ -138,7 +139,7 @@ func TestChangesReachEveryCore(t *testing.T) {
 func TestJobsPublishStateChangesOnly(t *testing.T) {
 	db := testDB(t)()
 	m := core(t, db)
-	s, _ := m.subscribe("u1")
+	s, _ := m.subscribe("u1", 0)
 	defer m.unsubscribe(s)
 	ctx := context.Background()
 	id, actor := platform.ID(), platform.ID()
@@ -170,7 +171,7 @@ func TestJobsPublishStateChangesOnly(t *testing.T) {
 func TestReconnectAsksForResync(t *testing.T) {
 	db := testDB(t)()
 	m := core(t, db)
-	s, _ := m.subscribe("u1")
+	s, _ := m.subscribe("u1", 0)
 	defer m.unsubscribe(s)
 	ctx := context.Background()
 	old := m.pid.Load()
@@ -198,20 +199,20 @@ func TestStreamLimits(t *testing.T) {
 	m := &Module{subs: map[*subscriber]struct{}{}, byUser: map[string]int{}}
 	var held []*subscriber
 	for i := 0; i < streamsPerUser; i++ {
-		s, ok := m.subscribe("u1")
+		s, ok := m.subscribe("u1", 0)
 		if !ok {
 			t.Fatalf("stream %d refused", i)
 		}
 		held = append(held, s)
 	}
-	if _, ok := m.subscribe("u1"); ok {
+	if _, ok := m.subscribe("u1", 0); ok {
 		t.Fatal("over the per-person limit")
 	}
-	if _, ok := m.subscribe("u2"); !ok {
+	if _, ok := m.subscribe("u2", 0); !ok {
 		t.Fatal("another person refused")
 	}
 	m.unsubscribe(held[0])
-	if _, ok := m.subscribe("u1"); !ok {
+	if _, ok := m.subscribe("u1", 0); !ok {
 		t.Fatal("closing a stream frees its place")
 	}
 }
@@ -227,10 +228,15 @@ func TestSlowStreamResyncs(t *testing.T) {
 }
 
 // stream opens the event stream as u and returns its "change" events.
-func stream(t *testing.T, m *Module, u platform.User) <-chan []Event {
+// stream opens a stream as u, inside tenant of when one is given.
+func stream(t *testing.T, m *Module, u platform.User, of ...tenant.ID) <-chan []Event {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		m.events(w, r.WithContext(platform.WithUser(r.Context(), u)))
+		ctx := platform.WithUser(r.Context(), u)
+		if len(of) > 0 {
+			ctx = tenant.With(ctx, of[0])
+		}
+		m.events(w, r.WithContext(ctx))
 	}))
 	t.Cleanup(srv.Close)
 	// Cleanups run last first: the client hangs up before the server closes.
@@ -351,7 +357,7 @@ func TestRevokedAccessClosesTheStream(t *testing.T) {
 func TestWatchPublishesSuccessfulWrites(t *testing.T) {
 	db := testDB(t)()
 	m := core(t, db)
-	s, _ := m.subscribe("u1")
+	s, _ := m.subscribe("u1", 0)
 	defer m.unsubscribe(s)
 	h := m.Watch(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/bad") {
@@ -430,5 +436,87 @@ func TestClosingThePoolStopsListening(t *testing.T) {
 			t.Fatal("the listening connection is still open")
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// TestTenantStreams: three streams, the platform's and one in each of two
+// tenants, hear writes by triggers, by Watch and by Publish in every
+// tenant. A tenant's stream hears its own tenant's changes, and of those
+// only paths open to it; never the platform's, another tenant's or an
+// execution. The platform's stream hears everything, as before.
+func TestTenantStreams(t *testing.T) {
+	db := testDB(t)()
+	ctx := context.Background()
+	if _, err := db.Exec(ctx, `ALTER TABLE vuln_plans ADD COLUMN tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE jobs ADD COLUMN tenant_id bigint NOT NULL DEFAULT 1`); err != nil {
+		t.Fatal(err)
+	}
+	m := core(t, db)
+	m.CanReadPath = func(*http.Request, string) bool { return true }
+	// Inside tenants only plans are open, in this test's allow-list.
+	m.Readable = func(_ context.Context, path string) bool {
+		return strings.HasPrefix(path, "/api/vulnerabilities/plans/")
+	}
+	u := platform.User{ID: platform.ID(), Role: "operator"}
+	streams := map[string]<-chan []Event{
+		"platform": stream(t, m, platform.User{ID: platform.ID(), Role: "admin"}),
+		"alpha":    stream(t, m, u, 2),
+		"bravo":    stream(t, m, platform.User{ID: platform.ID(), Role: "operator"}, 3),
+	}
+	p1, p2, p3, run, job := platform.ID(), platform.ID(), platform.ID(), platform.ID(), platform.ID()
+	if _, err := db.Exec(ctx, `WITH a AS (INSERT INTO vuln_plans(id,tenant_id) VALUES($1,1),($2,2),($3,3)), r AS (INSERT INTO vuln_runs(id,plan_id) VALUES($4,$2))
+INSERT INTO jobs(id,resource,actor_id,state,tenant_id) VALUES($5,'r',$6,'pending',2)`, p1, p2, p3, run, job, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	h := m.Watch(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
+	for _, c := range []struct {
+		of   tenant.ID
+		path string
+	}{{2, "/api/vulnerabilities/plans/w2"}, {2, "/api/vulnerabilities/runs/w2"}, {3, "/api/vulnerabilities/plans/w3"}, {1, "/api/vulnerabilities/plans/w1"}} {
+		r := httptest.NewRequest("PUT", c.path, nil)
+		h.ServeHTTP(httptest.NewRecorder(), r.WithContext(tenant.Confine(tenant.With(r.Context(), c.of))))
+	}
+	if err := Publish(tenant.With(ctx, 3), db, "/vulnerabilities/plans/pub3"); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][]string{
+		"platform": {"api:/vulnerabilities/plans/" + p1, "api:/vulnerabilities/plans/" + p2, "api:/vulnerabilities/plans/" + p3, "api:/vulnerabilities/runs/" + run,
+			"api:/vulnerabilities/plans/" + p2, "job:" + job, "api:/vulnerabilities/plans/w2", "api:/vulnerabilities/runs/w2", "api:/vulnerabilities/plans/w3",
+			"api:/vulnerabilities/plans/w1", "api:/vulnerabilities/plans/pub3"},
+		"alpha": {"api:/vulnerabilities/plans/" + p2, "api:/vulnerabilities/plans/w2"},
+		"bravo": {"api:/vulnerabilities/plans/" + p3, "api:/vulnerabilities/plans/w3", "api:/vulnerabilities/plans/pub3"},
+	}
+	for name, ch := range streams {
+		w := slices.Clone(want[name])
+		slices.Sort(w)
+		w = slices.Compact(w)
+		got := map[string]bool{}
+		deadline := time.After(10 * time.Second)
+		for len(got) < len(w) {
+			select {
+			case batch := <-ch:
+				for _, id := range ids(batch) {
+					got[id] = true
+				}
+			case <-deadline:
+				t.Fatalf("%s: got %v, want %v", name, got, w)
+			}
+		}
+		// Nothing more arrives.
+		select {
+		case batch := <-ch:
+			for _, id := range ids(batch) {
+				got[id] = true
+			}
+		case <-time.After(4 * coalesce):
+		}
+		keys := []string{}
+		for k := range got {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		if !slices.Equal(keys, w) {
+			t.Errorf("%s: got %v, want %v", name, keys, w)
+		}
 	}
 }

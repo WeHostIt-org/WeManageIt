@@ -22,7 +22,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Streaming is not available")
 		return
 	}
-	s, ok := m.subscribe(u.ID)
+	s, ok := m.subscribe(u.ID, tenantOf(r.Context()))
 	if !ok {
 		platform.Error(w, 429, "Too many live update streams are open; close a tab or window")
 		return
@@ -96,6 +96,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 // started them, API paths to whoever may read them.
 func (m *Module) reader(r *http.Request) func(Event) bool {
 	u := platform.CurrentUser(r)
+	inTenant := tenantOf(r.Context()) != 0
 	type verdict struct {
 		ok bool
 		at time.Time
@@ -104,7 +105,8 @@ func (m *Module) reader(r *http.Request) func(Event) bool {
 	return func(e Event) bool {
 		switch e.Kind {
 		case "job":
-			return u.Role == "admin" || (e.actor != "" && e.actor == u.ID)
+			// Executions are not open inside tenants.
+			return !inTenant && (u.Role == "admin" || (e.actor != "" && e.actor == u.ID))
 		case "api", "state":
 			if v, ok := seen[e.ID]; ok && time.Since(v.at) < verdictTTL {
 				return v.ok
@@ -117,6 +119,9 @@ func (m *Module) reader(r *http.Request) func(Event) bool {
 				ok = m.CanReadPath(r, "/api"+e.ID)
 			} else {
 				ok = u.Role == "admin"
+			}
+			if ok && inTenant {
+				ok = m.Readable != nil && m.Readable(r.Context(), "/api"+e.ID)
 			}
 			seen[e.ID] = verdict{ok, time.Now()}
 			return ok

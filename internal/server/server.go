@@ -2070,7 +2070,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	liveModule.CanReadPath, liveModule.Sockets = a.CanReadPath, live
+	liveModule.CanReadPath, liveModule.Sockets, liveModule.Readable = a.CanReadPath, live, tenancy.Readable
 	liveModule.Register(private)
 	lead("live", func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// A Server's cached state that changed is announced to open pages.

@@ -74,6 +74,34 @@ func AccessOf(ctx context.Context) (Access, bool) {
 	return a, ok
 }
 
+// Readable reports whether a request with ctx (one the gate let through)
+// could read the API path path with GET: always on the platform; inside a
+// tenant only when the path is a GET route of an opened module that the
+// platform has not withheld from the tenant and that the person's tenant
+// role reaches. Live events use it, so a tenant's stream never names a
+// path its members could not open.
+func Readable(ctx context.Context, path string) bool {
+	a, ok := AccessOf(ctx)
+	if !ok {
+		return tenant.Of(ctx) == tenant.Platform
+	}
+	if a.Tenant == tenant.Platform {
+		return true
+	}
+	// Like auth's CanReadPath, a path that is only written to (…/read) is
+	// read through the nearest parent that is a GET route.
+	for p := path; strings.Count(p, "/") > 1; p = p[:strings.LastIndex(p, "/")] {
+		r, err := http.NewRequestWithContext(ctx, http.MethodGet, p, nil)
+		if err != nil {
+			return false
+		}
+		if route, open := openRoute(r); open {
+			return (route.section == "" || !slices.Contains(a.withheld, route.section)) && roleRank(a.Role) >= roleRank(route.min)
+		}
+	}
+	return false
+}
+
 // standing is everything about a person and their session that decides
 // their tenant, read in one round trip.
 type standing struct {

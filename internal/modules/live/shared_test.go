@@ -38,7 +38,7 @@ func TestWatchThroughSharedStore(t *testing.T) {
 	open := testDB(t)
 	writer := core(t, open())
 	reader := core(t, open())
-	s, _ := reader.subscribe("u1")
+	s, _ := reader.subscribe("u1", 0)
 	defer reader.unsubscribe(s)
 	h := writer.Watch(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }))
 	b := &bus{}

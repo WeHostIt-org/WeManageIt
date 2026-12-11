@@ -1,12 +1,15 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -66,6 +69,70 @@ func (f tenancyFixture) expect(c *http.Client, method, path string, body any, he
 }
 
 var addressSeq atomic.Int64
+
+// listen opens c's live update stream (GET /api/events) and returns a
+// function that closes the stream and returns the IDs of the changes it
+// heard, in order, without repeats. Changes are gathered for a quarter of
+// a second before they are sent: wait a moment before closing.
+func (f tenancyFixture) listen(c *http.Client) func() []string {
+	f.t.Helper()
+	ctx, cancel := context.WithCancel(f.ctx)
+	req, _ := http.NewRequestWithContext(ctx, "GET", f.srv.URL+"/api/events", nil)
+	req.Header.Set("X-WMI-Request", "1")
+	n := addressSeq.Add(1)
+	req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.%d.%d.%d", n/62500%250+1, n/250%250, n%250+1))
+	res, err := c.Do(req)
+	if err != nil {
+		cancel()
+		f.t.Fatal(err)
+	}
+	if res.StatusCode != 200 {
+		data, _ := io.ReadAll(res.Body)
+		cancel()
+		f.t.Fatalf("GET /api/events: %d %s", res.StatusCode, data)
+	}
+	var mu sync.Mutex
+	heard := []string{}
+	opened, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		sc := bufio.NewScanner(res.Body)
+		event := ""
+		for sc.Scan() {
+			line := sc.Text()
+			switch {
+			case strings.HasPrefix(line, "event: "):
+				if event = strings.TrimPrefix(line, "event: "); event == "open" {
+					close(opened)
+				}
+			case strings.HasPrefix(line, "data: ") && event == "change":
+				var batch []struct{ ID string }
+				_ = json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &batch)
+				mu.Lock()
+				for _, e := range batch {
+					if !slices.Contains(heard, e.ID) {
+						heard = append(heard, e.ID)
+					}
+				}
+				mu.Unlock()
+			}
+		}
+	}()
+	select {
+	case <-opened:
+	case <-time.After(10 * time.Second):
+		cancel()
+		f.t.Fatal("the live stream did not open")
+	}
+	return func() []string {
+		cancel()
+		res.Body.Close()
+		<-done
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(heard)
+	}
+}
 
 func anonymous() *http.Client {
 	jar, _ := cookiejar.New(nil)
