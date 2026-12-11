@@ -82,7 +82,26 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	private.HandleFunc("DELETE /api/tenant/stacks/{id}", m.RemoveStack)
 	private.HandleFunc("GET /api/tenant/logs", m.OwnLogs)
 	private.HandleFunc("GET /api/tenant/metrics", m.OwnMetrics)
+	// Branding, the tenant's own domains and the getting started list (TN6).
+	private.HandleFunc("GET /api/tenant/branding", m.GetBranding)
+	private.HandleFunc("PUT /api/tenant/branding", m.PutBranding)
+	private.HandleFunc("GET /api/tenant/branding/{asset}", m.GetBrandAsset)
+	private.HandleFunc("PUT /api/tenant/branding/{asset}", m.PutBrandAsset)
+	private.HandleFunc("DELETE /api/tenant/branding/{asset}", m.DeleteBrandAsset)
+	private.HandleFunc("GET /api/tenant/domains", m.OwnDomains)
+	private.HandleFunc("POST /api/tenant/domains", m.AddDomain)
+	private.HandleFunc("POST /api/tenant/domains/{id}/verify", m.VerifyDomain)
+	private.HandleFunc("DELETE /api/tenant/domains/{id}", m.RemoveDomain)
+	private.HandleFunc("GET /api/tenant/onboarding", m.GetOnboarding)
+	private.HandleFunc("PUT /api/tenant/onboarding", m.PutOnboarding)
+	// Platform staff: a tenant's domains, and taking one down.
+	private.HandleFunc("GET /api/tenants/{id}/domains", m.PlatformDomains)
+	private.HandleFunc("DELETE /api/tenants/{id}/domains/{domain}", m.PlatformRemoveDomain)
 	// Invitation pages: rate limited per address, small bodies only.
 	public.HandleFunc("POST /api/tenancy/invitations/offer", m.GetOffer)
 	public.HandleFunc("POST /api/tenancy/invitations/accept", m.Accept)
+	// A tenant domain's sign-in page reads the tenant's name and branding
+	// from the Host; every other host gets nothing (TN6).
+	public.HandleFunc("GET /api/tenancy/brand", m.PublicBrand)
+	public.HandleFunc("GET /api/tenancy/brand/{asset}", m.PublicBrandAsset)
 }

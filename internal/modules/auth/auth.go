@@ -81,6 +81,7 @@ type Module struct {
 	// tenancyhooks.go), set once it exists.
 	tenantGate   atomic.Pointer[TenantGate]
 	tenantSignIn atomic.Pointer[TenantSignIn]
+	tenantDomain atomic.Pointer[TenantDomain]
 	tenantStaff  atomic.Pointer[TenantStaff]
 }
 
@@ -205,6 +206,11 @@ func (m *Module) login(w http.ResponseWriter, r *http.Request) {
 	if len(c.Password) > 72 {
 		platform.Error(w, 401, "Invalid username or password")
 		return
+	}
+	// On a tenant's own domain every sign-in is at that tenant's address
+	// (TN6), whatever tenant the request names.
+	if slug := m.domainTenant(r); slug != "" {
+		c.Tenant = slug
 	}
 	// Failures are counted per name as typed, from this network and across
 	// every network and replica: a known name and an unknown one lock

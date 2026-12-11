@@ -442,6 +442,8 @@ func (m *Module) transition(w http.ResponseWriter, r *http.Request, id tenant.ID
 		platform.Error(w, 500, "Could not change the tenant")
 		return
 	}
+	// An archived tenant's domains stop mapping (domains.go).
+	m.refreshDomains(r.Context())
 	platform.JSON(w, 200, t)
 }
 

@@ -58,6 +58,23 @@ func (m *Module) tenantGated(next http.Handler) http.Handler {
 	})
 }
 
+// TenantDomain names the tenant whose verified domain a request came to
+// (its slug), "" on every other host (TN6).
+type TenantDomain func(r *http.Request) string
+
+// SetTenantDomain installs the domain check: a password sign-in on a
+// tenant's domain is a sign-in at that tenant's address, whatever tenant
+// the request names.
+func (m *Module) SetTenantDomain(f TenantDomain) { m.tenantDomain.Store(&f) }
+
+// domainTenant is the TenantDomain check, "" when none is installed.
+func (m *Module) domainTenant(r *http.Request) string {
+	if f := m.tenantDomain.Load(); f != nil && *f != nil {
+		return (*f)(r)
+	}
+	return ""
+}
+
 // tenantMember is the TenantSignIn check, false when none is installed.
 func (m *Module) tenantMember(ctx context.Context, userID, slug string) bool {
 	if f := m.tenantSignIn.Load(); f != nil && *f != nil {

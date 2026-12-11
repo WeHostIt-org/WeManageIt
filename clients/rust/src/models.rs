@@ -70857,6 +70857,8 @@ pub struct TenancyMe {
     pub choosing: bool,
     #[serde(rename = "current", skip_serializing_if = "::std::option::Option::is_none")]
     pub current: ::std::option::Option<TenancyMeCurrent>,
+    #[serde(rename = "domain")]
+    pub domain: bool,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "staff")]
@@ -70994,6 +70996,50 @@ pub struct TenantArchiveInput {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "retentionDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub retention_days: ::std::option::Option<i64>,
+}
+
+/// `TenantBrand` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBrand {
+    #[serde(rename = "accentDark")]
+    pub accent_dark: ::std::string::String,
+    #[serde(rename = "accentLight")]
+    pub accent_light: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: bool,
+    #[serde(rename = "logo")]
+    pub logo: bool,
+    #[serde(rename = "signInText")]
+    pub sign_in_text: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBrandAsset` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBrandAsset {
+    #[serde(rename = "data")]
+    pub data: ::std::string::String,
+}
+
+/// `TenantBrandInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBrandInput {
+    #[serde(rename = "accentDark", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent_dark: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "accentLight", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent_light: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "signInText", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sign_in_text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `TenantContainer` in the OpenAPI contract.
@@ -71166,6 +71212,77 @@ pub struct TenantCreatedTenantUsage {
     pub open_support: i64,
     #[serde(rename = "pendingInvitations")]
     pub pending_invitations: i64,
+}
+
+/// `TenantDomain` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomain {
+    #[serde(rename = "checkError")]
+    pub check_error: ::std::string::String,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "domain")]
+    pub domain: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "recordName")]
+    pub record_name: ::std::string::String,
+    #[serde(rename = "recordValue")]
+    pub record_value: ::std::string::String,
+    #[serde(rename = "removedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "removedBy")]
+    pub removed_by: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "verifiedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub verified_at: ::std::option::Option<::std::string::String>,
+}
+
+/// `TenantDomainBrand` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomainBrand {
+    #[serde(rename = "brand", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand: ::std::option::Option<TenantDomainBrandBrand>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomainBrandBrand {
+    #[serde(rename = "accentDark")]
+    pub accent_dark: ::std::string::String,
+    #[serde(rename = "accentLight")]
+    pub accent_light: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: bool,
+    #[serde(rename = "logo")]
+    pub logo: bool,
+    #[serde(rename = "signInText")]
+    pub sign_in_text: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantDomainInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomainInput {
+    #[serde(rename = "domain")]
+    pub domain: ::std::string::String,
 }
 
 /// `TenantEvent` in the OpenAPI contract.
@@ -71473,6 +71590,39 @@ pub struct TenantOffer {
     pub slug: ::std::string::String,
     #[serde(rename = "tenant")]
     pub tenant: ::std::string::String,
+}
+
+/// `TenantOnboarding` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOnboarding {
+    #[serde(rename = "dismissed")]
+    pub dismissed: bool,
+    #[serde(rename = "done")]
+    pub done: bool,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<TenantOnboardingStepsItem>>,
+}
+
+/// `TenantOnboardingInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOnboardingInput {
+    #[serde(rename = "dismissed")]
+    pub dismissed: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOnboardingStepsItem {
+    #[serde(rename = "done")]
+    pub done: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
 }
 
 /// `TenantOwnUsage` in the OpenAPI contract.
@@ -72022,6 +72172,8 @@ pub struct TenantUsageRow {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct TenantView {
+    #[serde(rename = "brand", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand: ::std::option::Option<TenantViewBrand>,
     #[serde(rename = "members")]
     pub members: i64,
     #[serde(rename = "policy")]
@@ -72032,6 +72184,27 @@ pub struct TenantView {
     pub status_reason: ::std::string::String,
     #[serde(rename = "tenant")]
     pub tenant: TenantViewTenant,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantViewBrand {
+    #[serde(rename = "accentDark")]
+    pub accent_dark: ::std::string::String,
+    #[serde(rename = "accentLight")]
+    pub accent_light: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: bool,
+    #[serde(rename = "logo")]
+    pub logo: bool,
+    #[serde(rename = "signInText")]
+    pub sign_in_text: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -134,6 +134,20 @@ var opened = []Opened{
 			{"PUT /api/tenant/stacks/{id}", "operator"},
 			{"POST /api/tenant/stacks/{id}/{action}", "operator"},
 			{"DELETE /api/tenant/stacks/{id}", "operator"},
+			// TN6: branding, the tenant's own domains and the getting started
+			// list. Changes need a Tenant Admin; every member reads the logo
+			// and icon the tenant view shows.
+			{"GET /api/tenant/branding", "admin"},
+			{"PUT /api/tenant/branding", "admin"},
+			{"GET /api/tenant/branding/{asset}", "viewer"},
+			{"PUT /api/tenant/branding/{asset}", "admin"},
+			{"DELETE /api/tenant/branding/{asset}", "admin"},
+			{"GET /api/tenant/domains", "admin"},
+			{"POST /api/tenant/domains", "admin"},
+			{"POST /api/tenant/domains/{id}/verify", "admin"},
+			{"DELETE /api/tenant/domains/{id}", "admin"},
+			{"GET /api/tenant/onboarding", "admin"},
+			{"PUT /api/tenant/onboarding", "admin"},
 		},
 	},
 	{
@@ -201,6 +215,15 @@ var tenantSections = map[string]string{
 	"PUT /api/tenant/stacks/{id}":                                   "tenant/stacks",
 	"POST /api/tenant/stacks/{id}/{action}":                         "tenant/stacks",
 	"DELETE /api/tenant/stacks/{id}":                                "tenant/stacks",
+	"GET /api/tenant/branding":                                      "tenant/branding",
+	"PUT /api/tenant/branding":                                      "tenant/branding",
+	"GET /api/tenant/branding/{asset}":                              "tenant/branding",
+	"PUT /api/tenant/branding/{asset}":                              "tenant/branding",
+	"DELETE /api/tenant/branding/{asset}":                           "tenant/branding",
+	"GET /api/tenant/domains":                                       "tenant/domains",
+	"POST /api/tenant/domains":                                      "tenant/domains",
+	"POST /api/tenant/domains/{id}/verify":                          "tenant/domains",
+	"DELETE /api/tenant/domains/{id}":                               "tenant/domains",
 }
 
 // OpenedModules lists the modules open inside tenants.

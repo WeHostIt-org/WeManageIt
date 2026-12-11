@@ -325,7 +325,8 @@ func (m *Module) GetOffer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, err := openInvitation(r.Context(), m.DB, in.Token, false)
-	if err != nil {
+	// On a tenant's domain only that tenant's invitations open (TN6).
+	if err != nil || !m.hostAllows(r, o.tenant) {
 		platform.Error(w, 404, closedInvitation)
 		return
 	}
@@ -347,7 +348,7 @@ func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An unknown link costs no password hash.
-	if _, err := openInvitation(r.Context(), m.DB, in.Token, false); err != nil {
+	if o, err := openInvitation(r.Context(), m.DB, in.Token, false); err != nil || !m.hostAllows(r, o.tenant) {
 		platform.Error(w, 404, closedInvitation)
 		return
 	}
@@ -375,7 +376,7 @@ func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(r.Context())
 	o, err := openInvitation(r.Context(), tx, in.Token, true)
-	if err != nil {
+	if err != nil || !m.hostAllows(r, o.tenant) {
 		platform.Error(w, 404, closedInvitation)
 		return
 	}
@@ -439,7 +440,7 @@ func (m *Module) JoinInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o, err := openInvitation(r.Context(), tx, in.Token, true)
-	if err != nil {
+	if err != nil || !m.hostAllows(r, o.tenant) {
 		platform.Error(w, 404, closedInvitation)
 		return
 	}

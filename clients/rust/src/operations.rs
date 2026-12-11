@@ -636,6 +636,24 @@ impl Client {
         self.call("PUT", &crate::path("/api/tenants/{id}/sections", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// List a tenant's domains.
+    ///
+    /// Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+    ///
+    /// `GET /api/tenants/{id}/domains` · requires administrator.
+    pub async fn list_tenant_s_domains(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/domains", &[("id", id)]), query, None).await
+    }
+
+    /// Disconnect a tenant's domain.
+    ///
+    /// Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.
+    ///
+    /// `DELETE /api/tenants/{id}/domains/{domain}` · requires administrator.
+    pub async fn disconnect_tenant_s_domain(&self, id: &str, domain: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/tenants/{id}/domains/{domain}", &[("id", id), ("domain", domain)]), &[], None).await
+    }
+
     /// List servers offered to tenants.
     ///
     /// Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").

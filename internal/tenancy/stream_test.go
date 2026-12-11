@@ -32,7 +32,7 @@ func TestStreamCheck(t *testing.T) {
 	}
 	open := func(userID string) func(context.Context) error {
 		t.Helper()
-		st, err := m.load(ctx, userID, "")
+		st, err := m.load(ctx, userID, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

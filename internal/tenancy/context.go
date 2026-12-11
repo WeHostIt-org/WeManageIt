@@ -19,6 +19,9 @@ type Me struct {
 	// Enabled is the capability switch, for platform staff; always false
 	// for others.
 	Enabled bool `json:"enabled"`
+	// Domain is set on a tenant's verified domain (TN6): the request acts
+	// in that tenant only, and Tenants lists only it.
+	Domain bool `json:"domain"`
 }
 
 func (m *Module) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -27,12 +30,22 @@ func (m *Module) GetMe(w http.ResponseWriter, r *http.Request) {
 	if m.SessionID != nil && r.Header.Get("Authorization") == "" {
 		session = m.SessionID(r.Context())
 	}
-	st, err := m.load(r.Context(), u.ID, session)
+	st, err := m.load(r.Context(), u.ID, session, RequestHost(r.Host))
 	if err != nil {
 		platform.Error(w, 503, "Could not load your tenants")
 		return
 	}
-	out := Me{Staff: st.staff, Tenants: []Access{}, Choosing: Choosing(r.Context())}
+	if st.pinned.Valid() {
+		// On a tenant's domain only that tenant is offered.
+		var only []Access
+		for _, a := range st.options {
+			if a.Tenant == st.pinned {
+				only = append(only, a)
+			}
+		}
+		st.options, st.staff = only, false
+	}
+	out := Me{Domain: st.pinned.Valid(), Staff: st.staff, Tenants: []Access{}, Choosing: Choosing(r.Context())}
 	if a, ok := AccessOf(r.Context()); ok && !out.Choosing {
 		out.Current = &a
 	}
@@ -72,13 +85,14 @@ func (m *Module) SwitchTenant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Sign in again to choose a tenant")
 		return
 	}
-	st, err := m.load(r.Context(), u.ID, session)
+	st, err := m.load(r.Context(), u.ID, session, RequestHost(r.Host))
 	if err != nil {
 		platform.Error(w, 503, "Could not load your tenants")
 		return
 	}
 	a, ok := st.pick(in.Tenant)
-	if !ok {
+	// On a tenant's domain a session may choose only that tenant (TN6).
+	if !ok || st.pinned.Valid() && a.Tenant != st.pinned {
 		platform.Error(w, 403, noAccess)
 		return
 	}

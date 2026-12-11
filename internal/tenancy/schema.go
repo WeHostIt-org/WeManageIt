@@ -110,6 +110,14 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='tenancy' AND version=6)`).Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		if _, err := tx.Exec(ctx, schemaV6); err != nil {
+			return err
+		}
+	}
 	// The quota limit lookup the triggers and the gate call (quota.go),
 	// replaced on every start so it follows the code.
 	var schema string

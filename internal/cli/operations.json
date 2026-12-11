@@ -850,6 +850,35 @@
     "Status": 200
   },
   {
+    "Name": "listTenantSDomains",
+    "Method": "GET",
+    "Path": "/api/tenants/{id}/domains",
+    "Title": "List a tenant's domains",
+    "Note": "Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "TenantDomain[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "disconnectTenantSDomain",
+    "Method": "DELETE",
+    "Path": "/api/tenants/{id}/domains/{domain}",
+    "Title": "Disconnect a tenant's domain",
+    "Note": "Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "domain"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listServersOfferedToTenants",
     "Method": "GET",
     "Path": "/api/tenancy/nodes",

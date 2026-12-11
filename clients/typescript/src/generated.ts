@@ -1439,15 +1439,21 @@ export type TeleportRule = { groups: string[] | null; match: string; suggestedOn
 export type TeleportRules = TeleportRule[];
 export type TeleportServerAccess = { nodes: ({ addr: string; candidates: number; cluster: string; connection: string; connectionName: string; firstSeen: string; goneAt: string | null; hostname: string; id: string; labels: Record<string, string> | null; lastSeen: string; manual: boolean; match: string; serverId: string; serverName: string; subKind: string; version: string; webUrl: string; })[] | null; sessions: ({ connection: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; startedAt: string; terminalId: string; user: string; })[] | null; terminals: ({ connectAs: string; connection: string; name: string; node: string; })[] | null; };
 export type TeleportSetup = { botCommand: string; compose: string; helm: string; identityPath: string; role: string; systemd: string; tbotConfig: string; };
-export type TenancyMe = { choosing: boolean; current: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; } | null; enabled: boolean; staff: boolean; tenants: ({ id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; })[] | null; };
+export type TenancyMe = { choosing: boolean; current: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; } | null; domain: boolean; enabled: boolean; staff: boolean; tenants: ({ id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; })[] | null; };
 export type TenancySettings = { appRoleProblem: string; appRoleReady: boolean; enabled: boolean; version: number; };
 export type TenancySettingsInput = { enabled: boolean; version: number; };
 export type TenantAccepted = { message: string; slug: string; };
 export type TenantAccess = { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; };
 export type TenantArchiveInput = { confirm: string; reason?: string; retentionDays?: number; };
+export type TenantBrand = { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type TenantBrandAsset = { data: string; };
+export type TenantBrandInput = { accentDark?: string; accentLight?: string; signInText?: string; version: number; };
 export type TenantContainer = { created: number; id: string; image: string; name: string; ports: ({ private: number; proto: string; public: number; })[] | null; project: string; service: string; state: string; status: string; };
 export type TenantContainerInput = { command?: string[] | null; cpus?: number; engine?: unknown; env?: string[] | null; image?: string; memoryMb?: number; name: string; network?: string; pids?: number; ports?: ({ container?: number; host?: number; proto?: string; })[] | null; restart?: string; volumes?: ({ name?: string; readOnly?: boolean; target?: string; })[] | null; };
 export type TenantCreated = { invitation: { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; } | null; tenant: { archivedAt: string | null; createdAt: string; createdBy: string; externalRef: string; id: number; name: string; ownerContact: string; retainUntil: string | null; slug: string; status: string; statusChangedAt: string | null; statusChangedBy: string; statusReason: string; updatedAt: string; usage: { activeSessions: number; members: number; openSupport: number; pendingInvitations: number; }; version: number; }; };
+export type TenantDomain = { checkError: string; checkedAt: string | null; createdAt: string; createdBy: string; domain: string; id: string; recordName: string; recordValue: string; removedAt: string | null; removedBy: string; status: string; verifiedAt: string | null; };
+export type TenantDomainBrand = { brand: { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; } | null; name: string; slug: string; };
+export type TenantDomainInput = { domain: string; };
 export type TenantEvent = { action: string; actor: string; at: string; details: unknown; id: number; outcome: string; resource: string; };
 export type TenantExport = Record<string, unknown>;
 export type TenantInput = { externalRef?: string; invitationDays?: number; name?: string; ownerContact?: string; ownerInvitation?: boolean; slug?: string; version?: number; };
@@ -1465,6 +1471,8 @@ export type TenantNode = { changedAt: string | null; changedBy: string; id: stri
 export type TenantNodeInput = { confirm?: string; mode: string; tenantId?: number | null; version: number; };
 export type TenantNodeSaved = { node: { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; }; remaining: string[] | null; };
 export type TenantOffer = { expiresAt: string; note: string; role: string; slug: string; tenant: string; };
+export type TenantOnboarding = { dismissed: boolean; done: boolean; steps: ({ done: boolean; key: string; label: string; section: string; })[] | null; };
+export type TenantOnboardingInput = { dismissed: boolean; };
 export type TenantOwnUsage = { history: ({ day: string; values: Record<string, number> | null; })[] | null; plan: string; usage: ({ enforced: boolean; hard: number | null; kind: string; label: string; period: string; soft: number | null; state: string; unit: string; used: number; })[] | null; };
 export type TenantPlan = { archived: boolean; createdAt: string; description: string; id: number; limits: Record<string, { hard: number | null; soft: number | null; }> | null; name: string; tenants: number; updatedAt: string; updatedBy: string; version: number; };
 export type TenantPlanInput = { archived?: boolean; description?: string; limits?: Record<string, { hard?: number | null; soft?: number | null; }> | null; name: string; version?: number; };
@@ -1486,7 +1494,7 @@ export type TenantSupportInput = { minutes?: number; reason?: string; role?: str
 export type TenantSwitch = { tenant: string; };
 export type TenantUsageOverview = { consumers: ({ enforced: boolean; hard: number | null; kind: string; label: string; name: string; period: string; plan: string; slug: string; soft: number | null; state: string; status: string; tenantId: number; unit: string; used: number; })[] | null; kinds: ({ enforced: boolean; key: string; label: string; perServer: boolean; period: string; unit: string; })[] | null; };
 export type TenantUsageRow = { day: string; kind: string; slug: string; tenantId: number; value: number; };
-export type TenantView = { members: number; policy: { ipAllow: string[] | null; mfaRequired: boolean; sessionHours: number; version: number; }; sections: string[] | null; statusReason: string; tenant: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; }; };
+export type TenantView = { brand: { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; } | null; members: number; policy: { ipAllow: string[] | null; mfaRequired: boolean; sessionHours: number; version: number; }; sections: string[] | null; statusReason: string; tenant: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; }; };
 export type TenantWorkResult = { deployed: boolean; error: string; id: string; keptVolumes: string[] | null; output: string; removedVolumes: string[] | null; version: number; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; };
@@ -2033,6 +2041,18 @@ export interface Operations {
    * `PUT /api/tenants/{id}/sections` · requires administrator.
    */
   withholdSectionsFromTenant(id: string, body: PlatformTenantSectionsInput): Promise<PlatformTenantSections>;
+  /**
+   * List a tenant's domains.
+   * Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+   * `GET /api/tenants/{id}/domains` · requires administrator.
+   */
+  listTenantSDomains(id: string, query?: Query): Promise<TenantDomain[]>;
+  /**
+   * Disconnect a tenant's domain.
+   * Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.
+   * `DELETE /api/tenants/{id}/domains/{domain}` · requires administrator.
+   */
+  disconnectTenantSDomain(id: string, domain: string): Promise<OK>;
   /**
    * List servers offered to tenants.
    * Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").
@@ -14185,6 +14205,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disconnectOAuth2Credential: ["POST","/api/credentials/{id}/oauth/disconnect",["id"],false],
   disconnectOrReconnectTeleportConnection: ["POST","/api/teleport/connections/{id}/{action}",["id","action"],false],
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
+  disconnectTenantSDomain: ["DELETE","/api/tenants/{id}/domains/{domain}",["id","domain"],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
@@ -14632,6 +14653,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
+  listTenantSDomains: ["GET","/api/tenants/{id}/domains",["id"],false],
   listTenantSInvitations: ["GET","/api/tenants/{id}/invitations",["id"],false],
   listTenantSMembers: ["GET","/api/tenants/{id}/members",["id"],false],
   listTenants: ["GET","/api/tenants",[],false],

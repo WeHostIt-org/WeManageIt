@@ -38,6 +38,8 @@ export type TenancyMe = {
   staff: boolean;
   tenants: TenantAccess[];
   enabled: boolean;
+  /** Set on a tenant's own domain: only that tenant is offered. */
+  domain?: boolean;
 };
 
 export type TenantUsage = {
@@ -123,6 +125,55 @@ export type TenantView = {
   policy: TenantPolicy;
   /** The sections of the tenant view this person sees. */
   sections: TenantSectionKey[];
+  /** The tenant's branding, left out when the platform withheld it. */
+  brand?: TenantBrand;
+};
+
+/** TenantBrand is a tenant's branding (internal/tenancy/brand.go). */
+export type TenantBrand = {
+  accentLight: string;
+  accentDark: string;
+  signInText: string;
+  logo: boolean;
+  icon: boolean;
+  version: number;
+  updatedAt?: string;
+  updatedBy?: string;
+};
+
+/** TenantDomain is one of a tenant's own domains (domains.go). */
+export type TenantDomain = {
+  id: string;
+  domain: string;
+  status: "pending" | "verified" | "removed";
+  recordName: string;
+  recordValue: string;
+  createdAt: string;
+  createdBy: string;
+  checkedAt?: string;
+  checkError: string;
+  verifiedAt?: string;
+  removedAt?: string;
+  removedBy?: string;
+};
+
+/** DomainBrand is what a tenant domain's sign-in page shows. */
+export type DomainBrand = {
+  name?: string;
+  slug?: string;
+  brand?: TenantBrand;
+};
+
+export type OnboardingStep = {
+  key: string;
+  label: string;
+  section: string;
+  done: boolean;
+};
+export type Onboarding = {
+  steps: OnboardingStep[];
+  dismissed: boolean;
+  done: boolean;
 };
 
 /** The tenant view's sections (internal/tenancy/sections.go), in the order
@@ -139,6 +190,8 @@ export const tenantSectionKeys = [
   "tenant/policy",
   "tenant/sections",
   "tenant/usage",
+  "tenant/branding",
+  "tenant/domains",
   "tenant/api-keys",
   "tenant/account",
 ] as const;
@@ -193,6 +246,13 @@ export const actionLabels: Record<string, string> = {
   "tenancy.support.end": "Support access ended",
   "tenancy.sections.update": "Sections changed",
   "tenancy.sections.withhold": "Sections withheld by the platform",
+  "tenancy.branding.update": "Branding changed",
+  "tenancy.branding.upload": "Logo or icon uploaded",
+  "tenancy.branding.remove": "Logo or icon removed",
+  "tenancy.domain.add": "Domain added",
+  "tenancy.domain.verify": "Domain verification tried",
+  "tenancy.domain.remove": "Domain removed",
+  "tenancy.onboarding.update": "Getting started list changed",
 };
 export const actionLabel = (a: string) => actionLabels[a] ?? a;
 

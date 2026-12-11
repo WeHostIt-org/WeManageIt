@@ -129,9 +129,11 @@ func (m *Module) StreamCheck(r *http.Request) func(context.Context) error {
 	}
 	key, keyed := tenant.KeyOf(r.Context())
 	withheld := slices.Sorted(slices.Values(was.withheld))
+	host := RequestHost(r.Host)
+	pinned := Pinned(r.Context())
 	return func(ctx context.Context) error {
-		st, err := m.load(tenant.AsPlatform(ctx), userID, session)
-		if err != nil {
+		st, err := m.load(tenant.AsPlatform(ctx), userID, session, host)
+		if err != nil || st.pinned != pinned {
 			return errStreamEnded
 		}
 		now, found := st.pick(was.Tenant.String())
@@ -174,18 +176,38 @@ type standing struct {
 	// options are the tenants other than the platform the person may act
 	// in, as a member or through support access, active or suspended.
 	options []Access
+	// pinned is the tenant whose verified domain the request came to (TN6,
+	// domains.go); 0 on every other host.
+	pinned tenant.ID
 }
 
 var uuidShape = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // load reads a person's standing. A principal whose ID is not a UUID (an
 // internal caller with no account) has no rows and is staff, as before.
-func (m *Module) load(ctx context.Context, userID, sessionID string) (standing, error) {
+// host is the request's Host (RequestHost); on a tenant's verified domain
+// the standing is pinned to that tenant.
+func (m *Module) load(ctx context.Context, userID, sessionID, host string) (standing, error) {
 	st := standing{staff: true}
-	if !uuidShape.MatchString(userID) {
-		return st, nil
-	}
 	b := &pgx.Batch{}
+	if host != "" {
+		b.Queue(domainSQL, host).Query(func(rows pgx.Rows) error {
+			for rows.Next() {
+				var slug, name string
+				if err := rows.Scan(&st.pinned, &slug, &name); err != nil {
+					return err
+				}
+			}
+			return rows.Err()
+		})
+	}
+	if !uuidShape.MatchString(userID) {
+		if host == "" {
+			return st, nil
+		}
+		err := m.DB.SendBatch(ctx, b).Close()
+		return st, err
+	}
 	b.Queue(`SELECT NOT EXISTS(SELECT 1 FROM tenant_members WHERE user_id=$1::uuid)
  OR EXISTS(SELECT 1 FROM tenant_members WHERE user_id=$1::uuid AND tenant_id=1 AND removed_at IS NULL)`, userID).QueryRow(func(row pgx.Row) error {
 		return row.Scan(&st.staff)
@@ -323,14 +345,55 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 	if !token && m.SessionID != nil {
 		session = m.SessionID(ctx)
 	}
-	st, err := m.load(ctx, u.ID, session)
+	st, err := m.load(ctx, u.ID, session, RequestHost(r.Host))
 	if err != nil {
 		platform.Error(w, 503, "Could not check your tenant; try again")
 		return r, false
 	}
 	var acc Access
 	found := false
-	if h := r.Header.Get(Header); h != "" {
+	if st.pinned.Valid() {
+		// A tenant's verified domain (TN6): the request acts in that tenant
+		// or nowhere. Whatever else names a tenant (the header, an in-process
+		// caller, a personal API key) must name the same one, and the
+		// session's choice and the person's home do not apply.
+		named := []string{st.pinned.String()}
+		if h := r.Header.Get(Header); h != "" {
+			named = append(named, h)
+		}
+		if id, ok := tenant.From(ctx); ok && ctx.Value(provisional{}) == nil {
+			named = append(named, id.String())
+		}
+		if key, keyed := tenant.KeyOf(ctx); keyed && key.Tenant.Valid() {
+			named = append(named, key.Tenant.String())
+		} else if keyed || token {
+			// A key made on the platform, or another token: platform only.
+			named = append(named, "platform")
+		}
+		acc, found = st.pick(st.pinned.String())
+		for _, n := range named {
+			if other, ok := st.pick(n); !ok || other.Tenant != st.pinned {
+				found = false
+			}
+		}
+		// Support access is used only after entering the tenant, here too.
+		if found && acc.Support != nil && st.bound != acc.Tenant && !m.anyContext(r) {
+			platform.Error(w, 403, supportEnter)
+			return r, false
+		}
+		if !found {
+			if !m.anyContext(r) {
+				platform.Error(w, 403, noAccess)
+				return r, false
+			}
+			// Their own account and the choice (of this tenant only) are
+			// served; nothing of the platform's or another tenant's.
+			ctx = tenant.WithStaff(ctx, false)
+			ctx = context.WithValue(ctx, pinnedKey{}, st.pinned)
+			return r.WithContext(context.WithValue(ctx, choosing{}, true)), true
+		}
+		ctx = context.WithValue(ctx, pinnedKey{}, st.pinned)
+	} else if h := r.Header.Get(Header); h != "" {
 		if acc, found = st.pick(h); !found {
 			platform.Error(w, 403, noAccess)
 			return r, false
@@ -485,6 +548,15 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 	}
 	ctx = context.WithValue(ctx, accessKey{}, acc)
 	return r.WithContext(ctx), true
+}
+
+type pinnedKey struct{}
+
+// Pinned is the tenant whose verified domain the request came to, 0 on
+// every other host (TN6).
+func Pinned(ctx context.Context) tenant.ID {
+	id, _ := ctx.Value(pinnedKey{}).(tenant.ID)
+	return id
 }
 
 type choosing struct{}

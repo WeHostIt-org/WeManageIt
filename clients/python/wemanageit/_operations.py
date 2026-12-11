@@ -606,6 +606,24 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/tenants/{id}/sections", {"id": id}), None, body)
 
+    def list_tenant_s_domains(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a tenant's domains.
+
+        Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+
+        ``GET /api/tenants/{id}/domains`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/domains", {"id": id}), query, None)
+
+    def disconnect_tenant_s_domain(self, id: str, domain: str) -> Any:
+        """Disconnect a tenant's domain.
+
+        Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.
+
+        ``DELETE /api/tenants/{id}/domains/{domain}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/tenants/{id}/domains/{domain}", {"id": id, "domain": domain}), None, None)
+
     def list_servers_offered_to_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List servers offered to tenants.
 
