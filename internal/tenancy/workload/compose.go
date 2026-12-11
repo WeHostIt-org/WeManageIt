@@ -575,27 +575,43 @@ func (v *validator) limits(n *yaml.Node) error {
 			}
 		}
 	}
-	set := func(own string, deploy string) bool {
-		for _, x := range []*yaml.Node{get(n, own), get(limits, deploy)} {
-			if s, ok := scalar(x); ok {
-				s = strings.TrimSpace(s)
-				if s != "" && s != "0" && !strings.HasPrefix(s, "-") {
-					if f, err := strconv.ParseFloat(strings.TrimRight(s, "bkmgBKMG"), 64); err != nil || f > 0 {
-						return true
-					}
-				}
-			}
+	// Each limit is set once, in the service or in deploy.resources.limits,
+	// and is a positive number: with both, a "-1" (no limit) in one place
+	// could win over the other, depending on how Compose merges them.
+	set := func(own string, deploy string) (bool, error) {
+		a, b := get(n, own), get(limits, deploy)
+		if a != nil && b != nil {
+			return false, refuse("a limit set both in the service and in deploy (" + own + ")")
 		}
-		return false
+		x := a
+		if x == nil {
+			x = b
+		}
+		if x == nil {
+			return false, nil
+		}
+		s, ok := scalar(x)
+		if !ok {
+			return false, nil
+		}
+		f, err := strconv.ParseFloat(strings.TrimRight(strings.TrimSpace(s), "bkmgtBKMGTiI"), 64)
+		return err == nil && f > 0, nil
 	}
-	if !set("mem_limit", "memory") {
-		return refuse("services without a memory limit")
+	for _, l := range []struct{ own, deploy, what string }{
+		{"mem_limit", "memory", "a memory limit"}, {"cpus", "cpus", "a CPU limit"}, {"pids_limit", "pids", "a process limit"},
+	} {
+		ok, err := set(l.own, l.deploy)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return refuse("services without " + l.what)
+		}
 	}
-	if !set("cpus", "cpus") {
-		return refuse("services without a CPU limit")
-	}
-	if !set("pids_limit", "pids") {
-		return refuse("services without a process limit")
+	for _, k := range []string{"cpu_quota", "cpu_period", "mem_reservation", "cpu_shares"} {
+		if s, ok := scalar(get(n, k)); ok && strings.HasPrefix(strings.TrimSpace(s), "-") {
+			return refuse("negative resource settings")
+		}
 	}
 	return nil
 }
