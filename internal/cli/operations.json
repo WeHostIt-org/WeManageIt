@@ -6209,6 +6209,18 @@
     "Status": 200
   },
   {
+    "Name": "readMITREATTCKCoverage",
+    "Method": "GET",
+    "Path": "/api/detections/coverage",
+    "Title": "Read MITRE ATT\u0026CK coverage",
+    "Note": "The ATT\u0026CK tactics and techniques that apply to Linux Servers, containers and WeManageIt, each covered (an enabled or tuned rule names it), drafted (rules name it, none enabled) or a gap, with its rules and their hits in the last 30 days on the Servers the reader may read. Sub-techniques count toward their technique; techniques rules name outside the catalogue are under other.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionCoverage",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readDetectionSettings",
     "Method": "GET",
     "Path": "/api/detections/settings",
@@ -6229,6 +6241,30 @@
     "Access": "admin",
     "Input": "DetectionSettings",
     "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityAnalyticsRetention",
+    "Method": "GET",
+    "Path": "/api/detections/retention",
+    "Title": "Read the security analytics retention",
+    "Note": "How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityRetentionView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecurityAnalyticsRetention",
+    "Method": "PUT",
+    "Path": "/api/detections/retention",
+    "Title": "Save the security analytics retention",
+    "Note": "detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.",
+    "Access": "admin",
+    "Input": "SecurityRetentionSettings",
+    "Output": "SecurityRetentionView",
     "Params": [],
     "Status": 200
   },
@@ -6450,6 +6486,204 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "runHunt",
+    "Method": "POST",
+    "Path": "/api/hunt/run",
+    "Title": "Run a hunt",
+    "Note": "A condition in the rules' language over one source (events, flows, logs, fim; audit for administrators) in the last 1-168 hours, on the Servers the reader may read (one with server). Reads up to 200,000 records per period within 20 seconds (504 past it); lists up to 500 matches (limit, 200 by default, newest first, credentials in free text masked); counts matches in 24 slices and, with compare, the period before; counts the 10 most common values of up to 3 fields (facets). Four hunts run at once per Core and two per person (429 past either). logs need Observe (409).",
+    "Access": "user",
+    "Input": "HuntRun",
+    "Output": "HuntResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportHunt",
+    "Method": "POST",
+    "Path": "/api/hunt/export",
+    "Title": "Export a hunt",
+    "Note": "format=csv (default) or json: up to 10,000 matches of the hunt, newest first, as the reader may see them, credentials in free text masked and CSV cells that could be read as formulas quoted. Same limits as running it. Written as it is made and cut at 32 MiB. Audited (hunt.export).",
+    "Access": "user",
+    "Input": "HuntRun",
+    "Output": "HuntExport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSavedHunts",
+    "Method": "GET",
+    "Path": "/api/hunt/queries",
+    "Title": "List saved hunts",
+    "Note": "The reader's own queries and those shared with everyone; queries over the audit trail only for administrators. A shared query runs over each reader's own Servers. [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "HuntQuery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveHunt",
+    "Method": "POST",
+    "Path": "/api/hunt/queries",
+    "Title": "Save a hunt",
+    "Note": "name, source and a condition that compiles; hours 1-168 and up to 3 facets. Sharing (shared) needs the Detection Rules right (detections.manage) or an administrator. At most 200 per person (409). Audited (hunt.query.create).",
+    "Access": "user",
+    "Input": "HuntQueryInput",
+    "Output": "HuntQuery",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "changeSavedHunt",
+    "Method": "PUT",
+    "Path": "/api/hunt/queries/{id}",
+    "Title": "Change a saved hunt",
+    "Note": "Its owner or an administrator. Current version required (409). Keeping it shared needs no right; sharing it does. Audited (hunt.query.save).",
+    "Access": "user",
+    "Input": "HuntQueryInput",
+    "Output": "HuntQuery",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteSavedHunt",
+    "Method": "DELETE",
+    "Path": "/api/hunt/queries/{id}",
+    "Title": "Delete a saved hunt",
+    "Note": "Its owner or an administrator. Audited (hunt.query.delete) with the query.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "readSecretScanningOverview",
+    "Method": "GET",
+    "Path": "/api/secret-scanning",
+    "Title": "Read the Secret Scanning overview",
+    "Note": "Whether the scanner and masking at ingest are on, whether Observe keeps logs here, counts of findings (open, new in 24 hours, resolved, false positives, open per kind) on the Servers the reader may read (findings of no Server for administrators), the kinds detected, how the last scan went and what the reader may do.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSecretFindings",
+    "Method": "GET",
+    "Path": "/api/secret-scanning/findings",
+    "Title": "List secret findings",
+    "Note": "Newest sighting first, 100 by default and at most 500 (limit); before (a finding id) pages. status (open by default, resolved, false_positive, all), kind and server narrow it. Only Servers the reader may read. Never the secret: its kind, where it came from, when and how often, and the line with every secret masked.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecretFinding[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "markSecretFinding",
+    "Method": "POST",
+    "Path": "/api/secret-scanning/findings/{id}/status",
+    "Title": "Mark a secret finding",
+    "Note": "open, resolved (the secret was rotated) or false_positive, with a note of up to 500 characters (credentials in it masked). Needs an operator, the Detection Rules or Security Analysis right, or an administrator, read access to the finding's Server (404 otherwise) and write access to it (403 otherwise; findings of no Server need an administrator). Resolves its alert. A resolved secret seen again opens again. Audited (secrets.finding.status).",
+    "Access": "user",
+    "Input": "SecretStatusInput",
+    "Output": "SecretFinding",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSecretScanningSettings",
+    "Method": "GET",
+    "Path": "/api/secret-scanning/settings",
+    "Title": "Read the secret scanning settings",
+    "Note": "Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecretSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecretScanningSettings",
+    "Method": "PUT",
+    "Path": "/api/secret-scanning/settings",
+    "Title": "Save the secret scanning settings",
+    "Note": "alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.",
+    "Access": "admin",
+    "Input": "SecretSettings",
+    "Output": "SecretSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityDigest",
+    "Method": "GET",
+    "Path": "/api/security-reports/digest",
+    "Title": "Read the security digest",
+    "Note": "days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "SecurityDigest",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendSecurityDigest",
+    "Method": "POST",
+    "Path": "/api/security-reports/send",
+    "Title": "Send the security digest",
+    "Note": "Builds the digest over every Server for days 7 (default) or 30 and sends it to the Alerters as a security_report alert (info). One send a minute (429). Recorded under deliveries and audited (security.report.send).",
+    "Access": "admin",
+    "Input": "SecurityReportSend",
+    "Output": "SecurityReportSent",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listSentSecurityReports",
+    "Method": "GET",
+    "Path": "/api/security-reports/deliveries",
+    "Title": "List sent security reports",
+    "Note": "The last 100 reports sent to the Alerters, by hand or on schedule, with a one-line summary (counts of every Server). [] when there are none.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityReportDelivery[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSecurityReportSchedule",
+    "Method": "GET",
+    "Path": "/api/security-reports/settings",
+    "Title": "Read the security report schedule",
+    "Note": "Whether the weekly digest is sent (off by default), and on which day (0 Sunday to 6) and hour in which time zone (Monday 08:00 UTC by default).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "SecurityReportSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveSecurityReportSchedule",
+    "Method": "PUT",
+    "Path": "/api/security-reports/settings",
+    "Title": "Save the security report schedule",
+    "Note": "Current version required (409). Audited (security.report.settings).",
+    "Access": "admin",
+    "Input": "SecurityReportSettings",
+    "Output": "SecurityReportSettings",
+    "Params": [],
     "Status": 200
   },
   {
@@ -19971,7 +20205,7 @@
     "Method": "POST",
     "Path": "/api/mcp",
     "Title": "Model Context Protocol",
-    "Note": "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.",
+    "Note": "JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.",
     "Access": "admin",
     "Input": "MCPMessage",
     "Output": "MCPMessage",

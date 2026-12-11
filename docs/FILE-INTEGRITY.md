@@ -119,7 +119,8 @@ Administrators have a **Settings** tab:
   until it is cleared. Baselines and changes stay.
 - **Servers Scanned at Once**: 1 to 8 (2 by default).
 
-Changes are kept as long as the firewall's events (see the firewall settings), then deleted.
+Changes are kept as long as the firewall's events (see the firewall settings), or for the period chosen under
+Detections' [Retention](DETECTIONS.md#retention) tab, then deleted.
 
 ## Who can do what
 

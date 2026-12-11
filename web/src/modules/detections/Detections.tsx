@@ -29,6 +29,9 @@ import { useLiveRead } from "../firewall/live";
 import {
   caseModes,
   cleanDefinition,
+  coverageFilter,
+  coveragePercent,
+  coverageText,
   emptyDefinition,
   emptyRule,
   groupText,
@@ -37,6 +40,8 @@ import {
   kindLabel,
   kinds,
   mitreURL,
+  retentionKinds,
+  retentionProblems,
   ruleProblems,
   severities,
   severityLabel,
@@ -48,8 +53,11 @@ import {
   suggestSuppression,
   suppressionHours,
   type CaseMode,
+  type Coverage,
   type Detection,
   type Overview,
+  type RetentionKey,
+  type RetentionView,
   type Rule,
   type RuleInput,
   type RuleVersion,
@@ -59,12 +67,21 @@ import {
   type Suppression,
   type TestResult,
 } from "./model";
+import { draftKey } from "../hunt/model";
+import "./coverage.css";
 
-type TabId = "overview" | "hits" | "rules" | "settings";
+type TabId =
+  "overview" | "hits" | "rules" | "coverage" | "settings" | "retention";
 
 function tabFromHash(): TabId {
   const t = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab");
-  return t === "hits" || t === "rules" || t === "settings" ? t : "overview";
+  return t === "hits" ||
+    t === "rules" ||
+    t === "coverage" ||
+    t === "settings" ||
+    t === "retention"
+    ? t
+    : "overview";
 }
 
 function setHash(tab: TabId) {
@@ -1628,8 +1645,8 @@ function SettingsTab() {
           </Field>
         </div>
         <p className="help-text">
-          Hits are kept, and their addresses truncated, like the firewall's
-          events: see the firewall settings.
+          Addresses in hits are truncated like the firewall's events. How long
+          hits are kept is under Retention.
         </p>
       </Panel>
       <div className="form-actions">
@@ -1638,6 +1655,271 @@ function SettingsTab() {
         </button>
       </div>
     </form>
+  );
+}
+
+// RetentionTab sets how long each kind of security analytics data is kept
+// (docs/DETECTIONS.md#retention), for administrators.
+function RetentionTab() {
+  const [r, setR] = useState<RetentionView | null>(null),
+    [error, setError] = useState(""),
+    [notice, setNotice] = useState(""),
+    [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api<RetentionView>("/detections/retention")
+      .then(setR)
+      .catch((e) => setError(message(e)));
+  }, []);
+  if (!r)
+    return error ? (
+      <ErrorBox error={error} />
+    ) : (
+      <LoadingPlaceholder label="Loading retention…" kind="card" />
+    );
+  const problems = retentionProblems(r);
+  async function save() {
+    if (!r || problems.length) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const {
+        eventDays: _e,
+        fullAddressDays: _f,
+        caseKeepClosedDays: _c,
+        ...body
+      } = r;
+      setR(await api<RetentionView>("/detections/retention", "PUT", body));
+      setNotice("Retention saved. The hourly upkeep applies it.");
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const set = (key: RetentionKey, v: number) => setR({ ...r, [key]: v });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <ErrorBox error={error} />
+      {notice && (
+        <div className="notice" role="status">
+          {notice}
+        </div>
+      )}
+      <Panel title="How Long Data Is Kept">
+        <p className="help-text">
+          Open hits and open secret findings are never removed. Security events
+          are kept {r.eventDays.toLocaleString("en")} days and addresses are
+          kept whole {r.fullAddressDays.toLocaleString("en")} days (firewall
+          settings). Closed Cases:{" "}
+          {r.caseKeepClosedDays
+            ? `${r.caseKeepClosedDays.toLocaleString("en")} days`
+            : "kept"}{" "}
+          (Case settings).
+        </p>
+        <div className="form-grid">
+          {retentionKinds.map((k) => {
+            const follows = k.follows && r[k.key] === 0;
+            return (
+              <fieldset key={k.key} className="retention-kind">
+                <legend>{k.label}</legend>
+                {k.follows && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={follows}
+                      onChange={(e) =>
+                        set(
+                          k.key,
+                          e.target.checked ? 0 : Math.max(k.min, r.eventDays),
+                        )
+                      }
+                    />{" "}
+                    As Long as Security Events (
+                    {r.eventDays.toLocaleString("en")} Days)
+                  </label>
+                )}
+                {!follows && (
+                  <Field
+                    label="Days"
+                    hint={`${k.min.toLocaleString("en")} to ${k.max.toLocaleString("en")}.`}
+                  >
+                    <input
+                      type="number"
+                      min={k.min}
+                      max={k.max}
+                      step={1}
+                      value={r[k.key]}
+                      onChange={(e) => set(k.key, Number(e.target.value))}
+                    />
+                  </Field>
+                )}
+              </fieldset>
+            );
+          })}
+        </div>
+        {problems.length > 0 && (
+          <ul className="form-problems" role="alert">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+      <div className="form-actions">
+        <button
+          type="submit"
+          className="primary"
+          disabled={busy || problems.length > 0}
+        >
+          Save Retention
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function CoverageTab({ version }: { version: number }) {
+  const [data, setData] = useState<Coverage | null>(null),
+    [error, setError] = useState(""),
+    [show, setShow] = useState<"all" | "gaps" | "covered" | "hits">("all");
+  useEffect(() => {
+    api<Coverage>("/detections/coverage")
+      .then((c) => {
+        setData(c);
+        setError("");
+      })
+      .catch((e) => setError(message(e)));
+  }, [version]);
+  if (!data)
+    return error ? (
+      <ErrorBox error={error} />
+    ) : (
+      <LoadingPlaceholder label="Loading coverage…" kind="card" />
+    );
+  const tactics = coverageFilter(data, show);
+  return (
+    <>
+      <MetricStrip
+        label="ATT&CK coverage"
+        items={[
+          {
+            label: "Techniques Covered",
+            value: `${data.totals.covered} of ${data.totals.techniques}`,
+            detail: `${coveragePercent(data)}%`,
+          },
+          { label: "Rules Not Enabled", value: data.totals.drafted },
+          { label: "Gaps", value: data.totals.gaps },
+          {
+            label: "With Hits",
+            value: data.totals.withHits,
+            detail: "last 30 days",
+          },
+        ]}
+      />
+      <div className="toolbar" role="group" aria-label="Coverage view">
+        <Field label="Show">
+          <select
+            value={show}
+            onChange={(e) => setShow(e.target.value as typeof show)}
+          >
+            <option value="all">Every Technique</option>
+            <option value="gaps">Gaps and Rules Not Enabled</option>
+            <option value="covered">Covered</option>
+            <option value="hits">With Hits in 30 Days</option>
+          </select>
+        </Field>
+        <HelpTip as="span" doc="detections">
+          Rules count toward the techniques their attack.tNNNN tags name;
+          sub-techniques count toward their technique. Hits are of the Servers
+          you can read.
+        </HelpTip>
+      </div>
+      {tactics.length === 0 ? (
+        <Empty title="Nothing to Show">
+          No technique matches this view. Choose Every Technique to see the
+          whole matrix.
+        </Empty>
+      ) : (
+        <div className="coverage-matrix">
+          {tactics.map((ta) => (
+            <section
+              key={ta.id}
+              className="coverage-tactic"
+              aria-labelledby={`tactic-${ta.id}`}
+            >
+              <h3 id={`tactic-${ta.id}`}>
+                {ta.name}{" "}
+                <span className="muted">
+                  {ta.covered} of{" "}
+                  {data.tactics.find((t) => t.id === ta.id)?.techniques
+                    .length ?? 0}
+                </span>
+              </h3>
+              <ul className="plain-list">
+                {ta.techniques.map((t) => {
+                  const st = coverageText(t);
+                  return (
+                    <li key={t.id} className={`coverage-cell ${t.status}`}>
+                      <a
+                        href={mitreURL(t.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="coverage-name"
+                      >
+                        {t.id} {t.name}
+                      </a>
+                      <Status tone={st.tone}>{st.text}</Status>
+                      {t.hits30d > 0 && (
+                        <span className="muted">
+                          {t.hits30d.toLocaleString()} hits
+                        </span>
+                      )}
+                      {t.rules.length > 0 && (
+                        <ul className="plain-list coverage-rules">
+                          {t.rules.map((r) => (
+                            <li key={r.id + r.tag}>
+                              {r.name}
+                              {r.tag !== t.id && (
+                                <span className="muted"> ({r.tag})</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {data.other.length > 0 && show === "all" && (
+        <Panel title="Other Techniques Rules Name">
+          <ul className="plain-list">
+            {data.other.map((t) => (
+              <li key={t.id}>
+                <a href={mitreURL(t.id)} target="_blank" rel="noreferrer">
+                  {t.id}
+                </a>{" "}
+                {t.rules.map((r) => r.name).join(", ")}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      <p className="help-text">
+        The matrix is the part of MITRE ATT&CK for Enterprise that can happen on
+        Linux Servers, containers and WeManageIt itself. ATT&CK is a registered
+        trademark of The MITRE Corporation.
+      </p>
+    </>
   );
 }
 
@@ -1683,6 +1965,18 @@ export default function DetectionsPage({ user }: { user: User }) {
   }, [load]);
   useLive(["api:/detections"], load);
   useLiveRead(load, 15, paused || tab !== "overview");
+  // A hunt's Make a Rule leaves a draft here (docs/HUNTING.md).
+  useEffect(() => {
+    const raw = sessionStorage.getItem(draftKey);
+    if (!raw) return;
+    sessionStorage.removeItem(draftKey);
+    try {
+      const start = JSON.parse(raw) as RuleInput;
+      setEditing({ start: { ...emptyRule(), ...start, status: "draft" } });
+    } catch {
+      /* a draft that does not read is dropped */
+    }
+  }, []);
   const changed = () => {
     setVersion((v) => v + 1);
     void load();
@@ -1695,7 +1989,13 @@ export default function DetectionsPage({ user }: { user: User }) {
     { id: "overview", label: "Overview" },
     { id: "hits", label: "Hits" },
     { id: "rules", label: "Rules" },
-    ...(admin ? [{ id: "settings", label: "Settings" }] : []),
+    { id: "coverage", label: "Coverage" },
+    ...(admin
+      ? [
+          { id: "settings", label: "Settings" },
+          { id: "retention", label: "Retention" },
+        ]
+      : []),
   ];
   const canManage = overview?.canManage ?? false;
   const canAudit = overview?.canAudit ?? admin;
@@ -1766,7 +2066,9 @@ export default function DetectionsPage({ user }: { user: User }) {
             onChanged={changed}
           />
         )}
+        {tab === "coverage" && <CoverageTab version={version} />}
         {tab === "settings" && admin && <SettingsTab />}
+        {tab === "retention" && admin && <RetentionTab />}
       </Tabs>
       {hit && (
         <HitDialog

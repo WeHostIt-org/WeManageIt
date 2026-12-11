@@ -43,6 +43,7 @@ import {
 } from "../detections/model";
 import { ActionDialog } from "../crowdsec/CrowdSec";
 import { BanDialog } from "../fail2ban/Fail2ban";
+import type { ServerFail2ban } from "../fail2ban/model";
 import {
   addresses,
   caseHash,
@@ -1367,7 +1368,30 @@ function BanChooser({
     [server, setServer] = useState(c.servers[0]?.id ?? ""),
     [address, setAddress] = useState(known[0] ?? ""),
     [open, setOpen] = useState(false),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    // jails are the Fail2ban jails the chosen Server runs; null while they
+    // are read.
+    [jails, setJails] = useState<string[] | null>(null),
+    [jailError, setJailError] = useState("");
+  useEffect(() => {
+    if (tool !== "fail2ban" || !server) return;
+    let live = true;
+    setJails(null);
+    setJailError("");
+    api<ServerFail2ban>(`/environments/${server}/fail2ban`)
+      .then((d) => {
+        if (live) setJails(d.state === "ok" ? d.jails.map((j) => j.name) : []);
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        setJails([]);
+        setJailError(message(e));
+      });
+    return () => {
+      live = false;
+    };
+  }, [tool, server]);
+  const noJails = tool === "fail2ban" && jails !== null && jails.length === 0;
   async function record(id: string) {
     try {
       onRecorded(
@@ -1397,7 +1421,7 @@ function BanChooser({
       <BanDialog
         environment={server}
         address={address}
-        jails={["sshd"]}
+        jails={jails ?? []}
         onClose={() => setOpen(false)}
         onDone={(r) => void record(r.id)}
       />
@@ -1453,13 +1477,25 @@ function BanChooser({
               ))}
             </datalist>
           </Field>
+          {noJails && (
+            <p className="panel-note" role="status">
+              {jailError
+                ? `Could not read this Server's Fail2ban jails: ${jailError}`
+                : "This Server runs no Fail2ban jails that WeManageIt has read, so there is nowhere to ban the address. Choose another Server or CrowdSec."}
+            </p>
+          )}
         </>
       )}
       <div className="form-actions">
         <button
           type="button"
           className="primary"
-          disabled={!server || !address.trim() || tools.length === 0}
+          disabled={
+            !server ||
+            !address.trim() ||
+            tools.length === 0 ||
+            (tool === "fail2ban" && (jails === null || jails.length === 0))
+          }
           onClick={() => setOpen(true)}
         >
           Continue
