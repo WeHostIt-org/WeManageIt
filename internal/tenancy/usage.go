@@ -51,7 +51,7 @@ func meterState(used int64, l Limit) string {
 func (m *Module) meters(used map[string]int64, limits Limits) []Meter {
 	out := []Meter{}
 	for _, k := range Kinds {
-		if !m.has(k.Key) {
+		if !m.has(k.Key) || k.PerServer {
 			continue
 		}
 		l := limits[k.Key]
@@ -595,7 +595,7 @@ func (m *Module) GetOverview(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Overview{Kinds: []Kind{}, Consumers: []Consumer{}}
 	for _, k := range Kinds {
-		if !m.has(k.Key) || k.Period == "minute" {
+		if !m.has(k.Key) || k.Period == "minute" || k.PerServer {
 			continue
 		}
 		out.Kinds = append(out.Kinds, k)

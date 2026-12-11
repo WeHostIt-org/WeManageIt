@@ -65,6 +65,27 @@ The **Notifications** tab is your inbox in this tenant: mark items read or unrea
 
 The **Servers** tab lists the servers your provider offers your tenant: **Shared** ones, where other tenants run work too, and **Dedicated** ones, for your tenant alone. Each shows whether its agent is connected and whether it can run your work yet. Select a server to see your own containers on it: their names, images, state, Compose project and ports. Other tenants' containers and the provider's own never show, and nothing about the server itself (its address, operating system or what else runs there) is shown. A server that is not offered to your tenant answers **Server not found**, exactly as one that does not exist.
 
+Operators, Admins and Owners can also act on their containers there:
+
+- **Start**, **Stop** and **Restart** a container.
+- **Remove** a container: type its name to confirm. Choose **Also Remove Its Volumes** to remove the named volumes it uses as well; a volume another container still uses is kept.
+- **New Container**: a name, an image that is already on the server, memory, CPU and process limits (all required), and optionally published ports (1024 and above), environment variables, a command, a restart policy, a network and named volumes. WeManageIt makes the network and volumes for your tenant when they do not exist yet, then creates and starts the container.
+
+Your provider may cap, per server, how many containers your tenant has there and the total memory and CPU they may use. A container or Stack that would pass a cap is refused with a message saying which one; stopped containers count too. Your provider may also pause changes on a server for a while (for maintenance); actions are then refused until the pause ends.
+
+Images are not downloaded for tenants: use the images your provider has put on the server, and ask them for others.
+
+## Stacks
+
+The **Stacks** tab lists your Compose Stacks, by server, with their services. Viewers and Billing members can open a Stack to read its Compose file. Operators, Admins and Owners can:
+
+- **New Stack**: choose a server, a name and paste a Compose file. WeManageIt checks the file, saves it and deploys it.
+- **Edit**: change the Compose file and deploy it again.
+- **Deploy**, **Start**, **Stop** and **Restart** a Stack.
+- **Remove** a Stack: type its name to confirm. This takes its containers and networks down and forgets the Stack; choose **Also Remove Its Volumes** to remove its named volumes too.
+
+A Stack's Compose file is checked before anything runs. Every service needs `mem_limit`, `cpus` and `pids_limit` (or the same under `deploy.resources.limits`), and must use an image already on the server. These are refused: host paths and the Docker socket as volumes, privileged services, added capabilities, devices and GPUs, host networking and the server's other namespaces, security options, sysctls and ulimits, other runtimes, ports below 1024 or on one of the server's addresses, ports another container already publishes, external networks and volumes, `extends`, `include`, `build`, `env_file`, secrets and configs, a project `name`, labels starting with `io.wemanageit.` or `com.docker.`, YAML anchors, merge keys, duplicate keys and tags, and variables (write a dollar sign as `$$`). A refused file is not saved, and the message says what to change. Stacks your provider made with other sources (bundles, files on the server or Git) are not shown in your tenant.
+
 ## Logs
 
 The **Logs** tab searches the lines your containers wrote, newest first, on the servers offered to your tenant. Narrow it by server, by container or by text, and choose how far back to look (up to seven days). Only your own containers' lines are ever read: WeManageIt adds the filter itself, from which tenant created each container, and never from anything a container writes. Logs show only when your provider has Observe turned on.
@@ -123,6 +144,7 @@ A **plan** is a named set of limits you give tenants. For each quantity it has a
 | Flow Runs per Month | New runs are refused until the month ends (UTC) |
 | API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
 | Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
+| Containers per Server, Container Memory per Server, Container CPUs per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory is in bytes and CPUs in thousandths of a CPU |
 
 Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused. If WeManageIt could not put a limit in place in its database (for example while the database was busy at start), **Instance Health** warns until a restart does.
 
@@ -147,6 +169,8 @@ A server takes no tenant work until platform staff with **Tenant Administration*
 Before saving, WeManageIt asks the server's agent what runs there, so the server must be online. A server with another tenant's containers cannot be dedicated. Ending a dedication, or taking a server back, while tenant containers run there asks you to type the server's name; those containers keep running. Each change needs a recent sign-in and is recorded in the platform's trail and in the Activity of a tenant that gains or loses a dedication.
 
 Tenant containers run only from images already on the server: tenants cannot pull images, so a tenant cannot make a server fetch from an internal address, and the platform's registry credentials never reach a tenant's work. Pull the images a tenant needs as the platform first.
+
+A tenant's changes on a server follow the **Change Calendar**: while a freeze that blocks or asks for approval covers the server, the tenant's container and Stack actions there are refused (tenants cannot ask for approvals). A freeze in warning mode lets them through.
 
 Tenant work goes only to servers whose agent enforces the tenant rules; the Servers tab marks older agents **Needs an upgrade for tenants**. Upgrading the agent is enough.
 

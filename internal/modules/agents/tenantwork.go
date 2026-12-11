@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -178,6 +179,61 @@ func (m *Module) TenantContainers(ctx context.Context, id string) ([]TenantConta
 		out = append(out, tc)
 	}
 	return out, nil
+}
+
+// TenantDocker sends one Docker Engine API request to server id's agent as
+// the context's tenant (TN5, the tenant view's writes): start prepares and
+// checks it against the workload policy before anything is queued, and the
+// agent checks it again and resolves every object it names to one of the
+// tenant's. It answers the agent's status and at most 16 MiB of its body.
+// A platform context is refused: it has no tenant to act for.
+func (m *Module) TenantDocker(ctx context.Context, id, method, path string, body []byte) (int, []byte, error) {
+	if _, ok := tenantWork(ctx); !ok {
+		return 0, nil, errNoServer
+	}
+	task := agentprotocol.Task{Kind: "docker", Method: method, Path: path}
+	if len(body) > 0 {
+		task.Header = http.Header{"Content-Type": []string{"application/json"}}
+		task.Body = body
+	}
+	res, err := m.stream(ctx, id, task)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer res.Body.Close()
+	out, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	if err != nil {
+		return 0, nil, errors.New("The server's agent stopped answering")
+	}
+	return res.StatusCode, out, nil
+}
+
+// TenantCompose runs a Compose action (validate, deploy, create, images,
+// down) on an inline Compose file as the context's tenant, under the
+// project Core names t<tenant>-<project>; it answers Compose's output (at
+// most 1 MiB). The policy and the agent check the file as for every
+// tenant task.
+func (m *Module) TenantCompose(ctx context.Context, id, action, project, definition string) (string, error) {
+	if _, ok := tenantWork(ctx); !ok {
+		return "", errNoServer
+	}
+	var out limitedBuffer
+	err := m.Compose(ctx, id, action, project, definition, &out)
+	return out.String(), err
+}
+
+// limitedBuffer keeps the first MiB written to it.
+type limitedBuffer struct{ strings.Builder }
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if room := 1<<20 - b.Len(); room > 0 {
+		if len(p) > room {
+			b.Builder.Write(p[:room])
+		} else {
+			b.Builder.Write(p)
+		}
+	}
+	return len(p), nil
 }
 
 // TenantContainer is one of a tenant's containers, as the tenant sees it:

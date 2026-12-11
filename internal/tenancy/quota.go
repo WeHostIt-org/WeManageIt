@@ -61,6 +61,11 @@ type Kind struct {
 	// Needs are the tables Used reads; a kind whose tables this Core does
 	// not have is left out.
 	Needs []string `json:"-"`
+	// PerServer kinds cap what a tenant's containers reserve on each server
+	// offered to it (TN5): they are counted from what the server's agent
+	// reports when the tenant creates or deploys there (workloads.go), not
+	// from rows, so usage pages do not show them.
+	PerServer bool `json:"perServer,omitempty"`
 }
 
 // monthStart is the first instant of the current calendar month in UTC.
@@ -105,6 +110,11 @@ var Kinds = []Kind{
 		Group: `SELECT r.tenant_id,count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id<>1 AND r.removed_at IS NULL AND z.expires_at>now() GROUP BY 1`, Needs: []string{"sessions", "tenant_members"}},
 	// The API rate is enforced by the gate, per Core, per minute.
 	{Key: "api_requests", Label: "API Requests per Minute", Noun: "API requests a minute", Unit: "requests", Period: "minute"},
+	// Caps on a tenant's containers on each offered server (TN5), enforced
+	// by Core when the tenant creates a container or deploys a Stack.
+	{Key: "containers", Label: "Containers per Server", Noun: "containers on this server", Unit: "count", PerServer: true},
+	{Key: "container_memory", Label: "Container Memory per Server", Noun: "bytes of container memory on this server", Unit: "bytes", PerServer: true},
+	{Key: "container_cpus", Label: "Container CPUs per Server", Noun: "thousandths of a CPU on this server", Unit: "millicpus", PerServer: true},
 }
 
 // KindOf finds a kind by key.
@@ -146,7 +156,7 @@ func (l Limits) clean() (Limits, string) {
 		if v.Soft != nil && v.Hard != nil && *v.Soft > *v.Hard {
 			return nil, k.Label + ": the warning level cannot be above the limit"
 		}
-		if k.Period == "minute" && v.Soft != nil {
+		if (k.Period == "minute" || k.PerServer) && v.Soft != nil {
 			return nil, k.Label + " has a limit only, no warning level"
 		}
 		out[key] = v

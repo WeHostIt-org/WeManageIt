@@ -52,6 +52,20 @@ type Module struct {
 	// it from the agents module. Its error is "Server not found" for a
 	// server not offered to the tenant.
 	TenantContainers func(ctx context.Context, id string) (any, error)
+	// TenantDocker sends one Docker Engine API request, and TenantCompose
+	// one Compose action on an inline file, to a server's agent as the
+	// context's tenant (workloads.go); the server sets both from the agents
+	// module, whose one gate prepares and checks every tenant task against
+	// the workload policy, and the agent checks it again.
+	TenantDocker  func(ctx context.Context, server, method, path string, body []byte) (int, []byte, error)
+	TenantCompose func(ctx context.Context, server, action, project, definition string) (string, error)
+	// ChangeAllowed asks the Change Calendar whether a tenant's change on a
+	// server may happen now; its error is the refusal the tenant sees.
+	ChangeAllowed func(ctx context.Context, kind, server, label string) error
+	// Seal and Open seal and open a Stack's Compose file as the Stacks
+	// module stores it (the platform's vault).
+	Seal func(string) string
+	Open func(string) (string, error)
 	// Logs and Metrics answer the tenant's log and metric queries; the
 	// server sets them from the observability module, which builds the
 	// tenant's scope itself.

@@ -69,6 +69,17 @@ func Register(private, public *http.ServeMux, m *core.Module) {
 	// The tenant's servers and containers, and their logs and metrics (TN5).
 	private.HandleFunc("GET /api/tenant/servers", m.OwnServers)
 	private.HandleFunc("GET /api/tenant/servers/{id}/containers", m.OwnServerContainers)
+	// Writes on the tenant's own containers and inline Compose Stacks (TN5):
+	// Operators and above, through the workload policy.
+	private.HandleFunc("POST /api/tenant/servers/{id}/containers", m.CreateContainer)
+	private.HandleFunc("POST /api/tenant/servers/{id}/containers/{container}/{action}", m.ContainerAction)
+	private.HandleFunc("DELETE /api/tenant/servers/{id}/containers/{container}", m.RemoveContainer)
+	private.HandleFunc("GET /api/tenant/stacks", m.OwnStacks)
+	private.HandleFunc("POST /api/tenant/stacks", m.CreateStack)
+	private.HandleFunc("GET /api/tenant/stacks/{id}", m.OwnStack)
+	private.HandleFunc("PUT /api/tenant/stacks/{id}", m.UpdateStack)
+	private.HandleFunc("POST /api/tenant/stacks/{id}/{action}", m.StackAction)
+	private.HandleFunc("DELETE /api/tenant/stacks/{id}", m.RemoveStack)
 	private.HandleFunc("GET /api/tenant/logs", m.OwnLogs)
 	private.HandleFunc("GET /api/tenant/metrics", m.OwnMetrics)
 	// Invitation pages: rate limited per address, small bodies only.

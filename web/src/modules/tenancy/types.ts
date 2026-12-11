@@ -130,6 +130,7 @@ export type TenantView = {
 export const tenantSectionKeys = [
   "tenant/overview",
   "tenant/servers",
+  "tenant/stacks",
   "tenant/logs",
   "tenant/notifications",
   "tenant/members",
@@ -207,9 +208,12 @@ export type Limits = Record<string, Limit>;
 export type QuotaKind = {
   key: string;
   label: string;
-  unit: "count" | "bytes" | "tokens" | "requests";
+  unit: "count" | "bytes" | "tokens" | "requests" | "millicpus";
   period: "" | "month" | "minute";
   enforced: boolean;
+  /** perServer caps a tenant's containers on each offered server; it is
+   * counted on the server, so usage pages do not show it. */
+  perServer?: boolean;
 };
 
 /** Meter is one kind's use against its limits. */

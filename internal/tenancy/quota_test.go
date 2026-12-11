@@ -335,7 +335,10 @@ func TestQuotaKinds(t *testing.T) {
 		if k.Enforced && (k.Table == "" || k.Used == "" || k.Group == "" || !strings.Contains(k.Used, "$T")) {
 			t.Fatalf("%s: incomplete", k.Key)
 		}
-		if k.Period != "minute" && (k.Used == "" || k.Group == "") {
+		if k.PerServer && (k.Enforced || k.Used != "" || k.Group != "" || k.Period != "") {
+			t.Fatalf("%s: a per-server cap is counted on the server, not from rows", k.Key)
+		}
+		if k.Period != "minute" && !k.PerServer && (k.Used == "" || k.Group == "") {
 			t.Fatalf("%s: not metered", k.Key)
 		}
 	}
