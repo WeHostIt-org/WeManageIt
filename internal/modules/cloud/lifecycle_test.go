@@ -124,7 +124,8 @@ func TestCreateOnce(t *testing.T) {
 	if !strings.HasPrefix(x.UserData, "#cloud-config\n") || !strings.Contains(x.UserData, "/agent/v1/install.sh") || !strings.Contains(x.UserData, "--name ''web-7''") {
 		t.Fatal("user data:", x.UserData)
 	}
-	if len(c.gated) != 1 || c.gated[0] {
+	// Asked when the change is requested and again when it runs.
+	if len(c.gated) != 2 || c.gated[0] || c.gated[1] {
 		t.Fatal("the change calendar was not asked as a manual change:", c.gated)
 	}
 	// Linking: the agent enrols under the server's name.

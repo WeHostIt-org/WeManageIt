@@ -60,7 +60,7 @@ The estimated monthly cost comes from the provider's price for the server where 
 
 - **The name** is a host name (lower-case letters, digits and hyphens). The new server's agent enrols under it, so no Server or cloud server may have it already.
 - **The rails** are checked when you ask, and again just before the request is sent: the number of servers, the size, the estimated monthly cost with this server added, and a known price. Servers whose create is waiting, running or has an unknown outcome all count. A type with no known price at that location is refused.
-- **Checks**: you may be asked to sign in again; the change calendar is asked as for other changes (a freeze refuses it); and when **Creating a server needs an approval** is on in Settings, it waits in Approvals until an administrator approves it.
+- **Checks**: you may be asked to sign in again; the change calendar is asked as for other changes, when you ask and again when the change runs (a freeze refuses it, and a change that waited for its approval into a freeze fails without sending anything); and when **Creating a server needs an approval** is on in Settings, it waits in Approvals until an administrator approves it.
 - **Once**: only the active Core sends creates. Each create carries its request ID as a tag. Before the request goes out it is recorded as sending; if the answer is lost, the Core crashes or another Core takes over, WeManageIt looks the server up by that tag and never sends the create again. When nothing is found after 15 minutes the outcome is **Unknown**: the record keeps counting against the rails, a critical alert asks you to check the account, and if the server turns up later with its tags it is adopted.
 
 ### Enrolment
@@ -82,7 +82,9 @@ WeManageIt never destroys:
 - a server it did not create: one found in the account, or one marked Unknown;
 - a server whose tags at the provider do not match WeManageIt's record (both this installation's ID and the record ID must match). This is checked on a fresh read from the provider when you ask and again just before the delete is sent; a mismatch sends nothing, raises a critical alert and stops treating the server as WeManageIt's;
 - a server with delete protection at the provider, **Protect** on in WeManageIt, or data volumes attached;
-- more than five servers per connection in an hour, together.
+- more than five servers per connection in an hour, together, counted when the destroys are sent (so changes approved at the same time cannot pass it).
+
+Everything above, the kill switch, the change calendar and the connection's **Allow Destroy** are checked again from fresh records immediately before every delete is sent, including a delete sent again after the provider's answer was lost. A destroy only ever deletes the provider server it was asked and approved for.
 
 **Protect** in a server's details marks a server WeManageIt created so that it is never destroyed through WeManageIt. Removing protection asks you to sign in again.
 

@@ -764,8 +764,10 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 		return err
 	}
 	// The kill switch again, under the lock: one flipped since is obeyed.
+	// FOR SHARE: turning it on waits for this claim, so a change claimed
+	// after it is never sent.
 	var paused bool
-	if err = tx.QueryRow(ctx, `SELECT paused FROM cloud_settings WHERE id`).Scan(&paused); err != nil || paused {
+	if err = tx.QueryRow(ctx, `SELECT paused FROM cloud_settings WHERE id FOR SHARE`).Scan(&paused); err != nil || paused {
 		return err
 	}
 	o, ok, err := m.claim(ctx, tx, id)
@@ -785,6 +787,12 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	}
 	if err != nil || !c.Actions {
 		return refuse("The connection no longer allows changes; nothing was sent")
+	}
+	// The change calendar again: a freeze that began while the change
+	// waited for its approval is obeyed.
+	label := "Create cloud server " + o.request["name"] + " (" + o.request["type"] + ", " + o.request["location"] + ") on " + c.Name
+	if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server.create", label, nil, o.origin == "autoscale"); err != nil {
+		return refuse("The change calendar refuses it now: " + clip(err.Error(), 200) + "; nothing was sent")
 	}
 	// The rails again, under the lock, with this server counted once.
 	if _, _, _, err := m.checkRails(ctx, tx, c, o.request["type"], o.request["location"], o.server); err != nil {
@@ -954,29 +962,29 @@ func (m *Module) runDestroy(ctx context.Context, id string) error {
 	if err = m.lockProvider(ctx, tx, provider); err != nil {
 		return err
 	}
+	// FOR SHARE: turning the kill switch on waits for this claim, so a
+	// change claimed after it is never sent.
 	var paused bool
-	if err = tx.QueryRow(ctx, `SELECT paused FROM cloud_settings WHERE id`).Scan(&paused); err != nil || paused {
+	if err = tx.QueryRow(ctx, `SELECT paused FROM cloud_settings WHERE id FOR SHARE`).Scan(&paused); err != nil || paused {
 		return err
 	}
 	o, ok, err := m.claim(ctx, tx, id)
 	if err != nil || !ok {
 		return err
 	}
+	// The hourly cap, counted by the destroys actually sent and under the
+	// connection's lock: changes approved together, a restart or a new
+	// leader cannot pass it.
+	var sent int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM cloud_operations WHERE provider_id::text=$1 AND kind='destroy' AND id::text<>$2 AND state IN ('sending','sent','done') AND sent_at > $3`,
+		o.provider, o.id, m.now().UTC().Add(-time.Hour)).Scan(&sent); err != nil {
+		return err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
-	sv, err := m.server(ctx, o.server)
-	if err != nil {
-		m.finish(ctx, o, "failed", "", "The server's record is gone; nothing was destroyed", "")
-		return nil
-	}
-	c, err := m.connection(ctx, o.provider)
-	if err != nil {
-		m.finish(ctx, o, "failed", "", "The connection is gone; nothing was destroyed", "")
-		return nil
-	}
-	if why := destroyable(sv, c); why != "" {
-		m.finish(ctx, o, "failed", "", why+"; nothing was destroyed", "")
+	if sent >= destroyCap {
+		m.finish(ctx, o, "failed", "", fmt.Sprintf("At most %d servers are destroyed on a connection in an hour; nothing was destroyed", destroyCap), "")
 		return nil
 	}
 	p, _, err := m.provider(ctx, o.provider)
@@ -984,10 +992,72 @@ func (m *Module) runDestroy(ctx context.Context, id string) error {
 		m.finish(ctx, o, "failed", "", clip(err.Error(), 200)+"; nothing was destroyed", "")
 		return nil
 	}
-	return m.sendDestroy(ctx, p, o, sv)
+	return m.sendDestroy(ctx, p, o)
 }
 
-func (m *Module) sendDestroy(ctx context.Context, p Provider, o opRow, sv Server) error {
+// mayDestroy is checked immediately before every DELETE, the first and
+// any sent again after a lost answer, from fresh records: the kill switch,
+// the connection allowing destroys, WeManageIt's record of the server
+// (created here, not protected, no volumes), the server being the one the
+// change was asked and approved for, and the change calendar. The
+// provider's tags are proved after it, by owned.
+func (m *Module) mayDestroy(ctx context.Context, o opRow, sv Server) string {
+	st, _, err := m.settings(ctx)
+	if err != nil {
+		return "Could not read the Cloud settings"
+	}
+	if st.Paused {
+		return errPaused.Error()
+	}
+	c, err := m.connection(ctx, o.provider)
+	if err != nil || sv.ProviderID != o.provider {
+		return "The connection is gone"
+	}
+	if sv.State == "destroying" {
+		// Sent before, its answer lost: judged as the server was.
+		sv.State = o.request["priorState"]
+	}
+	if why := destroyable(sv, c); why != "" {
+		return why
+	}
+	if sv.ID != o.server || sv.ExternalID == "" || sv.ExternalID != o.request["externalId"] {
+		return "The server's record no longer names the server this change was asked for"
+	}
+	servers := []string{}
+	if sv.EnvironmentID != "" {
+		servers = append(servers, sv.EnvironmentID)
+	}
+	if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server.destroy", "Destroy cloud server "+sv.Name+" on "+c.Name, servers, o.origin == "autoscale"); err != nil {
+		return "The change calendar refuses it now: " + clip(err.Error(), 200)
+	}
+	return ""
+}
+
+// stopDestroy closes a destroy that may not go on, putting the server
+// back as it was.
+func (m *Module) stopDestroy(ctx context.Context, o opRow, sv Server, why string) {
+	if prior := o.request["priorState"]; prior != "" {
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state=$2 WHERE id::text=$1 AND state='destroying'`, sv.ID, prior)
+	}
+	if o.attempts > 1 {
+		msg := "The destroy was not confirmed, and was not sent again: " + why + ". Check the provider account."
+		m.finish(ctx, o, "failed", "", msg, "")
+		m.alert(ctx, "cloud-operation:"+o.id, "warning", "Destroying cloud server "+sv.Name+" is not confirmed", clip(msg, 300))
+		return
+	}
+	m.finish(ctx, o, "failed", "", why+"; nothing was destroyed", "")
+}
+
+func (m *Module) sendDestroy(ctx context.Context, p Provider, o opRow) error {
+	sv, err := m.server(ctx, o.server)
+	if err != nil {
+		m.finish(ctx, o, "failed", "", "The server's record is gone; nothing was destroyed", "")
+		return nil
+	}
+	if why := m.mayDestroy(ctx, o, sv); why != "" {
+		m.stopDestroy(ctx, o, sv, why)
+		return nil
+	}
 	_, found, err := m.owned(ctx, p, sv)
 	if err == nil && !found {
 		m.finish(ctx, o, "done", "destroyed", "", "The provider no longer has the server")
@@ -995,30 +1065,35 @@ func (m *Module) sendDestroy(ctx context.Context, p Provider, o opRow, sv Server
 	}
 	if err != nil {
 		if errors.Is(err, errOwnership) {
-			m.finish(ctx, o, "failed", "", err.Error(), "")
+			m.stopDestroy(ctx, o, sv, err.Error())
 			m.alert(ctx, "cloud-operation:"+o.id, "critical", "Cloud server "+sv.Name+" was not destroyed", err.Error())
 			_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET ownership='claimed' WHERE id::text=$1`, sv.ID)
 			return nil
 		}
 		if errors.Is(err, errUncertain) {
-			_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1`, o.id, clip(err.Error(), 300))
+			_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1 AND state IN ('sending','sent')`, o.id, clip(err.Error(), 300))
 			return nil
 		}
-		m.finish(ctx, o, "failed", "", clip(err.Error(), 300)+"; nothing was destroyed", "")
+		m.stopDestroy(ctx, o, sv, clip(err.Error(), 300))
 		return nil
+	}
+	if sv.State != "destroying" {
+		// The state to go back to, kept with the change for a second try.
+		o.request["priorState"] = sv.State
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET request=request || jsonb_build_object('priorState',$2::text) WHERE id::text=$1`, o.id, sv.State)
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state='destroying' WHERE id::text=$1`, sv.ID)
 	if err := p.Delete(ctx, sv.ExternalID); err != nil {
 		var pe *ProviderError
 		if errors.As(err, &pe) && pe.Definite {
-			_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state=$2 WHERE id::text=$1`, sv.ID, sv.State)
+			_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET state=$2 WHERE id::text=$1 AND state='destroying'`, sv.ID, o.request["priorState"])
 			m.finish(ctx, o, "failed", "", "The provider refused the destroy", pe.Error())
 			m.alert(ctx, "cloud-operation:"+o.id, "warning", "Destroying cloud server "+sv.Name+" failed", clip(pe.Error(), 300))
 			return nil
 		}
 		// Deleting a server by its ID is safe to repeat: the next round
-		// checks again and sends it again (at most three times).
-		_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1`, o.id, clip(err.Error(), 300))
+		// checks everything again and sends it again (at most three times).
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1 AND state IN ('sending','sent')`, o.id, clip(err.Error(), 300))
 		return nil
 	}
 	var key string
@@ -1035,6 +1110,9 @@ func (m *Module) reconcileDestroy(ctx context.Context, p Provider, o opRow) {
 	if err != nil {
 		return
 	}
+	if o.request == nil {
+		o.request = map[string]string{}
+	}
 	if o.attempts >= 3 {
 		m.finish(ctx, o, "failed", "", "The provider did not confirm the destroy after three tries", "")
 		m.alert(ctx, "cloud-operation:"+o.id, "warning", "Destroying cloud server "+sv.Name+" is not confirmed", "Check the provider account.")
@@ -1042,7 +1120,7 @@ func (m *Module) reconcileDestroy(ctx context.Context, p Provider, o opRow) {
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET attempts=attempts+1 WHERE id::text=$1`, o.id)
 	o.attempts++
-	_ = m.sendDestroy(ctx, p, o, sv)
+	_ = m.sendDestroy(ctx, p, o)
 }
 
 // checkEnrolment gives up on servers that did not enrol in time: the key

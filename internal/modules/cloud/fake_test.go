@@ -32,6 +32,9 @@ type fakeCloud struct {
 	// server and then answers 504 (the answer is lost), "fail" answers 503
 	// without creating, "refuse" answers 422.
 	createMode string
+	// deleteMode "fail" answers deletes 503 without deleting (the answer
+	// is uncertain to Core).
+	deleteMode string
 	// failAll answers every request 500 with errorText.
 	failAll   bool
 	errorText string
@@ -129,9 +132,14 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 	f.bodies = append(f.bodies, string(body))
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
-	failAll, text := f.failAll, f.errorText
+	failAll, text, deleteMode := f.failAll, f.errorText, f.deleteMode
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method == "DELETE" && deleteMode == "fail" {
+		w.WriteHeader(503)
+		_, _ = w.Write([]byte(`{"error":{"code":"unavailable","message":"try again"}}`))
+		return
+	}
 	if failAll {
 		w.WriteHeader(500)
 		_, _ = w.Write([]byte(`{"error":{"code":"server_error","message":` + strconv.Quote(text) + `}}`))
