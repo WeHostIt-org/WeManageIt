@@ -53,7 +53,7 @@ export function PluginConsole({
     setS({ ...start, phase: "opening" });
     try {
       const t = await api<{ path: string }>(
-        `/api/plugins/${encodeURIComponent(plugin)}/consoles/${encodeURIComponent(id)}/tickets`,
+        `/plugins/${encodeURIComponent(plugin)}/consoles/${encodeURIComponent(id)}/tickets`,
         "POST",
         { connection, args },
       );
