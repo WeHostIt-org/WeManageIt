@@ -5,16 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/netip"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/intrusion"
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/workspaces"
@@ -67,48 +66,17 @@ type Request struct {
 // protected are the ranges never banned: the settings' list, WeManageIt's
 // own address and the requester's address.
 func (m *Module) protected(ctx context.Context, s Settings, client string) []netip.Prefix {
-	var out []netip.Prefix
-	for _, p := range s.Protected {
-		if pr, err := parsePrefix(p); err == nil {
-			out = append(out, pr)
-		}
-	}
-	if client != "" {
-		if pr, err := parsePrefix(client); err == nil {
-			out = append(out, pr)
-		}
-	}
+	public := ""
 	if m.PublicURL != nil {
-		if u, err := url.Parse(m.PublicURL(ctx)); err == nil && u.Hostname() != "" {
-			if a, err := netip.ParseAddr(u.Hostname()); err == nil {
-				out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
-			} else {
-				ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-				ips, _ := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
-				cancel()
-				for _, a := range ips {
-					out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
-				}
-			}
-		}
+		public = m.PublicURL(ctx)
 	}
-	return out
+	return intrusion.Protected(ctx, s.Protected, client, public)
 }
 
-func covers(ranges []netip.Prefix, a netip.Addr) bool {
-	a = a.Unmap()
-	for _, p := range ranges {
-		if p.Contains(a) {
-			return true
-		}
-	}
-	return false
-}
+func covers(ranges []netip.Prefix, a netip.Addr) bool { return intrusion.Covers(ranges, a) }
 
 // needsApproval reports whether the policy holds a request.
-func needsApproval(s Settings, op string) bool {
-	return s.Approval.Mode == "all" || s.Approval.Mode == "unban" && op == "unban"
-}
+func needsApproval(s Settings, op string) bool { return s.Approval.Needs(op) }
 
 func (m *Module) serverAction(op string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -140,56 +108,111 @@ func (m *Module) fleetAction(op string) http.HandlerFunc {
 	}
 }
 
+// BanService is Fail2ban bans for other parts of WeManageIt (Firewall
+// active response). It goes through the same checks as the HTTP API: an
+// administrator or operator, protected addresses refused, the Servers the
+// person may run things on only, Approvals when the policy asks, audited
+// and kept as a request. It does not ask for a recent sign-in; callers
+// acting on several Servers at once ask for one first.
+type BanService interface {
+	// AddBan bans in.Address in in.Jail on in.Servers; client is the
+	// requester's address, which is never banned.
+	AddBan(ctx context.Context, u platform.User, client string, in ActionInput) (Request, error)
+	// RemoveBan lifts the ban on in.Address on in.Servers (every Server
+	// banning it when empty), in in.Jail or every jail.
+	RemoveBan(ctx context.Context, u platform.User, client string, in ActionInput) (Request, error)
+}
+
+var _ BanService = (*Module)(nil)
+
+// AddBan implements BanService.
+func (m *Module) AddBan(ctx context.Context, u platform.User, client string, in ActionInput) (Request, error) {
+	return m.submit(ctx, nil, nil, u, client, "ban", in, true)
+}
+
+// RemoveBan implements BanService.
+func (m *Module) RemoveBan(ctx context.Context, u platform.User, client string, in ActionInput) (Request, error) {
+	return m.submit(ctx, nil, nil, u, client, "unban", in, true)
+}
+
+// refusal is a request refused, with its HTTP status.
+type refusal struct {
+	code int
+	msg  string
+}
+
+func (e *refusal) Error() string { return e.msg }
+
 // request checks a ban or unban, records it and runs it, or opens an
 // approval when the policy asks for one.
 func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in ActionInput, fleet bool) {
-	ctx := r.Context()
-	u := platform.CurrentUser(r)
+	req, err := m.submit(r.Context(), w, r, platform.CurrentUser(r), platform.ClientAddress(r), op, in, fleet)
+	if err != nil {
+		var rf *refusal
+		switch {
+		case errors.As(err, &rf):
+			platform.Error(w, rf.code, rf.msg)
+		case errors.Is(err, errAnswered):
+		default:
+			platform.Error(w, 500, "Could not record the request")
+		}
+		return
+	}
+	platform.JSON(w, 202, req)
+}
+
+// errAnswered is a request StepUp already answered.
+var errAnswered = errors.New("answered")
+
+// submit checks, records and launches a ban or unban. w and r are the HTTP
+// request when there is one (for the recent sign-in a fleet request may
+// need, and the audit entry's details).
+func (m *Module) submit(ctx context.Context, w http.ResponseWriter, r *http.Request, u platform.User, client, op string, in ActionInput, fleet bool) (Request, error) {
+	if u.Role != "admin" && u.Role != "operator" {
+		return Request{}, &refusal{403, "Banning and unbanning in Fail2ban needs an administrator or operator"}
+	}
 	addr, err := netip.ParseAddr(strings.TrimSpace(in.Address))
 	if err != nil || addr.Zone() != "" {
-		platform.Error(w, 400, "Give one IPv4 or IPv6 address")
-		return
+		return Request{}, &refusal{400, "Give one IPv4 or IPv6 address"}
 	}
 	addr = addr.Unmap()
 	in.Jail = strings.TrimSpace(in.Jail)
 	if op == "ban" && in.Jail == "" {
-		platform.Error(w, 400, "Choose the jail to ban the address in")
-		return
+		return Request{}, &refusal{400, "Choose the jail to ban the address in"}
 	}
 	s, err := m.Settings(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not read the Fail2ban settings")
-		return
+		return Request{}, err
 	}
-	if op == "ban" && covers(m.protected(ctx, s, platform.ClientAddress(r)), addr) {
-		platform.Audit(m.DB, r, "fail2ban.ban", addr.String(), "denied")
-		platform.Error(w, 400, "This address is protected: it is WeManageIt's own, yours or on the Fail2ban Never Ban list")
-		return
+	if op == "ban" && covers(m.protected(ctx, s, client), addr) {
+		entry := platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "fail2ban.ban", Resource: addr.String(), Outcome: "denied", Details: map[string]any{"reason": "protected"}}
+		if r != nil {
+			entry = platform.Entry(r, "fail2ban.ban", addr.String(), "denied", map[string]any{"reason": "protected"})
+		}
+		_ = platform.WriteAudit(ctx, m.DB, entry)
+		return Request{}, &refusal{400, "This address is protected: it is WeManageIt's own, yours or on the Fail2ban Never Ban list"}
 	}
 	steps, err := m.plan(ctx, u, op, addr, in, fleet)
 	if err != nil {
-		platform.Error(w, 400, err.Error())
-		return
+		return Request{}, &refusal{400, err.Error()}
 	}
 	servers := map[string]bool{}
 	for _, st := range steps {
 		servers[st.EnvironmentID] = true
 	}
-	if fleet && len(servers) > 1 && s.StepUpFleet && m.StepUp != nil && !m.StepUp(w, r) {
-		return
+	if r != nil && fleet && len(servers) > 1 && s.StepUpFleet && m.StepUp != nil && !m.StepUp(w, r) {
+		return Request{}, errAnswered
 	}
 	req := Request{ID: platform.ID(), Op: op, Address: addr.String(), Jail: in.Jail, Steps: steps, State: "queued", RequestedBy: u.Username, CreatedAt: m.now()}
 	raw, _ := json.Marshal(steps)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not record the request")
-		return
+		return req, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `INSERT INTO fail2ban_requests(id,op,jail,address,targets,state,requested_by,requested_by_name,requested_by_role,created_at)
  VALUES($1,$2,$3,$4,$5,'queued',$6,$7,$8,$9)`, req.ID, op, in.Jail, req.Address, raw, u.ID, u.Username, u.Role, req.CreatedAt); err != nil {
-		platform.Error(w, 500, "Could not record the request")
-		return
+		return req, err
 	}
 	details := map[string]any{"address": req.Address, "jail": in.Jail, "servers": len(servers), "request": req.ID}
 	if needsApproval(s, op) && m.OpenApproval != nil {
@@ -204,28 +227,31 @@ func (m *Module) request(w http.ResponseWriter, r *http.Request, op string, in A
 			DisallowSelf: s.Approval.NoSelfApproval, Groups: s.Approval.Groups, Roles: []string{"admin", "operator"},
 			Timeout: time.Duration(s.Approval.ExpiresHours) * time.Hour, StartedBy: u})
 		if err != nil {
-			platform.Error(w, 400, err.Error())
-			return
+			return req, &refusal{400, err.Error()}
 		}
 		req.State, req.ApprovalID = "approval", a.ID
 		if _, err = tx.Exec(ctx, `UPDATE fail2ban_requests SET state='approval',approval_id=$2 WHERE id=$1`, req.ID, a.ID); err != nil {
-			platform.Error(w, 500, "Could not record the request")
-			return
+			return req, err
 		}
 		details["approval"] = a.ID
 	}
 	if err = publishRequest(ctx, tx, steps); err != nil {
-		platform.Error(w, 500, "Could not record the request")
-		return
+		return req, err
 	}
-	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "fail2ban."+op, req.Address, "success", details)); err != nil || tx.Commit(ctx) != nil {
-		platform.Error(w, 500, "Could not record the request")
-		return
+	entry := platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "fail2ban." + op, Resource: req.Address, Outcome: "success", Details: details}
+	if r != nil {
+		entry = platform.Entry(r, "fail2ban."+op, req.Address, "success", details)
+	}
+	if err = platform.WriteAudit(ctx, tx, entry); err != nil {
+		return req, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return req, err
 	}
 	if req.State == "queued" {
 		m.launch(req.ID)
 	}
-	platform.JSON(w, 202, req)
+	return req, nil
 }
 
 // launch runs a queued request in the background on this Core. Requests

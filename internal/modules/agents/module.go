@@ -175,6 +175,11 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS docker_restricted boolean;
 -- such as backups and host-root); NULL for agents from before they
 -- reported them. Core only shows them: it cannot change them.
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS options text[];
+-- The address the agent last connected from when its request reached
+-- Core's own TLS without a proxy, and when (Firewall Exposure's proof that
+-- a public address routes to the server).
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS peer_address inet;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS peer_seen timestamptz;
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.

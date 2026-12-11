@@ -127,6 +127,57 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 - **Procedure substitutions** are refused, and a plan that already has them must clear them before it runs.
 - **A backup before each step** is not offered, because WeSecureIt takes no backups of your Servers. A *Backup no older than* gate set in the full WeManageIt fails closed with a message that says so; set it to zero under **Policy** to turn it off.
 
+## Firewall
+
+WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocked addresses, firewall events and, where
+turned on, traffic, read through the agents, threat intel feeds, intrusion detection from the Suricata and Zeek
+add-ons, and, each off until an administrator turns it on, WeManageIt's own rule table and Suricata rule files, active
+response and Cloudflare changes. CrowdSec's decisions are one of its block
+sources and active response bans through CrowdSec and Cloudflare; WeSecureIt has no Fail2ban module, so Fail2ban's
+bans are neither a source nor a way to ban.
+
+## Detections
+
+WeSecureIt includes [Detections](DETECTIONS.md): detection rules over the firewall's security events, sampled traffic
+and the audit trail, imported from Sigma or written here, whose hits raise alerts. WeSecureIt runs no Observe, so rules
+over logs (several starter rules among them) wait for their source and say so.
+
+## File Integrity
+
+WeSecureIt includes [File Integrity](FILE-INTEGRITY.md): on the Servers where you turn it on, the agent reports
+changes to system files, SSH keys, scheduled jobs, services, sudo rules, users and groups, kernel modules and
+containers with host access, as metadata and hashes, never file contents. Detection rules over these changes raise
+alerts.
+
+## Cases
+
+WeSecureIt includes [Cases](CASES.md): security investigations with a timeline of hits, alerts, stored records, notes,
+tasks and files, response targets and exports. WeSecureIt has no Incidents, so Cases there do not link to one.
+
+## Assessments
+
+WeSecureIt includes [Assessments](ASSESSMENTS.md): on the Servers where you turn it on, the agent's read-only facts
+are checked against hardening packs (SSH, kernel settings, Docker, sudo, file permissions, time and audit rules), with
+scores, a daily trend, exceptions and a ranking of Servers by risk that joins vulnerabilities and exposure findings.
+WeSecureIt has no Compliance pages, so exceptions are asked for on Assessments and approved on **Approvals**.
+
+## Hunting, Coverage, Secret Scanning and Security Reports
+
+WeSecureIt includes [Hunt](HUNTING.md) over security events, traffic, the audit trail and file changes, with saved
+queries, pivots, exports and rules made from hunts; the ATT&CK **Coverage** tab of [Detections](DETECTIONS.md#coverage);
+and the [security digest](SECURITY-REPORTS.md), downloaded or sent to the Alerters. [Secret Scanning](SECRET-SCANNING.md)
+reads Observe's logs, which WeSecureIt does not keep, so its page says the scanner is not available there.
+
+Detections' [Retention](DETECTIONS.md#retention) tab and the read-only [`wmi security`](CLI.md) commands work in
+WeSecureIt as in the full WeManageIt. WeSecureIt serves no MCP endpoint, so the
+[MCP tools](MCP.md#security-analytics) for Security analytics need the full WeManageIt. See
+[Security analytics](SECURITY-ANALYTICS.md) for how the parts fit together and what is off by default.
+
+## CrowdSec
+
+WeSecureIt reads CrowdSec on every agent-managed Server and on Local APIs you connect, with Ban, Unban and alerts:
+see [CrowdSec](CROWDSEC.md). Intrusion Protection shows CrowdSec only, since WeSecureIt has no Fail2ban.
+
 ## What WeSecureIt Leaves Out
 
 WeSecureIt has every part of the full WeManageIt's Vulnerabilities except those that only other parts use:

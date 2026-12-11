@@ -90,6 +90,48 @@ wmi report vulnerabilities --format csv --out findings.csv
 wmi report send summary                     # to the Alerters (administrators)
 ```
 
+Firewalls (read-only; see [Firewall](FIREWALL.md#command-line)):
+
+```sh
+wmi firewall status                         # each Server's firewall state and when it was read
+wmi firewall blocks 203.0.113.0/24          # blocked addresses in a range, across sources
+wmi firewall watch --server web-1 --interval 2   # new firewall events, live, until Ctrl+C
+wmi firewall traffic --server web-1 --hours 24  # traffic totals and top talkers
+wmi firewall exposure --server web-1        # verified addresses and ports, declared against observed
+wmi firewall findings --status open         # exposure findings
+wmi firewall rulesets                       # rule sets, their Servers and drift
+wmi firewall changes --server web-1         # recent rule changes and their outcome
+wmi firewall feeds                          # threat intel feeds and their state
+wmi firewall responses --rule "SSH Brute Force"  # active response rules and recent responses
+wmi firewall ids --hours 24                  # intrusion detection: sensors, alert counts and top signatures
+wmi firewall ip 203.0.113.7                 # investigate an address: events, Servers, blocks, feeds, alerts
+wmi firewall host web-1                      # investigate a Server
+wmi firewall attackers --hours 24           # top attackers
+wmi firewall hunt --source traefik --address 203.0.113.0/24 --format csv > hunt.csv  # search events
+wmi firewall hunts                          # saved hunts
+wmi firewall report attacks --days 30 --format pdf --out attacks.pdf  # build a report
+wmi firewall reports                        # report schedules and kept reports
+```
+
+Security analytics (read-only; see [Security analytics](SECURITY-ANALYTICS.md)):
+
+```sh
+wmi security overview                       # rule counts, hits in 24 hours and the latest hits
+wmi security hits --severity high --status open   # detection hits, newest first
+wmi security hit 42                         # one hit with what it grouped by and its samples
+wmi security rules                          # detection rules, their state and hits
+wmi security cases --search web-1           # Cases you can open (open ones by default)
+wmi security case 7                         # one Case, by number or ID
+wmi security coverage                       # ATT&CK techniques and the rules covering them
+wmi security secrets --status all           # secret findings, with the secret masked
+wmi security digest --days 30 --format md   # the security digest as Markdown, CSV or JSON
+wmi security retention                      # how long each kind of data is kept (administrators)
+```
+
+`wmi security` changes nothing. It shows what the API gives the key's owner: hits, Cases and findings of the Servers
+they can read, with secrets masked and addresses truncated as on the pages. Triage, Case work and settings stay on the
+pages.
+
 - Resources are named by ID or by name (exact, or case-insensitive when unambiguous).
 - `apps new|dev|push|pull|list` develop [apps](APPS.md#local-development) locally: `new` writes a template and `app.json`, `dev` serves the app with hot reload against Core's backends and tables, `push` creates or updates it (`--deploy` builds and deploys it), and `pull` writes an app's files.
 - `actions metadata` and `actions push` are for developing Actions locally. `metadata` writes a script's inputs (`<file>.schema.json`) and its dependency lock (`<file>.lock`), resolved on the server, next to it. `push` creates or updates the Action named after the file (or `--name`) in `--workspace` and deploys it with them, with `--codebase DIR` packed as its codebase (`.git`, `node_modules`, `__pycache__`, `.venv`, `venv` and `target` are left out) and `--message` as the version's message. The runtime follows the file extension (`.ts` is Deno) unless `--runtime` says otherwise; container runtimes need `--server`. See [Actions](ACTIONS.md#local-development).

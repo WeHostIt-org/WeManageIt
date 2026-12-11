@@ -66,7 +66,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -96,6 +96,11 @@ export type AppTypesInput = { files?: Record<string, string> | null; tables?: st
 export type Approval = { canRespond: boolean; createdAt: string; description: string; disallowSelf: boolean; expiresAt: string; form: unknown; groups: string[] | null; id: string; key: string; kind: string; message: string; requireAuth: boolean; resolvedAt: string | null; responder: string; response: Record<string, unknown> | null; roles: string[] | null; runId: string; sourceId: string; sourceName: string; startedBy: string; state: string; title: string; urls: { cancel: string; page: string; resume: string; } | null; why: string; workspaceId: string; };
 export type ApproveInput = { payload?: Record<string, unknown> | null; };
 export type ArtifactDetail = { components: number; coverage: string; createdAt: string; digests: string[] | null; ecosystems: string[] | null; format: string; generator: string; id: string; identity: string; kind: string; lastScan: { adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; } | null; name: string; notes: string[] | null; open: Record<string, number> | null; os: string; platform: string; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scans: ({ adapter: string; advisories: number; at: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; error: string; findings: number; id: string; jobId: string; new: number; resolved: number; scanner: string; scannerVersion: string; status: string; })[] | null; };
+export type AssessConfig = { enabled?: boolean; environmentId?: string; everyHours?: number; packs?: string[] | null; updatedAt?: string | null; updatedBy?: string; version: number; };
+export type AssessOverview = { available: boolean; canException: boolean; canRun: boolean; canSettings: boolean; packs: ({ checks: number; id: string; name: string; })[] | null; servers: ({ checkedAt: string | null; eligible: boolean; enabled: boolean; environmentId: string; errors: number; everyHours: number; failed: number; failedCritical: number; failedHigh: number; message: string; name: string; notApplicable: number; packs: string[] | null; passed: number; running: boolean; score: number | null; state: string; tookMs: number; waived: number; })[] | null; stopped: boolean; };
+export type AssessResults = { history: ({ day: string; failed: number; passed: number; score: number | null; waived: number; })[] | null; packs: ({ checks: ({ checkId: string; evidence: unknown; findingId: string; findingState: string; fix: string; rationale: string; severity: string; status: string; title: string; waiverExpires: string | null; waiverId: string; waiverStatus: string; })[] | null; error: string; name: string; pack: string; scannedAt: string | null; status: string; })[] | null; };
+export type AssessSettings = { concurrency: number; stopped?: boolean; version: number; };
+export type AssessmentExceptionInput = { checks: string[] | null; environmentId: string; expiresAt: string; kind: string; ownerId?: string; reason: string; };
 export type AssetRunbook = { alertTypes: string[] | null; assetId: string; id: string; kind: string; position: number; refId: string; title: string; url: string; };
 export type AssetRunbookList = { runbooks?: ({ alertTypes?: string[] | null; assetId?: string; id?: string; kind?: string; position?: number; refId?: string; title?: string; url?: string; })[] | null; };
 export type AssignmentInput = { expiresAt?: string | null; principal?: string; };
@@ -182,6 +187,19 @@ export type BuilderInput = { aws?: { accessKeyId?: string; agentImage?: string; 
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type CandidateCheck = { artifactId?: string; environmentId?: string; findingId?: string; };
+export type Case = { assigneeId: string; assigneeName: string; can: string[] | null; closedAt: string | null; closure: string; createdAt: string; createdBy: string; evidence: number; id: string; incident: { id: string; number: number; state: string; title: string; } | null; incidentHidden: boolean; items: ({ body: string; createdAt: string; createdBy: string; data: Record<string, string> | null; done: boolean; environmentId: string; fileName: string; fileSize: number; fileType: string; id: number; kind: string; observedAt: string | null; ref: string; samples: (Record<string, string> | null)[] | null; server: string; source: string; state: string; title: string; truncated: boolean; })[] | null; lessons: string; mergedInto: number | null; mitre: string[] | null; number: number; openTasks: number; overdue: string; resolveBy: string | null; respondBy: string | null; respondedAt: string | null; ruleId: string; ruleName: string; servers: ({ id: string; name: string; })[] | null; severity: string; sharedWith: ({ id: string; name: string; })[] | null; status: string; summary: string; tags: string[] | null; tasks: number; title: string; updatedAt: string; updatedBy: string; version: number; };
+export type CaseExport = string;
+export type CaseIncidentLink = { incident: string; };
+export type CaseInput = { alert?: number; assigneeId?: string; detection?: number; indicators?: ({ type?: string; value?: string; })[] | null; severity?: string; summary?: string; tags?: string[] | null; title: string; };
+export type CaseItemInput = { at?: string; body?: string; key?: string; kind: string; ref?: string; server?: string; source?: string; title?: string; type?: string; url?: string; value?: string; };
+export type CaseMerge = { into: string; };
+export type CasePerson = { id: string; name: string; };
+export type CaseResponseInput = { request: string; tool: string; };
+export type CaseSettings = { keepClosedDays?: number; responses?: boolean; sla?: Record<string, { resolveHours?: number; respondHours?: number; }> | null; version: number; };
+export type CaseSharing = { users: string[] | null; };
+export type CaseTaskDone = { done?: boolean; };
+export type CaseUpdate = { assigneeId?: string | null; closure?: string | null; lessons?: string | null; severity?: string | null; status?: string | null; summary?: string | null; tags?: string[] | null | null; title?: string | null; version: number; };
+export type CaseUpload = { file: string; note?: string; };
 export type Challenge = { mfaRequired: boolean; passkey: boolean; totp: boolean; };
 export type ChangeAction = { makesChanges: boolean; };
 export type ChangeCalendar = { bands: ({ from: string; id: string; link: string; source: string; title: string; to: string; })[] | null; events: ({ actor: string; at: string; class: string; decision: string; finishedAt: string | null; freezeIds: string[] | null; id: string; jobId: string; kind: string; label: string; origin: string; overrideId: string; requestId: string; runbookRunId: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; freezes: ({ freezeId: string; from: string; mode: string; title: string; to: string; })[] | null; from: string; overrides: ({ active: boolean; actor: string; changes: number; classes: string[] | null; endsAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; incidentId: string; number: number; reason: string; revokedAt: string | null; revokedBy: string; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; startsAt: string; })[] | null; planned: ({ at: string; automatic: boolean; class: string; conflict: string; freezes: ({ id: string; mode: string; title: string; until: string | null; })[] | null; id: string; kind: string; label: string; link: string; servers: string[] | null; source: string; stacks: string[] | null; until: string | null; })[] | null; requests: ({ approvalId: string; class: string; createdAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; jobId: string; kind: string; label: string; number: number; origin: string; passUntil: string | null; reason: string; requestedBy: string; resolvedAt: string | null; resource: string; responder: string; servers: string[] | null; stacks: string[] | null; state: string; })[] | null; to: string; truncated: boolean; };
@@ -196,6 +214,9 @@ export type Checkout = { builderId: string; builderName: string; command: string
 export type CheckoutInput = { builderId?: string; command?: string; env?: Record<string, unknown>; environmentId?: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
 export type CheckoutRun = { command?: string; };
 export type ClientError = { app_version?: string; component_stack?: string; message?: string; stack?: string; url?: string; user_agent?: string; };
+export type CloudflareConnection = { checkedAt: string | null; id: string; message: string; name: string; okAt: string | null; revision: number; state: string; sync: { at: string | null; by: string; enabled: boolean; max: number; message: string; mode: string; pushed: number; zones: string[] | null; }; writes: boolean; zones: ({ checkedAt: string | null; cursor: string | null; events: number; id: string; message: string; name: string; paused: boolean; plan: string; securityLevel: string; status: string; })[] | null; };
+export type CloudflareInput = { name: string; revision?: number; token?: string; };
+export type CloudflareSaved = { id: string; revision: number; };
 export type Code = { code: string; };
 export type CodebaseArchive = string;
 export type ComplianceAdmission = { actor: string; approvalId: string; approvedUntil: string | null; at: string; breaches: ({ error: string; message: string; mode: string; name: string; policyId: string; severity: string; version: number; })[] | null; environmentId: string; hook: string; id: string; jobId: string; outcome: string; subject: string; subjectDigest: string; waivers: string[] | null; };
@@ -273,6 +294,20 @@ export type CreateUser = { password: string; role: "viewer" | "operator" | "admi
 export type Credential = { access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; };
 export type CredentialList = { credentials: ({ access: string; allowedHosts: string[] | null; connectedAt: string | null; connectedBy: string; description: string; error: string; expiresAt: string | null; folder: string; folderId: string | null; id: string; lastUsedAt: string | null; lastUsedIn: string; name: string; refreshedAt: string | null; scope: string; secrets: string[] | null; status: string; type: string; updatedAt: string; updatedBy: string; uses: number; value: Record<string, unknown> | null; version: number; workspaceId: string; })[] | null; redirectUrl: string; };
 export type Credentials = { password: string; username: string; };
+export type CrowdSecActionInput = { confirm: string; connections?: string[] | null; decisionId?: number; duration?: string; reason?: string; scope?: string; servers?: string[] | null; type?: string; value: string; };
+export type CrowdSecAlert = { asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; };
+export type CrowdSecBouncerInput = { name: string; };
+export type CrowdSecChangeInput = { comment?: string; confirm: string; expiresHours?: number; name?: string; op: string; value?: string; };
+export type CrowdSecConnection = { alerts24h: number; auth: string; checkedAt: string | null; createdAt: string; decisions: number; hasSecret: boolean; id: string; machineId: string; message: string; name: string; okAt: string | null; relayServer: string; relayServerName: string; revision: number; state: string; url: string; };
+export type CrowdSecConnectionInput = { auth: string; machineId?: string; name: string; relayServer?: string; revision?: number; secret?: string; url: string; };
+export type CrowdSecConnectionTest = { alerts: number; decisions: number; message: string; ok: boolean; };
+export type CrowdSecDecision = { asName: string; connectionId: string; country: string; environmentId: string; firstSeen: string; id: number; origin: string; place: string; scenario: string; scope: string; simulated: boolean; source: string; type: string; until: string | null; value: string; };
+export type CrowdSecEvent = { actor: string; at: string; engine: string; id: number; kind: string; origin: string; place: string; scenario: string; scope: string; truncated: boolean; type: string; value: string; };
+export type CrowdSecFleet = { alerts24h: number; bouncers: ({ authType: string; environmentId: string; ipAddress: string; lastPull: string | null; name: string; server: string; stale: boolean; type: string; valid: boolean; version: string; })[] | null; byOrigin: ({ count: number; name: string; })[] | null; byScope: ({ count: number; name: string; })[] | null; byType: ({ count: number; name: string; })[] | null; connections: ({ alerts24h: number; auth: string; checkedAt: string | null; createdAt: string; decisions: number; hasSecret: boolean; id: string; machineId: string; message: string; name: string; okAt: string | null; relayServer: string; relayServerName: string; revision: number; state: string; url: string; })[] | null; countries: ({ count: number; name: string; })[] | null; decisions: number; hourly: ({ at: string; decisions: number; })[] | null; machines: ({ authType: string; environmentId: string; ipAddress: string; lastHeartbeat: string | null; machineId: string; server: string; stale: boolean; validated: boolean; version: string; })[] | null; networks: ({ count: number; name: string; })[] | null; plugins: string[] | null; running: number; scenarios: ({ count: number; name: string; })[] | null; servers: ({ alerts24h: number; bouncers: number; checkedAt: string | null; decisions: number; environmentId: string; hubUpdates: number; lapi: boolean; message: string; mode: string; name: string; staleBouncers: number; state: string; version: string; })[] | null; };
+export type CrowdSecNewBouncer = { key: string; name: string; };
+export type CrowdSecRequest = { approvalId: string; createdAt: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; };
+export type CrowdSecServer = { alerts: ({ asName: string; asNumber: string; connectionId: string; country: string; createdAt: string; decisions: number; environmentId: string; eventsCount: number; id: number; machineId: string; place: string; scenario: string; source: string; sourceScope: string; sourceValue: string; truncated: boolean; })[] | null; allowlists: ({ description: string; items: ({ comment: string; expiration: string; value: string; })[] | null; name: string; })[] | null; bouncers: ({ authType: string; environmentId: string; ipAddress: string; lastPull: string | null; name: string; server: string; stale: boolean; type: string; valid: boolean; version: string; })[] | null; checkedAt: string | null; counts: ({ action: string; count: number; origin: string; reason: string; })[] | null; decisions: ({ asName: string; connectionId: string; country: string; environmentId: string; firstSeen: string; id: number; origin: string; place: string; scenario: string; scope: string; simulated: boolean; source: string; type: string; until: string | null; value: string; })[] | null; hostManagement: boolean; hub: ({ kind: string; latestVersion: string; localVersion: string; name: string; status: string; tainted: boolean; updateAvailable: boolean; })[] | null; lapi: boolean; machines: ({ authType: string; environmentId: string; ipAddress: string; lastHeartbeat: string | null; machineId: string; server: string; stale: boolean; validated: boolean; version: string; })[] | null; message: string; mode: string; more: boolean; okAt: string | null; requests: ({ approvalId: string; createdAt: string; finishedAt: string | null; id: string; message: string; op: string; params: Record<string, unknown> | null; requestedBy: string; scope: string; startedAt: string | null; state: string; steps: ({ id: string; kind: string; message: string; name: string; state: string; })[] | null; value: string; })[] | null; state: string; truncated: boolean; version: string; };
+export type CrowdSecSettings = { approval?: { expiresHours?: number; groups?: string[] | null; mode?: string; noSelfApproval?: boolean; workspace?: string; }; bouncerStaleMinutes?: number; eventDays?: number; hubAlerts?: boolean; machineStaleMinutes?: number; pollMinutes?: number; reviewChanges?: boolean; spikeFactor?: number; spikeMinimum?: number; stepUpFleet?: boolean; version: number; };
 export type Dashboard = { access: string; annotations: unknown; canEdit: boolean; columns: number; compact: boolean; description: string; folderId: string; id: string; keepColours: boolean; layouts: Record<string, ({ h: number; hidden: boolean; i: string; locked: boolean; w: number; x: number; y: number; })[] | null> | null; links: unknown; locked: boolean; look: unknown; name: string; owner: string; ownerId: string; position: number; provenance: unknown; provisionedFrom: string; slug: string; tags: string[] | null; template: string; time: unknown; uid: string; updatedAt: string; variables: unknown; version: number; widgets: ({ config: unknown; id: string; style: unknown; title: string; type: string; })[] | null; };
 export type DashboardData = { at: string; keys: Record<string, { data: unknown; error: string; status: number; }> | null; widgets: Record<string, string[] | null> | null; };
 export type DashboardFolder = { access: string; createdAt: string; dashboards: number; id: string; owner: string; ownerId: string; parentId: string; provisionedFrom: string; title: string; uid: string; updatedAt: string; version: number; };
@@ -324,6 +359,22 @@ export type DesktopSession = { cookie: string; expiresAt: string; token: string;
 export type DesktopStepUpInput = { operation?: string; redirectUri?: string; state?: string; };
 export type DesktopStepUpResult = { proof: string; token: string; };
 export type DesktopTokenInput = { code?: string; codeVerifier?: string; redirectUri?: string; };
+export type Detection = { count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; };
+export type DetectionCoverage = { other: ({ enabled: number; hits30d: number; id: string; name: string; rules: ({ hits30d: number; id: string; name: string; state: string; tag: string; })[] | null; status: string; })[] | null; tactics: ({ covered: number; id: string; name: string; techniques: ({ enabled: number; hits30d: number; id: string; name: string; rules: ({ hits30d: number; id: string; name: string; state: string; tag: string; })[] | null; status: string; })[] | null; })[] | null; totals: { covered: number; drafted: number; gaps: number; techniques: number; withHits: number; }; };
+export type DetectionFalsePositive = { falsePositive?: boolean; note?: string; };
+export type DetectionRule = { alert: boolean; author: string; available: boolean; case: string; createdAt: string; createdBy: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; falsePositives: number; hits24h: number; hits7d: number; id: string; lastError: string; lastHitAt: string | null; lastRunAt: string | null; lastTookMs: number; license: string; mitre: string[] | null; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; state: string; status: string; suppressions: number; tags: string[] | null; updatedAt: string; updatedBy: string; version: number; };
+export type DetectionRuleInput = { alert?: boolean; author?: string; case?: string; definition: { baselineDays?: number; groupBy?: string[] | null; kind?: string; newFields?: string[] | null; source?: string; thresholds?: ({ distinct?: string; min?: number; where?: string; })[] | null; where?: string; windowMinutes?: number; }; description?: string; license?: string; name: string; origin?: string; originText?: string; references?: string[] | null; severity?: string; sigmaId?: string; status?: string; tags?: string[] | null; version?: number; };
+export type DetectionRuleStatus = { status: string; version: number; };
+export type DetectionRuleVersion = { rule: { alert: boolean; author: string; case: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; savedAt: string; savedBy: string; version: number; };
+export type DetectionSettings = { enabled?: boolean; intervalSeconds?: number; maxHitsPerRun?: number; version: number; };
+export type DetectionSigmaInput = { yaml: string; };
+export type DetectionSigmaResult = { rule: { alert: boolean; author: string; case: string; definition: { baselineDays: number; groupBy: string[] | null; kind: string; newFields: string[] | null; source: string; thresholds: ({ distinct: string; min: number; where: string; })[] | null; where: string; windowMinutes: number; }; description: string; license: string; name: string; origin: string; originText: string; references: string[] | null; severity: string; sigmaId: string; status: string; tags: string[] | null; version: number; }; warnings: string[] | null; };
+export type DetectionSourceFields = { available: boolean; fields: ({ label: string; name: string; type: string; })[] | null; source: string; };
+export type DetectionSuppression = { active: boolean; condition: string; createdAt: string; createdBy: string; endedAt: string | null; endedBy: string; expiresAt: string; hits: number; id: string; reason: string; ruleId: string; };
+export type DetectionSuppressionInput = { condition: string; hours: number; reason: string; };
+export type DetectionTestInput = { definition: { baselineDays?: number; groupBy?: string[] | null; kind?: string; newFields?: string[] | null; source?: string; thresholds?: ({ distinct?: string; min?: number; where?: string; })[] | null; where?: string; windowMinutes?: number; }; hours?: number; ruleId?: string; };
+export type DetectionTestResult = { from: string; hits: ({ count: number; environmentId: string; first: string; group: Record<string, string> | null; last: string; samples: (Record<string, string> | null)[] | null; server: string; })[] | null; matched: number; note: string; scanned: number; suppressed: number; to: string; tookMs: number; totalHits: number; truncated: boolean; };
+export type DetectionsOverview = { bySeverity: ({ hits: number; severity: string; })[] | null; canAudit: boolean; canManage: boolean; engine: { enabled: boolean; intervalSeconds: number; lastRunAt: string | null; rules: number; sources: ({ available: boolean; name: string; note: string; records: number; })[] | null; tookMs: number; }; falsePositives7d: number; generatedAt: string; hits24h: number; hourly: ({ at: string; hits: number; })[] | null; open: number; recent: ({ count: number; detectedAt: string; environmentId: string; falsePositive: boolean; falsePositiveAt: string | null; falsePositiveBy: string; falsePositiveNote: string; firstAt: string; group: Record<string, string> | null; id: number; lastAt: string; mitre: string[] | null; open: boolean; ruleId: string; ruleName: string; ruleVersion: number; samples: (Record<string, string> | null)[] | null; server: string; severity: string; source: string; truncated: boolean; })[] | null; rules: { disabled: number; draft: number; enabled: number; failing: number; tuned: number; }; topRules: ({ hits: number; id: string; name: string; severity: string; })[] | null; };
 export type DevOpsInput = { devops?: boolean; };
 export type DirectoryAccount = { disabled: boolean; dn: string; name: string; provider: string; providerId: string; };
 export type DirectorySync = { accounts: number; };
@@ -355,11 +406,25 @@ export type EnvironmentSecurity = { denyBindMounts?: boolean; denyCapabilities?:
 export type Error = { error: string; request_id?: string; };
 export type EscalationPolicy = { ackTimeoutMinutes?: number; alerterIds?: string[] | null; description?: string; fallback?: string; id?: string; name: string; now?: ({ delayMinutes?: number; people?: ({ id?: string; name?: string; schedule?: string; until?: string | null; })[] | null; position?: number; problems?: string[] | null; })[] | null; repeats?: number; steps: ({ delayMinutes?: number; position?: number; targets?: ({ id?: string; kind?: string; })[] | null; })[] | null; team?: string; teamId?: string; updatedAt?: string; version?: number; warnings?: string[] | null; };
 export type EventStream = string;
+export type EvidenceResult = { more: boolean; records: ({ at: string; environmentId: string; fields: Record<string, string> | null; key: string; server: string; title: string; })[] | null; };
+export type EvidenceSearch = { hours?: number; limit?: number; server?: string; source: string; where?: string; };
 export type ExceptionDecision = { approve: boolean; note?: string; };
 export type ExceptionRequest = { advisory?: string; containment?: unknown; expiresAt: string; justification: string; kind: string; mitigation?: string; package?: string; residualRisk?: string; restoreWhen?: string; scope: string; scopeId?: string; };
 export type ExceptionStatus = { status: string; };
 export type ExcludeRequest = { container?: string; environmentId?: string; project?: string; reason?: string; steps?: number[] | null; };
 export type ExecInput = { args?: string[] | null; command?: string; shell?: boolean; user?: string; workdir?: string; };
+export type ExpectedPorts = { environmentId?: string; ports?: ({ note?: string; port?: number; proto?: string; })[] | null; updatedAt?: string | null; updatedBy?: string; version: number; };
+export type ExposureFinding = { detail: string; environmentId: string; evidence: Record<string, unknown> | null; firstSeen: string; id: string; key: string; kind: string; lastSeen: string; mayChange: boolean; note: string; ownerId: string; ownerName: string; resolvedAt: string | null; server: string; severity: string; status: string; title: string; until: string | null; updatedAt: string | null; updatedBy: string; version: number; };
+export type ExposureFindingInput = { note?: string; ownerId?: string; status: string; until?: string | null; version: number; };
+export type ExposureScan = { approvalId: string; attempted: number; createdAt: string; finishedAt: string | null; id: string; mayStop: boolean; message: string; notes: string[] | null; open: number; portCount: number; profile: string; requestedBy: string; requestedByName: string; results: ({ address: string; banner: string; checkedAt: string; environmentId: string; port: number; state: string; tls: { dnsNames: string[] | null; error: string; issuer: string; name: string; notAfter: string; notBefore: string; problem: string; selfSigned: boolean; subject: string; trusted: boolean; version: string; } | null; })[] | null; skipped: number; source: string; startedAt: string | null; state: string; targets: ({ address: string; environmentId: string; names: string[] | null; ports: number[] | null; proofs: string[] | null; server: string; })[] | null; vantage: string; vantageName: string; };
+export type ExposureScanInput = { banners?: boolean; confirm?: string[] | null; digest?: string; environmentIds: string[] | null; ports?: number[] | null; profile?: string; tls?: boolean; };
+export type ExposureScanPlan = { broad: boolean; concurrency: number; digest: string; needsApproval: boolean; notes: string[] | null; portCount: number; rate: number; refused: ({ address: string; environmentId: string; reason: string; server: string; })[] | null; seconds: number; targets: ({ address: string; environmentId: string; names: string[] | null; ports: number[] | null; proofs: string[] | null; server: string; })[] | null; vantage: string; vantageName: string; };
+export type FIMBaselineEntry = { category: string; kind: string; path: string; state: { detail: string; mode: string; mtime: string | null; owner: string; sha256: string; size: number; skipped: string; target: string; } | null; };
+export type FIMChange = { after: { detail: string; mode: string; mtime: string | null; owner: string; sha256: string; size: number; skipped: string; target: string; } | null; before: { detail: string; mode: string; mtime: string | null; owner: string; sha256: string; size: number; skipped: string; target: string; } | null; category: string; change: string; detectedAt: string; duringUpdate: boolean; environmentId: string; id: number; kind: string; path: string; server: string; };
+export type FIMConfig = { cpuPercent?: number; enabled?: boolean; environmentId?: string; everyMinutes?: number; exclude?: string[] | null; maxFileMB?: number; maxFiles?: number; maxMB?: number; paths: string[] | null; sensors?: boolean; updatedAt?: string | null; updatedBy?: string; version: number; };
+export type FIMOverview = { canCollect: boolean; canSettings: boolean; changes24h: number; servers: ({ baselineAt: string | null; changes24h: number; checkedAt: string | null; complete: boolean; dropped: number; eligible: boolean; enabled: boolean; environmentId: string; everyMinutes: number; files: number; hashedBytes: number; message: string; name: string; refused: ({ path: string; reason: string; })[] | null; scanning: boolean; sensors: boolean; state: string; stopped: string; tookMs: number; })[] | null; stopped: boolean; };
+export type FIMScanStarted = { started: boolean; };
+export type FIMSettings = { concurrency: number; stopped?: boolean; version: number; };
 export type Fail2banActionInput = { address: string; jail?: string; servers?: string[] | null; };
 export type Fail2banAddress = { address: string; firstSeen: string; lastSeen: string; places: ({ bannedAt: string | null; endsAt: string | null; environmentId: string; jail: string; server: string; })[] | null; servers: number; };
 export type Fail2banEvent = { actor: string; address: string; at: string; id: number; jail: string; kind: string; server: string; source: string; };
@@ -402,6 +467,68 @@ export type FileSharingSummary = { archived: number; bytes24h: number; files24h:
 export type Finding = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingDetail = { advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; events: ({ actor: string; at: string; detail: string; kind: string; })[] | null; evidence: Record<string, { adapter: string; db: { downloadedAt: string | null; nextUpdate: string | null; source: string; updatedAt: string | null; version: string; } | null; fixed: string; seenAt: string; severity: string; source: string; status: string; version: string; }> | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; };
 export type FindingPage = { items: ({ advisory: string; aliases: string[] | null; artifact: { id: string; kind: string; name: string; os: string; platform: string; }; bucket: string; disputeNote: string; disputed: boolean; dueAt: string | null; ecosystem: string; epss: number | null; exception: { approvedBy: string; expiresAt: string | null; id: string; justification: string; kind: string; } | null; firstSeen: string; fixState: string; fixed: string; id: string; ingress: string; installed: string; kev: boolean; lastSeen: string; overdue: boolean; owner: { id: string; username: string; }; package: string; priority: number; published: string | null; purl: string; rationale: ({ asOf: string | null; detail: string; factor: string; points: number; source: string; })[] | null; recheckAt: string | null; resolvedAt: string | null; resources: ({ environment: string; environmentId: string; kind: string; name: string; reference: string; seenAt: string; })[] | null; scanners: string[] | null; score: number; severity: string; source: string; sourceUrl: string; status: string; title: string; uncertain: string; url: string; workflow: string; workflowNote: string; })[] | null; total: number; };
+export type FirewallActiveResponse = { active: number; bans24h: number; engines: string[] | null; generatedAt: string; mayManage: boolean; on: boolean; responses: ({ address: string; createdAt: string; events: number; expiresAt: string; feeds: string[] | null; finishedAt: string | null; finishedBy: string; id: string; message: string; ruleId: string; ruleName: string; sources: string[] | null; state: string; steps: ({ engine: string; message: string; request: string; ruleId: string; state: string; where: string; })[] | null; truncated: boolean; })[] | null; rules: ({ approvalId: string; archived: boolean; bans24h: number; description: string; dryRuns24h: number; id: string; lastRunAt: string | null; message: string; mode: string; name: string; ownerName: string; servers: string[] | null; spec: { actions: string[] | null; cloudflareMode: string; connections: string[] | null; durationMinutes: number; engines: string[] | null; feeds: string[] | null; jail: string; maxPerHour: number; minConfidence: number; minSources: number; servers: string[] | null; sources: string[] | null; threshold: number; windowMinutes: number; zones: string[] | null; }; text: string; updatedAt: string; updatedBy: string; version: number; })[] | null; spared24h: number; };
+export type FirewallAddressInvestigation = { alerts: ({ at: string; destination: string; environmentId: string; id: string; server: string; severity: number; signature: string; source: string; })[] | null; asOrg: string; asn: number; blocks: ({ address: string; asOrg: string; asn: number; geo: string; places: ({ address: string; detail: string; environmentId: string; server: string; since: string | null; source: string; until: string | null; })[] | null; servers: number; since: string | null; sources: string[] | null; })[] | null; byAction: ({ count: number; name: string; })[] | null; bySource: ({ count: number; name: string; })[] | null; canBlock: boolean; canNote: boolean; canReverseDns: boolean; cloudflare: ({ expiresAt: string; id: string; mode: string; state: string; value: string; zone: string; })[] | null; events: number; feedHits: ({ action: string; confidence: number; expiresAt: string | null; feed: string; feedId: string; network: string; note: string; })[] | null; firstSeen: string | null; flows: ({ bytesIn: number; bytesOut: number; connections: number; environmentId: string; lastSeen: string; ports: number[] | null; server: string; })[] | null; fullIpDays: number; generatedAt: string; geo: string; lastSeen: string | null; matches: ({ action: string; address: string; asOrg: string; asn: number; confidence: number; feed: string; feedId: string; firstSeen: string; geo: string; hits: number; lastSeen: string; network: string; servers: string[] | null; sources: string[] | null; truncated: boolean; })[] | null; names: string[] | null; notes: ({ address: string; archivedAt: string | null; author: string; authorId: string; createdAt: string; id: string; mine: boolean; text: string; truncated: boolean; })[] | null; ports: ({ count: number; name: string; })[] | null; protected: boolean | null; query: string; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; requests: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; responses: ({ address: string; createdAt: string; expiresAt: string; id: string; rule: string; state: string; })[] | null; rules: ({ count: number; name: string; })[] | null; servers: ({ environmentId: string; events: number; lastSeen: string; server: string; })[] | null; single: boolean; truncated: number; };
+export type FirewallAttacker = { address: string; asOrg: string; asn: number; events: number; geo: string; lastSeen: string; servers: number; sources: string[] | null; truncated: boolean; };
+export type FirewallBlocks = { blocks: ({ address: string; asOrg: string; asn: number; geo: string; places: ({ address: string; detail: string; environmentId: string; server: string; since: string | null; source: string; until: string | null; })[] | null; servers: number; since: string | null; sources: string[] | null; })[] | null; more: boolean; sources: ({ blocks: number; error: string; name: string; ok: boolean; })[] | null; };
+export type FirewallChange = { answeredBy: string; appliedAt: string | null; approvalId: string; broad: boolean; checks: ({ name: string; ok: boolean; rule: string; })[] | null; confirmMode: string; createdAt: string; diff: ({ op: string; text: string; })[] | null; environmentId: string; finishedAt: string | null; id: string; kind: string; message: string; nextDigest: string; previousDigest: string; requestedBy: string; requestedByName: string; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; server: string; state: string; until: string | null; windowSeconds: number; };
+export type FirewallChangeInput = { confirmMode?: string; confirmRuleSet?: string; confirmServer?: string; digest?: string; kind?: string; windowSeconds?: number; };
+export type FirewallChangePreview = { added: number; blocked: boolean; broad: boolean; checks: ({ name: string; ok: boolean; rule: string; })[] | null; confirmMode: string; confirmRuleSet: string; confirmServer: string; diff: ({ op: string; text: string; })[] | null; digest: string; environmentId: string; kind: string; needsApproval: boolean; nextDigest: string; previousDigest: string; removed: number; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; script: string; scriptDigest: string; server: string; unchanged: boolean; warnings: string[] | null; windowSeconds: number; };
+export type FirewallCloudflare = { actions: Record<string, number> | null; connections: ({ checkedAt: string | null; id: string; message: string; name: string; okAt: string | null; revision: number; state: string; sync: { at: string | null; by: string; enabled: boolean; max: number; message: string; mode: string; pushed: number; zones: string[] | null; }; writes: boolean; zones: ({ checkedAt: string | null; cursor: string | null; events: number; id: string; message: string; name: string; paused: boolean; plan: string; securityLevel: string; status: string; })[] | null; })[] | null; generatedAt: string; hourly: ({ at: string; blocked: number; challenged: number; other: number; })[] | null; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; seconds: number; topCountries: ({ count: number; geo: string; key: string; })[] | null; topHosts: ({ count: number; geo: string; key: string; })[] | null; topPaths: ({ count: number; geo: string; key: string; })[] | null; topRules: ({ count: number; geo: string; key: string; })[] | null; topSources: ({ count: number; geo: string; key: string; })[] | null; };
+export type FirewallCloudflareAction = { answeredBy: string; approvalId: string; connection: string; createdAt: string; finishedAt: string | null; hours: number; id: string; kind: string; message: string; mode: string; requestedByName: string; results: ({ message: string; ok: boolean; zone: string; })[] | null; state: string; value: string; zones: ({ id: string; name: string; securityLevel: string; })[] | null; };
+export type FirewallCloudflareActionInput = { confirm?: string; connection: string; digest?: string; hours?: number; kind: string; max?: number; mode?: string; note?: string; rules?: string[] | null; value?: string; zones?: string[] | null; };
+export type FirewallCloudflareChanges = { actions: ({ answeredBy: string; approvalId: string; connection: string; createdAt: string; finishedAt: string | null; hours: number; id: string; kind: string; message: string; mode: string; requestedByName: string; results: ({ message: string; ok: boolean; zone: string; })[] | null; state: string; value: string; zones: ({ id: string; name: string; securityLevel: string; })[] | null; })[] | null; generatedAt: string; on: boolean; rules: ({ connection: string; createdAt: string; createdBy: string; expiresAt: string; id: string; kind: string; message: string; mode: string; previous: string; removedAt: string | null; removedBy: string; source: string; state: string; value: string; zone: string; zoneId: string; })[] | null; underAttackHours: number; };
+export type FirewallCloudflarePreview = { confirm: string; connection: string; connectionName: string; digest: string; expiresAt: string | null; hours: number; kind: string; lines: string[] | null; mode: string; needsApproval: boolean; restricts: boolean; rules: ({ connection: string; createdAt: string; createdBy: string; expiresAt: string; id: string; kind: string; message: string; mode: string; previous: string; removedAt: string | null; removedBy: string; source: string; state: string; value: string; zone: string; zoneId: string; })[] | null; syncCount: number; value: string; warnings: string[] | null; zones: ({ id: string; name: string; securityLevel: string; })[] | null; };
+export type FirewallCollect = { environmentId?: string; ids?: boolean; idsFlows?: boolean; idsPackets?: boolean; proxyLog?: boolean; proxyPath?: string; traffic?: boolean; trafficDns?: boolean; trafficSeconds?: number; updatedAt?: string | null; updatedBy?: string; version: number; };
+export type FirewallEnforceInput = { confirmName: string; digest: string; };
+export type FirewallEngine = { available: boolean; capabilities: string[] | null; freshness: string; id: string; label: string; tier: number; };
+export type FirewallExposure = { checkedAt: string; dnsProblems: string[] | null; high: number; mayReview: boolean; open: number; records: ({ content: string; environmentId: string; name: string; proxied: boolean; server: string; type: string; zone: string; })[] | null; scans: { approval: string; busy: boolean; concurrency: number; enabled: boolean; mayScan: boolean; rate: number; vantage: string; vantageName: string; vantageScanner: boolean; }; servers: ({ addresses: ({ address: string; conflict: string; interface: string; proofs: string[] | null; seen: string; })[] | null; checkedAt: string | null; environmentId: string; expected: ({ note: string; port: number; proto: string; })[] | null; lastScanAt: string | null; mayReview: boolean; message: string; name: string; ports: ({ binds: string[] | null; container: string; declared: string[] | null; exposed: boolean; observed: string[] | null; port: number; process: string; proto: string; published: boolean; scan: string; scanAt: string | null; status: string; })[] | null; proxy: boolean; routers: ({ container: string; hosts: string[] | null; name: string; tls: boolean; })[] | null; routes: ({ container: string; detail: string; level: string; source: string; })[] | null; state: string; })[] | null; };
+export type FirewallFeed = { action: string; confidence: number; enabled: boolean; entries: number; expiryHours: number; hasToken: boolean; id: string; kind: string; matched24h: number; message: string; name: string; okAt: string | null; skipped: number; state: string; syncMinutes: number; syncedAt: string | null; updatedAt: string; updatedBy: string; url: string; version: number; };
+export type FirewallFeedHit = { action: string; confidence: number; expiresAt: string | null; feed: string; feedId: string; network: string; note: string; };
+export type FirewallFeedInput = { action?: string; clearToken?: boolean; confidence?: number; enabled?: boolean; entries?: ({ expiresAt?: string | null; network?: string; note?: string; })[] | null; expiryHours?: number; kind: string; name: string; syncMinutes?: number; token?: string; url?: string; version?: number; };
+export type FirewallFeedListing = { entries: ({ expiresAt: string | null; network: string; note: string; })[] | null; feed: { action: string; confidence: number; enabled: boolean; entries: number; expiryHours: number; hasToken: boolean; id: string; kind: string; matched24h: number; message: string; name: string; okAt: string | null; skipped: number; state: string; syncMinutes: number; syncedAt: string | null; updatedAt: string; updatedBy: string; url: string; version: number; }; more: boolean; };
+export type FirewallHostInvestigation = { alerts24h: number; attackers: ({ address: string; asOrg: string; asn: number; events: number; geo: string; lastSeen: string; servers: number; sources: string[] | null; truncated: boolean; })[] | null; blocked24h: number; blocks: number; bySource: ({ count: number; name: string; })[] | null; changes: ({ by: string; createdAt: string; id: string; kind: string; ruleSet: string; state: string; })[] | null; checkedAt: string | null; controlling: string; drift: string; environmentId: string; events24h: number; findings: ({ id: string; kind: string; severity: string; status: string; title: string; })[] | null; flows24h: { bytesIn: number; bytesOut: number; connections: number; remotes: number; }; generatedAt: string; responses: number; ruleSet: string; rules: number; server: string; signatures: ({ count: number; name: string; })[] | null; state: string; };
+export type FirewallHunt = { createdAt: string; description: string; id: string; mine: boolean; name: string; owner: string; ownerId: string; query: { actions: string[] | null; address: string; hours: number; port: number; rule: string; server: string; sources: string[] | null; status: number; text: string; }; shared: boolean; updatedAt: string; version: number; };
+export type FirewallHuntInput = { description?: string; name: string; query: { actions?: string[] | null; address?: string; hours?: number; port?: number; rule?: string; server?: string; sources?: string[] | null; status?: number; text?: string; }; shared?: boolean; version?: number; };
+export type FirewallHuntResult = { events: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; facets: { actions: ({ count: number; name: string; })[] | null; servers: ({ count: number; name: string; })[] | null; sources: ({ count: number; name: string; })[] | null; }; more: boolean; total: number; };
+export type FirewallIDS = { anomalies: ({ at: string; client: string; environmentId: string; id: string; kind: string; name: string; score: number; seen: number; server: string; truncated: boolean; })[] | null; changes: boolean; coverage: string; end: string; fingerprints: ({ environmentId: string; fingerprint: string; firstSeen: string; kind: string; lastSeen: string; new: boolean; sampleName: string; seen: number; server: string; })[] | null; hours: number; mayEvidence: boolean; mayRules: boolean; points: ({ at: string; high: number; low: number; medium: number; })[] | null; servers: ({ alerting: boolean; appliedVersion: number; cappedAt: string | null; checkedAt: string | null; collect: { environmentId: string; ids: boolean; idsFlows: boolean; idsPackets: boolean; proxyLog: boolean; proxyPath: string; traffic: boolean; trafficDns: boolean; trafficSeconds: number; updatedAt: string | null; updatedBy: string; version: number; }; drift: string; dropped: number; engines: ({ container: string; engine: string; image: string; interface: string; lastLog: string | null; message: string; mode: string; rulesFailed: number; rulesLoaded: number; state: string; })[] | null; environmentId: string; lastAlertAt: string | null; managed: { confirmed: string; digest: string; lastRollback: { at: string; changeId: string; ok: boolean; reason: string; } | null; message: string; pending: { changeId: string; until: string; } | null; ruleset: { custom: ({ content: string; dest: string; destPort: string; message: string; noCase: boolean; priority: number; proto: string; rev: number; sid: number; source: string; sourcePort: string; })[] | null; disabled: number[] | null; disabledGroups: string[] | null; suppress: ({ network: string; sid: number; track: string; })[] | null; thresholds: ({ count: number; seconds: number; sid: number; track: string; type: string; })[] | null; } | null; writable: boolean; } | null; mayChange: boolean; mayCollect: boolean; message: string; name: string; open: { answeredBy: string; appliedAt: string | null; approvalId: string; broad: boolean; broadReasons: string[] | null; confirmMode: string; createdAt: string; diff: ({ op: string; text: string; })[] | null; environmentId: string; finishedAt: string | null; id: string; message: string; nextDigest: string; previousDigest: string; requestedBy: string; requestedByName: string; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; rulesFailed: number; rulesLoaded: number; server: string; state: string; until: string | null; updateSources: boolean; windowSeconds: number; } | null; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; staleReason: string; state: string; })[] | null; signatures: ({ alerts: number; category: string; lastAt: string; servers: number; severity: number; sid: number; signature: string; sources: number; })[] | null; start: string; totals: { alerts: number; high: number; low: number; medium: number; servers: number; sources: number; }; };
+export type FirewallIDSAlert = { action: string; appProto: string; asOrg: string; asn: number; at: string; category: string; communityId: string; dstIp: string; dstPort: number; engine: string; environmentId: string; geo: string; gid: number; hasPacket: boolean; id: string; ja3: string; ja4: string; name: string; proto: string; rev: number; server: string; severity: number; sid: number; signature: string; srcIp: string; srcPort: number; truncated: boolean; };
+export type FirewallIDSAlertDetail = { action: string; appProto: string; asOrg: string; asn: number; at: string; category: string; communityId: string; dstIp: string; dstPort: number; engine: string; environmentId: string; geo: string; gid: number; hasPacket: boolean; id: string; ja3: string; ja4: string; mayEvidence: boolean; name: string; packetLength: number; proto: string; records: ({ at: string; client: string; engine: string; environmentId: string; ja3: string; ja3s: string; ja4: string; kind: string; method: string; name: string; port: number; qtype: string; rcode: string; server: string; serverAddress: string; status: number; userAgent: string; })[] | null; rev: number; server: string; severity: number; sid: number; signature: string; srcIp: string; srcPort: number; truncated: boolean; };
+export type FirewallIDSChange = { answeredBy: string; appliedAt: string | null; approvalId: string; broad: boolean; broadReasons: string[] | null; confirmMode: string; createdAt: string; diff: ({ op: string; text: string; })[] | null; environmentId: string; finishedAt: string | null; id: string; message: string; nextDigest: string; previousDigest: string; requestedBy: string; requestedByName: string; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; rulesFailed: number; rulesLoaded: number; server: string; state: string; until: string | null; updateSources: boolean; windowSeconds: number; };
+export type FirewallIDSChangeInput = { confirmMode?: string; confirmRuleSet?: string; confirmServer?: string; digest?: string; updateSources?: boolean; windowSeconds?: number; };
+export type FirewallIDSChangePreview = { added: number; broad: boolean; broadReasons: string[] | null; confirmMode: string; confirmRuleSet: string; confirmServer: string; diff: ({ op: string; text: string; })[] | null; digest: string; environmentId: string; needsApproval: boolean; nextDigest: string; previousDigest: string; removed: number; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; server: string; summary: string[] | null; unchanged: boolean; updateSources: boolean; warnings: string[] | null; windowSeconds: number; };
+export type FirewallIDSPacket = string;
+export type FirewallIDSRecord = { at: string; client: string; engine: string; environmentId: string; ja3: string; ja3s: string; ja4: string; kind: string; method: string; name: string; port: number; qtype: string; rcode: string; server: string; serverAddress: string; status: number; userAgent: string; };
+export type FirewallIDSRuleSet = { archived: boolean; description: string; digest: string; id: string; name: string; ruleset: { custom: ({ content: string; dest: string; destPort: string; message: string; noCase: boolean; priority: number; proto: string; rev: number; sid: number; source: string; sourcePort: string; })[] | null; disabled: number[] | null; disabledGroups: string[] | null; suppress: ({ network: string; sid: number; track: string; })[] | null; thresholds: ({ count: number; seconds: number; sid: number; track: string; type: string; })[] | null; }; servers: ({ appliedVersion: number; drift: string; environmentId: string; name: string; })[] | null; summary: string[] | null; updatedAt: string; updatedBy: string; version: number; };
+export type FirewallIDSRuleSetInput = { description?: string; name: string; ruleset: { custom?: ({ content?: string; dest?: string; destPort?: string; message?: string; noCase?: boolean; priority?: number; proto?: string; rev?: number; sid?: number; source?: string; sourcePort?: string; })[] | null; disabled?: number[] | null; disabledGroups?: string[] | null; suppress?: ({ network?: string; sid?: number; track?: string; })[] | null; thresholds?: ({ count?: number; seconds?: number; sid?: number; track?: string; type?: string; })[] | null; }; servers?: string[] | null; version?: number; };
+export type FirewallIDSServer = { alerting: boolean; appliedVersion: number; cappedAt: string | null; checkedAt: string | null; collect: { environmentId: string; ids: boolean; idsFlows: boolean; idsPackets: boolean; proxyLog: boolean; proxyPath: string; traffic: boolean; trafficDns: boolean; trafficSeconds: number; updatedAt: string | null; updatedBy: string; version: number; }; drift: string; dropped: number; engines: ({ container: string; engine: string; image: string; interface: string; lastLog: string | null; message: string; mode: string; rulesFailed: number; rulesLoaded: number; state: string; })[] | null; environmentId: string; lastAlertAt: string | null; managed: { confirmed: string; digest: string; lastRollback: { at: string; changeId: string; ok: boolean; reason: string; } | null; message: string; pending: { changeId: string; until: string; } | null; ruleset: { custom: ({ content: string; dest: string; destPort: string; message: string; noCase: boolean; priority: number; proto: string; rev: number; sid: number; source: string; sourcePort: string; })[] | null; disabled: number[] | null; disabledGroups: string[] | null; suppress: ({ network: string; sid: number; track: string; })[] | null; thresholds: ({ count: number; seconds: number; sid: number; track: string; type: string; })[] | null; } | null; writable: boolean; } | null; mayChange: boolean; mayCollect: boolean; message: string; name: string; open: { answeredBy: string; appliedAt: string | null; approvalId: string; broad: boolean; broadReasons: string[] | null; confirmMode: string; createdAt: string; diff: ({ op: string; text: string; })[] | null; environmentId: string; finishedAt: string | null; id: string; message: string; nextDigest: string; previousDigest: string; requestedBy: string; requestedByName: string; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; rulesFailed: number; rulesLoaded: number; server: string; state: string; until: string | null; updateSources: boolean; windowSeconds: number; } | null; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; staleReason: string; state: string; };
+export type FirewallManaged = { agentKnown: boolean; checkedAt: string | null; controlling: string; declared: { inputPolicy: string; rules: ({ action: string; comment: string; direction: string; id: string; interface: string; log: boolean; ports: ({ from: number; to: number; })[] | null; proto: string; remote: string[] | null; })[] | null; } | null; drift: string; enabled: boolean; environmentId: string; history: ({ answeredBy: string; appliedAt: string | null; approvalId: string; broad: boolean; checks: ({ name: string; ok: boolean; rule: string; })[] | null; confirmMode: string; createdAt: string; diff: ({ op: string; text: string; })[] | null; environmentId: string; finishedAt: string | null; id: string; kind: string; message: string; nextDigest: string; previousDigest: string; requestedBy: string; requestedByName: string; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; server: string; state: string; until: string | null; windowSeconds: number; })[] | null; mayChange: boolean; message: string; observed: { confirmed: string; digest: string; lastRollback: { at: string; changeId: string; ok: boolean; reason: string; } | null; message: string; pending: { changeId: string; until: string; } | null; present: boolean; readable: boolean; ruleset: { inputPolicy: string; rules: ({ action: string; comment: string; direction: string; id: string; interface: string; log: boolean; ports: ({ from: number; to: number; })[] | null; proto: string; remote: string[] | null; })[] | null; } | null; writable: boolean; } | null; observedRules: ({ id: string; text: string; })[] | null; open: { answeredBy: string; appliedAt: string | null; approvalId: string; broad: boolean; checks: ({ name: string; ok: boolean; rule: string; })[] | null; confirmMode: string; createdAt: string; diff: ({ op: string; text: string; })[] | null; environmentId: string; finishedAt: string | null; id: string; kind: string; message: string; nextDigest: string; previousDigest: string; requestedBy: string; requestedByName: string; ruleSetId: string; ruleSetName: string; ruleSetVersion: number; server: string; state: string; until: string | null; windowSeconds: number; } | null; ruleSetId: string; ruleSetName: string; server: string; version: number; writable: boolean; };
+export type FirewallNote = { address: string; archivedAt: string | null; author: string; authorId: string; createdAt: string; id: string; mine: boolean; text: string; truncated: boolean; };
+export type FirewallNoteInput = { address: string; text: string; };
+export type FirewallOverview = { blocked: number; blocked24h: number; conflicts: number; engines: ({ active: number; id: string; inactive: number; problems: number; })[] | null; events24h: number; generatedAt: string; geoip: boolean; hourly: ({ allowed: number; at: string; blocked: number; })[] | null; live: { backgroundSeconds: number; maxAgeSeconds: number; on: boolean; }; reading: number; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; rules: number; servers: ({ agentOnline: boolean; changedAt: string | null; checkedAt: string | null; conflicts: string[] | null; controlling: string; engines: ({ id: string; state: string; version: string; })[] | null; environmentId: string; message: string; name: string; rules: number; staleReason: string; state: string; tookMillis: number; })[] | null; topPorts: ({ address: string; asOrg: string; asn: number; events: number; geo: string; port: number; proto: string; })[] | null; topSources: ({ address: string; asOrg: string; asn: number; events: number; geo: string; port: number; proto: string; })[] | null; unavailable: number; };
+export type FirewallPersonInvestigation = { actions: ({ action: string; at: string; outcome: string; resource: string; })[] | null; byAction: ({ count: number; name: string; })[] | null; user: string; };
+export type FirewallProxy = { generatedAt: string; hours: number; live: { backgroundSeconds: number; maxAgeSeconds: number; on: boolean; }; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; routers: ({ authFailed: number; avgMs: number; bytes: number; denied: number; perMinute: number; rateLimited: number; requests: number; router: string; s2xx: number; s3xx: number; s4xx: number; s5xx: number; server: string; })[] | null; series: ({ at: string; authFailed: number; avgMs: number; bytes: number; denied: number; rateLimited: number; requests: number; s2xx: number; s3xx: number; s4xx: number; s5xx: number; })[] | null; servers: ({ checkedAt: string | null; collect: { environmentId: string; ids: boolean; idsFlows: boolean; idsPackets: boolean; proxyLog: boolean; proxyPath: string; traffic: boolean; trafficDns: boolean; trafficSeconds: number; updatedAt: string | null; updatedBy: string; version: number; }; environmentId: string; format: string; mayCollect: boolean; message: string; name: string; okAt: string | null; pangolin: boolean; source: string; staleReason: string; state: string; totals: { authFailed: number; avgMs: number; bytes: number; denied: number; rateLimited: number; requests: number; s2xx: number; s3xx: number; s4xx: number; s5xx: number; }; })[] | null; spikes: string[] | null; step: string; topAgents: ({ count: number; geo: string; key: string; })[] | null; topClients: ({ count: number; geo: string; key: string; })[] | null; topPaths: ({ count: number; geo: string; key: string; })[] | null; totals: { authFailed: number; avgMs: number; bytes: number; denied: number; rateLimited: number; requests: number; s2xx: number; s3xx: number; s4xx: number; s5xx: number; }; };
+export type FirewallReport = { from: string; generatedAt: string; kind: string; notes: string[] | null; scope: string; summary: ({ label: string; value: string; })[] | null; tables: ({ columns: string[] | null; more: boolean; name: string; rows: (string[] | null)[] | null; })[] | null; title: string; to: string; };
+export type FirewallReportRun = { createdAt: string; from: string; id: string; kind: string; redacted: boolean; scheduleId: string; sha256: string; size: number; title: string; to: string; };
+export type FirewallReportSchedule = { cadence: string; enabled: boolean; huntId: string; id: string; kind: string; lastAt: string | null; lastMessage: string; lastState: string; name: string; nextAt: string; owner: string; ownerId: string; version: number; };
+export type FirewallReportScheduleInput = { cadence: string; enabled?: boolean; huntId?: string; kind: string; name: string; version?: number; };
+export type FirewallReports = { canSchedule: boolean; kinds: string[] | null; runs: ({ createdAt: string; from: string; id: string; kind: string; redacted: boolean; scheduleId: string; sha256: string; size: number; title: string; to: string; })[] | null; schedules: ({ cadence: string; enabled: boolean; huntId: string; id: string; kind: string; lastAt: string | null; lastMessage: string; lastState: string; name: string; nextAt: string; owner: string; ownerId: string; version: number; })[] | null; };
+export type FirewallResponse = { address: string; createdAt: string; events: number; expiresAt: string; feeds: string[] | null; finishedAt: string | null; finishedBy: string; id: string; message: string; ruleId: string; ruleName: string; sources: string[] | null; state: string; steps: ({ engine: string; message: string; request: string; ruleId: string; state: string; where: string; })[] | null; truncated: boolean; };
+export type FirewallResponsePreview = { candidates: ({ address: string; events: number; feeds: string[] | null; protected: boolean; reason: string; responded: boolean; servers: string[] | null; sources: string[] | null; })[] | null; confirmName: string; digest: string; needsApproval: boolean; on: boolean; places: ({ engine: string; places: string[] | null; problem: string; })[] | null; text: string; warnings: string[] | null; };
+export type FirewallResponseRule = { approvalId: string; archived: boolean; bans24h: number; description: string; dryRuns24h: number; id: string; lastRunAt: string | null; message: string; mode: string; name: string; ownerName: string; servers: string[] | null; spec: { actions: string[] | null; cloudflareMode: string; connections: string[] | null; durationMinutes: number; engines: string[] | null; feeds: string[] | null; jail: string; maxPerHour: number; minConfidence: number; minSources: number; servers: string[] | null; sources: string[] | null; threshold: number; windowMinutes: number; zones: string[] | null; }; text: string; updatedAt: string; updatedBy: string; version: number; };
+export type FirewallResponseRuleInput = { description?: string; name: string; spec: { actions?: string[] | null; cloudflareMode?: string; connections?: string[] | null; durationMinutes?: number; engines?: string[] | null; feeds?: string[] | null; jail?: string; maxPerHour?: number; minConfidence?: number; minSources?: number; servers?: string[] | null; sources?: string[] | null; threshold?: number; windowMinutes?: number; zones?: string[] | null; }; version?: number; };
+export type FirewallReverseDNS = { address: string; error: string; names: string[] | null; };
+export type FirewallReverseDNSInput = { address: string; };
+export type FirewallRuleSet = { archived: boolean; createdBy: string; description: string; digest: string; id: string; name: string; rules: ({ id: string; text: string; })[] | null; ruleset: { inputPolicy: string; rules: ({ action: string; comment: string; direction: string; id: string; interface: string; log: boolean; ports: ({ from: number; to: number; })[] | null; proto: string; remote: string[] | null; })[] | null; }; servers: ({ appliedVersion: number; drift: string; environmentId: string; name: string; })[] | null; template: string; updatedAt: string; updatedBy: string; version: number; };
+export type FirewallRuleSetInput = { description?: string; name: string; ruleset: { inputPolicy?: string; rules?: ({ action?: string; comment?: string; direction?: string; id?: string; interface?: string; log?: boolean; ports?: ({ from?: number; to?: number; })[] | null; proto?: string; remote?: string[] | null; })[] | null; }; servers?: string[] | null; template?: string; version?: number; };
+export type FirewallRuleTemplate = { description: string; id: string; name: string; needsPorts: boolean; needsSources: boolean; problem: string; ruleset: { inputPolicy: string; rules: ({ action: string; comment: string; direction: string; id: string; interface: string; log: boolean; ports: ({ from: number; to: number; })[] | null; proto: string; remote: string[] | null; })[] | null; } | null; };
+export type FirewallServer = { agentOnline: boolean; changedAt: string | null; checkedAt: string | null; conflicts: string[] | null; controlling: string; droppedEvents: number; engineDetails: ({ backend: string; capabilities: string[] | null; id: string; message: string; policies: ({ direction: string; policy: string; scope: string; })[] | null; rules: number; state: string; version: string; })[] | null; engines: ({ id: string; state: string; version: string; })[] | null; environmentId: string; generatedAt: string; hostManagement: boolean; live: { backgroundSeconds: number; maxAgeSeconds: number; on: boolean; }; logSource: string; message: string; name: string; published: ({ container: string; hostIp: string; hostPort: number; port: number; proto: string; })[] | null; recent: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; ruleList: ({ action: string; bytes: number; chain: string; comment: string; destination: string; direction: string; engine: string; expressed: boolean; family: string; inInterface: string; log: boolean; members: string[] | null; native: string; nativeId: string; outInterface: string; packets: number; ports: string; proto: string; set: string; source: string; sourcePorts: string; state: string; table: string; target: string; })[] | null; rules: number; staleReason: string; state: string; tookMillis: number; truncated: boolean; };
+export type FirewallSettings = { activeResponse?: boolean; backgroundSeconds?: number; certDays?: number; cloudflareApproval?: string; cloudflareApprovalGroups?: string[] | null; cloudflareSeconds?: number; cloudflareSelfApproval?: boolean; cloudflareWrites?: boolean; countDays?: number; eventDays?: number; eventsPerMinute?: number; exposureScans?: boolean; exposureSeconds?: number; fullIpDays?: number; geoip?: boolean; geoipMirror?: string; idsAlertSeverity?: number; idsApproval?: string; idsApprovalGroups?: string[] | null; idsChanges?: boolean; idsSelfApproval?: boolean; live?: boolean; managementSources?: string[] | null; packetDays?: number; readLogs?: boolean; responseApproval?: string; responseApprovalGroups?: string[] | null; responseSelfApproval?: boolean; reverseDns?: boolean; ruleApproval?: string; ruleApprovalGroups?: string[] | null; ruleChanges?: boolean; ruleSelfApproval?: boolean; ruleWindowSeconds?: number; scanApproval?: string; scanApprovalGroups?: string[] | null; scanConcurrency?: number; scanRate?: number; scanSelfApproval?: boolean; scanVantage?: string; sources?: Record<string, boolean> | null; sshPorts?: number[] | null; summaryDays?: number; underAttackHours?: number; version: number; };
+export type FirewallSettingsView = { activeResponse: boolean; backgroundSeconds: number; certDays: number; cloudflareApproval: string; cloudflareApprovalGroups: string[] | null; cloudflareSeconds: number; cloudflareSelfApproval: boolean; cloudflareWrites: boolean; countDays: number; eventDays: number; eventsPerMinute: number; exposureScans: boolean; exposureSeconds: number; fullIpDays: number; geoip: boolean; geoipDatabases: ({ fetchedAt: string; kind: string; licence: string; ranges: number; release: string; source: string; })[] | null; geoipMirror: string; idsAlertSeverity: number; idsApproval: string; idsApprovalGroups: string[] | null; idsChanges: boolean; idsSelfApproval: boolean; live: boolean; managementSources: string[] | null; packetDays: number; readLogs: boolean; responseApproval: string; responseApprovalGroups: string[] | null; responseSelfApproval: boolean; reverseDns: boolean; ruleApproval: string; ruleApprovalGroups: string[] | null; ruleChanges: boolean; ruleSelfApproval: boolean; ruleWindowSeconds: number; scanApproval: string; scanApprovalGroups: string[] | null; scanConcurrency: number; scanRate: number; scanSelfApproval: boolean; scanVantage: string; sources: Record<string, boolean> | null; sshPorts: number[] | null; summaryDays: number; underAttackHours: number; version: number; };
+export type FirewallThreatIntel = { catalog: ({ action: string; confidence: number; expiryHours: number; kind: string; name: string; needsToken: boolean; syncMinutes: number; terms: string; urls: string[] | null; })[] | null; enabled: number; entries: number; feeds: ({ action: string; confidence: number; enabled: boolean; entries: number; expiryHours: number; hasToken: boolean; id: string; kind: string; matched24h: number; message: string; name: string; okAt: string | null; skipped: number; state: string; syncMinutes: number; syncedAt: string | null; updatedAt: string; updatedBy: string; url: string; version: number; })[] | null; generatedAt: string; matched24h: number; matches: ({ action: string; address: string; asOrg: string; asn: number; confidence: number; feed: string; feedId: string; firstSeen: string; geo: string; hits: number; lastSeen: string; network: string; servers: string[] | null; sources: string[] | null; truncated: boolean; })[] | null; };
+export type FirewallTraffic = { containers: ({ bytesIn: number; bytesOut: number; connections: number; direction: string; key: string; packetsIn: number; packetsOut: number; proto: string; remotes: number; server: string; })[] | null; countries: ({ bytesIn: number; bytesOut: number; connections: number; direction: string; key: string; packetsIn: number; packetsOut: number; proto: string; remotes: number; server: string; })[] | null; end: string; generatedAt: string; geoip: boolean; hours: number; live: { backgroundSeconds: number; maxAgeSeconds: number; on: boolean; }; networks: ({ bytesIn: number; bytesOut: number; connections: number; direction: string; key: string; packetsIn: number; packetsOut: number; proto: string; remotes: number; server: string; })[] | null; newDestinations: ({ action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; })[] | null; ports: ({ bytesIn: number; bytesOut: number; connections: number; direction: string; key: string; packetsIn: number; packetsOut: number; proto: string; remotes: number; server: string; })[] | null; processes: ({ bytesIn: number; bytesOut: number; connections: number; direction: string; key: string; packetsIn: number; packetsOut: number; proto: string; remotes: number; server: string; })[] | null; remotes: number; sampled: boolean; series: ({ at: string; bytesIn: number; bytesOut: number; connections: number; packetsIn: number; packetsOut: number; })[] | null; servers: ({ accounting: boolean; checkedAt: string | null; collect: { environmentId: string; ids: boolean; idsFlows: boolean; idsPackets: boolean; proxyLog: boolean; proxyPath: string; traffic: boolean; trafficDns: boolean; trafficSeconds: number; updatedAt: string | null; updatedBy: string; version: number; }; connections: number; conntrack: string; cpuMillis: number; dns: string; environmentId: string; mayCollect: boolean; memoryBytes: number; message: string; name: string; sampled: boolean; since: string | null; sockets: boolean; staleReason: string; state: string; tookMillis: number; totals: { bytesIn: number; bytesOut: number; connections: number; packetsIn: number; packetsOut: number; }; })[] | null; start: string; step: string; talkers: ({ address: string; asOrg: string; asn: number; bytesIn: number; bytesOut: number; connections: number; geo: string; names: string[] | null; packetsIn: number; packetsOut: number; ports: number[] | null; servers: number; truncated: boolean; })[] | null; totals: { bytesIn: number; bytesOut: number; connections: number; packetsIn: number; packetsOut: number; }; };
+export type FirewallUndoInput = { confirm: string; };
+export type FirewallWritesInput = { confirm?: string; writes?: boolean; };
 export type FixCandidate = { artifactId: string; candidate: string; candidateArtifactId: string; checkedAt: string | null; clears: number; current: string; detail: { app: { app: string; connection: string; current: string; images: Record<string, string> | null; label: string; plugin: string; pluginName: string; project: string; security: boolean; update: boolean; url: string; version: string; } | null; change: string; containers: ({ name: string; project: string; service: string; })[] | null; digest: string; imageId: string; introduces: ({ advisory: string; kev: boolean; package: string; severity: string; })[] | null; platform: string; plugin: { current: string; digest: string; name: string; plugin: string; service: string; source: string; version: string; } | null; reference: string; removed: boolean; scan: string; stale: boolean; }; environment: string; environmentId: string; error: string; foundAt: string; id: string; risk: string; source: string; state: string; stillAffected: number; subjectKey: string; subjectKind: string; verdicts: ({ advisory: string; evidence: string; findingId: string; package: string; verdict: string; })[] | null; };
 export type FixInfo = { candidates: ({ artifactId: string; candidate: string; candidateArtifactId: string; checkedAt: string | null; clears: number; current: string; detail: { app: { app: string; connection: string; current: string; images: Record<string, string> | null; label: string; plugin: string; pluginName: string; project: string; security: boolean; update: boolean; url: string; version: string; } | null; change: string; containers: ({ name: string; project: string; service: string; })[] | null; digest: string; imageId: string; introduces: ({ advisory: string; kev: boolean; package: string; severity: string; })[] | null; platform: string; plugin: { current: string; digest: string; name: string; plugin: string; service: string; source: string; version: string; } | null; reference: string; removed: boolean; scan: string; stale: boolean; }; environment: string; environmentId: string; error: string; foundAt: string; id: string; risk: string; source: string; state: string; stillAffected: number; subjectKey: string; subjectKind: string; verdicts: ({ advisory: string; evidence: string; findingId: string; package: string; verdict: string; })[] | null; })[] | null; checkedAt: string | null; findingId: string; fixed: string; recheckAt: string | null; state: string; suggestions: ({ detail: string; kind: string; })[] | null; };
 export type FleetAccessInput = { grants?: FleetGrant[]; };
@@ -492,6 +619,7 @@ export type ForkUpdate = { changes: Record<string, unknown>; conflicts: string[]
 export type Freeze = { appliesTo: string; approval: { allowSelf: boolean; expiresHours: number; groups: string[] | null; passMinutes: number; roles: string[] | null; workspace: string; }; archivedAt: string | null; archivedBy: string; classes: string[] | null; createdAt: string; createdBy: string; current: { from: string; to: string; } | null; deferred: string; description: string; enabled: boolean; id: string; mode: string; next: { from: string; to: string; } | null; on: boolean; override: { allowed: boolean; maxMinutes: number; requireIncident: boolean; }; schedule: { active: boolean; cron: string; daysOfMonth: number[] | null; durationMinutes: number; endTime: string; ends: string | null; intervalDays: number; startTime: string; starts: string | null; strategy: string; timezone: string; weekdays: number[] | null; }; scope: { environments: string[] | null; everything: boolean; servers: string[] | null; stacks: string[] | null; tags: string[] | null; }; title: string; updatedAt: string; updatedBy: string; version: number; };
 export type FreezeInput = { appliesTo?: string; approval?: { allowSelf?: boolean; expiresHours?: number; groups?: string[] | null; passMinutes?: number; roles?: string[] | null; workspace?: string; }; archivedAt?: string | null; archivedBy?: string; classes?: string[] | null; createdAt?: string; createdBy?: string; current?: { from?: string; to?: string; } | null; deferred?: string; description?: string; enabled?: boolean; id?: string; mode?: string; next?: { from?: string; to?: string; } | null; on?: boolean; override?: { allowed?: boolean; maxMinutes?: number; requireIncident?: boolean; }; schedule: { active?: boolean; cron?: string; daysOfMonth?: number[] | null; durationMinutes?: number; endTime?: string; ends?: string | null; intervalDays?: number; startTime?: string; starts?: string | null; strategy?: string; timezone?: string; weekdays?: number[] | null; }; scope: { environments?: string[] | null; everything?: boolean; servers?: string[] | null; stacks?: string[] | null; tags?: string[] | null; }; title: string; updatedAt?: string; updatedBy?: string; version?: number; };
 export type GateDecision = { at: string; environment: string; exceptions: string[] | null; id: string; jobId: string; kind: string; outcome: string; reasons: string[] | null; subject: string; };
+export type GeoIPDatabase = { fetchedAt: string; kind: string; licence: string; ranges: number; release: string; source: string; };
 export type GitAccount = { address: string; hasCA: boolean; hasToken: boolean; id: string; kind: string; name: string; username: string; };
 export type GitAccountInput = { address: string; ca?: string; name: string; token?: string; username?: string; };
 export type GitChange = { branch: string; commit: string; note: string; request: boolean; url: string; };
@@ -533,6 +661,11 @@ export type HostUploadCommit = { sha256?: string; };
 export type HostUploadInput = { create?: boolean; mode?: string; path: string; size: number; };
 export type HostWaiver = { enabled: boolean; notCovered: ({ id: string; name: string; reason: string; })[] | null; scriptSha256: string; servers: ({ id: string; name: string; reason: string; })[] | null; setAt: string | null; setBy: string; version: number; };
 export type HostWaiverInput = { enabled: boolean; servers?: string[] | null; version?: number; };
+export type HuntExport = string;
+export type HuntQuery = { canEdit: boolean; createdAt: string; description: string; facets: string[] | null; hours: number; id: string; lastRunAt: string | null; mine: boolean; name: string; owner: string; server: string; shared: boolean; source: string; updatedAt: string; version: number; where: string; };
+export type HuntQueryInput = { description?: string; facets?: string[] | null; hours?: number; name: string; server?: string; shared?: boolean; source: string; version?: number; where?: string; };
+export type HuntResult = { buckets: ({ at: string; count: number; previous: number; })[] | null; compared: boolean; facets: ({ field: string; others: number; type: string; values: ({ count: number; value: string; })[] | null; })[] | null; from: string; matched: number; more: boolean; note: string; previousMatched: number; previousMore: boolean; records: ({ at: string; environmentId: string; fields: Record<string, string> | null; key: string; server: string; title: string; })[] | null; scanned: number; to: string; tookMs: number; };
+export type HuntRun = { compare?: boolean; facets?: string[] | null; hours?: number; limit?: number; server?: string; source: string; where?: string; };
 export type ICSFeed = { url: string; };
 export type ICalToken = { createdAt: string; createdBy: string; hint: string; id: string; lastUsedAt: string | null; userId: string; username: string; };
 export type ICalTokenCreated = { createdAt: string; createdBy: string; hint: string; id: string; lastUsedAt: string | null; token: string; url: string; userId: string; username: string; };
@@ -593,6 +726,7 @@ export type InstanceWorkspacesChange = { addMembers?: ({ role?: string; userId?:
 export type InstanceWorkspacesChanged = { changed: number; instance: { defaults: { color: string; members: ({ role: string; userId: string; username: string; })[] | null; trashDays: number; version: number; }; superAdmin: boolean; workspaces: ({ admins: number; color: string; default: boolean; id: string; items: number; members: number; name: string; trashDays: number; version: number; })[] | null; }; };
 export type IntelFile = string;
 export type IntelLoaded = { loaded: string; };
+export type IntrusionOverview = { blocked: ({ engines: string[] | null; places: ({ connectionId: string; engine: string; environmentId: string; origin: string; place: string; reason: string; type: string; until: string | null; })[] | null; since: string; value: string; })[] | null; both: number; crowdsecBlocked: number; fail2ban: boolean; fail2banBlocked: number; history: ({ actor: string; at: string; engine: string; id: number; kind: string; origin: string; place: string; scenario: string; scope: string; truncated: boolean; type: string; value: string; })[] | null; more: boolean; neverBan: string[] | null; neverBanVersion: number; };
 export type InventoryAsset = { atRisk: boolean; attributes: { assetTag: string; cost: number | null; criticality: number; currency: string; description: string; discovered: Record<string, string> | null; endOfLife: string; lifecycle: string; links: ({ title: string; url: string; })[] | null; location: string; manufacturer: string; model: string; notes: string; orderRef: string; overrides: string[] | null; ownerGroup: string; ownerUser: string; projectId: string; purchaseDate: string; rack: string; rackUnit: number; serial: string; site: string; stage: string; supplier: string; supportEnd: string; tags: string[] | null; updatedAt: string | null; updatedBy: string; version: number; warrantyEnd: string; }; canEdit: boolean; criticality: number; criticalityFrom: { id: string; name: string; } | null; description: string; effectiveCriticality: number; facets: ({ facts: Record<string, unknown> | null; id: string; key: string; kind: string; name: string; source: string; })[] | null; facts: Record<string, unknown> | null; findings: { critical: number; drift: number; high: number; low: number; medium: number; } | null; firstSeen: string; health: string; healthDetail: { atRisk: boolean; id: string; reasons: ({ level: string; signal: string; text: string; })[] | null; state: string; unprotected: boolean; unwatched: boolean; }; id: string; identifiers: ({ scheme: string; strength: number; trusted: boolean; value: string; })[] | null; incidents: ({ id: string; number: string; severity: string; title: string; })[] | null; key: string; kind: string; lastSeen: string; links: ({ title: string; url: string; })[] | null; location: string; name: string; owner: { id: string; name: string; } | null; project: { id: string; name: string; } | null; source: string; stage: string; state: string; tags: string[] | null; workspace: { id: string; name: string; } | null; };
 export type InventoryAttributes = { assetTag?: string; cost?: number | null; criticality?: number; currency?: string; description?: string; discovered?: Record<string, string> | null; endOfLife?: string; lifecycle?: string; links?: ({ title?: string; url?: string; })[] | null; location?: string; manufacturer?: string; model?: string; notes?: string; orderRef?: string; overrides?: string[] | null; ownerGroup?: string; ownerUser?: string; projectId?: string; purchaseDate?: string; rack?: string; rackUnit?: number; serial?: string; site?: string; stage?: string; supplier?: string; supportEnd?: string; tags?: string[] | null; updatedAt?: string | null; updatedBy?: string; version?: number; warrantyEnd?: string; };
 export type InventoryBackstage = { repositories?: ({ entities?: number; errors?: string[] | null; paths?: string[] | null; repositoryId?: string; })[] | null; };
@@ -768,6 +902,8 @@ export type NetworkConnection = { aliases?: string[] | null; container: string; 
 export type NetworkCreated = { id: string; warning: string; };
 export type NetworkInput = { attachable?: boolean; driver?: string; internal?: boolean; ipv6?: boolean; labels?: Record<string, string> | null; name: string; options?: Record<string, string> | null; subnets?: ({ gateway?: string; ipRange?: string; subnet?: string; })[] | null; };
 export type NetworkPrune = { removed: string[]; };
+export type NeverBan = { neverBan: string[]; version: number; };
+export type NeverBanInput = { neverBan: string[]; version: number; };
 export type NewAPIKey = { days: number; name: string; role: "viewer" | "operator" | "admin"; };
 export type NewInvitation = { id: string; link: string; token: string; };
 export type NewKey = { id: string; key: string; };
@@ -1132,6 +1268,8 @@ export type Secret = { path: string; secret: string; };
 export type SecretBackend = { config: { accessKeyId: string; address: string; authorityHost: string; caCert: string; clientId: string; endpoint: string; mount: string; namespace: string; region: string; roleId: string; tenantId: string; vaultUrl: string; }; default: boolean; hasSecret: boolean; id: string; kind: string; managed: boolean; name: string; prefixes: Record<string, string> | null; updatedAt: string; updatedBy: string; version: number; workspaces: string[] | null; };
 export type SecretBackendInput = { config?: { accessKeyId?: string; address?: string; authorityHost?: string; caCert?: string; clientId?: string; endpoint?: string; mount?: string; namespace?: string; region?: string; roleId?: string; tenantId?: string; vaultUrl?: string; }; default?: boolean; kind: string; name: string; prefixes?: Record<string, string> | null; secret?: string; version?: number; workspaces?: string[] | null; };
 export type SecretBackendTest = { key: string; };
+export type SecretFinding = { alerted: boolean; count: number; environmentId: string; excerpt: string; firstAt: string; id: number; kind: string; kindLabel: string; lastAt: string; note: string; origin: string; server: string; status: string; statusAt: string | null; statusBy: string; truncated: boolean; };
+export type SecretOverview = { available: boolean; byKind: ({ kind: string; label: string; open: number; })[] | null; canSettings: boolean; canTriage: boolean; enabled: boolean; falsePositives: number; kinds: ({ kind: string; label: string; open: number; })[] | null; maskAtIngest: boolean; new24h: number; open: number; resolved: number; scan: { found: number; lastRunAt: string | null; lines: number; note: string; tookMs: number; }; };
 export type SecretReferenceBackend = { available: boolean; kind: string; managed: boolean; message: string; name: string; prefix: string; };
 export type SecretReferenceCreate = { data: Record<string, string> | null; path: string; workspaceId?: string; };
 export type SecretReferenceCreated = { reference: string; version: number; };
@@ -1139,14 +1277,25 @@ export type SecretReferenceFolder = { folders: string[] | null; path: string; se
 export type SecretReferenceKeys = { keys: string[] | null; path: string; updatedAt: string; version: number; };
 export type SecretReferenceTest = { reference: string; workspaceId?: string; };
 export type SecretReferenceTestResult = { backend: string; message: string; milliseconds: number; ok: boolean; reference: string; updatedAt: string; version: number; };
+export type SecretSettings = { alertsPerDay?: number; enabled?: boolean; maskAtIngest?: boolean; version: number; };
 export type SecretStage = { bindPassword?: string; ca?: string; clientSecret?: string; };
+export type SecretStatusInput = { note?: string; status: string; };
 export type SectionPolicies = { policies: ({ mode: string; scope: string; scopeId: string; scopeName: string; section: string; })[] | null; };
 export type SectionPolicyInput = { modes?: Record<string, string> | null; scope?: string; scopeId?: string; };
 export type SectionPrefs = { hidden?: string[] | null; sidebarCollapsed?: boolean; };
 export type SectionView = { hidden: string[] | null; locks: Record<string, { conflict: boolean; mode: string; name: string; source: string; }> | null; sidebarCollapsed: boolean; };
+export type SecurityDigest = { cases: { acknowledged: number; closed: number; meanAcknowledgeMinutes: number | null; meanResolveHours: number | null; openNow: number; opened: number; overdue: number; }; days: number; exposure: { delta: number; openAtStart: number; openNow: number; opened: number; resolved: number; }; from: string; generatedAt: string; hits: { bySeverity: ({ hits: number; severity: string; })[] | null; falsePositives: number; openNow: number; previous: number; total: number; }; other: { assessedServers: number; fileChanges: number; fileChangesOutsideUpdates: number; scoreAtStart: number | null; scoreNow: number | null; secretsNew: number; secretsOpen: number; }; scope: string; title: string; to: string; topRules: ({ falsePositives: number; hits: number; id: string; name: string; severity: string; })[] | null; vulnerabilities: { days: ({ day: string; open: number; })[] | null; fixed: number; openAtStart: number; openNow: number; opened: number; } | null; };
+export type SecurityEvent = { action: string; asOrg: string; asn: number; at: string; confidence: number | null; dstIp: string; environmentId: string; geo: string; host: string; id: number; method: string; path: string; port: number; proto: string; rule: string; server: string; source: string; srcIp: string; status: number; truncated: boolean; userAgent: string; weight: number; };
 export type SecurityInfo = { identities: ({ id: string; kind: string; name: string; })[]; localPassword: boolean; passkey: boolean; passkeys: ({ id: string; name: string; })[]; providers: ({ id: string; kind: string; name: string; })[]; recoveryRemaining: number; totp: boolean; };
 export type SecurityPolicy = { historyDays?: number; idleMinutes?: number; maxElevationMinutes?: number; mfaRoles?: string[] | null; passwordless?: boolean; phishingResistantRoles?: string[] | null; sessionHours?: number; stepUpOperations?: string[] | null; twoPersonAdmin?: boolean; };
+export type SecurityReportDelivery = { actor: string; at: string; days: number; id: string; kind: string; summary: string; };
+export type SecurityReportSend = { days?: number; };
+export type SecurityReportSent = { sent: string; };
+export type SecurityReportSettings = { day?: number; hour?: number; timezone?: string; version: number; weekly?: boolean; };
+export type SecurityRetentionSettings = { assessmentHistoryDays?: number; detectionDays?: number; fileChangeDays?: number; reportDays?: number; secretFindingDays?: number; version: number; };
+export type SecurityRetentionView = { assessmentHistoryDays: number; caseKeepClosedDays: number; detectionDays: number; eventDays: number; fileChangeDays: number; fullAddressDays: number; reportDays: number; secretFindingDays: number; version: number; };
 export type SecuritySummary = { activeElevations: number; activeWithoutMfa: number; administrators: number; adminsFromMappings: string[] | null; adminsWithoutMfa: string[] | null; dormantAdmins: string[] | null; emergencyAccounts: ({ active: boolean; hasFactor: boolean; username: string; verifiedAt: string | null; })[] | null; findings: string[] | null; localAdmins: number; mfaRequiredMissing: string[] | null; pendingElevations: number; staleProviders: string[] | null; suspiciousSignIns: number; unusedApiKeys: string[] | null; };
+export type ServerRisk = { config: { errors: number; failed: number; failedCritical: number; failedHigh: number; notApplicable: number; passed: number; score: number | null; waived: number; } | null; environmentId: string; exposure: { checkedAt: string | null; high: number; open: number; }; level: string; name: string; rank: number; reasons: string[] | null; vulns: { fixAvailable: number; kev: number; open: number; overdue: number; p1: number; p2: number; scannedAt: string | null; } | null; };
 export type ServiceAccount = { createdAt: string; expiresAt: string | null; id: string; keys: number; lastUsed: string | null; name: string; owner: string; ownerId: string; purpose: string; role: string; roleSource: string; status: string; };
 export type ServiceAccountInput = { expiresAt?: string | null; name?: string; ownerId: string; purpose: string; role: string; status?: string; };
 export type ServiceKey = { createdAt: string; createdBy: string; expiresAt: string; id: string; lastUsed: string | null; name: string; role: string; rotatedFrom: string | null; source: string; };
@@ -1285,6 +1434,7 @@ export type TokenExchanged = { expiresAt: string; key: string; role: string; ser
 export type TokenRevocation = { id?: string; jti?: string; reason?: string; revokedAt?: string; revokedBy?: string; subject?: string; until?: string; };
 export type TokenTest = { claims: Record<string, unknown> | null; error: string; ok: boolean; role: string; rule: number; serviceAccount: string; subject: string; };
 export type TokenTestInput = { token: string; };
+export type TrafficFlowRecord = { asOrg: string; asn: number; bytesIn: number; bytesOut: number; connections: number; container: string; direction: string; environmentId: string; first: string; geo: string; last: string; names: string[] | null; packetsIn: number; packetsOut: number; port: number; process: string; proto: string; remote: string; server: string; truncated: boolean; };
 export type TransferJob = { alerters: string[] | null; createdAt: string; editedInFlowBuilder: boolean; flowId: string; flowMissing: boolean; id: string; mode: string; name: string; nextRun: string | null; options: { exclude: string[] | null; include: string[] | null; largerThan: number; mirrorDeletions: boolean; newerThanDays: number; overwrite: string; verify: string; }; owner: string; ownerId: string; runs: ({ actor: string; bytes: number; copied: number; failed: number; finishedAt: string | null; firstFailure: string; moved: number; runId: string; skipped: number; startedAt: string; state: string; trashed: number; })[] | null; schedule: { every: number; expression: string; kind: string; time: string; timezone: string; weekdays: string[] | null; }; source: { id: string; kind: string; name: string; path: string; }; target: { id: string; kind: string; name: string; path: string; }; updatedAt: string; version: number; workspaceId: string; };
 export type TransferJobInput = { alerters?: string[] | null; mode: string; name: string; options?: { exclude?: string[] | null; include?: string[] | null; largerThan?: number; mirrorDeletions?: boolean; newerThanDays?: number; overwrite?: string; verify?: string; }; schedule: { every?: number; expression?: string; kind?: string; time?: string; timezone?: string; weekdays?: string[] | null; }; source: { id?: string; kind?: string; path?: string; }; target: { id?: string; kind?: string; path?: string; }; version?: number; workspaceId?: string; };
 export type TransferJobRun = { dryRun?: boolean; };
@@ -3551,6 +3701,1020 @@ export interface Operations {
    */
   unbanAddressWithFail2ban(id: string, body: Fail2banActionInput): Promise<Job>;
   /**
+   * Read the fleet's firewalls.
+   * Servers whose firewall is read (agent Servers with host management on, only those the caller may read): state, controlling engine, engines, rule counts, conflicts and when each was read, with blocked and allowed events per hour over 24 hours, top blocked sources and ports, recent events and the merged blocked-address count. live=1 reads again, in the background, every shown Server whose data is older than max seconds (1-5, default 5) unless live reads are off in the settings. Read-only: nothing changes on any Server.
+   * `GET /api/firewall` · requires any role.
+   */
+  readFleetSFirewalls(query?: Query): Promise<FirewallOverview>;
+  /**
+   * List blocked addresses across sources.
+   * Addresses and ranges blocked by the host firewall's own drop and reject rules and sets, Fail2ban bans and any other registered source (such as CrowdSec decisions), merged per address with every Server and source blocking it, most widely blocked first, at most 2,000. q narrows to an address or range; source to one source. Each source's state says whether it answered.
+   * `GET /api/firewall/blocks` · requires any role.
+   */
+  listBlockedAddressesAcrossSources(query?: Query): Promise<FirewallBlocks>;
+  /**
+   * Read the Pangolin and proxy view.
+   * Each Server's proxy access log state and collection choices, request counts by outcome over hours (1, 24 or 168), a per-minute or per-hour series, routers with their rates, the most frequent paths, user agents and refused clients, 5xx and refused sign-in spikes, and the latest refused requests. server narrows to one Server. live=1 reads stale proxies again (max seconds, 1-5). Read-only.
+   * `GET /api/firewall/proxy` · requires any role.
+   */
+  readPangolinAndProxyView(query?: Query): Promise<FirewallProxy>;
+  /**
+   * Read the traffic view.
+   * Each Server's traffic sampler state, and over hours (1, 24 or 168) ending at end (RFC 3339, within 31 days; now when empty): totals, a per-minute or per-hour series, top talkers with DNS names, GeoIP and ports, top ports, processes, container egress, countries, networks and new destinations. server narrows to one Server, direction to out, in, local or forward. live=1 samples stale Servers again (max seconds, 1-5) while the window ends now. Only Servers the person may read. Read-only.
+   * `GET /api/firewall/traffic` · requires any role.
+   */
+  readTrafficView(query?: Query): Promise<FirewallTraffic>;
+  /**
+   * List traffic flow records.
+   * Flow records over the same window, largest first: q is an address or CIDR range, port, process and container narrow further, limit is 1-1000 (100). 403 when server names a Server the person may not read. Read-only.
+   * `GET /api/firewall/traffic/flows` · requires any role.
+   */
+  listTrafficFlowRecords(query?: Query): Promise<TrafficFlowRecord[]>;
+  /**
+   * Read what is collected on a Server.
+   * Whether its proxy access log is read (on by default) and from which file, whether traffic is sampled (off by default), how often, and whether names are noted from DNS answers (trafficDns).
+   * `GET /api/environments/{id}/firewall/collect` · requires any role.
+   */
+  readWhatIsCollectedOnServer(id: string, query?: Query): Promise<FirewallCollect>;
+  /**
+   * Choose what is collected on a Server.
+   * Needs write access to the Server and the Firewall Data Collection right (firewall.collect) or administrator. proxyPath is empty or a file below /var/log, /opt or /srv ending in .log or .json; trafficSeconds is 5-60. Current version required (409 when it changed). Audited. Changes nothing in any firewall.
+   * `PUT /api/environments/{id}/firewall/collect` · requires any role.
+   */
+  chooseWhatIsCollectedOnServer(id: string, body: FirewallCollect): Promise<FirewallCollect>;
+  /**
+   * Read the Cloudflare view.
+   * Connections with their zones (status, plan, security level), Cloudflare security events by action and per hour over 24 hours, top rules, countries, hosts, paths and sources, and the latest events. Read-only.
+   * `GET /api/firewall/cloudflare` · requires administrator.
+   */
+  readCloudflareView(query?: Query): Promise<FirewallCloudflare>;
+  /**
+   * List Cloudflare connections.
+   * Connections and their zones. Tokens are never returned.
+   * `GET /api/firewall/cloudflare/connections` · requires administrator.
+   */
+  listCloudflareConnections(query?: Query): Promise<CloudflareConnection[]>;
+  /**
+   * Add a Cloudflare connection.
+   * name and token (Zone Read and Analytics Read). The token is sealed and never shown again or audited. Reads it at once in the background.
+   * `POST /api/firewall/cloudflare/connections` · requires administrator.
+   */
+  addCloudflareConnection(body: CloudflareInput): Promise<CloudflareConnection>;
+  /**
+   * Change a Cloudflare connection.
+   * Rename it, or give a new token (empty keeps the saved one). Current revision required (409). Audited without the token.
+   * `PUT /api/firewall/cloudflare/connections/{id}` · requires administrator.
+   */
+  changeCloudflareConnection(id: string, body: CloudflareInput): Promise<CloudflareSaved>;
+  /**
+   * Remove a Cloudflare connection.
+   * Forgets the connection, its token and zones; events already read stay until retention removes them. Audited.
+   * `DELETE /api/firewall/cloudflare/connections/{id}` · requires administrator.
+   */
+  removeCloudflareConnection(id: string): Promise<unknown>;
+  /**
+   * Read a Cloudflare connection now.
+   * Reads its zones, their security level and new security events. Changes nothing in Cloudflare.
+   * `POST /api/firewall/cloudflare/connections/{id}/refresh` · requires administrator.
+   */
+  readCloudflareConnectionNow(id: string): Promise<CloudflareConnection>;
+  /**
+   * List Cloudflare changes.
+   * Whether Cloudflare Changes are on, the access rules and Under Attack periods WeManageIt made with their state and end date, and the last 100 changes asked for with each zone's outcome.
+   * `GET /api/firewall/cloudflare/changes` · requires administrator.
+   */
+  listCloudflareChanges(query?: Query): Promise<FirewallCloudflareChanges>;
+  /**
+   * Allow or stop changes on a Cloudflare connection.
+   * Allow Changes: turning it on needs the connection's name typed back and a recent sign-in. Turning it off refuses changes waiting on the connection and stops pushing CrowdSec's bans; rules already made end with their end date. Audited.
+   * `PUT /api/firewall/cloudflare/connections/{id}/writes` · requires administrator.
+   */
+  allowOrStopChangesOnCloudflareConnection(id: string, body: FirewallWritesInput): Promise<unknown>;
+  /**
+   * Preview a Cloudflare change.
+   * What a change would do: block (an address or a range Cloudflare takes, on zones, block or managed_challenge, 1 to 720 hours), unblock (rules WeManageIt made), under_attack (zones, up to the setting's hours), restore, sync_on (push CrowdSec's bans) or sync_off; whether it needs approval, the digest and what to type back. Needs Cloudflare Changes on and Allow Changes on the connection for changes that block more (409). Protected addresses are refused (400). Changes nothing.
+   * `POST /api/firewall/cloudflare/changes/preview` · requires administrator.
+   */
+  previewCloudflareChange(body: FirewallCloudflareActionInput): Promise<FirewallCloudflarePreview>;
+  /**
+   * Make a Cloudflare change.
+   * Starts a previewed change: digest must match a fresh preview (409) and confirm must be what the preview names. Needs a recent sign-in, the change calendar (kind firewall.cloudflare.change) and, for changes that block more unless the policy says never, an approval by another administrator (state approval). Every access rule carries WeManageIt's note and end date and is removed only while that note is unchanged; Under Attack mode is restored only while it is still on. Each zone's outcome is audited; the token never is.
+   * `POST /api/firewall/cloudflare/changes` · requires administrator.
+   */
+  makeCloudflareChange(body: FirewallCloudflareActionInput): Promise<Job>;
+  /**
+   * Read the exposure map.
+   * Each Server the caller may read: its public addresses Core verified as its own and how (connection or interface), its ports declared against observed (listening, published by Docker, open from outside; expected, proxy entry) with a status in words, Traefik routers, Pangolin routes and expected ports; Cloudflare A and AAAA records pointing at those addresses (records pointing at no Server only for administrators), open and high finding counts, and whether external scans are on. Changes nothing.
+   * `GET /api/firewall/exposure` · requires any role.
+   */
+  readExposureMap(query?: Query): Promise<FirewallExposure>;
+  /**
+   * List exposure findings.
+   * Findings on Servers the caller may read, most severe first: unexpected_port, outside_proxy, cert_expiring or dns_origin, with status (open, acknowledged, suppressed, resolved), owner, until and note. status (active, open, acknowledged, suppressed, resolved), kind and server narrow them. Viewer rights are applied in the query. 403 for a Server the caller may not read.
+   * `GET /api/firewall/exposure/findings` · requires any role.
+   */
+  listExposureFindings(query?: Query): Promise<ExposureFinding[]>;
+  /**
+   * Acknowledge, suppress, assign or reopen a finding.
+   * Needs the Exposure Review right (firewall.exposure) or administrator, and execute access to the Server. status is open, acknowledged or suppressed; suppressing needs until, at most 365 days ahead; acknowledging may set until; the finding opens again when until passes. ownerId is an active person or empty. Current version required (409). A resolved finding cannot be changed; it opens again if seen again. Audited.
+   * `PUT /api/firewall/exposure/findings/{id}` · requires any role.
+   */
+  acknowledgeSuppressAssignOrReopenFinding(id: string, body: ExposureFindingInput): Promise<ExposureFinding>;
+  /**
+   * Read a Server's expected ports.
+   * The ports people declared this Server is expected to expose (tcp or udp, with a note).
+   * `GET /api/environments/{id}/firewall/expected` · requires any role.
+   */
+  readServerSExpectedPorts(id: string, query?: Query): Promise<ExpectedPorts>;
+  /**
+   * Declare a Server's expected ports.
+   * Needs the Exposure Review right (firewall.exposure) or administrator, and write access to the Server. At most 500 ports; notes up to 200 characters. Current version required (409). Findings are evaluated again at once. Audited. Changes nothing in any firewall.
+   * `PUT /api/environments/{id}/firewall/expected` · requires any role.
+   */
+  declareServerSExpectedPorts(id: string, body: ExpectedPorts): Promise<ExpectedPorts>;
+  /**
+   * Read a Server's listening ports now.
+   * Reads the Server's listening sockets and interface addresses through its agent when the last read is older than 5 seconds. 409 while live reads are off or host management is off. Read-only.
+   * `POST /api/environments/{id}/firewall/exposure/refresh` · requires any role.
+   */
+  readServerSListeningPortsNow(id: string): Promise<unknown>;
+  /**
+   * List external scans.
+   * The last 100 scans whose vantage point and every target the caller may read (applied in the query), newest first.
+   * `GET /api/firewall/exposure/scans` · requires any role.
+   */
+  listExternalScans(query?: Query): Promise<ExposureScan[]>;
+  /**
+   * Read an external scan.
+   * A scan with every address and port it tried: open, closed or filtered, the first line a service sent, and the certificate read on TLS ports. 404 when the caller may not read all its Servers.
+   * `GET /api/firewall/exposure/scans/{id}` · requires any role.
+   */
+  readExternalScan(id: string, query?: Query): Promise<ExposureScan>;
+  /**
+   * Preview an external scan.
+   * What a scan would do, without starting it: the verified public addresses of each Server with their proof, ports and TLS names, what is refused and why, the port count, whether it is broad and needs approval, notes about the vantage point, and a digest. profile is common, observed or custom (ports, at most 1,024). Needs scans on, the External Exposure Scans right (firewall.scan) or administrator, and execute access to every Server and the vantage point. A typed address or name is never a target.
+   * `POST /api/firewall/exposure/scans/preview` · requires any role.
+   */
+  previewExternalScan(body: ExposureScanInput): Promise<ExposureScanPlan>;
+  /**
+   * Start an external scan.
+   * Starts a previewed scan: digest must match the preview (409 when anything changed) and confirm must list every target address and only those. Needs a recent sign-in, the change calendar's consent (kind firewall.exposure.scan) and, when the policy asks, an approval (state approval). One scan runs at a time (409). The vantage point's agent scans one Server at a time with ownership checked again before each, at most 20 connections a second and 8 at once. Every step is audited.
+   * `POST /api/firewall/exposure/scans` · requires any role.
+   */
+  startExternalScan(body: ExposureScanInput): Promise<Job>;
+  /**
+   * Stop an external scan.
+   * Stops a waiting or running scan (closing its approval); the agent stops within about 5 seconds. Needs the External Exposure Scans right, administrator, or to have started it. 409 when it already finished. Audited.
+   * `POST /api/firewall/exposure/scans/{id}/stop` · requires any role.
+   */
+  stopExternalScan(id: string): Promise<ExposureScan>;
+  /**
+   * List firewall rule sets.
+   * Declared rule sets for WeManageIt's own nftables table, with each rule in words and the Servers each is bound to that the caller may read (filtered in Core before anything is returned), with their drift. archived=1 includes archived ones. Changes nothing.
+   * `GET /api/firewall/rulesets` · requires any role.
+   */
+  listFirewallRuleSets(query?: Query): Promise<FirewallRuleSet[]>;
+  /**
+   * Create a firewall rule set.
+   * Needs the Firewall Rule Changes right (firewall.rules) or administrator, and execute access to every Server in servers (agent-managed, host management on). Every token is validated: rule IDs, directions, actions, protocols, ports, addresses and networks, interfaces and comments; at most 500 rules. A Server has one rule set; binding moves it. Changes nothing on any Server. Audited.
+   * `POST /api/firewall/rulesets` · requires any role.
+   */
+  createFirewallRuleSet(body: FirewallRuleSetInput): Promise<FirewallRuleSet>;
+  /**
+   * Change a firewall rule set.
+   * As creating, with the current version (409 when it changed); execute access is needed to every Server bound before or after. Changes nothing on any Server until a change is applied. Audited with the rules before and after.
+   * `PUT /api/firewall/rulesets/{id}` · requires any role.
+   */
+  changeFirewallRuleSet(id: string, body: FirewallRuleSetInput): Promise<FirewallRuleSet>;
+  /**
+   * Archive a firewall rule set.
+   * Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+   * `POST /api/firewall/rulesets/{id}/archive` · requires any role.
+   */
+  archiveFirewallRuleSet(id: string): Promise<unknown>;
+  /**
+   * List firewall rule templates.
+   * Starting points: Default Deny Inbound, SSH From Management Addresses, Game Server Ports, and Pangolin and NetBird Ports, built with the management networks from the settings (ports Docker publishes are forwarded to containers and not filtered by any of them); from and to set the game server port range. problem says why one cannot be built yet.
+   * `GET /api/firewall/rule-templates` · requires any role.
+   */
+  listFirewallRuleTemplates(query?: Query): Promise<FirewallRuleTemplate[]>;
+  /**
+   * Read a Server's managed firewall rules.
+   * The rule set bound to the Server, what WeManageIt's table on it holds (from the agent's last read), drift (in_sync, not_applied, drifted, missing, unmanaged, none, unknown, changing), whether the agent may change it and why not, the change under way and the last 20 changes. Viewer rights apply.
+   * `GET /api/environments/{id}/firewall/managed` · requires any role.
+   */
+  readServerSManagedFirewallRules(id: string, query?: Query): Promise<FirewallManaged>;
+  /**
+   * Preview a firewall change.
+   * Reads the Server's firewall again and answers what applying its rule set (kind apply) or removing WeManageIt's table (kind remove) would do, without doing it: the exact diff of the table, the script, each management path checked against the resulting rules (SSH from the management networks and the caller's address, loopback, established connections, IPv6 neighbour discovery), warnings, whether it is broad and needs approval, the names to type back and a digest. Needs rule changes on, the Firewall Rule Changes right or administrator, execute access to the Server, an approved agent started with -firewall-manage, no other change under way, and at most 512 management paths (409).
+   * `POST /api/environments/{id}/firewall/changes/preview` · requires any role.
+   */
+  previewFirewallChange(id: string, body: FirewallChangeInput): Promise<FirewallChangePreview>;
+  /**
+   * Apply a firewall change.
+   * Starts a previewed change: digest must match a fresh preview (409 when anything changed), confirmServer must be the Server's name and confirmRuleSet the rule set's name (remove for a removal). Refused when a management path would be blocked. Needs a recent sign-in, the change calendar's consent (kind firewall.rules.apply) and, when the policy asks, an approval by someone with execute access to the Server (state approval). One change at a time per Server. The agent checks it all again, saves the previous table, loads the new one atomically and restores the previous one by itself unless the change is confirmed within the window (confirmMode auto: Core confirms once the agent answers a task sent after the change and opens a new connection to Core, which proves the agent reaches Core and nothing about SSH or other paths into the Server; manual: Keep Rules). Request, approval, apply, confirm and rollback are audited with the diff.
+   * `POST /api/environments/{id}/firewall/changes` · requires any role.
+   */
+  applyFirewallChange(id: string, body: FirewallChangeInput): Promise<Job>;
+  /**
+   * Adopt a Server's managed firewall rules.
+   * Makes what WeManageIt's table on the Server holds the declared rule set: the bound rule set when only this Server uses it, otherwise a new rule set bound to it. Changes nothing on the Server. Needs the Firewall Rule Changes right and execute access. Audited.
+   * `POST /api/environments/{id}/firewall/adopt` · requires any role.
+   */
+  adoptServerSManagedFirewallRules(id: string): Promise<FirewallRuleSet>;
+  /**
+   * List firewall changes.
+   * The last 100 changes on Servers the caller may read, newest first; server narrows them (403 for a Server the caller may not read).
+   * `GET /api/firewall/changes` · requires any role.
+   */
+  listFirewallChanges(query?: Query): Promise<FirewallChange[]>;
+  /**
+   * Read a firewall change.
+   * A change with its diff, checks, state, window and who asked and answered. 404 when the caller may not read its Server.
+   * `GET /api/firewall/changes/{id}` · requires any role.
+   */
+  readFirewallChange(id: string, query?: Query): Promise<FirewallChange>;
+  /**
+   * Keep a firewall change.
+   * Confirms a change in its window through the agent, which then keeps it. 502 when the agent cannot be reached or cannot open a new connection to Core: it then restores the previous rules when the window ends. 409 when rule changes were turned off: the change is rolled back instead. Audited.
+   * `POST /api/firewall/changes/{id}/keep` · requires any role.
+   */
+  keepFirewallChange(id: string): Promise<FirewallChange>;
+  /**
+   * Roll back a firewall change.
+   * Cancels a change waiting for approval or to run, or asks the agent to restore the previous rules of a change in its window. 409 when it already finished. Audited.
+   * `POST /api/firewall/changes/{id}/rollback` · requires any role.
+   */
+  rollBackFirewallChange(id: string): Promise<FirewallChange>;
+  /**
+   * Read threat intel.
+   * Feeds with their kind, action, confidence, state, entry count and last sync (URLs and the catalog only for administrators; a token is never returned, only whether one is kept), and recent matches seen on Servers the caller may read (filtered in Core; matches seen only in Cloudflare events for administrators). Changes nothing.
+   * `GET /api/firewall/threat-intel` · requires any role.
+   */
+  readThreatIntel(query?: Query): Promise<FirewallThreatIntel>;
+  /**
+   * Look up an address in threat intel.
+   * Which enabled feeds list the address (query address) now, with the listed range, its note and the feed's action and confidence. 400 for anything but one address. Changes nothing.
+   * `GET /api/firewall/threat-intel/lookup` · requires any role.
+   */
+  lookUpAddressInThreatIntel(query?: Query): Promise<FirewallFeedHit[]>;
+  /**
+   * Add a threat intel feed.
+   * Spamhaus DROP, Tor exit list, AbuseIPDB blacklist (token sealed, sent only as AbuseIPDB's Key header), an HTTPS URL of your own, or your own list of up to 1,000 entries. Off until enabled. Private, special and wider than /8 (IPv4) or /16 (IPv6) entries are refused. Audited without the token.
+   * `POST /api/firewall/threat-intel/feeds` · requires administrator.
+   */
+  addThreatIntelFeed(body: FirewallFeedInput): Promise<FirewallFeed>;
+  /**
+   * Change a threat intel feed.
+   * As adding, with the current version (409 when it changed). An empty token keeps the one kept. Audited without the token.
+   * `PUT /api/firewall/threat-intel/feeds/{id}` · requires administrator.
+   */
+  changeThreatIntelFeed(id: string, body: FirewallFeedInput): Promise<FirewallFeed>;
+  /**
+   * Remove a threat intel feed.
+   * Forgets the feed, its entries and matches. An active response rule that named it then matches nothing through it. Audited.
+   * `DELETE /api/firewall/threat-intel/feeds/{id}` · requires administrator.
+   */
+  removeThreatIntelFeed(id: string): Promise<unknown>;
+  /**
+   * List a threat intel feed's entries.
+   * The feed (its URL only for administrators) and its live entries, at most 1,000, with more when there are others (q narrows to a range or address).
+   * `GET /api/firewall/threat-intel/feeds/{id}/entries` · requires any role.
+   */
+  listThreatIntelFeedSEntries(id: string, query?: Query): Promise<FirewallFeedListing>;
+  /**
+   * Sync a threat intel feed now.
+   * Downloads the feed at once and answers its state (HTTPS only, at most 16 MiB and 100,000 entries, private addresses refused). Audited.
+   * `POST /api/firewall/threat-intel/feeds/{id}/sync` · requires administrator.
+   */
+  syncThreatIntelFeedNow(id: string): Promise<FirewallFeed>;
+  /**
+   * Read active response.
+   * Whether active response is on, the rules and the last 200 responses (rule narrows to one rule, q to an address or range), shown when the caller may read every Server the rule bans on (rules on Cloudflare zones or Local API connections only for administrators). Changes nothing.
+   * `GET /api/firewall/response` · requires any role.
+   */
+  readActiveResponse(query?: Query): Promise<FirewallActiveResponse>;
+  /**
+   * Create an active response rule.
+   * Needs the Firewall Active Response right (firewall.response) or administrator and execute access to every Server named; Cloudflare zones and Local API connections need an administrator. A new rule is in Dry Run and bans nothing. Audited.
+   * `POST /api/firewall/response/rules` · requires any role.
+   */
+  createActiveResponseRule(body: FirewallResponseRuleInput): Promise<FirewallResponseRule>;
+  /**
+   * Preview an unsaved active response rule.
+   * The addresses the condition holds for now (protected ones marked), where each engine would ban, and warnings, such as what a host ban does not cover for ports Docker publishes. Changes nothing.
+   * `POST /api/firewall/response/rules/preview` · requires any role.
+   */
+  previewUnsavedActiveResponseRule(body: FirewallResponseRuleInput): Promise<FirewallResponsePreview>;
+  /**
+   * Change an active response rule.
+   * As creating, with the current version (409 when it changed). Refused while the rule enforces or waits for approval (409): return it to Dry Run first. Audited with the rule before and after.
+   * `PUT /api/firewall/response/rules/{id}` · requires any role.
+   */
+  changeActiveResponseRule(id: string, body: FirewallResponseRuleInput): Promise<FirewallResponseRule>;
+  /**
+   * Preview an active response rule.
+   * As previewing an unsaved rule, with the digest and the name to type back to enforce it.
+   * `POST /api/firewall/response/rules/{id}/preview` · requires any role.
+   */
+  previewActiveResponseRule(id: string): Promise<FirewallResponsePreview>;
+  /**
+   * Enforce an active response rule.
+   * Needs Active Response on in the settings, the preview's digest (409 when the rule changed), the rule's name typed back, a recent sign-in, the change calendar (kind firewall.response.enforce) and, unless the policy says never, an approval by someone else with the right (state approval). The caller owns the rule's bans: each goes through CrowdSec's or Fail2ban's own guarded path, or a Cloudflare access rule, as them, with their rights checked again each time. Audited.
+   * `POST /api/firewall/response/rules/{id}/enforce` · requires any role.
+   */
+  enforceActiveResponseRule(id: string, body: FirewallEnforceInput): Promise<Job>;
+  /**
+   * Return an active response rule to Dry Run.
+   * Stops a rule enforcing or waiting for approval (the approval is closed); bans already made end with their duration. Audited.
+   * `POST /api/firewall/response/rules/{id}/dry-run` · requires any role.
+   */
+  returnActiveResponseRuleToDryRun(id: string): Promise<unknown>;
+  /**
+   * Archive an active response rule.
+   * Retires a rule in Dry Run (409 otherwise); it is kept, not deleted. Audited.
+   * `POST /api/firewall/response/rules/{id}/archive` · requires any role.
+   */
+  archiveActiveResponseRule(id: string): Promise<unknown>;
+  /**
+   * Undo an active response ban.
+   * Lifts a ban in force through each engine as the caller, after confirm repeats the address (400 otherwise). Needs the right and execute access to the rule's Servers. Audited.
+   * `POST /api/firewall/response/{id}/undo` · requires any role.
+   */
+  undoActiveResponseBan(id: string, body: FirewallUndoInput): Promise<FirewallResponse>;
+  /**
+   * Read intrusion detection.
+   * Suricata and Zeek on the Servers the caller may read: each Server's engine, mode, interface and freshness, alert counts by severity, a timeline, top signatures, TLS fingerprints and DNS anomalies over hours (1, 24 or 168; default 1), and what the sensor covers. Passive: it blocks nothing.
+   * `GET /api/firewall/ids` · requires any role.
+   */
+  readIntrusionDetection(query?: Query): Promise<FirewallIDS>;
+  /**
+   * List intrusion detection alerts.
+   * Newest first, at most 200, on Servers the caller may read. hours (1, 24 or 168), server, severity (1-3), sid and q (a signature, address or name) filter. Addresses older than the full-address period come truncated.
+   * `GET /api/firewall/ids/alerts` · requires any role.
+   */
+  listIntrusionDetectionAlerts(query?: Query): Promise<FirewallIDSAlert[]>;
+  /**
+   * Read an intrusion detection alert.
+   * The alert with the DNS, TLS and HTTP records of the same addresses around it, and whether the caller may download its packet. 404 for Servers the caller may not read.
+   * `GET /api/firewall/ids/alerts/{id}` · requires any role.
+   */
+  readIntrusionDetectionAlert(id: string, query?: Query): Promise<FirewallIDSAlertDetail>;
+  /**
+   * Download an alert's packet.
+   * The packet Suricata kept with the alert as a libpcap file (at most 16 KiB), when the Server's collection keeps packets. Needs the Intrusion Detection Evidence right (firewall.ids.evidence) or administrator and read access to the Server. Downloads and refusals are audited.
+   * `GET /api/firewall/ids/alerts/{id}/packet` · requires any role.
+   */
+  downloadAlertSPacket(id: string, query?: Query): Promise<FirewallIDSPacket>;
+  /**
+   * List intrusion detection records.
+   * DNS, TLS and HTTP records from Suricata and Zeek on Servers the caller may read, newest first, at most 200. kind (dns, tls or http), server, hours (1, 24 or 168) and q (a name, fingerprint or address) filter.
+   * `GET /api/firewall/ids/records` · requires any role.
+   */
+  listIntrusionDetectionRecords(query?: Query): Promise<FirewallIDSRecord[]>;
+  /**
+   * Read a Server's intrusion detection now.
+   * Reads Suricata's and Zeek's logs through the agent now and keeps what is new. Changes nothing on the Server.
+   * `POST /api/environments/{id}/firewall/ids/refresh` · requires any role.
+   */
+  readServerSIntrusionDetectionNow(id: string): Promise<FirewallIDSServer>;
+  /**
+   * List intrusion detection rule sets.
+   * Rule sets that disable rule groups or signatures, set thresholds and add custom rules, with the Servers bound to each (only those the caller may read).
+   * `GET /api/firewall/ids/rulesets` · requires any role.
+   */
+  listIntrusionDetectionRuleSets(query?: Query): Promise<FirewallIDSRuleSet[]>;
+  /**
+   * Create an intrusion detection rule set.
+   * Needs the Intrusion Detection Rules right (firewall.ids) or administrator and execute access to every Server bound. Custom rules are typed fields Core and the agent render themselves; free text is refused. Applies nothing. Audited.
+   * `POST /api/firewall/ids/rulesets` · requires any role.
+   */
+  createIntrusionDetectionRuleSet(body: FirewallIDSRuleSetInput): Promise<FirewallIDSRuleSet>;
+  /**
+   * Change an intrusion detection rule set.
+   * As creating, with the current version (409 when it changed). Applies nothing. Audited with the rule set before and after.
+   * `PUT /api/firewall/ids/rulesets/{id}` · requires any role.
+   */
+  changeIntrusionDetectionRuleSet(id: string, body: FirewallIDSRuleSetInput): Promise<FirewallIDSRuleSet>;
+  /**
+   * Archive an intrusion detection rule set.
+   * Retires a rule set no Server is bound to (409 otherwise); it is kept, not deleted. Audited.
+   * `POST /api/firewall/ids/rulesets/{id}/archive` · requires any role.
+   */
+  archiveIntrusionDetectionRuleSet(id: string): Promise<unknown>;
+  /**
+   * Preview an intrusion detection rule change.
+   * What applying the Server's rule set would change in Suricata's rules: groups and signatures turned off or on, thresholds and custom rules, whether it is broad, the digest and the names to type back. Refused when changes are off, when Suricata runs inline (a rule could drop traffic) or is not running, or when the agent does not allow it (409). Needs the right and execute access to the Server. Changes nothing.
+   * `POST /api/environments/{id}/firewall/ids/changes/preview` · requires any role.
+   */
+  previewIntrusionDetectionRuleChange(id: string, body: FirewallIDSChangeInput): Promise<FirewallIDSChangePreview>;
+  /**
+   * Apply an intrusion detection rule change.
+   * Needs the preview's digest and the Server's and rule set's names typed back (400 otherwise, 409 when the digest changed), a recent sign-in, the change calendar and, when the policy asks, an approval. The agent writes only WeManageIt's own rule files, reloads Suricata and rolls back by itself unless Core confirms in time on a fresh connection. Audited.
+   * `POST /api/environments/{id}/firewall/ids/changes` · requires any role.
+   */
+  applyIntrusionDetectionRuleChange(id: string, body: FirewallIDSChangeInput): Promise<Job>;
+  /**
+   * List intrusion detection rule changes.
+   * Newest first, at most 100, on Servers the caller may read. server filters.
+   * `GET /api/firewall/ids/changes` · requires any role.
+   */
+  listIntrusionDetectionRuleChanges(query?: Query): Promise<FirewallIDSChange[]>;
+  /**
+   * Keep an intrusion detection rule change.
+   * Confirms a change waiting for manual confirmation before the agent rolls it back. Needs the right and execute access to the Server. Audited.
+   * `POST /api/firewall/ids/changes/{id}/keep` · requires any role.
+   */
+  keepIntrusionDetectionRuleChange(id: string): Promise<FirewallIDSChange>;
+  /**
+   * Roll back an intrusion detection rule change.
+   * Restores the rules the Server had before a change still waiting for confirmation. Needs the requester, the right or administrator, and execute access to the Server. Audited.
+   * `POST /api/firewall/ids/changes/{id}/rollback` · requires any role.
+   */
+  rollBackIntrusionDetectionRuleChange(id: string): Promise<FirewallIDSChange>;
+  /**
+   * List security events.
+   * Newest first by event time from the security event store: firewall log lines, ruleset changes, proxy refusals, Cloudflare events and other sources' events. source, action, environment and q (an address or range) filter; limit (default 200, at most 1,000) and before (the id of the last event shown) page. Addresses older than the full-address period (30 days at most) come truncated to /24 or /48. weight is how many events a sampled one stands for.
+   * `GET /api/firewall/events` · requires any role.
+   */
+  listSecurityEvents(query?: Query): Promise<SecurityEvent[]>;
+  /**
+   * List firewall engines.
+   * Every engine with its support tier, whether this version reads it, what it can do (detect, read_state, read_logs, read_bans) and how fresh its data is.
+   * `GET /api/firewall/engines` · requires any role.
+   */
+  listFirewallEngines(query?: Query): Promise<FirewallEngine[]>;
+  /**
+   * Read the firewall settings.
+   * Live reads, the background interval, log reading, event and full-address retention, each source's write budget and switch, GeoIP and its mirror, and the stored GeoIP databases.
+   * `GET /api/firewall/settings` · requires administrator.
+   */
+  readFirewallSettings(query?: Query): Promise<FirewallSettingsView>;
+  /**
+   * Save the firewall settings.
+   * Current version required (409 when it changed). fullIpDays is at most 30. exposureSeconds is 60-3600 and certDays 1-90. exposureScans is the external scan kill switch: off by default, and turning it off stops waiting and running scans; turning it on needs scanVantage. scanRate is 1-20, scanConcurrency 1-8, scanApproval broad, always or never. summaryDays (hourly event counts, which hold no addresses) is 30-730; reverseDns lets investigators look up reverse DNS names and is off by default. Audited.
+   * `PUT /api/firewall/settings` · requires administrator.
+   */
+  saveFirewallSettings(body: FirewallSettings): Promise<FirewallSettings>;
+  /**
+   * Download the GeoIP databases now.
+   * Downloads DB-IP's free country and ASN databases (CC BY 4.0) from download.db-ip.com or the mirror over HTTPS and keeps them. Needs GeoIP on. Audited.
+   * `POST /api/firewall/geoip/update` · requires administrator.
+   */
+  downloadGeoIPDatabasesNow(): Promise<GeoIPDatabase[]>;
+  /**
+   * List top attackers.
+   * Addresses with the most blocked, banned, denied, rate-limited or challenged events over hours (1, 24 or 168; 24 by default), at most limit (1-100, 20), on Servers the caller may read (Cloudflare's for administrators), with the Servers and sources that saw them. Addresses older than the full-address days are their networks.
+   * `GET /api/firewall/attackers` · requires any role.
+   */
+  listTopAttackers(query?: Query): Promise<FirewallAttacker[]>;
+  /**
+   * Investigate an address.
+   * Everything kept about address (one address, or a range of at most a /16 or IPv6 /32) on Servers the caller may read: first and last seen, events by source, action, rule and port, Servers touched, recent events and HTTP requests (Cloudflare's for administrators), names from observed DNS answers, blocks now, active response bans, threat feed entries and matches, intrusion detection alerts and traffic. Notes for administrators and holders of the Firewall Investigations right (firewall.investigate); protection (Never Ban and other guards) and Cloudflare rules for administrators only. Changes nothing. 400 for anything else.
+   * `GET /api/firewall/investigate/address` · requires any role.
+   */
+  investigateAddress(query?: Query): Promise<FirewallAddressInvestigation>;
+  /**
+   * Look up an address's reverse DNS.
+   * Asks Core's resolver for the address's PTR names (at most 10, cleaned). Needs Reverse DNS Lookups on in the firewall settings (409 otherwise) and the Firewall Investigations right or administrator; at most 30 lookups an hour a person (429). The address's DNS servers see the question. Audited.
+   * `POST /api/firewall/investigate/address/reverse-dns` · requires any role.
+   */
+  lookUpAddressSReverseDNS(body: FirewallReverseDNSInput): Promise<FirewallReverseDNS>;
+  /**
+   * Add a note on an address.
+   * Needs the Firewall Investigations right or administrator. text is cleaned of control and direction characters and capped at 2,000 characters. After the full-address days the note keeps the address's network only, and addresses in its text become networks. Audited.
+   * `POST /api/firewall/investigate/notes` · requires any role.
+   */
+  addNoteOnAddress(body: FirewallNoteInput): Promise<FirewallNote>;
+  /**
+   * Archive a note.
+   * Hides a note; its author or an administrator, with the right. It is kept, not deleted. Audited.
+   * `POST /api/firewall/investigate/notes/{id}/archive` · requires any role.
+   */
+  archiveNote(id: string): Promise<unknown>;
+  /**
+   * Investigate a person's firewall actions.
+   * Firewall, CrowdSec and Fail2ban actions from the audit log over 30 days of the person user names (a name or ID): counts by action and the last 200.
+   * `GET /api/firewall/investigate/people` · requires administrator.
+   */
+  investigatePersonSFirewallActions(query?: Query): Promise<FirewallPersonInvestigation>;
+  /**
+   * Investigate a Server's firewall.
+   * The Server's firewall state, managed rule set and drift, open exposure findings, events and blocked events over 24 hours by source, top attackers, blocks, intrusion detection alerts and top signatures, traffic totals, active bans and recent rule changes. 404 when the caller may not read it.
+   * `GET /api/environments/{id}/firewall/investigation` · requires any role.
+   */
+  investigateServerSFirewall(id: string, query?: Query): Promise<FirewallHostInvestigation>;
+  /**
+   * Hunt security events.
+   * Events on Servers the caller may read (Cloudflare's for administrators), newest first, filtered by sources and actions (comma-separated), address (address or range, as source or destination), port, server (403 for a Server the caller may not read), rule and text (parts of the rule, or of the HTTP host, path or user agent), status and hours (1, 24, 168 or 720), with facets by source, action and Server and the total. limit 1-1000 (200); before pages. format csv or json downloads at most 10,000 events (cells that would be formulas are quoted) and is audited.
+   * `GET /api/firewall/hunt` · requires any role.
+   */
+  huntSecurityEvents(query?: Query): Promise<FirewallHuntResult>;
+  /**
+   * List saved hunts.
+   * The caller's own hunts and the shared ones. Running a shared hunt shows only what the runner may read.
+   * `GET /api/firewall/hunts` · requires any role.
+   */
+  listSavedHunts(query?: Query): Promise<FirewallHunt[]>;
+  /**
+   * Save a hunt.
+   * A name, a description and the hunt's filters. Anyone may keep up to 100; sharing needs the Firewall Investigations right or administrator. Audited.
+   * `POST /api/firewall/hunts` · requires any role.
+   */
+  saveHunt(body: FirewallHuntInput): Promise<FirewallHunt>;
+  /**
+   * Change a saved hunt.
+   * Its owner or an administrator, with the current version (409 when it changed). Audited.
+   * `PUT /api/firewall/hunts/{id}` · requires any role.
+   */
+  changeSavedHunt(id: string, body: FirewallHuntInput): Promise<FirewallHunt>;
+  /**
+   * Archive a saved hunt.
+   * Its owner or an administrator; refused (409) while a report schedule uses it. Kept, not deleted. Audited.
+   * `POST /api/firewall/hunts/{id}/archive` · requires any role.
+   */
+  archiveSavedHunt(id: string): Promise<unknown>;
+  /**
+   * List firewall reports.
+   * Report kinds, the caller's report schedules and their last 50 kept runs (every one for administrators), and whether the caller may schedule.
+   * `GET /api/firewall/reports` · requires any role.
+   */
+  listFirewallReports(query?: Query): Promise<FirewallReports>;
+  /**
+   * Build a firewall report.
+   * attacks, exposure, bans or hunt (hunt names a saved hunt) over days (1, 7, 30, 90 or 365; 7), built with the caller's access. format json, csv, pdf or html; X-WMI-Report-SHA256 is the body's digest. Periods beyond the event retention come from hourly summaries, which hold no addresses. Audited.
+   * `GET /api/firewall/reports/{kind}` · requires any role.
+   */
+  buildFirewallReport(kind: string, query?: Query): Promise<FirewallReport>;
+  /**
+   * Schedule a firewall report.
+   * Needs the Firewall Investigations right or administrator. Runs daily, weekly (Mondays) or monthly (the 1st) at 06:00 UTC as its owner, skipped while the owner is inactive; each run is kept 90 days and raises a Firewall Report Ready notification with counts only. At most 20 a person. Audited.
+   * `POST /api/firewall/reports/schedules` · requires any role.
+   */
+  scheduleFirewallReport(body: FirewallReportScheduleInput): Promise<FirewallReportSchedule>;
+  /**
+   * Change a report schedule.
+   * Its owner or an administrator, with the right and the current version (409 when it changed). Audited.
+   * `PUT /api/firewall/reports/schedules/{id}` · requires any role.
+   */
+  changeReportSchedule(id: string, body: FirewallReportScheduleInput): Promise<FirewallReportSchedule>;
+  /**
+   * Archive a report schedule.
+   * Stops it; kept, not deleted. Audited.
+   * `POST /api/firewall/reports/schedules/{id}/archive` · requires any role.
+   */
+  archiveReportSchedule(id: string): Promise<unknown>;
+  /**
+   * Run a report schedule now.
+   * Builds and keeps its report now as its owner, without moving its next run. 409 when the owner is inactive or building fails. Audited.
+   * `POST /api/firewall/reports/schedules/{id}/run` · requires any role.
+   */
+  runReportScheduleNow(id: string): Promise<FirewallReportRun>;
+  /**
+   * Read a kept report.
+   * A kept run for its owner or an administrator (404 otherwise), as json, csv, pdf or html. Addresses in runs older than the full-address days are networks. Audited.
+   * `GET /api/firewall/reports/runs/{id}` · requires any role.
+   */
+  readKeptReport(id: string, query?: Query): Promise<FirewallReport>;
+  /**
+   * Read the Detections overview.
+   * Rules by state, hits in 24 hours by severity and per hour, open hits, false positives in 7 days, the rules with most hits, the latest hits and the engine's last run with each source's availability. Counts and hits are of Servers the reader may read; hits tied to no Server (audit trail, Cloudflare) are for administrators. Read-only.
+   * `GET /api/detections` · requires any role.
+   */
+  readDetectionsOverview(query?: Query): Promise<DetectionsOverview>;
+  /**
+   * List detection hits.
+   * Latest first, 100 by default and at most 500 (limit). rule, severity, server and status (open, closed or false_positive) narrow it; before (an id) pages. Only hits of Servers the reader may read; hits tied to no Server are for administrators.
+   * `GET /api/detections/hits` · requires any role.
+   */
+  listDetectionHits(query?: Query): Promise<Detection[]>;
+  /**
+   * Read a detection hit.
+   * With up to five sample records. Addresses older than the firewall's full-address period are truncated (/24 or /48). 404 outside the reader's scope.
+   * `GET /api/detections/hits/{id}` · requires any role.
+   */
+  readDetectionHit(id: string, query?: Query): Promise<Detection>;
+  /**
+   * Mark a hit as a false positive.
+   * Marks or unmarks it, with a note of up to 500 characters. Needs the Detection Rules right (detections.manage) or administrator. Audited.
+   * `POST /api/detections/hits/{id}/false-positive` · requires any role.
+   */
+  markHitAsFalsePositive(id: string, body: DetectionFalsePositive): Promise<Detection>;
+  /**
+   * List detection rules.
+   * Every rule with its state (draft, enabled, tuned, disabled), MITRE ATT&CK techniques from its tags, last run, last error and hit counts in the reader's scope.
+   * `GET /api/detections/rules` · requires any role.
+   */
+  listDetectionRules(query?: Query): Promise<DetectionRule[]>;
+  /**
+   * Create a detection rule.
+   * A condition in the detection language (parsed and bounded: 4 KiB, depth 32, 16 patterns; never passed to SQL) over events, flows, audit or logs, as a match, threshold or new value rule. Needs the Detection Rules right or administrator; rules over the audit trail need an administrator. Body at most 128 KiB. Audited.
+   * `POST /api/detections/rules` · requires any role.
+   */
+  createDetectionRule(body: DetectionRuleInput): Promise<DetectionRule>;
+  /**
+   * Read a detection rule.
+   * With its imported Sigma YAML, when it came from Sigma.
+   * `GET /api/detections/rules/{id}` · requires any role.
+   */
+  readDetectionRule(id: string, query?: Query): Promise<DetectionRule>;
+  /**
+   * Change a detection rule.
+   * Saves a new version; current version required (409). A changed definition closes the rule's open hits and forgets what a new value rule learnt. Needs the Detection Rules right or administrator. Audited.
+   * `PUT /api/detections/rules/{id}` · requires any role.
+   */
+  changeDetectionRule(id: string, body: DetectionRuleInput): Promise<DetectionRule>;
+  /**
+   * Enable, disable or draft a rule.
+   * status is draft, enabled or disabled; current version required (409). Leaving enabled closes the rule's open hits and resolves their alerts. Needs the Detection Rules right or administrator. Audited.
+   * `POST /api/detections/rules/{id}/status` · requires any role.
+   */
+  enableDisableOrDraftRule(id: string, body: DetectionRuleStatus): Promise<DetectionRule>;
+  /**
+   * List a rule's versions.
+   * Latest first, at most 100.
+   * `GET /api/detections/rules/{id}/versions` · requires any role.
+   */
+  listRuleSVersions(id: string, query?: Query): Promise<DetectionRuleVersion[]>;
+  /**
+   * List a rule's suppressions.
+   * Active and ended, with how many matches each kept out.
+   * `GET /api/detections/rules/{id}/suppressions` · requires any role.
+   */
+  listRuleSSuppressions(id: string, query?: Query): Promise<DetectionSuppression[]>;
+  /**
+   * Suppress some of a rule's matches.
+   * A condition in the detection language over the rule's source, a reason and 1-2,160 hours. Matching records are kept out of the rule until it expires or is ended. Needs the Detection Rules right or administrator. Audited.
+   * `POST /api/detections/rules/{id}/suppressions` · requires any role.
+   */
+  suppressSomeOfRuleSMatches(id: string, body: DetectionSuppressionInput): Promise<DetectionSuppression>;
+  /**
+   * End a suppression.
+   * Needs the Detection Rules right or administrator. Audited.
+   * `POST /api/detections/suppressions/{id}/end` · requires any role.
+   */
+  endSuppression(id: string): Promise<unknown>;
+  /**
+   * Test a rule against the last hours.
+   * Runs a definition over the last 1-168 hours (24 by default) of the reader's Servers, at most 200,000 records and 20 seconds: thresholds in consecutive windows, new values after learning from the first quarter. With ruleId, the rule's active suppressions apply. Changes nothing.
+   * `POST /api/detections/test` · requires any role.
+   */
+  testRuleAgainstLastHours(body: DetectionTestInput): Promise<DetectionTestResult>;
+  /**
+   * Convert a Sigma rule.
+   * Converts Sigma YAML (at most 64 KiB) to a draft rule with its attribution and the warnings of the conversion, or refuses with the reason (such as process creation or correlation rules). Saves nothing. Needs the Detection Rules right or administrator.
+   * `POST /api/detections/sigma` · requires any role.
+   */
+  convertSigmaRule(body: DetectionSigmaInput): Promise<DetectionSigmaResult>;
+  /**
+   * List the fields rules can use.
+   * Each source's fields with their types and whether the source is served here (logs need Observe).
+   * `GET /api/detections/fields` · requires any role.
+   */
+  listFieldsRulesCanUse(query?: Query): Promise<DetectionSourceFields[]>;
+  /**
+   * Read MITRE ATT&CK coverage.
+   * The ATT&CK tactics and techniques that apply to Linux Servers, containers and WeManageIt, each covered (an enabled or tuned rule names it), drafted (rules name it, none enabled) or a gap, with its rules and their hits in the last 30 days on the Servers the reader may read. Sub-techniques count toward their technique; techniques rules name outside the catalogue are under other.
+   * `GET /api/detections/coverage` · requires any role.
+   */
+  readMITREATTCKCoverage(query?: Query): Promise<DetectionCoverage>;
+  /**
+   * Read the detection settings.
+   * Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.
+   * `GET /api/detections/settings` · requires administrator.
+   */
+  readDetectionSettings(query?: Query): Promise<DetectionSettings>;
+  /**
+   * Save the detection settings.
+   * Current version required (409). Turning the engine off stops every rule. Audited.
+   * `PUT /api/detections/settings` · requires administrator.
+   */
+  saveDetectionSettings(body: DetectionSettings): Promise<DetectionSettings>;
+  /**
+   * Read the security analytics retention.
+   * How long closed detection hits, file changes and closed secret findings are kept (0: as long as security events), and daily assessment scores and sent security reports (365 days by default), with the event store's period, the full-address period and the Case settings' period for closed Cases. Open hits and open secret findings are never removed.
+   * `GET /api/detections/retention` · requires administrator.
+   */
+  readSecurityAnalyticsRetention(query?: Query): Promise<SecurityRetentionView>;
+  /**
+   * Save the security analytics retention.
+   * detectionDays, fileChangeDays and secretFindingDays 0 or 7-730; assessmentHistoryDays and reportDays 30-1095. Current version required (409). Applied by the hourly upkeep. Audited (security.retention) with before and after.
+   * `PUT /api/detections/retention` · requires administrator.
+   */
+  saveSecurityAnalyticsRetention(body: SecurityRetentionSettings): Promise<SecurityRetentionView>;
+  /**
+   * Read the File Integrity overview.
+   * Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.
+   * `GET /api/fim` · requires any role.
+   */
+  readFileIntegrityOverview(query?: Query): Promise<FIMOverview>;
+  /**
+   * List file changes.
+   * Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.
+   * `GET /api/fim/changes` · requires any role.
+   */
+  listFileChanges(query?: Query): Promise<FIMChange[]>;
+  /**
+   * Read the file integrity settings.
+   * The kill switch (stopped) and how many Servers are scanned at once (1-8).
+   * `GET /api/fim/settings` · requires administrator.
+   */
+  readFileIntegritySettings(query?: Query): Promise<FIMSettings>;
+  /**
+   * Save the file integrity settings.
+   * Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.
+   * `PUT /api/fim/settings` · requires administrator.
+   */
+  saveFileIntegritySettings(body: FIMSettings): Promise<FIMSettings>;
+  /**
+   * Read what is watched on a Server.
+   * Needs read access to the Server. Off by default; the defaults watch /etc, local binaries, SSH keys, /opt, /srv and cron.
+   * `GET /api/environments/{id}/fim` · requires any role.
+   */
+  readWhatIsWatchedOnServer(id: string, query?: Query): Promise<FIMConfig>;
+  /**
+   * Choose what is watched on a Server.
+   * Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/* /.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.
+   * `PUT /api/environments/{id}/fim` · requires any role.
+   */
+  chooseWhatIsWatchedOnServer(id: string, body: FIMConfig): Promise<FIMConfig>;
+  /**
+   * Scan a Server's files now.
+   * Same right as choosing what is watched. Runs in the background; refused (409) while the kill switch is on, while a scan of the Server runs, when monitoring is off for it or its agent is not reachable. Read-only on the Server. Audited.
+   * `POST /api/environments/{id}/fim/scan` · requires any role.
+   */
+  scanServerSFilesNow(id: string): Promise<Job>;
+  /**
+   * List a Server's file baseline.
+   * By path, 200 by default and at most 500 (limit), after a path (after) and below a prefix (prefix). Needs read access to the Server. Metadata and hashes only; files that may hold secrets have no hash.
+   * `GET /api/environments/{id}/fim/baseline` · requires any role.
+   */
+  listServerSFileBaseline(id: string, query?: Query): Promise<FIMBaselineEntry[]>;
+  /**
+   * Read the Assessments overview.
+   * Each Server the reader may read, with whether configuration assessment is on, its packs, how often it runs, its last run (state, score, passed, failed, waived, checks in error, failing critical and high checks) and whether one runs now; the packs on offer; the kill switch; and what the reader may do. Servers is [] when there are none.
+   * `GET /api/assessments` · requires any role.
+   */
+  readAssessmentsOverview(query?: Query): Promise<AssessOverview>;
+  /**
+   * Rank Servers by risk.
+   * The Servers the reader may read, most at risk first: configuration assessment results, open vulnerability findings (only for Servers the reader may see in Vulnerabilities) and open exposure findings, with a rank from 0 to 100, a level (act-now, soon, watch, unknown) and the reasons. [] when there are none.
+   * `GET /api/assessments/risk` · requires any role.
+   */
+  rankServersByRisk(query?: Query): Promise<ServerRisk[]>;
+  /**
+   * Read the assessment settings.
+   * The kill switch (stopped) and how many Servers are assessed at once (1-8).
+   * `GET /api/assessments/settings` · requires administrator.
+   */
+  readAssessmentSettings(query?: Query): Promise<AssessSettings>;
+  /**
+   * Save the assessment settings.
+   * Current version required (409). stopped stops every assessment, scheduled or started by hand, until it is cleared. Audited (assessment.settings).
+   * `PUT /api/assessments/settings` · requires administrator.
+   */
+  saveAssessmentSettings(body: AssessSettings): Promise<AssessSettings>;
+  /**
+   * Ask for an exception to assessment checks.
+   * A Compliance waiver of up to 50 pack checks on one Server the reader may read: reason, kind (accept, compensating or false-positive), owner and expiry, under the Compliance waiver rules (high and critical ones wait for an approval). Needs an operator, the Security Analysis right (security.analyze) or an administrator. Audited (assessment.exception and compliance.waiver.request).
+   * `POST /api/assessments/exceptions` · requires any role.
+   */
+  askForExceptionToAssessmentChecks(body: AssessmentExceptionInput): Promise<ComplianceWaiver>;
+  /**
+   * Read a Server's assessment choices.
+   * Needs read access to the Server. Off by default; no packs chosen means every pack, every 24 hours.
+   * `GET /api/environments/{id}/assessment` · requires any role.
+   */
+  readServerSAssessmentChoices(id: string, query?: Query): Promise<AssessConfig>;
+  /**
+   * Choose a Server's assessment.
+   * Needs write access to the Server and the Configuration Assessment right (assessments.run) or administrator, and host management through the agent to turn it on (409). Packs come from the overview; everyHours is 1-168. Current version required (409). Audited (assessment.configure) with before and after.
+   * `PUT /api/environments/{id}/assessment` · requires any role.
+   */
+  chooseServerSAssessment(id: string, body: AssessConfig): Promise<AssessConfig>;
+  /**
+   * Assess a Server now.
+   * Same right as choosing the assessment. Runs in the background through the agent's read-only facts; refused (409) while the kill switch is on, while an assessment of the Server runs, or when assessment is off for the Server. Audited (assessment.run).
+   * `POST /api/environments/{id}/assessment/run` · requires any role.
+   */
+  assessServerNow(id: string): Promise<Job>;
+  /**
+   * Read a Server's assessment results.
+   * Needs read access to the Server. Each chosen pack's last attempt and the checks of its last finished scan (status, severity, evidence with secret values masked, advice on fixing it, its Compliance finding and any waiver), and up to 90 days of daily scores. Advice only: nothing on the Server is changed.
+   * `GET /api/environments/{id}/assessment/results` · requires any role.
+   */
+  readServerSAssessmentResults(id: string, query?: Query): Promise<AssessResults>;
+  /**
+   * Run a hunt.
+   * A condition in the rules' language over one source (events, flows, logs, fim; audit for administrators) in the last 1-168 hours, on the Servers the reader may read (one with server). Reads up to 200,000 records per period within 20 seconds (504 past it); lists up to 500 matches (limit, 200 by default, newest first, credentials in free text masked); counts matches in 24 slices and, with compare, the period before; counts the 10 most common values of up to 3 fields (facets). Four hunts run at once per Core and two per person (429 past either). logs need Observe (409).
+   * `POST /api/hunt/run` · requires any role.
+   */
+  runHunt(body: HuntRun): Promise<HuntResult>;
+  /**
+   * Export a hunt.
+   * format=csv (default) or json: up to 10,000 matches of the hunt, newest first, as the reader may see them, credentials in free text masked and CSV cells that could be read as formulas quoted. Same limits as running it. Written as it is made and cut at 32 MiB. Audited (hunt.export).
+   * `POST /api/hunt/export` · requires any role.
+   */
+  exportHunt(body: HuntRun): Promise<HuntExport>;
+  /**
+   * List saved hunts.
+   * The reader's own queries and those shared with everyone; queries over the audit trail only for administrators. A shared query runs over each reader's own Servers. [] when there are none.
+   * `GET /api/hunt/queries` · requires any role.
+   */
+  listSavedHunts2(query?: Query): Promise<HuntQuery[]>;
+  /**
+   * Save a hunt.
+   * name, source and a condition that compiles; hours 1-168 and up to 3 facets. Sharing (shared) needs the Detection Rules right (detections.manage) or an administrator. At most 200 per person (409). Audited (hunt.query.create).
+   * `POST /api/hunt/queries` · requires any role.
+   */
+  saveHunt2(body: HuntQueryInput): Promise<HuntQuery>;
+  /**
+   * Change a saved hunt.
+   * Its owner or an administrator. Current version required (409). Keeping it shared needs no right; sharing it does. Audited (hunt.query.save).
+   * `PUT /api/hunt/queries/{id}` · requires any role.
+   */
+  changeSavedHunt2(id: string, body: HuntQueryInput): Promise<HuntQuery>;
+  /**
+   * Delete a saved hunt.
+   * Its owner or an administrator. Audited (hunt.query.delete) with the query.
+   * `DELETE /api/hunt/queries/{id}` · requires any role.
+   */
+  deleteSavedHunt(id: string): Promise<unknown>;
+  /**
+   * Read the Secret Scanning overview.
+   * Whether the scanner and masking at ingest are on, whether Observe keeps logs here, counts of findings (open, new in 24 hours, resolved, false positives, open per kind) on the Servers the reader may read (findings of no Server for administrators), the kinds detected, how the last scan went and what the reader may do.
+   * `GET /api/secret-scanning` · requires any role.
+   */
+  readSecretScanningOverview(query?: Query): Promise<SecretOverview>;
+  /**
+   * List secret findings.
+   * Newest sighting first, 100 by default and at most 500 (limit); before (a finding id) pages. status (open by default, resolved, false_positive, all), kind and server narrow it. Only Servers the reader may read. Never the secret: its kind, where it came from, when and how often, and the line with every secret masked.
+   * `GET /api/secret-scanning/findings` · requires any role.
+   */
+  listSecretFindings(query?: Query): Promise<SecretFinding[]>;
+  /**
+   * Mark a secret finding.
+   * open, resolved (the secret was rotated) or false_positive, with a note of up to 500 characters (credentials in it masked). Needs an operator, the Detection Rules or Security Analysis right, or an administrator, read access to the finding's Server (404 otherwise) and write access to it (403 otherwise; findings of no Server need an administrator). Resolves its alert. A resolved secret seen again opens again. Audited (secrets.finding.status).
+   * `POST /api/secret-scanning/findings/{id}/status` · requires any role.
+   */
+  markSecretFinding(id: string, body: SecretStatusInput): Promise<SecretFinding>;
+  /**
+   * Read the secret scanning settings.
+   * Whether the scanner reads Observe's logs (off by default), whether Observe masks secrets in log lines as they arrive (off by default) and how many alerts new findings raise in a day (20 by default).
+   * `GET /api/secret-scanning/settings` · requires administrator.
+   */
+  readSecretScanningSettings(query?: Query): Promise<SecretSettings>;
+  /**
+   * Save the secret scanning settings.
+   * alertsPerDay 0-200. Current version required (409). Audited (secrets.settings) with before and after.
+   * `PUT /api/secret-scanning/settings` · requires administrator.
+   */
+  saveSecretScanningSettings(body: SecretSettings): Promise<SecretSettings>;
+  /**
+   * Read the security digest.
+   * days=7 (default) or 30; format=json (default), md or csv (downloads audited as security.report.download). Detection hits against the period before, by severity, false positives and the top 10 rules; Cases opened, closed, open and overdue with mean time to acknowledge (leaving New) and to resolve; open exposure findings at the start and now; the vulnerability burn-down (only Servers the reader may see in Vulnerabilities; null when none); secrets seen in logs, file changes and assessment scores. All on the Servers the reader may read.
+   * `GET /api/security-reports/digest` · requires any role.
+   */
+  readSecurityDigest(query?: Query): Promise<SecurityDigest>;
+  /**
+   * Send the security digest.
+   * Builds the digest over every Server for days 7 (default) or 30 and sends it to the Alerters as a security_report alert (info). One send a minute (429). Recorded under deliveries and audited (security.report.send).
+   * `POST /api/security-reports/send` · requires administrator.
+   */
+  sendSecurityDigest(body: SecurityReportSend): Promise<SecurityReportSent>;
+  /**
+   * List sent security reports.
+   * The last 100 reports sent to the Alerters, by hand or on schedule, with a one-line summary (counts of every Server). [] when there are none.
+   * `GET /api/security-reports/deliveries` · requires administrator.
+   */
+  listSentSecurityReports(query?: Query): Promise<SecurityReportDelivery[]>;
+  /**
+   * Read the security report schedule.
+   * Whether the weekly digest is sent (off by default), and on which day (0 Sunday to 6) and hour in which time zone (Monday 08:00 UTC by default).
+   * `GET /api/security-reports/settings` · requires administrator.
+   */
+  readSecurityReportSchedule(query?: Query): Promise<SecurityReportSettings>;
+  /**
+   * Save the security report schedule.
+   * Current version required (409). Audited (security.report.settings).
+   * `PUT /api/security-reports/settings` · requires administrator.
+   */
+  saveSecurityReportSchedule(body: SecurityReportSettings): Promise<SecurityReportSettings>;
+  /**
+   * List security Cases.
+   * Newest first, open ones before closed, 100 by default and at most 500 (limit); before (a number) pages. status (open, all, new, investigating, contained, closed), severity, assignee (me, none or a person's ID) and q (title, summary or CASE-number) narrow it. Only Cases the reader may see: administrators all; others those assigned or shared to them, and those tied to Servers that they may read every one of. Cases tied to no Server are for administrators unless assigned or shared.
+   * `GET /api/cases` · requires any role.
+   */
+  listSecurityCases(query?: Query): Promise<Case[]>;
+  /**
+   * Open a security Case.
+   * Needs the Security cases right (cases.work) or an administrator. detection and alert add a hit or an alert the opener may read as the first evidence; indicators add addresses, hosts, users or Servers. The opener (unless an administrator) is put on the sharing list. Audited (cases.create).
+   * `POST /api/cases` · requires any role.
+   */
+  openSecurityCase(body: CaseInput): Promise<Case>;
+  /**
+   * Read the Case settings.
+   * Whether ban actions are offered on Cases (off by default), how long closed Cases are kept and the response and resolution targets per severity.
+   * `GET /api/cases/settings` · requires administrator.
+   */
+  readCaseSettings(query?: Query): Promise<CaseSettings>;
+  /**
+   * Save the Case settings.
+   * Current version required (409). Closed Cases are kept 30-3,650 days; targets are 0-8,760 hours (0 is none). Audited (cases.settings).
+   * `PUT /api/cases/settings` · requires administrator.
+   */
+  saveCaseSettings(body: CaseSettings): Promise<CaseSettings>;
+  /**
+   * List people a Case may be assigned or shared to.
+   * Active people, by name. Empty unless the reader holds the Security cases right or is an administrator.
+   * `GET /api/cases/people` · requires any role.
+   */
+  listPeopleCaseMayBeAssignedOrSharedTo(query?: Query): Promise<CasePerson[]>;
+  /**
+   * Search stored records to add to a Case.
+   * Read-only. Searches security events, traffic, file changes, logs (where Observe runs) or, for administrators, the audit trail, over the last 1-168 hours of the Servers the reader may read (or one of them), with an optional condition in the detection rules' language. At most 20,000 records are read and 200 returned, latest first; more says the read was cut. Credentials in free text are masked.
+   * `POST /api/cases/evidence/search` · requires any role.
+   */
+  searchStoredRecordsToAddToCase(body: EvidenceSearch): Promise<EvidenceResult>;
+  /**
+   * Read a Case.
+   * By ID or number (12 or CASE-12), with its timeline (items, oldest first). 404 when the reader may not see it. A linked Incident shows only when the reader may open it.
+   * `GET /api/cases/{id}` · requires any role.
+   */
+  readCase(id: string, query?: Query): Promise<Case>;
+  /**
+   * Change a Case.
+   * Needs the Security cases right, the Case's assignment or an administrator. Current version required (409). Closing needs a closure (resolved, false_positive, benign, duplicate, other). Leaving New records the response time; changing the severity moves the targets. Each change is on the timeline and audited (cases.update). 204 when the change took the Case out of the reader's sight.
+   * `PATCH /api/cases/{id}` · requires any role.
+   */
+  changeCase(id: string, body: CaseUpdate): Promise<Case>;
+  /**
+   * Add to a Case.
+   * A hit, alert or stored record the reader may read (copied, with credentials in free text masked), an indicator, a note, a task or a link (https or an in-app page). At most 2,000 entries per Case; a closed Case takes only notes. Copied addresses follow the firewall's full-address period. Audited (cases.item.add).
+   * `POST /api/cases/{id}/items` · requires any role.
+   */
+  addToCase(id: string, body: CaseItemInput): Promise<Case>;
+  /**
+   * Mark a Case task done or not.
+   * Same right as changing the Case. Audited (cases.task).
+   * `POST /api/cases/{id}/items/{item}/done` · requires any role.
+   */
+  markCaseTaskDoneOrNot(id: string, item: string, body: CaseTaskDone): Promise<Case>;
+  /**
+   * Upload a file to a Case.
+   * Multipart form data: the file in the field file (at most 10 MB) and an optional note. Accepted: PDF, PNG, JPEG, GIF, packet captures, ZIP, gzip and text files, checked by their contents; programs and scripts are refused. Stored encrypted in the binary data store. Audited (cases.upload).
+   * `POST /api/cases/{id}/uploads` · requires any role.
+   */
+  uploadFileToCase(id: string, body: CaseUpload): Promise<Case>;
+  /**
+   * Download a file of a Case.
+   * Needs read access to the Case. Always a download (application/octet-stream, attachment, sandboxed), never shown or run in the browser. Audited (cases.upload.download).
+   * `GET /api/cases/{id}/uploads/{item}` · requires any role.
+   */
+  downloadFileOfCase(id: string, item: string, query?: Query): Promise<FlowFile>;
+  /**
+   * Share a Case.
+   * Replaces the people the Case is shared with (at most 50 active people). Sharing shows them the whole Case, evidence included. Same right as changing the Case. Audited (cases.share).
+   * `PUT /api/cases/{id}/sharing` · requires any role.
+   */
+  shareCase(id: string, body: CaseSharing): Promise<Case>;
+  /**
+   * Merge a Case into another.
+   * Moves this Case's evidence, notes, tasks and files into the open Case named by into (ID or number), adds its Servers, shares and tags there, and closes this one as a duplicate. Needs the right to change both. Returns the Case merged into. Audited (cases.merge).
+   * `POST /api/cases/{id}/merge` · requires any role.
+   */
+  mergeCaseIntoAnother(id: string, body: CaseMerge): Promise<Case>;
+  /**
+   * Link an Incident to a Case.
+   * incident is an Incident's ID or number (INC-7) the reader may open; empty unlinks. Not where the edition has no Incidents. Audited (cases.incident).
+   * `PUT /api/cases/{id}/incident` · requires any role.
+   */
+  linkIncidentToCase(id: string, body: CaseIncidentLink): Promise<Case>;
+  /**
+   * Record a response on a Case.
+   * Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).
+   * `POST /api/cases/{id}/responses` · requires any role.
+   */
+  recordResponseOnCase(id: string, body: CaseResponseInput): Promise<Case>;
+  /**
+   * Export a Case.
+   * format=pdf (default) or json: the Case and its timeline as the reader sees it; uploads are listed, not included. Needs read access to the Case. Audited (cases.export).
+   * `GET /api/cases/{id}/export` · requires any role.
+   */
+  exportCase(id: string, query?: Query): Promise<CaseExport>;
+  /**
+   * Read a Server's firewall.
+   * Engines with their versions, default policies and capabilities, normalised rules (at most 5,000; truncated says more exist), Docker's published ports, conflicts, the controlling engine and the latest events. state is unknown before the first read, then ok, unavailable or error. live=1 reads it again first when its data is older than max seconds (1-5), waiting up to 3 seconds.
+   * `GET /api/environments/{id}/firewall` · requires any role.
+   */
+  readServerSFirewall(id: string, query?: Query): Promise<FirewallServer>;
+  /**
+   * Read a Server's firewall now.
+   * Runs read-only commands (nft -j list ruleset, iptables-save, firewall-cmd --list-all-zones) and reads UFW's files through the agent, and keeps the result. Changes nothing on the Server. Needs host management on and an agent that shares the host's network namespace.
+   * `POST /api/environments/{id}/firewall/refresh` · requires any role.
+   */
+  readServerSFirewallNow(id: string): Promise<FirewallServer>;
+  /**
    * Read the fleet's Fail2ban.
    * Servers whose Fail2ban was read (only those the caller may read), with banned addresses, bans in 24 hours, the busiest jail's bans in 15 minutes and whether that is a spike, and bans per hour over 7 days.
    * `GET /api/fail2ban` · requires any role.
@@ -3592,6 +4756,144 @@ export interface Operations {
    * `PUT /api/fail2ban/settings` · requires administrator.
    */
   saveFail2banSettings(body: Fail2banSettings): Promise<Fail2banSettings>;
+  /**
+   * Read a Server's CrowdSec.
+   * Active decisions (at most 5,000; more is set beyond), alerts of the last 24 hours, bouncers and machines with whether they went stale, hub items, allowlists, decision counts and the latest requests, as last read through the agent with read-only cscli commands. state is unknown before the first read, then ok, not_installed, not_running, unavailable or error; lapi reports whether the Local API runs there.
+   * `GET /api/environments/{id}/crowdsec` · requires any role.
+   */
+  readServerSCrowdSec(id: string, query?: Query): Promise<CrowdSecServer>;
+  /**
+   * List a Server's CrowdSec history.
+   * Newest first: decisions CrowdSec added (kind decision) and that ended, and bans and unbans made from WeManageIt (with who). Community blocklists are left out. limit (default 200, at most 1,000), before (an event id) pages; q filters to an address or text in the scenario. Addresses older than 30 days are kept as their network (truncated).
+   * `GET /api/environments/{id}/crowdsec/events` · requires any role.
+   */
+  listServerSCrowdSecHistory(id: string, query?: Query): Promise<CrowdSecEvent[]>;
+  /**
+   * Read a Server's CrowdSec now.
+   * Runs read-only cscli commands through the agent and keeps the result. Needs the agent's -host-root, or CrowdSec in a container.
+   * `POST /api/environments/{id}/crowdsec/refresh` · requires any role.
+   */
+  readServerSCrowdSecNow(id: string): Promise<CrowdSecServer>;
+  /**
+   * Ban an address with CrowdSec.
+   * Adds a decision (ban, captcha or throttle; 4h by default) on one address or range on this Server, as a request that runs in the background. Needs the Block and Unblock Addresses right (administrators hold it); confirm must repeat value. The Never Ban list, WeManageIt's own addresses and the caller's are refused, as are ranges holding them. Waits for an approval when the CrowdSec policy asks (state approval). Audited.
+   * `POST /api/environments/{id}/crowdsec/ban` · requires operator or administrator.
+   */
+  banAddressWithCrowdSec(id: string, body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * Unban an address with CrowdSec.
+   * Deletes the decisions on value on this Server, or the one decision decisionId. Same right, confirmation, approvals and audit as Ban.
+   * `POST /api/environments/{id}/crowdsec/unban` · requires operator or administrator.
+   */
+  unbanAddressWithCrowdSec(id: string, body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * Ask for a CrowdSec change.
+   * Reviewed changes on this Server: allowlist-add and allowlist-remove (an address or range on an allowlist), hub-upgrade (asks the Change Calendar first), bouncer-delete and machine-delete. confirm must name what the change names. Waits for an approval unless the settings turn reviews off. Audited.
+   * `POST /api/environments/{id}/crowdsec/changes` · requires administrator.
+   */
+  askForCrowdSecChange(id: string, body: CrowdSecChangeInput): Promise<Job>;
+  /**
+   * Add a CrowdSec bouncer.
+   * Registers a bouncer with the Local API on this Server after a recent sign-in, and returns its API key this once: WeManageIt keeps no copy, and the key is never logged or audited.
+   * `POST /api/environments/{id}/crowdsec/bouncers` · requires administrator.
+   */
+  addCrowdSecBouncer(id: string, body: CrowdSecBouncerInput): Promise<CrowdSecNewBouncer>;
+  /**
+   * Read the fleet's CrowdSec.
+   * Servers whose CrowdSec was read (only those the caller may read) and CrowdSec connections, active decisions by scope, type and origin, alerts in 24 hours with their top scenarios, countries and networks, bouncers and machines, and new decisions per hour over 7 days. plugins lists installed plugins that look like CrowdSec ones.
+   * `GET /api/crowdsec` · requires any role.
+   */
+  readFleetSCrowdSec(query?: Query): Promise<CrowdSecFleet>;
+  /**
+   * List active CrowdSec decisions.
+   * Newest first, at most limit (default 1,000, at most 5,000). q is an address (decisions on it or a range holding it), a range (decisions inside it) or text in the scenario; source (env:<id> or lapi:<id>), type, origin and scope match exactly.
+   * `GET /api/crowdsec/decisions` · requires any role.
+   */
+  listActiveCrowdSecDecisions(query?: Query): Promise<CrowdSecDecision[]>;
+  /**
+   * List CrowdSec alerts.
+   * Newest first, over hours (default 24). source narrows to a Server or connection; q to an address, scenario, country or network; before (Unix seconds) and limit page.
+   * `GET /api/crowdsec/alerts` · requires any role.
+   */
+  listCrowdSecAlerts(query?: Query): Promise<CrowdSecAlert[]>;
+  /**
+   * List CrowdSec requests.
+   * Ban, Unban and reviewed changes, newest first, at most 100; environment narrows to one Server. Only requests whose every Server the caller may read.
+   * `GET /api/crowdsec/requests` · requires any role.
+   */
+  listCrowdSecRequests(query?: Query): Promise<CrowdSecRequest[]>;
+  /**
+   * Ban an address in several places.
+   * Bans value on each of servers running CrowdSec that the caller may run things on, and through each of connections with a machine credential. More than one place needs a recent sign-in unless the settings turn that off. Same right, confirmation, protection, approvals and audit as on one Server.
+   * `POST /api/crowdsec/ban` · requires operator or administrator.
+   */
+  banAddressInSeveralPlaces(body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * Unban an address in several places.
+   * Deletes the decisions on value on servers and connections, or everywhere a decision on it is held without either.
+   * `POST /api/crowdsec/unban` · requires operator or administrator.
+   */
+  unbanAddressInSeveralPlaces(body: CrowdSecActionInput): Promise<Job>;
+  /**
+   * List CrowdSec connections.
+   * Local APIs read for the fleet's decisions, with their state; never their credentials.
+   * `GET /api/crowdsec/connections` · requires any role.
+   */
+  listCrowdSecConnections(query?: Query): Promise<CrowdSecConnection[]>;
+  /**
+   * Add a CrowdSec connection.
+   * A Local API address with a bouncer API key (decisions, read-only) or a machine login (decisions, alerts, Ban and Unban), reached directly through the outbound guard or through relayServer's agent. The credential is sealed and never returned, logged or audited.
+   * `POST /api/crowdsec/connections` · requires administrator.
+   */
+  addCrowdSecConnection(body: CrowdSecConnectionInput): Promise<CrowdSecConnection>;
+  /**
+   * Change a CrowdSec connection.
+   * Current revision required. An empty secret keeps the one saved, unless the address or login changes. Audited.
+   * `PUT /api/crowdsec/connections/{id}` · requires administrator.
+   */
+  changeCrowdSecConnection(id: string, body: CrowdSecConnectionInput): Promise<CrowdSecConnection>;
+  /**
+   * Remove a CrowdSec connection.
+   * Removes the connection and what was read through it. Audited.
+   * `DELETE /api/crowdsec/connections/{id}` · requires administrator.
+   */
+  removeCrowdSecConnection(id: string): Promise<unknown>;
+  /**
+   * Test a CrowdSec connection.
+   * Reads the Local API once without keeping anything. Audited.
+   * `POST /api/crowdsec/connections/{id}/test` · requires administrator.
+   */
+  testCrowdSecConnection(id: string): Promise<CrowdSecConnectionTest>;
+  /**
+   * Read a CrowdSec connection now.
+   * Reads the Local API and keeps the result.
+   * `POST /api/crowdsec/connections/{id}/refresh` · requires any role.
+   */
+  readCrowdSecConnectionNow(id: string): Promise<CrowdSecConnection>;
+  /**
+   * Read the CrowdSec settings.
+   * How often CrowdSec is read, history retention, spike and staleness thresholds, hub alerts, the approval policy, reviews of changes and the recent sign-in for fleet requests.
+   * `GET /api/crowdsec/settings` · requires administrator.
+   */
+  readCrowdSecSettings(query?: Query): Promise<CrowdSecSettings>;
+  /**
+   * Save the CrowdSec settings.
+   * Current version required. Audited.
+   * `PUT /api/crowdsec/settings` · requires administrator.
+   */
+  saveCrowdSecSettings(body: CrowdSecSettings): Promise<CrowdSecSettings>;
+  /**
+   * Read Intrusion Protection.
+   * Addresses and ranges Fail2ban and CrowdSec block across the Servers the caller may read (community blocklists left out), blocked by both first, at most 1,000; the Never Ban list both share, with its version; and recent history of both.
+   * `GET /api/intrusion` · requires any role.
+   */
+  readIntrusionProtection(query?: Query): Promise<IntrusionOverview>;
+  /**
+   * Save the Never Ban list.
+   * Addresses and ranges Fail2ban and CrowdSec never ban. Current version required. Audited.
+   * `PUT /api/intrusion/never-ban` · requires administrator.
+   */
+  saveNeverBanList(body: NeverBanInput): Promise<NeverBan>;
   /**
    * Read the Cost overview.
    * A month's (month=YYYY-MM, default this one) spend so far, forecast and last month in the reporting currency, with the rates used, currencies left out for want of a rate, top Servers and Stacks, the biggest changes and budget counts. Administrators and Manage Costs also get cost sources and what no Server carries. Needs View Costs; others see only the Servers they can read (restricted is set).
@@ -9377,7 +10679,7 @@ export interface Operations {
   readCIResults(query?: Query): Promise<CIRun[]>;
   /**
    * Model Context Protocol.
-   * JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, and list, read, validate, save and delete items. workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
+   * JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
    * `POST /api/mcp` · requires administrator.
    */
   modelContextProtocol(body: MCPMessage): Promise<MCPMessage>;
@@ -11968,6 +13270,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   acceptWorkspaceInvitation: ["POST","/api/invitations/{invitation}/accept",["invitation"],false],
   acknowledgeIncident: ["POST","/api/incidents/{id}/acknowledge",["id"],true],
   acknowledgeInstanceHealthAlert: ["POST","/api/health/instance/alerts/{id}/acknowledge",["id"],false],
+  acknowledgeSuppressAssignOrReopenFinding: ["PUT","/api/firewall/exposure/findings/{id}",["id"],true],
   actOnRunbookStep: ["POST","/api/runbook-runs/{id}/steps/{step}/{action}",["id","step","action"],true],
   actOnUptimeMonitor: ["POST","/api/uptime/monitors/{id}/{action}",["id","action"],true],
   addActionItem: ["POST","/api/incidents/{id}/action-items",["id"],true],
@@ -11975,7 +13278,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addBackupRepository: ["POST","/api/backup-repositories",[],true],
   addCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases",["id","evaluation"],true],
   addCaseFromExecution: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/from-run",["id","evaluation"],true],
+  addCloudflareConnection: ["POST","/api/firewall/cloudflare/connections",[],true],
   addCostBudget: ["POST","/api/costs/budgets",[],true],
+  addCrowdSecBouncer: ["POST","/api/environments/{id}/crowdsec/bouncers",["id"],true],
+  addCrowdSecConnection: ["POST","/api/crowdsec/connections",[],true],
   addDataSource: ["POST","/api/observe/datasources",[],true],
   addDatabaseByAddress: ["POST","/api/databases",[],true],
   addDefaultFavourite: ["POST","/api/quick-access/defaults",[],true],
@@ -11989,6 +13295,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addLANConnector: ["POST","/api/file-connectors",[],true],
   addManualCost: ["POST","/api/costs/manual",[],true],
   addNote: ["POST","/api/incidents/{id}/notes",["id"],true],
+  addNoteOnAddress: ["POST","/api/firewall/investigate/notes",[],true],
   addNoteToAsset: ["POST","/api/inventory/assets/{id}/notes",["id"],true],
   addOrReplaceWebsiteImage: ["PUT","/api/websites/sites/{id}/assets/file",["id"],true],
   addOverride: ["POST","/api/oncall/schedules/{id}/overrides",["id"],true],
@@ -12004,13 +13311,19 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addSSHServer: ["POST","/api/ssh-servers",[],true],
   addStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains",["id"],true],
   addTLSEndpoint: ["POST","/api/compliance/endpoints",[],true],
+  addThreatIntelFeed: ["POST","/api/firewall/threat-intel/feeds",[],true],
+  addToCase: ["POST","/api/cases/{id}/items",["id"],true],
   addToYourQuickAccess: ["POST","/api/me/quick-access/items",[],true],
   addTransferJob: ["POST","/api/transfer-jobs",[],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
+  adoptServerSManagedFirewallRules: ["POST","/api/environments/{id}/firewall/adopt",["id"],false],
+  allowOrStopChangesOnCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}/writes",["id"],true],
   allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
   analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
+  applyFirewallChange: ["POST","/api/environments/{id}/firewall/changes",["id"],true],
   applyImport: ["POST","/api/imports/{id}/apply",["id"],true],
   applyInstanceConfiguration: ["POST","/api/instance/config/apply",[],true],
+  applyIntrusionDetectionRuleChange: ["POST","/api/environments/{id}/firewall/ids/changes",["id"],true],
   applyKubernetesManifests: ["POST","/api/environments/{id}/kubernetes/apply",["id"],true],
   applyKubernetesRoleBindings: ["POST","/api/environments/{id}/kubernetes/access/sync",["id"],false],
   applyMigration: ["POST","/api/observe/migrations/{id}/apply",["id"],true],
@@ -12027,20 +13340,29 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
+  archiveActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/archive",["id"],false],
   archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
   archiveCostBudget: ["POST","/api/costs/budgets/{id}/archive",["id"],false],
   archiveEvaluation: ["POST","/api/flows/{id}/evaluations/{evaluation}/archive",["id","evaluation"],false],
   archiveFileShare: ["POST","/api/file-shares/{id}/archive",["id"],false],
+  archiveFirewallRuleSet: ["POST","/api/firewall/rulesets/{id}/archive",["id"],false],
   archiveFlowTemplate: ["POST","/api/flow-templates/{id}/archive",["id"],false],
   archiveFreezeWindow: ["POST","/api/changes/freezes/{id}/archive",["id"],false],
+  archiveIntrusionDetectionRuleSet: ["POST","/api/firewall/ids/rulesets/{id}/archive",["id"],false],
+  archiveNote: ["POST","/api/firewall/investigate/notes/{id}/archive",["id"],false],
   archiveNotification: ["POST","/api/notifications/{id}/archive",["id"],false],
   archiveRemediationPlans: ["POST","/api/vulnerabilities/plans/archive",[],true],
+  archiveReportSchedule: ["POST","/api/firewall/reports/schedules/{id}/archive",["id"],false],
+  archiveSavedHunt: ["POST","/api/firewall/hunts/{id}/archive",["id"],false],
   archiveServiceLogsNow: ["POST","/api/service-logs/archive/run",[],false],
   archiveVectorStore: ["POST","/api/flows/ai/vector-stores/archive",[],true],
   askForAIDraft: ["POST","/api/vulnerabilities/drafts",[],true],
+  askForCrowdSecChange: ["POST","/api/environments/{id}/crowdsec/changes",["id"],true],
+  askForExceptionToAssessmentChecks: ["POST","/api/assessments/exceptions",[],true],
   askForPodConsole: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/pods/{pod}/exec",["id","ns","pod"],true],
   askServersToRenewTheirAgentCertificates: ["POST","/api/agents/renewals",[],true],
   askToMakeChangeDuringFreeze: ["POST","/api/changes/requests",[],true],
+  assessServerNow: ["POST","/api/environments/{id}/assessment/run",["id"],false],
   assignBenchmark: ["POST","/api/compliance/assignments",[],true],
   assignUnattachedCostToServer: ["POST","/api/costs/assignments",[],true],
   associateCITest: ["PUT","/api/ci-tests",[],true],
@@ -12052,7 +13374,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   backUpProxmoxGuest: ["POST","/api/proxmox/{id}/backups",["id"],true],
   backUpServerNow: ["POST","/api/backup-servers/{id}/run",["id"],false],
   backfillPipeline: ["POST","/api/pipelines/{id}/backfill",["id"],true],
+  banAddressInSeveralPlaces: ["POST","/api/crowdsec/ban",[],true],
   banAddressOnSeveralServers: ["POST","/api/fail2ban/ban",[],true],
+  banAddressWithCrowdSec: ["POST","/api/environments/{id}/crowdsec/ban",["id"],true],
   banAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/ban",["id"],true],
   bindConnectionSScopesToWorkspaces: ["PUT","/api/plugins/{id}/connections/{conn}/scopes",["id","conn"],true],
   browseBackupSnapshot: ["GET","/api/backup-snapshots/{id}/browse",["id"],false],
@@ -12061,6 +13385,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   browseOpenBaoSecrets: ["GET","/api/secret-references/browse",[],false],
   browseSSHServerFolder: ["GET","/api/ssh-servers/{id}/files",["id"],false],
   browseTable: ["GET","/api/workspaces/{id}/datatables/rows",["id"],false],
+  buildFirewallReport: ["GET","/api/firewall/reports/{kind}",["kind"],false],
   buildRemediationPlan: ["POST","/api/compliance/plans",[],true],
   callPluginHandler: ["POST","/api/plugins/{id}/call/{handler}",["id","handler"],true],
   cancelChangeRequest: ["POST","/api/changes/requests/{id}/cancel",["id"],false],
@@ -12076,17 +13401,22 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
   changeActionItem: ["PATCH","/api/incidents/{id}/action-items/{item}",["id","item"],true],
+  changeActiveResponseRule: ["PUT","/api/firewall/response/rules/{id}",["id"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
+  changeCase: ["PATCH","/api/cases/{id}",["id"],true],
+  changeCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}",["id"],true],
   changeClusterVolumeSAvailability: ["PUT","/api/swarms/{id}/volumes/{volume}",["id","volume"],true],
   changeComplianceSettings: ["PUT","/api/compliance/settings",[],true],
   changeConfigMap: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/configmaps/{name}",["id","ns","name"],true],
   changeCostBudget: ["PUT","/api/costs/budgets/{id}",["id"],true],
+  changeCrowdSecConnection: ["PUT","/api/crowdsec/connections/{id}",["id"],true],
   changeDashboardPlaylist: ["PUT","/api/dashboard-playlists/{id}",["id"],true],
   changeDataTablesSchema: ["POST","/api/workspaces/{id}/datatables/change",["id"],true],
   changeDatabase: ["PUT","/api/databases/{id}",["id"],true],
   changeDatabasesSettings: ["PUT","/api/databases/settings",[],true],
   changeDefaultsOfNewWorkspaces: ["PUT","/api/instance/workspace-defaults",[],true],
+  changeDetectionRule: ["PUT","/api/detections/rules/{id}",["id"],true],
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
@@ -12095,6 +13425,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeFileShare: ["PUT","/api/file-shares/{id}",["id"],true],
   changeFileSharePageSettings: ["PUT","/api/file-page",[],true],
   changeFileSharingSettings: ["PUT","/api/file-sharing/settings",[],true],
+  changeFirewallRuleSet: ["PUT","/api/firewall/rulesets/{id}",["id"],true],
   changeFlowTemplate: ["PUT","/api/flow-templates/{id}",["id"],true],
   changeGitOpsDeployment: ["PUT","/api/environments/{id}/kubernetes/gitops/{sync}",["id","sync"],true],
   changeGrant: ["PUT","/api/file-shares/{id}/grants/{grant}",["id","grant"],true],
@@ -12103,6 +13434,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeHowHelmReleaseFollowsItsSource: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}/source",["id","ns","name"],true],
   changeIncident: ["PATCH","/api/incidents/{id}",["id"],true],
   changeIngress: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],true],
+  changeIntrusionDetectionRuleSet: ["PUT","/api/firewall/ids/rulesets/{id}",["id"],true],
   changeKubernetesApplication: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],true],
   changeKubernetesClusterSettings: ["PUT","/api/environments/{id}/kubernetes/settings",["id"],true],
   changeLANConnector: ["PUT","/api/file-connectors/{id}",["id"],true],
@@ -12117,7 +13449,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changePolicy: ["PUT","/api/compliance/policies/{id}",["id"],true],
   changePrometheusMetricsSettings: ["PUT","/api/metrics/settings",[],true],
   changeProxmoxGuestSPowerState: ["POST","/api/proxmox/{id}/guests/{vmid}/power",["id","vmid"],true],
+  changeReportSchedule: ["PUT","/api/firewall/reports/schedules/{id}",["id"],true],
   changeSSHServerFileOrFolder: ["POST","/api/ssh-servers/{id}/files/change",["id"],true],
+  changeSavedHunt: ["PUT","/api/firewall/hunts/{id}",["id"],true],
+  changeSavedHunt2: ["PUT","/api/hunt/queries/{id}",["id"],true],
   changeSecret: ["PATCH","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],true],
   changeService: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/services/{name}",["id","ns","name"],true],
   changeServiceLogArchive: ["PUT","/api/service-logs/archive",[],true],
@@ -12131,6 +13466,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeSwarmSecretSLabels: ["PUT","/api/swarms/{id}/secrets/{object}",["id","object"],true],
   changeSwarmService: ["PUT","/api/swarms/{id}/services/{service}",["id","service"],true],
   changeTeleportConnection: ["PUT","/api/teleport/connections/{id}",["id"],true],
+  changeThreatIntelFeed: ["PUT","/api/firewall/threat-intel/feeds/{id}",["id"],true],
   changeTransferJob: ["PUT","/api/transfer-jobs/{id}",["id"],true],
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
@@ -12158,7 +13494,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkTalosClusterNow: ["POST","/api/kubernetes/omni/clusters/{cluster}/check",["cluster"],false],
   checkWhereProxmoxGuestCanMove: ["GET","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],false],
   chooseDataTablesDatabase: ["PUT","/api/workspaces/{id}/datatables",["id"],true],
+  chooseServerSAssessment: ["PUT","/api/environments/{id}/assessment",["id"],true],
   chooseStorageEngine: ["POST","/api/observe/storage/backends/{signal}",["signal"],true],
+  chooseWhatIsCollectedOnServer: ["PUT","/api/environments/{id}/firewall/collect",["id"],true],
+  chooseWhatIsWatchedOnServer: ["PUT","/api/environments/{id}/fim",["id"],true],
   chooseWherePluginAppears: ["PUT","/api/plugins/{id}/area",["id"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
@@ -12188,9 +13527,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   convertFlowToGraph: ["POST","/api/flows/{id}/convert",["id"],true],
   convertOpenFlowDefinitionToGraph: ["POST","/api/flows/convert",[],true],
   convertRepositoryDeploymentToGitStack: ["POST","/api/git/repositories/{id}/convert",["id"],true],
+  convertSigmaRule: ["POST","/api/detections/sigma",[],true],
   copySnapshotsIntoRepositoryNow: ["POST","/api/backup-repositories/{id}/copy",["id"],true],
   cordonUncordonOrDrainNode: ["POST","/api/environments/{id}/kubernetes/nodes/{node}/{action}",["id","node","action"],false],
   createAction: ["POST","/api/actions",[],true],
+  createActiveResponseRule: ["POST","/api/firewall/response/rules",[],true],
   createAdmissionPolicy: ["POST","/api/environments/{id}/kubernetes/policies",["id"],true],
   createAgentInstallCommand: ["POST","/api/agents/install",[],true],
   createAlerter: ["POST","/api/alerters",[],true],
@@ -12215,6 +13556,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDashboardFolder: ["POST","/api/dashboard-folders",[],true],
   createDashboardPlaylist: ["POST","/api/dashboard-playlists",[],true],
   createDependencySet: ["POST","/api/action-dependency-sets",[],true],
+  createDetectionRule: ["POST","/api/detections/rules",[],true],
   createDockerNetwork: ["POST","/api/environments/{id}/networks",["id"],true],
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createEdgeJob: ["POST","/api/fleets/edge-jobs",[],true],
@@ -12224,6 +13566,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createEvaluation: ["POST","/api/flows/{id}/evaluations",["id"],true],
   createEventTrigger: ["POST","/api/triggers",[],true],
   createFileShare: ["POST","/api/file-shares",[],true],
+  createFirewallRuleSet: ["POST","/api/firewall/rulesets",[],true],
   createFleetDeployment: ["POST","/api/fleets/deployments",[],true],
   createFlow: ["POST","/api/flows",[],true],
   createFolder: ["POST","/api/workspaces/{id}/folders",["id"],true],
@@ -12240,6 +13583,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createIncidentRule: ["POST","/api/incident-rules",[],true],
   createIngestToken: ["POST","/api/observe/ingest-tokens",[],true],
   createIngress: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses",["id","ns"],true],
+  createIntrusionDetectionRuleSet: ["POST","/api/firewall/ids/rulesets",[],true],
   createKubernetesApplication: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/applications",["id","ns"],true],
   createKubernetesNamespace: ["POST","/api/environments/{id}/kubernetes/namespaces",["id"],true],
   createLibraryPanel: ["POST","/api/dashboard-library-panels",[],true],
@@ -12291,6 +13635,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createWorkspace: ["POST","/api/workspaces",[],true],
   decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
+  declareServerSExpectedPorts: ["PUT","/api/environments/{id}/firewall/expected",["id"],true],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteActionItem: ["DELETE","/api/incidents/{id}/action-items/{item}",["id","item"],false],
@@ -12362,6 +13707,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteRunbook: ["DELETE","/api/runbooks/{id}",["id"],true],
   deleteSBOM: ["DELETE","/api/vulnerabilities/artifacts/{id}",["id"],false],
   deleteSLO: ["DELETE","/api/observe/slos/{id}",["id"],false],
+  deleteSavedHunt: ["DELETE","/api/hunt/queries/{id}",["id"],false],
   deleteSavedInventoryView: ["DELETE","/api/inventory/views/{id}",["id"],false],
   deleteSavedQuery: ["DELETE","/api/observe/queries/{id}",["id"],false],
   deleteSavedSearch: ["DELETE","/api/search/saved/{id}",["id"],false],
@@ -12411,9 +13757,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
   dismissUptimeVantageRequest: ["DELETE","/api/uptime/vantage/requests/{id}",["id"],false],
   disputeFinding: ["PUT","/api/vulnerabilities/findings/{id}/dispute",["id"],true],
+  downloadAlertSPacket: ["GET","/api/firewall/ids/alerts/{id}/packet",["id"],false],
   downloadComplianceReport: ["GET","/api/compliance/reports/{kind}",["kind"],false],
+  downloadFileOfCase: ["GET","/api/cases/{id}/uploads/{item}",["id","item"],false],
   downloadFlowRunSFile: ["GET","/api/flow-runs/{job}/files/{file}",["job","file"],false],
   downloadFromFileConnection: ["GET","/api/file-connections/{id}/files/download",["id"],false],
+  downloadGeoIPDatabasesNow: ["POST","/api/firewall/geoip/update",[],false],
   downloadHostFile: ["GET","/api/environments/{id}/host/files/download",["id"],false],
   downloadLocalCertificateAuthority: ["GET","/api/tls/authority",[],false],
   downloadOpenAPISpecification: ["GET","/api/openapi.json",[],false],
@@ -12429,18 +13778,23 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   dryRunRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/dry-run",["id"],false],
   duplicateContainer: ["POST","/api/environments/{id}/containers/{container}/duplicate",["id","container"],true],
   editNote: ["PATCH","/api/incidents/{id}/notes/{event}",["id","event"],true],
+  enableDisableOrDraftRule: ["POST","/api/detections/rules/{id}/status",["id"],true],
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
+  endSuppression: ["POST","/api/detections/suppressions/{id}/end",["id"],false],
+  enforceActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/enforce",["id"],true],
   excludeStepsOfRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/exclusions",["id"],true],
   expireSilence: ["DELETE","/api/observe/silences/{id}",["id"],false],
   explainUserSAccess: ["GET","/api/authentication/users/{id}/access",["id"],false],
   exportActivityHistory: ["GET","/api/audit/export",[],false],
+  exportCase: ["GET","/api/cases/{id}/export",["id"],false],
   exportCostLines: ["GET","/api/costs/lines",[],false],
   exportDashboardAsGrafanaJSON: ["GET","/api/dashboards/{id}/export",["id"],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
   exportFlow: ["GET","/api/flows/{id}/openflow",["id"],false],
   exportGraphFlow: ["GET","/api/flows/{id}/graph",["id"],false],
+  exportHunt: ["POST","/api/hunt/export",[],true],
   exportInstanceConfiguration: ["GET","/api/instance/config",[],false],
   exportInventory: ["GET","/api/inventory/export",[],false],
   exportMonitorsInUptimeKumaSFormat: ["GET","/api/uptime/export",[],false],
@@ -12469,6 +13823,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   giveKubernetesAccess: ["POST","/api/environments/{id}/kubernetes/access",["id"],true],
   grantAccessToShare: ["POST","/api/file-shares/{id}/grants",["id"],true],
   holdSnapshot: ["PUT","/api/backup-snapshots/{id}/hold",["id"],true],
+  huntSecurityEvents: ["GET","/api/firewall/hunt",[],false],
   importCases: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/import",["id","evaluation"],true],
   importCommunityTemplates: ["POST","/api/templates/import",[],true],
   importDefinitionsIntoWorkspace: ["POST","/api/workspaces/{id}/definitions",["id"],true],
@@ -12496,12 +13851,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   installHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases",["id","ns"],true],
   installOrUpdatePlugin: ["POST","/api/plugins/install",[],true],
   installOrUpgradeGatekeeper: ["POST","/api/environments/{id}/kubernetes/gatekeeper",["id"],false],
+  investigateAddress: ["GET","/api/firewall/investigate/address",[],false],
+  investigatePersonSFirewallActions: ["GET","/api/firewall/investigate/people",[],false],
+  investigateServerSFirewall: ["GET","/api/environments/{id}/firewall/investigation",["id"],false],
   inviteAccountToWorkspace: ["POST","/api/workspaces/{id}/invitations",["id"],true],
   issueBackupDownloadTicket: ["POST","/api/backup-snapshots/{id}/download",["id"],true],
   issueScrapeToken: ["POST","/api/metrics/token",[],false],
   issueWorkerGroupToken: ["POST","/api/worker-groups/{name}/token",["name"],false],
   keepFilesChangedOnServer: ["POST","/api/stacks/{id}/drift/propose",["id"],true],
+  keepFirewallChange: ["POST","/api/firewall/changes/{id}/keep",["id"],false],
+  keepIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/keep",["id"],false],
   keepWebsiteImageAsItIs: ["DELETE","/api/websites/sites/{id}/assets/file",["id"],false],
+  linkIncidentToCase: ["PUT","/api/cases/{id}/incident",["id"],true],
   linkStatusPageIncident: ["POST","/api/incidents/{id}/status-page",["id"],true],
   listAIDrafts: ["GET","/api/vulnerabilities/drafts",[],false],
   listAIModelPrices: ["GET","/api/flows/ai/prices",[],false],
@@ -12511,6 +13872,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listActionItemsAcrossIncidents: ["GET","/api/action-items",[],false],
   listActionRuns: ["GET","/api/actions/{id}/runs",["id"],false],
   listActions: ["GET","/api/actions",[],false],
+  listActiveCrowdSecDecisions: ["GET","/api/crowdsec/decisions",[],false],
   listAddressesFail2banBansAcrossFleet: ["GET","/api/fail2ban/addresses",[],false],
   listAdmissionDecisions: ["GET","/api/compliance/admissions",[],false],
   listAdmissionPolicies: ["GET","/api/environments/{id}/kubernetes/policies",["id"],false],
@@ -12540,6 +13902,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
   listBenchmarkAssignments: ["GET","/api/compliance/assignments",[],false],
   listBenchmarks: ["GET","/api/compliance/benchmarks",[],false],
+  listBlockedAddressesAcrossSources: ["GET","/api/firewall/blocks",[],false],
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
   listCalendarSubscriptions: ["GET","/api/changes/ical-tokens",[],false],
@@ -12549,6 +13912,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listChartVersions: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}",["repo","chart"],false],
   listCheckouts: ["GET","/api/checkouts",[],false],
   listChecks: ["GET","/api/compliance/checks",[],false],
+  listCloudflareChanges: ["GET","/api/firewall/cloudflare/changes",[],false],
+  listCloudflareConnections: ["GET","/api/firewall/cloudflare/connections",[],false],
   listCollectors: ["GET","/api/observe/collectors",[],false],
   listCommands: ["GET","/api/search/commands",[],false],
   listConnectionResources: ["GET","/api/connection-resources",[],false],
@@ -12564,6 +13929,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listCorrelations: ["GET","/api/observe/correlations",[],false],
   listCostBudgets: ["GET","/api/costs/budgets",[],false],
   listCredentials: ["GET","/api/credentials",[],false],
+  listCrowdSecAlerts: ["GET","/api/crowdsec/alerts",[],false],
+  listCrowdSecConnections: ["GET","/api/crowdsec/connections",[],false],
+  listCrowdSecRequests: ["GET","/api/crowdsec/requests",[],false],
   listDashboardFolders: ["GET","/api/dashboard-folders",[],false],
   listDashboardPlaylists: ["GET","/api/dashboard-playlists",[],false],
   listDashboardSVersions: ["GET","/api/dashboards/{id}/versions",["id"],false],
@@ -12579,6 +13947,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDependencyCaches: ["GET","/api/action-dependencies/caches",[],false],
   listDependencySets: ["GET","/api/action-dependency-sets",[],false],
   listDeployedVersions: ["GET","/api/actions/{id}/versions",["id"],false],
+  listDetectionHits: ["GET","/api/detections/hits",[],false],
+  listDetectionRules: ["GET","/api/detections/rules",[],false],
   listDockerContainers: ["GET","/api/environments/{id}/containers",["id"],false],
   listDockerNetworks: ["GET","/api/environments/{id}/networks",["id"],false],
   listDockerSocketHostSContainers: ["GET","/api/uptime/docker-hosts/{id}/containers",["id"],false],
@@ -12599,15 +13969,24 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listEverySession: ["GET","/api/authentication/sessions",[],false],
   listExceptions: ["GET","/api/vulnerabilities/exceptions",[],false],
   listExecutions: ["GET","/api/jobs",[],false],
+  listExposureFindings: ["GET","/api/firewall/exposure/findings",[],false],
   listExpressionHelpers: ["GET","/api/flows/expressions/helpers",[],false],
+  listExternalScans: ["GET","/api/firewall/exposure/scans",[],false],
   listExternalSubscriberSContactMethods: ["GET","/api/notify/subscribers/{id}/contact-methods",["id"],false],
   listExternalSubscriberSUnsubscribedContactMethods: ["GET","/api/notify/subscribers/{id}/unsubscribes",["id"],false],
   listFail2banBanAndUnbanRequests: ["GET","/api/fail2ban/requests",[],false],
+  listFieldsRulesCanUse: ["GET","/api/detections/fields",[],false],
+  listFileChanges: ["GET","/api/fim/changes",[],false],
   listFileConnections: ["GET","/api/file-connections",[],false],
   listFileShares: ["GET","/api/file-shares",[],false],
   listFindings: ["GET","/api/vulnerabilities/findings",[],false],
   listFindings2: ["GET","/api/compliance/findings",[],false],
   listFindingsDueForFixCheck: ["GET","/api/vulnerabilities/rechecks",[],false],
+  listFirewallChanges: ["GET","/api/firewall/changes",[],false],
+  listFirewallEngines: ["GET","/api/firewall/engines",[],false],
+  listFirewallReports: ["GET","/api/firewall/reports",[],false],
+  listFirewallRuleSets: ["GET","/api/firewall/rulesets",[],false],
+  listFirewallRuleTemplates: ["GET","/api/firewall/rule-templates",[],false],
   listFixCandidates: ["GET","/api/vulnerabilities/candidates",[],false],
   listFleetDeployments: ["GET","/api/fleets/deployments",[],false],
   listFlowRuns: ["GET","/api/flows/{id}/runs",["id"],false],
@@ -12655,6 +14034,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listIngressClasses: ["GET","/api/environments/{id}/kubernetes/ingressclasses",["id"],false],
   listInstalledPlugins: ["GET","/api/plugins",[],false],
   listIntegrationsWaitingForTheirPlugin: ["GET","/api/plugins/legacy",[],false],
+  listIntrusionDetectionAlerts: ["GET","/api/firewall/ids/alerts",[],false],
+  listIntrusionDetectionRecords: ["GET","/api/firewall/ids/records",[],false],
+  listIntrusionDetectionRuleChanges: ["GET","/api/firewall/ids/changes",[],false],
+  listIntrusionDetectionRuleSets: ["GET","/api/firewall/ids/rulesets",[],false],
   listInventoryAssets: ["GET","/api/inventory/assets",[],false],
   listInventorySources: ["GET","/api/inventory/sources",[],false],
   listInvitations: ["GET","/api/authentication/invitations",[],false],
@@ -12691,6 +14074,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listOverrides: ["GET","/api/oncall/schedules/{id}/overrides",["id"],false],
   listPackageUpdatePlans: ["GET","/api/environments/{id}/host/update-plans",["id"],false],
   listPagingProviders: ["GET","/api/incident-providers",[],false],
+  listPeopleCaseMayBeAssignedOrSharedTo: ["GET","/api/cases/people",[],false],
   listPhysicalDisks: ["GET","/api/environments/{id}/host/disks",["id"],false],
   listPipelines: ["GET","/api/pipelines",[],false],
   listPluginCatalogs: ["GET","/api/marketplace/catalogs",[],false],
@@ -12732,6 +14116,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listResources: ["GET","/api/resources",[],false],
   listRoleMappingHistory: ["GET","/api/authentication/mappings/versions",[],false],
   listRoleMappings: ["GET","/api/authentication/mappings",[],false],
+  listRuleSSuppressions: ["GET","/api/detections/rules/{id}/suppressions",["id"],false],
+  listRuleSVersions: ["GET","/api/detections/rules/{id}/versions",["id"],false],
   listRunSPublicLinks: ["GET","/api/jobs/{id}/links",["id"],false],
   listRunbookRuns: ["GET","/api/runbook-runs",[],false],
   listRunbookSVersions: ["GET","/api/runbooks/{id}/versions",["id"],false],
@@ -12740,6 +14126,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listSSHLoginRules: ["GET","/api/ssh-logins",[],false],
   listSSHServers: ["GET","/api/ssh-servers",[],false],
   listSavedComposeStacks: ["GET","/api/stacks",[],false],
+  listSavedHunts: ["GET","/api/firewall/hunts",[],false],
+  listSavedHunts2: ["GET","/api/hunt/queries",[],false],
   listSavedInventoryViews: ["GET","/api/inventory/views",[],false],
   listSavedQueries: ["GET","/api/observe/queries",[],false],
   listSavedQuerySShares: ["GET","/api/observe/queries/{id}/shares",["id"],false],
@@ -12750,11 +14138,17 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listScrapeJobs: ["GET","/api/observe/scrape-jobs",[],false],
   listSearchableTypesAndFields: ["GET","/api/search/types",[],false],
   listSecretBackends: ["GET","/api/secret-backends",[],false],
+  listSecretFindings: ["GET","/api/secret-scanning/findings",[],false],
   listSecretSKeys: ["GET","/api/secret-references/keys",[],false],
+  listSecurityCases: ["GET","/api/cases",[],false],
+  listSecurityEvents: ["GET","/api/firewall/events",[],false],
   listSecurityPolicyChanges: ["GET","/api/authentication/policy/history",[],false],
   listSentReports: ["GET","/api/vulnerabilities/reports",[],false],
+  listSentSecurityReports: ["GET","/api/security-reports/deliveries",[],false],
+  listServerSCrowdSecHistory: ["GET","/api/environments/{id}/crowdsec/events",["id"],false],
   listServerSDisksForBareMetalRestore: ["GET","/api/backup-recovery/disks",[],false],
   listServerSFail2banHistory: ["GET","/api/environments/{id}/fail2ban/events",["id"],false],
+  listServerSFileBaseline: ["GET","/api/environments/{id}/fim/baseline",["id"],false],
   listServersBackups: ["GET","/api/backup-servers",[],false],
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
@@ -12793,8 +14187,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
   listTerminals: ["GET","/api/terminals",[],false],
+  listThreatIntelFeedSEntries: ["GET","/api/firewall/threat-intel/feeds/{id}/entries",["id"],false],
   listThresholdAlerts: ["GET","/api/monitoring/alerts",[],false],
   listTimeIntervals: ["GET","/api/observe/time-intervals",[],false],
+  listTopAttackers: ["GET","/api/firewall/attackers",[],false],
+  listTrafficFlowRecords: ["GET","/api/firewall/traffic/flows",[],false],
   listTransferJobs: ["GET","/api/transfer-jobs",[],false],
   listTrash: ["GET","/api/workspaces/{id}/trash",["id"],false],
   listUptimeKumaImports: ["GET","/api/uptime/imports",[],false],
@@ -12832,7 +14229,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   lokiCompatibleLabelNames: ["GET","/api/loki/loki/api/v1/labels",[],false],
   lokiCompatibleLabelValues: ["GET","/api/loki/loki/api/v1/label/{name}/values",["name"],false],
   lokiCompatibleRangeQuery: ["GET","/api/loki/loki/api/v1/query_range",[],false],
+  lookUpAddressInThreatIntel: ["GET","/api/firewall/threat-intel/lookup",[],false],
+  lookUpAddressSReverseDNS: ["POST","/api/firewall/investigate/address/reverse-dns",[],true],
   mCPServerStream: ["GET","/api/mcp",[],false],
+  makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
   makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
@@ -12843,14 +14243,18 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   mapTeleportNodeToServer: ["PUT","/api/teleport/connections/{id}/nodes/{node}",["id","node"],true],
   mapUptimeKumaImport: ["PUT","/api/uptime/imports/{id}/mapping",["id"],true],
   markAllYourNotificationsRead: ["POST","/api/notifications/read",[],false],
+  markCaseTaskDoneOrNot: ["POST","/api/cases/{id}/items/{item}/done",["id","item"],true],
   markFailedRunResolved: ["POST","/api/jobs/{id}/resolve",["id"],true],
+  markHitAsFalsePositive: ["POST","/api/detections/hits/{id}/false-positive",["id"],true],
   markIncidentInvestigating: ["POST","/api/incidents/{id}/investigate",["id"],true],
   markIncidentMitigated: ["POST","/api/incidents/{id}/mitigate",["id"],true],
   markNotificationRead: ["POST","/api/notifications/{id}/read",["id"],false],
   markNotificationUnread: ["POST","/api/notifications/{id}/unread",["id"],false],
+  markSecretFinding: ["POST","/api/secret-scanning/findings/{id}/status",["id"],true],
   matchTeleportNodeAutomaticallyAgain: ["DELETE","/api/teleport/connections/{id}/nodes/{node}",["id","node"],false],
   measureBackupRepository: ["POST","/api/backup-repositories/{id}/measure",["id"],true],
   measureShareSUsage: ["POST","/api/file-shares/{id}/usage",["id"],false],
+  mergeCaseIntoAnother: ["POST","/api/cases/{id}/merge",["id"],true],
   mergeIncidentIntoAnother: ["POST","/api/incidents/{id}/merge",["id"],true],
   migrateProxmoxGuest: ["POST","/api/proxmox/{id}/guests/{vmid}/migrate",["id","vmid"],true],
   modelContextProtocol: ["POST","/api/mcp",[],true],
@@ -12869,6 +14273,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openIncident: ["POST","/api/uptime/incidents",[],true],
   openIncident2: ["POST","/api/incidents",[],true],
   openSSHServerFile: ["GET","/api/ssh-servers/{id}/files/content",["id"],false],
+  openSecurityCase: ["POST","/api/cases",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   orderNotificationRoutes: ["POST","/api/notify/routes/order",[],true],
   overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
@@ -12885,15 +14290,20 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   planProvisioningBundle: ["POST","/api/observe/provisioning/plan",[],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  previewActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/preview",["id"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
   previewBackupPolicySSources: ["POST","/api/backup-policies/preview",[],true],
+  previewCloudflareChange: ["POST","/api/firewall/cloudflare/changes/preview",[],true],
   previewContainerRemoval: ["GET","/api/environments/{id}/containers/{container}/removal",["id","container"],false],
   previewExpression: ["POST","/api/flows/{id}/expressions/evaluate",["id"],true],
+  previewExternalScan: ["POST","/api/firewall/exposure/scans/preview",[],true],
+  previewFirewallChange: ["POST","/api/environments/{id}/firewall/changes/preview",["id"],true],
   previewGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/preview",["id"],true],
   previewGitPull: ["GET","/api/workspaces/{id}/git/plan",["id"],false],
   previewGroupMembers: ["POST","/api/fleets/preview",[],true],
   previewHelmRelease: ["POST","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/preview",["id","ns"],true],
   previewIngestSource: ["POST","/api/observe/ingest-sources/preview",[],true],
+  previewIntrusionDetectionRuleChange: ["POST","/api/environments/{id}/firewall/ids/changes/preview",["id"],true],
   previewKubernetesRoleBindings: ["GET","/api/environments/{id}/kubernetes/access/bindings",["id"],false],
   previewMetrics: ["GET","/api/metrics/preview",[],false],
   previewMovingPeopleToAnotherProvider: ["POST","/api/authentication/providers/{id}/migrations/preview",["id"],true],
@@ -12910,6 +14320,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTakingOverComposeProject: ["GET","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
+  previewUnsavedActiveResponseRule: ["POST","/api/firewall/response/rules/preview",[],true],
   previewWebsite: ["POST","/api/websites/sites/{id}/previews",["id"],true],
   priceAIModel: ["PUT","/api/flows/ai/prices",[],true],
   prometheusCompatibleBuildInformation: ["GET","/api/prom/api/v1/status/buildinfo",[],false],
@@ -12949,12 +14360,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queueProcedure: ["POST","/api/procedures/{id}/run",["id"],true],
   queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
+  rankServersByRisk: ["GET","/api/assessments/risk",[],false],
   readAccessReview: ["GET","/api/authentication/reviews/{id}",["id"],false],
   readAction: ["GET","/api/actions/{id}",["id"],false],
   readActionRunSResult: ["GET","/api/actions/{id}/runs/{job}/result",["id","job"],false],
   readActionSDependencies: ["POST","/api/action-dependencies",[],true],
   readActionSInputsFromItsScript: ["POST","/api/actions/infer",[],true],
   readActionsRuntime: ["GET","/api/actions/runtime",[],false],
+  readActiveResponse: ["GET","/api/firewall/response",[],false],
   readActivityHistory: ["GET","/api/audit",[],false],
   readAgentTrust: ["GET","/api/agents/trust",[],false],
   readAllRunningContainersStatistics: ["GET","/api/environments/{id}/stats",["id"],false],
@@ -12963,6 +14376,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAppSettings: ["GET","/api/apps/settings",[],false],
   readAppTemplates: ["GET","/api/apps/templates",[],false],
   readApproval: ["GET","/api/approvals/{id}",["id"],false],
+  readAssessmentSettings: ["GET","/api/assessments/settings",[],false],
+  readAssessmentsOverview: ["GET","/api/assessments",[],false],
   readAssetHealth: ["GET","/api/inventory/health",[],false],
   readAssetSChangeHistory: ["GET","/api/inventory/assets/{id}/history",["id"],false],
   readAssetSIncidentSettings: ["GET","/api/incident-assets/{asset}",["asset"],false],
@@ -12978,9 +14393,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCaptureSManifest: ["GET","/api/backup-snapshots/{id}/manifest",["id"],false],
+  readCase: ["GET","/api/cases/{id}",["id"],false],
+  readCaseSettings: ["GET","/api/cases/settings",[],false],
   readChangeCalendar: ["GET","/api/changes/calendar",[],false],
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readChatNodeSChat: ["GET","/api/flows/{id}/nodes/{node}/chat",["id","node"],false],
+  readCloudflareConnectionNow: ["POST","/api/firewall/cloudflare/connections/{id}/refresh",["id"],false],
+  readCloudflareView: ["GET","/api/firewall/cloudflare",[],false],
   readClusterSPlatformAndLifecycle: ["GET","/api/environments/{id}/kubernetes/lifecycle",["id"],false],
   readCodebase: ["GET","/api/action-codebases/{hash}",["hash"],false],
   readCollectorSConfiguration: ["GET","/api/observe/collectors/{id}/config",["id"],false],
@@ -13001,6 +14420,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readCostTrend: ["GET","/api/costs/trend",[],false],
   readCostsByDimension: ["GET","/api/costs/breakdown",[],false],
   readCredential: ["GET","/api/credentials/{id}",["id"],false],
+  readCrowdSecConnectionNow: ["POST","/api/crowdsec/connections/{id}/refresh",["id"],false],
+  readCrowdSecSettings: ["GET","/api/crowdsec/settings",[],false],
   readCurrentIdentity: ["GET","/api/me",[],false],
   readDashboard: ["GET","/api/dashboards/{id}",["id"],false],
   readDashboardPlaylist: ["GET","/api/dashboard-playlists/{id}",["id"],false],
@@ -13016,6 +14437,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readDependencyLock: ["GET","/api/action-dependencies/locks/{key}",["key"],false],
   readDependencySettings: ["GET","/api/action-dependencies/settings",[],false],
   readDeployedVersion: ["GET","/api/actions/{id}/versions/{version}",["id","version"],false],
+  readDetectionHit: ["GET","/api/detections/hits/{id}",["id"],false],
+  readDetectionRule: ["GET","/api/detections/rules/{id}",["id"],false],
+  readDetectionSettings: ["GET","/api/detections/settings",[],false],
+  readDetectionsOverview: ["GET","/api/detections",[],false],
   readDeviceVariables: ["GET","/api/fleets/devices/{id}/variables",["id"],false],
   readDockerEngineHealth: ["GET","/api/environments/{id}/health",["id"],false],
   readDockerSwarm: ["GET","/api/swarms/{id}",["id"],false],
@@ -13034,9 +14459,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readExecutionDetails: ["GET","/api/jobs/{id}/details",["id"],false],
   readExecutionQueue: ["GET","/api/queue",[],false],
   readExecutionSettings: ["GET","/api/jobs/settings",[],false],
+  readExposureMap: ["GET","/api/firewall/exposure",[],false],
+  readExternalScan: ["GET","/api/firewall/exposure/scans/{id}",["id"],false],
   readFail2banSettings: ["GET","/api/fail2ban/settings",[],false],
   readFetchedComposeSnapshot: ["GET","/api/git/repositories/{id}/snapshot",["id"],false],
   readFileConnection: ["GET","/api/file-connections/{id}",["id"],false],
+  readFileIntegrityOverview: ["GET","/api/fim",[],false],
+  readFileIntegritySettings: ["GET","/api/fim/settings",[],false],
   readFileProtocolSettings: ["GET","/api/file-protocols",[],false],
   readFileShare: ["GET","/api/file-shares/{id}",["id"],false],
   readFileSharePageSettings: ["GET","/api/file-page",[],false],
@@ -13044,8 +14473,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readFileSharingSummary: ["GET","/api/file-sharing/summary",[],false],
   readFinding: ["GET","/api/vulnerabilities/findings/{id}",["id"],false],
   readFinding2: ["GET","/api/compliance/findings/{id}",["id"],false],
+  readFirewallChange: ["GET","/api/firewall/changes/{id}",["id"],false],
+  readFirewallSettings: ["GET","/api/firewall/settings",[],false],
   readFlameGraph: ["POST","/api/observe/profiles/flamegraph",[],true],
+  readFleetSCrowdSec: ["GET","/api/crowdsec",[],false],
   readFleetSFail2ban: ["GET","/api/fail2ban",[],false],
+  readFleetSFirewalls: ["GET","/api/firewall",[],false],
   readFlow: ["GET","/api/flows/{id}",["id"],false],
   readFlowRun: ["GET","/api/flow-runs/{job}",["job"],false],
   readFlowSettings: ["GET","/api/flows/settings",[],false],
@@ -13078,10 +14511,14 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readIngressForm: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/ingresses/{name}",["id","ns","name"],false],
   readInstalledPlugin: ["GET","/api/plugins/{id}",["id"],false],
   readInstanceHealth: ["GET","/api/health/instance",[],false],
+  readIntrusionDetection: ["GET","/api/firewall/ids",[],false],
+  readIntrusionDetectionAlert: ["GET","/api/firewall/ids/alerts/{id}",["id"],false],
+  readIntrusionProtection: ["GET","/api/intrusion",[],false],
   readInventoryAsset: ["GET","/api/inventory/assets/{id}",["id"],false],
   readInventorySettings: ["GET","/api/inventory/settings",[],false],
   readItemVersion: ["GET","/api/item-versions/{id}",["id"],false],
   readJobsDispatcherSStatus: ["GET","/api/jobs/health",[],false],
+  readKeptReport: ["GET","/api/firewall/reports/runs/{id}",["id"],false],
   readKubernetesAccess: ["GET","/api/environments/{id}/kubernetes/access",["id"],false],
   readKubernetesApplication: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/applications/{name}",["id","ns","name"],false],
   readKubernetesCPUAndMemoryHistory: ["GET","/api/environments/{id}/kubernetes/metrics",["id"],false],
@@ -13097,6 +14534,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readLastScreenshot: ["GET","/api/uptime/monitors/{id}/screenshot",["id"],false],
   readLibraryPanel: ["GET","/api/dashboard-library-panels/{uid}",["uid"],false],
   readListenerTriggerNodeSState: ["GET","/api/flows/{id}/nodes/{node}/listener",["id","node"],false],
+  readMITREATTCKCoverage: ["GET","/api/detections/coverage",[],false],
   readMailServer: ["GET","/api/authentication/mail",[],false],
   readMarketplace: ["GET","/api/marketplace",[],false],
   readMigration: ["GET","/api/observe/migrations/{id}",["id"],false],
@@ -13119,6 +14557,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readOpenFlowDocument: ["POST","/api/flows/openflow",[],true],
   readOpenTelemetryExportSettings: ["GET","/api/opentelemetry",[],false],
   readPackageUpdateSettings: ["GET","/api/host-updates/settings",[],false],
+  readPangolinAndProxyView: ["GET","/api/firewall/proxy",[],false],
   readPersonSSections: ["GET","/api/sections/people/{id}",["id"],false],
   readPipeline: ["GET","/api/pipelines/{id}",["id"],false],
   readPipelineRun: ["GET","/api/pipelines/{id}/runs/{run}",["id","run"],false],
@@ -13165,16 +14604,31 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readScriptIsolation: ["GET","/api/actions/isolation",[],false],
   readSearchSettings: ["GET","/api/search/settings",[],false],
   readSecret: ["GET","/api/environments/{id}/kubernetes/namespaces/{ns}/secrets/{name}",["id","ns","name"],false],
+  readSecretScanningOverview: ["GET","/api/secret-scanning",[],false],
+  readSecretScanningSettings: ["GET","/api/secret-scanning/settings",[],false],
   readSectionSettings: ["GET","/api/sections/policies",[],false],
+  readSecurityAnalyticsRetention: ["GET","/api/detections/retention",[],false],
+  readSecurityDigest: ["GET","/api/security-reports/digest",[],false],
   readSecurityPolicy: ["GET","/api/authentication/policy",[],false],
+  readSecurityReportSchedule: ["GET","/api/security-reports/settings",[],false],
   readSeriesCardinality: ["GET","/api/observe/cardinality",[],false],
   readServerMonitoringStatus: ["GET","/api/monitoring",[],false],
+  readServerSAssessmentChoices: ["GET","/api/environments/{id}/assessment",["id"],false],
+  readServerSAssessmentResults: ["GET","/api/environments/{id}/assessment/results",["id"],false],
   readServerSBackups: ["GET","/api/backup-servers/{id}",["id"],false],
   readServerSConnectorOptions: ["GET","/api/file-connectors/servers/{environment}",["environment"],false],
   readServerSCosts: ["GET","/api/costs/servers/{id}",["id"],false],
+  readServerSCrowdSec: ["GET","/api/environments/{id}/crowdsec",["id"],false],
+  readServerSCrowdSecNow: ["POST","/api/environments/{id}/crowdsec/refresh",["id"],false],
+  readServerSExpectedPorts: ["GET","/api/environments/{id}/firewall/expected",["id"],false],
   readServerSFail2ban: ["GET","/api/environments/{id}/fail2ban",["id"],false],
   readServerSFail2banNow: ["POST","/api/environments/{id}/fail2ban/refresh",["id"],false],
   readServerSFileSettings: ["GET","/api/environments/{id}/host/files/settings",["id"],false],
+  readServerSFirewall: ["GET","/api/environments/{id}/firewall",["id"],false],
+  readServerSFirewallNow: ["POST","/api/environments/{id}/firewall/refresh",["id"],false],
+  readServerSIntrusionDetectionNow: ["POST","/api/environments/{id}/firewall/ids/refresh",["id"],false],
+  readServerSListeningPortsNow: ["POST","/api/environments/{id}/firewall/exposure/refresh",["id"],false],
+  readServerSManagedFirewallRules: ["GET","/api/environments/{id}/firewall/managed",["id"],false],
   readServerSSSHCertificates: ["GET","/api/servers/{id}/ssh",["id"],false],
   readServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}",["id"],false],
   readServerSTeleportAccess: ["GET","/api/servers/{id}/teleport",["id"],false],
@@ -13212,8 +14666,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTeleportSetupSnippets: ["GET","/api/teleport/setup",[],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
   readTerminalSettings: ["GET","/api/terminals/settings",[],false],
+  readThreatIntel: ["GET","/api/firewall/threat-intel",[],false],
   readThroughKubernetesAPIProxy: ["GET","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   readTrace: ["GET","/api/observe/traces/{traceId}",["traceId"],false],
+  readTrafficView: ["GET","/api/firewall/traffic",[],false],
   readTransferJob: ["GET","/api/transfer-jobs/{id}",["id"],false],
   readUpgrade: ["GET","/api/versions/upgrades/{id}",["id"],false],
   readUptimeKuma: ["POST","/api/uptime/imports",[],true],
@@ -13235,6 +14691,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsitePreviewSettings: ["GET","/api/websites/preview-settings",[],false],
   readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
   readWebsitesSettings: ["GET","/api/websites/settings",[],false],
+  readWhatIsCollectedOnServer: ["GET","/api/environments/{id}/firewall/collect",["id"],false],
+  readWhatIsWatchedOnServer: ["GET","/api/environments/{id}/fim",["id"],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
   readWhereScriptsRun: ["GET","/api/actions/placement",[],false],
   readWhereStackSDefinitionComesFrom: ["GET","/api/stacks/{id}/source",["id"],false],
@@ -13266,6 +14724,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reconcileAdmissionPoliciesNow: ["POST","/api/environments/{id}/kubernetes/policies/reconcile",["id"],false],
   recordEvidenceForManualControl: ["PUT","/api/compliance/frameworks/{id}/controls/{control}/evidence",["id","control"],true],
   recordOpenedResult: ["POST","/api/search/recent",[],true],
+  recordResponseOnCase: ["POST","/api/cases/{id}/responses",["id"],true],
   redeployItemVersion: ["POST","/api/item-versions/{id}/redeploy",["id"],true],
   refreshAdvisoryDatabase: ["POST","/api/vulnerabilities/refresh",[],false],
   refreshExploitationData: ["POST","/api/vulnerabilities/intel/refresh",[],false],
@@ -13280,7 +14739,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeApplication: ["DELETE","/api/templates/deployments/{id}",["id"],false],
   removeAssignment: ["DELETE","/api/compliance/assignments/{id}",["id"],false],
   removeCITest: ["DELETE","/api/ci-tests",[],true],
+  removeCloudflareConnection: ["DELETE","/api/firewall/cloudflare/connections/{id}",["id"],false],
   removeClusterVolume: ["DELETE","/api/swarms/{id}/volumes/{volume}",["id","volume"],false],
+  removeCrowdSecConnection: ["DELETE","/api/crowdsec/connections/{id}",["id"],false],
   removeDatabase: ["DELETE","/api/databases/{id}",["id"],false],
   removeDefaultFavourite: ["DELETE","/api/quick-access/defaults/{id}",["id"],false],
   removeDependencyCache: ["DELETE","/api/action-dependencies/caches/{environment}/{key}",["environment","key"],false],
@@ -13317,6 +14778,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeSwarmSecret: ["DELETE","/api/swarms/{id}/secrets/{object}",["id","object"],false],
   removeSwarmService: ["DELETE","/api/swarms/{id}/services/{service}",["id","service"],false],
   removeSwarmStack: ["DELETE","/api/swarms/{id}/stacks/{stack}",["id","stack"],false],
+  removeThreatIntelFeed: ["DELETE","/api/firewall/threat-intel/feeds/{id}",["id"],false],
   removeUnusedDockerNetworks: ["POST","/api/environments/{id}/networks/prune",["id"],false],
   removeUnusedDockerVolumes: ["POST","/api/environments/{id}/volumes/prune",["id"],true],
   removeVolumeProtectionPlan: ["DELETE","/api/kubernetes-protection/{plan}",["plan"],false],
@@ -13376,6 +14838,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
+  returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
@@ -13399,6 +14862,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeWebhookToken: ["DELETE","/api/webhook-tokens/{id}",["id"],false],
   revokeWorkspaceInvitation: ["DELETE","/api/workspaces/{id}/invitations/{invitation}",["id","invitation"],false],
   revokeYourCalendarSubscription: ["POST","/api/changes/ical-token/revoke",[],false],
+  rollBackFirewallChange: ["POST","/api/firewall/changes/{id}/rollback",["id"],false],
+  rollBackIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/rollback",["id"],false],
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
   rollProxmoxGuestBackToSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback",["id","vmid","snapshot"],true],
   rollTableBack: ["POST","/api/pipelines/{id}/rollback",["id"],true],
@@ -13428,37 +14893,48 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   runFlow: ["POST","/api/flows/{id}/run",["id"],true],
   runFlowAndWaitForItsResult: ["POST","/api/flows/{id}/call",["id"],true],
   runGitOpsAutomationNow: ["POST","/api/gitops/automations/{kind}/{id}/run",["kind","id"],false],
+  runHunt: ["POST","/api/hunt/run",[],true],
   runKubectlCommand: ["POST","/api/environments/{id}/kubernetes/kubectl",["id"],true],
   runObservabilityQueries: ["POST","/api/observe/query",[],true],
   runPackageUpdatePlan: ["POST","/api/host-update-plans/{id}/run",["id"],true],
   runPipeline: ["POST","/api/pipelines/{id}/run",["id"],true],
   runRemediationPlan: ["POST","/api/vulnerabilities/plans/{id}/runs",["id"],true],
   runReportNow: ["POST","/api/observe/reports/{id}/run",["id"],false],
+  runReportScheduleNow: ["POST","/api/firewall/reports/schedules/{id}/run",["id"],false],
   runRestoreDrill: ["POST","/api/kubernetes-protection/{plan}/drill",["plan"],true],
   runReviewedBackupRestore: ["POST","/api/backup-restores/{id}/run",["id"],true],
   runReviewedContainerOrMachineRestore: ["POST","/api/backup-recovery/plans/{id}/run",["id"],true],
   runTransferJob: ["POST","/api/transfer-jobs/{id}/run",["id"],true],
   saveAppSettings: ["PUT","/api/apps/settings",[],true],
+  saveAssessmentSettings: ["PUT","/api/assessments/settings",[],true],
   saveAssetSIncidentSettings: ["PUT","/api/incident-assets/{asset}",["asset"],true],
   saveAuditSettings: ["PUT","/api/audit/settings",[],true],
   saveBackupSettings: ["PUT","/api/backups/settings",[],true],
   saveCase: ["PUT","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}",["id","evaluation","caseId"],true],
+  saveCaseSettings: ["PUT","/api/cases/settings",[],true],
   saveCostSettings: ["PUT","/api/costs/settings",[],true],
+  saveCrowdSecSettings: ["PUT","/api/crowdsec/settings",[],true],
   saveDateAndTimeDefaults: ["PUT","/api/settings/datetime",[],true],
+  saveDetectionSettings: ["PUT","/api/detections/settings",[],true],
   saveDraft: ["PUT","/api/actions/{id}/draft",["id"],true],
   saveEvaluation: ["PUT","/api/flows/{id}/evaluations/{evaluation}",["id","evaluation"],true],
   saveExecutionSettings: ["PUT","/api/jobs/settings",[],true],
   saveFail2banSettings: ["PUT","/api/fail2ban/settings",[],true],
+  saveFileIntegritySettings: ["PUT","/api/fim/settings",[],true],
+  saveFirewallSettings: ["PUT","/api/firewall/settings",[],true],
   saveFlowAsTemplate: ["POST","/api/flow-templates",[],true],
   saveFlowSettings: ["PUT","/api/flows/settings",[],true],
   saveFreezeWindow: ["PUT","/api/changes/freezes/{id}",["id"],true],
   saveGitOpsAutomation: ["PUT","/api/gitops/automations/{kind}/{id}",["kind","id"],true],
   saveGuestUpdateRules: ["PUT","/api/proxmox-updates/settings",[],true],
+  saveHunt: ["POST","/api/firewall/hunts",[],true],
+  saveHunt2: ["POST","/api/hunt/queries",[],true],
   saveImageUpdateSettings: ["PUT","/api/image-updates/settings",[],true],
   saveIncidentSettings: ["PUT","/api/incidents/settings",[],true],
   saveInventoryView: ["POST","/api/inventory/views",[],true],
   saveMailServer: ["PUT","/api/authentication/mail",[],true],
   saveMonitoringSettings: ["PUT","/api/monitoring/settings",[],true],
+  saveNeverBanList: ["PUT","/api/intrusion/never-ban",[],true],
   savePackageUpdateSettings: ["PUT","/api/host-updates/settings",[],true],
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveQuery: ["POST","/api/observe/queries",[],true],
@@ -13468,6 +14944,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   saveRunbook: ["PUT","/api/runbooks/{id}",["id"],true],
   saveSearch: ["POST","/api/search/saved",[],true],
   saveSearchSettings: ["PUT","/api/search/settings",[],true],
+  saveSecretScanningSettings: ["PUT","/api/secret-scanning/settings",[],true],
+  saveSecurityAnalyticsRetention: ["PUT","/api/detections/retention",[],true],
+  saveSecurityReportSchedule: ["PUT","/api/security-reports/settings",[],true],
   saveServerAlertThresholds: ["PUT","/api/monitoring/{id}/thresholds",["id"],true],
   saveServiceLogSettings: ["PUT","/api/service-logs/settings",[],true],
   saveSharedConfigurationValue: ["PUT","/api/shared-values/{name}",["name"],true],
@@ -13490,6 +14969,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   scanKomodoOrPortainer: ["POST","/api/imports",[],true],
   scanNow: ["POST","/api/compliance/scans",[],true],
   scanServer: ["POST","/api/vulnerabilities/scan",[],true],
+  scanServerSFilesNow: ["POST","/api/environments/{id}/fim/scan",["id"],false],
+  scheduleFirewallReport: ["POST","/api/firewall/reports/schedules",[],true],
   scoreHistory: ["GET","/api/compliance/scores",[],false],
   searchEverything: ["GET","/api/search",[],false],
   searchHelmCharts: ["GET","/api/kubernetes/helm/charts",[],false],
@@ -13498,10 +14979,12 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   searchPeopleAndGroupsToGrant: ["GET","/api/file-shares/{id}/principals",["id"],false],
   searchResources: ["GET","/api/search/results",[],false],
   searchSoftwareInventory: ["GET","/api/vulnerabilities/software",[],false],
+  searchStoredRecordsToAddToCase: ["POST","/api/cases/evidence/search",[],true],
   searchWorkspaceContent: ["GET","/api/workspaces/search",[],false],
   sendFlowAlert: ["POST","/api/alerts/send",[],true],
   sendPieceOfHostUpload: ["PATCH","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],true],
   sendReportToAlerters: ["POST","/api/vulnerabilities/reports/{kind}/send",["kind"],false],
+  sendSecurityDigest: ["POST","/api/security-reports/send",[],true],
   sendShareUserSetUpLink: ["POST","/api/share-users/{id}/invite",["id"],false],
   sendTelemetryReportNow: ["POST","/api/telemetry/send",[],false],
   sendTestDataToIngestSource: ["POST","/api/observe/ingest-sources/{id}/test",["id"],true],
@@ -13541,6 +15024,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setWhoMayUseNamespace: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/access",["id","ns"],true],
   setWorkspaceSAILimit: ["PUT","/api/flows/ai/limits",[],true],
   setWorkspaceSErrorHandler: ["PUT","/api/workspaces/{id}/error-handler",["id"],true],
+  shareCase: ["PUT","/api/cases/{id}/sharing",["id"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
@@ -13550,11 +15034,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   snoozeNotification: ["POST","/api/notifications/{id}/snooze",["id"],true],
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
+  startExternalScan: ["POST","/api/firewall/exposure/scans",[],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
   startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
+  stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],
@@ -13567,8 +15053,10 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   summarizeFlowInsights: ["GET","/api/flows/insights",[],false],
   summarizeIdentitySecurity: ["GET","/api/authentication/security-summary",[],false],
   summarizeNotificationSubscribers: ["GET","/api/notify/subscriber-summaries",[],false],
+  suppressSomeOfRuleSMatches: ["POST","/api/detections/rules/{id}/suppressions",["id"],true],
   suspendShareUser: ["POST","/api/share-users/{id}/suspend",["id"],false],
   syncGitOpsDeployment: ["POST","/api/environments/{id}/kubernetes/gitops/{sync}/sync",["id","sync"],false],
+  syncThreatIntelFeedNow: ["POST","/api/firewall/threat-intel/feeds/{id}/sync",["id"],false],
   synchronizeBackupRepositorySCatalog: ["POST","/api/backup-repositories/{id}/sync",["id"],true],
   synchronizeEveryCatalog: ["POST","/api/backup-repositories/sync",[],false],
   takeOverComposeProject: ["POST","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
@@ -13578,6 +15066,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testBinaryDataStore: ["POST","/api/flows/settings/binary/test",[],true],
   testConnectionResource: ["POST","/api/connection-resources/{id}/test",["id"],false],
   testContainerRegistry: ["POST","/api/registries/{id}/test",["id"],false],
+  testCrowdSecConnection: ["POST","/api/crowdsec/connections/{id}/test",["id"],false],
   testDataSource: ["POST","/api/observe/datasources/{uid}/test",["uid"],false],
   testDockerSocketHost: ["POST","/api/uptime/docker-hosts/{id}/test",["id"],false],
   testDraft: ["POST","/api/actions/{id}/test",["id"],true],
@@ -13593,6 +15082,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
+  testRuleAgainstLastHours: ["POST","/api/detections/test",[],true],
   testSecretBackend: ["POST","/api/secret-backends/{id}/test",["id"],true],
   testWhereAlertWouldGo: ["POST","/api/observe/policies/test",[],true],
   trustStepCaSNewIntermediate: ["POST","/api/addons/step-ca/intermediate",[],false],
@@ -13602,8 +15092,11 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   turnOnICSFeed: ["POST","/api/oncall/schedules/{id}/ics",["id"],false],
   turnTelemetryOnOrOff: ["PUT","/api/telemetry",[],true],
   unarchiveNotification: ["POST","/api/notifications/{id}/unarchive",["id"],false],
+  unbanAddressInSeveralPlaces: ["POST","/api/crowdsec/unban",[],true],
   unbanAddressOnSeveralServers: ["POST","/api/fail2ban/unban",[],true],
+  unbanAddressWithCrowdSec: ["POST","/api/environments/{id}/crowdsec/unban",["id"],true],
   unbanAddressWithFail2ban: ["POST","/api/environments/{id}/fail2ban/unban",["id"],true],
+  undoActiveResponseBan: ["POST","/api/firewall/response/{id}/undo",["id"],true],
   undoExclusion: ["DELETE","/api/vulnerabilities/plans/{id}/exclusions/{index}",["id","index"],false],
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
@@ -13709,6 +15202,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   uploadCertificate: ["PUT","/api/tls/certificate",[],true],
   uploadCodebase: ["POST","/api/action-codebases",[],true],
   uploadFile: ["PUT","/api/workspaces/{id}/storage/file",["id"],false],
+  uploadFileToCase: ["POST","/api/cases/{id}/uploads",["id"],true],
   uploadOrSaveHostFile: ["PUT","/api/environments/{id}/host/files/content",["id"],true],
   uploadOrSaveSSHServerFile: ["PUT","/api/ssh-servers/{id}/files/content",["id"],true],
   uploadPinnedFile: ["POST","/api/flows/{id}/pinned-files",["id"],true],

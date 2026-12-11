@@ -28,6 +28,37 @@ func TestRedactText(t *testing.T) {
 	}
 }
 
+// Realistic secrets from logs, shell history and configuration, as they
+// reach a Case's evidence: the secret goes and the context stays.
+func TestRedactRealisticSecrets(t *testing.T) {
+	for in, want := range map[string]string{
+		"DB_PASSWORD=Tr0ub4dor&3 docker compose up":                                      "DB_PASSWORD=[redacted] docker compose up",
+		"export PGPASSWORD='hunter2'; psql -h db":                                        "export PGPASSWORD=[redacted]; psql -h db",
+		"MYSQL_PWD=hunter2 mysql":                                                        "MYSQL_PWD=[redacted] mysql",
+		"Authorization: Basic dXNlcjpwYXNzd29yZA==":                                      "Authorization: Basic [redacted]",
+		"Authorization: Bearer abcdef123456":                                             "Authorization: Bearer [redacted]",
+		"git clone https://deploy:S3cr3tPw@git.example.com/app.git":                      "git clone https://deploy:[redacted]@git.example.com/app.git",
+		"REDIS_URL=redis://:hunter2@cache:6379/0":                                        "REDIS_URL=redis://:[redacted]@cache:6379/0",
+		"connect redis://:hunter2@cache:6379/0":                                          "connect redis://:[redacted]@cache:6379/0",
+		"mysql -u root -phunter2 shop":                                                   "mysql -u root -p[redacted] shop",
+		"pg_dump --password hunter2 shop":                                                "pg_dump --password [redacted] shop",
+		"aws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY":               "aws_secret_access_key = [redacted]",
+		`{"api_key": "f3a9c2e1b7"}`:                                                      `{"api_key": [redacted]}`,
+		"stripe sk_live_51HxAbCdEfGhIjKl":                                                "stripe [redacted]",
+		"-----BEGIN OPENSSH PRIVATE KEY-----\nb3Blbn\n-----END OPENSSH PRIVATE KEY-----": "[redacted]",
+		// Kept: not credentials.
+		"Accepted password for root from 203.0.113.7 port 22 ssh2": "Accepted password for root from 203.0.113.7 port 22 ssh2",
+		"docker run -p 8080:80 nginx":                              "docker run -p 8080:80 nginx",
+		"pam_unix(sshd:session): session opened for user root":     "pam_unix(sshd:session): session opened for user root",
+		"GET http://web-1:8080/api/health 200":                     "GET http://web-1:8080/api/health 200",
+		"author=dana":                                              "author=dana",
+	} {
+		if got := RedactText(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestTokens(t *testing.T) {
 	got := tokens("Pulled nginx:1.27 to /var/lib/docker at 10.0.0.5; a")
 	for _, want := range []string{"pulled", "nginx:1.27", "nginx", "1.27", "27", "var/lib/docker", "var", "lib", "docker", "10.0.0.5"} {

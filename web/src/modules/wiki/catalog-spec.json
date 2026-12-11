@@ -475,6 +475,59 @@
           "pages": ["Fail2ban"]
         },
         {
+          "file": "FIREWALL.md",
+          "label": "Firewall",
+          "pages": ["Firewall"]
+        },
+        {
+          "file": "FIREWALL-ENGINES.md",
+          "label": "Firewall Engines"
+        },
+        {
+          "file": "SECURITY-ANALYTICS.md",
+          "label": "Security Analytics Overview"
+        },
+        {
+          "file": "DETECTIONS.md",
+          "label": "Detections",
+          "pages": ["Detections"]
+        },
+        {
+          "file": "FILE-INTEGRITY.md",
+          "label": "File Integrity",
+          "pages": ["File Integrity"]
+        },
+        {
+          "file": "CASES.md",
+          "label": "Cases",
+          "pages": ["Cases"]
+        },
+        {
+          "file": "ASSESSMENTS.md",
+          "label": "Assessments",
+          "pages": ["Assessments"]
+        },
+        {
+          "file": "HUNTING.md",
+          "label": "Hunting",
+          "pages": ["Hunt"]
+        },
+        {
+          "file": "SECRET-SCANNING.md",
+          "label": "Secret Scanning",
+          "pages": ["Secret Scanning"]
+        },
+        {
+          "file": "SECURITY-REPORTS.md",
+          "label": "Security Reports",
+          "pages": ["Security Reports"]
+        },
+        {
+          "file": "CROWDSEC.md",
+          "label": "CrowdSec and Intrusion Protection",
+          "pages": ["CrowdSec", "Intrusion protection"]
+        },
+        {
           "file": "VULNERABILITIES.md",
           "label": "Vulnerabilities",
           "pages": ["Vulnerabilities", "Software"]

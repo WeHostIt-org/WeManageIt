@@ -66,6 +66,11 @@ Differences from the systemd service:
 - The identity lives in the `agent-identity` volume. Without it, a recreated container needs a new onboarding key.
 - Checkout scripts and build pre-build commands run inside the agent container, not on the host. Bind paths in Compose files and host build contexts still refer to the host, because the host's Docker engine resolves them.
 - Host management needs the host filesystem mounted read-only, such as `-v /:/host:ro` with `-host-root /host`.
+- [Firewall](FIREWALL.md) reads also need the host's network namespace (`network_mode: host`, and `pid: host` so the
+  agent can confirm it) and the `NET_ADMIN` capability, which listing the nftables and iptables rulesets requires
+  (`cap_add: [NET_ADMIN]`). The native agent running as root has both.
+- Firewall [traffic sampling](FIREWALL.md#traffic) needs the same, and byte counts need
+  `net.netfilter.nf_conntrack_acct=1` on the host. Noting names from DNS answers also needs `cap_add: [NET_RAW]`.
 - `-terminal` opens shells inside the agent container, not on the host. Use the systemd service for host shells.
 - Host Scripts (`-host-scripts`) are refused in a container, where they would run inside the agent's container. Use the systemd service.
 
@@ -282,6 +287,24 @@ Image builds are off unless the agent runs with `-builds`, because their pre-bui
 A plugin can reach a service only one of your servers can reach, such as an API on its private network, through that server's agent (see [PLUGINS.md](PLUGINS.md#reaching-services-through-an-agent)). Relays are off unless the agent runs with `-plugin-relay`. Add it to the agent's one `ExecStart` (`--update-options` keeps it), or set `wemanageit_agent_plugin_relay: true` with the Ansible role.
 
 With relays on, the agent makes the HTTP and HTTPS requests Core sends from installed plugins, using the server's network and its trusted certificates. Core sends only requests to the hosts a plugin declares and an administrator routed through this server. Each request body is at most 2 MiB, each response at most 8 MiB, and redirects are not followed.
+
+## External exposure scans
+
+With `-exposure-scanner` (or `WMI_EXPOSURE_SCANNER=true`), the server may be the **scan vantage point** for [Firewall › Exposure](FIREWALL.md#external-scan): it makes TCP connections to your other Servers' public addresses to see which ports answer from outside. WeManageIt cannot turn this on. Add it to the agent's one `ExecStart` (`--update-options` keeps flags it does not list) or to the container's command, on a server outside the networks of the Servers it scans, such as a small VPS at another provider.
+
+Whatever Core asks, the agent dials IP addresses only (never a name), refuses private, loopback, link-local, shared, documentation, multicast and cloud metadata addresses, sends nothing but a TLS handshake on TLS ports, and keeps to at most 16 addresses and 1,024 ports an address per task, 20 connections a second, 8 at once, 3 seconds per connection and 180 seconds per task. Stopping a scan in Core stops the agent within about 5 seconds.
+
+## Host firewall changes
+
+With `-firewall-manage` (or `WMI_FIREWALL_MANAGE=true`), Core may apply [rule sets](FIREWALL.md#rule-sets-and-changes) to this server's host firewall. WeManageIt cannot turn this on. It also needs `-host-root`, the host's network namespace (the native agent, or a container with `network_mode: host` and `pid: host`) and `nft` on the host.
+
+The agent writes only its own nftables table, `inet wmi_managed`, with `nft -f -` (the script on standard input, no shell), after `nft -c` as a dry run. Before each change it checks again that SSH, its connection to Core, DNS, loopback, established connections and IPv6 neighbour discovery stay open, and saves the table it replaces in a `firewall` folder beside its identity file (mode 0700, files 0600). It restores that table by itself unless Core confirms the change within the window, also after a restart. To remove WeManageIt's rules by hand: `nft delete table inet wmi_managed`.
+
+## Intrusion detection
+
+With `-host-root`, the agent reads the logs of the Suricata and Zeek [add-ons](ADDONS.md) from WeManageIt's own directories, `/var/log/wmi-suricata` and `/var/log/wmi-zeek`, for [Intrusion Detection](FIREWALL.md#intrusion-detection). It reads only those directories and runs nothing. It removes rotated log files there once it has read them and they are more than a day old, so the add-ons do not fill the disk.
+
+With `-ids-manage` (or `WMI_IDS_MANAGE=true`), Core may also change Suricata's rules. WeManageIt cannot turn this on. It also needs `-host-root` and Docker. The agent writes only three files in `/etc/wmi-suricata` (`disable.conf`, `threshold.config` and `custom.rules`), which it renders itself from the typed rule set. Then, inside the Suricata container and without a shell, it runs `suricata-update` and `suricatasc -c reload-rules`. It refuses when Suricata runs inline (NFQUEUE or an IPS copy mode), where a rule could drop traffic. It saves the files and the merged rule file it replaces in an `ids` folder beside its identity file (mode 0700, files 0600), and restores them by itself unless Core confirms the change within the window, also after a restart. To remove WeManageIt's rule changes by hand, delete the three files and restart the Suricata add-on.
 
 ## Uptime checks
 

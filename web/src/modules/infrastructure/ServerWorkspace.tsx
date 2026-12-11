@@ -40,6 +40,7 @@ import ObserveTab from "./ObserveTab";
 import { ServerCostTab } from "../costs/Cost";
 import SoftwareTab from "../software/SoftwareTab";
 import { ServerFail2ban } from "../fail2ban/Fail2ban";
+import { ServerCrowdSec } from "../crowdsec/CrowdSec";
 import { RunbooksPanel } from "../runbooks/Panels";
 import { FrozenChip } from "../changes/Gate";
 import { poll } from "../../lib/poll";
@@ -261,6 +262,7 @@ export default function ServerWorkspace({
     { id: "host", label: "Host" },
     { id: "observe", label: "Observe" },
     ...(agent ? [{ id: "fail2ban", label: "Fail2ban" }] : []),
+    ...(agent ? [{ id: "crowdsec", label: "CrowdSec" }] : []),
     { id: "cost", label: "Cost" },
   ].filter((t) => serverTabServed(edition, t.id));
   // A tab the edition leaves out (an old link) opens on the overview.
@@ -693,6 +695,9 @@ export default function ServerWorkspace({
         )}
         {shown === "fail2ban" && agent && (
           <ServerFail2ban environment={environment} user={user} />
+        )}
+        {shown === "crowdsec" && agent && (
+          <ServerCrowdSec environment={environment} user={user} />
         )}
         {shown === "cost" && (
           <ServerCostTab

@@ -7,10 +7,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -161,8 +164,52 @@ func RequireRole(w http.ResponseWriter, r *http.Request, roles ...string) bool {
 // Audit records an event after the fact. Prefer AuditTx inside the
 // transaction that makes a change, so the change and its record commit
 // together.
+//
+// The change is already made, so the entry must not be lost to a busy
+// database: it waits up to auditBudget (as long as the request's started
+// entry may) and tries again after errors that left nothing written. It
+// used to give up silently after 3 seconds, which a loaded database (every
+// pooled connection in use) overran, dropping entries for changes that
+// were made.
 func Audit(db *pgxpool.Pool, r *http.Request, action, resource, outcome string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3_000_000_000)
+	ctx, cancel := context.WithTimeout(context.Background(), auditBudget)
 	defer cancel()
-	_ = WriteAudit(ctx, db, Entry(r, action, resource, outcome, nil))
+	e := Entry(r, action, resource, outcome, nil)
+	wait := 100 * time.Millisecond
+	for {
+		err := WriteAudit(ctx, db, e)
+		if err == nil {
+			return
+		}
+		if !retryableAudit(err) || ctx.Err() != nil {
+			slog.ErrorContext(r.Context(), "Audit: an entry could not be written", "action", action, "resource", resource, "error", err)
+			return
+		}
+		select {
+		case <-ctx.Done():
+			slog.ErrorContext(r.Context(), "Audit: an entry could not be written", "action", action, "resource", resource, "error", err)
+			return
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, 2*time.Second)
+	}
+}
+
+// auditBudget is how long Audit waits for its entry to be written.
+var auditBudget = 30 * time.Second
+
+// retryableAudit reports errors after which nothing was written: a
+// connection that could not be opened or failed before the statement was
+// sent, a server out of connection slots or starting up, and a statement
+// rolled back by a serialization failure or deadlock.
+func retryableAudit(err error) bool {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		switch pe.Code {
+		case "53300", "57P03", "40001", "40P01":
+			return true
+		}
+		return false
+	}
+	return pgconn.SafeToRetry(err)
 }

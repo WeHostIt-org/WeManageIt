@@ -190,6 +190,81 @@ func (m *Module) Fail2banStatus(ctx context.Context, id string) (agentprotocol.F
 	return res, nil
 }
 
+// FirewallState reads a server's host firewall through its agent,
+// read-only. An agent that predates it says so.
+func (m *Module) FirewallState(ctx context.Context, id string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error) {
+	var res agentprotocol.FirewallState
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.FirewallStateTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, ErrAgentPredates
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// ProxyLog reads a server's reverse proxy access log through its agent,
+// read-only, from the cursor in the request.
+func (m *Module) ProxyLog(ctx context.Context, id string, in agentprotocol.ProxyLogRequest) (agentprotocol.ProxyLog, error) {
+	var res agentprotocol.ProxyLog
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.ProxyLogTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, ErrAgentPredatesProxy
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 16<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// Traffic samples a server's connections through its agent, read-only:
+// what changed since the previous sample, as flow records.
+func (m *Module) Traffic(ctx context.Context, id string, in agentprotocol.TrafficRequest) (agentprotocol.TrafficSample, error) {
+	var res agentprotocol.TrafficSample
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.TrafficTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, ErrAgentPredatesTraffic
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 8<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// ErrAgentPredatesTraffic is an agent too old to sample traffic.
+var ErrAgentPredatesTraffic = errors.New("This Server's agent predates traffic sampling; upgrade it")
+
+// ErrAgentPredatesProxy is an agent too old to read proxy access logs.
+var ErrAgentPredatesProxy = errors.New("This Server's agent predates proxy log reads; upgrade it")
+
+// ErrAgentPredates is an agent too old for the task Core sent.
+var ErrAgentPredates = errors.New("This Server's agent predates firewall reads; upgrade it")
+
 // Fail2banAction bans or unbans one address in one Fail2ban jail on a
 // server through its agent.
 func (m *Module) Fail2banAction(ctx context.Context, id string, in agentprotocol.Fail2banAction) (agentprotocol.Fail2banActionResult, error) {
@@ -202,6 +277,42 @@ func (m *Module) Fail2banAction(ctx context.Context, id string, in agentprotocol
 	if err != nil {
 		if strings.Contains(err.Error(), "Unknown agent operation") {
 			return res, errors.New("This server's agent predates Fail2ban actions; upgrade it")
+		}
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// CrowdSecStatus reads a server's CrowdSec through its agent, read-only.
+func (m *Module) CrowdSecStatus(ctx context.Context, id string) (agentprotocol.CrowdSecStatus, error) {
+	var res agentprotocol.CrowdSecStatus
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.CrowdSecStatusTask})
+	if err != nil {
+		return res, err
+	}
+	defer response.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(response.Body, 32<<20)).Decode(&res); err != nil {
+		return res, errors.New("The agent answered in a form Core does not read")
+	}
+	return res, nil
+}
+
+// CrowdSecAction makes one CrowdSec change on a server through its agent.
+// A new bouncer's key comes back in the result, for Core to show once.
+func (m *Module) CrowdSecAction(ctx context.Context, id string, in agentprotocol.CrowdSecAction) (agentprotocol.CrowdSecActionResult, error) {
+	var res agentprotocol.CrowdSecActionResult
+	body, err := json.Marshal(in)
+	if err != nil {
+		return res, err
+	}
+	response, err := m.stream(ctx, id, agentprotocol.Task{Kind: agentprotocol.CrowdSecActionTask, Body: body})
+	if err != nil {
+		if strings.Contains(err.Error(), "Unknown agent operation") {
+			return res, errors.New("This server's agent predates CrowdSec; upgrade it")
 		}
 		return res, err
 	}

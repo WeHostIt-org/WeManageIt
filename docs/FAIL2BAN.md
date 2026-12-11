@@ -92,7 +92,7 @@ Fail2ban raises alerts of type **Fail2ban ban spike or stopped**, delivered thro
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Never Ban** | Empty | Addresses and ranges, one per line (up to 500), never banned through WeManageIt: your servers and admin networks. WeManageIt's own address and yours are always protected. |
+| **Never Ban** | Empty | Addresses and ranges, one per line (up to 500), never banned through WeManageIt: your servers and admin networks. WeManageIt's own address and yours are always protected. Shared with [CrowdSec](CROWDSEC.md), and also edited on **Intrusion Protection**. |
 | **Ban spike: at least this many bans in 15 minutes** | 20 | The smallest number of bans that counts as a spike. |
 | **Ban spike: and this many times the usual** | 5 | How far above the jail's usual a spike must be. |
 | **Keep history (days)** | 30 | How long bans, unbans and ban ends are kept (7 to 365). Ban history holds addresses, which are personal data. |

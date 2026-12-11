@@ -1,0 +1,5 @@
+203.0.113.7 - - [01/Dec/2026:11:58:10 +0000] "GET /index.html?session=secret HTTP/2.0" 200 1534 "-" "Mozilla/5.0 (X11; Linux x86_64)" 101 "app-router@docker" "http://10.0.0.5:8080" 12ms
+198.51.100.20 - alice [01/Dec/2026:11:58:20 +0000] "POST /api/login HTTP/1.1" 401 21 "https://app.example.com/" "curl/8.5.0" 102 "app-router@docker" "http://10.0.0.5:8080" 0ms
+198.51.100.20 - - [01/Dec/2026:12:59:01 +0100] "GET /admin HTTP/1.1" 403 9 "-" "-" 103 "admin-router@docker" "-" 1ms
+2001:db8::9 - - [01/Dec/2026:11:59:02 +0000] "GET /search HTTP/1.1" 429 0 "-" "say \"hi\"" 104 "app-router@docker" "-" 0ms
+time="2026-12-01T11:59:31Z" level=error msg="Error while building configuration"
