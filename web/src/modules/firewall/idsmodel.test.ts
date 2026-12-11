@@ -2,6 +2,8 @@ import { assert, test } from "../observe/lib/testing";
 import {
   addressText,
   anomalyText,
+  cappedText,
+  firstRows,
   emptyCustom,
   engineText,
   groupLabel,
@@ -76,4 +78,13 @@ test("addresses show their port, IPv6 in brackets", () => {
   assert(addressText("198.51.100.9", 22) === "198.51.100.9:22", "v4");
   assert(addressText("2001:db8::1", 443) === "[2001:db8::1]:443", "v6");
   assert(addressText("", 0) === "-", "none");
+});
+
+test("long tables stay short on phones; capped Servers say so", () => {
+  assert(firstRows(true) === 5 && firstRows(false) === 25, "first rows");
+  assert(cappedText({ cappedAt: null }) === "", "not capped");
+  assert(
+    cappedText({ cappedAt: "2026-12-10T10:00:00Z" }).includes("not kept"),
+    "capped",
+  );
 });

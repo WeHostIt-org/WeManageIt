@@ -3,7 +3,7 @@
 // nothing. Rule sets change WeManageIt's own Suricata rule files through
 // the guarded path: preview, names typed back, a recent sign-in, the change
 // calendar, approval, and the agent's own rollback.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Download, Pause, Play, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { confirmAction } from "../../components/ConfirmDialog";
@@ -12,6 +12,7 @@ import { formatDateTime, formatFields, formatTime } from "../../lib/datetime";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { MetricStrip, Panel, Status } from "../../components/workspace";
 import BarChart from "../../components/BarChart";
+import { CARDS_QUERY } from "../../lib/tableCards";
 import { CollectDialog } from "./Proxy";
 import { useLiveRead, useNow } from "./live";
 import type { FirewallSettings } from "./model";
@@ -19,9 +20,11 @@ import { changeStateText, driftText, secondsLeft } from "./rulesets";
 import {
   addressText,
   anomalyText,
+  cappedText,
   emptyCustom,
   emptyIDSRuleset,
   engineText,
+  firstRows,
   groupLabel,
   hostText,
   idsConfirmReady,
@@ -45,6 +48,56 @@ const hourChoices = [
   [24, "Last 24 Hours"],
   [168, "Last 7 Days"],
 ] as const;
+
+// useNarrow follows whether tables show as cards (phones).
+function useNarrow() {
+  const [narrow, setNarrow] = useState(
+    () =>
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(CARDS_QUERY).matches,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const m = window.matchMedia(CARDS_QUERY);
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
+// FirstRows renders a long table's first rows (5 on phones, 25 wider) with
+// Show All for the rest, so the tab stays short where rows are cards.
+function FirstRows<T>({
+  items,
+  noun,
+  children,
+}: {
+  items: T[];
+  noun: string;
+  children: (shown: T[]) => ReactNode;
+}) {
+  const first = firstRows(useNarrow());
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      {children(all ? items : items.slice(0, first))}
+      {items.length > first && (
+        <div className="toolbar">
+          <button
+            type="button"
+            aria-expanded={all}
+            onClick={() => setAll((a) => !a)}
+          >
+            {all
+              ? `Show the First ${first}`
+              : `Show All ${items.length} ${noun}`}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 
 function Diff({ lines }: { lines: IDSChangePreview["diff"] }) {
   if (!lines.length) return <p className="panel-note">No difference.</p>;
@@ -975,108 +1028,132 @@ function ServersPanel({
     );
   return (
     <Panel title="Servers" meta={`${view.servers.length}`} flush>
-      <div className="table-scroll">
-        <table aria-label="Servers watched by intrusion detection">
-          <thead>
-            <tr>
-              <th>SERVER</th>
-              <th>SENSORS</th>
-              <th>RULES</th>
-              <th>
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.servers.map((h) => {
-              const st = hostText(h);
-              const drift = driftText(h.drift);
-              const open = h.open;
-              const left = open ? secondsLeft(open.until, now) : 0;
-              return (
-                <tr key={h.environmentId}>
-                  <td>
-                    {h.name}
-                    <div>
-                      <Status tone={st.tone}>{st.text}</Status>
-                    </div>
-                    {(h.staleReason || h.message) && (
-                      <div className="muted">{h.staleReason || h.message}</div>
-                    )}
-                  </td>
-                  <td>
-                    {h.engines.length === 0
-                      ? "-"
-                      : h.engines.map((e) => {
-                          const t = engineText(e);
-                          return (
-                            <div key={e.engine}>
-                              <Status tone={t.tone}>{t.text}</Status>
-                              {e.interface && (
-                                <span className="muted"> on {e.interface}</span>
-                              )}
-                              {!!e.rulesLoaded && (
-                                <div className="muted">
-                                  {e.rulesLoaded.toLocaleString()} rules
-                                  {!!e.rulesFailed &&
-                                    `, ${e.rulesFailed} failed`}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                  </td>
-                  <td>
-                    {h.ruleSetName || "No rule set"}
-                    <div>
-                      <Status tone={drift.tone}>{drift.text}</Status>
-                    </div>
-                    {open && (
-                      <div className="muted">
-                        {changeStateText(open.state).text}
-                        {open.state === "confirming" &&
-                          left > 0 &&
-                          `, rolls back in ${left} s`}
-                      </div>
-                    )}
-                  </td>
-                  <td className="nowrap">
-                    {h.mayCollect && (
-                      <button type="button" onClick={() => onCollect(h)}>
-                        Collection
-                      </button>
-                    )}{" "}
-                    <button
-                      type="button"
-                      disabled={reading === h.environmentId || !h.collect.ids}
-                      onClick={() => onRead(h)}
-                    >
-                      <RefreshCw size={16} aria-hidden="true" /> Read Now
-                    </button>{" "}
-                    {h.mayChange && view.changes && h.ruleSetId && !open && (
-                      <button type="button" onClick={() => onChange(h)}>
-                        Preview Change
-                      </button>
-                    )}
-                    {h.mayChange &&
-                      open?.state === "confirming" &&
-                      open.confirmMode === "manual" && (
-                        <button type="button" onClick={() => onKeep(open)}>
-                          Keep
-                        </button>
-                      )}{" "}
-                    {h.mayChange && open?.state === "confirming" && (
-                      <button type="button" onClick={() => onRollback(open)}>
-                        Roll Back
-                      </button>
-                    )}
-                  </td>
+      <FirstRows items={view.servers} noun="Servers">
+        {(shown) => (
+          <div className="table-scroll">
+            <table aria-label="Servers watched by intrusion detection">
+              <thead>
+                <tr>
+                  <th>SERVER</th>
+                  <th>SENSORS</th>
+                  <th>RULES</th>
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+              </thead>
+              <tbody>
+                {shown.map((h) => {
+                  const st = hostText(h);
+                  const capped = cappedText(h);
+                  const drift = driftText(h.drift);
+                  const open = h.open;
+                  const left = open ? secondsLeft(open.until, now) : 0;
+                  return (
+                    <tr key={h.environmentId}>
+                      <td>
+                        {h.name}
+                        <div>
+                          <Status tone={st.tone}>{st.text}</Status>
+                        </div>
+                        {(h.staleReason || h.message) && (
+                          <div className="muted">
+                            {h.staleReason || h.message}
+                          </div>
+                        )}
+                        {capped && (
+                          <div>
+                            <Status tone="warn">Capped</Status>{" "}
+                            <span className="muted">{capped}</span>
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        {h.engines.length === 0
+                          ? "-"
+                          : h.engines.map((e) => {
+                              const t = engineText(e);
+                              return (
+                                <div key={e.engine}>
+                                  <Status tone={t.tone}>{t.text}</Status>
+                                  {e.interface && (
+                                    <span className="muted">
+                                      {" "}
+                                      on {e.interface}
+                                    </span>
+                                  )}
+                                  {!!e.rulesLoaded && (
+                                    <div className="muted">
+                                      {e.rulesLoaded.toLocaleString()} rules
+                                      {!!e.rulesFailed &&
+                                        `, ${e.rulesFailed} failed`}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                      </td>
+                      <td>
+                        {h.ruleSetName || "No rule set"}
+                        <div>
+                          <Status tone={drift.tone}>{drift.text}</Status>
+                        </div>
+                        {open && (
+                          <div className="muted">
+                            {changeStateText(open.state).text}
+                            {open.state === "confirming" &&
+                              left > 0 &&
+                              `, rolls back in ${left} s`}
+                          </div>
+                        )}
+                      </td>
+                      <td className="nowrap">
+                        {h.mayCollect && (
+                          <button type="button" onClick={() => onCollect(h)}>
+                            Collection
+                          </button>
+                        )}{" "}
+                        <button
+                          type="button"
+                          disabled={
+                            reading === h.environmentId || !h.collect.ids
+                          }
+                          onClick={() => onRead(h)}
+                        >
+                          <RefreshCw size={16} aria-hidden="true" /> Read Now
+                        </button>{" "}
+                        {h.mayChange &&
+                          view.changes &&
+                          h.ruleSetId &&
+                          !open && (
+                            <button type="button" onClick={() => onChange(h)}>
+                              Preview Change
+                            </button>
+                          )}
+                        {h.mayChange &&
+                          open?.state === "confirming" &&
+                          open.confirmMode === "manual" && (
+                            <button type="button" onClick={() => onKeep(open)}>
+                              Keep
+                            </button>
+                          )}{" "}
+                        {h.mayChange && open?.state === "confirming" && (
+                          <button
+                            type="button"
+                            onClick={() => onRollback(open)}
+                          >
+                            Roll Back
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </FirstRows>
     </Panel>
   );
 }
@@ -1096,7 +1173,6 @@ export function IDSTab() {
     [collecting, setCollecting] = useState<IDSHost | null>(null),
     [changing, setChanging] = useState<IDSHost | null>(null),
     [editing, setEditing] = useState<IDSRuleSet | "new" | null>(null);
-  const [showAll, setShowAll] = useState(false);
   const load = useCallback(async () => {
     try {
       const params = new URLSearchParams({ hours: String(hours) });
@@ -1294,61 +1370,61 @@ export function IDSTab() {
         {alerts.length === 0 ? (
           <p className="panel-note">No alerts match.</p>
         ) : (
-          <div className="table-scroll">
-            <table aria-label="Intrusion detection alerts">
-              <thead>
-                <tr>
-                  <th>WHEN</th>
-                  <th>SEVERITY</th>
-                  <th>SIGNATURE</th>
-                  <th>FROM</th>
-                  <th>TO</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {(showAll ? alerts : alerts.slice(0, 25)).map((a) => {
-                  const sev = severityText(a.severity);
-                  return (
-                    <tr key={a.id}>
-                      <td className="nowrap">
-                        {formatDateTime(a.at)}
-                        <div className="muted">{a.server}</div>
-                      </td>
-                      <td>
-                        <Status tone={sev.tone}>{sev.text}</Status>
-                      </td>
-                      <td>
-                        {a.signature}
-                        <div className="muted">SID {a.sid}</div>
-                      </td>
-                      <td>
-                        <code>{addressText(a.srcIp, a.srcPort)}</code>
-                        {a.geo && <div className="muted">{a.geo}</div>}
-                      </td>
-                      <td>
-                        <code>{addressText(a.dstIp, a.dstPort)}</code>
-                      </td>
-                      <td>
-                        <button type="button" onClick={() => setDetail(a.id)}>
-                          Details
-                        </button>
-                      </td>
+          <FirstRows items={alerts} noun="Alerts">
+            {(shown) => (
+              <div className="table-scroll">
+                <table aria-label="Intrusion detection alerts">
+                  <thead>
+                    <tr>
+                      <th>WHEN</th>
+                      <th>SEVERITY</th>
+                      <th>SIGNATURE</th>
+                      <th>FROM</th>
+                      <th>TO</th>
+                      <th>
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {alerts.length > 25 && (
-          <div className="toolbar">
-            <button type="button" onClick={() => setShowAll((s) => !s)}>
-              {showAll ? "Show the Newest 25" : `Show All ${alerts.length}`}
-            </button>
-          </div>
+                  </thead>
+                  <tbody>
+                    {shown.map((a) => {
+                      const sev = severityText(a.severity);
+                      return (
+                        <tr key={a.id}>
+                          <td className="nowrap">
+                            {formatDateTime(a.at)}
+                            <div className="muted">{a.server}</div>
+                          </td>
+                          <td>
+                            <Status tone={sev.tone}>{sev.text}</Status>
+                          </td>
+                          <td>
+                            {a.signature}
+                            <div className="muted">SID {a.sid}</div>
+                          </td>
+                          <td>
+                            <code>{addressText(a.srcIp, a.srcPort)}</code>
+                            {a.geo && <div className="muted">{a.geo}</div>}
+                          </td>
+                          <td>
+                            <code>{addressText(a.dstIp, a.dstPort)}</code>
+                          </td>
+                          <td>
+                            <button
+                              type="button"
+                              onClick={() => setDetail(a.id)}
+                            >
+                              Details
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </FirstRows>
         )}
       </Panel>
       <>
@@ -1356,80 +1432,88 @@ export function IDSTab() {
           {view.signatures.length === 0 ? (
             <p className="panel-note">No signatures fired in this period.</p>
           ) : (
-            <div className="table-scroll">
-              <table aria-label="Signatures that fired most">
-                <thead>
-                  <tr>
-                    <th>SIGNATURE</th>
-                    <th>SEVERITY</th>
-                    <th>ALERTS</th>
-                    <th>SOURCES</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.signatures.map((s) => {
-                    const sev = severityText(s.severity);
-                    return (
-                      <tr key={s.sid}>
-                        <td>
-                          {s.signature}
-                          <div className="muted">
-                            SID {s.sid}, on {s.servers} Server
-                            {s.servers === 1 ? "" : "s"}
-                          </div>
-                        </td>
-                        <td>
-                          <Status tone={sev.tone}>{sev.text}</Status>
-                        </td>
-                        <td>{s.alerts}</td>
-                        <td>{s.sources}</td>
+            <FirstRows items={view.signatures} noun="Signatures">
+              {(shown) => (
+                <div className="table-scroll">
+                  <table aria-label="Signatures that fired most">
+                    <thead>
+                      <tr>
+                        <th>SIGNATURE</th>
+                        <th>SEVERITY</th>
+                        <th>ALERTS</th>
+                        <th>SOURCES</th>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    </thead>
+                    <tbody>
+                      {shown.map((s) => {
+                        const sev = severityText(s.severity);
+                        return (
+                          <tr key={s.sid}>
+                            <td>
+                              {s.signature}
+                              <div className="muted">
+                                SID {s.sid}, on {s.servers} Server
+                                {s.servers === 1 ? "" : "s"}
+                              </div>
+                            </td>
+                            <td>
+                              <Status tone={sev.tone}>{sev.text}</Status>
+                            </td>
+                            <td>{s.alerts}</td>
+                            <td>{s.sources}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </FirstRows>
           )}
         </Panel>
         <Panel title="DNS Anomalies" meta={`${view.anomalies.length}`} flush>
           {view.anomalies.length === 0 ? (
             <p className="panel-note">No DNS anomalies in this period.</p>
           ) : (
-            <div className="table-scroll">
-              <table aria-label="DNS anomalies">
-                <thead>
-                  <tr>
-                    <th>WHEN</th>
-                    <th>KIND</th>
-                    <th>NAME OR CLIENT</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.anomalies.map((d) => (
-                    <tr key={d.id}>
-                      <td className="nowrap">
-                        {formatDateTime(d.at)}
-                        <div className="muted">{d.server}</div>
-                      </td>
-                      <td>
-                        {anomalyText(d.kind)}
-                        {d.seen > 1 && (
-                          <div className="muted">{d.seen} times</div>
-                        )}
-                      </td>
-                      <td>
-                        {d.name || <code>{d.client}</code>}
-                        {d.name && d.client && (
-                          <div className="muted">
-                            from <code>{d.client}</code>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <FirstRows items={view.anomalies} noun="Anomalies">
+              {(shown) => (
+                <div className="table-scroll">
+                  <table aria-label="DNS anomalies">
+                    <thead>
+                      <tr>
+                        <th>WHEN</th>
+                        <th>KIND</th>
+                        <th>NAME OR CLIENT</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {shown.map((d) => (
+                        <tr key={d.id}>
+                          <td className="nowrap">
+                            {formatDateTime(d.at)}
+                            <div className="muted">{d.server}</div>
+                          </td>
+                          <td>
+                            {anomalyText(d.kind)}
+                            {d.seen > 1 && (
+                              <div className="muted">{d.seen} times</div>
+                            )}
+                          </td>
+                          <td>
+                            {d.name || <code>{d.client}</code>}
+                            {d.name && d.client && (
+                              <div className="muted">
+                                from <code>{d.client}</code>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </FirstRows>
           )}
         </Panel>
       </>
@@ -1441,35 +1525,41 @@ export function IDSTab() {
         {view.fingerprints.length === 0 ? (
           <p className="panel-note">No TLS fingerprints seen in this period.</p>
         ) : (
-          <div className="table-scroll">
-            <table aria-label="TLS fingerprints">
-              <thead>
-                <tr>
-                  <th>FINGERPRINT</th>
-                  <th>SERVER</th>
-                  <th>SEEN</th>
-                  <th>FIRST SEEN</th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.fingerprints.map((f) => (
-                  <tr key={`${f.environmentId}/${f.kind}/${f.fingerprint}`}>
-                    <td>
-                      <code>{f.fingerprint}</code>{" "}
-                      {f.new && <Status tone="warn">New</Status>}
-                      <div className="muted">
-                        {f.kind.toUpperCase()}
-                        {f.sampleName && `, ${f.sampleName}`}
-                      </div>
-                    </td>
-                    <td>{f.server}</td>
-                    <td>{f.seen}</td>
-                    <td className="nowrap">{formatDateTime(f.firstSeen)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <FirstRows items={view.fingerprints} noun="Fingerprints">
+            {(shown) => (
+              <div className="table-scroll">
+                <table aria-label="TLS fingerprints">
+                  <thead>
+                    <tr>
+                      <th>FINGERPRINT</th>
+                      <th>SERVER</th>
+                      <th>SEEN</th>
+                      <th>FIRST SEEN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((f) => (
+                      <tr key={`${f.environmentId}/${f.kind}/${f.fingerprint}`}>
+                        <td>
+                          <code>{f.fingerprint}</code>{" "}
+                          {f.new && <Status tone="warn">New</Status>}
+                          <div className="muted">
+                            {f.kind.toUpperCase()}
+                            {f.sampleName && `, ${f.sampleName}`}
+                          </div>
+                        </td>
+                        <td>{f.server}</td>
+                        <td>{f.seen}</td>
+                        <td className="nowrap">
+                          {formatDateTime(f.firstSeen)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </FirstRows>
         )}
       </Panel>
       {!view.changes && (
@@ -1486,118 +1576,134 @@ export function IDSTab() {
         </Empty>
       ) : (
         <Panel title="Rule Sets" meta={`${sets.length}`} action={newSet} flush>
-          <div className="table-scroll">
-            <table aria-label="Intrusion detection rule sets">
-              <thead>
-                <tr>
-                  <th>RULE SET</th>
-                  <th>SERVERS</th>
-                  <th>CHANGED</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sets.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      {s.name}{" "}
-                      <span className="muted">version {s.version}</span>
-                      {s.summary.map((line) => (
-                        <div className="muted" key={line}>
-                          {line}
-                        </div>
-                      ))}
-                    </td>
-                    <td>
-                      {s.servers.length === 0
-                        ? "None"
-                        : s.servers.map((x) => {
-                            const d = driftText(x.drift);
-                            return (
-                              <div key={x.environmentId}>
-                                {x.name} <Status tone={d.tone}>{d.text}</Status>
-                              </div>
-                            );
-                          })}
-                    </td>
-                    <td className="nowrap">
-                      {formatDateTime(s.updatedAt)}
-                      <div className="muted">by {s.updatedBy}</div>
-                    </td>
-                    <td className="nowrap">
-                      {view.mayRules && (
-                        <>
-                          <button type="button" onClick={() => setEditing(s)}>
-                            Change
-                          </button>{" "}
-                          <button
-                            type="button"
-                            disabled={s.servers.length > 0}
-                            onClick={() => void archive(s)}
-                          >
-                            Archive
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <FirstRows items={sets} noun="Rule Sets">
+            {(shown) => (
+              <div className="table-scroll">
+                <table aria-label="Intrusion detection rule sets">
+                  <thead>
+                    <tr>
+                      <th>RULE SET</th>
+                      <th>SERVERS</th>
+                      <th>CHANGED</th>
+                      <th>
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((s) => (
+                      <tr key={s.id}>
+                        <td>
+                          {s.name}{" "}
+                          <span className="muted">version {s.version}</span>
+                          {s.summary.map((line) => (
+                            <div className="muted" key={line}>
+                              {line}
+                            </div>
+                          ))}
+                        </td>
+                        <td>
+                          {s.servers.length === 0
+                            ? "None"
+                            : s.servers.map((x) => {
+                                const d = driftText(x.drift);
+                                return (
+                                  <div key={x.environmentId}>
+                                    {x.name}{" "}
+                                    <Status tone={d.tone}>{d.text}</Status>
+                                  </div>
+                                );
+                              })}
+                        </td>
+                        <td className="nowrap">
+                          {formatDateTime(s.updatedAt)}
+                          <div className="muted">by {s.updatedBy}</div>
+                        </td>
+                        <td className="nowrap">
+                          {view.mayRules && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => setEditing(s)}
+                              >
+                                Change
+                              </button>{" "}
+                              <button
+                                type="button"
+                                disabled={s.servers.length > 0}
+                                onClick={() => void archive(s)}
+                              >
+                                Archive
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </FirstRows>
         </Panel>
       )}
       <Panel title="Rule Changes" meta="Latest 100" flush>
         {changes.length === 0 ? (
           <p className="panel-note">No rule changes yet.</p>
         ) : (
-          <div className="table-scroll">
-            <table aria-label="Intrusion detection rule changes">
-              <thead>
-                <tr>
-                  <th>WHEN</th>
-                  <th>SERVER</th>
-                  <th>CHANGE</th>
-                  <th>STATE</th>
-                  <th>BY</th>
-                </tr>
-              </thead>
-              <tbody>
-                {changes.map((c) => {
-                  const st = changeStateText(c.state);
-                  return (
-                    <tr key={c.id}>
-                      <td className="nowrap">{formatDateTime(c.createdAt)}</td>
-                      <td>{c.server}</td>
-                      <td>
-                        {c.ruleSetName} (version {c.ruleSetVersion})
-                        {c.broad && <div className="muted">Broad</div>}
-                      </td>
-                      <td>
-                        <Status tone={st.tone}>{st.text}</Status>
-                        {c.message && <div className="muted">{c.message}</div>}
-                        {!!c.rulesLoaded && (
-                          <div className="muted">
-                            {c.rulesLoaded.toLocaleString()} rules loaded
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {c.requestedByName}
-                        {c.answeredBy && (
-                          <div className="muted">
-                            Approved by {c.answeredBy}
-                          </div>
-                        )}
-                      </td>
+          <FirstRows items={changes} noun="Changes">
+            {(shown) => (
+              <div className="table-scroll">
+                <table aria-label="Intrusion detection rule changes">
+                  <thead>
+                    <tr>
+                      <th>WHEN</th>
+                      <th>SERVER</th>
+                      <th>CHANGE</th>
+                      <th>STATE</th>
+                      <th>BY</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody>
+                    {shown.map((c) => {
+                      const st = changeStateText(c.state);
+                      return (
+                        <tr key={c.id}>
+                          <td className="nowrap">
+                            {formatDateTime(c.createdAt)}
+                          </td>
+                          <td>{c.server}</td>
+                          <td>
+                            {c.ruleSetName} (version {c.ruleSetVersion})
+                            {c.broad && <div className="muted">Broad</div>}
+                          </td>
+                          <td>
+                            <Status tone={st.tone}>{st.text}</Status>
+                            {c.message && (
+                              <div className="muted">{c.message}</div>
+                            )}
+                            {!!c.rulesLoaded && (
+                              <div className="muted">
+                                {c.rulesLoaded.toLocaleString()} rules loaded
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            {c.requestedByName}
+                            {c.answeredBy && (
+                              <div className="muted">
+                                Approved by {c.answeredBy}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </FirstRows>
         )}
       </Panel>
       {detail && <AlertDialog id={detail} onClose={() => setDetail("")} />}

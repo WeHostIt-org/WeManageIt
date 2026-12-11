@@ -39,6 +39,8 @@ export type IDSHost = {
   lastAlertAt: string | null;
   alerting: boolean;
   dropped: number;
+  // cappedAt: the Server reached today's storage cap; more is counted, not kept.
+  cappedAt: string | null;
   staleReason: string;
   ruleSetId: string;
   ruleSetName: string;
@@ -443,4 +445,22 @@ export function addressText(ip: string, port: number): string {
   if (!ip) return "-";
   const host = ip.includes(":") ? `[${ip}]` : ip;
   return port ? `${host}:${port}` : ip;
+}
+
+// Long tables show their first rows and open the rest on request, so the
+// tab stays usable on a phone, where every row is a card: 5 rows there,
+// 25 on wider screens.
+export const FIRST_ROWS_NARROW = 5;
+export const FIRST_ROWS_WIDE = 25;
+
+/** firstRows is how many rows a long table shows before Show All. */
+export function firstRows(narrow: boolean): number {
+  return narrow ? FIRST_ROWS_NARROW : FIRST_ROWS_WIDE;
+}
+
+/** cappedText says a Server reached today's storage cap, or nothing. */
+export function cappedText(h: Pick<IDSHost, "cappedAt">): string {
+  return h.cappedAt
+    ? "Storage cap reached today: what arrives is counted, not kept"
+    : "";
 }
