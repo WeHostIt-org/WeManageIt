@@ -77722,6 +77722,9 @@
                                       "password": {
                                         "type": "string"
                                       },
+                                      "path": {
+                                        "type": "string"
+                                      },
                                       "prefix": {
                                         "anyOf": [
                                           {
@@ -79279,6 +79282,9 @@
                                               "type": "string"
                                             },
                                             "password": {
+                                              "type": "string"
+                                            },
+                                            "path": {
                                               "type": "string"
                                             },
                                             "prefix": {
@@ -81308,6 +81314,9 @@
                                       "password": {
                                         "type": "string"
                                       },
+                                      "path": {
+                                        "type": "string"
+                                      },
                                       "prefix": {
                                         "anyOf": [
                                           {
@@ -82865,6 +82874,9 @@
                                               "type": "string"
                                             },
                                             "password": {
+                                              "type": "string"
+                                            },
+                                            "path": {
                                               "type": "string"
                                             },
                                             "prefix": {
@@ -100721,6 +100733,9 @@
                             "password": {
                               "type": "string"
                             },
+                            "path": {
+                              "type": "string"
+                            },
                             "prefix": {
                               "anyOf": [
                                 {
@@ -102278,6 +102293,9 @@
                                     "type": "string"
                                   },
                                   "password": {
+                                    "type": "string"
+                                  },
+                                  "path": {
                                     "type": "string"
                                   },
                                   "prefix": {
@@ -105501,6 +105519,9 @@
                             "password": {
                               "type": "string"
                             },
+                            "path": {
+                              "type": "string"
+                            },
                             "prefix": {
                               "anyOf": [
                                 {
@@ -107058,6 +107079,9 @@
                                     "type": "string"
                                   },
                                   "password": {
+                                    "type": "string"
+                                  },
+                                  "path": {
                                     "type": "string"
                                   },
                                   "prefix": {
