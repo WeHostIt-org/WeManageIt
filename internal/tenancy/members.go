@@ -242,6 +242,14 @@ func (m *Module) PlatformAddMember(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "No active account has that username")
 		return
 	}
+	// Adding someone who is already a member would overwrite their role
+	// past the owner rules (the last owner could lose the role); a role is
+	// changed through the member instead.
+	var already bool
+	if err := tx.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM tenant_members WHERE tenant_id=$1 AND user_id=$2::uuid AND removed_at IS NULL)`, int64(id), userID).Scan(&already); err != nil || already {
+		platform.Error(w, 409, "That person is already a member; change their role instead")
+		return
+	}
 	if err := addMember(r.Context(), tx, id, userID, in.Role, platform.CurrentUser(r).Username); err != nil {
 		platform.Error(w, 500, "Could not add the member")
 		return

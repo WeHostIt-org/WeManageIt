@@ -385,6 +385,15 @@ func TestTenancyIdentity(t *testing.T) {
 	f.expect(public, "POST", "/api/tenancy/invitations/offer", map[string]string{"token": invite.Token}, nil, 404, closedLink)
 	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/resume", acme.Tenant.ID), nil, nil, 200, "")
 	f.expect(alice, "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 12, "version": 0}, nil, 200, "")
+	// The IP allow-list holds back everything of the tenant from another
+	// address, but the person can still read their tenants and switch away.
+	f.expect(alice, "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 12, "ipAllow": []string{"10.0.0.0/8"}, "version": 1}, nil, 200, "")
+	outside := map[string]string{"X-Forwarded-For": "192.0.2.10"}
+	f.expect(alice, "GET", "/api/tenant", nil, outside, 403, "Your network address is not allowed by this tenant's security policy")
+	f.expect(alice, "GET", "/api/tenant/members", nil, outside, 403, "")
+	f.expect(alice, "GET", "/api/tenancy/me", nil, outside, 200, "")
+	f.expect(alice, "POST", "/api/tenancy/switch", map[string]string{"tenant": "acme"}, outside, 200, "")
+	f.expect(alice, "PUT", "/api/tenant/policy", map[string]any{"sessionHours": 12, "version": 2}, nil, 200, "")
 
 	// Support access: needs a reason, is visible to the tenant, and ends.
 	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", acme.Tenant.ID), map[string]any{"role": "viewer", "reason": "no"}, nil, 400, "")
@@ -417,10 +426,23 @@ func TestTenancyIdentity(t *testing.T) {
 	f.expect(f.admin, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
 	f.expect(f.admin, "GET", "/api/tenants", nil, nil, 200, "")
 	f.expect(f.admin, "POST", "/api/tenancy/switch", map[string]string{"tenant": "acme"}, nil, 403, noTenantAccess)
+	// Support access as an admin cannot outlive its grant: it cannot mint an
+	// invitation (which its holder could accept for good), and it is used
+	// only after entering with the switch, which the tenant's trail records.
+	f.decode(f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/support", acme.Tenant.ID), map[string]any{"role": "admin", "reason": "Ticket 4412: invitations", "minutes": 15}, nil, 201, ""), &grant)
+	f.expect(f.admin, "GET", "/api/tenant/members", nil, map[string]string{"X-WMI-Tenant": "acme"}, 403, "Enter the tenant with the switch to use support access")
+	f.expect(f.admin, "POST", "/api/tenancy/switch", map[string]string{"tenant": "acme"}, nil, 200, "")
+	f.expect(f.admin, "GET", "/api/tenant/invitations", nil, nil, 200, "")
+	f.expect(f.admin, "POST", "/api/tenant/invitations", map[string]any{"role": "viewer"}, nil, 403, "Support access cannot invite members; ask a Tenant Owner or Tenant Admin")
+	f.expect(f.admin, "GET", "/api/tenant/members", nil, map[string]string{"X-WMI-Tenant": "acme"}, 200, "")
+	f.expect(f.admin, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
 
 	// Removal takes effect on the next request; a person removed from
 	// their only tenant is signed out and never becomes platform staff.
 	f.expect(f.admin, "DELETE", fmt.Sprintf("/api/tenants/%d/members/%s", initech.Tenant.ID, f.memberID(initech.Tenant.ID, "carol")), nil, nil, 409, "")
+	// Adding the last owner again with another role would bypass the owner
+	// rules; a member's role changes only through the member.
+	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/members", initech.Tenant.ID), map[string]string{"username": "carol", "role": "viewer"}, nil, 409, "That person is already a member; change their role instead")
 	f.expect(f.admin, "POST", fmt.Sprintf("/api/tenants/%d/members", initech.Tenant.ID), map[string]string{"username": "bob", "role": "owner"}, nil, 201, "")
 	f.expect(f.admin, "DELETE", fmt.Sprintf("/api/tenants/%d/members/%s", initech.Tenant.ID, f.memberID(initech.Tenant.ID, "carol")), nil, nil, 200, "")
 	f.expect(carol, "GET", "/api/tenant", nil, nil, 401, "")

@@ -231,7 +231,17 @@ func (m *Module) OwnInvitations(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) OwnInvite(w http.ResponseWriter, r *http.Request) {
 	a, ok := managing(w, r)
-	if ok && m.stepUp(w, r, true) {
+	if !ok {
+		return
+	}
+	// An invitation outlives the support grant it would be made under: its
+	// holder (the support person included) would keep a membership the
+	// tenant never chose. Support access ends when its grant does.
+	if a.Support != nil {
+		platform.Error(w, 403, "Support access cannot invite members; ask a Tenant Owner or Tenant Admin")
+		return
+	}
+	if m.stepUp(w, r, true) {
 		m.createInvitation(w, r, a.Tenant, a.Role)
 	}
 }
@@ -339,6 +349,13 @@ func (m *Module) Accept(w http.ResponseWriter, r *http.Request) {
 	// An unknown link costs no password hash.
 	if _, err := openInvitation(r.Context(), m.DB, in.Token, false); err != nil {
 		platform.Error(w, 404, closedInvitation)
+		return
+	}
+	// "That username is taken" tells the link's holder an account exists
+	// (usernames are global). Attempts are also counted per link, so a
+	// leaked link cannot list usernames faster from many addresses.
+	if m.Limited("tenant-invite-link:" + digest(in.Token)) {
+		platform.Error(w, 429, "Too many attempts. Try again in a minute.")
 		return
 	}
 	username := strings.TrimSpace(in.Username)
