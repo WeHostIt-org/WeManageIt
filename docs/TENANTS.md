@@ -69,7 +69,9 @@ The **Servers** tab lists the servers your provider offers your tenant: **Shared
 
 The **Logs** tab searches the lines your containers wrote, newest first, on the servers offered to your tenant. Narrow it by server, by container or by text, and choose how far back to look (up to seven days). Only your own containers' lines are ever read: WeManageIt adds the filter itself, from which tenant created each container, and never from anything a container writes. Logs show only when your provider has Observe turned on.
 
-For scripts, `GET /api/tenant/metrics?query=<PromQL>` returns your containers' metrics (such as CPU and memory) the same way: the filter to your containers is added to every part of the query, and queries that could reach anything else are refused.
+For scripts, `GET /api/tenant/metrics?query=<PromQL>` returns your containers' metrics (such as CPU and memory) the same way: the filter to your containers is added to every part of the query, and queries that could reach anything else are refused. A query may cover up to seven days and run for up to 30 seconds; one that would need too much work (a very long window at a fine step, for example) is refused with a message saying so: use a shorter range, a larger step or a shorter window.
+
+Logs and metrics stay with the servers offered to your tenant: when a server stops being offered, its lines and series no longer show, and they show again if it is offered once more.
 
 ## API Keys
 
