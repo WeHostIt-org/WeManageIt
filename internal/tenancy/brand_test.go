@@ -213,7 +213,8 @@ func TestDomainHosts(t *testing.T) {
 		w.WriteHeader(200)
 	}
 	for _, p := range []string{"/api/", "/", "GET /api/auth/status", "POST /api/auth/login", "POST /api/agents/register",
-		"GET /api/tenancy/brand", "POST /api/scim/v2/Users", "GET /api/uptime/public/{slug}", "GET /s/{token}", "GET /api/sso/{id}/callback"} {
+		"GET /api/tenancy/brand", "POST /api/scim/v2/Users", "GET /api/uptime/public/{slug}", "GET /s/{token}", "GET /api/sso/{id}/callback",
+		"POST /api/tenancy/billing/signal"} {
 		mux.HandleFunc(p, ok)
 	}
 	h := m.DomainHosts(mux, func(r *http.Request) string { _, p := mux.Handler(r); return p })
@@ -233,6 +234,9 @@ func TestDomainHosts(t *testing.T) {
 		{"panel.example.com", "GET", "/api/uptime/public/x", 404},
 		{"panel.example.com", "GET", "/s/abc", 404},
 		{"panel.example.com", "GET", "/api/sso/1/callback", 404},
+		// Billing signals (TN7) come to the platform's own address only.
+		{"panel.example.com", "POST", "/api/tenancy/billing/signal", 404},
+		{"core.example.com", "POST", "/api/tenancy/billing/signal", 200},
 		{"core.example.com", "POST", "/api/agents/register", 200},
 		{"core.example.com", "GET", "/s/abc", 200},
 		{"127.0.0.1:8080", "POST", "/api/scim/v2/Users", 200},

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
@@ -97,6 +98,9 @@ type signalCall struct {
 	ts     int64
 	sig    string
 	from   string
+	// header, when set, replaces the timestamp and signature headers as
+	// they are, several values included.
+	header map[string][]string
 }
 
 func (m *Module) testSignal(t *testing.T, body string, c signalCall) (int, SignalResult) {
@@ -116,6 +120,13 @@ func (m *Module) testSignal(t *testing.T, body string, c signalCall) (int, Signa
 	}
 	r.Header.Set(TimestampHeader, strconv.FormatInt(c.ts, 10))
 	r.Header.Set(SignatureHeader, c.sig)
+	if c.header != nil {
+		r.Header.Del(TimestampHeader)
+		r.Header.Del(SignatureHeader)
+		for k, v := range c.header {
+			r.Header[http.CanonicalHeaderKey(k)] = v
+		}
+	}
 	w := httptest.NewRecorder()
 	m.BillingSignal(w, r)
 	var out SignalResult
@@ -343,6 +354,65 @@ func TestBillingSignals(t *testing.T) {
 	}
 	if got := signals() - before; got != 100-limited {
 		t.Fatalf("%d flood signals recorded, %d passed the limiter", got, 100-limited)
+	}
+}
+
+// TestSignalHeaders: the timestamp and the signature are read from exactly
+// one header each, in exactly one form. A sign, a space, a fraction, a
+// leading zero, a second header or a list of signatures is refused before
+// anything is recorded, even when one of the values would verify; the hex
+// digest may be in either case.
+func TestSignalHeaders(t *testing.T) {
+	m, db := billingModule(t)
+	now := time.Now()
+	ts := now.Unix()
+	tss := strconv.FormatInt(ts, 10)
+	body := signal("evt_hdr_0001", acmeLink, "cus_2", "", "overdue", now)
+	sig := SignBilling(testSecret, ts, []byte(body))
+	other := SignBilling("wmibs_other", ts, []byte(body))
+	h := func(ts []string, sig []string) map[string][]string {
+		out := map[string][]string{}
+		if ts != nil {
+			out[TimestampHeader] = ts
+		}
+		if sig != nil {
+			out[SignatureHeader] = sig
+		}
+		return out
+	}
+	for name, hdr := range map[string]map[string][]string{
+		"no timestamp":            h(nil, []string{sig}),
+		"two timestamps":          h([]string{tss, tss}, []string{sig}),
+		"plus sign":               h([]string{"+" + tss}, []string{sig}),
+		"leading zero":            h([]string{"0" + tss}, []string{sig}),
+		"spaces":                  h([]string{" " + tss + " "}, []string{sig}),
+		"fraction":                h([]string{tss + ".0"}, []string{sig}),
+		"exponent":                h([]string{"1.7e9"}, []string{sig}),
+		"huge":                    h([]string{"99999999999999999999"}, []string{sig}),
+		"negative":                h([]string{"-" + tss}, []string{sig}),
+		"no signature":            h([]string{tss}, nil),
+		"two signatures":          h([]string{tss}, []string{sig, other}),
+		"a list of signatures":    h([]string{tss}, []string{other + "," + sig}),
+		"no version":              h([]string{tss}, []string{strings.TrimPrefix(sig, "v1=")}),
+		"another version":         h([]string{tss}, []string{"v2=" + strings.TrimPrefix(sig, "v1=")}),
+		"spaces around signature": h([]string{tss}, []string{" " + sig}),
+		"short signature":         h([]string{tss}, []string{sig[:len(sig)-2]}),
+		"long signature":          h([]string{tss}, []string{sig + "00"}),
+		"not hex":                 h([]string{tss}, []string{sig[:len(sig)-1] + "g"}),
+	} {
+		if code, out := m.testSignal(t, body, signalCall{header: hdr}); code != 401 {
+			t.Errorf("%s: %d %+v", name, code, out)
+		}
+	}
+	if n := count(t, db, `SELECT count(*) FROM tenant_billing_signals`); n != 0 {
+		t.Fatalf("%d signals recorded from refused headers", n)
+	}
+	if n := count(t, db, `SELECT count(*) FROM audit`); n != 0 {
+		t.Fatalf("%d audit entries from refused headers", n)
+	}
+	// The one right form, in upper-case hex too.
+	if code, out := m.testSignal(t, body, signalCall{header: h([]string{tss}, []string{"v1=" + strings.ToUpper(strings.TrimPrefix(sig, "v1="))})}); code != 200 || out.Outcome != "applied" {
+		t.Fatalf("upper-case hex: %d %+v", code, out)
 	}
 }
 

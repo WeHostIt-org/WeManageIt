@@ -107,7 +107,9 @@ No other field is accepted, and no field may appear twice. The body is at most 8
 
 1. Take the current Unix time in seconds, `t`. WeManageIt accepts signals within five minutes of its own clock.
 2. Compute HMAC-SHA256 with the signing secret as the key over `t`, a full stop and the raw body, byte for byte as sent.
-3. Send `X-WMI-Billing-Timestamp: t` and `X-WMI-Billing-Signature: v1=` followed by the lower-case hex digest.
+3. Send `X-WMI-Billing-Timestamp: t` and `X-WMI-Billing-Signature: v1=` followed by the hex digest (64 digits; lower case is usual, upper case is accepted).
+
+Send each header once. The timestamp is plain digits only: no sign, spaces, fraction or leading zero. One signature per request: a second header, or several signatures in one, is refused (401).
 
 Worked example, with the dummy secret `wmibs_example-secret-do-not-use`, `t` = `1796115600` and the body above (no spaces, no final newline):
 

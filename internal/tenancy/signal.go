@@ -30,11 +30,12 @@ import (
 //  1. At most 60 signals a minute from one address and 300 from all, per
 //     Core (429 beyond), and a body of at most 8 KB (413).
 //  2. Signals must be on (404 otherwise, as if the route did not exist).
-//  3. X-WMI-Billing-Timestamp, Unix seconds, within five minutes of Core's
-//     clock (401).
-//  4. X-WMI-Billing-Signature: v1=<hex HMAC-SHA256 of "<timestamp>.<body>">
-//     under the signing secret Core made (or, for 24 hours after a
-//     rotation, the one before), compared in constant time (401).
+//  3. One X-WMI-Billing-Timestamp header, Unix seconds as plain digits (no
+//     sign, space or fraction), within five minutes of Core's clock (401).
+//  4. One X-WMI-Billing-Signature header: v1=<64 hex digits of HMAC-SHA256
+//     of "<timestamp>.<body>"> under the signing secret Core made (or, for
+//     24 hours after a rotation, the one before),
+//     compared in constant time (401).
 //  5. A JSON body with exactly the fields below; an unknown field or a
 //     field named twice is refused (400).
 //  6. The link must exist and its customer and subscription references
@@ -80,11 +81,43 @@ var signalIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{8,100}$`)
 // SignBilling is the signature of a signal: the header value for body
 // sent at ts under secret. The outside system computes the same.
 func SignBilling(secret string, ts int64, body []byte) string {
+	return "v1=" + hex.EncodeToString(signalMAC(secret, ts, body))
+}
+
+// signalMAC is the HMAC-SHA256 of "<ts>.<body>" under secret.
+func signalMAC(secret string, ts int64, body []byte) []byte {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(strconv.FormatInt(ts, 10)))
 	mac.Write([]byte("."))
 	mac.Write(body)
-	return "v1=" + hex.EncodeToString(mac.Sum(nil))
+	return mac.Sum(nil)
+}
+
+// signalTimestampPattern is a timestamp header: Unix seconds as plain
+// digits, no sign, space, fraction or leading zero, at most 11 digits.
+var signalTimestampPattern = regexp.MustCompile(`^[1-9][0-9]{0,10}$`)
+
+// signalTimestamp reads the one timestamp header. Two headers, or one in
+// any other form than signalTimestampPattern, is no timestamp: the value
+// signed is exactly the value sent.
+func signalTimestamp(h http.Header) (int64, bool) {
+	v := h.Values(TimestampHeader)
+	if len(v) != 1 || !signalTimestampPattern.MatchString(v[0]) {
+		return 0, false
+	}
+	ts, err := strconv.ParseInt(v[0], 10, 64)
+	return ts, err == nil
+}
+
+// signalSignature reads the one signature header: "v1=" and 64 hex digits
+// (either case). Two headers, or a list of signatures, is no signature.
+func signalSignature(h http.Header) ([]byte, bool) {
+	v := h.Values(SignatureHeader)
+	if len(v) != 1 || len(v[0]) != 3+2*sha256.Size || !strings.HasPrefix(v[0], "v1=") {
+		return nil, false
+	}
+	b, err := hex.DecodeString(v[0][3:])
+	return b, err == nil
 }
 
 // signalLimiter counts signals per address and in all, per calendar
@@ -150,20 +183,20 @@ func (m *Module) BillingSignal(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Not found")
 		return
 	}
-	ts, err := strconv.ParseInt(strings.TrimSpace(r.Header.Get(TimestampHeader)), 10, 64)
-	if d := time.Since(time.Unix(ts, 0)); err != nil || d > signalSkew || d < -signalSkew {
+	ts, tsOK := signalTimestamp(r.Header)
+	if d := time.Since(time.Unix(ts, 0)); !tsOK || d > signalSkew || d < -signalSkew {
 		m.refuseSignal(ctx, "timestamp")
 		platform.Error(w, 401, "The signal's timestamp is missing, stale or in the future")
 		return
 	}
-	got := strings.TrimSpace(r.Header.Get(SignatureHeader))
+	got, sigOK := signalSignature(r.Header)
 	ok := false
-	if secret, err := m.Open(sealed); err == nil && secret != "" {
-		ok = hmac.Equal([]byte(got), []byte(SignBilling(secret, ts, body)))
+	if secret, err := m.Open(sealed); sigOK && err == nil && secret != "" {
+		ok = hmac.Equal(got, signalMAC(secret, ts, body))
 	}
-	if !ok && previousOK && previous != "" {
+	if sigOK && !ok && previousOK && previous != "" {
 		if secret, err := m.Open(previous); err == nil && secret != "" {
-			ok = hmac.Equal([]byte(got), []byte(SignBilling(secret, ts, body)))
+			ok = hmac.Equal(got, signalMAC(secret, ts, body))
 		}
 	}
 	if !ok {
