@@ -129,7 +129,7 @@ func (m *Module) StreamCheck(r *http.Request) func(context.Context) error {
 	}
 	key, keyed := tenant.KeyOf(r.Context())
 	withheld := slices.Sorted(slices.Values(was.withheld))
-	host := RequestHost(r.Host)
+	host := m.domainHost(r)
 	pinned := Pinned(r.Context())
 	return func(ctx context.Context) error {
 		st, err := m.load(tenant.AsPlatform(ctx), userID, session, host)
@@ -345,7 +345,7 @@ func (m *Module) Gate(w http.ResponseWriter, r *http.Request) (*http.Request, bo
 	if !token && m.SessionID != nil {
 		session = m.SessionID(ctx)
 	}
-	st, err := m.load(ctx, u.ID, session, RequestHost(r.Host))
+	st, err := m.load(ctx, u.ID, session, m.domainHost(r))
 	if err != nil {
 		platform.Error(w, 503, "Could not check your tenant; try again")
 		return r, false

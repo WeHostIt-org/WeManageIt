@@ -486,13 +486,27 @@ const domainSQL = `SELECT d.tenant_id,t.slug,t.name FROM tenant_domains d JOIN t
 // HostTenant is the tenant whose verified domain r's Host is, read from
 // the database (exact, for decisions).
 func (m *Module) HostTenant(r *http.Request) (hostHit, bool) {
-	host := RequestHost(r.Host)
-	if host == "" || m == nil {
+	if m == nil {
+		return hostHit{}, false
+	}
+	host := m.domainHost(r)
+	if host == "" {
 		return hostHit{}, false
 	}
 	var h hostHit
 	err := m.DB.QueryRow(tenant.AsPlatform(r.Context()), domainSQL, host).Scan(&h.Tenant, &h.Slug, &h.Name)
 	return h, err == nil
+}
+
+// domainHost is r's Host when the cache says it may be a tenant's verified
+// domain, "" otherwise, so requests to every other host cost no query. The
+// cache only filters: whether the domain maps is read from the database.
+func (m *Module) domainHost(r *http.Request) string {
+	host := RequestHost(r.Host)
+	if host == "" || !m.cachedDomain(r.Context(), host) {
+		return ""
+	}
+	return host
 }
 
 // DomainSlug is HostTenant's slug, for the sign-in check (auth's

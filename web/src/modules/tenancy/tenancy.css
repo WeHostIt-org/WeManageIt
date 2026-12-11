@@ -370,12 +370,15 @@
 }
 .tenancy-accent {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: end;
   gap: var(--space-8);
 }
-.tenancy-accent > .help-text {
-  grid-column: 1 / -1;
+.tenancy-accent-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.tenancy-accent-preview .help-text {
   margin: 0;
 }
 .tenancy-accent input[type="color"] {
@@ -440,8 +443,17 @@
 .tenancy-steps li.done {
   color: var(--secondary);
 }
-.tenancy-steps li.done svg {
+.tenancy-steps li.done svg,
+.tenancy-steps .text-button {
   color: var(--cyan);
+}
+/* WeManageIt's own mark keeps Graphite's colours beside a tenant's
+   branding: --graphite-cyan is the theme's own accent, read at the root. */
+:root {
+  --graphite-cyan: var(--cyan);
+}
+:is(.tenancy-marks, .auth-mobile-brand) .brand {
+  --cyan: var(--graphite-cyan);
 }
 .auth-tenant-brand {
   display: grid;

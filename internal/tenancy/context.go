@@ -30,7 +30,7 @@ func (m *Module) GetMe(w http.ResponseWriter, r *http.Request) {
 	if m.SessionID != nil && r.Header.Get("Authorization") == "" {
 		session = m.SessionID(r.Context())
 	}
-	st, err := m.load(r.Context(), u.ID, session, RequestHost(r.Host))
+	st, err := m.load(r.Context(), u.ID, session, m.domainHost(r))
 	if err != nil {
 		platform.Error(w, 503, "Could not load your tenants")
 		return
@@ -85,7 +85,7 @@ func (m *Module) SwitchTenant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Sign in again to choose a tenant")
 		return
 	}
-	st, err := m.load(r.Context(), u.ID, session, RequestHost(r.Host))
+	st, err := m.load(r.Context(), u.ID, session, m.domainHost(r))
 	if err != nil {
 		platform.Error(w, 503, "Could not load your tenants")
 		return

@@ -4,6 +4,7 @@
 // mark always stay.
 import {
   useEffect,
+  useRef,
   useState,
   type ChangeEvent,
   type CSSProperties,
@@ -129,25 +130,28 @@ function AccentField({
           onChange={(e) => onChange(e.target.value)}
         />
       </Field>
-      <input
-        type="color"
-        aria-label={label + " picker"}
-        value={valid ? value.trim().toLowerCase() : "#000000"}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      <span
-        className={"tenancy-swatch tenancy-swatch-" + theme}
-        aria-hidden="true"
-      >
-        <span style={{ color: valid ? value.trim() : undefined }}>Link</span>
-      </span>
-      {valid && (
-        <p className="help-text">
-          Contrast {worstContrast(value.trim().toLowerCase(), theme).toFixed(1)}
-          :1 or more on the {theme} theme.
-        </p>
-      )}
+      <div className="tenancy-accent-preview">
+        <input
+          type="color"
+          aria-label={label + " picker"}
+          value={valid ? value.trim().toLowerCase() : "#000000"}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <span
+          className={"tenancy-swatch tenancy-swatch-" + theme}
+          aria-hidden="true"
+        >
+          <span style={{ color: valid ? value.trim() : undefined }}>Link</span>
+        </span>
+        {valid && (
+          <p className="help-text">
+            Contrast{" "}
+            {worstContrast(value.trim().toLowerCase(), theme).toFixed(1)}:1 or
+            more on the {theme} theme.
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -165,6 +169,7 @@ function AssetRow({
   onError: (e: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
   const label = asset === "logo" ? "Logo" : "Icon";
   const src = assetURL("/tenant/branding", asset, brand);
   async function upload(e: ChangeEvent<HTMLInputElement>) {
@@ -222,16 +227,22 @@ function AssetRow({
         </p>
         {!readOnly && (
           <div className="tenancy-actions">
-            <label className={"button" + (busy ? " disabled" : "")}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => picker.current?.click()}
+            >
               <ImageUp size={16} aria-hidden="true" /> Upload {label}
-              <input
-                type="file"
-                accept="image/png,image/jpeg"
-                className="sr-only"
-                disabled={busy}
-                onChange={(e) => void upload(e)}
-              />
-            </label>
+            </button>
+            <input
+              ref={picker}
+              type="file"
+              accept="image/png,image/jpeg"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(e) => void upload(e)}
+            />
             {src && (
               <button
                 type="button"
