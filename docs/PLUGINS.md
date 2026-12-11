@@ -217,16 +217,16 @@ Proxmox Backup Server used to be built into WeManageIt. Upgrading keeps the save
 
 ### Pterodactyl
 
-Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and changes nothing on them (version 2.0.0, plugin API 10). Its page, suggested for the Infrastructure area, has these tabs:
+Reads [Pterodactyl](https://pterodactyl.io) 1.x game panels, one connection per panel, and changes nothing on them (version 2.1.0, plugin API 10). Its page, suggested for the Infrastructure area, has these tabs:
 
-- **Overview**: what needs attention, server and node counts, and memory and disk given to servers against capacity.
+- **Overview**: what needs attention, open events, server and node counts, and memory and disk given to servers against capacity.
 - **Servers**: paged and searched, with each server's limits, live usage and ports.
 - **Nodes** and **Allocations**: nodes with their capacity, and free port ranges per node.
 - **Users**: user name, role, two-step sign-in and server count only.
 - **Locations** and **Eggs**.
 - **API Health**: the last read, backoff, the request budget and what each key may read.
 
-The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. The plugin also keeps its Notifications source from version 1. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
+The connection takes an Application API key and, for live usage, an optional Client API key. WeManageIt holds both and adds each to its own API path, so the plugin never sees them. A private panel address is refused unless **Panel Is On A Private Network** is on. The panel is read every five minutes within a request budget. Servers appear in search for administrators; nodes, servers, eggs and ports appear in the service map. After each snapshot it compares the panel with the last one and records events: a server that stops or restarts without a stop or restart from WeManageIt, a crash loop, a failed install, a suspension outside WeManageIt, a server near its memory or disk limit, a node that does not answer, a node low on free ports and a Client API key due for rotation. The connection's **Alerts** setting chooses which of them raise an alert; all of them can start Flows. Live usage and node figures go to Observability as `ptero_*` series. The plugin also keeps its Notifications source from version 1. It has not been verified against a live panel. See its [README](https://git.wehostit.org/wehostit_public/wemanageit-plugins/-/blob/main/plugins/pterodactyl/README.md).
 
 ### Cloudflare
 
