@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 
@@ -319,10 +320,26 @@ func itoa0(n int) string {
 	return strconv.Itoa(n)
 }
 
-// csvSafe stops a spreadsheet from reading a cell as a formula.
+// csvSafe stops a spreadsheet from reading a cell as a formula. Leading
+// spaces (non-breaking ones included), control and invisible formatting
+// characters are skipped before looking, since spreadsheets skip them too,
+// and the full-width and small forms of = + - @ count as well.
 func csvSafe(s string) string {
-	if s != "" && strings.ContainsAny(s[:1], "=+-@\t\r") {
+	if s == "" {
+		return s
+	}
+	if s[0] == '\t' || s[0] == '\r' || s[0] == '\n' {
 		return "'" + s
+	}
+	for _, r := range s {
+		if unicode.IsSpace(r) || unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		switch r {
+		case '=', '+', '-', '@', '|', '＝', '＋', '－', '＠', '﹦', '﹢', '﹣', '｜':
+			return "'" + s
+		}
+		return s
 	}
 	return s
 }
