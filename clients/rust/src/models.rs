@@ -20738,6 +20738,8 @@ pub struct FirewallIDSServer {
     pub alerting: bool,
     #[serde(rename = "appliedVersion")]
     pub applied_version: i64,
+    #[serde(rename = "cappedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub capped_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub checked_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "collect")]
@@ -21012,6 +21014,8 @@ pub struct FirewallIDSServersItem {
     pub alerting: bool,
     #[serde(rename = "appliedVersion")]
     pub applied_version: i64,
+    #[serde(rename = "cappedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub capped_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub checked_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "collect")]

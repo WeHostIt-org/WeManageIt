@@ -91,7 +91,20 @@ CREATE TABLE fw_ids_changes(
  created_at timestamptz NOT NULL, applied_at timestamptz, until timestamptz, finished_at timestamptz);
 CREATE UNIQUE INDEX fw_ids_changes_one ON fw_ids_changes(environment_id) WHERE state IN ('approval','queued','applying','confirming');
 CREATE INDEX fw_ids_changes_env ON fw_ids_changes(environment_id, created_at DESC);
+ALTER TABLE fw_ids_hosts ADD COLUMN day date, ADD COLUMN day_alerts integer NOT NULL DEFAULT 0, ADD COLUMN day_records integer NOT NULL DEFAULT 0,
+ ADD COLUMN day_packets integer NOT NULL DEFAULT 0, ADD COLUMN capped_at timestamptz;
 INSERT INTO module_migrations VALUES('firewall',9);`
+
+// Storage caps of one Server a day (UTC), so a noisy or hostile sensor
+// cannot fill the database: what is over is counted as dropped, not kept,
+// and the Server shows as capped until the day ends. One read keeps at
+// most the agent's own caps (MaxIDSAlerts, MaxIDSRecords, MaxIDSPackets)
+// whatever an agent sends.
+const (
+	idsDayAlerts  = 20000
+	idsDayRecords = 100000
+	idsDayPackets = 1000
+)
 
 // IDSRight lets its holder manage Suricata rule sets and change the rules
 // of the Servers they may run things on (the right's Applies To).
@@ -297,6 +310,27 @@ func (m *Module) applyIDS(ctx context.Context, t target, s Settings, c Collect, 
 	if !s.SourceOn("ids") {
 		return tx.Commit(ctx)
 	}
+	// Whatever the agent sent, one read keeps at most the agent's own caps,
+	// and a Server at most its daily caps.
+	extra := 0
+	if len(res.Alerts) > agentprotocol.MaxIDSAlerts {
+		extra += len(res.Alerts) - agentprotocol.MaxIDSAlerts
+		res.Alerts = res.Alerts[:agentprotocol.MaxIDSAlerts]
+	}
+	if len(res.Records) > agentprotocol.MaxIDSRecords {
+		extra += len(res.Records) - agentprotocol.MaxIDSRecords
+		res.Records = res.Records[:agentprotocol.MaxIDSRecords]
+	}
+	today := now.Truncate(24 * time.Hour)
+	var dayAlerts, dayRecords, dayPackets int
+	if err = tx.QueryRow(ctx, `UPDATE fw_ids_hosts SET day_alerts=CASE WHEN day=$2 THEN day_alerts ELSE 0 END,day_records=CASE WHEN day=$2 THEN day_records ELSE 0 END,
+ day_packets=CASE WHEN day=$2 THEN day_packets ELSE 0 END,capped_at=CASE WHEN day=$2 THEN capped_at END,day=$2 WHERE environment_id::text=$1
+ RETURNING day_alerts,day_records,day_packets`, t.ID, today).Scan(&dayAlerts, &dayRecords, &dayPackets); err != nil {
+		return err
+	}
+	alertRoom, recordRoom := max(idsDayAlerts-dayAlerts, 0), max(idsDayRecords-dayRecords, 0)
+	packetRoom := min(max(idsDayPackets-dayPackets, 0), agentprotocol.MaxIDSPackets)
+	stored, packets := 0, 0
 	cutoff := now.Add(-time.Duration(s.FullIPDays) * 24 * time.Hour)
 	geo := m.geoLookup()
 	var events []Event
@@ -310,6 +344,22 @@ func (m *Module) applyIDS(ctx context.Context, t target, s Settings, c Collect, 
 		if src == nil || dst == nil || a.At.IsZero() || a.At.After(now.Add(time.Minute)) || a.SID <= 0 || a.SID > math.MaxInt32*4 {
 			continue
 		}
+		if stored >= alertRoom {
+			// Over the day's cap: counted, not kept; the worst still raises
+			// the Server's one alert.
+			extra++
+			if sev := min(max(a.Severity, 1), 4); sev <= s.IDSAlertSeverity && (worst == nil || sev < worst.Severity) {
+				cp := a
+				cp.Severity, cp.Signature = sev, printable(a.Signature, 300)
+				worst = &cp
+			}
+			continue
+		}
+		stored++
+		a.Proto = strings.ToLower(printable(a.Proto, 16))
+		if a.Engine != agentprotocol.IDSSuricata && a.Engine != agentprotocol.IDSZeek {
+			a.Engine = agentprotocol.IDSSuricata
+		}
 		at := a.At.UTC()
 		row := idsAlertRow{id: platform.ID(), a: a, src: src, dst: dst}
 		row.a.Severity = min(max(a.Severity, 1), 4)
@@ -321,12 +371,15 @@ func (m *Module) applyIDS(ctx context.Context, t target, s Settings, c Collect, 
 		if at.Before(cutoff) {
 			row.src, row.dst, row.truncated = truncate(src), truncate(dst), true
 		}
-		hasPacket := c.IDSPackets && len(a.Packet) > 0 && len(a.Packet) <= agentprotocol.MaxIDSPacketBytes && !row.truncated
+		hasPacket := c.IDSPackets && len(a.Packet) > 0 && len(a.Packet) <= agentprotocol.MaxIDSPacketBytes && !row.truncated && packets < packetRoom
+		if hasPacket {
+			packets++
+		}
 		if _, err = tx.Exec(ctx, `INSERT INTO sec_ids_alerts(id,environment_id,at,engine,gid,sid,rev,signature,category,severity,action,src_ip,src_port,dst_ip,dst_port,proto,app_proto,
  flow_id,community_id,name,ja3,ja4,ip_truncated,has_packet,geo,asn,as_org)
  VALUES($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::inet,NULLIF($13,0),$14::inet,NULLIF($15,0),$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,NULLIF($26,0),$27)`,
-			row.id, t.ID, at, clip(a.Engine, 16), a.GID, a.SID, a.Rev, printable(a.Signature, 300), printable(a.Category, 120), row.a.Severity, clip(a.Action, 16),
-			row.src, a.SrcPort, row.dst, a.DstPort, clip(strings.ToLower(a.Proto), 16), printable(a.AppProto, 24), a.FlowID, printable(a.CommunityID, 64),
+			row.id, t.ID, at, a.Engine, a.GID, a.SID, a.Rev, printable(a.Signature, 300), printable(a.Category, 120), row.a.Severity, printable(a.Action, 16),
+			row.src, a.SrcPort, row.dst, a.DstPort, a.Proto, printable(a.AppProto, 24), a.FlowID, printable(a.CommunityID, 64),
 			cleanName(a.Name), fingerprintOnly(a.JA3, 32), fingerprintOnly(a.JA4, 64), row.truncated, hasPacket, clip(row.geo, 2), row.asn, clip(row.asOrg, 200)); err != nil {
 			return err
 		}
@@ -340,7 +393,7 @@ func (m *Module) applyIDS(ctx context.Context, t target, s Settings, c Collect, 
 				return err
 			}
 		}
-		events = append(events, Event{At: at, Action: "alert", SrcIP: a.SrcIP, DstIP: a.DstIP, Port: a.DstPort, Proto: strings.ToLower(a.Proto),
+		events = append(events, Event{At: at, Action: "alert", SrcIP: a.SrcIP, DstIP: a.DstIP, Port: a.DstPort, Proto: a.Proto,
 			Rule: clip(strconv.FormatInt(a.SID, 10)+" "+printable(a.Signature, 180), 200), EnvironmentID: t.ID, Geo: row.geo, ASN: row.asn, ASOrg: row.asOrg, Weight: weight,
 			Ref: "ids:" + row.id})
 		if row.a.Severity <= s.IDSAlertSeverity && (worst == nil || row.a.Severity < worst.Severity) {
@@ -359,7 +412,14 @@ func (m *Module) applyIDS(ctx context.Context, t target, s Settings, c Collect, 
 			return err
 		}
 	}
-	if err = m.applyIDSRecords(ctx, tx, t.ID, now, cutoff, res.Records); err != nil {
+	kept, over, err := m.applyIDSRecords(ctx, tx, t.ID, now, cutoff, res.Records, recordRoom)
+	if err != nil {
+		return err
+	}
+	extra += over
+	if _, err = tx.Exec(ctx, `UPDATE fw_ids_hosts SET day_alerts=day_alerts+$2,day_records=day_records+$3,day_packets=day_packets+$4,dropped=dropped+$5,
+ capped_at=CASE WHEN $5>0 OR day_alerts+$2>=$6 OR day_records+$3>=$7 THEN COALESCE(capped_at,$8) ELSE capped_at END WHERE environment_id::text=$1`,
+		t.ID, stored, kept, packets, extra, idsDayAlerts, idsDayRecords, now); err != nil {
 		return err
 	}
 	if len(events) > 0 || len(res.Records) > 0 {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -345,4 +346,82 @@ func TestIDSRuleChanges(t *testing.T) {
 		t.Fatalf("outsider list %s", body)
 	}
 	_ = platform.ID
+}
+
+// TestIDSHostileSensorCapped: whatever an agent sends, one read keeps at
+// most the agent's own caps, a Server at most its daily caps (shown as
+// capped, the rest counted as dropped), values are stored as clean text,
+// and a packet is served as an inert attachment.
+func TestIDSHostileSensorCapped(t *testing.T) {
+	f := newIDSFixture(t)
+	now := f.m.now()
+	if code, body := f.call("admin", "PUT", "/api/environments/"+f.env+"/firewall/collect", Collect{ProxyLog: true, IDS: true, IDSPackets: true}); code != 200 {
+		t.Fatalf("collect %d %s", code, body)
+	}
+	var alerts []agentprotocol.IDSAlert
+	for i := 0; i < agentprotocol.MaxIDSAlerts+200; i++ {
+		alerts = append(alerts, agentprotocol.IDSAlert{At: now.Add(-time.Minute), Engine: "evil\x00engine", SID: int64(1000 + i), Signature: "x\x1b[31m\u202eevil", Severity: 2,
+			Action: "allowed\n", SrcIP: "198.51.100.9", DstIP: "203.0.113.7", Proto: "TCP\x00", Packet: []byte{1, 2, 3}, PacketLength: 3, LinkType: 1})
+	}
+	var records []agentprotocol.IDSRecord
+	for i := 0; i < agentprotocol.MaxIDSRecords+300; i++ {
+		records = append(records, agentprotocol.IDSRecord{At: now.Add(-time.Minute), Engine: "x\x00", Kind: "http", Client: "10.0.0.5", Server: "93.184.216.34", Port: 80, Name: "example.com", Method: "GET", UserAgent: "ua\x07"})
+	}
+	f.ids.next = agentprotocol.IDSRead{Alerts: alerts, Records: records}
+	f.m.readIDSDue(f.ctx)
+	var nAlerts, nRecords, nPackets int
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_ids_alerts`).Scan(&nAlerts)
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_ids_records`).Scan(&nRecords)
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_ids_packets`).Scan(&nPackets)
+	if nAlerts != agentprotocol.MaxIDSAlerts || nRecords != agentprotocol.MaxIDSRecords || nPackets != agentprotocol.MaxIDSPackets {
+		t.Fatalf("one read kept %d alerts, %d records, %d packets", nAlerts, nRecords, nPackets)
+	}
+	var bad int
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_ids_alerts WHERE engine<>'suricata' OR action ~ '[[:cntrl:]]' OR signature ~ '[[:cntrl:]]' OR proto<>'tcp'`).Scan(&bad)
+	if bad != 0 {
+		t.Fatalf("%d alerts stored with hostile text", bad)
+	}
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_ids_records WHERE engine<>'suricata' OR user_agent ~ '[[:cntrl:]]'`).Scan(&bad)
+	if bad != 0 {
+		t.Fatalf("%d records stored with hostile text", bad)
+	}
+
+	// Near the day's cap: only what fits is kept, the Server shows capped.
+	if _, err := f.m.DB.Exec(f.ctx, `UPDATE fw_ids_hosts SET day_alerts=$2 WHERE environment_id::text=$1`, f.env, idsDayAlerts-10); err != nil {
+		t.Fatal(err)
+	}
+	f.advance(2 * time.Minute)
+	f.ids.next = agentprotocol.IDSRead{Alerts: alerts[:100]}
+	if err := f.m.readIDS(f.ctx, target{ID: f.env, Name: "web", Agent: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM sec_ids_alerts`).Scan(&nAlerts)
+	if nAlerts != agentprotocol.MaxIDSAlerts+10 {
+		t.Fatalf("over the day's cap: %d alerts", nAlerts)
+	}
+	code, body := f.call("admin", "GET", "/api/firewall/ids?hours=24", nil)
+	var v IDSView
+	json.Unmarshal(body, &v)
+	if code != 200 || len(v.Servers) != 1 || v.Servers[0].CappedAt == nil || v.Servers[0].Dropped < 90 {
+		t.Fatalf("capped state not shown: %d %s", code, body)
+	}
+	// A new day clears it.
+	f.advance(24 * time.Hour)
+	_, body = f.call("admin", "GET", "/api/firewall/ids?hours=24", nil)
+	json.Unmarshal(body, &v)
+	if v.Servers[0].CappedAt != nil {
+		t.Fatal("still capped the next day")
+	}
+
+	// The packet is an inert attachment.
+	var id string
+	f.m.DB.QueryRow(f.ctx, `SELECT alert_id::text FROM sec_ids_packets LIMIT 1`).Scan(&id)
+	req := httptest.NewRequest("GET", "/api/firewall/ids/alerts/"+id+"/packet", nil)
+	req = req.WithContext(platform.WithUser(f.ctx, platform.User{ID: platform.ID(), Username: "root", Role: "admin"}))
+	w := httptest.NewRecorder()
+	f.mux.ServeHTTP(w, req)
+	h := w.Header()
+	if w.Code != 200 || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment;") || h.Get("Content-Type") != "application/vnd.tcpdump.pcap" {
+		t.Fatalf("packet %d %v", w.Code, h)
+	}
 }

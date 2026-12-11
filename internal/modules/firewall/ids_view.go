@@ -31,7 +31,10 @@ type IDSHost struct {
 	LastAlertAt *time.Time                `json:"lastAlertAt"`
 	Alerting    bool                      `json:"alerting"`
 	Dropped     int64                     `json:"dropped"`
-	StaleReason string                    `json:"staleReason"`
+	// CappedAt is when the Server reached today's storage cap: what it
+	// sends past it is counted in Dropped, not kept, until the day ends.
+	CappedAt    *time.Time `json:"cappedAt"`
+	StaleReason string     `json:"staleReason"`
 	// Rules: the bound rule set and what the agent says about WeManageIt's
 	// rule files.
 	RuleSetID      string                    `json:"ruleSetId"`
@@ -162,10 +165,10 @@ func (m *Module) mayEvidence(ctx context.Context, u platform.User) bool {
 func (m *Module) idsServers(ctx context.Context, u platform.User, s Settings, now time.Time) ([]IDSHost, error) {
 	all, envs := m.idsScope(ctx, u)
 	rows, err := m.DB.Query(ctx, `SELECT t.id,t.name,COALESCE(h.state,'unknown'),COALESCE(h.message,''),COALESCE(h.engines,'[]'),h.checked_at,h.last_alert_at,COALESCE(h.alerting,false),
- COALESCE(h.dropped,0),COALESCE(b.ruleset_id::text,''),COALESCE(r.name,''),COALESCE(r.version,0),COALESCE(b.applied_version,0),COALESCE(b.applied_digest,''),COALESCE(r.digest,'')
+ COALESCE(h.dropped,0),CASE WHEN h.day=$3 THEN h.capped_at END,COALESCE(b.ruleset_id::text,''),COALESCE(r.name,''),COALESCE(r.version,0),COALESCE(b.applied_version,0),COALESCE(b.applied_digest,''),COALESCE(r.digest,'')
  FROM (`+eligible+`) t(id,name,agent) LEFT JOIN fw_ids_hosts h ON h.environment_id::text=t.id
  LEFT JOIN fw_ids_servers b ON b.environment_id::text=t.id LEFT JOIN fw_ids_rulesets r ON r.id=b.ruleset_id
- WHERE `+envFilter("t.id", 1)+` ORDER BY t.name`, all, envs)
+ WHERE `+envFilter("t.id", 1)+` ORDER BY t.name`, all, envs, now.Truncate(24*time.Hour))
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +179,7 @@ func (m *Module) idsServers(ctx context.Context, u platform.User, s Settings, no
 		var h IDSHost
 		var engines []byte
 		var e extra
-		if rows.Scan(&h.EnvironmentID, &h.Name, &h.State, &h.Message, &engines, &h.CheckedAt, &h.LastAlertAt, &h.Alerting, &h.Dropped, &h.RuleSetID, &h.RuleSetName,
+		if rows.Scan(&h.EnvironmentID, &h.Name, &h.State, &h.Message, &engines, &h.CheckedAt, &h.LastAlertAt, &h.Alerting, &h.Dropped, &h.CappedAt, &h.RuleSetID, &h.RuleSetName,
 			&h.RuleSetVersion, &h.AppliedVersion, &e.applied, &e.declared) != nil {
 			continue
 		}
@@ -509,6 +512,8 @@ func (m *Module) idsPacket(w http.ResponseWriter, r *http.Request) {
 	_ = platform.WriteAudit(ctx, m.DB, platform.Entry(r, "firewall.ids.packet.download", a.ID, "success", map[string]any{"server": a.Server, "sid": a.SID, "bytes": len(data)}))
 	w.Header().Set("Content-Type", "application/vnd.tcpdump.pcap")
 	w.Header().Set("Content-Disposition", `attachment; filename="alert-`+a.ID[:8]+`.pcap"`)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(pcap(at, link, length, data))
 }

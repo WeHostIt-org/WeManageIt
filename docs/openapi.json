@@ -40796,6 +40796,17 @@
                     "appliedVersion": {
                       "type": "integer"
                     },
+                    "cappedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "checkedAt": {
                       "anyOf": [
                         {
@@ -42383,6 +42394,17 @@
           },
           "appliedVersion": {
             "type": "integer"
+          },
+          "cappedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "checkedAt": {
             "anyOf": [

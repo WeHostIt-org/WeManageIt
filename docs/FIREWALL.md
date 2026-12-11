@@ -545,13 +545,21 @@ The tab says this above its panels.
    namespace, so installing them asks you to sign in again and is audited.
 2. In the Server's **Collection** on this tab, keep **Intrusion Detection** on (it is on by default). The agent reads
    the JSON logs the add-ons write to `/var/log/wmi-suricata` and `/var/log/wmi-zeek` every background interval, keeps
-   only what is new, and removes log files older than 24 hours from those folders.
+   only what is new, and removes log files older than 24 hours from those folders. The add-ons write those folders,
+   so the agent never follows a link there: it opens each folder and file without following symlinks, reads and
+   removes only regular files with one link whose names match its own patterns (`eve-YYYYMMDD-HH.json`, Zeek's
+   `dns.log`, `ssl.log`, `http.log` and its rotated logs), and skips links, FIFOs and devices. One read takes at most
+   8 MiB of log, 200,000 lines and 20 seconds; lines over 1 MiB, or that are not JSON, are counted as unparsed.
 3. Optionally:
    - **Flows for Traffic**: use Suricata's flows for the [Traffic](#traffic) tab instead of sampling. It cannot be on
      together with traffic sampling.
    - **Keep Packets**: keep the packet behind each alert (at most 16 KiB, 50 a read) so it can be downloaded as a pcap
      file. Packets may hold payloads; they are kept for **Keep Packets** days (7 by default) and never longer than full
      addresses.
+
+Each Server keeps at most 20,000 alerts, 100,000 DNS, TLS and HTTP records and 1,000 packets a day (UTC), and one read
+at most 500 alerts, 1,000 records and 50 packets, whatever the agent sends. Past that, what arrives is counted as
+dropped, not kept, and the Server shows **Capped** until the day ends; its intrusion detection alert is still raised.
 
 ### What the tab shows
 
@@ -567,6 +575,9 @@ The tab says this above its panels.
   20 characters and 3.8 bits of entropy a character), and bursts of at least 50 names that do not exist from one
   address in one read.
 - **Rule Sets** and **Changes**: see [Rule changes](#rule-changes) below.
+
+Long lists show their first 25 rows (5 on a phone, where rows are cards); **Show All** opens the rest. A Server past
+its daily storage cap shows **Capped**.
 
 It updates as alerts arrive; **Pause** stops that.
 

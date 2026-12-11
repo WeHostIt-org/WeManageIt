@@ -26,7 +26,9 @@ type idsRecordRow struct {
 // applyIDSRecords keeps DNS, TLS and HTTP records, the TLS fingerprints
 // seen and DNS anomalies. Records with Port -1 come from alerts and only
 // add their fingerprints.
-func (m *Module) applyIDSRecords(ctx context.Context, tx pgx.Tx, env string, now, cutoff time.Time, records []agentprotocol.IDSRecord) error {
+// At most room records are kept; kept and over count what was kept and
+// what was left out for the cap.
+func (m *Module) applyIDSRecords(ctx context.Context, tx pgx.Tx, env string, now, cutoff time.Time, records []agentprotocol.IDSRecord, room int) (kept, over int, err error) {
 	type fpKey struct{ kind, fp string }
 	type fpSeen struct {
 		n    int64
@@ -53,7 +55,10 @@ func (m *Module) applyIDSRecords(ctx context.Context, tx pgx.Tx, env string, now
 			continue
 		}
 		at := r.At.UTC()
-		row := idsRecordRow{id: platform.ID(), at: at, engine: clip(r.Engine, 16), kind: r.Kind, name: cleanName(r.Name), rcode: clip(printable(r.RCode, 16), 16),
+		if r.Engine != agentprotocol.IDSSuricata && r.Engine != agentprotocol.IDSZeek {
+			r.Engine = agentprotocol.IDSSuricata
+		}
+		row := idsRecordRow{id: platform.ID(), at: at, engine: r.Engine, kind: r.Kind, name: cleanName(r.Name), rcode: clip(printable(r.RCode, 16), 16),
 			qtype: clip(printable(r.QType, 12), 12), ja3: fingerprintOnly(r.JA3, 32), ja3s: fingerprintOnly(r.JA3S, 32), ja4: fingerprintOnly(r.JA4, 64),
 			method: clip(printable(r.Method, 16), 16), status: int32(r.Status), agent: printable(r.UserAgent, 200), port: int32(max(min(r.Port, 65535), 0))}
 		for _, f := range []fpKey{{"ja3", row.ja3}, {"ja3s", row.ja3s}, {"ja4", row.ja4}} {
@@ -91,8 +96,10 @@ func (m *Module) applyIDSRecords(ctx context.Context, tx pgx.Tx, env string, now
 				}
 			}
 		}
-		if len(rows) < agentprotocol.MaxIDSRecords {
+		if len(rows) < min(room, agentprotocol.MaxIDSRecords) {
 			rows = append(rows, row)
+		} else {
+			over++
 		}
 	}
 	if len(rows) > 0 {
@@ -111,14 +118,14 @@ func (m *Module) applyIDSRecords(ctx context.Context, tx pgx.Tx, env string, now
  FROM unnest($2::text[],$3::timestamptz[],$4::text[],$5::text[],$6::text[],$7::text[],$8::int[],$9::text[],$10::text[],$11::text[],$12::text[],$13::text[],$14::text[],$15::text[],$16::int[],$17::text[],$18::boolean[])
  AS u(id,at,engine,kind,client,server,port,name,rcode,qtype,ja3,ja3s,ja4,method,status,agent,trunc)`,
 			env, ids, ats, engines, kinds, clients, servers, ports, names, rcodes, qtypes, ja3, ja3s, ja4, methods, statuses, agents, truncs); err != nil {
-			return err
+			return 0, over, err
 		}
 	}
 	for k, f := range fps {
 		if _, err := tx.Exec(ctx, `INSERT INTO sec_tls_fingerprints(environment_id,kind,fingerprint,first_seen,last_seen,seen,sample_name) VALUES($1::uuid,$2,$3,$4,$4,$5,$6)
  ON CONFLICT(environment_id,kind,fingerprint) DO UPDATE SET last_seen=GREATEST(sec_tls_fingerprints.last_seen,EXCLUDED.last_seen),seen=sec_tls_fingerprints.seen+EXCLUDED.seen,
  sample_name=CASE WHEN EXCLUDED.sample_name<>'' THEN EXCLUDED.sample_name ELSE sec_tls_fingerprints.sample_name END`, env, k.kind, k.fp, f.at, f.n, f.name); err != nil {
-			return err
+			return 0, over, err
 		}
 	}
 	for client, n := range nx {
@@ -136,10 +143,10 @@ func (m *Module) applyIDSRecords(ctx context.Context, tx pgx.Tx, env string, now
  ON CONFLICT(environment_id,ref) DO UPDATE SET at=GREATEST(sec_dns_anomalies.at,EXCLUDED.at),seen=sec_dns_anomalies.seen+EXCLUDED.seen,
  score=CASE WHEN EXCLUDED.kind='nxdomain_burst' THEN sec_dns_anomalies.score+EXCLUDED.score ELSE EXCLUDED.score END`,
 			platform.ID(), env, a.at, a.kind, a.client, a.name, a.score, count, clip(a.ref, 400), a.trunc); err != nil {
-			return err
+			return 0, over, err
 		}
 	}
-	return nil
+	return len(rows), over, nil
 }
 
 // cleanIDSManaged bounds and checks what an agent says about WeManageIt's
