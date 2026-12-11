@@ -269,3 +269,13 @@
     width: auto;
   }
 }
+
+/* The Servers tab's offer choices: each radio with its explanation. */
+.tenancy-choice {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-12);
+}
+.tenancy-choice p {
+  margin: 0 0 0 var(--space-24);
+}

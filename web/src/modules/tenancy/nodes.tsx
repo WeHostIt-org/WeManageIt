@@ -199,21 +199,22 @@ function OfferDialog({
         <fieldset>
           <legend>Offered As</legend>
           {choices.map((c) => (
-            <label key={c.id} className="check">
-              <input
-                type="radio"
-                name="mode"
-                value={c.id}
-                checked={mode === c.id}
-                onChange={() => setMode(c.id)}
-                aria-describedby={`mode-${c.id}-hint`}
-              />{" "}
-              {c.label}
-              <span id={`mode-${c.id}-hint`} className="help-text">
-                {" "}
+            <div key={c.id} className="tenancy-choice">
+              <label className="check">
+                <input
+                  type="radio"
+                  name="mode"
+                  value={c.id}
+                  checked={mode === c.id}
+                  onChange={() => setMode(c.id)}
+                  aria-describedby={`mode-${c.id}-hint`}
+                />{" "}
+                {c.label}
+              </label>
+              <p id={`mode-${c.id}-hint`} className="muted">
                 {c.hint}
-              </span>
-            </label>
+              </p>
+            </div>
           ))}
         </fieldset>
         {mode === "dedicated" && (
