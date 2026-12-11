@@ -5999,6 +5999,688 @@
     "Status": 200
   },
   {
+    "Name": "readDetectionsOverview",
+    "Method": "GET",
+    "Path": "/api/detections",
+    "Title": "Read the Detections overview",
+    "Note": "Rules by state, hits in 24 hours by severity and per hour, open hits, false positives in 7 days, the rules with most hits, the latest hits and the engine's last run with each source's availability. Counts and hits are of Servers the reader may read; hits tied to no Server (audit trail, Cloudflare) are for administrators. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionsOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDetectionHits",
+    "Method": "GET",
+    "Path": "/api/detections/hits",
+    "Title": "List detection hits",
+    "Note": "Latest first, 100 by default and at most 500 (limit). rule, severity, server and status (open, closed or false_positive) narrow it; before (an id) pages. Only hits of Servers the reader may read; hits tied to no Server are for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Detection[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDetectionHit",
+    "Method": "GET",
+    "Path": "/api/detections/hits/{id}",
+    "Title": "Read a detection hit",
+    "Note": "With up to five sample records. Addresses older than the firewall's full-address period are truncated (/24 or /48). 404 outside the reader's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Detection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markHitAsFalsePositive",
+    "Method": "POST",
+    "Path": "/api/detections/hits/{id}/false-positive",
+    "Title": "Mark a hit as a false positive",
+    "Note": "Marks or unmarks it, with a note of up to 500 characters. Needs the Detection Rules right (detections.manage) or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionFalsePositive",
+    "Output": "Detection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listDetectionRules",
+    "Method": "GET",
+    "Path": "/api/detections/rules",
+    "Title": "List detection rules",
+    "Note": "Every rule with its state (draft, enabled, tuned, disabled), MITRE ATT\u0026CK techniques from its tags, last run, last error and hit counts in the reader's scope.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRule[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDetectionRule",
+    "Method": "POST",
+    "Path": "/api/detections/rules",
+    "Title": "Create a detection rule",
+    "Note": "A condition in the detection language (parsed and bounded: 4 KiB, depth 32, 16 patterns; never passed to SQL) over events, flows, audit or logs, as a match, threshold or new value rule. Needs the Detection Rules right or administrator; rules over the audit trail need an administrator. Body at most 128 KiB. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleInput",
+    "Output": "DetectionRule",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDetectionRule",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}",
+    "Title": "Read a detection rule",
+    "Note": "With its imported Sigma YAML, when it came from Sigma.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDetectionRule",
+    "Method": "PUT",
+    "Path": "/api/detections/rules/{id}",
+    "Title": "Change a detection rule",
+    "Note": "Saves a new version; current version required (409). A changed definition closes the rule's open hits and forgets what a new value rule learnt. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleInput",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "enableDisableOrDraftRule",
+    "Method": "POST",
+    "Path": "/api/detections/rules/{id}/status",
+    "Title": "Enable, disable or draft a rule",
+    "Note": "status is draft, enabled or disabled; current version required (409). Leaving enabled closes the rule's open hits and resolves their alerts. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionRuleStatus",
+    "Output": "DetectionRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRuleSVersions",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}/versions",
+    "Title": "List a rule's versions",
+    "Note": "Latest first, at most 100.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionRuleVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRuleSSuppressions",
+    "Method": "GET",
+    "Path": "/api/detections/rules/{id}/suppressions",
+    "Title": "List a rule's suppressions",
+    "Note": "Active and ended, with how many matches each kept out.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionSuppression[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suppressSomeOfRuleSMatches",
+    "Method": "POST",
+    "Path": "/api/detections/rules/{id}/suppressions",
+    "Title": "Suppress some of a rule's matches",
+    "Note": "A condition in the detection language over the rule's source, a reason and 1-2,160 hours. Matching records are kept out of the rule until it expires or is ended. Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "DetectionSuppressionInput",
+    "Output": "DetectionSuppression",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "endSuppression",
+    "Method": "POST",
+    "Path": "/api/detections/suppressions/{id}/end",
+    "Title": "End a suppression",
+    "Note": "Needs the Detection Rules right or administrator. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "testRuleAgainstLastHours",
+    "Method": "POST",
+    "Path": "/api/detections/test",
+    "Title": "Test a rule against the last hours",
+    "Note": "Runs a definition over the last 1-168 hours (24 by default) of the reader's Servers, at most 200,000 records and 20 seconds: thresholds in consecutive windows, new values after learning from the first quarter. With ruleId, the rule's active suppressions apply. Changes nothing.",
+    "Access": "user",
+    "Input": "DetectionTestInput",
+    "Output": "DetectionTestResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "convertSigmaRule",
+    "Method": "POST",
+    "Path": "/api/detections/sigma",
+    "Title": "Convert a Sigma rule",
+    "Note": "Converts Sigma YAML (at most 64 KiB) to a draft rule with its attribution and the warnings of the conversion, or refuses with the reason (such as process creation or correlation rules). Saves nothing. Needs the Detection Rules right or administrator.",
+    "Access": "user",
+    "Input": "DetectionSigmaInput",
+    "Output": "DetectionSigmaResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFieldsRulesCanUse",
+    "Method": "GET",
+    "Path": "/api/detections/fields",
+    "Title": "List the fields rules can use",
+    "Note": "Each source's fields with their types and whether the source is served here (logs need Observe).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DetectionSourceFields[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readDetectionSettings",
+    "Method": "GET",
+    "Path": "/api/detections/settings",
+    "Title": "Read the detection settings",
+    "Note": "Whether the engine runs, how often (30-600 seconds) and how many hits a rule records in one run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveDetectionSettings",
+    "Method": "PUT",
+    "Path": "/api/detections/settings",
+    "Title": "Save the detection settings",
+    "Note": "Current version required (409). Turning the engine off stops every rule. Audited.",
+    "Access": "admin",
+    "Input": "DetectionSettings",
+    "Output": "DetectionSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileIntegrityOverview",
+    "Method": "GET",
+    "Path": "/api/fim",
+    "Title": "Read the File Integrity overview",
+    "Note": "Each Server the reader may read, with whether file integrity monitoring is on, its last scan (state, files, data hashed, whether complete, paths refused) and its changes in 24 hours; whether the kill switch is on; and whether the reader may change what is watched. Read-only.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listFileChanges",
+    "Method": "GET",
+    "Path": "/api/fim/changes",
+    "Title": "List file changes",
+    "Note": "Newest first, 100 by default and at most 500 (limit). server, change (added, modified, metadata, removed) and category narrow it; updates=hide leaves out changes made during a package update; before (an id) pages. Only Servers the reader may read. Metadata and hashes only, never contents.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMChange[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readFileIntegritySettings",
+    "Method": "GET",
+    "Path": "/api/fim/settings",
+    "Title": "Read the file integrity settings",
+    "Note": "The kill switch (stopped) and how many Servers are scanned at once (1-8).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FIMSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveFileIntegritySettings",
+    "Method": "PUT",
+    "Path": "/api/fim/settings",
+    "Title": "Save the file integrity settings",
+    "Note": "Current version required (409). stopped stops every scan, scheduled or started by hand, until it is cleared. Audited.",
+    "Access": "admin",
+    "Input": "FIMSettings",
+    "Output": "FIMSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatIsWatchedOnServer",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Read what is watched on a Server",
+    "Note": "Needs read access to the Server. Off by default; the defaults watch /etc, local binaries, SSH keys, /opt, /srv and cron.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseWhatIsWatchedOnServer",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/fim",
+    "Title": "Choose what is watched on a Server",
+    "Note": "Needs write access to the Server and the File Integrity Collection right (fim.collect) or administrator, and host management through the agent (409). paths are 1-32 of the allowed roots (/etc, /usr, /bin, /sbin, /lib, /lib64, /boot, /opt, /srv, /root/.ssh, /home/*/.ssh, /var/spool/cron) or below them; exclude up to 64 globs; everyMinutes 15-1440; maxFiles 100-100000; maxMB 1-4096; maxFileMB 1-256; cpuPercent 5-50. Changing paths or exclusions, or turning it off, starts a new baseline. Current version required (409). Audited.",
+    "Access": "user",
+    "Input": "FIMConfig",
+    "Output": "FIMConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "scanServerSFilesNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/fim/scan",
+    "Title": "Scan a Server's files now",
+    "Note": "Same right as choosing what is watched. Runs in the background; refused (409) while the kill switch is on, while a scan of the Server runs, when monitoring is off for it or its agent is not reachable. Read-only on the Server. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMScanStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "listServerSFileBaseline",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/fim/baseline",
+    "Title": "List a Server's file baseline",
+    "Note": "By path, 200 by default and at most 500 (limit), after a path (after) and below a prefix (prefix). Needs read access to the Server. Metadata and hashes only; files that may hold secrets have no hash.",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMBaselineEntry[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAssessmentsOverview",
+    "Method": "GET",
+    "Path": "/api/assessments",
+    "Title": "Read the Assessments overview",
+    "Note": "Each Server the reader may read, with whether configuration assessment is on, its packs, how often it runs, its last run (state, score, passed, failed, waived, checks in error, failing critical and high checks) and whether one runs now; the packs on offer; the kill switch; and what the reader may do. Servers is [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rankServersByRisk",
+    "Method": "GET",
+    "Path": "/api/assessments/risk",
+    "Title": "Rank Servers by risk",
+    "Note": "The Servers the reader may read, most at risk first: configuration assessment results, open vulnerability findings (only for Servers the reader may see in Vulnerabilities) and open exposure findings, with a rank from 0 to 100, a level (act-now, soon, watch, unknown) and the reasons. [] when there are none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ServerRisk[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAssessmentSettings",
+    "Method": "GET",
+    "Path": "/api/assessments/settings",
+    "Title": "Read the assessment settings",
+    "Note": "The kill switch (stopped) and how many Servers are assessed at once (1-8).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AssessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAssessmentSettings",
+    "Method": "PUT",
+    "Path": "/api/assessments/settings",
+    "Title": "Save the assessment settings",
+    "Note": "Current version required (409). stopped stops every assessment, scheduled or started by hand, until it is cleared. Audited (assessment.settings).",
+    "Access": "admin",
+    "Input": "AssessSettings",
+    "Output": "AssessSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "askForExceptionToAssessmentChecks",
+    "Method": "POST",
+    "Path": "/api/assessments/exceptions",
+    "Title": "Ask for an exception to assessment checks",
+    "Note": "A Compliance waiver of up to 50 pack checks on one Server the reader may read: reason, kind (accept, compensating or false-positive), owner and expiry, under the Compliance waiver rules (high and critical ones wait for an approval). Needs an operator, the Security Analysis right (security.analyze) or an administrator. Audited (assessment.exception and compliance.waiver.request).",
+    "Access": "user",
+    "Input": "AssessmentExceptionInput",
+    "Output": "ComplianceWaiver",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readServerSAssessmentChoices",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/assessment",
+    "Title": "Read a Server's assessment choices",
+    "Note": "Needs read access to the Server. Off by default; no packs chosen means every pack, every 24 hours.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseServerSAssessment",
+    "Method": "PUT",
+    "Path": "/api/environments/{id}/assessment",
+    "Title": "Choose a Server's assessment",
+    "Note": "Needs write access to the Server and the Configuration Assessment right (assessments.run) or administrator, and host management through the agent to turn it on (409). Packs come from the overview; everyHours is 1-168. Current version required (409). Audited (assessment.configure) with before and after.",
+    "Access": "user",
+    "Input": "AssessConfig",
+    "Output": "AssessConfig",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "assessServerNow",
+    "Method": "POST",
+    "Path": "/api/environments/{id}/assessment/run",
+    "Title": "Assess a Server now",
+    "Note": "Same right as choosing the assessment. Runs in the background through the agent's read-only facts; refused (409) while the kill switch is on, while an assessment of the Server runs, or when assessment is off for the Server. Audited (assessment.run).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FIMScanStarted",
+    "Params": [
+      "id"
+    ],
+    "Status": 202
+  },
+  {
+    "Name": "readServerSAssessmentResults",
+    "Method": "GET",
+    "Path": "/api/environments/{id}/assessment/results",
+    "Title": "Read a Server's assessment results",
+    "Note": "Needs read access to the Server. Each chosen pack's last attempt and the checks of its last finished scan (status, severity, evidence with secret values masked, advice on fixing it, its Compliance finding and any waiver), and up to 90 days of daily scores. Advice only: nothing on the Server is changed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AssessResults",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSecurityCases",
+    "Method": "GET",
+    "Path": "/api/cases",
+    "Title": "List security Cases",
+    "Note": "Newest first, open ones before closed, 100 by default and at most 500 (limit); before (a number) pages. status (open, all, new, investigating, contained, closed), severity, assignee (me, none or a person's ID) and q (title, summary or CASE-number) narrow it. Only Cases the reader may see: administrators all; others those assigned or shared to them, and those tied to Servers that they may read every one of. Cases tied to no Server are for administrators unless assigned or shared.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Case[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "openSecurityCase",
+    "Method": "POST",
+    "Path": "/api/cases",
+    "Title": "Open a security Case",
+    "Note": "Needs the Security cases right (cases.work) or an administrator. detection and alert add a hit or an alert the opener may read as the first evidence; indicators add addresses, hosts, users or Servers. The opener (unless an administrator) is put on the sharing list. Audited (cases.create).",
+    "Access": "user",
+    "Input": "CaseInput",
+    "Output": "Case",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readCaseSettings",
+    "Method": "GET",
+    "Path": "/api/cases/settings",
+    "Title": "Read the Case settings",
+    "Note": "Whether ban actions are offered on Cases (off by default), how long closed Cases are kept and the response and resolution targets per severity.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "CaseSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveCaseSettings",
+    "Method": "PUT",
+    "Path": "/api/cases/settings",
+    "Title": "Save the Case settings",
+    "Note": "Current version required (409). Closed Cases are kept 30-3,650 days; targets are 0-8,760 hours (0 is none). Audited (cases.settings).",
+    "Access": "admin",
+    "Input": "CaseSettings",
+    "Output": "CaseSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPeopleCaseMayBeAssignedOrSharedTo",
+    "Method": "GET",
+    "Path": "/api/cases/people",
+    "Title": "List people a Case may be assigned or shared to",
+    "Note": "Active people, by name. Empty unless the reader holds the Security cases right or is an administrator.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CasePerson[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchStoredRecordsToAddToCase",
+    "Method": "POST",
+    "Path": "/api/cases/evidence/search",
+    "Title": "Search stored records to add to a Case",
+    "Note": "Read-only. Searches security events, traffic, file changes, logs (where Observe runs) or, for administrators, the audit trail, over the last 1-168 hours of the Servers the reader may read (or one of them), with an optional condition in the detection rules' language. At most 20,000 records are read and 200 returned, latest first; more says the read was cut. Credentials in free text are masked.",
+    "Access": "user",
+    "Input": "EvidenceSearch",
+    "Output": "EvidenceResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCase",
+    "Method": "GET",
+    "Path": "/api/cases/{id}",
+    "Title": "Read a Case",
+    "Note": "By ID or number (12 or CASE-12), with its timeline (items, oldest first). 404 when the reader may not see it. A linked Incident shows only when the reader may open it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCase",
+    "Method": "PATCH",
+    "Path": "/api/cases/{id}",
+    "Title": "Change a Case",
+    "Note": "Needs the Security cases right, the Case's assignment or an administrator. Current version required (409). Closing needs a closure (resolved, false_positive, benign, duplicate, other). Leaving New records the response time; changing the severity moves the targets. Each change is on the timeline and audited (cases.update). 204 when the change took the Case out of the reader's sight.",
+    "Access": "user",
+    "Input": "CaseUpdate",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addToCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/items",
+    "Title": "Add to a Case",
+    "Note": "A hit, alert or stored record the reader may read (copied, with credentials in free text masked), an indicator, a note, a task or a link (https or an in-app page). At most 2,000 entries per Case; a closed Case takes only notes. Copied addresses follow the firewall's full-address period. Audited (cases.item.add).",
+    "Access": "user",
+    "Input": "CaseItemInput",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "markCaseTaskDoneOrNot",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/items/{item}/done",
+    "Title": "Mark a Case task done or not",
+    "Note": "Same right as changing the Case. Audited (cases.task).",
+    "Access": "user",
+    "Input": "CaseTaskDone",
+    "Output": "Case",
+    "Params": [
+      "id",
+      "item"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "uploadFileToCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/uploads",
+    "Title": "Upload a file to a Case",
+    "Note": "Multipart form data: the file in the field file (at most 10 MB) and an optional note. Accepted: PDF, PNG, JPEG, GIF, packet captures, ZIP, gzip and text files, checked by their contents; programs and scripts are refused. Stored encrypted in the binary data store. Audited (cases.upload).",
+    "Access": "user",
+    "Input": "CaseUpload",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadFileOfCase",
+    "Method": "GET",
+    "Path": "/api/cases/{id}/uploads/{item}",
+    "Title": "Download a file of a Case",
+    "Note": "Needs read access to the Case. Always a download (application/octet-stream, attachment, sandboxed), never shown or run in the browser. Audited (cases.upload.download).",
+    "Access": "user",
+    "Input": "",
+    "Output": "FlowFile",
+    "Params": [
+      "id",
+      "item"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "shareCase",
+    "Method": "PUT",
+    "Path": "/api/cases/{id}/sharing",
+    "Title": "Share a Case",
+    "Note": "Replaces the people the Case is shared with (at most 50 active people). Sharing shows them the whole Case, evidence included. Same right as changing the Case. Audited (cases.share).",
+    "Access": "user",
+    "Input": "CaseSharing",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "mergeCaseIntoAnother",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/merge",
+    "Title": "Merge a Case into another",
+    "Note": "Moves this Case's evidence, notes, tasks and files into the open Case named by into (ID or number), adds its Servers, shares and tags there, and closes this one as a duplicate. Needs the right to change both. Returns the Case merged into. Audited (cases.merge).",
+    "Access": "user",
+    "Input": "CaseMerge",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "linkIncidentToCase",
+    "Method": "PUT",
+    "Path": "/api/cases/{id}/incident",
+    "Title": "Link an Incident to a Case",
+    "Note": "incident is an Incident's ID or number (INC-7) the reader may open; empty unlinks. Not where the edition has no Incidents. Audited (cases.incident).",
+    "Access": "user",
+    "Input": "CaseIncidentLink",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "recordResponseOnCase",
+    "Method": "POST",
+    "Path": "/api/cases/{id}/responses",
+    "Title": "Record a response on a Case",
+    "Note": "Ties a CrowdSec or Fail2ban request the reader made in the last hour to the Case, whose state then shows live. Nothing is banned here: bans are made through CrowdSec or Fail2ban, with their rights, confirmation, protected addresses and approvals. Refused unless Responses are on in the Case settings. Audited (cases.response).",
+    "Access": "user",
+    "Input": "CaseResponseInput",
+    "Output": "Case",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportCase",
+    "Method": "GET",
+    "Path": "/api/cases/{id}/export",
+    "Title": "Export a Case",
+    "Note": "format=pdf (default) or json: the Case and its timeline as the reader sees it; uploads are listed, not included. Needs read access to the Case. Audited (cases.export).",
+    "Access": "user",
+    "Input": "",
+    "Output": "CaseExport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readServerSFirewall",
     "Method": "GET",
     "Path": "/api/environments/{id}/firewall",

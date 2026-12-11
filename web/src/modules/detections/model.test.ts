@@ -1,0 +1,121 @@
+import { assert, test } from "../observe/lib/testing";
+import {
+  cleanDefinition,
+  emptyDefinition,
+  emptyRule,
+  groupText,
+  mitreURL,
+  ruleProblems,
+  severityLabel,
+  severityTone,
+  splitList,
+  stateText,
+  suggestSuppression,
+} from "./model";
+
+test("severities have a label and a tone, never a colour alone", () => {
+  assert.equal(severityLabel("critical"), "Critical");
+  assert.equal(severityLabel("informational"), "Informational");
+  assert.equal(severityTone("high"), "bad");
+  assert.equal(severityTone("medium"), "warn");
+  assert.equal(severityTone("low"), "neutral");
+});
+
+test("a rule's state says when it fails or waits for its source", () => {
+  assert.deepEqual(
+    stateText({ state: "enabled", lastError: "", available: true }),
+    {
+      text: "Enabled",
+      tone: "good",
+    },
+  );
+  assert.equal(
+    stateText({ state: "tuned", lastError: "", available: true }).text,
+    "Enabled, Tuned",
+  );
+  assert.equal(
+    stateText({ state: "enabled", lastError: "boom", available: true }).text,
+    "Failing",
+  );
+  assert.equal(
+    stateText({ state: "enabled", lastError: "", available: false }).text,
+    "Waiting for Its Source",
+  );
+  assert.equal(
+    stateText({ state: "draft", lastError: "", available: false }).text,
+    "Draft",
+  );
+});
+
+test("groups read as field and value, sorted", () => {
+  assert.equal(
+    groupText({ srcIp: "203.0.113.9", actor: "sam" }),
+    "actor sam, srcIp 203.0.113.9",
+  );
+  assert.equal(groupText({}), "");
+});
+
+test("lists split on commas and lines without repeats", () => {
+  assert.deepEqual(splitList(" a, b\nb,, c "), ["a", "b", "c"]);
+});
+
+test("a saved definition keeps only what its kind uses", () => {
+  const d = {
+    ...emptyDefinition(),
+    where: "  action = block ",
+    newFields: ["geo"],
+  };
+  const m = cleanDefinition(d);
+  assert.equal(m.where, "action = block");
+  assert.deepEqual(m.thresholds, []);
+  assert.deepEqual(m.newFields, []);
+  const t = cleanDefinition({
+    ...d,
+    kind: "threshold",
+    thresholds: [{ where: " x ", min: 3, distinct: "" }],
+  });
+  assert.deepEqual(t.thresholds, [{ where: "x", min: 3 }]);
+});
+
+test("rule problems name what to fix", () => {
+  const r = emptyRule();
+  assert.deepEqual(ruleProblems(r), ["Give the rule a name."]);
+  r.name = "x";
+  r.definition = {
+    ...r.definition,
+    kind: "new_value",
+    newFields: [],
+    baselineDays: 120,
+  };
+  assert.deepEqual(ruleProblems(r), [
+    "Choose 1 to 3 fields whose new values count.",
+    "The baseline is 1 to 90 days.",
+  ]);
+  r.definition = {
+    ...r.definition,
+    kind: "threshold",
+    thresholds: [{ where: "", min: 0 }],
+  };
+  assert.deepEqual(ruleProblems(r), [
+    "Each count is at least 1 and at most 1,000,000.",
+  ]);
+});
+
+test("ATT&CK techniques link to their page", () => {
+  assert.equal(mitreURL("T1110"), "https://attack.mitre.org/techniques/T1110/");
+  assert.equal(
+    mitreURL("t1548.003"),
+    "https://attack.mitre.org/techniques/T1548/003/",
+  );
+});
+
+test("suppressions are suggested from a hit's group, quoted", () => {
+  assert.equal(
+    suggestSuppression({ srcIp: "203.0.113.9", host: 'shop "x"', port: "22" }),
+    'host = "shop \\"x\\"" and port = 22 and srcIp = 203.0.113.9',
+  );
+  assert.equal(
+    suggestSuppression({ net: "203.0.113.0/24" }),
+    "net = 203.0.113.0/24",
+  );
+});

@@ -15,8 +15,11 @@
 | Kubernetes CIS (kube-bench) | clusters | kube-bench as a Job (namespace `wmi-compliance`, `hostPID`, read-only host mounts), or on a node's agent when the cluster is reached through one |
 | Lynis, OpenSCAP | servers | Run on the server when installed and the agent runs with `-compliance-tools` |
 | TLS endpoints | endpoints | Certificate days left, host name, chain, key, signature, protocol versions, weak suites, HSTS and OCSP stapling, through Core's guarded prober |
+| Assessment packs (SSH, kernel, Docker, sudo, files, time, audit) | servers | The same agent facts, plus the Linux audit rules; run from [Assessments](ASSESSMENTS.md) on the Servers where it is on |
 
 On first start, Core creates default assignments: Linux L1, Docker host, Docker containers, Kubernetes cluster and TLS endpoints, each running daily. Change them on the **Benchmarks** tab. Servers waiting for approval are never scanned.
+
+The assessment packs are built-in benchmarks named **Assessment: …**. Their results, findings and waivers are ordinary Compliance ones, so they count towards framework controls here; you can also assign them on the **Benchmarks** tab. [Assessments](ASSESSMENTS.md) turns them on per Server, ranks Servers by risk and is where WeSecureIt, which has no Compliance pages, shows them.
 
 **Agent facts are read-only and allowlisted.**
 

@@ -1,0 +1,16 @@
+# Written for WeManageIt's tests in the Sigma format: a rule over
+# WeManageIt's own audit trail (product wemanageit, service audit).
+title: Failed Sign-ins To WeManageIt
+id: 9a8b7c6d-5e4f-4a3b-2c1d-0e9f8a7b6c5d
+status: test
+author: WeManageIt tests
+logsource:
+  product: wemanageit
+  service: audit
+detection:
+  selection:
+    action: auth.login
+    outcome|startswith: failed
+  timeframe: 10m
+  condition: selection | count() by actor >= 5
+level: low
