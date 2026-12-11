@@ -35,6 +35,7 @@ var labelReaders = map[string]string{
 	"agent/observe_containers.go:owner":                         "The tenant label, Core's mark, read with the name (workload.OwnerOf): the owner stamped on a container's logs and metrics",
 	"tenancy/nodes.go:nodeTenants":                              "The tenant label: which tenants have containers on a server before an offer changes. The label alone counts here, which errs toward refusing a dedication or asking for confirmation, never toward allowing one",
 	"tenancy/workloads.go:ownContainers":                        "The tenant label, Core's mark, read with the name (workload.OwnerOf): which containers a tenant may start, stop, remove and count against its caps",
+	"tenancy/workloads.go:ownNetworks":                          "The tenant label, Core's mark, read with the name (workload.OwnerOf): which networks count against a tenant's eight on a server",
 	"tenancy/workloads.go:removeVolumes":                        "The tenant label, Core's mark, read with the name (workload.OwnerOf): which named volumes a tenant's removal may take (the agent checks again)",
 	"tenancy/workload/compose.go:labels":                        "The workload policy refusing reserved labels a tenant sets in Compose",
 	"tenancy/workload/docker.go:checkLabels":                    "The workload policy refusing reserved labels a tenant sets on Docker objects",
