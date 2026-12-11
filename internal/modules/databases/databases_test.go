@@ -111,13 +111,17 @@ type fakeReader struct {
 	closed atomic.Int32
 }
 
-func (f *fakeReader) read(ctx context.Context, _ readOptions) (*Sample, error) {
+func (f *fakeReader) read(ctx context.Context, o readOptions) (*Sample, error) {
 	n := f.reads.Add(1)
 	time.Sleep(time.Duration(f.delay.Load()))
 	if f.fail.Load() {
 		return nil, errors.New("connection refused for postgres://monitor:hunter2@db.example:5432")
 	}
-	return &Sample{Engine: "postgres", UptimeSeconds: 100 + int64(n), Gauges: map[string]float64{}, counters: map[string]float64{"xact_commit": float64(n) * 10}}, nil
+	s := &Sample{Engine: "postgres", UptimeSeconds: 100 + int64(n), Gauges: map[string]float64{}, counters: map[string]float64{"xact_commit": float64(n) * 10}}
+	if o.Detail {
+		s.Postgres = &PostgresDetail{}
+	}
+	return s, nil
 }
 func (f *fakeReader) close() { f.closed.Add(1) }
 
@@ -200,6 +204,59 @@ func TestSamplerIsSharedAndSkipsInsteadOfQueueing(t *testing.T) {
 	}
 	if f.closed.Load() == 0 {
 		t.Fatal("the reader was not closed")
+	}
+}
+
+// TestViewerWithoutDetailIsReadAtOnce: after the last viewer leaves, the
+// sampler keeps its interval for a while, without live detail. A viewer who
+// joins then is read for at once, not at the next tick of that schedule.
+func TestViewerWithoutDetailIsReadAtOnce(t *testing.T) {
+	f := &fakeReader{}
+	h := testHub(f)
+	const iv = 3 * time.Second
+	w, _, stop, err := h.watch("a", iv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case s := <-w.ch:
+		if !s.hasDetail() {
+			t.Fatalf("a watched reading has no detail: %+v", s)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no sample")
+	}
+	stop()
+	// The next reading, nobody watching, has no detail.
+	published := func() int {
+		h.mu.Lock()
+		s := h.samplers["a"]
+		h.mu.Unlock()
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return len(s.history)
+	}
+	for deadline := time.Now().Add(2 * iv); published() < 2; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("no reading in the grace period")
+		}
+	}
+	w, history, stop, err := h.watch("a", iv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if n := len(history); n == 0 || history[n-1].Postgres != nil {
+		t.Fatalf("history %+v", history)
+	}
+	// Well before the next tick (iv after the grace reading).
+	select {
+	case s := <-w.ch:
+		if s.Postgres == nil {
+			t.Fatalf("no detail: %+v", s)
+		}
+	case <-time.After(iv / 2):
+		t.Fatal("the new viewer waited for the next tick")
 	}
 }
 
