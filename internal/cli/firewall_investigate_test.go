@@ -101,3 +101,15 @@ func TestFirewallInvestigations(t *testing.T) {
 		t.Fatalf("reports:\n%s", out)
 	}
 }
+
+// TestTableIsTerminalSafe drops escape sequences and direction overrides
+// that a log line or a source put in a cell, and keeps the columns.
+func TestTableIsTerminalSafe(t *testing.T) {
+	var out bytes.Buffer
+	c := &CLI{Stdout: &out}
+	c.table("A\tB", [][]string{{"\x1b]0;pwned\x07\x1b[31mred", "x\ty\nz" + string(rune(0x202e)) + "evil\u0085"}})
+	s := out.String()
+	if strings.ContainsAny(s, "\x1b\x07"+string(rune(0x202e))+"\u0085") || strings.Count(s, "\n") != 2 || !strings.Contains(s, "x y zevil") {
+		t.Fatalf("%q", s)
+	}
+}

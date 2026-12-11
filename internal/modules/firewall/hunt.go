@@ -442,7 +442,7 @@ func csvSafe(s string) string {
 			continue
 		}
 		switch r {
-		case '=', '+', '-', '@', '|', '＝', '＋', '－', '＠', '﹦', '﹢', '﹣', '｜':
+		case '=', '+', '-', '@', '|', '\uFF1D', '\uFF0B', '\uFF0D', '\uFF20', '\uFE66', '\uFE62', '\uFE63', '\uFF5C':
 			return "'" + s
 		}
 		return s
