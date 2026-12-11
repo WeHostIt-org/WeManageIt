@@ -52,3 +52,18 @@ func TestSecretScanNode(t *testing.T) {
 		t.Errorf("no file: %v", err)
 	}
 }
+
+// TestSecretScanTotalCountsBytesRead: an item that claims a size of 0
+// still counts its bytes toward the step's 64 MiB.
+func TestSecretScanTotalCountsBytesRead(t *testing.T) {
+	f := newFileRig(t)
+	big := f.put("big.txt", "text/plain", []byte(strings.Repeat("plain text line\n", (secretScanFileSize-1024)/16)))
+	big.Size = 0
+	in := make([]Item, 0, 40)
+	for range 40 {
+		in = append(in, Item{JSON: map[string]any{"path": "big.txt"}, Binary: map[string]BinaryRef{"data": big}})
+	}
+	if _, err := f.run("core.secretScan", map[string]any{"output": "summary"}, in); err == nil || !strings.Contains(err.Error(), "MiB in all") {
+		t.Fatalf("the total was not held: %v", err)
+	}
+}

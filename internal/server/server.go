@@ -2120,6 +2120,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
 	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
+	// The secret scanner's fingerprint key is sealed with the master key.
+	secAnalytics.Vault = vault
 	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
 	secAnalytics.FIMScan = agentModule.FIMScan
 	// Cases (docs/CASES.md) keep uploads in the binary data store Flows

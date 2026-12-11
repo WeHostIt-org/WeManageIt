@@ -57,9 +57,14 @@ Each scan records at most 500 findings and takes at most 30 seconds.
 ## Findings
 
 A finding is one secret on one Server: the same secret seen again adds to its count and last sighting, recognised by
-a keyed fingerprint (HMAC-SHA-256 under a key Core makes for the installation; the key never leaves Core). The list
-shows each finding's kind, Server and origin (its container, unit, service or file), the masked line, when it was
-seen and how often, and its status. Credentials elsewhere in the line are masked too.
+a keyed fingerprint: 96 bits of HMAC-SHA-256 under a key Core makes for the installation. The key is kept sealed
+with Core's master key, like other stored secrets, and is never shown, logged, audited or exported; without it a
+fingerprint cannot be used to guess a short password offline. A key an earlier version kept unsealed is sealed the
+first time it is read, so existing fingerprints still match. The list shows each finding's kind, Server and origin
+(its container, unit, service or file), the masked line, when it was seen and how often, and its status. Every secret
+is replaced as a whole, so no character of it stays visible, and credentials elsewhere in the line are masked too. The
+line is masked before it is cut to about 400 characters around the secret, so a cut never leaves part of a secret
+readable.
 
 - **Resolved** means the secret was rotated. If the same secret is seen again, the finding opens again and raises a
   new alert.
@@ -67,7 +72,7 @@ seen and how often, and its status. Credentials elsewhere in the line are masked
 - **Open Again** reopens a finding.
 
 Marking findings needs an operator, the **Detection rules** or **Security analysis** right, or an administrator, and
-read access to the finding's Server. Every change is audited (`secrets.finding.status`) and resolves the finding's
+write access to the finding's Server; findings of no Server are marked by administrators. Every change is audited (`secrets.finding.status`) and resolves the finding's
 alert. Notes are at most 500 characters, with credentials in them masked.
 
 ## Alerts
@@ -80,8 +85,8 @@ from; it never holds the line or the secret. It resolves when the finding is mar
 
 With **Mask Secrets as Logs Arrive** on, Core masks what looks like a secret in every log line, and its attributes,
 before Observe stores it, whatever sent it. A masked secret is written as `[redacted:<kind>:<fingerprint>]`, so the
-scanner still records a finding for it without ever seeing the value. Lines stored before it was turned on are not
-changed. Lines over 64 KiB are checked in 64 KiB pieces, and a secret split across two pieces can be missed.
+scanner still records a finding for it without ever seeing the value; the scanner never reads such a marker as a
+secret of its own. Lines stored before it was turned on are not changed. Lines over 64 KiB are checked in 64 KiB pieces, and a secret split across two pieces can be missed.
 
 ## Who sees what
 

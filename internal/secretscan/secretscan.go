@@ -184,9 +184,21 @@ func Find(text string) []Match {
 		text = text[:MaxText]
 	}
 	var out []Match
+	// What a mask already wrote ([redacted], [redacted:kind] and
+	// [redacted:kind:fingerprint]) is not a secret: a fingerprint after a
+	// kind such as api_key would otherwise read as its value.
+	var masked [][]int
+	if strings.Contains(text, "[redacted") {
+		masked = anyMarker.FindAllStringIndex(text, -1)
+	}
 	taken := func(s, e int) bool {
 		for _, m := range out {
 			if s < m.End && e > m.Start {
+				return true
+			}
+		}
+		for _, m := range masked {
+			if s < m[1] && e > m[0] {
 				return true
 			}
 		}
@@ -293,6 +305,10 @@ func MaskWith(text string, with func(m Match, value string) string) (string, int
 	}
 	return b.String(), n
 }
+
+// anyMarker matches every masked value: [redacted], [redacted:kind] and
+// [redacted:kind:fingerprint].
+var anyMarker = regexp.MustCompile(`\[redacted(?::[a-z_]{2,20}(?::[0-9a-f]{24})?)?\]`)
 
 // markerPattern matches what MaskWith writes for Marker.
 var markerPattern = regexp.MustCompile(`\[redacted:([a-z_]{2,20}):([0-9a-f]{24})\]`)

@@ -170,12 +170,17 @@ func (secretScanNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 			skipped++
 			continue
 		}
-		if total += ref.Size; total > secretScanTotal {
+		// The item's own size may be wrong (an earlier node can write it):
+		// the bytes actually read count toward the total.
+		if total+max(ref.Size, 0) > secretScanTotal {
 			return nil, fmt.Errorf("the files are over %d MiB in all; scan fewer at a time", secretScanTotal>>20)
 		}
 		body, err := c.ReadFile(ctx, ref, secretScanFileSize)
 		if err != nil {
 			return nil, fmt.Errorf("item %d: %w", i, err)
+		}
+		if total += int64(len(body)); total > secretScanTotal {
+			return nil, fmt.Errorf("the files are over %d MiB in all; scan fewer at a time", secretScanTotal>>20)
 		}
 		fs, text := scanFile(name, body)
 		if !text {

@@ -124,4 +124,12 @@ func TestMaskWithMarkers(t *testing.T) {
 	if ms, _ := FindMarkers("[redacted:nonsense:0123456789abcdef01234567]"); len(ms) != 0 {
 		t.Errorf("unknown kind read as a marker")
 	}
+	// A fingerprint after a kind named like a secret (api_key, private_key,
+	// password) is not read as that secret's value.
+	for _, k := range Kinds {
+		text := "seen " + Marker(k, "0123456789abcdef01234567") + " and [redacted:" + k + "] and [redacted]"
+		if got := Find(text); len(got) != 0 {
+			t.Errorf("marker of %s read as a secret: %+v", k, got)
+		}
+	}
 }

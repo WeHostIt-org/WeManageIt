@@ -154,6 +154,9 @@ type Module struct {
 	// see them (the vulnerabilities module); nil leaves the burn-down out of
 	// security reports. ok is false when the person may see none.
 	BurnDown func(ctx context.Context, u platform.User, envs []string, from, to time.Time) (b VulnBurnDown, ok bool, err error)
+	// Vault seals the secret scanner's fingerprint key; nil leaves scanning
+	// and masking without fingerprints (masking by kind only).
+	Vault *platform.Vault
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -176,6 +179,9 @@ type Module struct {
 	}
 	// hunts bounds the hunts running at once on this Core.
 	hunts chan struct{}
+	// huntBy counts each person's running hunts.
+	huntMu sync.Mutex
+	huntBy map[string]int
 }
 
 type cachedSettings struct {

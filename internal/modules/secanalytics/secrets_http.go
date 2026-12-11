@@ -169,6 +169,13 @@ func (m *Module) setSecretStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := list[0]
+	// Marking a finding changes it: the right alone is not enough, the
+	// person also needs write access to its Server (a finding of no Server
+	// is for administrators).
+	if !realAdmin(ctx, u) && (f.EnvironmentID == "" || !m.mayChangeServer(ctx, u, f.EnvironmentID)) {
+		platform.Error(w, 403, "Marking this finding needs write access to its Server")
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not mark the finding")

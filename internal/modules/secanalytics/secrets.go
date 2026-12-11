@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 
@@ -195,28 +197,66 @@ func (m *Module) MaskLog(ctx context.Context, text string) string {
 	return out
 }
 
+// secretKeyPurpose binds the sealed fingerprint key to what it is for.
+const secretKeyPurpose = "secanalytics.fingerprint"
+
+// secretKeyRow is the settings row holding the sealed fingerprint key.
+const secretKeyRow = "secanalytics.secretkey"
+
+var errNoVault = errors.New("the fingerprint key needs Core's master key")
+
 // secretKey is the key of the findings' fingerprints, made once per
-// installation and kept in the settings; it never leaves Core.
+// installation and kept sealed with Core's master key in the settings
+// ({"sealed": ...}); it is never returned, logged or audited. A key kept in
+// clear by an earlier version ({"key": ...}) is sealed in place the first
+// time it is read, so existing fingerprints still match.
 func (m *Module) secretKey(ctx context.Context) ([]byte, error) {
-	var hexKey string
-	err := m.DB.QueryRow(ctx, `SELECT value->>'key' FROM settings WHERE key='secanalytics.secretkey'`).Scan(&hexKey)
-	if err == nil && len(hexKey) == 64 {
-		return hex.DecodeString(hexKey)
+	if m.Vault == nil {
+		return nil, errNoVault
 	}
+	read := func() (sealed, plain string, err error) {
+		var raw []byte
+		if err = m.DB.QueryRow(ctx, `SELECT value FROM settings WHERE key=$1`, secretKeyRow).Scan(&raw); err != nil {
+			return "", "", err
+		}
+		var v struct {
+			Sealed string `json:"sealed"`
+			Key    string `json:"key"`
+		}
+		_ = json.Unmarshal(raw, &v)
+		return v.Sealed, v.Key, nil
+	}
+	sealed, plain, err := read()
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
-	b := make([]byte, 32)
-	if _, err = rand.Read(b); err != nil {
-		return nil, err
+	if err == nil && sealed == "" && len(plain) == 64 {
+		// Migrate a key kept in clear: seal it, only if nobody changed it.
+		raw, _ := json.Marshal(map[string]string{"sealed": m.Vault.SealFor(secretKeyPurpose, secretKeyRow, plain)})
+		if _, err = m.DB.Exec(ctx, `UPDATE settings SET value=$2 WHERE key=$1 AND value->>'key'=$3`, secretKeyRow, raw, plain); err != nil {
+			return nil, err
+		}
+		if sealed, _, err = read(); err != nil {
+			return nil, err
+		}
 	}
-	raw, _ := json.Marshal(map[string]string{"key": hex.EncodeToString(b)})
-	if _, err = m.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES('secanalytics.secretkey',$1) ON CONFLICT(key) DO NOTHING`, raw); err != nil {
-		return nil, err
+	if sealed == "" {
+		b := make([]byte, 32)
+		if _, err = rand.Read(b); err != nil {
+			return nil, err
+		}
+		raw, _ := json.Marshal(map[string]string{"sealed": m.Vault.SealFor(secretKeyPurpose, secretKeyRow, hex.EncodeToString(b))})
+		if _, err = m.DB.Exec(ctx, `INSERT INTO settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING`, secretKeyRow, raw); err != nil {
+			return nil, err
+		}
+		// Another Core may have written its key first.
+		if sealed, _, err = read(); err != nil {
+			return nil, err
+		}
 	}
-	// Another Core may have written its key first.
-	if err = m.DB.QueryRow(ctx, `SELECT value->>'key' FROM settings WHERE key='secanalytics.secretkey'`).Scan(&hexKey); err != nil {
-		return nil, err
+	hexKey, _, err := m.Vault.OpenFor(secretKeyPurpose, secretKeyRow, sealed)
+	if err != nil || len(hexKey) != 64 {
+		return nil, errors.New("the fingerprint key does not open with this master key")
 	}
 	return hex.DecodeString(hexKey)
 }
@@ -237,20 +277,87 @@ func originOf(labels map[string]string) string {
 }
 
 // excerptOf is a log line as a finding keeps it: every secret masked with
-// its kind, anything else that looks like a credential masked too, cut to
-// 400 characters around the first secret.
-func excerptOf(body string, first secretscan.Match) string {
-	start := max(0, first.Start-150)
-	end := min(len(body), first.End+250)
-	part := body[start:end]
-	masked := search.RedactText(secretscan.Mask(part, true))
-	if start > 0 {
-		masked = "…" + masked
+// its kind (never its fingerprint), anything else that looks like a
+// credential masked too, cut to about 400 bytes around the secret first.
+// Masking runs over the whole line before it is cut, so a cut never leaves
+// part of a secret readable.
+func excerptOf(body string, ms []secretscan.Match, first secretscan.Match) string {
+	if len(body) > secretscan.MaxText {
+		body = body[:secretscan.MaxText]
 	}
-	if end < len(body) {
-		masked += "…"
+	sorted := slices.Clone(ms)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Start < sorted[j].Start })
+	var b strings.Builder
+	last, at, mark := 0, -1, ""
+	for _, mt := range sorted {
+		if mt.Start < last || mt.End > len(body) {
+			continue
+		}
+		b.WriteString(body[last:mt.Start])
+		marker := "[redacted:" + mt.Kind + "]"
+		if mt == first {
+			at, mark = b.Len(), marker
+		}
+		b.WriteString(marker)
+		last = mt.End
 	}
-	return clip(masked, 600)
+	b.WriteString(body[last:])
+	masked := b.String()
+	if at < 0 {
+		return clip(search.RedactText(masked), 600)
+	}
+	prefix, suffix := masked[:at], masked[at+len(mark):]
+	// Only the text near the secret is redacted again; a piece cut out of
+	// the line loses its partial word at the cut.
+	cutPrefix, cutSuffix := len(prefix) > 2000, len(suffix) > 2000
+	if cutPrefix {
+		prefix = prefix[len(prefix)-2000:]
+		if i := strings.IndexAny(prefix, " \t\n"); i >= 0 {
+			prefix = prefix[i:]
+		} else {
+			prefix = ""
+		}
+	}
+	if cutSuffix {
+		suffix = suffix[:2000]
+		if i := strings.LastIndexAny(suffix, " \t\n"); i >= 0 {
+			suffix = suffix[:i]
+		} else {
+			suffix = ""
+		}
+	}
+	prefix, suffix = search.RedactText(prefix), search.RedactText(suffix)
+	if len(prefix) > 150 {
+		prefix, cutPrefix = tailBytes(prefix, 150), true
+	}
+	if len(suffix) > 250 {
+		suffix, cutSuffix = clipBytes(suffix, 250), true
+	}
+	out := prefix + mark + suffix
+	if cutPrefix {
+		out = "…" + out
+	}
+	if cutSuffix {
+		out += "…"
+	}
+	return clip(out, 600)
+}
+
+// tailBytes is the last n bytes of s or fewer, starting at a whole rune.
+func tailBytes(s string, n int) string {
+	i := len(s) - n
+	for i < len(s) && !utf8.RuneStart(s[i]) {
+		i++
+	}
+	return s[i:]
+}
+
+// clipBytes is the first n bytes of s or fewer, ending at a whole rune.
+func clipBytes(s string, n int) string {
+	for n > 0 && n < len(s) && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // secretFound is one secret seen in one line.
@@ -291,7 +398,7 @@ func scanLines(key []byte, lines []*Record) []secretFound {
 				continue
 			}
 			seen[fp] = true
-			out = append(out, secretFound{env: rec.Env, server: rec.Server, kind: mt.Kind, fp: fp, origin: origin, excerpt: excerptOf(body, mt), at: rec.At})
+			out = append(out, secretFound{env: rec.Env, server: rec.Server, kind: mt.Kind, fp: fp, origin: origin, excerpt: excerptOf(body, ms, mt), at: rec.At})
 		}
 	}
 	return out

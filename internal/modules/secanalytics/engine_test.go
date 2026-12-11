@@ -86,6 +86,9 @@ CREATE TABLE IF NOT EXISTS agents(id text PRIMARY KEY,last_seen timestamptz NOT 
 	clock := func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
 	m.Now, fw.Now = clock, clock
 	m.Firewall = fw
+	if m.Vault, err = platform.NewVault(bytes.Repeat([]byte{7}, 32)); err != nil {
+		t.Fatal(err)
+	}
 	// Readers named reader-a read web-1 only.
 	m.CanRead = func(_ context.Context, user, kind, id string) bool {
 		return kind == "server" && id == f.envA && strings.HasPrefix(user, "reader-a")
