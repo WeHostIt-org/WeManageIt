@@ -119,6 +119,7 @@ Propose and Act need a connection that allows changes, and turning either on ask
 - It adds at most **Most Servers Added at Once** in one step, never past the most servers, and waits **Wait After a Scale-Out** before adding again. Below its least servers it adds them, a step at a time, without waiting for a signal.
 - It waits while a change of the pool is waiting, running or new servers are still enrolling, and after a failed change.
 - Every change goes through the same path as a person's: the kill switch, the change calendar (asked as an automatic change; a freeze stops it), the rails and the hourly caps, checked when it asks and again just before anything is sent. Its changes are audited as `autoscaler` (`cloud.pool.scale_out`).
+- Just before a pool's create is sent (however long its approval took), the pool is checked again: it must still be in Propose or Act, not stopped, still ask for that size, location and image, and still be below its most servers without the new one. Otherwise the create fails and nothing is sent.
 - Decisions are recorded before anything is asked for, in the same step, so a restart or a new active Core never asks twice. A decision not to act is recorded once, until its reason changes.
 
 **When it stops.** The pool's autoscaler stops, raises **Cloud Provisioning Needs Attention** and waits for an administrator to press **Resume Autoscaling** in the pool's details (which asks you to sign in again and is audited as `cloud.pool.resume`) when:

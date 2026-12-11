@@ -835,6 +835,14 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 		}
 		return err
 	}
+	// A pool's create, asked for by the autoscaler, again against the pool
+	// as it is now: one approved after the pool was stopped, turned to Off
+	// or Simulate, given a smaller maximum or another size is not sent.
+	if o.origin == "autoscale" {
+		if why := m.poolMayCreate(ctx, tx, o); why != "" {
+			return refuse(why + "; nothing was sent")
+		}
+	}
 	if m.Install == nil {
 		return refuse("New servers cannot enrol in this edition; nothing was sent")
 	}

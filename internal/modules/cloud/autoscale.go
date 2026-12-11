@@ -514,6 +514,37 @@ func (m *Module) scaleOut(ctx context.Context, p Pool, now time.Time, d decision
 	m.syncSoon("")
 }
 
+// poolMayCreate is checked, for a create the autoscaler asked for, under
+// the connection's lock just before it is sent: the pool still exists,
+// still proposes or acts and is not stopped, still asks for servers of
+// this size, location and image, and is still below its most servers
+// without this one. An approval answered long after it was asked cannot
+// grow a pool someone has since turned off or shrunk.
+func (m *Module) poolMayCreate(ctx context.Context, tx pgx.Tx, o opRow) string {
+	var typ, location, image, mode, state string
+	var maxSize int
+	if err := tx.QueryRow(ctx, `SELECT type,location,image,mode,state,max_size FROM cloud_pools WHERE id::text=$1 AND archived_at IS NULL FOR SHARE`, o.poolID).
+		Scan(&typ, &location, &image, &mode, &state, &maxSize); err != nil {
+		return "The pool is gone"
+	}
+	switch {
+	case mode != "propose" && mode != "act":
+		return "The pool's autoscaling is no longer on"
+	case state != "ok":
+		return "The pool's autoscaling stopped"
+	case typ != o.request["type"] || location != o.request["location"] || image != o.request["image"]:
+		return "The pool now asks for another size, location or image"
+	}
+	var others int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cloud_servers WHERE pool_id::text=$1 AND id::text<>$2 AND state = ANY($3)`, o.poolID, o.server, liveStates).Scan(&others); err != nil {
+		return "Could not read the pool's servers"
+	}
+	if others >= maxSize {
+		return fmt.Sprintf("The pool already has its most servers (%d)", maxSize)
+	}
+	return ""
+}
+
 // stopPool stops a pool's autoscaling until an administrator resumes it,
 // ends its drains and raises an alert.
 func (m *Module) stopPool(ctx context.Context, p Pool, reason, level string) {
