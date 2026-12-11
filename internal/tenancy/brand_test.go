@@ -51,10 +51,17 @@ func TestSignInText(t *testing.T) {
 	if _, ok := signInText("bad\x00text"); ok {
 		t.Fatal("a control character passed")
 	}
-	if _, ok := signInText("bidi‮text"); !ok {
-		// Format characters are not control characters; the page shows the
-		// text as text, so they cannot inject markup.
-		t.Log("bidi override refused")
+	// Invisible format characters could make the text read as something it
+	// is not (an address reversed by a bidi override): refused.
+	for _, s := range []string{"bidi\u202etext", "isolate\u2066x\u2069", "zero\u200bwidth", "mark\u200f", "bom\ufeff", "line\u2028sep", "bad\ufffd"} {
+		if _, ok := signInText(s); ok {
+			t.Errorf("%q passed", s)
+		}
+	}
+	for _, s := range []string{"emoji 👩\u200d💻", "می\u200cخواهم", "Ünïcödé text"} {
+		if _, ok := signInText(s); !ok {
+			t.Errorf("%q refused", s)
+		}
 	}
 	if _, ok := signInText(strings.Repeat("é", 501)); ok {
 		t.Fatal("501 characters passed")
