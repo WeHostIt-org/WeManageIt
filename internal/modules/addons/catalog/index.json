@@ -19,6 +19,8 @@
     "meilisearch",
     "valkey",
     "openbao",
-    "step-ca"
+    "step-ca",
+    "suricata",
+    "zeek"
   ]
 }

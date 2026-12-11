@@ -138,7 +138,7 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
@@ -196,6 +196,10 @@ type Module struct {
 	Ingress func(ctx context.Context) (map[string]IngressRoute, error)
 	// CanExecute checks a person's execute access to a Server.
 	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	// CanWrite checks a person's write access to a Server. A right opens its
+	// routes without the Server's own resource check, so routes that change
+	// what happens on a Server ask this (or CanExecute) themselves.
+	CanWrite func(ctx context.Context, userID, env string) bool
 	// StepUp asks for a recent sign-in, answering the request when there
 	// was none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
@@ -226,6 +230,15 @@ type Module struct {
 	ActiveUser func(ctx context.Context, id string) (platform.User, bool)
 	NeverBan   func(ctx context.Context) ([]string, int)
 	PublicURL  func(ctx context.Context) string
+
+	// FW7, intrusion detection. IDSRead reads a Server's Suricata and Zeek
+	// logs through its agent; IDSApply, IDSConfirm and IDSRollback change
+	// WeManageIt's Suricata rule files there (the agent restores them by
+	// itself unless confirmed).
+	IDSRead     func(ctx context.Context, agent string, in agentprotocol.IDSReadRequest) (agentprotocol.IDSRead, error)
+	IDSApply    func(ctx context.Context, agent string, in agentprotocol.IDSApplyRequest) (agentprotocol.IDSApplyResult, error)
+	IDSConfirm  func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
+	IDSRollback func(ctx context.Context, agent string, in agentprotocol.FirewallChangeRequest) (agentprotocol.FirewallChangeResult, error)
 
 	mu         sync.Mutex
 	blocks     []BlockSource
@@ -361,6 +374,22 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/firewall/cloudflare/connections/{id}/writes", m.setCloudflareWrites)
 	mux.HandleFunc("POST /api/firewall/cloudflare/changes/preview", m.previewCloudflare)
 	mux.HandleFunc("POST /api/firewall/cloudflare/changes", m.requestCloudflare)
+	// FW7: intrusion detection.
+	mux.HandleFunc("GET /api/firewall/ids", m.idsView)
+	mux.HandleFunc("GET /api/firewall/ids/alerts", m.idsAlerts)
+	mux.HandleFunc("GET /api/firewall/ids/alerts/{id}", m.idsAlert)
+	mux.HandleFunc("GET /api/firewall/ids/alerts/{id}/packet", m.idsPacket)
+	mux.HandleFunc("GET /api/firewall/ids/records", m.idsRecords)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/ids/refresh", m.refreshIDS)
+	mux.HandleFunc("GET /api/firewall/ids/rulesets", m.listIDSRuleSets)
+	mux.HandleFunc("POST /api/firewall/ids/rulesets", m.createIDSRuleSet)
+	mux.HandleFunc("PUT /api/firewall/ids/rulesets/{id}", m.saveIDSRuleSet)
+	mux.HandleFunc("POST /api/firewall/ids/rulesets/{id}/archive", m.archiveIDSRuleSet)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/ids/changes/preview", m.previewIDSChange)
+	mux.HandleFunc("POST /api/environments/{id}/firewall/ids/changes", m.requestIDSChange)
+	mux.HandleFunc("GET /api/firewall/ids/changes", m.listIDSChanges)
+	mux.HandleFunc("POST /api/firewall/ids/changes/{id}/keep", m.keepIDSChange)
+	mux.HandleFunc("POST /api/firewall/ids/changes/{id}/rollback", m.rollbackIDSChange)
 }
 
 // Settings are Firewall Management's settings, kept in the settings table
@@ -463,6 +492,22 @@ type Settings struct {
 	CloudflareSelfApproval   bool     `json:"cloudflareSelfApproval"`
 	// UnderAttackHours is the longest Under Attack period (1–168).
 	UnderAttackHours int `json:"underAttackHours"`
+	// IDSChanges turns intrusion detection rule changes on (FW7). Off by
+	// default; turning it off is the kill switch: changes waiting are
+	// cancelled and changes in their window rolled back.
+	IDSChanges bool `json:"idsChanges"`
+	// IDSApproval is when an IDS rule change waits for Approvals: broad (a
+	// group turned off, a wide suppression, many signatures turned off, or
+	// more than 20 changed lines), always, or never.
+	IDSApproval       string   `json:"idsApproval"`
+	IDSApprovalGroups []string `json:"idsApprovalGroups"`
+	IDSSelfApproval   bool     `json:"idsSelfApproval"`
+	// PacketDays is how long packets that raised alerts are kept (1-30, at
+	// most FullIPDays).
+	PacketDays int `json:"packetDays"`
+	// IDSAlertSeverity raises an alert for IDS alerts of this severity or
+	// worse (1 is the most severe, 3 the least).
+	IDSAlertSeverity int `json:"idsAlertSeverity"`
 	Version          int `json:"version"`
 }
 
@@ -470,7 +515,8 @@ func defaultSettings() Settings {
 	return Settings{Live: true, BackgroundSeconds: 60, ReadLogs: true, EventDays: 90, FullIPDays: FullIPDays, EventsPerMinute: 6000, Sources: map[string]bool{}, CountDays: 7, CloudflareSeconds: 300,
 		ExposureSeconds: 300, CertDays: 21, ScanRate: 10, ScanConcurrency: 4, ScanApproval: "broad", ScanApprovalGroups: []string{},
 		RuleWindowSeconds: 120, RuleApproval: "broad", RuleApprovalGroups: []string{}, ManagementSources: []string{}, SSHPorts: []int{22},
-		ResponseApproval: "always", ResponseApprovalGroups: []string{}, CloudflareApproval: "always", CloudflareApprovalGroups: []string{}, UnderAttackHours: 24}
+		ResponseApproval: "always", ResponseApprovalGroups: []string{}, CloudflareApproval: "always", CloudflareApprovalGroups: []string{}, UnderAttackHours: 24,
+		IDSApproval: "broad", IDSApprovalGroups: []string{}, PacketDays: 7, IDSAlertSeverity: 1}
 }
 
 func (s *Settings) normalize() {
@@ -549,6 +595,18 @@ func (s *Settings) normalize() {
 	if s.UnderAttackHours == 0 {
 		s.UnderAttackHours = d.UnderAttackHours
 	}
+	if s.IDSApproval == "" {
+		s.IDSApproval = d.IDSApproval
+	}
+	if s.IDSApprovalGroups == nil {
+		s.IDSApprovalGroups = []string{}
+	}
+	if s.PacketDays == 0 {
+		s.PacketDays = min(d.PacketDays, s.FullIPDays)
+	}
+	if s.IDSAlertSeverity == 0 {
+		s.IDSAlertSeverity = d.IDSAlertSeverity
+	}
 }
 
 func (s Settings) validate() error {
@@ -601,6 +659,14 @@ func (s Settings) validate() error {
 		return errors.New("At most 20 approval groups")
 	case s.UnderAttackHours < 1 || s.UnderAttackHours > 168:
 		return errors.New("Under Attack mode lasts 1–168 hours")
+	case s.IDSApproval != "broad" && s.IDSApproval != "always" && s.IDSApproval != "never":
+		return errors.New("Intrusion detection rule changes wait for approval when broad, always or never")
+	case len(s.IDSApprovalGroups) > 20:
+		return errors.New("At most 20 approval groups")
+	case s.PacketDays < 1 || s.PacketDays > 30 || s.PacketDays > s.FullIPDays:
+		return errors.New("Packets are kept 1–30 days, and no longer than full addresses")
+	case s.IDSAlertSeverity < 1 || s.IDSAlertSeverity > 3:
+		return errors.New("Intrusion detection alerts are raised from severity 1, 2 or 3")
 	}
 	for _, src := range s.ManagementSources {
 		if _, err := fwrules.ParsePrefix(src); err != nil {
@@ -747,6 +813,10 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		// The kill switch for rule changes: waiting changes are cancelled,
 		// changes in their window rolled back.
 		go m.stopAllChanges(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
+	}
+	if before.IDSChanges && !in.IDSChanges {
+		// The kill switch for intrusion detection rule changes.
+		go m.stopAllIDSChanges(context.WithoutCancel(ctx), platform.CurrentUser(r).Username)
 	}
 	if before.CloudflareWrites && !in.CloudflareWrites {
 		// The kill switch for Cloudflare changes.

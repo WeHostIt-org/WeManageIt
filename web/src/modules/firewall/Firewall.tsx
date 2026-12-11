@@ -1,4 +1,4 @@
-// Firewall Management (docs/FIREWALL.md), phases FW1 to FW6: read-only, but
+// Firewall Management (docs/FIREWALL.md), phases FW1 to FW7: read-only, but
 // for the external scan (Exposure), which only connects, and rule sets
 // (Managed.tsx), which write WeManageIt's own nftables table, active
 // response (Response.tsx), which bans through CrowdSec's and Fail2ban's
@@ -49,6 +49,7 @@ import { ManagedPanel, RuleChangesSettings, RuleSetsTab } from "./Managed";
 import { LiveBar, useLiveRead, useNow } from "./live";
 import { ThreatIntelTab } from "./ThreatIntel";
 import { ResponseSettings, ResponseTab } from "./Response";
+import { IDSSettings, IDSTab } from "./IDS";
 
 type TabId =
   | "overview"
@@ -60,6 +61,7 @@ type TabId =
   | "rulesets"
   | "threat"
   | "response"
+  | "ids"
   | "cloudflare"
   | "settings";
 
@@ -73,6 +75,7 @@ function tabFromHash(): TabId {
     t === "rulesets" ||
     t === "threat" ||
     t === "response" ||
+    t === "ids" ||
     t === "cloudflare" ||
     t === "settings"
     ? t
@@ -1053,6 +1056,7 @@ function SettingsTab() {
       </Panel>
       <RuleChangesSettings s={s} set={set} />
       <ResponseSettings s={s} set={set} />
+      <IDSSettings s={s} set={set} />
       <Panel title="GeoIP">
         <div className="form-grid">
           <label className="check">
@@ -1158,6 +1162,7 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "rulesets", label: "Rule Sets" },
     { id: "threat", label: "Threat Intel" },
     { id: "response", label: "Active Response" },
+    { id: "ids", label: "Intrusion Detection" },
     ...(admin
       ? [
           { id: "cloudflare", label: "Cloudflare" },
@@ -1180,7 +1185,7 @@ export default function FirewallPage({ user }: { user: User }) {
         helpDoc="firewall"
         eyebrow="SECURITY"
         title="Firewall"
-        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure, threat intel and Cloudflare events across your Servers, rule sets for WeManageIt's own firewall table, and active response."
+        description="Host firewalls, blocked addresses, traffic, proxy refusals, exposure, intrusion detection, threat intel and Cloudflare events across your Servers, rule sets for WeManageIt's own firewall table, and active response."
       />
       <ErrorBox error={error} />
       <Tabs label="Firewall" tabs={tabs} active={tab} onChange={choose}>
@@ -1246,6 +1251,7 @@ export default function FirewallPage({ user }: { user: User }) {
         {tab === "proxy" && <ProxyTab />}
         {tab === "threat" && <ThreatIntelTab admin={admin} />}
         {tab === "response" && <ResponseTab admin={admin} />}
+        {tab === "ids" && <IDSTab />}
         {tab === "exposure" && <ExposureTab user={user} />}
         {tab === "rulesets" && (
           <RuleSetsTab

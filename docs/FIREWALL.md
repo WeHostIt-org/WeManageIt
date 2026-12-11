@@ -4,16 +4,21 @@
 which one is in control, the rules in their own words and in one common form, the addresses blocked across every
 source, and firewall events such as blocked connections. It also reads the access logs of Traefik and Pangolin in front
 of your services, Cloudflare's security events for your zones, and, where you turn it on, which addresses, ports,
-processes and containers each Server talks to. **Exposure** compares what each Server is declared to expose with what it
+processes and containers each Server talks to. **Intrusion Detection** shows what Suricata and Zeek see on the network.
+**Exposure** compares what each Server is declared to expose with what it
 actually exposes, raises findings with an owner and an expiry, and can test it from outside with an external scan.
 
-Reading changes nothing. This page changes only three things, each off until an administrator turns it on:
-WeManageIt's own nftables table on a Server, through [Rule Sets and Changes](#rule-sets-and-changes); bans made by
+Reading changes nothing. This page changes only four things, each off until an administrator turns it on:
+WeManageIt's own nftables table on a Server, through [Rule Sets and Changes](#rule-sets-and-changes); WeManageIt's own
+Suricata rule files, through [intrusion detection rule changes](#rule-changes); bans made by
 [Active Response](#active-response), which go only through the [CrowdSec](CROWDSEC.md) and [Fail2ban](FAIL2BAN.md)
 modules' own checks; and [Cloudflare changes](#cloudflare-changes): IP access rules and Under Attack mode that
 WeManageIt made, each with an end date. No other rule is ever added, removed or reordered: not UFW's, firewalld's,
 Docker's or yours, nothing in a proxy, and nothing else in a Cloudflare zone. The [external scan](#external-scan) is
 off until an administrator turns it on and only connects to ports.
+
+[Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
+long as, and with addresses truncated like, the events.
 
 ## What is read
 
@@ -519,6 +524,93 @@ that never attacked you:
 The preview warns when forgeable sources alone can meet a rule's condition. Ask for a second source that needs a
 connection (**Minimum Sources** 2) or a threat intel feed.
 
+## Intrusion Detection
+
+The **Intrusion Detection** tab shows what the [Suricata and Zeek add-ons](ADDONS.md#the-catalog) see on your Servers:
+alerts by signature and severity, flows, and DNS, TLS and HTTP records. Both run as passive sensors: they watch a copy of
+the traffic on one network interface and **block nothing**. Bans stay with Fail2ban, CrowdSec and Cloudflare, through
+[Active Response](#active-response).
+
+### What it covers
+
+Suricata and Zeek watch the interface you choose when installing them, usually the one with the Server's public address.
+
+- They see traffic to ports Docker publishes, before Docker forwards it.
+- They do not see traffic between containers on the same Docker network: it never crosses that interface.
+- They see encrypted traffic only as metadata: the TLS server name and fingerprints, not the content.
+
+The tab says this above its panels.
+
+### Setting it up
+
+1. Install **Suricata** (and, if you want DNS, TLS and HTTP records from it too, **Zeek**) from
+   **Marketplace → Core Add-Ons** on each Server to watch. Both are privileged: they run in the host's network
+   namespace, so installing them asks you to sign in again and is audited.
+2. In the Server's **Collection** on this tab, keep **Intrusion Detection** on (it is on by default). The agent reads
+   the JSON logs the add-ons write to `/var/log/wmi-suricata` and `/var/log/wmi-zeek` every background interval, keeps
+   only what is new, and removes log files older than 24 hours from those folders. The add-ons write those folders,
+   so the agent never follows a link there: it opens each folder and file without following symlinks, reads and
+   removes only regular files with one link whose names match its own patterns (`eve-YYYYMMDD-HH.json`, Zeek's
+   `dns.log`, `ssl.log`, `http.log` and its rotated logs), and skips links, FIFOs and devices. One read takes at most
+   8 MiB of log, 200,000 lines and 20 seconds; lines over 1 MiB, or that are not JSON, are counted as unparsed.
+3. Optionally:
+   - **Flows for Traffic**: use Suricata's flows for the [Traffic](#traffic) tab instead of sampling. It cannot be on
+     together with traffic sampling.
+   - **Keep Packets**: keep the packet behind each alert (at most 16 KiB, 50 a read) so it can be downloaded as a pcap
+     file. Packets may hold payloads; they are kept for **Keep Packets** days (7 by default) and never longer than full
+     addresses.
+
+Each Server keeps at most 20,000 alerts, 100,000 DNS, TLS and HTTP records and 1,000 packets a day (UTC), and one read
+at most 500 alerts, 1,000 records and 50 packets, whatever the agent sends. Past that, what arrives is counted as
+dropped, not kept, and the Server shows **Capped** until the day ends; its intrusion detection alert is still raised.
+
+### What the tab shows
+
+- **Servers**: each Server's engines, their state and mode, the interface, freshness and the bound rule set, with
+  **Collection**, **Preview Change**, **Keep** and **Roll Back**.
+- Alerts in the period by severity (high, medium, low), and over time.
+- **Alerts**: the newest alerts, filtered by Server, severity, signature or address. **Details** shows the alert with
+  the DNS, TLS and HTTP records of the same addresses around it, and **Download Packet** when a packet was kept.
+- **Signatures**: the signatures that fired most, with how many alerts, Servers and source addresses.
+- **TLS Fingerprints**: JA3, JA3S and JA4 fingerprints seen, marked **New** when first seen in the last day on a
+  Server watched for longer.
+- **DNS Anomalies**: names over 100 characters or with a label over 50, names whose first label looks random (at least
+  20 characters and 3.8 bits of entropy a character), and bursts of at least 50 names that do not exist from one
+  address in one read.
+- **Rule Sets** and **Changes**: see [Rule changes](#rule-changes) below.
+
+Long lists show their first 25 rows (5 on a phone, where rows are cards); **Show All** opens the rest. A Server past
+its daily storage cap shows **Capped**.
+
+It updates as alerts arrive; **Pause** stops that.
+
+Each alert is also a security event with the source `ids`. When a Server has alerts of the severity set in **Alert
+On Severity** (high by default), it raises a **Firewall intrusion detection alert**; it is resolved after an hour
+without one.
+
+### Rule changes
+
+An **intrusion detection rule set** turns off ET Open rule groups or single signatures, sets thresholds and
+suppressions, and adds custom signatures. Custom signatures are typed fields (protocol, addresses, ports, content,
+message, SID from 1,000,000): WeManageIt writes the rule text itself, and every custom signature only alerts. Free
+rule text is refused.
+
+Applying a rule set to a Server uses the same guarded path as [firewall rule changes](#applying-a-change):
+
+- **Rule Changes for Intrusion Detection** is off until an administrator turns it on; turning it off cancels changes
+  waiting and rolls back changes in their window.
+- **Preview Change** shows what changes, whether it is broad (it turns off a whole group, more than 50 signatures at once, or suppresses a signature for a
+  network wider than a /24 or /48)
+  and a digest. Applying needs the digest and the Server's and rule set's names typed back, a recent sign-in, the
+  change calendar and, when the policy asks, an approval.
+- It is refused when Suricata runs inline (a rule could then drop traffic), when it is not running, or when the
+  Server's agent does not allow it (`-ids-manage`).
+- The agent writes only WeManageIt's own files in `/etc/wmi-suricata`, merges them with `suricata-update` and reloads
+  Suricata's rules, with fixed commands and no shell. It keeps the previous rules and restores them by itself unless
+  Core confirms the change in time over a fresh connection, or if Suricata loads no rules.
+- **Keep** confirms a change set to wait for you; **Roll Back** restores the previous rules while it waits.
+
+Every change is audited with a bounded diff.
 ## How fresh it is
 
 Live views stay within 5 seconds of the Server:
@@ -553,6 +645,7 @@ When a read fails, the last rules stay on the page, marked with the failure and 
 - **Exposure**: see [Exposure](#exposure) above: findings, the map and its table, expected ports and external scans.
 - **Rule Sets**: see [Rule Sets and Changes](#rule-sets-and-changes) above: rule sets, the Servers they are bound to and
   recent changes.
+- **Intrusion Detection**: see [Intrusion Detection](#intrusion-detection) above.
 - **Threat Intel**: see [Threat Intel](#threat-intel) above: feeds, their state and entries, recent matches and
   **Look Up**.
 - **Active Response**: see [Active Response](#active-response) above: rules with their mode and last run, bans in force,
@@ -601,6 +694,9 @@ counts for the ones left out. Each source can be turned off in the settings.
   and kept as long as events.
 - Active responses and Cloudflare change records that have ended are truncated the same way after the full-address
   period and kept as long as events. A ban in force keeps its full address until it ends.
+- Intrusion detection alerts, records and DNS anomalies are truncated like events after the full-address period and
+  kept as long as events; packets behind alerts are kept for **Keep Packets** days (1 to 30, never longer than full
+  addresses), and each download is audited.
 - Searching for an address still finds truncated events in its network.
 
 ## GeoIP
@@ -651,6 +747,12 @@ download at another HTTPS address holding the same files; private and internal a
 | Cloudflare Approval Groups | Administrators | Up to 20 groups |
 | Requester May Approve Cloudflare Changes | Off | |
 | Longest Under Attack Period | 24 hours | 1–168 |
+| Rule Changes for Intrusion Detection | Off | The kill switch: turning it off cancels changes waiting and rolls back changes in their window |
+| Intrusion Detection Changes Need Approval | When broad | When broad, always or never |
+| Intrusion Detection Approval Groups | Administrators and operators | Up to 20 groups |
+| Requester May Approve Intrusion Detection Changes | Off | |
+| Keep Packets | 7 days | 1–30, at most Keep Full Addresses |
+| Alert On Severity | High | High, high and medium, or all |
 
 Saving needs the version you opened (another administrator's change in between is refused) and is audited, as is
 **Update GeoIP Now**.
@@ -665,6 +767,12 @@ Exposure shows Servers you may read, their findings and their scans (a scan only
 covers and its vantage point). DNS records pointing at no Server of yours are for administrators only.
 
 Rule sets list only the bound Servers you may read; changes are listed only for Servers you may read.
+
+Intrusion detection shows only Servers you may read, and their alerts, records, fingerprints and anomalies. Managing
+its rule sets and changes needs the **Intrusion detection rules** right (or an administrator) and run access to the
+Server; downloading a packet needs the **Intrusion detection evidence** right (or an administrator) and read access.
+
+Collection settings and expected ports need their right and write access to the Server; reading them needs read access.
 
 Everyone signed in sees the threat intel feeds, without their addresses, and may look an address up. Matches are shown
 only when seen on Servers you may read; a match seen only in Cloudflare events is for administrators. Adding, changing,
@@ -688,9 +796,10 @@ wmi firewall rulesets          # rule sets, their Servers and drift
 wmi firewall changes [--server NAME]  # recent rule changes and their outcome
 wmi firewall feeds             # threat intel feeds and their state
 wmi firewall responses [--rule NAME]  # active response rules and recent responses
+wmi firewall ids [--server NAME] [--hours 24]  # intrusion detection sensors, alerts and top signatures
 ```
 
-The command line only reads rule sets, changes, feeds and responses; applying a change, enforcing a rule and changing
+The command line only reads rule sets, changes, feeds, responses and intrusion detection; applying a change, enforcing a rule and changing
 Cloudflare need the preview and confirmation on the page.
 
 `watch` follows every event source, refused proxy requests and Cloudflare events included.

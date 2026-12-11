@@ -130,10 +130,36 @@ Everything else is left to a person, and Core enforces it as well as the app ([E
 ## Firewall
 
 WeSecureIt includes [Firewall](FIREWALL.md): each Server's host firewall, blocked addresses, firewall events and, where
-turned on, traffic, read through the agents, threat intel feeds, and, each off until an administrator turns it on,
-WeManageIt's own rule table, active response and Cloudflare changes. CrowdSec's decisions are one of its block
+turned on, traffic, read through the agents, threat intel feeds, intrusion detection from the Suricata and Zeek
+add-ons, and, each off until an administrator turns it on, WeManageIt's own rule table and Suricata rule files, active
+response and Cloudflare changes. CrowdSec's decisions are one of its block
 sources and active response bans through CrowdSec and Cloudflare; WeSecureIt has no Fail2ban module, so Fail2ban's
 bans are neither a source nor a way to ban.
+
+## Detections
+
+WeSecureIt includes [Detections](DETECTIONS.md): detection rules over the firewall's security events, sampled traffic
+and the audit trail, imported from Sigma or written here, whose hits raise alerts. WeSecureIt runs no Observe, so rules
+over logs (several starter rules among them) wait for their source and say so.
+
+## File Integrity
+
+WeSecureIt includes [File Integrity](FILE-INTEGRITY.md): on the Servers where you turn it on, the agent reports
+changes to system files, SSH keys, scheduled jobs, services, sudo rules, users and groups, kernel modules and
+containers with host access, as metadata and hashes, never file contents. Detection rules over these changes raise
+alerts.
+
+## Cases
+
+WeSecureIt includes [Cases](CASES.md): security investigations with a timeline of hits, alerts, stored records, notes,
+tasks and files, response targets and exports. WeSecureIt has no Incidents, so Cases there do not link to one.
+
+## Assessments
+
+WeSecureIt includes [Assessments](ASSESSMENTS.md): on the Servers where you turn it on, the agent's read-only facts
+are checked against hardening packs (SSH, kernel settings, Docker, sudo, file permissions, time and audit rules), with
+scores, a daily trend, exceptions and a ranking of Servers by risk that joins vulnerabilities and exposure findings.
+WeSecureIt has no Compliance pages, so exceptions are asked for on Assessments and approved on **Approvals**.
 
 ## CrowdSec
 

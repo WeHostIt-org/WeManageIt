@@ -17,7 +17,7 @@ func TestCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "alloy-gateway", "alloy-profiler", "pyroscope", "renderer", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey", "openbao", "step-ca"}
+	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "alloy-gateway", "alloy-profiler", "pyroscope", "renderer", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey", "openbao", "step-ca", "suricata", "zeek"}
 	got := []string{}
 	for _, a := range c.Addons {
 		got = append(got, a.ID)
@@ -337,6 +337,58 @@ func TestApprise(t *testing.T) {
 	for _, line := range append([]string{a.Note}, a.Connect...) {
 		if strings.Contains(a.display(line), values["ADMIN_PASSWORD"]) {
 			t.Errorf("%q shows the password", line)
+		}
+	}
+}
+
+// TestIDSAddonsConfined: the intrusion detection sensors run with the
+// capabilities raw capture needs and no more: not privileged, no published
+// ports, no new privileges, and host paths only in WeManageIt's own log
+// and rule directories (the rule files read-only).
+func TestIDSAddonsConfined(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := map[string]string{"/var/log/wmi-suricata": "rw", "/etc/wmi-suricata": "ro", "/var/lib/wmi-suricata": "rw", "/var/log/wmi-zeek": "rw"}
+	for _, a := range c.Addons {
+		if a.ID != "suricata" && a.ID != "zeek" {
+			continue
+		}
+		var doc struct {
+			Services map[string]struct {
+				Privileged  bool     `yaml:"privileged"`
+				Ports       []any    `yaml:"ports"`
+				CapAdd      []string `yaml:"cap_add"`
+				CapDrop     []string `yaml:"cap_drop"`
+				SecurityOpt []string `yaml:"security_opt"`
+				Volumes     []string `yaml:"volumes"`
+				PID         string   `yaml:"pid"`
+				Devices     []any    `yaml:"devices"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal([]byte(a.Definition), &doc); err != nil {
+			t.Fatalf("%s: %v", a.ID, err)
+		}
+		for name, s := range doc.Services {
+			if s.Privileged || len(s.Ports) > 0 || s.PID != "" || len(s.Devices) > 0 {
+				t.Errorf("%s/%s: privileged, ports, pid or devices", a.ID, name)
+			}
+			if !slices.Equal(s.CapDrop, []string{"ALL"}) || !slices.Contains(s.SecurityOpt, "no-new-privileges:true") {
+				t.Errorf("%s/%s: cap_drop %v security_opt %v", a.ID, name, s.CapDrop, s.SecurityOpt)
+			}
+			for _, cap := range s.CapAdd {
+				if cap != "NET_ADMIN" && cap != "NET_RAW" && cap != "SYS_NICE" {
+					t.Errorf("%s/%s: capability %s", a.ID, name, cap)
+				}
+			}
+			for _, v := range s.Volumes {
+				parts := strings.Split(v, ":")
+				mode, ok := allowed[parts[0]]
+				if !ok || (mode == "ro") != (len(parts) == 3 && parts[2] == "ro") {
+					t.Errorf("%s/%s: host path %s", a.ID, name, v)
+				}
+			}
 		}
 	}
 }

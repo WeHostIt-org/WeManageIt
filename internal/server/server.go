@@ -83,6 +83,7 @@ import (
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/modules/schedules"
 	"wemanageit/internal/modules/search"
+	"wemanageit/internal/modules/secanalytics"
 	"wemanageit/internal/modules/servicelogs"
 	"wemanageit/internal/modules/settings"
 	"wemanageit/internal/modules/software"
@@ -1661,6 +1662,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return out, err
 	}
 	firewallModule.CanExecute, firewallModule.StepUp = a.CanExecute, a.Recent
+	firewallModule.CanWrite = a.CanWrite
 	firewallModule.OpenApproval, firewallModule.CloseApproval = approvalModule.Open, approvalModule.Close
 	firewallModule.Raise, firewallModule.Resolve = alertModule.Raise, alertModule.Resolve
 	approvalModule.RegisterKind(firewall.ScanApprovalKind, approvals.Kind{Permit: firewallModule.ApprovalPermit, Resolved: firewallModule.ApprovalResolved})
@@ -1668,6 +1670,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	firewallModule.Apply, firewallModule.Confirm, firewallModule.Rollback = agentModule.FirewallApply, agentModule.FirewallConfirm, agentModule.FirewallRollback
 	firewallModule.AgentApproved = agentModule.Approved
 	approvalModule.RegisterKind(firewall.RulesApprovalKind, approvals.Kind{Permit: firewallModule.ChangeApprovalPermit, Resolved: firewallModule.ChangeApprovalResolved})
+	// FW7: intrusion detection logs read through the agents, and Suricata
+	// rule changes on the same guarded path as FW5.
+	firewallModule.IDSRead = agentModule.IDSRead
+	firewallModule.IDSApply, firewallModule.IDSConfirm, firewallModule.IDSRollback = agentModule.IDSApply, agentModule.IDSConfirm, agentModule.IDSRollback
+	approvalModule.RegisterKind(firewall.IDSApprovalKind, approvals.Kind{Permit: firewallModule.IDSApprovalPermit, Resolved: firewallModule.IDSApprovalResolved})
 	// FW6: active response bans only through CrowdSec's and Fail2ban's own
 	// guarded paths (registered below where the edition runs them) and
 	// Cloudflare changes, run as the person who enforced the rule.
@@ -2125,6 +2132,55 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		}
 	}
 	dashboardModule.FetchGrafanaCom = obsModule.FetchGrafanaCom
+	// Security analytics: detection rules over the firewall's event store,
+	// traffic, the audit trail and (where Observe runs) Observe's logs.
+	// A hit raises an alert; nothing here bans or blocks (docs/DETECTIONS.md).
+	secAnalytics, err := secanalytics.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	secAnalytics.Firewall, secAnalytics.CanRead, secAnalytics.CanWrite, secAnalytics.HasRight = firewallModule, a.CanRead, a.CanWrite, a.HasRight
+	secAnalytics.Raise, secAnalytics.Resolve = alertModule.Raise, alertModule.Resolve
+	// File integrity scans go through the agent, read-only (docs/FILE-INTEGRITY.md).
+	secAnalytics.FIMScan = agentModule.FIMScan
+	// Cases (docs/CASES.md) keep uploads in the binary data store Flows
+	// use, under an owner of their own, and link to Incidents as the person
+	// may see them.
+	secAnalytics.Files = caseFiles{flowModule}
+	// Configuration assessment (docs/ASSESSMENTS.md) runs Compliance's
+	// assessment packs through the agent's read-only facts and ranks
+	// Servers with Vulnerabilities' counts (as the reader may see them) and
+	// the firewall's exposure findings. Where the Compliance pages are not
+	// served (WeSecureIt), its waivers still expire on time from here.
+	secAnalytics.Assess = complianceModule
+	secAnalytics.VulnCounts = func(ctx context.Context, u platform.User, envs []string) (map[string]secanalytics.VulnCounts, error) {
+		in, err := vulnModule.ServerCounts(ctx, u, envs)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]secanalytics.VulnCounts, len(in))
+		for id, c := range in {
+			out[id] = secanalytics.VulnCounts(c)
+		}
+		return out, nil
+	}
+	if !has("compliance") {
+		secAnalytics.ExpireWaivers = complianceModule.ExpireWaivers
+	}
+	if has("incidents") {
+		secAnalytics.ReadIncident = func(r *http.Request, ref string) (secanalytics.IncidentRef, bool) {
+			i, _, ok := incidentModule.ReadIncident(r, ref)
+			if !ok {
+				return secanalytics.IncidentRef{}, false
+			}
+			return secanalytics.IncidentRef{ID: i.ID, Number: i.Number, Title: i.Title, State: i.State}, true
+		}
+	}
+	if has("observability") {
+		secAnalytics.Logs = secanalytics.ObserveLogs(obsModule.Store)
+	}
+	secAnalytics.Register(route("secanalytics", private))
+	lead("secanalytics", func(ctx context.Context) error { go secAnalytics.Run(ctx); return nil })
 	// A standalone edition keeps Observe to what it serves: no storage
 	// engines, collectors or profiles without add-ons, no container
 	// discovery without containers (WeObserveIt; observability/edition.go),

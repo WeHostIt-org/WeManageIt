@@ -491,6 +491,10 @@ func (e *Expected) normalize() error {
 }
 
 func (m *Module) getExpected(w http.ResponseWriter, r *http.Request) {
+	if env := r.PathValue("id"); !uuidLike(env) || !m.visibleTo(r.Context(), platform.CurrentUser(r))(env) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
 	e, err := m.readExpected(r.Context(), m.DB, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not read the expected ports")
@@ -519,6 +523,14 @@ func (m *Module) saveExpected(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := in.normalize(); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if !uuidLike(env) || !m.visibleTo(ctx, u)(env) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	if !m.canWrite(ctx, u, env) {
+		platform.Error(w, 403, "Declaring expected ports needs write access to the Server")
 		return
 	}
 	if _, err := m.targetOf(ctx, env); err != nil {

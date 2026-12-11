@@ -58,7 +58,7 @@ var Modules = []string{
 	"hosts",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
-	"proxmox", "registries", "replicas", "resources", "routes", "runbooks", "schedules", "search", "servicelogs",
+	"proxmox", "registries", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
 	"workers", "workspaces",
@@ -91,8 +91,10 @@ var standalone = map[string]struct {
 	Observe: {"WeObserveIt", "weobserveit", []string{"observability", "dashboards", "databases", "agents", "environments"}},
 	// Scans of Servers, containers and registries, the software inventory,
 	// remediation behind approvals, CrowdSec (read on agent Servers and
-	// through Local APIs) and Firewall Management (read-only).
-	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "approvals", "agents", "crowdsec", "firewall"}},
+	// through Local APIs), Firewall Management (read-only) and Security
+	// analytics (detection rules over the firewall's events and the audit
+	// trail; logs need Observe, which this edition does not run).
+	Vulnerabilities: {"WeSecureIt", "wesecureit", []string{"vulnerabilities", "software", "environments", "containers", "registries", "approvals", "agents", "crowdsec", "firewall", "secanalytics"}},
 	// Backup policies, repositories and restores of Servers' data, run by
 	// their agents through Procedures and Schedules.
 	Backup: {"WeRecoverIt", "werecoverit", []string{"backuppolicies", "agents", "environments"}},

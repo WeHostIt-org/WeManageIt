@@ -40,6 +40,8 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
 | [OpenBao](https://openbao.org/) | Keeps secrets out of WeManageIt, read by reference | 0.25 vCPU, 100–300 MB | **Today**: the default backend for `bao://` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources ([OpenBao](#openbao)) |
 | [step-ca](https://smallstep.com/docs/step-ca/) | Agent certificates from a dedicated authority, and SSH Logins with short-lived certificates | 0.1 vCPU, 30–80 MB | **Today**: agents' mTLS certificates and Terminals' SSH Login ([step-ca](#step-ca)) |
+| [Suricata](https://suricata.io/) | A passive network sensor on one Server: alerts by signature, flows, DNS, TLS and HTTP records. **Privileged** (host network, NET_ADMIN and NET_RAW); it blocks nothing | 0.5–2 vCPU, 500 MB–1.5 GB | **Today**: the **Intrusion Detection** tab of [Firewall Management](FIREWALL.md#intrusion-detection), and rule sets applied through its guarded path |
+| [Zeek](https://zeek.org/) | A passive network sensor on one Server: DNS, TLS and HTTP logs. **Privileged** (host network, NET_ADMIN and NET_RAW); it blocks nothing | 0.25–1 vCPU, 200–600 MB | **Today**: records, TLS fingerprints and DNS anomalies in the **Intrusion Detection** tab of [Firewall Management](FIREWALL.md#intrusion-detection) |
 
 Each card shows its integration state honestly:
 

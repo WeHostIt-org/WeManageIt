@@ -53,6 +53,9 @@ import {
   PackageSearch,
   ShieldBan,
   BrickWall,
+  Radar,
+  FileCheck2,
+  FolderSearch,
   Menu,
   X,
   Code2,
@@ -470,6 +473,10 @@ const Software = lazy(() => import("./modules/software/Software"));
 const Compliance = lazy(() => import("./modules/compliance/Compliance"));
 const Fail2banPage = lazy(() => import("./modules/fail2ban/Fail2ban"));
 const FirewallPage = lazy(() => import("./modules/firewall/Firewall"));
+const DetectionsPage = lazy(() => import("./modules/detections/Detections"));
+const FileIntegrityPage = lazy(() => import("./modules/fim/FileIntegrity"));
+const CasesPage = lazy(() => import("./modules/cases/Cases"));
+const AssessmentsPage = lazy(() => import("./modules/assessments/Assessments"));
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
@@ -1974,6 +1981,10 @@ export default function App() {
     ["Compliance", ShieldCheck],
     ["Fail2ban", ShieldBan],
     ["Firewall", BrickWall],
+    ["Detections", Radar],
+    ["File Integrity", FileCheck2],
+    ["Cases", FolderSearch],
+    ["Assessments", ClipboardCheck],
     ["CrowdSec", ShieldBan],
     ["Intrusion protection", ShieldCheck],
     ...(admin
@@ -3173,6 +3184,10 @@ export default function App() {
                 {page === "Software" && <Software onOpen={openDetail} />}
                 {page === "Tenants" && <Tenants />}
                 {page === "Firewall" && <FirewallPage user={user} />}
+                {page === "Detections" && <DetectionsPage user={user} />}
+                {page === "File Integrity" && <FileIntegrityPage user={user} />}
+                {page === "Cases" && <CasesPage user={user} />}
+                {page === "Assessments" && <AssessmentsPage user={user} />}
                 {page === "Fail2ban" && (
                   <Fail2banPage
                     user={user}

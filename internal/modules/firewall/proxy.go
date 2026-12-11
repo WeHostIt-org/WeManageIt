@@ -39,14 +39,22 @@ type Collect struct {
 	// TrafficDNS has the agent note the names in DNS answers the host
 	// receives, so addresses carry the names that were looked up. Off by
 	// default.
-	TrafficDNS bool       `json:"trafficDns"`
+	TrafficDNS bool `json:"trafficDns"`
+	// IDS reads the Suricata and Zeek add-ons' logs (on by default; a
+	// Server without them is asked every ten minutes). IDSFlows takes the
+	// Server's traffic from Suricata's flow records instead of the agent's
+	// sampler (one traffic source per Server). IDSPackets keeps the packet
+	// that raised each alert (off by default; kept PacketDays).
+	IDS        bool       `json:"ids"`
+	IDSFlows   bool       `json:"idsFlows"`
+	IDSPackets bool       `json:"idsPackets"`
 	Version    int        `json:"version"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
 	UpdatedBy  string     `json:"updatedBy,omitempty"`
 }
 
 func defaultCollect(env string) Collect {
-	return Collect{EnvironmentID: env, ProxyLog: true, TrafficSeconds: 15}
+	return Collect{EnvironmentID: env, ProxyLog: true, TrafficSeconds: 15, IDS: true}
 }
 
 func (c Collect) validate() error {
@@ -55,6 +63,10 @@ func (c Collect) validate() error {
 		return errors.New("The access log is a file below /var/log, /opt or /srv ending in .log or .json, in letters, digits and . _ - /")
 	case c.TrafficSeconds < 5 || c.TrafficSeconds > 60:
 		return errors.New("Traffic is sampled every 5–60 seconds")
+	case c.Traffic && c.IDSFlows:
+		return errors.New("A Server's traffic comes from the agent's sampler or from Suricata's flow records, not both")
+	case c.IDSFlows && !c.IDS:
+		return errors.New("Suricata's flow records need intrusion detection logs collected")
 	}
 	return nil
 }
@@ -63,8 +75,8 @@ func (m *Module) readCollect(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, env string) (Collect, error) {
 	c := defaultCollect(env)
-	err := q.QueryRow(ctx, `SELECT proxy_log,proxy_path,traffic,traffic_seconds,traffic_dns,version,updated_at,updated_by FROM fw_collect WHERE environment_id::text=$1`, env).
-		Scan(&c.ProxyLog, &c.ProxyPath, &c.Traffic, &c.TrafficSeconds, &c.TrafficDNS, &c.Version, &c.UpdatedAt, &c.UpdatedBy)
+	err := q.QueryRow(ctx, `SELECT proxy_log,proxy_path,traffic,traffic_seconds,traffic_dns,ids,ids_flows,ids_packets,version,updated_at,updated_by FROM fw_collect WHERE environment_id::text=$1`, env).
+		Scan(&c.ProxyLog, &c.ProxyPath, &c.Traffic, &c.TrafficSeconds, &c.TrafficDNS, &c.IDS, &c.IDSFlows, &c.IDSPackets, &c.Version, &c.UpdatedAt, &c.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -79,6 +91,10 @@ func (m *Module) mayCollect(ctx context.Context, u platform.User) bool {
 }
 
 func (m *Module) getCollect(w http.ResponseWriter, r *http.Request) {
+	if env := r.PathValue("id"); !uuidLike(env) || !m.visibleTo(r.Context(), platform.CurrentUser(r))(env) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
 	c, err := m.readCollect(r.Context(), m.DB, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not read what is collected on this Server")
@@ -98,6 +114,14 @@ func (m *Module) saveCollect(w http.ResponseWriter, r *http.Request) {
 	var in Collect
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		platform.Error(w, 400, "Invalid collection settings")
+		return
+	}
+	if !uuidLike(env) || !m.visibleTo(ctx, u)(env) {
+		platform.Error(w, 404, "Server not found")
+		return
+	}
+	if !m.canWrite(ctx, u, env) {
+		platform.Error(w, 403, "Choosing what is collected on a Server needs write access to it")
 		return
 	}
 	in.EnvironmentID = env
@@ -136,10 +160,10 @@ func (m *Module) saveCollect(w http.ResponseWriter, r *http.Request) {
 	in.UpdatedBy = u.Username
 	now := m.now().UTC()
 	in.UpdatedAt = &now
-	if _, err = tx.Exec(ctx, `INSERT INTO fw_collect(environment_id,proxy_log,proxy_path,traffic,traffic_seconds,traffic_dns,version,updated_at,updated_by) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9)
+	if _, err = tx.Exec(ctx, `INSERT INTO fw_collect(environment_id,proxy_log,proxy_path,traffic,traffic_seconds,traffic_dns,version,updated_at,updated_by,ids,ids_flows,ids_packets) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
  ON CONFLICT(environment_id) DO UPDATE SET proxy_log=EXCLUDED.proxy_log,proxy_path=EXCLUDED.proxy_path,traffic=EXCLUDED.traffic,traffic_seconds=EXCLUDED.traffic_seconds,
- traffic_dns=EXCLUDED.traffic_dns,version=EXCLUDED.version,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,
-		env, in.ProxyLog, in.ProxyPath, in.Traffic, in.TrafficSeconds, in.TrafficDNS, in.Version, now, in.UpdatedBy); err != nil {
+ traffic_dns=EXCLUDED.traffic_dns,ids=EXCLUDED.ids,ids_flows=EXCLUDED.ids_flows,ids_packets=EXCLUDED.ids_packets,version=EXCLUDED.version,updated_at=EXCLUDED.updated_at,updated_by=EXCLUDED.updated_by`,
+		env, in.ProxyLog, in.ProxyPath, in.Traffic, in.TrafficSeconds, in.TrafficDNS, in.Version, now, in.UpdatedBy, in.IDS, in.IDSFlows, in.IDSPackets); err != nil {
 		platform.Error(w, 500, "Could not save")
 		return
 	}
