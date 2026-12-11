@@ -46,6 +46,8 @@ const (
 	consoleLineRunes   = 2000
 	consoleLinesPerSec = 200
 	consoleMaxArgs     = 16
+	// consolePending bounds the output waiting for a slow browser.
+	consolePending = 1 << 20
 )
 
 type consoleTicket struct {
@@ -218,14 +220,15 @@ type consoleSession struct {
 	host    string
 	cancel  context.CancelFunc
 
-	mu      sync.Mutex
-	pending []string
-	dropped int
-	second  time.Time
-	inSec   int
-	total   int
-	sent    []time.Time
-	typed   int
+	mu           sync.Mutex
+	pending      []string
+	pendingBytes int
+	dropped      int
+	second       time.Time
+	inSec        int
+	total        int
+	sent         []time.Time
+	typed        int
 }
 
 func (s *consoleSession) send(ctx context.Context, f consoleFrame) error {
@@ -526,11 +529,14 @@ func (s *consoleSession) add(lines []string) {
 		s.second, s.inSec = now, 0
 	}
 	for _, l := range lines {
-		if s.inSec >= consoleLinesPerSec {
+		// A browser that reads slowly holds up flush; what waits for it is
+		// bounded, and the rest is dropped with a notice.
+		if s.inSec >= consoleLinesPerSec || s.pendingBytes+len(l) > consolePending {
 			s.dropped++
 			continue
 		}
 		s.inSec++
+		s.pendingBytes += len(l)
 		s.pending = append(s.pending, l)
 	}
 }
@@ -538,10 +544,10 @@ func (s *consoleSession) add(lines []string) {
 func (s *consoleSession) flush(ctx context.Context) error {
 	s.mu.Lock()
 	lines, dropped := s.pending, s.dropped
-	s.pending, s.dropped = nil, 0
+	s.pending, s.dropped, s.pendingBytes = nil, 0, 0
 	s.mu.Unlock()
 	if dropped > 0 {
-		lines = append(lines, fmt.Sprintf("[WeManageIt: %d lines not shown; the console wrote faster than %d lines a second]", dropped, consoleLinesPerSec))
+		lines = append(lines, fmt.Sprintf("[WeManageIt: %d lines not shown; the console wrote faster than %d lines a second or than this page could take them]", dropped, consoleLinesPerSec))
 	}
 	if len(lines) == 0 {
 		return nil
@@ -627,23 +633,49 @@ func (s *consoleSession) input(ctx context.Context, c pluginkit.Console, line st
 }
 
 var (
-	ansiOSC   = regexp.MustCompile("\x1b\\][^\x07\x1b]*(?:\x07|\x1b\\\\)?")
-	ansiCSI   = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
-	ansiOther = regexp.MustCompile("\x1b[ -/]*[0-~]?")
+	// ansiString is a string sequence: OSC (titles, hyperlinks, clipboard
+	// writes), DCS, SOS, PM and APC, up to BEL or ST, or the end of the
+	// message when it is cut off.
+	ansiString = regexp.MustCompile("\x1b[\\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\\\)?")
+	ansiCSI    = regexp.MustCompile("\x1b\\[[0-?]*[ -/]*[@-~]")
+	ansiOther  = regexp.MustCompile("\x1b[ -/]*[0-~]?")
 )
 
 // invisible are characters that change how text reads without showing:
-// zero-width ones and the byte order mark.
+// format characters (zero-width, direction marks, the byte order mark, tag
+// characters, the soft hyphen) and line and paragraph separators.
 func invisible(r rune) bool {
-	return r >= 0x200b && r <= 0x200f || r >= 0x2060 && r <= 0x2064 || r == 0xfeff
+	return unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
+}
+
+// sevenBit writes 8-bit C1 controls (U+0080 to U+009F) as their ESC forms,
+// so U+009B is stripped as a CSI is, with its parameters.
+func sevenBit(s string) string {
+	if strings.IndexFunc(s, func(r rune) bool { return r >= 0x80 && r <= 0x9f }) < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 8)
+	for _, r := range s {
+		if r >= 0x80 && r <= 0x9f {
+			b.WriteByte(0x1b)
+			b.WriteRune(r - 0x40)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // consoleLines turns a service's output into plain lines: terminal control
 // sequences, control, direction and invisible characters removed, each line
-// cut to consoleLineRunes characters.
+// cut to consoleLineRunes characters. Each message is cleaned on its own: a
+// sequence cut across two messages loses its start in the first, and the
+// rest of it shows as text, never as a control.
 func consoleLines(s string) []string {
 	s = strings.ToValidUTF8(s, "�")
-	s = ansiOSC.ReplaceAllString(s, "")
+	s = sevenBit(s)
+	s = ansiString.ReplaceAllString(s, "")
 	s = ansiCSI.ReplaceAllString(s, "")
 	s = ansiOther.ReplaceAllString(s, "")
 	s = strings.TrimSuffix(strings.ReplaceAll(s, "\r\n", "\n"), "\n")
@@ -677,5 +709,8 @@ func cleanStatus(s string) string {
 	if len(l) == 0 {
 		return ""
 	}
-	return truncate(l[0], 60)
+	if r := []rune(l[0]); len(r) > 60 {
+		return string(r[:60])
+	}
+	return l[0]
 }
