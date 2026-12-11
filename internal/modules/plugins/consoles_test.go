@@ -216,8 +216,24 @@ func TestConsoleRelay(t *testing.T) {
 		_ = json.NewDecoder(res.Body).Decode(&tk)
 		return res.StatusCode, tk
 	}
+	// The browser session rides in a test header; ended says it was
+	// signed out or revoked.
+	var ended atomic.Bool
+	m.Host.Session = func(r *http.Request) string { return r.Header.Get("X-Test-Session") }
+	m.Host.SessionAlive = func(r *http.Request) func(context.Context) error {
+		return func(context.Context) error {
+			if ended.Load() {
+				return errors.New("Your session ended; sign in again")
+			}
+			return nil
+		}
+	}
+	dialSession := ""
 	dial := func(tk ConsoleTicket) (*websocket.Conn, *http.Response, error) {
 		h := http.Header{"Origin": {core.URL}}
+		if dialSession != "" {
+			h.Set("X-Test-Session", dialSession)
+		}
 		return websocket.Dial(ctx, "ws"+strings.TrimPrefix(core.URL, "http")+tk.Path, &websocket.DialOptions{HTTPHeader: h, Subprotocols: []string{consoleProtocol}})
 	}
 	var frames []string
@@ -436,4 +452,60 @@ func TestConsoleRelay(t *testing.T) {
 	if opened < 2 {
 		t.Fatalf("console opens audited: %d", opened)
 	}
+
+	// 7. A ticket works only in the browser session it was made in.
+	hold("plugin:"+p.ID+":watch", true)
+	if code, tk = ticket(conn); code != 201 {
+		t.Fatalf("ticket: %d", code)
+	}
+	dialSession = "another-session"
+	if c, res, err := dial(tk); err == nil || res == nil || res.StatusCode != 404 {
+		if c != nil {
+			c.CloseNow()
+		}
+		t.Fatalf("a ticket from another session opened: %v", err)
+	}
+	dialSession = ""
+
+	// 8. A session that ends sends no further line, and the console closes
+	// at once rather than at the next check.
+	consoleCheckEvery = time.Hour
+	openReady := func() *websocket.Conn {
+		t.Helper()
+		code, tk := ticket(conn)
+		if code != 201 {
+			t.Fatalf("ticket: %d", code)
+		}
+		c, _, err := dial(tk)
+		if err != nil {
+			t.Fatal(err)
+		}
+		until(c, func(f consoleFrame) bool { return f.Type == "ready" })
+		return c
+	}
+	c = openReady()
+	ended.Store(true)
+	line, _ := json.Marshal(map[string]string{"type": "input", "line": "after-signout"})
+	_ = c.Write(ctx, websocket.MessageText, line)
+	if f := until(c, func(f consoleFrame) bool { return f.Type == "closed" }); !strings.Contains(f.Message, "session ended") {
+		t.Fatalf("typing after the session ended: %+v", f)
+	}
+	c.CloseNow()
+	ended.Store(false)
+	for _, g := range fake.received() {
+		if strings.Contains(g, "after-signout") {
+			t.Fatal("a line went out after the session ended")
+		}
+	}
+
+	// 9. Updating or replacing the plugin closes its open consoles.
+	consoleCheckEvery = 300 * time.Millisecond
+	c = openReady()
+	if _, err := db.Exec(ctx, `UPDATE plugins SET digest=digest||'-next' WHERE id=$1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	if f := until(c, func(f consoleFrame) bool { return f.Type == "closed" }); !strings.Contains(f.Message, "updated or replaced") {
+		t.Fatalf("after an update: %+v", f)
+	}
+	c.CloseNow()
 }

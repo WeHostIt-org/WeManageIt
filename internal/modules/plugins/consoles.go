@@ -50,10 +50,21 @@ const (
 	consolePending = 1 << 20
 )
 
+// consoleTicket is bound to the person, their browser session, the plugin
+// as installed (its digest), the console, connection, scope and the open
+// handler's input.
 type consoleTicket struct {
-	user, plugin, console, conn, scope string
-	args                               map[string]any
-	expires                            time.Time
+	user, session, plugin, digest, console, conn, scope string
+	args                                                map[string]any
+	expires                                             time.Time
+}
+
+// sessionOf names r's browser session, "" without one.
+func (m *Module) sessionOf(r *http.Request) string {
+	if m.Host.Session == nil {
+		return ""
+	}
+	return m.Host.Session(r)
 }
 
 var consoleTickets sync.Map
@@ -270,7 +281,7 @@ func (m *Module) consoleTicket(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err, "Could not check the console")
 		return
 	}
-	t := consoleTicket{user: u.ID, plugin: p.ID, console: c.ID, conn: in.Connection, scope: in.Scope, args: in.Args, expires: time.Now().Add(consoleTicketTTL)}
+	t := consoleTicket{user: u.ID, session: m.sessionOf(r), plugin: p.ID, digest: p.Digest, console: c.ID, conn: in.Connection, scope: in.Scope, args: in.Args, expires: time.Now().Add(consoleTicketTTL)}
 	// Fail early when the person could not open another console anyway.
 	release, err := reserveConsole(u.ID, p.ID)
 	if err != nil {
@@ -308,6 +319,8 @@ type consoleSession struct {
 	spec    pluginkit.ConsoleSpec
 	host    string
 	cancel  context.CancelFunc
+	// check is what watching needs, run again for every typed line.
+	check func(ctx context.Context) error
 
 	mu           sync.Mutex
 	pending      []string
@@ -365,19 +378,32 @@ func (m *Module) openConsole(ctx context.Context, r *http.Request, p *Installed,
 	return spec, spec.CheckSpec()
 }
 
+// offersProtocol says whether the WebSocket request offers p exactly as
+// one of its subprotocols.
+func offersProtocol(r *http.Request, p string) bool {
+	for _, h := range r.Header.Values("Sec-WebSocket-Protocol") {
+		for _, v := range strings.Split(h, ",") {
+			if strings.TrimSpace(v) == p {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	if err := platform.WebSocketOrigin(r, r.TLS != nil); err != nil {
 		platform.Error(w, 403, err.Error())
 		return
 	}
-	if !strings.Contains(r.Header.Get("Sec-WebSocket-Protocol"), consoleProtocol) {
+	if !offersProtocol(r, consoleProtocol) {
 		platform.Error(w, 400, "Request the "+consoleProtocol+" WebSocket subprotocol")
 		return
 	}
 	v, found := consoleTickets.LoadAndDelete(r.PathValue("ticket"))
 	t, _ := v.(consoleTicket)
 	u := platform.CurrentUser(r)
-	if !found || t.user != u.ID || t.plugin != r.PathValue("id") || t.console != r.PathValue("console") || t.expires.Before(time.Now()) {
+	if !found || t.user != u.ID || t.session != m.sessionOf(r) || t.plugin != r.PathValue("id") || t.console != r.PathValue("console") || t.expires.Before(time.Now()) {
 		platform.Error(w, 404, "This console ticket is unknown, used or expired; open the console again")
 		return
 	}
@@ -385,6 +411,30 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, err, "Could not check the console")
 		return
+	}
+	if p.Digest != t.digest {
+		platform.Error(w, 409, "The plugin changed since the console was asked for; open it again")
+		return
+	}
+	// The console closes when the person loses what let them watch it: the
+	// role, right and switch, the connection, their session, or the plugin
+	// as it was when they opened it. Typing checks this too, for each line.
+	alive := func(context.Context) error { return nil }
+	if m.Host.SessionAlive != nil {
+		alive = m.Host.SessionAlive(r)
+	}
+	check := func(ctx context.Context) error {
+		if err := alive(ctx); err != nil {
+			return err
+		}
+		now, _, _, _, err := m.consoleAccess(ctx, t.plugin, t.console, t.conn, t.scope, u)
+		if err != nil {
+			return err
+		}
+		if now.Digest != t.digest {
+			return errors.New("The plugin was updated or replaced; open the console again")
+		}
+		return nil
 	}
 	// From here the person may watch: the browser's socket is accepted so a
 	// failure to open reaches them as a reason, which browsers hide for a
@@ -465,7 +515,7 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	up.SetReadLimit(consoleMaxMessage)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), consoleMaxSession)
 	defer cancel()
-	s := &consoleSession{m: m, r: r, u: u, t: t, browser: browser, up: up, spec: spec, host: target.Host, cancel: cancel}
+	s := &consoleSession{m: m, r: r, u: u, t: t, browser: browser, up: up, spec: spec, host: target.Host, cancel: cancel, check: check}
 	platform.Audit(m.DB, r, "plugin.console.open", resource, "success")
 	started := time.Now()
 	closeWith := func(reason string) {
@@ -482,11 +532,6 @@ func (m *Module) consoleSocket(w http.ResponseWriter, r *http.Request) {
 	}
 	input := len(spec.Input) > 0 && m.mayType(ctx, p, own, c, t.conn, u) == nil
 	_ = s.send(ctx, consoleFrame{Type: "ready", Label: c.Label, Input: &input})
-	// The console closes when the person loses what let them watch it.
-	check := func(ctx context.Context) error {
-		_, _, _, _, err := m.consoleAccess(ctx, t.plugin, t.console, t.conn, t.scope, u)
-		return err
-	}
 	forget := platform.Live.Add(platform.LiveSocket{Kind: "plugin-console", UserID: u.ID, Grant: platform.LiveGrant(r), Check: check, Close: closeWith})
 	defer forget()
 	renew := make(chan struct{}, 1)
@@ -686,6 +731,15 @@ func (s *consoleSession) input(ctx context.Context, c pluginkit.Console, line st
 		return errors.New("A line is one line, without control characters")
 	case utf8.RuneCountInString(line) > c.Input.MaxLine():
 		return fmt.Errorf("A line is up to %d characters", c.Input.MaxLine())
+	}
+	// What watching needs, now, and not only at the last 15-second check:
+	// a revoked session or a lost role sends nothing more.
+	if s.check != nil {
+		if err := s.check(ctx); err != nil {
+			_ = s.send(context.WithoutCancel(ctx), consoleFrame{Type: "closed", Message: err.Error()})
+			s.cancel()
+			return nil
+		}
 	}
 	p, own, err := s.m.Plugin(ctx, s.t.plugin)
 	if err != nil {
