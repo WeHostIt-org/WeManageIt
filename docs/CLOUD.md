@@ -97,7 +97,7 @@ Everything above, the kill switch, the change calendar and the connection's **Al
 - **The cost at its most is checked before saving.** **Add Pool** and **Edit Pool** show what the pool would cost a month at its most servers, and what the connection's other pools (each at its most) and its servers outside pools already take of the rails. A pool whose most servers would pass a rail of the connection (number of servers, size, or estimated monthly cost), or whose price is unknown or was read more than a day ago, cannot be saved.
 - **Its name** is a host name prefix of up to 32 characters; the pool's servers are named after it with a short suffix.
 - **Archive** is refused while the pool still has servers.
-- Raising the most or least servers, a new size or location, a higher mode or turning scale-in on asks you to sign in again. Every change is audited (`cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive`) and listed in the pool's **Decisions**.
+- Anything that lets a pool spend more, act sooner or more often, or act on its own asks you to sign in again: a higher mode (Propose or Act), turning scale-in on, more servers at most or at least or added at once, another size, location, image or metric, a lower **Scale Out Above** or higher **Scale In Below**, and a shorter **Signal Lasts**, wait or drain. Tightening never asks. Every change is audited (`cloud.pool.add`, `cloud.pool.change`, `cloud.pool.archive`) and listed in the pool's **Decisions**.
 
 ## Autoscaling
 
@@ -131,7 +131,11 @@ Propose and Act need a connection that allows changes, and turning either on ask
 - it added or removed 6 servers in an hour (the anomaly brake);
 - its connection is archived.
 
+Editing the pool or changing its mode never resumes it. **Resume Autoscaling** acknowledges what stopped it: the changes the anomaly brake counted before the resume, and a lost or not enrolled server asked for before it, no longer stop the pool again (such a server keeps counting against the rails and the pool's size until it is gone). A new failure after the resume stops it again.
+
 It also raises a warning, without stopping, when a signal asks for more but the pool is at its most servers or the connection's rails refuse more.
+
+**What one Server can do to its pool.** The agent on a pool's server is controlled by whoever controls that machine, and it can report any use. One Server reporting 100% raises the pool's average by up to 100% divided by the number of Servers: in a small pool it can keep the pool from scaling in at all, or make it scale out, but only within the most servers, the step, the waits, the rails, the hourly caps and the anomaly brake. A Server that stops reporting keeps the whole pool from acting (its metrics are no longer complete). A Server reporting 0% can lower the average, but scale-in only ever removes a server that is itself empty, so it can never cause a busy server to be removed. A Server can make only itself look empty, never another.
 
 **Scale-in** is off for every pool until an administrator who also holds **Destroy Cloud Servers** turns it on (which asks you to sign in again), and needs a connection that allows destroying. WeManageIt cannot move containers off a plain Server, so a pool never empties a server: it only removes one that is already empty.
 
@@ -157,6 +161,8 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 - It never destroys a server with containers (running or stopped), Docker volumes, data volumes or protection, or one whose engine it could not read in the last 10 minutes.
 - It never destroys more than one server at a time, or goes below the pool's least servers.
 - It never destroys a server because its agent did not enrol or its create's outcome is unknown. Those servers keep counting against the rails.
+- It never sends a change that no longer fits the pool when it runs: a pool turned to Off or Simulate, stopped, given another size or already at its most servers sends nothing, however its approval was answered.
+- It never removes a server on an old or cached answer: the server's engine is asked directly, after the provider's answer, immediately before the delete.
 - It never sends a change twice after a restart or when another Core takes over.
 - It never keeps going after repeated errors or an unknown outcome: it stops and tells you.
 

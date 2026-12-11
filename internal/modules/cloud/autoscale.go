@@ -167,13 +167,16 @@ type member struct {
 	protected                        bool
 	volumes                          int
 	createdAt                        time.Time
+	// askedAt is when its create was asked for.
+	askedAt *time.Time
 }
 
 func (m *Module) members(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, pool string) ([]member, error) {
-	rows, err := q.Query(ctx, `SELECT id::text,name,state,COALESCE(environment_id::text,''),bound,external_id,drain_at,protected OR provider_protected,volumes,created_at,origin,ownership
- FROM cloud_servers WHERE pool_id::text=$1 AND state = ANY($2) ORDER BY created_at DESC,id`, pool, liveStates)
+	rows, err := q.Query(ctx, `SELECT id::text,name,state,COALESCE(environment_id::text,''),bound,external_id,drain_at,protected OR provider_protected,volumes,created_at,origin,ownership,
+ (SELECT max(o.created_at) FROM cloud_operations o WHERE o.server_id=s.id AND o.kind='create')
+ FROM cloud_servers s WHERE pool_id::text=$1 AND state = ANY($2) ORDER BY created_at DESC,id`, pool, liveStates)
 	if err != nil {
 		return nil, err
 	}
@@ -181,7 +184,7 @@ func (m *Module) members(ctx context.Context, q interface {
 	var out []member
 	for rows.Next() {
 		var x member
-		if err := rows.Scan(&x.id, &x.name, &x.state, &x.env, &x.bound, &x.ext, &x.drainAt, &x.protected, &x.volumes, &x.createdAt, &x.origin, &x.ownership); err != nil {
+		if err := rows.Scan(&x.id, &x.name, &x.state, &x.env, &x.bound, &x.ext, &x.drainAt, &x.protected, &x.volumes, &x.createdAt, &x.origin, &x.ownership, &x.askedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -274,7 +277,16 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		return none("Could not read the pool's servers", "", p.Size), ""
 	}
 	size := len(list)
+	// An administrator's audited resume acknowledges what stopped the pool:
+	// a lost or not enrolled server asked for before it (which keeps
+	// counting against the rails and the pool's size) and the changes
+	// counted by the anomaly brake before it no longer stop it again.
+	var resumed *time.Time
+	_ = m.DB.QueryRow(ctx, `SELECT max(at) FROM cloud_scale_events WHERE pool_id=$1 AND action='resume'`, p.ID).Scan(&resumed)
 	for _, x := range list {
+		if resumed != nil && (x.askedAt == nil || !x.askedAt.After(*resumed)) {
+			continue
+		}
 		switch x.state {
 		case "lost":
 			// Never created again and never destroyed for it.
@@ -296,8 +308,12 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 	if p.BackoffUntil != nil && now.Before(*p.BackoffUntil) {
 		return none("Waiting after a failed change, until "+p.BackoffUntil.Format("15:04 UTC"), "", size), ""
 	}
+	from := now.Add(-time.Hour)
+	if resumed != nil && resumed.After(from) {
+		from = *resumed
+	}
 	var changed int
-	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(count),0) FROM cloud_scale_events WHERE pool_id=$1 AND action IN ('out','in') AND mode<>'simulate' AND at > $2`, p.ID, now.Add(-time.Hour)).Scan(&changed)
+	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(count),0) FROM cloud_scale_events WHERE pool_id=$1 AND action IN ('out','in') AND mode<>'simulate' AND at > $2`, p.ID, from).Scan(&changed)
 	if changed >= anomalyChanges {
 		return d, fmt.Sprintf("The pool changed by %d servers in the last hour, the most allowed; check what drives it, then resume the pool", changed)
 	}

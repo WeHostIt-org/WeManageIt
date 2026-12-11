@@ -436,13 +436,7 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		platform.Error(w, 403, "Turning scale-in on needs the Destroy Cloud Servers right")
 		return
 	}
-	loosens := before == nil && (modeRank(in.Mode) >= modeRank("propose") || in.ScaleIn)
-	if before != nil {
-		loosens = modeRank(in.Mode) > modeRank(before.Mode) && modeRank(in.Mode) >= modeRank("propose") ||
-			(in.ScaleIn && !before.ScaleIn) || in.MaxSize > before.MaxSize || in.MinSize > before.MinSize ||
-			in.Type != before.Type || in.Location != before.Location || in.MaxStep > before.MaxStep
-	}
-	if loosens && m.StepUp != nil && !m.StepUp(w, r) {
+	if poolLoosens(before, in) && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
 	tx, err := m.DB.Begin(ctx)
@@ -489,8 +483,10 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		platform.Error(w, 500, "Could not save the pool")
 		return
 	}
-	if !in.ScaleIn {
-		// Turning scale-in off ends any drain at once: nothing is destroyed.
+	if !in.ScaleIn || modeRank(in.Mode) < modeRank("propose") {
+		// Turning scale-in off, or the pool to Off or Simulate, ends any
+		// drain at once: nothing is destroyed, and a drain nobody watched
+		// while the pool was off never resumes where it stopped.
 		_, _ = tx.Exec(ctx, `UPDATE cloud_servers SET drain_at=NULL WHERE pool_id::text=$1 AND drain_at IS NOT NULL`, id)
 	}
 	reason := "Changed by " + u.Username
@@ -521,6 +517,25 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		code = 201
 	}
 	platform.JSON(w, code, p)
+}
+
+// poolLoosens says whether a change lets the pool spend more, act sooner
+// or more often, or act on its own: a new pool that proposes, acts or
+// scales in; a higher mode from Propose up; scale-in turned on; more
+// servers at most or at least, or more at once; another size, location or
+// image (new servers unlike the old) or metric; a lower scale-out or
+// higher scale-in threshold; a shorter signal, cooldown or drain. Each
+// needs a recent sign-in.
+func poolLoosens(before *Pool, in PoolInput) bool {
+	if before == nil {
+		return modeRank(in.Mode) >= modeRank("propose") || in.ScaleIn
+	}
+	b := before
+	return modeRank(in.Mode) > modeRank(b.Mode) && modeRank(in.Mode) >= modeRank("propose") ||
+		(in.ScaleIn && !b.ScaleIn) || in.MaxSize > b.MaxSize || in.MinSize > b.MinSize || in.MaxStep > b.MaxStep ||
+		in.Type != b.Type || in.Location != b.Location || in.Image != b.Image || in.Metric != b.Metric ||
+		in.OutAbove < b.OutAbove || in.InBelow > b.InBelow || in.SustainMinutes < b.SustainMinutes ||
+		in.CooldownOutMinutes < b.CooldownOutMinutes || in.CooldownInMinutes < b.CooldownInMinutes || in.DrainMinutes < b.DrainMinutes
 }
 
 func auditPool(p Pool) map[string]any {
