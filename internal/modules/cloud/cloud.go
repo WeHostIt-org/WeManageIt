@@ -122,8 +122,9 @@ type Module struct {
 	// autoscaler (the monitoring module's host_metrics).
 	Samples func(ctx context.Context, servers []string, since time.Time) (map[string][]Sample, error)
 	// Workloads reads what a Server's engine runs and keeps, for scale-in
-	// (the containers module's state).
-	Workloads func(ctx context.Context, server string) (Workload, error)
+	// (the containers module's state). fresh asks the engine itself, not
+	// the cache: the last check before a delete is sent.
+	Workloads func(ctx context.Context, server string, fresh bool) (Workload, error)
 	// Now is replaced in tests.
 	Now func() time.Time
 

@@ -206,24 +206,38 @@ func (m *Module) HostState(ctx context.Context, server string) (map[string]json.
 }
 
 // Workload says how many containers (in any state) and volumes a Server's
-// engine has, from the state cache, and the time of the older of the two
-// reads. A read that failed is an error: the caller cannot tell the Server
-// is empty.
-func (m *Module) Workload(ctx context.Context, server string) (containers, volumes int, at time.Time, err error) {
-	host, err := m.readState(ctx, server, StateHost)
+// engine has, and the time of the older of the two reads: from the state
+// cache, or, when fresh, from the engine itself (never the cache). A read
+// that failed is an error: the caller cannot tell the Server is empty.
+func (m *Module) Workload(ctx context.Context, server string, fresh bool) (containers, volumes int, at time.Time, err error) {
+	read := m.readState
+	if fresh {
+		read = func(ctx context.Context, server, kind string) (statecache.Result, error) {
+			data, err := m.loadState(ctx, server, kind)
+			return statecache.Result{Data: data, At: time.Now(), Source: "live"}, err
+		}
+	}
+	host, err := read(ctx, server, StateHost)
 	if err != nil {
 		return 0, 0, time.Time{}, err
 	}
-	vols, err := m.readState(ctx, server, StateVolumes)
+	vols, err := read(ctx, server, StateVolumes)
 	if err != nil {
 		return 0, 0, time.Time{}, err
 	}
+	return workloadOf(host, vols)
+}
+
+// workloadOf reads the container and volume counts from a Server's /info
+// and /volumes answers. Any shape it does not know is an error, never
+// "empty".
+func workloadOf(host, vols statecache.Result) (containers, volumes int, at time.Time, err error) {
 	if host.Error != "" || vols.Error != "" {
 		return 0, 0, time.Time{}, errors.New("The Server's engine did not answer its last read")
 	}
 	bundle := map[string]json.RawMessage{}
 	var info struct{ Containers *int }
-	if json.Unmarshal(host.Data, &bundle) != nil || json.Unmarshal(bundle["/info"], &info) != nil || info.Containers == nil {
+	if json.Unmarshal(host.Data, &bundle) != nil || json.Unmarshal(bundle["/info"], &info) != nil || info.Containers == nil || *info.Containers < 0 {
 		return 0, 0, time.Time{}, errors.New("Invalid engine response")
 	}
 	// Docker answers {"Volumes": [...] or null}; any other shape is not

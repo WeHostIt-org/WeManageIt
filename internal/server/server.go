@@ -2102,35 +2102,27 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return env
 	}
 	// The autoscaler reads the pools' Servers' host metrics (CPU and memory
-	// use, sampled by Monitoring); a Server without a reported memory total
-	// gives -1, which the autoscaler does not trust.
+	// use, sampled by Monitoring, dated by Core), each Server's newest
+	// samples and a bounded number of them; a Server without a reported
+	// memory total gives -1, which the autoscaler does not trust.
 	cloudModule.Samples = func(ctx context.Context, servers []string, since time.Time) (map[string][]cloud.Sample, error) {
-		out := map[string][]cloud.Sample{}
-		if len(servers) == 0 {
-			return out, nil
-		}
-		rows, err := db.Query(ctx, `SELECT environment_id::text,at,cpu,CASE WHEN memory_total>0 THEN memory_used*100.0/memory_total ELSE -1 END
- FROM host_metrics WHERE environment_id::text = ANY($1) AND at >= $2 ORDER BY at LIMIT 50000`, servers, since)
+		read, err := monitoring.UsageSince(ctx, db, servers, since, monitoring.UsagePerServer)
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			var s cloud.Sample
-			var cpu float32
-			if err := rows.Scan(&id, &s.At, &cpu, &s.Memory); err != nil {
-				return nil, err
+		out := make(map[string][]cloud.Sample, len(read))
+		for id, list := range read {
+			for _, s := range list {
+				out[id] = append(out[id], cloud.Sample{At: s.At, CPU: s.CPU, Memory: s.Memory})
 			}
-			s.CPU = float64(cpu)
-			out[id] = append(out[id], s)
 		}
-		return out, rows.Err()
+		return out, nil
 	}
 	// Scale-in removes only Servers whose engine answered lately with no
-	// containers and no volumes.
-	cloudModule.Workloads = func(ctx context.Context, server string) (cloud.Workload, error) {
-		n, v, at, err := containerModule.Workload(ctx, server)
+	// containers and no volumes; the last check before a delete asks the
+	// engine itself.
+	cloudModule.Workloads = func(ctx context.Context, server string, fresh bool) (cloud.Workload, error) {
+		n, v, at, err := containerModule.Workload(ctx, server, fresh)
 		return cloud.Workload{Containers: n, Volumes: v, At: at}, err
 	}
 	cloudModule.Register(route("cloud", private))

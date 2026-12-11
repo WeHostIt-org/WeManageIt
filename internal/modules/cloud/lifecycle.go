@@ -1084,7 +1084,7 @@ func (m *Module) mayDestroy(ctx context.Context, o opRow, sv Server) string {
 		return "The server's record no longer names the server this change was asked for"
 	}
 	if o.origin == "autoscale" {
-		if why := m.poolMayRemove(ctx, o, sv); why != "" {
+		if why := m.poolMayRemove(ctx, o, sv, false); why != "" {
 			return why
 		}
 	}
@@ -1141,6 +1141,23 @@ func (m *Module) sendDestroy(ctx context.Context, p Provider, o opRow) error {
 		}
 		m.stopDestroy(ctx, o, sv, clip(err.Error(), 300))
 		return nil
+	}
+	// A pool's removal: the last check, after the provider's answer above,
+	// from the record read again and the Server's engine asked afresh, so
+	// nothing slower than the DELETE itself separates it from the send.
+	if o.origin == "autoscale" {
+		last, err := m.server(ctx, o.server)
+		if err != nil {
+			m.stopDestroy(ctx, o, sv, "The server's record is gone")
+			return nil
+		}
+		if last.State == "destroying" {
+			last.State = o.request["priorState"]
+		}
+		if why := m.poolMayRemove(ctx, o, last, true); why != "" {
+			m.stopDestroy(ctx, o, sv, why)
+			return nil
+		}
 	}
 	if sv.State != "destroying" {
 		// The state to go back to, kept with the change for a second try.

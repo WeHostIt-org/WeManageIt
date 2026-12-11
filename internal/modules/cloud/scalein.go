@@ -20,8 +20,12 @@ import (
 // sent.
 
 // workFresh is how old a Server's engine state may be for it to count as
-// empty.
-const workFresh = 10 * time.Minute
+// empty when the autoscaler decides; sendFresh how old the engine's own
+// answer may be at the last check, just before the delete is sent.
+const (
+	workFresh = 10 * time.Minute
+	sendFresh = time.Minute
+)
 
 // Workload is what a Server's engine runs and keeps.
 type Workload struct {
@@ -50,17 +54,19 @@ func removable(x member) string {
 }
 
 // empty says why a Server is not certainly empty, or "" when it is: its
-// engine answered within workFresh and has no containers (in any state)
-// and no volumes.
-func (m *Module) empty(ctx context.Context, env string) string {
+// engine answered within workFresh (sendFresh when fresh, asked afresh)
+// and has no containers (in any state) and no volumes.
+func (m *Module) empty(ctx context.Context, env string, fresh bool) string {
 	if m.Workloads == nil {
 		return "what it runs cannot be read in this edition"
 	}
-	w, err := m.Workloads(ctx, env)
+	w, err := m.Workloads(ctx, env, fresh)
 	if err != nil {
 		return "what it runs could not be read"
 	}
 	switch {
+	case fresh && (m.now().Sub(w.At) > sendFresh || w.At.After(m.now().Add(sendFresh))):
+		return "its engine did not answer just now"
 	case m.now().Sub(w.At) > workFresh:
 		return "what it runs was last read more than 10 minutes ago"
 	case w.Containers > 0:
@@ -81,7 +87,7 @@ func (m *Module) drainStep(ctx context.Context, p Pool, c Connection, list []mem
 		}
 		why := removable(x)
 		if why == "" {
-			why = m.empty(ctx, x.env)
+			why = m.empty(ctx, x.env, false)
 		}
 		switch {
 		case !p.ScaleIn:
@@ -125,7 +131,7 @@ func (m *Module) inStep(ctx context.Context, p Pool, c Connection, list []member
 		return none("Use stayed low; waiting before a scale-in", sig.Text, size)
 	}
 	for _, x := range list {
-		if removable(x) != "" || m.empty(ctx, x.env) != "" {
+		if removable(x) != "" || m.empty(ctx, x.env, false) != "" {
 			continue
 		}
 		return decision{action: "drain", server: x.id, count: 1, target: size - 1, signal: sig.Text, reason: "drain " + x.name + ": " + low}
@@ -253,16 +259,24 @@ func (m *Module) markDrain(ctx context.Context, p Pool, now time.Time, d decisio
 }
 
 // poolMayRemove is checked, for a destroy the autoscaler asked for, with
-// the rest of mayDestroy immediately before every DELETE: the pool still
-// scales in, the server is still the pool's own by record, and still
-// certainly empty.
-func (m *Module) poolMayRemove(ctx context.Context, o opRow, sv Server) string {
+// the rest of mayDestroy, and again (fresh) after the provider's tags are
+// proved, immediately before the DELETE: the pool still scales in and is
+// above its least servers, the server is still the pool's own enrolled
+// server by record, still drained, and certainly empty. fresh asks the
+// Server's engine itself rather than the cache.
+func (m *Module) poolMayRemove(ctx context.Context, o opRow, sv Server, fresh bool) string {
 	var scaleIn bool
 	var mode, state string
-	if err := m.DB.QueryRow(ctx, `SELECT scale_in,mode,state FROM cloud_pools WHERE id::text=$1 AND archived_at IS NULL`, o.poolID).Scan(&scaleIn, &mode, &state); err != nil {
+	var minSize, live int
+	if err := m.DB.QueryRow(ctx, `SELECT scale_in,mode,state,min_size,(SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state = ANY($2))
+ FROM cloud_pools l WHERE id::text=$1 AND archived_at IS NULL`, o.poolID, liveStates).Scan(&scaleIn, &mode, &state, &minSize, &live); err != nil {
 		return "The pool is gone"
 	}
 	switch {
+	case live <= minSize:
+		return "The pool is at its least servers"
+	case sv.State != "enrolled":
+		return "The server is not an enrolled Server"
 	case !scaleIn:
 		return "The pool no longer scales in"
 	case mode != "propose" && mode != "act":
@@ -278,7 +292,7 @@ func (m *Module) poolMayRemove(ctx context.Context, o opRow, sv Server) string {
 	case sv.EnvironmentID == "":
 		return "The server is not linked to its Server"
 	}
-	if why := m.empty(ctx, sv.EnvironmentID); why != "" {
+	if why := m.empty(ctx, sv.EnvironmentID, fresh); why != "" {
 		return "The server is not certainly empty: " + why
 	}
 	return ""

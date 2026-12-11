@@ -40,6 +40,8 @@ type fakeCloud struct {
 	errorText string
 	// clock dates the servers the fake creates (the module's clock).
 	clock func() time.Time
+	// hook, when set, sees every request before it is answered.
+	hook func(method, path string)
 }
 
 func (f *fakeCloud) time() time.Time {
@@ -150,8 +152,11 @@ func (f *fakeCloud) serve(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 	f.bodies = append(f.bodies, string(body))
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
-	failAll, text, deleteMode := f.failAll, f.errorText, f.deleteMode
+	failAll, text, deleteMode, hook := f.failAll, f.errorText, f.deleteMode, f.hook
 	f.mu.Unlock()
+	if hook != nil {
+		hook(r.Method, r.URL.Path)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == "DELETE" && deleteMode == "fail" {
 		w.WriteHeader(503)

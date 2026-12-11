@@ -62,15 +62,25 @@ type work struct {
 	s   *scaler
 	set map[string]Workload
 	err map[string]error
+	// live is what the engine itself answers (fresh reads), when it
+	// differs from the cache; fresh counts those reads.
+	live  map[string]Workload
+	fresh int
 }
 
 func (s *scaler) workloads() *work {
-	w := &work{s: s, set: map[string]Workload{}, err: map[string]error{}}
-	s.m.Workloads = func(_ context.Context, env string) (Workload, error) {
+	w := &work{s: s, set: map[string]Workload{}, err: map[string]error{}, live: map[string]Workload{}}
+	s.m.Workloads = func(_ context.Context, env string, fresh bool) (Workload, error) {
 		s.smu.Lock()
 		defer s.smu.Unlock()
 		if e := w.err[env]; e != nil {
 			return Workload{}, e
+		}
+		if fresh {
+			w.fresh++
+			if x, ok := w.live[env]; ok {
+				return x, nil
+			}
 		}
 		if x, ok := w.set[env]; ok {
 			return x, nil
