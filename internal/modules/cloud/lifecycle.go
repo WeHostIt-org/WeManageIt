@@ -172,7 +172,12 @@ type CreateInput struct {
 func usage(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, provider, exclude string) (count int, monthly int64, err error) {
-	err = q.QueryRow(ctx, `SELECT count(*),COALESCE(sum(monthly),0) FROM cloud_servers WHERE provider_id::text=$1 AND origin='created' AND id::text<>$2 AND state = ANY($3)`,
+	// A server with a resize waiting counts at the larger of its price and
+	// the new one, from the moment it is asked for until it is done: a
+	// create in between cannot use the headroom the resize will take.
+	err = q.QueryRow(ctx, `SELECT count(*),COALESCE(sum(GREATEST(s.monthly,COALESCE((SELECT max(o.monthly) FROM cloud_operations o
+ WHERE o.server_id=s.id AND o.kind='resize' AND o.state IN ('approval','queued','sending','sent')),0))),0)
+ FROM cloud_servers s WHERE s.provider_id::text=$1 AND s.origin='created' AND s.id::text<>$2 AND s.state = ANY($3)`,
 		provider, exclude, liveStates).Scan(&count, &monthly)
 	return
 }

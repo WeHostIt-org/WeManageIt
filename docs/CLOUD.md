@@ -94,7 +94,7 @@ Everything above, the kill switch, the change calendar and the connection's **Al
 **Stop Server**, **Start Server** and **Resize Server** in a server's details are offered for servers WeManageIt created (Managed) on connections that allow changes, and need the **Create Cloud Servers** right. They are never offered for a server found in the account, an Unknown server, or a pool's server (change the pool instead).
 
 - **Stop** asks the provider for a clean shutdown. Because it interrupts what runs on the server, you type the server's name to confirm and may be asked to sign in again.
-- **Resize** works only on a stopped server, and keeps the disk as it is, so the server can be resized back. You choose a size within the connection's rails; the rails are checked with the new price in place of the old when you ask and again just before the resize is sent. You type the server's name and may be asked to sign in again.
+- **Resize** works only on a stopped server, and keeps the disk as it is, so the server can be resized back. You choose a size within the connection's rails; the rails are checked with the new price in place of the old when you ask and again just before the resize is sent. While it waits, the server counts against the rails at the higher price, so a create meanwhile cannot take the room the resize needs. You type the server's name and may be asked to sign in again.
 - **Start** powers a stopped server on.
 
 The change calendar is asked as for a create, and **Resizing, stopping or starting a server needs an approval** in Cloud settings (on by default) sends each one to Approvals. A server has at most one change waiting at a time.
@@ -177,6 +177,8 @@ It also raises a warning, without stopping, when a signal asks for more but the 
 - It never removes a server on an old or cached answer: the server's engine is asked directly, after the provider's answer, immediately before the delete.
 - It never sends a change twice after a restart or when another Core takes over.
 - It never keeps going after repeated errors or an unknown outcome: it stops and tells you.
+- It never resizes, stops or starts a server, and a pool's servers cannot be resized, stopped or started by hand either.
+- It never acts on a housekeeping finding: an idle or stopped server is listed, not removed.
 
 ## Activity
 

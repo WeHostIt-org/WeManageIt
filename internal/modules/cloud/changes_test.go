@@ -245,6 +245,34 @@ func TestChangeLostAnswer(t *testing.T) {
 	}
 }
 
+// TestResizeReservesRails: a resize waiting for approval counts at its new
+// price, so a create meanwhile cannot take the headroom it needs.
+func TestResizeReservesRails(t *testing.T) {
+	c := newChanges(t, true)
+	_, co := c.create("rr-1", "cx22")
+	c.approve(co, "approved")
+	c.m.execute(c.ctx)
+	s := c.serverOf(c.op(co.ID))
+	c.fakeOf(s).Status = "off"
+	c.sync(c.conn.ID)
+	s = c.serverOf(c.op(co.ID))
+	if code, o, body := c.change(s, ChangeInput{Kind: "resize", Type: "cx32", Confirm: s.Name}); code != 202 || o.State != "approval" {
+		t.Fatal("resize:", code, body)
+	}
+	big, _, _, _ := c.m.priceOf(c.ctx, c.m.DB, c.conn.ID, "cx32", "nbg1")
+	small, _, _, _ := c.m.priceOf(c.ctx, c.m.DB, c.conn.ID, "cx22", "nbg1")
+	if big <= small {
+		t.Fatal("prices:", big, small)
+	}
+	// Room for one more cx22 at the old price, not at the new one.
+	if _, err := c.m.DB.Exec(c.ctx, `UPDATE cloud_providers SET max_monthly=$2 WHERE id::text=$1`, c.conn.ID, small*2+(big-small)/2); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := c.create("rr-2", "cx22"); code != 409 {
+		t.Fatal("a create took the headroom of a waiting resize:", code)
+	}
+}
+
 // TestApproveChangeSetting: a client that does not know approveChange
 // leaves it on; turning it off asks for a recent sign-in.
 func TestApproveChangeSetting(t *testing.T) {
