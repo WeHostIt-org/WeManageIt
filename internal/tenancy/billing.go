@@ -235,8 +235,11 @@ func (m *Module) PutBillingSettings(w http.ResponseWriter, r *http.Request) {
 	// Turning automatic suspension on, or shortening the grace period while
 	// it is on, restarts every grace period from now (billingDeadline): a
 	// tenant overdue for months is not suspended the moment it is turned on.
+	// Turning signals off ends the overlap of the secret before a rotation.
 	tag, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET signals=$1,auto_suspend=$2,grace_days=$3,
- auto_since=CASE WHEN $2 AND (NOT auto_suspend OR $3<grace_days) THEN now() ELSE auto_since END,version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
+ auto_since=CASE WHEN $2 AND (NOT auto_suspend OR $3<grace_days) THEN now() ELSE auto_since END,
+ previous_secret=CASE WHEN $1 THEN previous_secret ELSE '' END,previous_until=CASE WHEN $1 THEN previous_until END,
+ version=version+1,updated_at=now(),updated_by=$4 WHERE version=$5`,
 		in.Signals, in.AutoSuspend, in.GraceDays, platform.CurrentUser(r).Username, in.Version)
 	if err != nil {
 		platform.Error(w, 500, "Could not save billing settings")
@@ -306,8 +309,11 @@ func (m *Module) RotateBillingSecret(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not make the secret")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET previous_secret=CASE WHEN secret<>'' THEN secret ELSE '' END,
- previous_until=CASE WHEN secret<>'' THEN now()+make_interval(secs=>$3) END,
+	// The secret before stays valid for the overlap only while signals are
+	// on: a secret made while they are off replaces it at once, so turning
+	// signals off and making a new secret cuts off a leaked one.
+	if _, err := tx.Exec(ctx, `UPDATE tenant_billing_settings SET previous_secret=CASE WHEN secret<>'' AND signals THEN secret ELSE '' END,
+ previous_until=CASE WHEN secret<>'' AND signals THEN now()+make_interval(secs=>$3) END,
  secret=$1,secret_set_at=now(),version=version+1,updated_at=now(),updated_by=$2`, sealed, platform.CurrentUser(r).Username, previousOverlap.Seconds()); err != nil {
 		platform.Error(w, 500, "Could not make the secret")
 		return

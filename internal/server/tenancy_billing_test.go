@@ -506,6 +506,45 @@ func TestTenancyBilling(t *testing.T) {
 	}
 	f.decode(f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": true, "autoSuspend": true, "graceDays": 14, "version": bs.Version}, nil, 200, ""), &bs)
 
+	// A rotation keeps the secret before for 24 hours while signals are on;
+	// turning signals off ends that overlap, and a secret made while they
+	// are off replaces the one before at once (a leaked secret is cut off).
+	setSignals := func(on bool) {
+		t.Helper()
+		var cur tenancy.BillingSettings
+		f.decode(f.expect(f.admin, "GET", "/api/tenancy/billing", nil, nil, 200, ""), &cur)
+		f.expect(f.admin, "PUT", "/api/tenancy/billing", map[string]any{"signals": on, "autoSuspend": cur.AutoSuspend, "graceDays": cur.GraceDays, "version": cur.Version}, nil, 200, "")
+	}
+	rotate := func() string {
+		t.Helper()
+		var s tenancy.NewSecret
+		f.decode(f.expect(f.admin, "POST", "/api/tenancy/billing/secret", nil, nil, 201, ""), &s)
+		return s.Secret
+	}
+	n := 0
+	verifies := func(secret string) bool {
+		t.Helper()
+		n++
+		code, _, _ := (signalSender{f: f, secret: secret}).post(signalBody(fmt.Sprintf("evt_rotate_%04d", n), "wmibl_yyyyyyyyyyyyyyyyyyyyyyyyyy", "cus_x", "", "overdue", time.Now()), 0, "")
+		return code == 404 // past the signature: an unknown link
+	}
+	second := rotate()
+	if !verifies(secret) || !verifies(second) {
+		t.Fatal("within the overlap both secrets verify")
+	}
+	setSignals(false)
+	setSignals(true)
+	if verifies(secret) || !verifies(second) {
+		t.Fatal("turning signals off did not end the overlap")
+	}
+	setSignals(false)
+	third := rotate()
+	setSignals(true)
+	if verifies(second) || !verifies(third) {
+		t.Fatal("a secret made while signals were off kept the one before")
+	}
+	sender.secret = third
+
 	// A flood: past the per-address limit every request is refused before
 	// it is read or recorded.
 	before := count(`SELECT count(*) FROM tenant_billing_signals`)

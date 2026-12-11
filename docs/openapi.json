@@ -418409,7 +418409,7 @@
         "x-access": "admin"
       },
       "put": {
-        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
+        "description": "Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.",
         "operationId": "put_api_tenancy_billing",
         "parameters": [
           {
@@ -418677,7 +418677,7 @@
     },
     "/api/tenancy/billing/secret": {
       "post": {
-        "description": "Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. The secret before is still accepted for 24 hours (previousUntil). Audited as tenancy.billing.secret, never with the secret.",
+        "description": "Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. While signals are on, the secret before is still accepted for 24 hours (previousUntil); a secret made while signals are off replaces it at once, so turning signals off and making a new secret cuts off a leaked one. The secret cannot be chosen. Audited as tenancy.billing.secret, never with the secret.",
         "operationId": "post_api_tenancy_billing_secret",
         "parameters": [
           {
@@ -418810,7 +418810,7 @@
     },
     "/api/tenancy/billing/signal": {
       "post": {
-        "description": "For an outside billing system (docs/BILLING-INTEGRATION.md). Headers X-WMI-Request: 1 (as every API write), X-WMI-Billing-Timestamp (Unix seconds, within five minutes of Core's clock) and X-WMI-Billing-Signature (v1= and the hex HMAC-SHA256 of the timestamp, a full stop and the raw body, under the signing secret). Body at most 8 KB with exactly id (8 to 100 letters, digits, dots, colons, underscores and hyphens, used once), link, customer, subscription, status (current or overdue) and occurredAt. 404 while signals are off; 401 for a bad signature or timestamp; 413 for a larger body; 429 beyond 60 signals a minute from one address or 300 in all; 404 Unknown billing reference unless the link and both references are the ones the platform set. The same id again changes nothing and answers duplicate (409 with another body). Overdue starts the grace period from when Core receives it; suspension, when automatic suspension is on, follows after the grace period, never from the signal itself. Current resumes the tenant only when billing suspended it.",
+        "description": "For an outside billing system (docs/BILLING-INTEGRATION.md). Headers X-WMI-Request: 1 (as every API write), X-WMI-Billing-Timestamp (Unix seconds as plain digits, within five minutes of Core's clock) and X-WMI-Billing-Signature (v1= and the 64 hex digits of the HMAC-SHA256 of the timestamp, a full stop and the raw body, under the signing secret), each header once. Body at most 8 KB with exactly id (8 to 100 letters, digits, dots, colons, underscores and hyphens, used once), link, customer, subscription, status (current or overdue) and occurredAt. 404 while signals are off; 401 for a bad signature or timestamp; 413 for a larger body; 429 beyond 60 signals a minute from one address or 300 in all; 404 Unknown billing reference unless the link and both references are the ones the platform set. The same id again changes nothing and answers duplicate (409 with another body). Overdue starts the grace period from when Core receives it; suspension, when automatic suspension is on, follows after the grace period, never from the signal itself. Current resumes the tenant only when billing suspended it.",
         "operationId": "post_api_tenancy_billing_signal",
         "parameters": [
           {

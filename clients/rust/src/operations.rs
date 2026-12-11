@@ -754,7 +754,7 @@ impl Client {
 
     /// Change billing settings.
     ///
-    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+    /// Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
     ///
     /// `PUT /api/tenancy/billing` · requires administrator.
     ///
@@ -765,7 +765,7 @@ impl Client {
 
     /// Make or rotate the signing secret.
     ///
-    /// Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. The secret before is still accepted for 24 hours (previousUntil). Audited as tenancy.billing.secret, never with the secret.
+    /// Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. While signals are on, the secret before is still accepted for 24 hours (previousUntil); a secret made while signals are off replaces it at once, so turning signals off and making a new secret cuts off a leaked one. The secret cannot be chosen. Audited as tenancy.billing.secret, never with the secret.
     ///
     /// `POST /api/tenancy/billing/secret` · requires administrator.
     pub async fn make_or_rotate_signing_secret(&self) -> Result<Value> {

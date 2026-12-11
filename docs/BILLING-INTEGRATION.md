@@ -79,7 +79,7 @@ Kinds are those of [plans and quotas](TENANTS.md#plans-quotas-and-usage): `membe
 
 In **Tenants**, open **Billing**, choose **Make Secret**, and copy the signing secret into the billing system. It is shown once; WeManageIt keeps it sealed. Then choose **Edit Settings** and turn on **Billing Signals**.
 
-**Rotate Secret** makes a new one; the one before keeps working for 24 hours, so you can update the billing system without losing signals.
+**Rotate Secret** makes a new one; while signals are on, the one before keeps working for 24 hours, so you can update the billing system without losing signals. Turning signals off ends that overlap, and a secret made while signals are off replaces the one before at once. The secret is never shown again after it is made, and cannot be chosen by hand.
 
 ### The request
 
@@ -154,7 +154,7 @@ Retry 5xx, 429 and network errors with the same `id` and body (sign again with a
 - **Turning Automatic Suspension on** (or shortening the grace period while it is on) restarts every grace period from that moment, so no tenant is suspended the day you turn it on. Each tenant's **Billing** tab shows when it would be.
 - **At most 10 tenants a day** are suspended automatically. If more are due, the rest wait and platform staff get a critical alert, "Automatic Suspension Held Back": a billing system that suddenly marks many tenants overdue is more likely broken or compromised than right.
 
-Whoever holds the signing secret can mark every linked tenant overdue. Keep the secret in the billing system's secret store only. If it may have leaked, turn **Billing Signals** off at once (signals then answer 404), make a new secret, and turn them on again.
+Whoever holds the signing secret can mark every linked tenant overdue. Keep the secret in the billing system's secret store only. If it may have leaked, turn **Billing Signals** off at once (signals then answer 404), make a new secret while they are off (the leaked one then stops working at once, with no 24-hour overlap), give it to the billing system, and turn signals on again.
 
 A signal cannot change references, plans or anything but the billing status, and cannot reach a tenant except through the link the platform gave it.
 
