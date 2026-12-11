@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -73,6 +74,16 @@ func (f *fakeConsole) say(msg string) {
 	f.mu.Unlock()
 	if c != nil {
 		_ = c.Write(context.Background(), websocket.MessageText, []byte(msg))
+	}
+}
+
+// hangUp drops the service's side of the console without a close frame.
+func (f *fakeConsole) hangUp() {
+	f.mu.Lock()
+	c := f.conn
+	f.mu.Unlock()
+	if c != nil {
+		_ = c.CloseNow()
 	}
 }
 
@@ -517,4 +528,53 @@ func TestConsoleRelay(t *testing.T) {
 		t.Fatalf("after an update: %+v", f)
 	}
 	c.CloseNow()
+	// Later tickets are for the plugin as it is now.
+	if _, err := db.Exec(ctx, `UPDATE plugins SET digest=replace(digest,'-next','') WHERE id=$1`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// 10. No goroutine or connection is left behind on any way a console
+	// ends: the browser closes, the service hangs up, the address is
+	// refused, or the person's right goes.
+	consoleCheckEvery = 300 * time.Millisecond
+	settle := func() int {
+		http.DefaultClient.CloseIdleConnections()
+		time.Sleep(500 * time.Millisecond)
+		return runtime.NumGoroutine()
+	}
+	before := settle()
+	for i := 0; i < 3; i++ {
+		c = openReady()
+		c.Close(websocket.StatusNormalClosure, "")
+
+		c = openReady()
+		fake.hangUp()
+		until(c, func(f consoleFrame) bool { return f.Type == "closed" })
+		c.CloseNow()
+
+		extra = map[string]any{"socket": "ws://10.1.2.3:6379/"}
+		refused(conn, "port 6379")
+		extra = nil
+
+		c = openReady()
+		hold("plugin:"+p.ID+":watch", false)
+		until(c, func(f consoleFrame) bool { return f.Type == "closed" })
+		c.CloseNow()
+		hold("plugin:"+p.ID+":watch", true)
+	}
+	deadline = time.Now().Add(15 * time.Second)
+	after := settle()
+	for after > before+3 && time.Now().Before(deadline) {
+		after = settle()
+	}
+	if after > before+3 {
+		buf := make([]byte, 1<<20)
+		t.Fatalf("goroutines: %d before, %d after\n%s", before, after, buf[:runtime.Stack(buf, true)])
+	}
+	consoleOpenMu.Lock()
+	open := consoleOpen["plugin:"+p.ID]
+	consoleOpenMu.Unlock()
+	if open != 0 {
+		t.Fatalf("%d consoles still counted open", open)
+	}
 }
