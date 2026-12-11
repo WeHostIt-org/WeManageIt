@@ -325,6 +325,8 @@ func TestDockerHostile(t *testing.T) {
 		"volume bind":        task("POST", "/volumes/create", map[string]any{"Name": "v", "DriverOpts": map[string]string{"o": "bind", "device": "/", "type": "none"}}),
 		"volume driver":      task("POST", "/volumes/create", map[string]any{"Name": "v", "Driver": "nfs"}),
 		"connect extra":      task("POST", "/networks/abc/connect", map[string]any{"Container": "x", "EndpointConfig": map[string]any{"MacAddress": "x"}}),
+		"old api version":    task("POST", "/v1.40/containers/abc/start", nil),
+		"odd api version":    task("POST", "/v2x/containers/abc/start", nil),
 		"encoded path":       task("POST", "/containers/abc%2F..%2F/start", nil),
 		"dot segment":        task("POST", "/containers/../info", nil),
 		"absolute":           task("GET", "http://docker/containers/json", nil),

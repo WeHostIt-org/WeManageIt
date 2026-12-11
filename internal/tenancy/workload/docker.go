@@ -42,6 +42,30 @@ func dockerPath(raw string) ([]string, url.Values, error) {
 	return parts, q, nil
 }
 
+// minAPI is the oldest Docker API version a tenant request may name. Docker
+// reads a request in the version its path names, and older versions change
+// defaults the policy relies on (before 1.41 a container joins the host's
+// cgroup namespace on cgroup v1 nodes when it names none). Core names no
+// version, so Docker uses its own; the agent refuses an older one.
+const minAPI = "1.44"
+
+// recentAPI reports a path that names no API version, or minAPI or later.
+func recentAPI(raw string) bool {
+	loc := apiVersion.FindStringIndex(raw)
+	if loc == nil {
+		return true
+	}
+	v := strings.Trim(raw[:loc[1]], "/v")
+	major, minor, _ := strings.Cut(v, ".")
+	ma, err1 := strconv.Atoi(major)
+	mi, err2 := strconv.Atoi(minor)
+	if minor == "" {
+		mi, err2 = 0, nil
+	}
+	wantMa, wantMi := 1, 44
+	return err1 == nil && err2 == nil && (ma > wantMa || ma == wantMa && mi >= wantMi)
+}
+
 // objectRef is a container, network or volume ID or name in a path.
 var objectRef = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 
@@ -143,6 +167,9 @@ func checkDocker(tenant int64, task agentprotocol.Task) (Need, error) {
 		return Need{}, err
 	}
 	need := Need{Tenant: tenant}
+	if !recentAPI(task.Path) {
+		return need, refuse("Docker API versions before " + minAPI)
+	}
 	for k := range task.Header {
 		switch strings.ToLower(k) {
 		case "content-type":
