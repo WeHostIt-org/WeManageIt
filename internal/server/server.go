@@ -2620,14 +2620,27 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(
 	// uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern).
 	outer := auditModule.Outer(Security(public))
+	// A tenant's verified domain (TN6) stays the tenant's: the host routers
+	// are skipped there even when a status page, File Sharing or a preview
+	// was later given the same name (tenancy.OnDomain).
+	hostRouter := func(route func(http.Handler) http.Handler, next http.Handler) http.Handler {
+		routed := route(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tenancy.OnDomain(r.Context()) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			routed.ServeHTTP(w, r)
+		})
+	}
 	if has("uptime") {
-		outer = uptimeModule.StatusHosts(outer)
+		outer = hostRouter(uptimeModule.StatusHosts, outer)
 	}
 	if has("fileshare") {
-		outer = fileshareModule.FileHosts(outer)
+		outer = hostRouter(fileshareModule.FileHosts, outer)
 	}
 	if has("websites") {
-		outer = websiteModule.PreviewHosts(outer)
+		outer = hostRouter(websiteModule.PreviewHosts, outer)
 	}
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(outer)), pattern)
 	// Public status pages may be listed by search engines.

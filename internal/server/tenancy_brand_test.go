@@ -177,6 +177,13 @@ func (f tenancyFixture) tenantBrandDomains(cover func(...string), clean func(str
 		f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": d}, nil, 400, "")
 	}
 	f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "Core.Example.NET."}, nil, 409, domainCannot)
+	// Names under Core's or above it are the installation's too, and a
+	// public or shared hosting suffix is nobody's.
+	f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "alpha.core.example.net"}, nil, 409, domainCannot)
+	f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": "example.net"}, nil, 409, domainCannot)
+	for _, d := range []string{"co.uk", "github.io"} {
+		f.expect(ann, "POST", "/api/tenant/domains", map[string]any{"domain": d}, nil, 400, "")
+	}
 	type domain struct {
 		ID, Domain, Status, RecordName, RecordValue, CheckError string
 	}

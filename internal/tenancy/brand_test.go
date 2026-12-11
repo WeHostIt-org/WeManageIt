@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
@@ -136,22 +137,50 @@ func TestNormalizeDomain(t *testing.T) {
 		"https://example.com", "example.com:443", "example.com/path", "user@example.com",
 		"a..example.com", "-a.example.com", "a-.example.com", "panel.localhost", "x.internal",
 		"1.2.3.4.5", "a b.example.com", strings.Repeat("a", 64) + ".example.com",
+		// Public and shared hosting suffixes are nobody's own name.
+		"co.uk", "CO.UK.", "github.io", "herokuapp.com",
 	} {
 		if got, err := NormalizeDomain(in); err == nil {
 			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+	// A name under one is fine.
+	for _, in := range []string{"panel.example.co.uk", "alpha.github.io"} {
+		if _, err := NormalizeDomain(in); err != nil {
+			t.Errorf("%q refused: %v", in, err)
+		}
+	}
+}
+
+// TestDomainInUse: Core's own names, the names under them and above them
+// are never a tenant's, nor are names a status page or File Sharing has.
+func TestDomainInUse(t *testing.T) {
+	m := &Module{
+		CoreNames: func() []string { return []string{"WMI.Example.com.", "*.preview.example.net", "localhost"} },
+		HostTaken: func(_ context.Context, h string) bool { return h == "status.example.org" },
+	}
+	for _, d := range []string{"wmi.example.com", "x.wmi.example.com", "example.com", "preview.example.net", "a.preview.example.net", "status.example.org"} {
+		if !m.domainInUse(context.Background(), d) {
+			t.Errorf("%s may be claimed", d)
+		}
+	}
+	for _, d := range []string{"panel.example.com", "notwmi.example.com", "other.example.net", "other.example.org"} {
+		if m.domainInUse(context.Background(), d) {
+			t.Errorf("%s refused", d)
 		}
 	}
 }
 
 func TestRequestHost(t *testing.T) {
 	for in, want := range map[string]string{
-		"Panel.Example.com:8443": "panel.example.com",
-		"panel.example.com.":     "panel.example.com",
-		"127.0.0.1:8080":         "",
-		"[::1]:8080":             "",
-		"localhost:8080":         "",
-		"":                       "",
-		"bücher.example":         "xn--bcher-kva.example",
+		"Panel.Example.com:8443":          "panel.example.com",
+		"panel.example.com.":              "panel.example.com",
+		"127.0.0.1:8080":                  "",
+		"[::1]:8080":                      "",
+		"localhost:8080":                  "",
+		"":                                "",
+		"bücher.example":                  "xn--bcher-kva.example",
+		strings.Repeat("a.", 127) + "com": "",
 	} {
 		if got := RequestHost(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
@@ -174,7 +203,15 @@ func TestDomainHosts(t *testing.T) {
 	m.domains.hosts = map[string]tenant.ID{"panel.example.com": 2}
 	m.domains.at = time.Now()
 	mux := http.NewServeMux()
-	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) }
+	// What it lets through on a tenant's domain carries OnDomain (so the
+	// other modules' host routers leave it alone); other hosts do not.
+	ok := func(w http.ResponseWriter, r *http.Request) {
+		if OnDomain(r.Context()) != (RequestHost(r.Host) == "panel.example.com") {
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(200)
+	}
 	for _, p := range []string{"/api/", "/", "GET /api/auth/status", "POST /api/auth/login", "POST /api/agents/register",
 		"GET /api/tenancy/brand", "POST /api/scim/v2/Users", "GET /api/uptime/public/{slug}", "GET /s/{token}", "GET /api/sso/{id}/callback"} {
 		mux.HandleFunc(p, ok)
