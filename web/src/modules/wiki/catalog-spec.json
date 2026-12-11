@@ -169,6 +169,11 @@
           "pages": ["Inventory", "Service map", "Hardware"]
         },
         {
+          "file": "CLOUD.md",
+          "label": "Cloud",
+          "pages": ["Cloud"]
+        },
+        {
           "file": "CONTAINERS.md",
           "label": "Containers",
           "pages": ["Containers"]
@@ -473,6 +478,11 @@
           "file": "FAIL2BAN.md",
           "label": "Fail2ban",
           "pages": ["Fail2ban"]
+        },
+        {
+          "file": "TENANTS.md",
+          "label": "Tenants",
+          "pages": ["Tenants"]
         },
         {
           "file": "FIREWALL.md",

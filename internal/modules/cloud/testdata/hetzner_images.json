@@ -1,0 +1,4 @@
+{"images":[
+ {"id":161547269,"type":"system","status":"available","name":"ubuntu-24.04","description":"Ubuntu 24.04","os_flavor":"ubuntu"},
+ {"id":114690387,"type":"system","status":"available","name":"debian-12","description":"Debian 12","os_flavor":"debian"}
+],"meta":{"pagination":{"page":1,"per_page":50,"previous_page":null,"next_page":null,"last_page":1,"total_entries":2}}}

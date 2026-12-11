@@ -398,6 +398,299 @@ class Operations:
         """
         return self.call("GET", self._path("/api/authentication/providers/{id}/renames", {"id": id}), query, None)
 
+    def read_tenancy_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read tenancy settings.
+
+        Platform staff with tenants.manage, in the platform tenant (docs/TENANCY.md). enabled is the tenancy capability switch, off by default; appRoleReady and appRoleProblem say whether the database role that row-level security will run as is prepared.
+
+        ``GET /api/tenancy/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/settings", query, None)
+
+    def turn_tenancy_on_or_off(self, body: Any) -> Any:
+        """Turn tenancy on or off.
+
+        Current version required. Browser session with a sign-in in the last five minutes or a step-up; API keys are refused. Turning it off hides the Tenants page and stops new tenants; existing tenants and their members stay confined to their tenants. Audited as tenancy.settings.
+
+        ``PUT /api/tenancy/settings`` · requires administrator.
+        Body schema: ``TenancySettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tenancy/settings", None, body)
+
+    def list_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List tenants.
+
+        Every tenant but the platform's own, archived ones last, with usage: active members, open invitations, open support access and signed-in sessions. Platform staff with tenants.manage only; inside a tenant this route does not exist (404).
+
+        ``GET /api/tenants`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenants", query, None)
+
+    def create_tenant(self, body: Any) -> Any:
+        """Create a tenant.
+
+        slug 3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter, not a reserved name (admin, api, www, static, platform, the instance's own routes); unique compared lower-case, never changed and never reused, since tenants are archived rather than deleted. name 1 to 200 characters. ownerInvitation returns a single-use invitation for the first Tenant Owner (token shown once, valid invitationDays, 1 to 30, 7 by default). 409 while tenancy is off or the slug is taken. A browser session needs a recent sign-in. Audited as tenancy.tenant.create in the platform's and the tenant's trails.
+
+        ``POST /api/tenants`` · requires administrator.
+        Body schema: ``TenantInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/tenants", None, body)
+
+    def read_tenant(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant.
+
+        404 for the platform tenant (ID 1) and for IDs that do not exist.
+
+        ``GET /api/tenants/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}", {"id": id}), query, None)
+
+    def edit_tenant(self, id: str, body: Any) -> Any:
+        """Edit a tenant.
+
+        name, ownerContact and externalRef; current version required. The slug never changes (400). 409 for an archived tenant. Audited in both trails.
+
+        ``PUT /api/tenants/{id}`` · requires administrator.
+        Body schema: ``TenantInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}", {"id": id}), None, body)
+
+    def suspend_tenant(self, id: str, body: Any) -> Any:
+        """Suspend a tenant.
+
+        reason 5 to 500 characters, which the tenant's members see. From the next request every session in the tenant is read-only: writes answer 403 with suspended: true, reads continue, and its servers and executions keep running. Only an active tenant can be suspended (409). Audited in both trails.
+
+        ``POST /api/tenants/{id}/suspend`` · requires administrator.
+        Body schema: ``TenantReason`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/suspend", {"id": id}), None, body)
+
+    def resume_tenant(self, id: str) -> Any:
+        """Resume a tenant.
+
+        Makes a suspended tenant active again. Audited in both trails.
+
+        ``POST /api/tenants/{id}/resume`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/resume", {"id": id}), None, None)
+
+    def archive_tenant(self, id: str, body: Any) -> Any:
+        """Archive a tenant.
+
+        Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+
+        ``POST /api/tenants/{id}/archive`` · requires administrator.
+        Body schema: ``TenantArchiveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/archive", {"id": id}), None, body)
+
+    def list_tenant_s_members(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a tenant's members.
+
+        Active members first by role, then removed ones (removedAt).
+
+        ``GET /api/tenants/{id}/members`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/members", {"id": id}), query, None)
+
+    def add_account_to_tenant(self, id: str, body: Any) -> Any:
+        """Add an account to a tenant.
+
+        username of an existing active account and role owner, admin, operator, billing or viewer. Someone who is platform staff stays platform staff. 404 when no active account has the username. Audited in both trails.
+
+        ``POST /api/tenants/{id}/members`` · requires administrator.
+        Body schema: ``TenantMemberInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/members", {"id": id}), None, body)
+
+    def change_member_s_role(self, id: str, user: str, body: Any) -> Any:
+        """Change a member's role.
+
+        A tenant keeps at least one owner (409). Audited in both trails.
+
+        ``PUT /api/tenants/{id}/members/{user}`` · requires administrator.
+        Body schema: ``TenantRoleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/members/{user}", {"id": id, "user": user}), None, body)
+
+    def remove_member(self, id: str, user: str) -> Any:
+        """Remove a member.
+
+        Marks the membership removed (kept for the record) and takes the person's sessions out of the tenant at once; someone left with no tenant is signed out everywhere and never becomes platform staff. A tenant keeps at least one owner (409). Audited in both trails.
+
+        ``DELETE /api/tenants/{id}/members/{user}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/tenants/{id}/members/{user}", {"id": id, "user": user}), None, None)
+
+    def list_tenant_s_invitations(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a tenant's invitations.
+
+        The newest 200, with state open, accepted, revoked or expired. Tokens are never returned.
+
+        ``GET /api/tenants/{id}/invitations`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/invitations", {"id": id}), query, None)
+
+    def invite_someone_to_tenant(self, id: str, body: Any) -> Any:
+        """Invite someone to a tenant.
+
+        role, note (up to 200 characters) and days (1 to 30, 7 by default). The token and path are returned once; the link works once, for this tenant only. 409 unless the tenant is active. Audited in both trails.
+
+        ``POST /api/tenants/{id}/invitations`` · requires administrator.
+        Body schema: ``TenantInvitationInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/invitations", {"id": id}), None, body)
+
+    def revoke_invitation(self, id: str, invitation: str) -> Any:
+        """Revoke an invitation.
+
+        404 unless the invitation is open and belongs to the tenant. Audited in both trails.
+
+        ``DELETE /api/tenants/{id}/invitations/{invitation}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/tenants/{id}/invitations/{invitation}", {"id": id, "invitation": invitation}), None, None)
+
+    def read_tenant_s_activity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's activity.
+
+        The tenant's own audit trail, newest first, 100 per page before ?before=<id>: changes to the tenant, its members, invitations and policy, and support access.
+
+        ``GET /api/tenants/{id}/activity`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/activity", {"id": id}), query, None)
+
+    def export_tenant(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a tenant.
+
+        JSON download (format wemanageit.tenant/1): the tenant, members, invitations without tokens, security policy, support access and activity. Audited as tenancy.tenant.export in both trails.
+
+        ``GET /api/tenants/{id}/export`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/export", {"id": id}), query, None)
+
+    def start_support_access_to_tenant(self, id: str, body: Any) -> Any:
+        """Start support access to a tenant.
+
+        Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
+
+        ``POST /api/tenants/{id}/support`` · requires administrator.
+        Body schema: ``TenantSupportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/support", {"id": id}), None, body)
+
+    def read_your_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your tenants.
+
+        The tenant this request acts in (current, null while choosing is true), whether you are platform staff, and the tenants you may switch to: the platform (staff only), your tenants and your open support access. Only tenants you belong to are ever named.
+
+        ``GET /api/tenancy/me`` · requires any role.
+        """
+        return self.call("GET", "/api/tenancy/me", query, None)
+
+    def read_tenant_s_sections(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's sections.
+
+        Needs tenants.manage. Every section of the tenant view and those withheld from this tenant.
+
+        ``GET /api/tenants/{id}/sections`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/sections", {"id": id}), query, None)
+
+    def withhold_sections_from_tenant(self, id: str, body: Any) -> Any:
+        """Withhold sections from a tenant.
+
+        Needs tenants.manage and a recent sign-in. withheld replaces the list; sections that are always shown cannot be withheld (400). A withheld section is closed for every member of the tenant: its routes answer 404 there from the next request. Audited in both trails.
+
+        ``PUT /api/tenants/{id}/sections`` · requires administrator.
+        Body schema: ``PlatformTenantSectionsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/sections", {"id": id}), None, body)
+
+    def list_servers_offered_to_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List servers offered to tenants.
+
+        Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").
+
+        ``GET /api/tenancy/nodes`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/nodes", query, None)
+
+    def offer_server_to_tenants(self, id: str, body: Any) -> Any:
+        """Offer a server to tenants.
+
+        Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+
+        ``PUT /api/tenancy/nodes/{id}`` · requires administrator.
+        Body schema: ``TenantNodeInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenancy/nodes/{id}", {"id": id}), None, body)
+
+    def list_plans(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List plans.
+
+        Needs tenants.quotas. Every plan, archived ones last, with its limits and how many open tenants are on it (docs/TENANTS.md, "Plans, quotas and usage"). Plans hold limits only, never prices.
+
+        ``GET /api/tenancy/plans`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/plans", query, None)
+
+    def create_plan(self, body: Any) -> Any:
+        """Create a plan.
+
+        Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+
+        ``POST /api/tenancy/plans`` · requires administrator.
+        Body schema: ``TenantPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/tenancy/plans", None, body)
+
+    def change_plan(self, plan: str, body: Any) -> Any:
+        """Change a plan.
+
+        Needs tenants.quotas and a recent sign-in. Current version required (409 when it changed). Every tenant on the plan gets the new limits at once and an entry in its activity; lowering a limit never removes or stops anything, it only refuses new ones. archived hides it from new choices. Plans are never deleted. Audited as tenancy.plan.update.
+
+        ``PUT /api/tenancy/plans/{plan}`` · requires administrator.
+        Body schema: ``TenantPlanInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenancy/plans/{plan}", {"plan": plan}), None, body)
+
+    def read_every_tenant_s_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read every tenant's usage.
+
+        Needs tenants.quotas. For each metered kind, the 20 open tenants using most, by share of their limit and then by use, counted from their rows now.
+
+        ``GET /api/tenancy/usage`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/usage", query, None)
+
+    def read_daily_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read daily usage.
+
+        Needs tenants.quotas. The usage API for billing and reports: one row per tenant, kind and day (UTC) from from to to (YYYY-MM-DD; the last 31 days by default, at most 366), optionally of one tenant (tenant). Counts are the highest seen that day, Flow runs those started that day, monthly kinds the month so far. At most 100000 rows; 400 days are kept.
+
+        ``GET /api/tenancy/usage/daily`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/usage/daily", query, None)
+
+    def read_tenant_s_quota(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's quota.
+
+        Needs tenants.quotas. The tenant's plan, its overrides, the limits that apply (an override replaces the plan's limits for its kind) and its usage of every kind with state ok, near, at or over.
+
+        ``GET /api/tenants/{id}/quota`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/quota", {"id": id}), query, None)
+
+    def set_tenant_s_plan_and_limits(self, id: str, body: Any) -> Any:
+        """Set a tenant's plan and limits.
+
+        Needs tenants.quotas and a recent sign-in. planId (null for none), overrides and the quota's version (0 the first time; 409 when it changed). An archived plan cannot be newly chosen. Lowering a limit below use removes and stops nothing: below lists the kinds now over their limit, where new ones are refused. Audited in both trails as tenancy.quota.update.
+
+        ``PUT /api/tenants/{id}/quota`` · requires administrator.
+        Body schema: ``TenantQuotaInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/quota", {"id": id}), None, body)
+
     def check_provider_s_connection(self, id: str) -> Any:
         """Check a provider's connection.
 
@@ -5233,6 +5526,167 @@ class Operations:
         Body schema: ``NeverBanInput`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/intrusion/never-ban", None, body)
+
+    def read_cloud_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cloud overview.
+
+        Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).
+
+        ``GET /api/cloud`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud", query, None)
+
+    def list_cloud_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud providers.
+
+        Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+
+        ``GET /api/cloud/provider-kinds`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/provider-kinds", query, None)
+
+    def list_provider_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List provider connections.
+
+        Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.
+
+        ``GET /api/cloud/providers`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/providers", query, None)
+
+    def add_provider_connection(self, body: Any) -> Any:
+        """Add a provider connection.
+
+        The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.
+
+        ``POST /api/cloud/providers`` · requires administrator.
+        Body schema: ``CloudConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/cloud/providers", None, body)
+
+    def change_provider_connection(self, id: str, body: Any) -> Any:
+        """Change a provider connection.
+
+        Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.
+
+        ``PUT /api/cloud/providers/{id}`` · requires administrator.
+        Body schema: ``CloudConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/cloud/providers/{id}", {"id": id}), None, body)
+
+    def archive_provider_connection(self, id: str) -> Any:
+        """Archive a provider connection.
+
+        Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.
+
+        ``POST /api/cloud/providers/{id}/archive`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/providers/{id}/archive", {"id": id}), None, None)
+
+    def read_provider_account_now(self, id: str) -> Any:
+        """Read a provider account now.
+
+        Reads the account's servers and catalog at once; changes nothing at the provider. Audited.
+
+        ``POST /api/cloud/providers/{id}/refresh`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/cloud/providers/{id}/refresh", {"id": id}), None, None)
+
+    def read_provider_s_catalog(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a provider's catalog.
+
+        Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.
+
+        ``GET /api/cloud/providers/{id}/catalog`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cloud/providers/{id}/catalog", {"id": id}), query, None)
+
+    def list_cloud_servers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cloud servers.
+
+        Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+
+        ``GET /api/cloud/servers`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/servers", query, None)
+
+    def read_cloud_server(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a cloud server.
+
+        404 when the caller may not read its Server.
+
+        ``GET /api/cloud/servers/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/cloud/servers/{id}", {"id": id}), query, None)
+
+    def read_cloud_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the Cloud settings.
+
+        The kill switch, approval policy and enrolment window. Needs View Cloud.
+
+        ``GET /api/cloud/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/settings", query, None)
+
+    def create_cloud_server(self, body: Any) -> Any:
+        """Create a cloud server.
+
+        Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+
+        ``POST /api/cloud/servers`` · requires any role.
+        Body schema: ``CloudCreateInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/cloud/servers", None, body)
+
+    def destroy_cloud_server(self, id: str, body: Any) -> Any:
+        """Destroy a cloud server.
+
+        Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+
+        ``POST /api/cloud/servers/{id}/destroy`` · requires any role.
+        Body schema: ``CloudDestroyInput`` in the OpenAPI contract.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", self._path("/api/cloud/servers/{id}/destroy", {"id": id}), None, body)
+
+    def protect_cloud_server(self, id: str, body: Any) -> Any:
+        """Protect a cloud server.
+
+        Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
+
+        ``POST /api/cloud/servers/{id}/protect`` · requires any role.
+        Body schema: ``CloudProtectInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/cloud/servers/{id}/protect", {"id": id}), None, body)
+
+    def list_cloud_activity(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Cloud activity.
+
+        Creates and destroys, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+
+        ``GET /api/cloud/operations`` · requires any role.
+        """
+        return self.call("GET", "/api/cloud/operations", query, None)
+
+    def cancel_cloud_change(self, id: str) -> Any:
+        """Cancel a Cloud change.
+
+        Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+
+        ``POST /api/cloud/operations/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/cloud/operations/{id}/cancel", {"id": id}), None, None)
+
+    def change_cloud_settings(self, body: Any) -> Any:
+        """Change the Cloud settings.
+
+        Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. Audited (cloud.killswitch.on and off).
+
+        ``PUT /api/cloud/settings`` · requires administrator.
+        Body schema: ``CloudSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/cloud/settings", None, body)
 
     def read_cost_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Cost overview.
@@ -13239,7 +13693,7 @@ class Operations:
         """
         return self.call("GET", self._path("/api/workspaces/{id}/members", {"id": id}), query, None)
 
-    def change_member_s_role(self, id: str, user: str, body: Any) -> Any:
+    def change_member_s_role_2(self, id: str, user: str, body: Any) -> Any:
         """Change a member's role.
 
         Workspace administrators and administrators. role is admin (manages members, invitations, settings, folders and permissions, and every item), developer (creates, edits, tests, deploys and runs items), operator (runs items and reads their runs) or viewer (reads).
@@ -16230,7 +16684,7 @@ class Operations:
     def read_your_notification_inbox(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read your notification inbox.
 
-        Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
+        Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
 
         ``GET /api/notifications`` · requires any role.
         """

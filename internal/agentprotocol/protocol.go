@@ -141,6 +141,15 @@ type Task struct {
 	// ArtifactSHA256 is the artifact's SHA-256 (hex); the agent refuses an
 	// artifact download that does not match it.
 	ArtifactSHA256 string `json:",omitempty"`
+	// Tenant is the tenant (decimal ID) a task acts for, "" for the
+	// platform. A tenant task is held to the tenant workload policy
+	// (internal/tenancy/workload) by Core and again by the agent, which
+	// checks the tenant against the label of every object it touches.
+	// Core sends tenant tasks only to agents that report the policy
+	// (Tenancy); the signature covers it (TaskMessage, wmi-task/2), so an
+	// older agent, which would ignore it, cannot verify such a task and
+	// refuses it.
+	Tenant string `json:",omitempty"`
 	// Signature is Core's Ed25519 signature over TaskMessage (base64).
 	Signature string `json:",omitempty"`
 }
@@ -179,7 +188,14 @@ func TaskMessage(agent string, t Task) []byte {
 	field(t.Body)
 	field([]byte(strconv.FormatBool(t.Artifact)))
 	field([]byte(t.ArtifactSHA256))
-	return []byte("wmi-task/1\n" + agent + "\n" + t.ID + "\n" + t.Kind + "\n" + strconv.FormatInt(t.Deadline.UnixNano(), 10) + "\n" + hex.EncodeToString(h.Sum(nil)))
+	prefix := "wmi-task/1\n"
+	if t.Tenant != "" {
+		// Tasks for a tenant are a new version, which older agents do not
+		// verify; platform tasks keep version 1.
+		field([]byte(t.Tenant))
+		prefix = "wmi-task/2\n"
+	}
+	return []byte(prefix + agent + "\n" + t.ID + "\n" + t.Kind + "\n" + strconv.FormatInt(t.Deadline.UnixNano(), 10) + "\n" + hex.EncodeToString(h.Sum(nil)))
 }
 
 // SignTask signs t for agent with Core's task key.
@@ -304,7 +320,17 @@ func Sign(r *http.Request, body []byte, certificate string, key ed25519.PrivateK
 	if Options != "" {
 		r.Header.Set("X-WMI-Agent-Options", Options)
 	}
+	// The tenant workload policy version it enforces, so Core sends tenant
+	// work only to agents that check it.
+	if Tenancy != "" {
+		r.Header.Set("X-WMI-Agent-Tenancy", Tenancy)
+	}
 }
+
+// Tenancy is the tenant workload policy version the agent enforces
+// (workload.Version, decimal). The agent sets it at start; agents from
+// before tenant work send nothing and never receive it.
+var Tenancy string
 
 // Options is the opt-in options the agent runs with (FormatOptions). The
 // agent sets it at start; agents from before it send nothing, and Core

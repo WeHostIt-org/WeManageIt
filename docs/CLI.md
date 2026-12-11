@@ -82,6 +82,21 @@ wmi quick-access defaults list                             # administrators: def
 wmi quick-access defaults add incidents/on-call --group <group-id>
 ```
 
+Tenants ([Tenants](TENANTS.md); an API key of someone with the Tenant administration right):
+
+```sh
+wmi tenant list
+wmi tenant create acme --name "Acme Ltd" --owner-invite   # prints the first owner's invitation link once
+wmi tenant suspend acme --reason "Invoice overdue"         # read-only for its members; servers keep running
+wmi tenant resume acme
+wmi tenant invite acme --role admin --days 3
+wmi tenant export acme --out acme.json
+wmi tenant usage acme                                     # its plan, use and limits
+wmi tenant plans
+```
+
+Archive and support access need a browser session with a fresh sign-in, so they are on the Tenants page only.
+
 Reports:
 
 ```sh

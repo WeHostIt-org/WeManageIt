@@ -1184,6 +1184,14 @@
 .plugin-form > p {
   margin: 0;
 }
+/* Typed confirmation of a danger action (API 6): what to type, then the box. */
+.plugin-confirm-text {
+  display: grid;
+  gap: var(--space-8);
+}
+.plugin-confirm-text code {
+  overflow-wrap: anywhere;
+}
 .plugin-dialog-actions {
   display: flex;
   justify-content: flex-end;

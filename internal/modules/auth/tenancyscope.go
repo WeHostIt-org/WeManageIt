@@ -18,7 +18,10 @@ const (
 // (TestRightScopes fails otherwise); when in doubt, PlatformOnly. It is
 // not part of the API in TN1 and changes nothing yet.
 var rightScopes = map[string]Scope{
-	"identity.admin":        PlatformOnly, // providers, mappings and every user; TN2 adds a tenant-scoped member right
+	"identity.admin":        PlatformOnly, // providers, mappings and every user; a tenant's own members are managed by its Tenant Owners and Tenant Admins (TN2)
+	"tenants.manage":        PlatformOnly, // acts on every tenant
+	"tenants.support":       PlatformOnly, // enters any tenant
+	"tenants.quotas":        PlatformOnly, // every tenant's plan, limits and usage
 	"infrastructure.admin":  PlatformOnly, // nodes are shared by default
 	"deployment.operate":    TenantSafe,
 	"security.analyze":      TenantSafe,
@@ -55,18 +58,51 @@ var rightScopes = map[string]Scope{
 	"changes.override":      TenantSafe,
 	"costs.read":            TenantSafe,
 	"costs.manage":          PlatformOnly, // currency rates and Cost settings are platform-wide
-	"restore.destructive":   TenantSafe,
-	"backup.delete":         TenantSafe,
-	"recovery.export":       PlatformOnly, // database backups hold every tenant
-	"remediation.approve":   TenantSafe,
-	"auth.policy":           PlatformOnly,
-	"databases.sensitive":   TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
+	// Cloud is installation-wide until it is tenant-aware: one kill switch,
+	// settings and installation ID, every connection listed to readers,
+	// and provision and destroy acting on any connection's servers.
+	"cloud.read":          PlatformOnly,
+	"cloud.provision":     PlatformOnly,
+	"cloud.destroy":       PlatformOnly,
+	"restore.destructive": TenantSafe,
+	"backup.delete":       TenantSafe,
+	"recovery.export":     PlatformOnly, // database backups hold every tenant
+	"remediation.approve": TenantSafe,
+	"auth.policy":         PlatformOnly,
+	"databases.sensitive": TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
+}
+
+// TenantRoleRights are the rights each tenant role holds inside its
+// tenant (phase TN3). Only TenantSafe rights may be listed
+// (TestTenantRoleRights), so platform-only rights are never held inside a
+// tenant. There they are a person's only rights: the platform's groups,
+// permissions and role templates are the platform's rows, which work
+// confined to a tenant cannot read. A right held this way never raises a
+// request's role (see authorize); it counts where a module checks the
+// right itself (HoldsRight).
+var TenantRoleRights = map[string][]string{
+	"owner": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
+		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
+		"changes.manage", "changes.override", "costs.read", "restore.destructive", "backup.delete", "remediation.approve", "databases.sensitive"},
+	"admin": {"deployment.operate", "security.analyze", "compliance.approve", "compliance.remediate", "backup.operate", "inventory.manage",
+		"observability.write", "builds.create", "incidents.manage", "notifications.read", "notifications.manage", "notifications.retry",
+		"changes.manage", "costs.read", "restore.destructive", "backup.delete", "remediation.approve"},
+	"operator": {"deployment.operate", "security.analyze", "backup.operate", "inventory.manage", "observability.write", "builds.create",
+		"incidents.manage", "notifications.read", "changes.manage"},
+	"billing": {"costs.read"},
+	"viewer":  {},
 }
 
 // ScopeOf returns a right's tenancy scope; unknown rights are PlatformOnly.
+// A plugin's own rights (plugin API 11) are TenantSafe: they only add to
+// what a person may already do with a connection they can use, and a
+// tenant reaches only its own workspaces' connections.
 func ScopeOf(right string) Scope {
 	if s, ok := rightScopes[right]; ok {
 		return s
+	}
+	if pluginRightName.MatchString(right) {
+		return TenantSafe
 	}
 	return PlatformOnly
 }

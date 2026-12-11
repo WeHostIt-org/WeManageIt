@@ -124,6 +124,13 @@ func (m *Module) ProtocolPassword(ctx context.Context, username, password, ip, p
 		// one when there is none); an unknown name costs the same.
 		_ = bcrypt.CompareHashAndPassword([]byte(dummyHash()), []byte(password))
 	}
+	// These sign-ins never pass the tenant gate, and File Sharing serves
+	// the platform's shares: a tenant's member is refused like a wrong
+	// password (docs/TENANCY.md).
+	if ok && !m.platformPerson(ctx, a.UserID) {
+		m.protocolAudit(ctx, "fileshare.signin.failed", a.UserID, username, ip, protocol, "refused: tenant member")
+		return ProtocolAccount{}, ErrProtocolFailed
+	}
 	if !ok {
 		label := "File protocol sign-in for " + truncate(username, 64)
 		m.accountFailed(ctx, local, factorFiles, a.UserID, label+" from "+bucket)
@@ -151,6 +158,10 @@ func (m *Module) ProtocolKey(ctx context.Context, userID, ip, protocol string) (
 		Scan(&a.UserID, &a.Username, &a.Kind)
 	if err != nil {
 		return a, ErrProtocolFailed
+	}
+	if !m.platformPerson(ctx, a.UserID) {
+		m.protocolAudit(ctx, "fileshare.signin.failed", a.UserID, a.Username, ip, protocol, "refused: tenant member")
+		return ProtocolAccount{}, ErrProtocolFailed
 	}
 	a.Method = "ssh-key"
 	m.protocolAudit(ctx, "fileshare.signin", a.UserID, a.Username, ip, protocol, "success: ssh-key")
