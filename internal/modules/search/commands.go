@@ -132,7 +132,7 @@ func (m *Module) commandsHTTP(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 500, "Could not list commands")
 			return
 		}
-		row := m.read.QueryRow(r.Context(), `SELECT `+hitColumns+` FROM search_docs d WHERE d.type=$1 AND d.id=$2`, typ, id)
+		row := m.read.QueryRow(r.Context(), `SELECT `+hitColumns+` FROM search_docs d WHERE d.type=$1 AND d.id=$2 AND ($3::bigint=0 OR d.tenant_id=$3)`, typ, id, s.Tenant())
 		if h, err := scanHit(row); err == nil && s.Sees(h.acl[0], h.acl[1], h.minRole, h.grantable) {
 			for _, c := range contextual[typ] {
 				if c = fill(c, h); m.may(r, c) {

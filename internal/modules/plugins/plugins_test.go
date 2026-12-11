@@ -214,7 +214,7 @@ func TestCatalogInstall(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("save connection: %d %s", w.Code, w.Body)
 	}
-	if w := serve(t, m.saveConnection, "PUT", "/", ConnectionInput{Values: map[string]string{"url": "https://x"}, Revision: p.Revision}, map[string]string{"id": in.ID}); w.Code != 409 {
+	if w := serve(t, m.saveConnection, "PUT", "/", ConnectionInput{Values: map[string]string{"url": "https://hello.example.com/x"}, Revision: p.Revision}, map[string]string{"id": in.ID}); w.Code != 409 {
 		t.Fatalf("stale revision: %d", w.Code)
 	}
 	var sealed string

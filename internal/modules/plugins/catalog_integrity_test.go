@@ -1,12 +1,15 @@
 package plugins
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -235,5 +238,158 @@ func TestDowngradeRefused(t *testing.T) {
 	}
 	if p, _, err := m.Plugin(ctx, old.ID); err != nil || p.Version != "1.0.0" {
 		t.Fatalf("downgraded: %+v %v", p, err)
+	}
+}
+
+// An index larger than WeManageIt reads is refused before it is parsed,
+// with the limit in the message, whether or not the answer says its size.
+func TestIndexLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/declared/index.json" {
+			w.Header().Set("Content-Length", strconv.Itoa(maxIndex+1))
+		}
+		w.(http.Flusher).Flush() // without a declared size, the body is chunked
+		chunk := make([]byte, 1<<20)
+		for n := 0; n <= maxIndex; n += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+		w.Write([]byte("x"))
+	}))
+	defer srv.Close()
+	m := &Module{HTTP: &http.Client{Timeout: 30 * time.Second}}
+	pub, _, _ := pluginkit.GenerateKey(rand.Reader)
+	for _, path := range []string{"/declared/index.json", "/chunked/index.json"} {
+		_, err := m.load(context.Background(), access{url: srv.URL + path}, pub)
+		if err == nil || !strings.Contains(err.Error(), "larger than the 64 MiB WeManageIt reads") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if sizeLabel(4<<10) != "4 KiB" || sizeLabel(10) != "10 bytes" {
+		t.Fatal(sizeLabel(4<<10), sizeLabel(10))
+	}
+}
+
+// The official catalog reads v3. While v3 has no index yet it reads the
+// frozen v2 beside it, installing v2's bundles from v2's address and
+// showing v2's note asking to update; once v3 is read, v2 never is again.
+// A truncated or tampered index is refused and the last one is kept.
+func TestOfficialV3(t *testing.T) {
+	m, _ := testModule(t)
+	ctx := context.Background()
+	b := helloBundle(t, "1.0.0", "export const ping = () => ({});")
+	packed, _ := b.Pack()
+	pub, priv, _ := pluginkit.GenerateKey(rand.Reader)
+	hello := pluginkit.Entry{Manifest: *b.Manifest, Bundle: "hello.wmip", SHA256: pluginkit.SHA256(packed), Size: len(packed)}
+	note := pluginkit.Entry{Manifest: pluginkit.Manifest{ID: "wemanageit.newer-plugins", Name: "Newer plugins", Version: "1.0.0", API: 999}}
+	var mu sync.Mutex
+	files := map[string][]byte{}
+	publish := func(channel string, serial int64, entries ...pluginkit.Entry) []byte {
+		raw, _ := json.Marshal(pluginkit.Index{Name: "WeManageIt", Channel: channel, Serial: serial, Expires: later, Plugins: entries})
+		sig, _ := pluginkit.Sign(raw, priv)
+		mu.Lock()
+		files["/catalog/"+channel+"/index.json"], files["/catalog/"+channel+"/index.json.sig"] = raw, []byte(sig)
+		mu.Unlock()
+		return raw
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if b, ok := files[r.URL.Path]; ok {
+			w.Write(b)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	m.OfficialURL, m.OfficialKey = srv.URL+"/catalog/v3/index.json", pub
+	official := func() Catalog {
+		c, err := m.catalog(ctx, OfficialID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	// v3 is not published yet: the frozen v2 is read.
+	publish("v2", 10, hello, note)
+	if err := m.refresh(ctx, official()); err != nil {
+		t.Fatal(err)
+	}
+	if c := official(); c.Channel != "v2" || c.Serial != 10 {
+		t.Fatalf("read v2: %+v", c)
+	}
+	offers, _, notes, err := m.Offers(ctx)
+	if err != nil || len(offers) != 1 || offers[0].entry.Bundle != srv.URL+"/catalog/v2/hello.wmip" {
+		t.Fatalf("v2 offers its bundles from its own address: %+v %v", offers, err)
+	}
+	if !strings.Contains(strings.Join(notes, "\n"), "wemanageit.newer-plugins 1.0.0 needs plugin API 999; update WeManageIt") {
+		t.Fatalf("v2's note: %v", notes)
+	}
+
+	// v3 is published, with a serial below v2's: it is read all the same.
+	v3 := publish("v3", 9, hello)
+	if err := m.refresh(ctx, official()); err != nil {
+		t.Fatal(err)
+	}
+	if c := official(); c.Channel != "v3" || c.Serial != 9 {
+		t.Fatalf("moved to v3: %+v", c)
+	}
+	if offers, _, notes, _ := m.Offers(ctx); len(offers) != 1 || offers[0].entry.Bundle != "hello.wmip" || len(notes) != 0 {
+		t.Fatalf("v3 offers: %+v %v", offers, notes)
+	}
+
+	// From now on a missing, truncated or tampered v3 is refused, v2 is not
+	// read, and the v3 index read last is kept.
+	mu.Lock()
+	sig := files["/catalog/v3/index.json.sig"]
+	delete(files, "/catalog/v3/index.json")
+	mu.Unlock()
+	for _, c := range []struct {
+		name  string
+		index []byte
+		want  string
+	}{
+		{"missing", nil, "404"},
+		{"truncated", v3[:len(v3)/2], "signature"},
+		{"tampered", bytes.Replace(v3, []byte(`"serial":9`), []byte(`"serial":8`), 1), "signature"},
+	} {
+		mu.Lock()
+		if c.index != nil {
+			files["/catalog/v3/index.json"], files["/catalog/v3/index.json.sig"] = c.index, sig
+		}
+		mu.Unlock()
+		if err := m.refresh(ctx, official()); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s v3: %v", c.name, err)
+		}
+		if got := official(); got.Channel != "v3" || got.Serial != 9 || got.Plugins != 1 {
+			t.Errorf("%s v3 kept the last index: %+v", c.name, got)
+		}
+	}
+}
+
+// TestPublishedIndex reads an index written by wemanageit-plugins'
+// scripts/catalog.ts, signed with a test key, as this Core reads the
+// official catalog. Set WMI_CATALOG_INDEX to the directory holding
+// index.json and index.json.sig, and WMI_CATALOG_KEY to the public key.
+func TestPublishedIndex(t *testing.T) {
+	dir, key := os.Getenv("WMI_CATALOG_INDEX"), os.Getenv("WMI_CATALOG_KEY")
+	if dir == "" || key == "" {
+		t.Skip("WMI_CATALOG_INDEX and WMI_CATALOG_KEY not set")
+	}
+	srv := httptest.NewServer(http.FileServer(http.Dir(dir)))
+	defer srv.Close()
+	m := &Module{HTTP: &http.Client{Timeout: time.Minute}}
+	x, err := m.load(context.Background(), access{url: srv.URL + "/index.json"}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fresh(x, Catalog{}, os.Getenv("WMI_CATALOG_CHANNEL")); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("channel %s, serial %d: %d entries offered, %d left out", x.Channel, x.Serial, len(x.Plugins), len(x.Skipped))
+	for _, s := range x.Skipped {
+		t.Log("left out:", s)
 	}
 }

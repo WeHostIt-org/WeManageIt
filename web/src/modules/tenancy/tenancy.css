@@ -1,0 +1,316 @@
+/* Tenants page, a tenant's own pages and the tenant chooser
+   (modules/tenancy). */
+.tenancy-page,
+.tenancy-shell-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.tenancy-page > *,
+.tenancy-shell-main > * {
+  min-width: 0;
+}
+.tenancy-panel {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.tenancy-panel h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.tenancy-panel-head,
+.tenancy-actions,
+.tenancy-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.tenancy-panel-head {
+  justify-content: space-between;
+}
+.tenancy-copy input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.tenancy-switch {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border-radius: var(--radius-panel);
+}
+.tenancy-switch h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.0625rem;
+}
+.tenancy-switch p {
+  margin: 0;
+}
+.tenancy-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-12) var(--space-16);
+  border-radius: var(--radius-panel);
+}
+.tenancy-banner > span {
+  flex: 1 1 18rem;
+}
+.tenancy-choose {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-choose button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+  width: 100%;
+  text-align: start;
+}
+.tenancy-choose small {
+  color: var(--muted);
+}
+.tenancy-shell-main {
+  display: grid;
+  gap: var(--space-16);
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: var(--space-16);
+}
+@media (max-width: 640px) {
+  .tenancy-switch {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .tenancy-switch > button {
+    grid-column: 1 / -1;
+  }
+  .tenancy-shell-main {
+    padding: var(--space-8);
+  }
+}
+.tenancy-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.tenancy-switcher select {
+  max-width: 14rem;
+}
+.tenancy-chooser {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-16);
+}
+.tenancy-chooser-card {
+  display: grid;
+  gap: var(--space-16);
+  width: min(100%, 32rem);
+  padding: var(--space-24);
+  border: 1px solid var(--edge);
+}
+.tenancy-chooser-card h1,
+.tenancy-chooser-card p {
+  margin: 0;
+}
+.tenancy-topbar,
+.tenancy-topbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+.tenancy-topbar {
+  justify-content: space-between;
+  padding: var(--space-12) var(--space-16);
+  border-bottom: 1px solid var(--edge);
+}
+.tenancy-panel fieldset {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Opened modules inside a tenant (open.tsx). */
+.tenancy-inbox,
+.tenancy-section-list {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-inbox li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+}
+.tenancy-inbox li > div {
+  flex: 1 1 16rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tenancy-inbox li.unread {
+  border-inline-start-width: 4px;
+}
+.tenancy-inbox p {
+  margin: var(--space-4) 0 0;
+}
+.tenancy-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.tenancy-key-form {
+  display: grid;
+  gap: var(--space-8);
+  max-width: 32rem;
+}
+.tenancy-key-form h3 {
+  margin: var(--space-8) 0 0;
+  font-size: 1rem;
+}
+.tenancy-section-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+/* Plans, quotas and usage (quotas.tsx). A meter's value is always in
+   text beside its bar; the bar's colour only repeats the state. */
+.quota-meter {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 8rem;
+}
+.quota-bar {
+  display: block;
+  height: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill, 999px);
+  overflow: hidden;
+}
+.quota-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--status-good);
+}
+.quota-bar.quota-near > span {
+  background: var(--status-warn);
+}
+.quota-bar.quota-at > span,
+.quota-bar.quota-over > span {
+  background: var(--status-bad);
+}
+.quota-overrides {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+}
+.quota-override {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-8);
+}
+.quota-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.quota-inputs > * {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.quota-kind {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+@media (max-width: 800px) {
+  .quota-override {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.quota-history th[scope="row"] {
+  white-space: nowrap;
+}
+/* The daily history's labels are long (Flow Runs per Month), so on phones
+   each card row is a two-column grid: a label that wraps pushes its row
+   down instead of running into the next one. */
+@media (max-width: 600px) {
+  table[data-cards].quota-history > tbody > tr > :is(td, th) {
+    display: grid;
+    grid-template-columns: 35% minmax(0, 1fr);
+    column-gap: var(--space-12);
+    padding-left: 0;
+  }
+  table[data-cards].quota-history > tbody > tr > :is(td, th)::before {
+    position: static;
+    width: auto;
+  }
+}
+
+/* The Servers tab's offer choices: each radio with its explanation. */
+.tenancy-choice {
+  display: grid;
+  gap: var(--space-4);
+  margin-bottom: var(--space-12);
+}
+.tenancy-choice p {
+  margin: 0 0 0 var(--space-24);
+}
+
+/* A tenant's servers and logs (workloads.tsx). */
+.tenancy-panel h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.tenancy-log-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: end;
+  gap: var(--space-12);
+}
+.tenancy-log-form .form-actions {
+  margin: 0;
+}
+.tenancy-log-lines {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-log-lines li {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+}
+.tenancy-log-lines pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

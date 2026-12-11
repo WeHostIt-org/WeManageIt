@@ -10,6 +10,7 @@ import {
 } from "react";
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
+  Building2,
   GitBranch,
   Workflow,
   BookOpenCheck,
@@ -87,6 +88,7 @@ import {
   Hammer,
   Factory,
   Cloud,
+  CloudCog,
   BellRing,
   AlertOctagon as AlertOctagonIcon,
   Siren,
@@ -196,6 +198,13 @@ import { loadPreferences as loadDashboardPreferences } from "./modules/dashboard
 import { setPickerWorkspace } from "./modules/actions/SchemaForm";
 import { ChangeRefusedDialog, FreezeBanner } from "./modules/changes/Gate";
 import StepUp from "./modules/auth/StepUp";
+import {
+  enterTenant,
+  keepInvitation,
+  loadTenancy,
+  pendingInvitation,
+} from "./modules/tenancy/enter";
+import type { TenancyMe } from "./modules/tenancy/types";
 import DesktopAuthorize from "./modules/desktop/DesktopAuthorize";
 import { pendingDesktopRequest } from "./modules/desktop/handoff";
 // Notifications is small and its page list decides which pages are
@@ -357,6 +366,22 @@ const PluginWorkspace = lazy(
   () => import("./modules/marketplace/PluginWorkspace"),
 );
 const Sites = lazy(() => import("./modules/websites/Sites"));
+const Tenants = lazy(() => import("./modules/tenancy/Tenants"));
+const TenantShell = lazy(() =>
+  import("./modules/tenancy/TenantHome").then((m) => ({
+    default: m.TenantShell,
+  })),
+);
+const TenantChooser = lazy(() =>
+  import("./modules/tenancy/TenantHome").then((m) => ({
+    default: m.TenantChooser,
+  })),
+);
+const TenantSwitcher = lazy(() =>
+  import("./modules/tenancy/TenantHome").then((m) => ({
+    default: m.TenantSwitcher,
+  })),
+);
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
@@ -465,6 +490,7 @@ const SecurityReportsPage = lazy(
 const CrowdSecPage = lazy(() => import("./modules/crowdsec/CrowdSec"));
 const IntrusionPage = lazy(() => import("./modules/crowdsec/Intrusion"));
 const CostPage = lazy(() => import("./modules/costs/Cost"));
+const CloudPage = lazy(() => import("./modules/cloud/Cloud"));
 const Import = lazy(() => import("./modules/imports/Import"));
 const Alerts = lazy(() => import("./modules/alerts/Alerts"));
 const ChannelDeliveries = named(
@@ -573,7 +599,7 @@ const bootReason = (e: unknown) =>
       : message(e);
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(null),
+  const [account, setUser] = useState<User | null>(null),
     // Installed plugins add pages to Integrations; pluginRoute is the open one.
     [plugins, setPlugins] = useState<InstalledPlugin[]>([]),
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
@@ -654,7 +680,49 @@ export default function App() {
       parseSearchHash(location.hash),
     ),
     // Settings' link, #settings/<category>?card=…, which it reads itself.
-    [settingsLink, setSettingsLink] = useState(() => location.hash);
+    [settingsLink, setSettingsLink] = useState(() => location.hash),
+    // The signed-in person's tenancy (docs/TENANTS.md): undefined while it
+    // loads, null where Core gives none (then this is the platform).
+    [tenancy, setTenancy] = useState<TenancyMe | null | undefined>();
+  // The workspace is the platform's: someone choosing a tenant, or acting
+  // in a tenant other than the platform, sees the tenant pages instead, and
+  // the workspace stays signed out (it loads nothing) meanwhile.
+  const tenantView =
+    !!account &&
+    (tenancy === undefined ||
+      !!tenancy?.choosing ||
+      (!!tenancy?.current && tenancy.current.id !== 1));
+  const user = tenantView ? null : account;
+  useEffect(() => {
+    if (!account) {
+      setTenancy(undefined);
+      return;
+    }
+    let live = true;
+    void (async () => {
+      // An invitation opened before signing in is joined now.
+      const token = pendingInvitation();
+      if (token) {
+        keepInvitation("");
+        try {
+          const r = await api<{ slug: string }>(
+            "/tenancy/invitations/join",
+            "POST",
+            { token },
+          );
+          await enterTenant(r.slug);
+          return;
+        } catch (e) {
+          setError(message(e));
+        }
+      }
+      const t = await loadTenancy();
+      if (live) setTenancy(t);
+    })();
+    return () => {
+      live = false;
+    };
+  }, [account?.id]);
   // The edition Core runs (lib/edition): a standalone app shows only the
   // pages of the modules it serves, under its own name.
   const edition = useEdition(),
@@ -1834,6 +1902,27 @@ export default function App() {
         )}
       </div>
     );
+  if (account && tenantView) {
+    if (tenancy === undefined)
+      return (
+        <div className="boot">
+          <Brand />
+          <LoadingPlaceholder label="Opening your workspace…" kind="detail" />
+        </div>
+      );
+    if (tenancy?.choosing || !tenancy?.current)
+      return (
+        <Suspense fallback={null}>
+          <TenantChooser me={tenancy!} onLogout={logout} />
+        </Suspense>
+      );
+    return (
+      <Suspense fallback={null}>
+        <StepUp />
+        <TenantShell me={tenancy} user={account} onLogout={logout} />
+      </Suspense>
+    );
+  }
   if (!user)
     return error ? (
       <div className="boot">
@@ -1912,6 +2001,7 @@ export default function App() {
     ["Security Reports", ScrollText],
     ["CrowdSec", ShieldBan],
     ["Intrusion protection", ShieldCheck],
+    ["Cloud", CloudCog],
     ...(admin
       ? [
           ["Shared configuration", SettingsIcon] as [Page, typeof Server],
@@ -2081,6 +2171,7 @@ export default function App() {
           ["Service logs", ScrollText],
           ["Backups", DatabaseBackup],
           ["Identity & access", UserCog],
+          ["Tenants", Building2],
           ["Import", ImportIcon],
         ] as typeof nav)
       : []),
@@ -2392,6 +2483,11 @@ export default function App() {
             remote={serves(edition, "search")}
             settingShown={settingShown}
           />
+          {tenancy && (
+            <Suspense fallback={null}>
+              <TenantSwitcher me={tenancy} />
+            </Suspense>
+          )}
           {admin && (
             <UpdateNotice onOpen={() => openSettings("platform", "versions")} />
           )}
@@ -2886,6 +2982,9 @@ export default function App() {
                   />
                 )}
                 {page === "Databases" && <Databases admin={admin} />}
+                {page === "Cloud" && (
+                  <CloudPage admin={admin} onOpenServer={openServer} />
+                )}
                 {page === "Proxmox" && admin && (
                   <Proxmox onOpenServer={openServer} />
                 )}
@@ -3101,6 +3200,7 @@ export default function App() {
                   <Compliance role={user.role} userId={user.id} />
                 )}
                 {page === "Software" && <Software onOpen={openDetail} />}
+                {page === "Tenants" && <Tenants />}
                 {page === "Firewall" && <FirewallPage user={user} />}
                 {page === "Detections" && <DetectionsPage user={user} />}
                 {page === "File Integrity" && <FileIntegrityPage user={user} />}

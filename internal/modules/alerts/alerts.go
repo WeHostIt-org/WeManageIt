@@ -31,6 +31,7 @@ import (
 
 	"wemanageit/internal/edition"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sections"
 )
 
@@ -56,6 +57,10 @@ const (
 	// administrators and the person it concerns (Details["userId"]) see
 	// it in the app.
 	Identity = "identity"
+	// TenantQuota is a tenant reaching a warning level (warning) or a limit
+	// (critical) of its plan (docs/TENANTS.md). Only administrators see it:
+	// it names the tenant.
+	TenantQuota = "tenant_quota"
 	// SwarmHealth is a Docker Swarm degraded (warning) or down
 	// (critical), open until it is healthy again.
 	SwarmHealth = "swarm_health"
@@ -150,6 +155,13 @@ const (
 	// month (key cost_budget:<budget>:<month>); a cost source failing for a
 	// day is a warning (key cost_source:<source>).
 	CostBudget = "cost_budget"
+	// CloudProvisioning is Cloud Provisioning needing attention: a provider
+	// connection failing for an hour (warning, key cloud-provider:<id>), a
+	// create or destroy that failed or whose outcome is unknown, a server
+	// that did not enrol, or a pool's autoscaler stopping (warning or
+	// critical; keys cloud-operation:<id>, cloud-enrol:<server> and
+	// cloud-pool:<id>).
+	CloudProvisioning = "cloud_provisioning"
 	// AIUsage is a workspace's AI node usage at 80% (warning) or 100%
 	// (critical) of its monthly limit for a model provider (key
 	// ai_usage:<workspace>:<provider>:<month>).
@@ -190,7 +202,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).
@@ -650,6 +662,7 @@ func (m *Module) OpenKeys(ctx context.Context, prefix string) ([]string, error) 
 // Raise opens an alert for a condition, or changes the level of the open
 // one. A new alert, or a higher level, is delivered.
 func (m *Module) Raise(ctx context.Context, e Event) error {
+	ctx = asPlatform(ctx)
 	if err := valid(e); err != nil {
 		return err
 	}
@@ -703,6 +716,7 @@ func (m *Module) Raise(ctx context.Context, e Event) error {
 
 // Resolve closes the open alert for a condition, if there is one.
 func (m *Module) Resolve(ctx context.Context, key, message string) error {
+	ctx = asPlatform(ctx)
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -742,6 +756,7 @@ func (m *Module) Resolve(ctx context.Context, key, message string) error {
 // Notify records a one-time event, such as a newly found image update, as
 // an alert that is already resolved, and delivers it.
 func (m *Module) Notify(ctx context.Context, e Event) error {
+	ctx = asPlatform(ctx)
 	if err := valid(e); err != nil {
 		return err
 	}
@@ -769,6 +784,29 @@ func (m *Module) Notify(ctx context.Context, e Event) error {
 		m.signal()
 	}
 	return err
+}
+
+type originKey struct{}
+
+// asPlatform is ctx writing as the platform tenant, as audit.start does:
+// alerts, their deliveries and their inbox rows are the platform's records
+// whoever raised them, so a notice raised by a route inside a tenant is
+// never stamped with that tenant by the tenant_id column default. The
+// tenant it was raised in is kept for the inbox (tenantInbox).
+func asPlatform(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(originKey{}).(tenant.ID); ok {
+		return ctx
+	}
+	origin := tenant.Of(ctx)
+	return context.WithValue(tenant.With(ctx, tenant.Platform), originKey{}, origin)
+}
+
+// originOf is the tenant a notice was raised in.
+func originOf(ctx context.Context) tenant.ID {
+	if id, ok := ctx.Value(originKey{}).(tenant.ID); ok {
+		return id
+	}
+	return tenant.Of(ctx)
 }
 
 // event tells OnEvent about a change, if it is set.
@@ -803,7 +841,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
  COALESCE((SELECT json_agg(json_build_object('alerter',x.name,'event',d.event,'state',d.state,'attempts',d.attempts,'error',d.last_error,'sentAt',d.sent_at) ORDER BY d.id)
   FROM alert_deliveries d JOIN alerters x ON x.id=d.alerter_id WHERE d.alert_id=a.id),'[]')
  FROM alerts a LEFT JOIN environments e ON e.id=a.environment_id
- WHERE ($1='all' OR a.resolved_at IS NULL) AND (a.type<>'identity' OR $3 OR a.details->>'userId'=$4)
+ WHERE ($1='all' OR a.resolved_at IS NULL) AND (a.type NOT IN ('identity','tenant_quota') OR $3 OR (a.type='identity' AND a.details->>'userId'=$4))
  ORDER BY (a.resolved_at IS NULL) DESC,a.started_at DESC,a.id DESC LIMIT $2`, state, limit, platform.CurrentUser(r).Role == "admin", platform.CurrentUser(r).ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load alerts")

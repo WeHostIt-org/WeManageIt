@@ -1,0 +1,187 @@
+# Tenants
+
+Tenants let one WeManageIt installation serve several customers or teams, each with its own people, sign-in address, security policy and audit trail. The people who run the installation are the **platform**; everyone else belongs to one or more tenants and never sees the platform or another tenant.
+
+Tenancy is off until you turn it on. Until then, and until you create a tenant, nothing changes: everyone signs in and works as before, as the platform's people.
+
+A tenant's members see their tenant's overview, members, invitations, activity and security policy, their own notifications and API keys for the tenant, and the sections their owners chose for them. Pages update themselves when something in the tenant changes; they never hear about changes in another tenant or on the platform. Servers, stacks and the rest of WeManageIt become available inside tenants as each part is made tenant-aware in later releases; until then they do not exist for a tenant's members, in the pages or the API. The engineering record is [TENANCY.md](TENANCY.md).
+
+## Who Can Do What
+
+| Who | What |
+| --- | --- |
+| Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations, offer servers to tenants |
+| Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
+| Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
+| **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
+| **Tenant Admin** | Members, invitations, the security policy and sections of their tenant; not owners |
+| **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
+| **Billing** | Read their tenant's overview, members and usage; their own notifications; read-only API keys |
+| **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
+
+Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
+
+An API key made in a tenant never manages it: a key with the operator role acts as an Operator and a viewer key as a Viewer, even when an Owner or Admin made it. Members, invitations, the security policy and sections are changed in the browser. A key follows its maker: when their role is lowered the key is lowered at once, and when they leave the tenant it stops working there.
+
+All three rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
+
+## Turn Tenancy On
+
+1. Open **Security & access → Tenants**.
+2. Select **Turn On Tenancy**. You may be asked to confirm your sign-in.
+
+Turning it off later stops new tenants from being created. Existing tenants and their members stay as they are.
+
+## Create a Tenant
+
+1. On **Tenants**, select **Create Tenant**.
+2. Give it a **Name** and a **Slug**. The slug is the tenant's short name in its sign-in address, `/t/<slug>`: 3 to 40 lower-case letters, digits and single hyphens, starting with a letter. Some names are reserved, such as `admin`, `api`, `www` and `platform`. A slug never changes and is never given to another tenant, even after the tenant is archived.
+3. Leave **Invite the First Owner** on to get an invitation link for the tenant's first owner. The link is shown once: copy it and send it to them privately.
+
+## Invitations
+
+An invitation link is for one tenant and one role, works once, and lasts 1 to 30 days (7 by default). It is not tied to an email address: anyone who has the link can use it, so send it privately and revoke it if it leaks. Whoever opens it either creates a new account, which belongs to that tenant only, or, when already signed in, adds the tenant to their own account.
+
+- Platform staff invite from a tenant's **Invitations** tab; Tenant Owners and Tenant Admins from their own **Invitations** tab. Only owners invite owners.
+- Revoke an open invitation with **Revoke**.
+- Invitations to a suspended tenant cannot be used until it is resumed; archiving a tenant revokes them.
+
+You can also add someone who already has an account: on the tenant's **Members** tab select **Add Member** and give their username. Platform staff added to a tenant stay platform staff. Someone who is already a member keeps their role; change it on the **Members** tab instead.
+
+## Signing In
+
+People can sign in two ways:
+
+- **At the usual address.** After signing in, someone with one tenant goes straight to it; someone with several chooses one; platform staff go to the platform. Switch tenants at any time with the tenant name at the top of the page.
+- **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
+
+Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+
+## Notifications
+
+The **Notifications** tab is your inbox in this tenant: mark items read or unread, archive them, or mark everything read. Notifications of another tenant you belong to show only in that tenant, and the platform's only on the platform.
+
+## Servers
+
+The **Servers** tab lists the servers your provider offers your tenant: **Shared** ones, where other tenants run work too, and **Dedicated** ones, for your tenant alone. Each shows whether its agent is connected and whether it can run your work yet. Select a server to see your own containers on it: their names, images, state, Compose project and ports. Other tenants' containers and the provider's own never show, and nothing about the server itself (its address, operating system or what else runs there) is shown. A server that is not offered to your tenant answers **Server not found**, exactly as one that does not exist.
+
+Operators, Admins and Owners can also act on their containers there:
+
+- **Start**, **Stop** and **Restart** a container.
+- **Remove** a container: type its name to confirm. Choose **Also Remove Its Volumes** to remove the named volumes it uses as well; a volume another container still uses is kept.
+- **New Container**: a name, an image that is already on the server, memory, CPU and process limits (all required), and optionally published ports (1024 and above), environment variables, a command, a restart policy, a network and named volumes. WeManageIt makes the network and volumes for your tenant when they do not exist yet, then creates and starts the container.
+
+Your provider may cap, per server, how many containers your tenant has there and the total memory and CPU they may use. A container or Stack that would pass a cap is refused with a message saying which one; stopped containers count too. Your provider may also pause changes on a server for a while (for maintenance); actions are then refused until the pause ends.
+
+Images are not downloaded for tenants: use the images your provider has put on the server, and ask them for others.
+
+## Stacks
+
+The **Stacks** tab lists your Compose Stacks, by server, with their services. Viewers and Billing members can open a Stack to read its Compose file. Operators, Admins and Owners can:
+
+- **New Stack**: choose a server, a name and paste a Compose file. WeManageIt checks the file, saves it and deploys it.
+- **Edit**: change the Compose file and deploy it again.
+- **Deploy**, **Start**, **Stop** and **Restart** a Stack.
+- **Remove** a Stack: type its name to confirm. This takes its containers and networks down and forgets the Stack; choose **Also Remove Its Volumes** to remove its named volumes too.
+
+A Stack's Compose file is checked before anything runs. Every service needs `mem_limit`, `cpus` and `pids_limit` (or the same under `deploy.resources.limits`), and must use an image already on the server. These are refused: host paths and the Docker socket as volumes, privileged services, added capabilities, devices and GPUs, host networking and the server's other namespaces, security options, sysctls and ulimits, other runtimes, ports below 1024 or on one of the server's addresses, ports another container already publishes, external networks and volumes, `extends`, `include`, `build`, `env_file`, secrets and configs, a project `name`, labels starting with `io.wemanageit.` or `com.docker.`, and labels of reverse proxies, schedulers and updaters (`traefik.`, `caddy`, `swag`, `com.github.nginx-proxy.`, `ofelia.`, `com.centurylinklabs.watchtower.`, `sablier.`), YAML anchors, merge keys, duplicate keys and tags, variables (write a dollar sign as `$$`), environment variables without a value, volume subpaths, health checks more often than once a second, a process limit above 100,000, more than 100 containers in one file (replicas together) and more than 100 published ports (ports the server chooses and replicas included). Your tenant has at most 8 networks on one server. Containers created on the Servers tab follow the same rules. A refused file is not saved, and the message says what to change. Stacks your provider made with other sources (bundles, files on the server or Git) are not shown in your tenant.
+
+## Logs
+
+The **Logs** tab searches the lines your containers wrote, newest first, on the servers offered to your tenant. Narrow it by server, by container or by text, and choose how far back to look (up to seven days). Only your own containers' lines are ever read: WeManageIt adds the filter itself, from which tenant created each container, and never from anything a container writes. Logs show only when your provider has Observe turned on.
+
+For scripts, `GET /api/tenant/metrics?query=<PromQL>` returns your containers' metrics (such as CPU and memory) the same way: the filter to your containers is added to every part of the query, and queries that could reach anything else are refused. A query may cover up to seven days and run for up to 30 seconds; one that would need too much work (a very long window at a fine step, for example) is refused with a message saying so: use a shorter range, a larger step or a shorter window.
+
+Logs and metrics stay with the servers offered to your tenant: when a server stops being offered, its lines and series no longer show, and they show again if it is offered once more.
+
+## API Keys
+
+On the **API Keys** tab, make a key for a script or tool that works with this tenant: give it a name, choose **Read Only** or **Read and Change** (Operators, Admins and Owners), and how many days it lasts (1 to 365). The key is shown once. A key made in a tenant works in that tenant only and never does more than your role there allows. Revoke a key with **Revoke**. Making a key needs a recent sign-in.
+
+## Sections
+
+Tenant Owners and Tenant Admins choose, on the **Sections** tab, which sections Operators, Billing members and Viewers see. Overview, Sections and Your Account are always shown, and Invitations, Activity and Security Policy are only ever for Owners and Admins. Hiding a section tidies the view; it does not take away what the role may do.
+
+Platform staff can also **withhold** sections from a tenant, on the tenant's **Sections** tab in **Security & access → Tenants**. A withheld section is gone for every member of that tenant, Owners included, in the pages and the API. Withholding needs a recent sign-in, and both the platform's and the tenant's Activity record it.
+
+## Members and Roles
+
+On the **Members** tab, change someone's role or remove them. A tenant always keeps at least one owner. Removing someone takes them out of the tenant on their next click; someone removed from their only tenant is signed out everywhere. The record of their membership is kept.
+
+## Security Policy
+
+Tenant Owners and Tenant Admins set their tenant's policy on its **Security Policy** tab:
+
+- **Require a Second Factor**: members without an authenticator app or passkey can only set one up until they have.
+- **Session Lifetime**: sign members out after this many hours (1 to 720). Leave it at 0 to keep the platform's.
+- **Allowed Networks**: up to 50 addresses or networks, such as `203.0.113.0/24`. Members elsewhere are refused; they can still switch to another of their tenants. Your own address must be on the list when you save it.
+
+The policy applies to every member from their next request.
+
+## Suspend and Resume
+
+Suspend a tenant (for example, an unpaid invoice) from its page with **Suspend**, giving a reason its members will see. From the next click of every open session the tenant is read-only: members can look but not change anything, including their notifications, API keys and sections, and its servers and running work keep going. API keys made in the tenant still read. **Resume** makes it active again.
+
+## Archive
+
+Archive closes a tenant for good: nobody can enter it, its invitations are revoked, support access ends and its members leave it. Nothing is deleted. Choose how long its data is kept (30 to 3650 days, 90 by default) and type the tenant's slug to confirm. Archiving needs a recent sign-in in the browser.
+
+## Export
+
+**Export** downloads a JSON file with the tenant, its members, invitations (never their links), security policy, support access and activity.
+
+## Support Access
+
+To help a tenant, platform staff with the Tenant Support Access right select **Support Access** on the tenant's page, choose how long (15 minutes to 8 hours) and give a reason, then **Enter Tenant**. Support access is read-only: you see what the tenant's Viewers see and change nothing. A banner shows while you are inside, with **End Support Access**. The tenant's owners and admins see who entered, why and until when in their **Activity**. Support access is not held to the tenant's network list or session lifetime; it is recorded instead. It works only after **Enter Tenant**, so the tenant always sees when it was used.
+
+## Plans, Quotas and Usage
+
+A **plan** is a named set of limits you give tenants. For each quantity it has a **warning level**, which tells the tenant's owners and the platform, and a **limit**, past which new ones are refused. A tenant can also have its own limits, which replace its plan's for those quantities. A tenant with no plan and no limits of its own has no limits, and the platform never has any.
+
+| Quantity | At the limit |
+| --- | --- |
+| Members, Servers, Stacks, Flows, API Keys | New ones are refused, from every page, the API, imports and restores from the trash. Restoring a database snapshot of WeManageIt loads everything in it |
+| Flow Runs per Month | New runs are refused until the month ends (UTC) |
+| API Requests per Minute | Requests answer 429 until the minute ends, on each WeManageIt server. Only requests WeManageIt lets through count; your support access is never limited |
+| Backup Storage, AI Tokens per Month, Signed-In Sessions | Owners and the platform are told; nothing is refused |
+| Containers per Server, Container Memory per Server, Container CPUs per Server | A new container, or a Stack deployed, that would pass the cap on that server is refused. These have a limit only, no warning level, and are counted on each server when the tenant makes a change there, so the Usage tabs do not show them. Memory is in bytes and CPUs in thousandths of a CPU |
+
+Lowering a limit below what a tenant uses never removes or stops anything: what exists keeps running, and only new ones are refused. If WeManageIt could not put a limit in place in its database (for example while the database was busy at start), **Instance Health** warns until a restart does.
+
+To set them, open **Security & access → Tenants**:
+
+- **Plans**: create a plan, or open one to change it. Tenants on a plan get its new limits at once, and their Activity records it. Archive a plan to stop offering it: tenants already on it keep it and its limits until you give them another. Plans are never deleted.
+- **Usage**: the tenants using most of each quantity, with their limits.
+- A tenant's **Quota** tab: its plan, its own limits and its use. **Change Plan and Limits** needs a recent sign-in, and both trails record it.
+
+Use is counted from what each tenant has, every 15 minutes, and kept for 400 days. When a tenant first reaches a warning level or a limit, its Owners get a notification in the tenant, and platform administrators get a **Tenant Quota Reached** notification ([Notifications](NOTIFICATIONS.md)).
+
+Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily`; WeManageIt itself holds no prices or invoices.
+
+## Servers for Tenants
+
+A server takes no tenant work until platform staff with **Tenant Administration** offer it, on the **Servers** tab of the Tenants page:
+
+- **Platform Only**: the default. No tenant work runs on it.
+- **Shared**: every tenant may run work there. Each tenant's containers, networks and volumes are named and labelled for it, every container must set memory, CPU and process limits, and anything that reaches the server itself (privileged containers, host paths, the Docker socket, host networking, devices, extra capabilities, other tenants' objects) is refused. Images and disk are shared on the server; see the threat model in [TENANCY.md](TENANCY.md#shared-nodes-threat-model-tn5).
+- **Dedicated**: only one tenant runs work there. Use it for tenants that need private images, fixed ports or guaranteed capacity.
+
+Before saving, WeManageIt asks the server's agent what runs there, so the server must be online. A server with another tenant's containers cannot be dedicated. Ending a dedication, or taking a server back, while tenant containers run there asks you to type the server's name; those containers keep running. Each change needs a recent sign-in and is recorded in the platform's trail and in the Activity of a tenant that gains or loses a dedication.
+
+Tenant containers run only from images already on the server: tenants cannot pull images, so a tenant cannot make a server fetch from an internal address, and the platform's registry credentials never reach a tenant's work. Pull the images a tenant needs as the platform first.
+
+A tenant's changes on a server follow the **Change Calendar**: while a freeze that blocks or asks for approval covers the server, the tenant's container and Stack actions there are refused (tenants cannot ask for approvals). A freeze in warning mode lets them through.
+
+Tenant work goes only to servers whose agent enforces the tenant rules; the Servers tab marks older agents **Needs an upgrade for tenants**. Upgrading the agent is enough.
+
+## Activity
+
+Every change to a tenant is recorded twice: in the platform's audit trail and in the tenant's own **Activity**, which its Owners and Admins read. A tenant's Activity never names another tenant.
+
+## From the Command Line
+
+Platform staff can list, create, suspend, resume, invite to and export tenants, and list a tenant's sections (`wmi tenant sections <tenant>`), read a tenant's usage (`wmi tenant usage <tenant>`) and list plans (`wmi tenant plans`), with `wmi tenant` and an API key made on the platform ([CLI](CLI.md)). A key made inside a tenant acts in that tenant only.
+
+## API
+
+Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant and accepting invitations. An API key acts in the tenant it was made in and needs no tenant header; a header naming any other tenant is refused. A browser session may send the `X-WMI-Tenant` header to name a tenant for one request; it is accepted only for tenants the person may enter.

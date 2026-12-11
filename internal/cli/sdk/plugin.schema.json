@@ -18,7 +18,53 @@
     "keywords": { "type": "array", "maxItems": 10, "uniqueItems": true, "items": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9]([a-z0-9 .&+-]*[a-z0-9+])?$" }, "description": "Other words people search the Marketplace for, such as ssl (API 9)." },
     "license": { "type": "string" },
     "homepage": { "type": "string", "format": "uri" },
-    "api": { "type": "integer", "minimum": 1, "maximum": 9, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9." },
+    "api": { "type": "integer", "minimum": 1, "maximum": 12, "description": "The plugin API the plugin is written for; nodes, credentials and icon need 7; contributes.notify needs 8; area and keywords need 9; connection auth path and url field private need 10; rights and the handler guards right, enabledBy, change, audit and bulk need 11; consoles need 12." },
+    "consoles": {
+      "type": "array",
+      "maxItems": 4,
+      "description": "Live consoles Core relays to the browser: a read handler Core alone runs names the WebSocket and its messages (API 12).",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "open", "right", "enabledBy"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "label": { "type": "string", "maxLength": 40 },
+          "open": { "type": "string" },
+          "right": { "type": "string" },
+          "enabledBy": { "type": "string" },
+          "audit": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
+          "ports": { "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 65535 }, "description": "Ports the console's socket may use on a host other than the connection's own addresses; without them it reaches only those addresses, on their ports." },
+          "input": {
+            "type": "object",
+            "required": ["right", "enabledBy"],
+            "additionalProperties": false,
+            "properties": {
+              "right": { "type": "string" },
+              "enabledBy": { "type": "string" },
+              "max": { "type": "integer", "minimum": 1, "maximum": 1000 },
+              "perMinute": { "type": "integer", "minimum": 1, "maximum": 60 },
+              "change": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "rights": {
+      "type": "array",
+      "maxItems": 16,
+      "description": "The plugin's own rights, offered in role templates as plugin:<plugin>:<id> (API 11).",
+      "items": {
+        "type": "object",
+        "required": ["id", "label"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "label": { "type": "string", "maxLength": 60 },
+          "description": { "type": "string", "maxLength": 300 }
+        }
+      }
+    },
     "area": { "type": "string", "enum": ["dashboard", "overview", "infrastructure", "automation", "backup-recovery", "security-access", "integrations", "websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe"], "description": "The workspace area whose sidebar lists the plugin's page in its Plugins group, besides Integrations; an administrator may choose another (API 9)." },
     "icon": { "$ref": "#/$defs/icon" },
     "connection": { "type": "object" },
@@ -34,7 +80,12 @@
           "file": { "type": "string" },
           "export": { "type": "string" },
           "mode": { "enum": ["read", "write", "node", "view", "source", "provision", "import"] },
-          "label": { "type": "string" }
+          "label": { "type": "string" },
+          "right": { "type": "string", "description": "A right from rights that whoever calls the handler must hold (API 11)." },
+          "enabledBy": { "type": "string", "description": "A boolean connection field that must be on for the handler to run (API 11)." },
+          "change": { "type": "boolean", "description": "Ask the Change Calendar before the handler runs (API 11)." },
+          "audit": { "type": "array", "maxItems": 8, "items": { "type": "string" }, "description": "Inputs recorded with the call in the audit trail (API 11)." },
+          "bulk": { "type": "object", "required": ["arg", "max"], "additionalProperties": false, "properties": { "arg": { "type": "string" }, "max": { "type": "integer", "minimum": 1, "maximum": 100 } }, "description": "Caps an input list (API 11)." }
         }
       }
     },
@@ -371,7 +422,10 @@
           "properties": { "size": { "type": "integer", "minimum": 1 }, "interval": { "type": "string" } }
         },
         "approval": { "oneOf": [{ "const": "required" }, { "type": "object", "additionalProperties": false, "properties": { "approvers": { "type": "string" }, "when": { "type": "string" }, "expires": { "type": "string" } } }] },
-        "workspaceRole": { "enum": ["operator", "admin"] }
+        "workspaceRole": { "enum": ["operator", "admin"] },
+        "right": { "type": "string", "description": "A declared right the run's owner must hold (API 12; infra handler operations only)." },
+        "enabledBy": { "type": "string", "description": "A boolean connection field that must be on (API 12; infra handler operations only)." },
+        "change": { "type": "boolean", "description": "Ask the Change Calendar before the Approval and before the handler runs (API 12)." }
       }
     },
     "node": {

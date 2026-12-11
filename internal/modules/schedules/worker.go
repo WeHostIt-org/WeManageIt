@@ -380,12 +380,24 @@ func (m *Module) followUp(ctx context.Context) error {
 		list = append(list, o)
 	}
 	rows.Close()
+	scheds := make([]Schedule, len(list))
+	for i, o := range list {
+		scheds[i] = o.schedule
+	}
+	owners, err := m.tenants(ctx, scheds)
+	if err != nil {
+		return err
+	}
 	for _, o := range list {
+		// The runs a check starts and the handlers a result starts are the
+		// Schedule's tenant's work, like its occurrence; the poller's own
+		// context is the platform's.
+		octx := tenant.With(ctx, owners[o.schedule.ID])
 		var err error
 		if o.outcome == "checking" {
-			err = m.afterCheck(ctx, o)
+			err = m.afterCheck(octx, o)
 		} else {
-			err = m.afterRuns(ctx, o)
+			err = m.afterRuns(octx, o)
 		}
 		if err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "Following schedule occurrence failed", "occurrence_id", o.id, "error", err)

@@ -16,6 +16,7 @@ import (
 	wa "github.com/go-webauthn/webauthn/webauthn"
 	"golang.org/x/crypto/bcrypt"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Authentication assurance. Every session records how it was proven (its
@@ -140,6 +141,9 @@ func (p *SecurityPolicy) validate(ops []Operation) error {
 // Every request reads it, so it is cached for a few seconds; saving it
 // clears the cache.
 func (m *Module) securityPolicy(ctx context.Context) SecurityPolicy {
+	// A process-wide cache of platform settings: filled as the platform, so a
+	// request confined to a tenant never fills it (docs/TENANCY.md, Caches).
+	ctx = tenant.AsPlatform(ctx)
 	m.policyMu.Lock()
 	defer m.policyMu.Unlock()
 	if time.Since(m.policyAt) < 5*time.Second {

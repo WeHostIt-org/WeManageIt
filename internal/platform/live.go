@@ -171,7 +171,9 @@ func (l *Registry) Run(ctx context.Context, every time.Duration) {
 func CloseReason(reason string) string {
 	reason = strings.TrimSpace(reason)
 	if len(reason) > 120 {
-		reason = reason[:120]
+		// On a character boundary: a close reason must be valid UTF-8, or
+		// the browser fails the connection instead of showing it.
+		reason = strings.ToValidUTF8(reason[:120], "")
 	}
 	return reason
 }

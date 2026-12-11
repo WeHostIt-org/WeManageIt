@@ -72,6 +72,11 @@ func (m *Module) runOwnerNamed(ctx context.Context, q querier, username, flowID 
 }
 
 func ownerContext(ctx context.Context, q querier, u platform.User, flowID string) (context.Context, platform.User, error) {
+	// Every run, whoever owns it, is the Flow's tenant's work (tenant.go).
+	ctx, err := asFlowTenant(ctx, q, flowID)
+	if err != nil {
+		return ctx, u, err
+	}
 	if u.Role == "admin" {
 		return ctx, u, nil
 	}

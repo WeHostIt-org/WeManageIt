@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/tenancy/workload"
 )
 
 // Container metrics with cAdvisor's names and container logs, through the
@@ -89,9 +91,28 @@ type containerStats struct {
 // containerLabels are the labels container metrics carry: cAdvisor's
 // name and image and only the allowlisted container labels.
 func containerLabels(lc listedContainer) []string {
-	return []string{"name", lc.name(), "image", lc.Image,
+	out := []string{"name", lc.name(), "image", lc.Image,
 		"container_label_com_docker_compose_project", lc.Labels[composeProject],
 		"container_label_com_docker_compose_service", lc.Labels[composeService]}
+	if o := lc.owner(); o != "" {
+		out = append(out, agentprotocol.OwnerLabel, o)
+	}
+	return out
+}
+
+// owner is the tenant a container belongs to, "" for the platform's: read
+// from Docker's record of the container (its tenant label and its name
+// together, workload.OwnerOf), never from anything the container emits, so
+// Core can keep a tenant's logs and metrics to that tenant (TN5).
+func (lc listedContainer) owner() string {
+	name := ""
+	if len(lc.Names) > 0 {
+		name = lc.Names[0]
+	}
+	if t := workload.OwnerOf(lc.Labels[workload.Label], name); t > 0 {
+		return strconv.FormatInt(t, 10)
+	}
+	return ""
 }
 
 // statsMetrics converts one stats answer.
@@ -229,6 +250,9 @@ func (o *observer) followContainer(ctx context.Context, lc listedContainer, mode
 	defer body.Close()
 	base := map[string]string{"source": "container", "container": lc.name(), "image": lc.Image,
 		"compose_project": lc.Labels[composeProject], "compose_service": lc.Labels[composeService]}
+	if o := lc.owner(); o != "" {
+		base[agentprotocol.OwnerLabel] = o
+	}
 	emit := func(stream, line string) {
 		ts, text, ok := strings.Cut(line, " ")
 		t, err := time.Parse(time.RFC3339Nano, ts)

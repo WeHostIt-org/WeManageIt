@@ -178,6 +178,18 @@ func (e *Engine) Metrics(ctx context.Context, refID string, q MetricQuery) ([]mo
 	if err := applyAdHoc(expr, q.AdHoc); err != nil {
 		return nil, err
 	}
+	if q.Scope.Owner != "" {
+		// Inside a tenant: every selector must carry the tenant's owner
+		// matcher, and only Core's own store, which keeps the label, may
+		// answer (virtual families and external backends cannot be shown to
+		// filter by it).
+		if err := promql.Proven(expr, q.Scope); err != nil {
+			return nil, err
+		}
+		if err := e.ownStoreOnly(); err != nil || len(e.familiesUsed(expr)) > 0 {
+			return nil, ErrNotTenantScoped
+		}
+	}
 	start, end := q.Start.UnixMilli(), q.End.UnixMilli()
 	step := q.Step
 	if q.Instant {
@@ -349,6 +361,9 @@ func (e *Engine) SelectLogs(ctx context.Context, scope promql.Scope, le *logql.L
 		return LogPage{}, err
 	}
 	le.Matchers = append(le.Matchers, scope.Matchers()...)
+	if err := e.provenLogs(scope, le); err != nil {
+		return LogPage{}, err
+	}
 	budget := q.Budget
 	if budget <= 0 {
 		budget = 30 * time.Second
@@ -406,6 +421,17 @@ func (e *Engine) RunLogQL(ctx context.Context, refID string, scope promql.Scope,
 			if err := checkLogLabels(a.Log); err != nil {
 				return nil, err
 			}
+			if err := e.provenLogs(scope, a.Log); err != nil {
+				return nil, err
+			}
+		}
+		if scope.Owner != "" {
+			// The metric tree may only name the range aggregations above.
+			for _, name := range promql.MetricNames(q.Metric) {
+				if !strings.HasPrefix(name, "__logql_") {
+					return nil, ErrNotTenantScoped
+				}
+			}
 		}
 		res, err := e.LogQL.EvalMetric(ctx, e.logStore(), q, start.UnixMilli(), end.UnixMilli(), step)
 		if err != nil {
@@ -416,6 +442,9 @@ func (e *Engine) RunLogQL(ctx context.Context, refID string, scope promql.Scope,
 		return frames, nil
 	}
 	if err := checkLogLabels(q.Log); err != nil {
+		return nil, err
+	}
+	if err := e.provenLogs(scope, q.Log); err != nil {
 		return nil, err
 	}
 	cur := ""
@@ -453,7 +482,35 @@ func (e *Engine) TailExpr(ctx context.Context, scope promql.Scope, le *logql.Log
 		return nil, err
 	}
 	le.Matchers = append(le.Matchers, scope.Matchers()...)
+	if err := e.provenLogs(scope, le); err != nil {
+		return nil, err
+	}
 	return e.hub.subscribe(ctx, le), nil
+}
+
+// ErrNotTenantScoped refuses a query inside a tenant that cannot be shown
+// to read only the tenant's own data (TN5).
+var ErrNotTenantScoped = errors.New("This query cannot be limited to your tenant's containers, so it was not run")
+
+// ownStoreOnly refuses while an external metrics or logs backend answers
+// queries: it cannot be shown to filter by the owner label.
+func (e *Engine) ownStoreOnly() error {
+	if mb, lb, _ := e.backends(); mb != nil || lb != nil {
+		return ErrNotTenantScoped
+	}
+	return nil
+}
+
+// provenLogs checks, inside a tenant, that a log selector carries the
+// tenant's owner matcher and that Core's own store answers it.
+func (e *Engine) provenLogs(scope promql.Scope, le *logql.LogExpr) error {
+	if scope.Owner == "" {
+		return nil
+	}
+	if le == nil || !promql.HasOwner(le.Matchers, scope.Owner) {
+		return ErrNotTenantScoped
+	}
+	return e.ownStoreOnly()
 }
 
 // tailHub fans written lines out to live tails on this Core.

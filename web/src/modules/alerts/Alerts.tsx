@@ -102,6 +102,7 @@ export const alertTypes: [string, string][] = [
   ["backup_run", "Backup run"],
   ["backup_maintenance", "Repository maintenance"],
   ["identity", "Account security"],
+  ["tenant_quota", "Tenant quota reached"],
   ["swarm_health", "Swarm degraded or down"],
   ["proxmox_health", "Proxmox cluster, node or storage problem"],
   ["uptime_monitor", "Uptime monitor down"],

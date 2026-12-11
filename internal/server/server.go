@@ -36,6 +36,7 @@ import (
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/checkouts"
 	"wemanageit/internal/modules/clienterrors"
+	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/connresources"
 	"wemanageit/internal/modules/containers"
@@ -92,6 +93,7 @@ import (
 	"wemanageit/internal/modules/storage"
 	"wemanageit/internal/modules/swarm"
 	"wemanageit/internal/modules/templates"
+	tenancyroutes "wemanageit/internal/modules/tenancy"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/modules/triggers"
 	"wemanageit/internal/modules/updates"
@@ -372,6 +374,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	pluginModule.RegisterPublic(route("plugins", public))
 	pluginModule.Host.StepUp = a.Recent
+	pluginModule.Host.Session, pluginModule.Host.SessionAlive = auth.SessionOf, a.SessionAlive
 	pluginModule.Host.Environment = func(ctx context.Context, id string) error {
 		_, _, err := env.Get(ctx, id)
 		return err
@@ -2026,6 +2029,33 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			return nil
 		}
 	}
+	// Plugin API 11: guarded plugin actions need the plugin's right, which
+	// role templates may grant, and ask the Change Calendar where there is
+	// one (an edition without it has no freezes to answer).
+	pluginModule.Host.HoldsRight = a.UserHoldsRight
+	pluginModule.Host.ChangeGate = func(context.Context, platform.User, string, string, []string) error { return nil }
+	if has("changes") {
+		// The origin is the call's: a person's on a page, an automation's
+		// for a Flow's guarded node operation, so a freeze on automatic
+		// changes holds the latter.
+		pluginModule.Host.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string) error {
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: platform.ChangeOrigin(ctx)})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
+	a.PluginRights = func(ctx context.Context) []auth.Right {
+		var out []auth.Right
+		for _, r := range pluginModule.DeclaredRights(ctx) {
+			out = append(out, auth.Right{Name: r.Name, Label: r.Label, Description: r.Description, Separated: true})
+		}
+		return out
+	}
 	crowdsecModule.Plugins = func(ctx context.Context) []string {
 		list, err := pluginModule.Plugins(ctx)
 		if err != nil {
@@ -2062,6 +2092,85 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		firewallModule.AddBanner(firewall.CrowdSecBanner(crowdsecModule, db))
 		firewallModule.SetCrowdSec(crowdsecModule)
 	}
+	// Cloud Provisioning (docs/CLOUD.md): provider connections with sealed
+	// tokens and fixed endpoints, the servers in their accounts, and
+	// creating, destroying and autoscaling servers inside budget rails.
+	// Only the active Core reads providers or acts on them.
+	cloudModule, err := cloud.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	cloudModule.CanRead, cloudModule.HasRight, cloudModule.StepUp = a.CanRead, a.HasRight, a.Recent
+	cloudModule.Raise, cloudModule.Resolve = alertModule.Raise, alertModule.Resolve
+	// Creates and destroys: a single-use key per new server, Approvals and
+	// the change calendar as for other changes to infrastructure.
+	cloudModule.Install = func(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (cloud.MachineInstall, error) {
+		in, err := agentModule.IssueMachineInstall(ctx, keyName, serverName, ttl, autoApprove)
+		return cloud.MachineInstall{KeyID: in.KeyID, Token: in.Token, Core: in.Core, CASHA256: in.CASHA256, SystemRoots: in.SystemRoots, ExpiresAt: in.ExpiresAt}, err
+	}
+	cloudModule.RevokeKey = agentModule.RevokeKey
+	cloudModule.KeyUsed = func(ctx context.Context, id string) bool {
+		var used bool
+		_ = db.QueryRow(ctx, `SELECT uses>0 FROM agent_keys WHERE id=$1`, id).Scan(&used)
+		return used
+	}
+	cloudModule.OpenApproval, cloudModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind(cloud.ApprovalKind, approvals.Kind{Permit: cloudModule.ApprovalPermit, Resolved: cloudModule.ApprovalResolved})
+	if has("changes") {
+		cloudModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, servers []string, automatic bool) error {
+			origin := platform.OriginManual
+			if automatic {
+				origin = platform.OriginAutomation
+			}
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Servers: servers, Actor: u, Origin: origin})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
+	cloudModule.LinkFound = func(ctx context.Context, provider, externalID, ipv4 string) string {
+		// The inventory's Server asset carrying the cloud instance ID (from
+		// an agent that reports it), or else the public address.
+		var env string
+		_ = db.QueryRow(ctx, `SELECT substr(a.key,8) FROM inventory_identifiers i JOIN inventory_assets a ON a.id=i.asset_id
+ WHERE a.key LIKE 'server:%' AND i.trusted AND ((i.scheme=$1 AND i.value=$2) OR ($3<>'' AND i.scheme='ip' AND i.value=$3))
+ ORDER BY (i.scheme=$1) DESC LIMIT 1`, "cloud-instance:"+provider, externalID, ipv4).Scan(&env)
+		return env
+	}
+	// The autoscaler reads the pools' Servers' host metrics (CPU and memory
+	// use, sampled by Monitoring, dated by Core), each Server's newest
+	// samples and a bounded number of them; a Server without a reported
+	// memory total gives -1, which the autoscaler does not trust.
+	cloudModule.Samples = func(ctx context.Context, servers []string, since time.Time) (map[string][]cloud.Sample, error) {
+		read, err := monitoring.UsageSince(ctx, db, servers, since, monitoring.UsagePerServer)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string][]cloud.Sample, len(read))
+		for id, list := range read {
+			for _, s := range list {
+				out[id] = append(out[id], cloud.Sample{At: s.At, CPU: s.CPU, Memory: s.Memory})
+			}
+		}
+		return out, nil
+	}
+	// Scale-in removes only Servers whose engine answered lately with no
+	// containers and no volumes; the last check before a delete asks the
+	// engine itself.
+	cloudModule.Workloads = func(ctx context.Context, server string, fresh bool) (cloud.Workload, error) {
+		n, v, at, err := containerModule.Workload(ctx, server, fresh)
+		return cloud.Workload{Containers: n, Volumes: v, At: at}, err
+	}
+	cloudModule.Register(route("cloud", private))
+	lead("cloud", func(ctx context.Context) error { go cloudModule.Run(ctx); return nil })
+	if has("cloud") {
+		inventoryModule.AddSource(cloudModule.InventorySource())
+		metricsModule.Registry.Collect(cloudModule.ObserveSamples)
+	}
 	// Live updates: open pages and dialogs hear what changed and refetch.
 	// Its triggers watch tables of the modules above, so it starts after
 	// them; the active Core serves the streams, as standbys forward them.
@@ -2069,7 +2178,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	liveModule.CanReadPath, liveModule.Sockets = a.CanReadPath, live
+	liveModule.CanReadPath, liveModule.Sockets, liveModule.Readable = a.CanReadPath, live, tenancy.Readable
 	liveModule.Register(private)
 	lead("live", func(ctx context.Context) error { go liveModule.Run(ctx); return nil })
 	// A Server's cached state that changed is announced to open pages.
@@ -2081,11 +2190,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// approval) with the decision, whatever error the handler wrote.
 	// Middleware of a module the edition does not serve is left out; in
 	// the full edition this is auditModule.Inner(searchModule.Watch(
-	// liveModule.Watch(changes.Refusals(guarded)))).
+	// liveModule.Watch(platform.QuotaRefusals(changes.Refusals(guarded))))).
 	watched := guarded
 	if has("changes") {
 		watched = changes.Refusals(watched)
 	}
+	// A change a tenant's quota refuses answers 409 with the limit, whatever
+	// error the handler wrote (docs/TENANCY.md, "Quotas").
+	watched = platform.QuotaRefusals(watched)
 	watched = liveModule.Watch(stateWrites(stateCache, watched))
 	if has("search") {
 		watched = searchModule.Watch(watched)
@@ -2535,14 +2647,69 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("uptime") {
 		indexable = uptimeModule.StatusSurface
 	}
-	// Tenancy (docs/TENANCY.md, phase TN1): every module's tables exist
-	// now, so tenant-owned ones get tenant_id and their row-level security
-	// policies (audit mode), and the application role is prepared. Nothing
-	// anyone can see changes.
+	// Tenancy (docs/TENANCY.md): every module's tables exist now, so
+	// tenant-owned ones get tenant_id and their row-level security policies
+	// (audit mode, TN1), and the application role is prepared.
 	tenancyModule, err := tenancy.New(migrationCtx, db)
 	if err != nil {
 		return nil, errors.New("tenancy: " + err.Error())
 	}
+	// TN2: every authenticated request gets its tenant from the person's
+	// memberships (the gate runs in every edition, so tenant members stay
+	// confined whatever image runs); the Tenants pages, invitations and
+	// tenant sign-in addresses are the tenancy module's routes.
+	tenancyModule.Recent = a.Recent
+	tenancyModule.Limited = a.Limited
+	tenancyModule.LimitKey = a.LimitKey
+	tenancyModule.SessionID = auth.SessionID
+	tenancyModule.AccountRoute = auth.AccountRoute
+	tenancyModule.SecondFactor = auth.SecondFactor
+	tenancyModule.ValidAccount = auth.ValidAccount
+	tenancyModule.HashPassword = auth.HashNewPassword
+	tenancyModule.HoldsRight = a.HoldsRight
+	// Tenant quota notices reach platform staff as alerts (TN4).
+	tenancyModule.Notify = func(ctx context.Context, key, level, title, message string, details map[string]string) error {
+		return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.TenantQuota, Level: level, Title: title, Message: message, Details: details})
+	}
+	// Servers offered to tenants: what runs on one decides whether it may
+	// be dedicated or taken back (TN5).
+	tenancyModule.NodeContainers = func(ctx context.Context, id string) ([]tenancy.NodeContainer, error) {
+		list, err := agentModule.Containers(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]tenancy.NodeContainer, len(list))
+		for i, c := range list {
+			out[i] = tenancy.NodeContainer{Name: c.Name, Labels: c.Labels}
+		}
+		return out, nil
+	}
+	tenancyModule.TenantContainers = func(ctx context.Context, id string) (any, error) {
+		return agentModule.TenantContainers(ctx, id)
+	}
+	// A tenant's writes on its own containers and Stacks reach agents only
+	// through the agents module's gate, as the tenant (TN5).
+	tenancyModule.TenantDocker = agentModule.TenantDocker
+	tenancyModule.TenantCompose = agentModule.TenantCompose
+	tenancyModule.Seal, tenancyModule.Open = vault.Seal, vault.Open
+	tenancyModule.ChangeAllowed = func(ctx context.Context, kind, server, label string) error {
+		d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: server, Label: label, Servers: []string{server}, Origin: platform.OriginManual})
+		if err != nil {
+			return errors.New("Could not check the change calendar. Try again shortly.")
+		}
+		if d.Outcome == changes.Allow || d.Outcome == changes.Warn {
+			return nil
+		}
+		return errors.New("Changes on this server are paused by your provider right now. Try again later.")
+	}
+	tenancyModule.Logs, tenancyModule.Metrics = obsModule.TenantLogs, obsModule.TenantMetrics
+	// A live stream inside a tenant closes when its person's standing there
+	// changes (re-checked with the other live sockets).
+	liveModule.Recheck = tenancyModule.StreamCheck
+	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
+	a.SetTenantGate(tenancyModule.Gate)
+	a.SetTenantSignIn(tenancyModule.SignIn)
+	a.SetTenantStaff(tenancyModule.Staff)
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
 	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
@@ -2550,11 +2717,24 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
 	switchCtx, cancelSwitch := context.WithTimeout(context.Background(), 15*time.Second)
-	if c := editionSwitch(switchCtx, db, opts.Edition); c != nil {
-		inactive := *c
-		healthModule.Conditions = func(context.Context) []health.Condition { return []health.Condition{inactive} }
-	}
+	inactive := editionSwitch(switchCtx, db, opts.Edition)
 	cancelSwitch()
+	// The edition's warning, and tenancy's while its database role is not
+	// ready (tenant members' confined pages answer 503 until it is).
+	healthModule.Conditions = func(ctx context.Context) []health.Condition {
+		var out []health.Condition
+		if inactive != nil {
+			out = append(out, *inactive)
+		}
+		if detail, action, ok := tenancyModule.AppRoleWarning(ctx); ok {
+			out = append(out, health.Condition{Key: "health:tenancy-app-role", Title: "Tenant Pages Unavailable", Level: "warning", Detail: detail, Action: action})
+		}
+		// Limits whose database trigger is missing or disabled (TN4).
+		if detail, action, ok := tenancyModule.QuotaWarning(ctx); ok {
+			out = append(out, health.Condition{Key: "health:tenancy-quotas", Title: "Tenant Limits Not Enforced", Level: "warning", Detail: detail, Action: action})
+		}
+		return out
+	}
 	if !opts.HighAvailability {
 		ctx, stop := context.WithCancel(context.Background())
 		app.stopLeader = stop

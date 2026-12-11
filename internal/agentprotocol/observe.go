@@ -44,6 +44,13 @@ type Poll struct {
 	Observe string `json:",omitempty"`
 }
 
+// OwnerLabel is the label an agent puts on the logs and metrics of a tenant's
+// container, with the tenant's ID: set from Docker's record of the container
+// (its tenant label and its name together), never from what the container
+// emits. Core keeps it only on these lines and series (TN5); older agents do
+// not send it, and their telemetry stays the platform's.
+const OwnerLabel = "wmi_owner"
+
 // Telemetry is what an agent sends: metric series, log lines and the text
 // of agent-side scrapes. Field names are short because the payload is large
 // and frequent.

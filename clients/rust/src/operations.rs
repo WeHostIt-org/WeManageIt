@@ -418,6 +418,313 @@ impl Client {
         self.call("GET", &crate::path("/api/authentication/providers/{id}/renames", &[("id", id)]), query, None).await
     }
 
+    /// Read tenancy settings.
+    ///
+    /// Platform staff with tenants.manage, in the platform tenant (docs/TENANCY.md). enabled is the tenancy capability switch, off by default; appRoleReady and appRoleProblem say whether the database role that row-level security will run as is prepared.
+    ///
+    /// `GET /api/tenancy/settings` · requires administrator.
+    pub async fn read_tenancy_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/settings", query, None).await
+    }
+
+    /// Turn tenancy on or off.
+    ///
+    /// Current version required. Browser session with a sign-in in the last five minutes or a step-up; API keys are refused. Turning it off hides the Tenants page and stops new tenants; existing tenants and their members stay confined to their tenants. Audited as tenancy.settings.
+    ///
+    /// `PUT /api/tenancy/settings` · requires administrator.
+    ///
+    /// Body schema: `TenancySettingsInput` in the OpenAPI contract.
+    pub async fn turn_tenancy_on_or_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/tenancy/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List tenants.
+    ///
+    /// Every tenant but the platform's own, archived ones last, with usage: active members, open invitations, open support access and signed-in sessions. Platform staff with tenants.manage only; inside a tenant this route does not exist (404).
+    ///
+    /// `GET /api/tenants` · requires administrator.
+    pub async fn list_tenants(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenants", query, None).await
+    }
+
+    /// Create a tenant.
+    ///
+    /// slug 3 to 40 characters: lower-case letters, digits and single hyphens, starting with a letter, not a reserved name (admin, api, www, static, platform, the instance's own routes); unique compared lower-case, never changed and never reused, since tenants are archived rather than deleted. name 1 to 200 characters. ownerInvitation returns a single-use invitation for the first Tenant Owner (token shown once, valid invitationDays, 1 to 30, 7 by default). 409 while tenancy is off or the slug is taken. A browser session needs a recent sign-in. Audited as tenancy.tenant.create in the platform's and the tenant's trails.
+    ///
+    /// `POST /api/tenants` · requires administrator.
+    ///
+    /// Body schema: `TenantInput` in the OpenAPI contract.
+    pub async fn create_tenant<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/tenants", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a tenant.
+    ///
+    /// 404 for the platform tenant (ID 1) and for IDs that do not exist.
+    ///
+    /// `GET /api/tenants/{id}` · requires administrator.
+    pub async fn read_tenant(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Edit a tenant.
+    ///
+    /// name, ownerContact and externalRef; current version required. The slug never changes (400). 409 for an archived tenant. Audited in both trails.
+    ///
+    /// `PUT /api/tenants/{id}` · requires administrator.
+    ///
+    /// Body schema: `TenantInput` in the OpenAPI contract.
+    pub async fn edit_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Suspend a tenant.
+    ///
+    /// reason 5 to 500 characters, which the tenant's members see. From the next request every session in the tenant is read-only: writes answer 403 with suspended: true, reads continue, and its servers and executions keep running. Only an active tenant can be suspended (409). Audited in both trails.
+    ///
+    /// `POST /api/tenants/{id}/suspend` · requires administrator.
+    ///
+    /// Body schema: `TenantReason` in the OpenAPI contract.
+    pub async fn suspend_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/suspend", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resume a tenant.
+    ///
+    /// Makes a suspended tenant active again. Audited in both trails.
+    ///
+    /// `POST /api/tenants/{id}/resume` · requires administrator.
+    pub async fn resume_tenant(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/resume", &[("id", id)]), &[], None).await
+    }
+
+    /// Archive a tenant.
+    ///
+    /// Closes the tenant for good: nobody can enter it, its open invitations are revoked, support access ends and its sessions leave it. Nothing is deleted; retentionDays (30 to 3650, 90 by default) records how long its data is kept (retainUntil). confirm must be the tenant's slug. Browser session with a recent sign-in only. Audited in both trails.
+    ///
+    /// `POST /api/tenants/{id}/archive` · requires administrator.
+    ///
+    /// Body schema: `TenantArchiveInput` in the OpenAPI contract.
+    pub async fn archive_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/archive", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a tenant's members.
+    ///
+    /// Active members first by role, then removed ones (removedAt).
+    ///
+    /// `GET /api/tenants/{id}/members` · requires administrator.
+    pub async fn list_tenant_s_members(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/members", &[("id", id)]), query, None).await
+    }
+
+    /// Add an account to a tenant.
+    ///
+    /// username of an existing active account and role owner, admin, operator, billing or viewer. Someone who is platform staff stays platform staff. 404 when no active account has the username. Audited in both trails.
+    ///
+    /// `POST /api/tenants/{id}/members` · requires administrator.
+    ///
+    /// Body schema: `TenantMemberInput` in the OpenAPI contract.
+    pub async fn add_account_to_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/members", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a member's role.
+    ///
+    /// A tenant keeps at least one owner (409). Audited in both trails.
+    ///
+    /// `PUT /api/tenants/{id}/members/{user}` · requires administrator.
+    ///
+    /// Body schema: `TenantRoleInput` in the OpenAPI contract.
+    pub async fn change_member_s_role<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/members/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a member.
+    ///
+    /// Marks the membership removed (kept for the record) and takes the person's sessions out of the tenant at once; someone left with no tenant is signed out everywhere and never becomes platform staff. A tenant keeps at least one owner (409). Audited in both trails.
+    ///
+    /// `DELETE /api/tenants/{id}/members/{user}` · requires administrator.
+    pub async fn remove_member(&self, id: &str, user: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/tenants/{id}/members/{user}", &[("id", id), ("user", user)]), &[], None).await
+    }
+
+    /// List a tenant's invitations.
+    ///
+    /// The newest 200, with state open, accepted, revoked or expired. Tokens are never returned.
+    ///
+    /// `GET /api/tenants/{id}/invitations` · requires administrator.
+    pub async fn list_tenant_s_invitations(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/invitations", &[("id", id)]), query, None).await
+    }
+
+    /// Invite someone to a tenant.
+    ///
+    /// role, note (up to 200 characters) and days (1 to 30, 7 by default). The token and path are returned once; the link works once, for this tenant only. 409 unless the tenant is active. Audited in both trails.
+    ///
+    /// `POST /api/tenants/{id}/invitations` · requires administrator.
+    ///
+    /// Body schema: `TenantInvitationInput` in the OpenAPI contract.
+    pub async fn invite_someone_to_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/invitations", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke an invitation.
+    ///
+    /// 404 unless the invitation is open and belongs to the tenant. Audited in both trails.
+    ///
+    /// `DELETE /api/tenants/{id}/invitations/{invitation}` · requires administrator.
+    pub async fn revoke_invitation(&self, id: &str, invitation: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/tenants/{id}/invitations/{invitation}", &[("id", id), ("invitation", invitation)]), &[], None).await
+    }
+
+    /// Read a tenant's activity.
+    ///
+    /// The tenant's own audit trail, newest first, 100 per page before ?before=<id>: changes to the tenant, its members, invitations and policy, and support access.
+    ///
+    /// `GET /api/tenants/{id}/activity` · requires administrator.
+    pub async fn read_tenant_s_activity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/activity", &[("id", id)]), query, None).await
+    }
+
+    /// Export a tenant.
+    ///
+    /// JSON download (format wemanageit.tenant/1): the tenant, members, invitations without tokens, security policy, support access and activity. Audited as tenancy.tenant.export in both trails.
+    ///
+    /// `GET /api/tenants/{id}/export` · requires administrator.
+    pub async fn export_tenant(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// Start support access to a tenant.
+    ///
+    /// Needs tenants.support. Support access is as a viewer: role may be omitted or viewer (400 otherwise); it reads what a Tenant Viewer reads and changes nothing. reason 5 to 500 characters, minutes 15 to 480 (60 by default). Browser session with a recent sign-in only. Then POST /api/tenancy/switch enters the tenant until the grant expires or ends. The tenant's members see who, why and until when in their Activity. Replaces your open grant to the same tenant.
+    ///
+    /// `POST /api/tenants/{id}/support` · requires administrator.
+    ///
+    /// Body schema: `TenantSupportInput` in the OpenAPI contract.
+    pub async fn start_support_access_to_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/tenants/{id}/support", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your tenants.
+    ///
+    /// The tenant this request acts in (current, null while choosing is true), whether you are platform staff, and the tenants you may switch to: the platform (staff only), your tenants and your open support access. Only tenants you belong to are ever named.
+    ///
+    /// `GET /api/tenancy/me` · requires any role.
+    pub async fn read_your_tenants(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/me", query, None).await
+    }
+
+    /// Read a tenant's sections.
+    ///
+    /// Needs tenants.manage. Every section of the tenant view and those withheld from this tenant.
+    ///
+    /// `GET /api/tenants/{id}/sections` · requires administrator.
+    pub async fn read_tenant_s_sections(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/sections", &[("id", id)]), query, None).await
+    }
+
+    /// Withhold sections from a tenant.
+    ///
+    /// Needs tenants.manage and a recent sign-in. withheld replaces the list; sections that are always shown cannot be withheld (400). A withheld section is closed for every member of the tenant: its routes answer 404 there from the next request. Audited in both trails.
+    ///
+    /// `PUT /api/tenants/{id}/sections` · requires administrator.
+    ///
+    /// Body schema: `PlatformTenantSectionsInput` in the OpenAPI contract.
+    pub async fn withhold_sections_from_tenant<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/sections", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List servers offered to tenants.
+    ///
+    /// Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").
+    ///
+    /// `GET /api/tenancy/nodes` · requires administrator.
+    pub async fn list_servers_offered_to_tenants(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/nodes", query, None).await
+    }
+
+    /// Offer a server to tenants.
+    ///
+    /// Needs tenants.manage and a recent sign-in. mode platform, shared or dedicated (with tenantId) and the version read (0 when never offered; 409 when it changed). The agent is asked what runs on the server, so it must be online (409 otherwise). A server with another tenant's containers cannot be dedicated (409). Taking a server back, or ending a dedication, while tenant containers run there needs confirm set to the server's name (409 with confirm: true); the containers keep running. Audited in the platform's trail and in the trail of each tenant that gains or loses the dedication as tenancy.node.update.
+    ///
+    /// `PUT /api/tenancy/nodes/{id}` · requires administrator.
+    ///
+    /// Body schema: `TenantNodeInput` in the OpenAPI contract.
+    pub async fn offer_server_to_tenants<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenancy/nodes/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List plans.
+    ///
+    /// Needs tenants.quotas. Every plan, archived ones last, with its limits and how many open tenants are on it (docs/TENANTS.md, "Plans, quotas and usage"). Plans hold limits only, never prices.
+    ///
+    /// `GET /api/tenancy/plans` · requires administrator.
+    pub async fn list_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/plans", query, None).await
+    }
+
+    /// Create a plan.
+    ///
+    /// Needs tenants.quotas and a recent sign-in. name 1 to 100 characters, unique; limits maps a kind (members, servers, stacks, flows, flow_runs, api_keys, backup_storage, ai_tokens, sessions, api_requests) to soft (a warning level) and hard (the limit), each a whole number or null for none. Audited as tenancy.plan.create.
+    ///
+    /// `POST /api/tenancy/plans` · requires administrator.
+    ///
+    /// Body schema: `TenantPlanInput` in the OpenAPI contract.
+    pub async fn create_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/tenancy/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a plan.
+    ///
+    /// Needs tenants.quotas and a recent sign-in. Current version required (409 when it changed). Every tenant on the plan gets the new limits at once and an entry in its activity; lowering a limit never removes or stops anything, it only refuses new ones. archived hides it from new choices. Plans are never deleted. Audited as tenancy.plan.update.
+    ///
+    /// `PUT /api/tenancy/plans/{plan}` · requires administrator.
+    ///
+    /// Body schema: `TenantPlanInput` in the OpenAPI contract.
+    pub async fn change_plan<B: Serialize + ?Sized>(&self, plan: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenancy/plans/{plan}", &[("plan", plan)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read every tenant's usage.
+    ///
+    /// Needs tenants.quotas. For each metered kind, the 20 open tenants using most, by share of their limit and then by use, counted from their rows now.
+    ///
+    /// `GET /api/tenancy/usage` · requires administrator.
+    pub async fn read_every_tenant_s_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/usage", query, None).await
+    }
+
+    /// Read daily usage.
+    ///
+    /// Needs tenants.quotas. The usage API for billing and reports: one row per tenant, kind and day (UTC) from from to to (YYYY-MM-DD; the last 31 days by default, at most 366), optionally of one tenant (tenant). Counts are the highest seen that day, Flow runs those started that day, monthly kinds the month so far. At most 100000 rows; 400 days are kept.
+    ///
+    /// `GET /api/tenancy/usage/daily` · requires administrator.
+    pub async fn read_daily_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/tenancy/usage/daily", query, None).await
+    }
+
+    /// Read a tenant's quota.
+    ///
+    /// Needs tenants.quotas. The tenant's plan, its overrides, the limits that apply (an override replaces the plan's limits for its kind) and its usage of every kind with state ok, near, at or over.
+    ///
+    /// `GET /api/tenants/{id}/quota` · requires administrator.
+    pub async fn read_tenant_s_quota(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/tenants/{id}/quota", &[("id", id)]), query, None).await
+    }
+
+    /// Set a tenant's plan and limits.
+    ///
+    /// Needs tenants.quotas and a recent sign-in. planId (null for none), overrides and the quota's version (0 the first time; 409 when it changed). An archived plan cannot be newly chosen. Lowering a limit below use removes and stops nothing: below lists the kinds now over their limit, where new ones are refused. Audited in both trails as tenancy.quota.update.
+    ///
+    /// `PUT /api/tenants/{id}/quota` · requires administrator.
+    ///
+    /// Body schema: `TenantQuotaInput` in the OpenAPI contract.
+    pub async fn set_tenant_s_plan_and_limits<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/tenants/{id}/quota", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Check a provider's connection.
     ///
     /// Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
@@ -2811,6 +3118,17 @@ impl Client {
     /// Body schema: `PluginCallInput` in the OpenAPI contract.
     pub async fn call_plugin_handler<B: Serialize + ?Sized>(&self, id: &str, handler: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/plugins/{id}/call/{handler}", &[("id", id), ("handler", handler)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Ask for a plugin console.
+    ///
+    /// API 12: needs the connection's operator role, the console's right and its switch on the connection. Returns a single-use ticket valid for one minute; input says whether you may also send lines (the input's right and switch). Non-administrators get 403 for a plugin that is not installed.
+    ///
+    /// `POST /api/plugins/{id}/consoles/{console}/tickets` · requires any role.
+    ///
+    /// Body schema: `PluginConsoleTicketInput` in the OpenAPI contract.
+    pub async fn ask_for_plugin_console<B: Serialize + ?Sized>(&self, id: &str, console: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/plugins/{id}/consoles/{console}/tickets", &[("id", id), ("console", console)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List what plugins add outside their pages.
@@ -5455,6 +5773,272 @@ impl Client {
     /// Body schema: `NeverBanInput` in the OpenAPI contract.
     pub async fn save_never_ban_list<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/intrusion/never-ban", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the Cloud overview.
+    ///
+    /// Settings (the kill switch), provider connections with their rails and state, counts of cloud servers by kind (managed, agent, unmanaged, unknown) and their estimated monthly cost per currency. Needs View Cloud (cloud.read) or administrator; holders of View Cloud see only cloud servers linked to Servers they can read (restricted is set).
+    ///
+    /// `GET /api/cloud` · requires any role.
+    pub async fn read_cloud_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud", query, None).await
+    }
+
+    /// List cloud providers.
+    ///
+    /// Hetzner Cloud and DigitalOcean, with each fixed API endpoint, currency and the least-privilege token to create. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/provider-kinds` · requires any role.
+    pub async fn list_cloud_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/provider-kinds", query, None).await
+    }
+
+    /// List provider connections.
+    ///
+    /// Connections with what they allow (changes and destroy are off by default), their budget rails, state and counts. Tokens are never returned. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/providers` · requires any role.
+    pub async fn list_provider_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/providers", query, None).await
+    }
+
+    /// Add a provider connection.
+    ///
+    /// The token is sealed with the secret storage and never returned, logged or audited; there is no address to set: each provider's endpoint is fixed. Turning changes or destroy on needs every rail above zero and a recent sign-in. Audited.
+    ///
+    /// `POST /api/cloud/providers` · requires administrator.
+    ///
+    /// Body schema: `CloudConnectionInput` in the OpenAPI contract.
+    pub async fn add_provider_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/providers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a provider connection.
+    ///
+    /// Current revision required (409 when it changed). An empty token keeps the saved one. Loosening (changes or destroy on, a higher rail, a new token) needs a recent sign-in. Audited before and after, without the token.
+    ///
+    /// `PUT /api/cloud/providers/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudConnectionInput` in the OpenAPI contract.
+    pub async fn change_provider_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/providers/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a provider connection.
+    ///
+    /// Stops reading the account and turns changes off; records are kept. Refused (409) while servers WeManageIt created on it still exist. Audited.
+    ///
+    /// `POST /api/cloud/providers/{id}/archive` · requires administrator.
+    pub async fn archive_provider_connection(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/providers/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a provider account now.
+    ///
+    /// Reads the account's servers and catalog at once; changes nothing at the provider. Audited.
+    ///
+    /// `POST /api/cloud/providers/{id}/refresh` · requires administrator.
+    pub async fn read_provider_account_now(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/providers/{id}/refresh", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a provider's catalog.
+    ///
+    /// Server types with prices per location (allowed says whether the rails allow the size), locations and images, as last read. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/providers/{id}/catalog` · requires any role.
+    pub async fn read_provider_s_catalog(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/providers/{id}/catalog", &[("id", id)]), query, None).await
+    }
+
+    /// List cloud servers.
+    ///
+    /// Servers in the connected accounts (provider, kind, pool, gone=1 to include gone ones). Everything read from a provider is untrusted and bounded. Holders of View Cloud see only cloud servers linked to Servers they can read, filtered in the query.
+    ///
+    /// `GET /api/cloud/servers` · requires any role.
+    pub async fn list_cloud_servers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/servers", query, None).await
+    }
+
+    /// Read a cloud server.
+    ///
+    /// 404 when the caller may not read its Server.
+    ///
+    /// `GET /api/cloud/servers/{id}` · requires any role.
+    pub async fn read_cloud_server(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/servers/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read the Cloud settings.
+    ///
+    /// The kill switch, approval policy and enrolment window. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/settings` · requires any role.
+    pub async fn read_cloud_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/settings", query, None).await
+    }
+
+    /// Create a cloud server.
+    ///
+    /// Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; refused (409) with the kill switch on, by the change calendar or by the connection's rails (count, size, estimated monthly cost, unknown price). The name is a host name no Server or cloud server has. Needs a recent sign-in. Queued, or sent to Approvals when Cloud settings ask; the active Core sends it once with an idempotency tag and a single-use, short-lived enrolment key in the user data. Audited.
+    ///
+    /// `POST /api/cloud/servers` · requires any role.
+    ///
+    /// Body schema: `CloudCreateInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn create_cloud_server<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/servers", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Destroy a cloud server.
+    ///
+    /// Needs Destroy Cloud Servers (cloud.destroy, separated), the server's name typed, a recent sign-in and a connection that allows destroying. Only servers WeManageIt created whose provider tags prove it, never protected ones or ones with data volumes; at most five an hour per connection (429). Checked again at the provider before it is sent. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/destroy` · requires any role.
+    ///
+    /// Body schema: `CloudDestroyInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn destroy_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/destroy", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Resize, stop or start a cloud server.
+    ///
+    /// kind stop (a clean shutdown), start, or resize (type, the new size; only while the server is off, keeping its disk). Needs Create Cloud Servers (cloud.provision) and a connection that allows changes; only servers WeManageIt created whose provider tags prove it, never a pool's (409). Stop and resize need the server's name typed (confirm) and a recent sign-in; a resize is checked against the connection's rails with the new price (409). Refused (409) with the kill switch on, by the change calendar, or while the server has another change waiting. Queued, or sent to Approvals when Cloud settings ask (approveChange); the active Core reads the server again and checks everything before it sends, and after a lost answer reads it before sending again (at most three tries). Audited (cloud.server.resize, .stop, .start).
+    ///
+    /// `POST /api/cloud/servers/{id}/change` · requires any role.
+    ///
+    /// Body schema: `CloudChangeInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn resize_stop_or_start_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/change", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Protect a cloud server.
+    ///
+    /// Sets WeManageIt's own protection: a protected server is never destroyed through WeManageIt. Current version required; removing protection needs a recent sign-in. Needs Create Cloud Servers. Audited.
+    ///
+    /// `POST /api/cloud/servers/{id}/protect` · requires any role.
+    ///
+    /// Body schema: `CloudProtectInput` in the OpenAPI contract.
+    pub async fn protect_cloud_server<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/servers/{id}/protect", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List Cloud activity.
+    ///
+    /// Creates, destroys, resizes, stops and starts, newest first (500 at most), with their state and the provider's answer. Holders of View Cloud see only changes to cloud servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/operations` · requires any role.
+    pub async fn list_cloud_activity(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/operations", query, None).await
+    }
+
+    /// List cloud housekeeping findings.
+    ///
+    /// Billed servers that may not be needed, with their estimated monthly cost: unknown (tagged as WeManageIt's, no record proves it), not_enrolled (created by WeManageIt, its agent never enrolled or the outcome is unknown), unmanaged (found with no agent, so not in the Inventory), stopped (still billed) and idle (CPU averaged under 5% and never passed 20% over at least 12 hours of the newest readings). Read-only: nothing is stopped or destroyed because of a finding, and the provider is not called. Needs View Cloud; holders of View Cloud see only cloud servers linked to Servers they can read.
+    ///
+    /// `GET /api/cloud/findings` · requires any role.
+    pub async fn list_cloud_housekeeping_findings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/findings", query, None).await
+    }
+
+    /// Cancel a Cloud change.
+    ///
+    /// Only a change still waiting for approval or queued (409 otherwise); by the person who asked or an administrator. Audited.
+    ///
+    /// `POST /api/cloud/operations/{id}/cancel` · requires any role.
+    pub async fn cancel_cloud_change(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/operations/{id}/cancel", &[("id", id)]), &[], None).await
+    }
+
+    /// Change the Cloud settings.
+    ///
+    /// Current version required. Turning the kill switch on is immediate; turning it or an approval off needs a recent sign-in. approveChange left out keeps its value. Audited (cloud.killswitch.on and off).
+    ///
+    /// `PUT /api/cloud/settings` · requires administrator.
+    ///
+    /// Body schema: `CloudSettings` in the OpenAPI contract.
+    pub async fn change_cloud_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/cloud/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List cloud pools.
+    ///
+    /// Pools with their size, policy, mode, state (stopped by a safety brake with its reason), the autoscaler's last decision and signal, and the estimated monthly cost of one server and of the pool at its maximum. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools` · requires any role.
+    pub async fn list_cloud_pools(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/cloud/pools", query, None).await
+    }
+
+    /// Add a cloud pool.
+    ///
+    /// A pool of servers of one size, location and image on one connection, with its least and most servers and its autoscaling policy. Refused (409) when the pool at its maximum, with the connection's other pools at theirs and its servers outside pools, would pass a rail of the connection (servers, size, estimated monthly cost) or its price is unknown or older than a day. Mode starts Off; Propose and Act need a connection that allows changes, scale-in one that allows destroying and the Destroy Cloud Servers right (403); both, a higher maximum or minimum and a new size need a recent sign-in. Audited (cloud.pool.add).
+    ///
+    /// `POST /api/cloud/pools` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn add_cloud_pool<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/pools", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Estimate a cloud pool.
+    ///
+    /// What the pool would cost at its maximum and what the connection's rails leave, before it is saved; problem says why saving would be refused. pool=<id> when changing a pool. Changes nothing.
+    ///
+    /// `POST /api/cloud/pools/estimate` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn estimate_cloud_pool<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/cloud/pools/estimate", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a cloud pool.
+    ///
+    /// Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}` · requires any role.
+    pub async fn read_cloud_pool(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a cloud pool.
+    ///
+    /// Current version required (409). The connection cannot change. Checked against the rails as when adding. Turning scale-in on needs the Destroy Cloud Servers right; turning it off ends any drain at once. Audited (cloud.pool.change).
+    ///
+    /// `PUT /api/cloud/pools/{id}` · requires administrator.
+    ///
+    /// Body schema: `CloudPoolInput` in the OpenAPI contract.
+    pub async fn change_cloud_pool<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/cloud/pools/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a cloud pool.
+    ///
+    /// Refused (409) while the pool still has servers. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/archive` · requires administrator.
+    pub async fn archive_cloud_pool(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/archive", &[("id", id)]), &[], None).await
+    }
+
+    /// List a pool's decisions.
+    ///
+    /// The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
+    ///
+    /// `GET /api/cloud/pools/{id}/events` · requires any role.
+    pub async fn list_pool_s_decisions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/cloud/pools/{id}/events", &[("id", id)]), query, None).await
+    }
+
+    /// Resume a stopped cloud pool.
+    ///
+    /// Lets the autoscaler of a pool it stopped (repeated errors, an unknown outcome, an unknown price, the anomaly brake or a lost server) run again; clears its errors and back-off. Needs a recent sign-in; refused (409) when the pool is not stopped. Audited.
+    ///
+    /// `POST /api/cloud/pools/{id}/resume` · requires administrator.
+    pub async fn resume_stopped_cloud_pool(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/cloud/pools/{id}/resume", &[("id", id)]), &[], None).await
     }
 
     /// Read the Cost overview.
@@ -13815,7 +14399,7 @@ impl Client {
     /// `PUT /api/workspaces/{id}/members/{user}` · requires any role.
     ///
     /// Body schema: `WorkspaceRole` in the OpenAPI contract.
-    pub async fn change_member_s_role<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
+    pub async fn change_member_s_role_2<B: Serialize + ?Sized>(&self, id: &str, user: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/workspaces/{id}/members/{user}", &[("id", id), ("user", user)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
@@ -16924,7 +17508,7 @@ impl Client {
 
     /// Read your notification inbox.
     ///
-    /// Your notifications, newest first, with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
+    /// Your notifications, newest first (inside a tenant, only that tenant's), with the unread count: alerts opened or resolved, and Notifications events routes sent you (event, with eventId, link and context, where it came from). tab all (the default: not archived or snoozed), unread or archived; unread=true is the old name for tab=unread; limit 0–200 (default 30). Alerts about a server or resource you cannot read are left out, and so are notifications below critical from sections you do not see (GET /api/me/sections).
     ///
     /// `GET /api/notifications` · requires any role.
     pub async fn read_your_notification_inbox(&self, query: &[(&str, &str)]) -> Result<Value> {

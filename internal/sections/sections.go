@@ -286,6 +286,7 @@ func Policies(ctx context.Context, q Querier) ([]Policy, error) {
 // account security (alert.identity) and Core's own health, belong to no
 // section and are never silenced.
 var eventSections = map[string]string{
+	"alert.tenant_quota":              "security-access/tenants",
 	"alert.server_usage":              "infrastructure/monitoring",
 	"alert.server_unreachable":        "infrastructure/environments",
 	"alert.container_state":           "infrastructure/containers",
@@ -325,6 +326,7 @@ var eventSections = map[string]string{
 	"alert.database":                  "infrastructure/databases",
 	"alert.change_freeze":             "automation/change-calendar",
 	"alert.cost_budget":               "overview/cost",
+	"alert.cloud_provisioning":        "infrastructure/cloud",
 	"alert.ai_usage":                  "automation/ai-usage",
 	"alert.run_blocked":               "automation",
 	"alert.flow":                      "automation/flows",
@@ -482,6 +484,7 @@ var pageSections = map[string]string{
 	"Docker Swarm":         "infrastructure/docker-swarm",
 	"Kubernetes":           "infrastructure/kubernetes",
 	"Proxmox":              "infrastructure/proxmox",
+	"Cloud":                "infrastructure/cloud",
 	"Databases":            "infrastructure/databases",
 	"Image updates":        "infrastructure/image-updates",
 	"Executions":           "automation/executions",

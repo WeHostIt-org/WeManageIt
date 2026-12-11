@@ -1,0 +1,134 @@
+package tenancy
+
+import (
+	"context"
+	"strconv"
+
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/tenancy/workload"
+)
+
+// Caps on a tenant's containers (TN5, docs/TENANCY.md "Caps on a tenant's
+// containers"). A plan or an override may cap, per server offered to the
+// tenant, how many containers the tenant has there and the sum of their
+// memory and CPU limits (kinds containers, container_memory and
+// container_cpus, PerServer). There is no row per container, so the
+// database cannot count them as it counts servers or Stacks: Core counts
+// on the server itself, asking its agent as the tenant for the tenant's
+// containers (owned by label and name together) and reading each one's
+// limits from Docker's record. Every tenant container must set a memory
+// and a CPU limit (the workload policy refuses one without), so the sum of
+// limits is what a tenant reserves. A stopped container still counts: it
+// can be started again without a check. A Compose Stack being deployed
+// again does not count its own current containers, which the deploy
+// replaces.
+
+// capError is a cap a change would pass.
+type capError struct {
+	Kind    string
+	Limit   int64
+	Message string
+}
+
+func (e *capError) Error() string { return e.Message }
+
+// serverCaps are a tenant's per-server caps; nil is no cap.
+type serverCaps struct {
+	containers, memory, cpus *int64
+}
+
+func (c serverCaps) none() bool { return c.containers == nil && c.memory == nil && c.cpus == nil }
+
+// capsOf reads tenant t's effective per-server caps.
+func (m *Module) capsOf(ctx context.Context, t tenant.ID) (serverCaps, error) {
+	q, _, err := readQuota(tenant.AsPlatform(ctx), m.DB, t)
+	if err != nil {
+		return serverCaps{}, err
+	}
+	return serverCaps{containers: q.Limits["containers"].Hard, memory: q.Limits["container_memory"].Hard, cpus: q.Limits["container_cpus"].Hard}, nil
+}
+
+// withinCaps checks that what tenant t reserves on server, with need
+// added, stays within its caps. except is a Compose project whose current
+// containers a deploy replaces. While the change runs, other checks of
+// the same tenant and server wait (an advisory lock held on its own
+// connection, so every Core queues on it); release ends the wait.
+func (m *Module) withinCaps(ctx context.Context, t tenant.ID, server string, need workload.Footprint, except string) (release func(), err error) {
+	release = func() {}
+	caps, err := m.capsOf(ctx, t)
+	if err != nil {
+		return release, err
+	}
+	if caps.none() {
+		return release, nil
+	}
+	conn, err := m.DB.Acquire(tenant.AsPlatform(ctx))
+	if err != nil {
+		return release, err
+	}
+	key := "wmi.tenant.caps:" + strconv.FormatInt(int64(t), 10) + ":" + server
+	if _, err := conn.Exec(tenant.AsPlatform(ctx), `SELECT pg_advisory_lock(hashtextextended($1,0))`, key); err != nil {
+		conn.Release()
+		return release, err
+	}
+	release = func() {
+		_, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtextextended($1,0))`, key)
+		conn.Release()
+	}
+	used, err := m.reserved(ctx, t, server, except, caps.memory != nil || caps.cpus != nil)
+	if err != nil {
+		release()
+		return func() {}, err
+	}
+	total := used.Add(need)
+	for _, c := range []struct {
+		kind  string
+		limit *int64
+		value int64
+		say   func(int64) string
+	}{
+		{"containers", caps.containers, total.Containers, func(n int64) string { return strconv.FormatInt(n, 10) + " containers" }},
+		{"container_memory", caps.memory, total.Memory, func(n int64) string { return strconv.FormatInt(n>>20, 10) + " MiB of container memory" }},
+		{"container_cpus", caps.cpus, total.MilliCPUs, func(n int64) string { return strconv.FormatFloat(float64(n)/1000, 'f', -1, 64) + " CPUs" }},
+	} {
+		if c.limit != nil && c.value > *c.limit {
+			release()
+			return func() {}, &capError{Kind: c.kind, Limit: *c.limit,
+				Message: "This tenant has reached its limit of " + c.say(*c.limit) + " on this server. Remove or shrink a container, or ask your provider for a higher limit. Nothing was changed."}
+		}
+	}
+	return release, nil
+}
+
+// reserved is what tenant t's containers on server reserve now, leaving
+// out the containers of Compose project except. Limits are read only when
+// a memory or CPU cap needs them (one inspection per container).
+func (m *Module) reserved(ctx context.Context, t tenant.ID, server, except string, limits bool) (workload.Footprint, error) {
+	list, err := m.ownContainers(ctx, t, server)
+	if err != nil {
+		return workload.Footprint{}, err
+	}
+	var out workload.Footprint
+	for _, c := range list {
+		if except != "" && c.Project == except {
+			continue
+		}
+		if !limits {
+			out.Containers++
+			continue
+		}
+		var raw []byte
+		if m.TenantDocker == nil {
+			return out, errNoAgent
+		}
+		status, data, err := m.TenantDocker(tenant.With(ctx, t), server, "GET", "/containers/"+c.ID+"/json", nil)
+		if err != nil {
+			return out, err
+		}
+		if status == 200 {
+			raw = data
+		}
+		out = out.Add(workload.InspectFootprint(raw))
+	}
+	return out, nil
+}

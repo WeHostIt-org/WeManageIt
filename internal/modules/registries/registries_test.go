@@ -20,6 +20,7 @@ import (
 
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // fakeRegistry implements the registry v2 token handshake, catalog
@@ -230,6 +231,15 @@ func TestRegistries(t *testing.T) {
 	}
 	if config, _ = m.DockerConfig(ctx, "00000000-0000-4000-8000-000000000000"); !bytes.Contains(config, []byte(address)) {
 		t.Fatal("global registries apply to every environment")
+	}
+	// Work done for a tenant never receives the platform's credentials, not
+	// even global ones (TN5 part three).
+	tctx := tenant.With(ctx, 7)
+	if header, name, err := m.EngineAuth(tctx, envA, "nginx:alpine"); header != "" || name != "" || err != nil {
+		t.Fatalf("a tenant's pull resolved the platform's registry %q: %v", name, err)
+	}
+	if config, err := m.DockerConfig(tctx, envB); config != nil || err != nil {
+		t.Fatalf("a tenant's Compose run received registry credentials: %v", err)
 	}
 	os.Remove(tokenFile)
 	if _, _, err = m.EngineAuth(ctx, envA, "nginx"); err == nil || !strings.Contains(err.Error(), "secret file") {

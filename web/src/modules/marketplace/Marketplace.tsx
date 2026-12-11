@@ -64,6 +64,7 @@ import {
   sourceLabels,
   hostLabels,
 } from "./types";
+import { droppedNodeChecks, nodeGrants, nodeUnguarded } from "./nodegrants";
 import { LandsIn } from "./Preview";
 import {
   AddonDetail,
@@ -72,6 +73,7 @@ import {
   type AddonList,
 } from "./Addons";
 import AppearsIn from "./AppearsIn";
+import { consoleReach } from "./consoleState";
 import { categoryIcon } from "./categoryIcons";
 import { lucideIcon } from "../flows/builder/icons";
 import { areaById, areaIds, areaTitle } from "../../lib/workspaces";
@@ -1194,6 +1196,28 @@ function AccessList({
               : "None"}
         </Status>
       </li>
+      {m.api >= 12 && (m.consoles ?? []).length > 0 && (
+        <li>
+          <div>
+            <strong>Live Consoles</strong>
+            <span>
+              {(m.consoles ?? []).map(consoleReach).join("; ")}. WeManageIt
+              connects for the people allowed to watch.
+            </span>
+          </div>
+          <Status
+            tone={
+              (m.consoles ?? []).some((c) => (c.ports ?? []).length)
+                ? "warn"
+                : "neutral"
+            }
+          >
+            {(m.consoles ?? []).some((c) => (c.ports ?? []).length)
+              ? "Other hosts"
+              : "Own address"}
+          </Status>
+        </li>
+      )}
       <li>
         <div>
           <strong>Secrets</strong>
@@ -1438,7 +1462,7 @@ function grants(m: Manifest) {
   // API 6 (pluginkit grants6 and grantsCore).
   const six = m as Manifest & {
     connection: {
-      auth?: { host: string; type: string }[];
+      auth?: { host: string; type: string; path?: string }[];
       scopes?: unknown;
       share?: { kind: string; fields: Record<string, string> };
     };
@@ -1452,7 +1476,7 @@ function grants(m: Manifest) {
     };
   };
   for (const a of six.connection.auth ?? [])
-    out.push(`auth:${a.host}:${a.type}`);
+    out.push(`auth:${a.host}${a.path ?? ""}:${a.type}`);
   if (six.connection.scopes) out.push("scopes");
   for (const [name, h] of Object.entries(m.handlers))
     if ((h as { approval?: unknown }).approval) out.push(`approval:${name}`);
@@ -1467,7 +1491,34 @@ function grants(m: Manifest) {
       out.push(`share:${share.kind}:${target}=${source}`);
   for (const f of c?.complianceFacts ?? []) out.push(`compliance:${f.family}`);
   if ((c?.complianceChecks ?? []).length > 0) out.push("compliance:checks");
+  out.push(...unguarded(m));
+  // API 7 (pluginkit grants7): credential types and Flow node changes.
+  out.push(...nodeGrants(m));
+  // API 12 (pluginkit grants12): a console reaches the connection's own
+  // address, or a host its plugin names on a port it declares; a Flow
+  // operation names the guards it goes without.
+  if (m.api >= 12)
+    for (const c of m.consoles ?? []) {
+      out.push(`console:${c.id}`);
+      for (const p of c.ports ?? []) out.push(`console:${c.id}:port:${p}`);
+    }
+  out.push(...nodeUnguarded(m));
   return out.sort();
+}
+
+// unguarded names the guards each action of an API 11 plugin goes
+// without, as Core does (pluginkit grants11), so an update that drops one
+// needs consent.
+function unguarded(m: Manifest) {
+  const out: string[] = [];
+  if (m.api < 11) return out;
+  for (const [name, h] of Object.entries(m.handlers)) {
+    if (h.mode !== "write" && h.mode !== "job") continue;
+    if (!h.right) out.push(`unguarded:${name}:right`);
+    if (!h.enabledBy) out.push(`unguarded:${name}:switch`);
+    if (!h.change) out.push(`unguarded:${name}:change`);
+  }
+  return out;
 }
 
 // changes lists what an update adds to what an administrator already
@@ -1491,6 +1542,31 @@ function changes(
   for (const [name, h] of Object.entries(next.handlers))
     if (h.mode !== "read" && (prev.handlers[name]?.mode ?? "read") === "read")
       out.push(`New action: ${h.label ?? name}`);
+  if (prev.api >= 11) {
+    const had = new Set(unguarded(prev));
+    const checks: Record<string, string> = {
+      right: "its right",
+      switch: "its connection switch",
+      change: "the Change Calendar",
+    };
+    for (const g of unguarded(next)) {
+      const [, name, check] = g.split(":");
+      if (!had.has(g) && (prev.handlers[name]?.mode ?? "read") !== "read")
+        out.push(
+          `Drops a check from ${next.handlers[name].label ?? name}: ${checks[check]}`,
+        );
+    }
+  }
+  out.push(...droppedNodeChecks(next, prev));
+  const consoles = new Map((prev.consoles ?? []).map((c) => [c.id, c]));
+  for (const c of next.consoles ?? []) {
+    const was = consoles.get(c.id);
+    if (!was) out.push(`Opens a live console: ${consoleReach(c)}`);
+    else
+      for (const p of c.ports ?? [])
+        if (!(was.ports ?? []).includes(p))
+          out.push(`Console ${c.label} may now reach port ${p} of other hosts`);
+  }
   const host = new Set(prev.host ?? []);
   for (const h of next.host ?? [])
     if (!host.has(h)) out.push(`May now: ${hostLabels[h] ?? h}`);

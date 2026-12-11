@@ -22,7 +22,19 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Streaming is not available")
 		return
 	}
-	s, ok := m.subscribe(u.ID)
+	// A stream inside a tenant is re-checked against the person's standing
+	// there with every pass of the live sockets, not only when it opens.
+	var check func(context.Context) error
+	if tenantOf(r.Context()) != 0 {
+		if m.Recheck != nil {
+			check = m.Recheck(r)
+		}
+		if check == nil {
+			platform.Error(w, 404, "Not found")
+			return
+		}
+	}
+	s, ok := m.subscribe(u.ID, tenantOf(r.Context()))
 	if !ok {
 		platform.Error(w, 429, "Too many live update streams are open; close a tab or window")
 		return
@@ -34,7 +46,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 	if sockets == nil {
 		sockets = platform.Live
 	}
-	remove := sockets.Add(platform.LiveSocket{Kind: "events", UserID: u.ID, Grant: platform.LiveGrant(r), Close: func(string) { cancel() }})
+	remove := sockets.Add(platform.LiveSocket{Kind: "events", UserID: u.ID, Grant: platform.LiveGrant(r), Check: check, Close: func(string) { cancel() }})
 	defer remove()
 
 	rc := http.NewResponseController(w)
@@ -96,6 +108,7 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 // started them, API paths to whoever may read them.
 func (m *Module) reader(r *http.Request) func(Event) bool {
 	u := platform.CurrentUser(r)
+	inTenant := tenantOf(r.Context()) != 0
 	type verdict struct {
 		ok bool
 		at time.Time
@@ -104,7 +117,8 @@ func (m *Module) reader(r *http.Request) func(Event) bool {
 	return func(e Event) bool {
 		switch e.Kind {
 		case "job":
-			return u.Role == "admin" || (e.actor != "" && e.actor == u.ID)
+			// Executions are not open inside tenants.
+			return !inTenant && (u.Role == "admin" || (e.actor != "" && e.actor == u.ID))
 		case "api", "state":
 			if v, ok := seen[e.ID]; ok && time.Since(v.at) < verdictTTL {
 				return v.ok
@@ -117,6 +131,9 @@ func (m *Module) reader(r *http.Request) func(Event) bool {
 				ok = m.CanReadPath(r, "/api"+e.ID)
 			} else {
 				ok = u.Role == "admin"
+			}
+			if ok && inTenant {
+				ok = m.Readable != nil && m.Readable(r.Context(), "/api"+e.ID)
 			}
 			seen[e.ID] = verdict{ok, time.Now()}
 			return ok

@@ -10,6 +10,7 @@ import (
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sections"
 )
 
@@ -54,6 +55,25 @@ type Scope struct {
 	// view is the person's sections, read for requests; a scope built
 	// outside one (ScopeFor) hides nothing.
 	view sections.Effective
+	// tenant is the tenant the search acts in (tenant.Of of the request or
+	// of ScopeFor's context), or 0 on the platform. Inside a tenant every
+	// query is limited to that tenant's documents, whatever else the scope
+	// allows; the platform searches every document, as Core's own reads do.
+	tenant int64
+}
+
+// Tenant is the tenant the scope is limited to, 0 on the platform.
+func (s *Scope) Tenant() int64 { return s.tenant }
+
+// InTenant reports a scope inside a tenant other than the platform, where
+// only sources that filter by tenant may answer.
+func (s *Scope) InTenant() bool { return s.tenant > 1 }
+
+func scopeTenant(ctx context.Context) int64 {
+	if t := tenant.Of(ctx); t != tenant.Platform {
+		return int64(t)
+	}
+	return 0
 }
 
 // typeShown says whether the person sees results of a type: its section
@@ -86,13 +106,13 @@ func roleRank(r string) int { return roleRanks[r] }
 // role through workspaces.Caller in case one ever is.
 func (m *Module) scope(r *http.Request) (*Scope, error) {
 	u := workspaces.Caller(r.Context())
-	s := &Scope{User: u, m: m, req: r}
+	s := &Scope{User: u, m: m, req: r, tenant: scopeTenant(r.Context())}
 	if m.DB != nil {
 		if e, err := sections.ForUser(r.Context(), m.DB, u.ID); err == nil {
 			s.view = e
 		}
 	}
-	if u.Role == "admin" {
+	if u.Role == "admin" && !s.InTenant() {
 		s.All = true
 		return s, nil
 	}
@@ -108,8 +128,8 @@ func (m *Module) scope(r *http.Request) (*Scope, error) {
 // ScopeFor builds a scope outside a request, from a user and a Reach (for
 // in-process callers such as dashboards and tests).
 func (m *Module) ScopeFor(ctx context.Context, u platform.User, reach platform.Reach) (*Scope, error) {
-	s := &Scope{User: u, m: m}
-	if u.Role == "admin" {
+	s := &Scope{User: u, m: m, tenant: scopeTenant(ctx)}
+	if u.Role == "admin" && !s.InTenant() {
 		s.All = true
 		return s, nil
 	}
@@ -264,7 +284,18 @@ func (s *Scope) Sees(any, all []string, minRole string, grantable bool) bool {
 
 // predicate is the SQL condition for documents (alias a) in scope, with
 // its arguments numbered from next.
+// Inside a tenant it also requires the document's tenant_id to be the
+// scope's tenant, so no other tenant's or platform document can match.
 func (s *Scope) predicate(a string, next int) (string, []any) {
+	cond, args := s.aclPredicate(a, next)
+	if s.InTenant() {
+		cond = fmt.Sprintf("(%s AND %s.tenant_id=$%d)", cond, a, next+len(args))
+		args = append(args, s.tenant)
+	}
+	return cond, args
+}
+
+func (s *Scope) aclPredicate(a string, next int) (string, []any) {
 	if s.All {
 		return "true", nil
 	}

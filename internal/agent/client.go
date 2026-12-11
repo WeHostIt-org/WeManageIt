@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ import (
 	"wemanageit/internal/imagebuild"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/stacks"
+	"wemanageit/internal/tenancy/workload"
 )
 
 type Config struct {
@@ -205,6 +207,9 @@ type Client struct {
 	// hostScripts bounds Host Scripts running at once, outside the
 	// operation slots (agentprotocol.HostScriptConcurrent).
 	hostScripts chan struct{}
+	// tenantSlots bounds tenant tasks running at once, outside the
+	// operation slots (tenantConcurrent, tenantpolicy.go).
+	tenantSlots chan struct{}
 	// inContainer is set when the agent finds it runs in a container, even
 	// when the engine cannot say which; Host Scripts are then refused.
 	inContainer bool
@@ -327,6 +332,7 @@ func New(config Config) (*Client, error) {
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
 	c.hostScripts = make(chan struct{}, agentprotocol.HostScriptConcurrent)
+	c.tenantSlots = make(chan struct{}, tenantConcurrent)
 	c.fileChannels = make(chan struct{}, filechannel.MaxChannels)
 	c.seen, c.artifacts = map[string]time.Time{}, map[string]string{}
 	c.loadSeen()
@@ -352,6 +358,7 @@ func New(config Config) (*Client, error) {
 		agentprotocol.Restrictions = "docker"
 	}
 	agentprotocol.Options = agentprotocol.FormatOptions(config.Options())
+	agentprotocol.Tenancy = strconv.Itoa(workload.Version)
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -960,6 +967,20 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			}
 			continue
 		}
+		// Tenant work has its own few slots, never the operation slots: a
+		// tenant's Compose run may wait minutes (health checks, grace
+		// periods), and tenants must not be able to keep the platform's
+		// work on this server waiting. More is refused, to be retried.
+		if task.Tenant != "" {
+			<-slots
+			if release, ok := c.tenantSlot(); ok {
+				workers.Add(1)
+				go func() { defer workers.Done(); defer release(); c.execute(ctx, task) }()
+			} else {
+				go c.refuse(ctx, task, errTenantBusy)
+			}
+			continue
+		}
 		// Terminals are long-lived; they must not hold one of the operation slots.
 		if task.Kind == "terminal" {
 			<-slots
@@ -1046,6 +1067,14 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			}
 		}
 	}()
+	// Tenant work is checked against the tenant workload policy before
+	// anything runs, whatever Core sent (tenantpolicy.go).
+	checked, terr := c.tenantTask(ctx, task)
+	if terr != nil {
+		c.refuse(ctx, task, terr)
+		return
+	}
+	task = checked
 	out := &resultWriter{c: c, ctx: ctx, id: task.ID, status: 200, header: http.Header{}}
 	var err error
 	switch task.Kind {
@@ -1101,7 +1130,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
-			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
+			env := c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket})
+			if task.Tenant != "" {
+				// A tenant's file is also checked as Compose itself resolves
+				// it before anything runs (tenantpolicy.go, tenantCompose).
+				env = tenantProject(env)
+			}
+			err = (&stacks.Module{}).ExecuteDefinition(ctx, task.Action, task.Project, task.Definition, env, nil, out)
 		}
 	// v3 may carry a Stack command (agentprotocol.ComposeV3Task), which
 	// runs in the Stack's working directory below WMI_STACK_DIRS and is

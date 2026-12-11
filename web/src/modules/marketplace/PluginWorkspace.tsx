@@ -33,6 +33,7 @@ import { ErrorBox, Modal } from "../../components/ui";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { PluginChart } from "./Chart";
 import { EventsPanel } from "./Events";
+import { PluginConsole } from "./Console";
 import {
   Ago,
   Facts,
@@ -56,6 +57,7 @@ import {
 } from "./Fields";
 import {
   ActionDialog,
+  confirmWanted,
   Failure,
   SecretDialog,
   TextOutput,
@@ -776,6 +778,19 @@ function SectionBody({
       return <FactsView plugin={plugin} view={v} />;
     case "chart":
       return <ChartView plugin={plugin} view={v} />;
+    case "console": {
+      const c = plugin.manifest.consoles?.find((c) => c.id === v.console);
+      if (!c) return null;
+      return (
+        <PluginConsole
+          plugin={plugin.id}
+          console={c.id}
+          label={v.title ?? c.label}
+          connection={connection}
+          args={bound}
+        />
+      );
+    }
     case "view":
       return (
         <ViewBlocks
@@ -1173,7 +1188,12 @@ function TableView({
     );
     onDeepLink?.();
   }, [deepLink, s.data]);
-  async function run(action: Action, row: Row | undefined, values: Values) {
+  async function run(
+    action: Action,
+    row: Row | undefined,
+    values: Values,
+    confirmed = "",
+  ) {
     const args = actionInput(bound, action, row);
     Object.assign(args, toArgs(action.fields, values));
     const out = (await call(
@@ -1181,6 +1201,7 @@ function TableView({
       action.handler,
       args,
       connection,
+      confirmed,
     )) as Row | null;
     const file = saveFile(out),
       then = action.then ?? "refresh",
@@ -1214,7 +1235,7 @@ function TableView({
   }
   function start(action: Action, row?: Row) {
     setNotice(null);
-    if (!action.fields?.length && !action.confirm) {
+    if (!action.fields?.length && !action.confirm && !action.confirmText) {
       run(action, row, {}).catch((e) =>
         setNotice({ tone: "bad", text: message(e) }),
       );
@@ -1455,12 +1476,16 @@ function TableView({
       {running && (
         <ActionDialog
           action={running.action}
-          subject={running.row ? label(running.row) : undefined}
+          subject={running.row ? subject(running.row) : undefined}
           row={running.row}
           options={actionOptions}
+          confirmText={confirmWanted(
+            running.action,
+            actionInput(bound, running.action, running.row),
+          )}
           onClose={() => setRunning(null)}
-          onRun={(values) =>
-            run(running.action, running.row, values).then(() =>
+          onRun={(values, confirmed) =>
+            run(running.action, running.row, values, confirmed).then(() =>
               setRunning(null),
             )
           }

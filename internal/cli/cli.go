@@ -163,6 +163,14 @@ Firewall (read-only):
   firewall findings [--server NAME] [--status S] [--json]
                               Exposure findings (active by default)
 
+Cloud (read-only; see docs/CLOUD.md):
+  cloud overview [--json]     Kill switch, connections with their rails, server counts
+  cloud servers [--kind K] [--connection NAME] [--json]
+                              Servers in the connected accounts
+  cloud pools [--json]        Pools with their size, mode and state
+  cloud activity [--json]     Creates, destroys, resizes, stops and starts
+  cloud findings [--json]     Billed servers that may not be needed
+
 Security analytics (read-only, see docs/SECURITY-ANALYTICS.md):
   security overview [--json]  Rule counts, hits in 24 hours and the latest hits
   security hits [--rule ID] [--severity S] [--server ID] [--status S] [--limit N] [--json]
@@ -214,6 +222,16 @@ Instance configuration (YAML; see docs/CONFIGURATION.md):
                               Apply FILE (shows the plan; --yes applies it)
   operator [--namespace NS|*] [--interval 30s] [--resync 10m] [--once]
                               Apply WeManageIt custom resources in Kubernetes (see docs/OPERATOR.md)
+
+Tenants (platform staff with Tenant administration; see docs/TENANTS.md):
+  tenant list | show <tenant>
+  tenant create <slug> --name NAME [--contact C] [--ref R] [--owner-invite] [--days N]
+                              Prints the first owner's invitation link once
+  tenant suspend <tenant> --reason R | resume <tenant>
+  tenant members|invitations <tenant>
+  tenant invite <tenant> --role ROLE [--note N] [--days N]
+  tenant export <tenant> [--out FILE]
+                              Archive and support access need a browser session
 
 Administration (runs on Core with database access):
   admin reset-password <username> [--password-stdin] [--remove-mfa]
@@ -309,12 +327,16 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.promotions(ctx, args[1:])
 	case "changes", "change":
 		err = c.changes(ctx, args[1:])
+	case "cloud":
+		err = c.cloud(ctx, args[1:])
 	case "instance":
 		err = c.instance(ctx, args[1:])
 	case "operator":
 		err = c.operator(ctx, args[1:])
 	case "quick-access", "qa":
 		err = c.quickAccess(ctx, args[1:])
+	case "tenants", "tenant":
+		err = c.tenants(ctx, args[1:])
 	default:
 		err = usageError("unknown command " + args[0] + "; run wmi help")
 	}

@@ -35,6 +35,10 @@ type Sender struct {
 	Tenant      string // workspace, or ""
 	Source      string // agent, otlp, remote_write, scrape:<job>, self, servicelogs, tracing
 	Agent       string
+	// Owner is the tenant whose container the batch came from ("" for the
+	// platform's): only the agent's own record of its containers sets it
+	// (observability.AgentCheckin), never a payload.
+	Owner string
 	// FixedLabels are added to every series, stream and span.
 	FixedLabels map[string]string
 	// SeriesLimit caps the active series this sender may create (0: the
@@ -70,5 +74,6 @@ func Stamp(ls model.Labels, from Sender) model.Labels {
 	out = out.With(model.Tenant, from.Tenant)
 	out = out.With(model.Source, from.Source)
 	out = out.With(model.Agent, from.Agent)
+	out = out.With(model.Owner, from.Owner)
 	return out
 }

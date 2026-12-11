@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Sign-in limits. Two layers protect credentials:
@@ -148,6 +149,9 @@ func (m *Module) limitKey(r *http.Request) string {
 // refreshProxies loads the trusted proxies from settings, at most once a
 // minute unless forced.
 func (m *Module) refreshProxies(ctx context.Context, force bool) {
+	// A process-wide cache of platform settings: filled as the platform, so a
+	// request confined to a tenant never fills it (docs/TENANCY.md, Caches).
+	ctx = tenant.AsPlatform(ctx)
 	m.proxyMu.Lock()
 	defer m.proxyMu.Unlock()
 	if !force && time.Since(m.proxyAt) < time.Minute {

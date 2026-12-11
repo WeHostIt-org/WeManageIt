@@ -36,6 +36,7 @@ Create an API key (**Security & Access → Security → API Keys**) for the clie
 | `delete_item` | Deletes an item |
 | `list_versions` | An item's versions and messages |
 | `list_runs`, `get_run` | Recent runs (by state or text in their output) and one run's state, output and result |
+| `cloud_overview`, `list_cloud_servers`, `list_cloud_pools`, `list_cloud_activity`, `list_cloud_findings` | [Cloud](CLOUD.md), read-only: the kill switch and connections, servers (optionally by kind), pools, changes and housekeeping findings. Nothing in Cloud can be changed through MCP. |
 
 Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
 

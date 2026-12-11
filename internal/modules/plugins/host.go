@@ -87,6 +87,16 @@ type invocation struct {
 	// NotifyHosts, when not nil, are the only hosts a Notifications
 	// handler reaches, as host:port (API 8, notify8.go).
 	NotifyHosts []string
+	// Guarded says the run's API 11 checks passed for the person calling
+	// (guard.go): a handler that needs a person's right, switch or Change
+	// Calendar answer runs only with it set.
+	Guarded bool
+	// Console says Core itself runs a console's open handler (API 12,
+	// consoles.go); no other path may run one.
+	Console bool
+	// Holds says the run is a guarded action's, whose person may be asked
+	// about with rights.holds (API 12), set by Run.
+	Holds bool
 }
 
 type invocationKey struct{}
@@ -174,6 +184,17 @@ type Host struct {
 	// search, for the types its manifest declares (contributes.search).
 	SearchUpsert func(ctx context.Context, plugin, typ string, docs json.RawMessage) error
 	SearchRemove func(ctx context.Context, plugin, typ string, ids []string) error
+	// API 11 (guard.go). HoldsRight says whether a person holds a right,
+	// such as a plugin's plugin:<plugin>:<right>; ChangeGate asks the Change
+	// Calendar whether a change may happen now. Without them guarded
+	// actions are refused.
+	HoldsRight func(ctx context.Context, userID, right string) bool
+	ChangeGate func(ctx context.Context, u platform.User, kind, label string, servers []string) error
+	// API 12 (consoles.go). Session names the browser session a request
+	// came with ("" for a token); SessionAlive returns a check that fails
+	// once that session is signed out, revoked or expired.
+	Session      func(r *http.Request) string
+	SessionAlive func(r *http.Request) func(ctx context.Context) error
 }
 
 // hostCall is one request from a handler.
@@ -400,6 +421,21 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 			entry.Outcome = "success"
 		}
 		return nil, platform.WriteAudit(ctx, m.DB, entry)
+	case "rights.holds":
+		// API 12: a guarded run asks whether its person also holds another
+		// of the plugin's own rights, for an action whose input decides what
+		// it changes. Only the person Core checked, only declared rights.
+		if inv.Plugin.API < 12 {
+			return nil, errors.New("rights.holds needs plugin API 12")
+		}
+		if !inv.Holds || inv.Caller == nil || inv.Caller.ID == "" {
+			return nil, errors.New("rights.holds is for guarded actions a person calls")
+		}
+		id := c.str(0)
+		if _, ok := inv.Plugin.RightOf(id); !ok {
+			return nil, fmt.Errorf("rights.holds: %q is not one of the plugin's rights", id)
+		}
+		return m.Host.HoldsRight != nil && m.Host.HoldsRight(ctx, inv.Caller.ID, pluginkit.RightName(plugin, id)), nil
 	case "exposure.changed":
 		if err := need("exposure"); err != nil {
 			return nil, err

@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -246,13 +247,27 @@ func labels(in map[string]string) model.Labels {
 	return model.FromMap(in)
 }
 
+// agentLabels are the labels of a series or line the agent built itself
+// (its container logs and statistics): the reserved labels dropped, and the
+// owner the agent read from Docker's record of the container kept, when it
+// names a tenant other than the platform. Scrapes, whose text a container
+// serves, never carry it.
+func agentLabels(in map[string]string) model.Labels {
+	owner := in[agentprotocol.OwnerLabel]
+	ls := labels(in)
+	if t, err := strconv.ParseInt(owner, 10, 64); err == nil && t > 1 && strconv.FormatInt(t, 10) == owner {
+		ls = ls.With(model.Owner, owner)
+	}
+	return ls
+}
+
 func telemetryPayload(in agentprotocol.Telemetry) agentPayload {
 	out := agentPayload{Metrics: make([]model.Series, 0, len(in.Metrics)), Logs: make([]model.LogLine, 0, len(in.Logs)), Scrapes: make([]agentScrape, 0, len(in.Scrapes))}
 	for _, s := range in.Metrics {
 		if s.Labels[model.MetricName] == "" || len(s.Samples) == 0 {
 			continue
 		}
-		series := model.Series{Labels: labels(s.Labels), Samples: make([]model.Sample, 0, len(s.Samples))}
+		series := model.Series{Labels: agentLabels(s.Labels), Samples: make([]model.Sample, 0, len(s.Samples))}
 		for _, p := range s.Samples {
 			if p[0] <= 0 || math.IsInf(p[1], 0) || math.IsNaN(p[1]) {
 				continue
@@ -264,7 +279,7 @@ func telemetryPayload(in agentprotocol.Telemetry) agentPayload {
 		}
 	}
 	for _, l := range in.Logs {
-		out.Logs = append(out.Logs, model.LogLine{T: l.T, Labels: labels(l.Labels), Severity: l.Severity, Body: l.Body, Attrs: l.Attrs})
+		out.Logs = append(out.Logs, model.LogLine{T: l.T, Labels: agentLabels(l.Labels), Severity: l.Severity, Body: l.Body, Attrs: l.Attrs})
 	}
 	for _, s := range in.Scrapes {
 		out.Scrapes = append(out.Scrapes, agentScrape{Job: s.Job, Instance: s.Instance, Text: s.Text, Error: s.Error, Millis: s.Millis})

@@ -65,7 +65,7 @@ if (core && core.relay.length > 0) {
     const body = req.method === "GET" || req.method === "HEAD" ? "" : toBase64(new Uint8Array(await req.arrayBuffer()));
     const res = await directFetch(core.base + "/api/plugin-runtime/relay", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + core.token, "Content-Type": "application/json" },
+      headers: { "Authorization": "Bearer " + core.token, "Content-Type": "application/json", "X-WMI-Request": "1" },
       body: JSON.stringify({ method: req.method, url: req.url, headers: [...req.headers], body }),
       signal: req.signal,
     });
@@ -117,7 +117,9 @@ const wmiClient = () => {
         if (v === undefined || v === null) continue;
         for (const one of Array.isArray(v) ? v : [v]) query.append(k, String(one));
       }
-      const headers = { "Authorization": "Bearer " + core.token };
+      // X-WMI-Request: Core refuses other methods than GET without it
+      // (server.Security), bearer token or not.
+      const headers = { "Authorization": "Bearer " + core.token, "X-WMI-Request": "1" };
       if (body !== undefined) headers["Content-Type"] = "application/json";
       const qs = query.toString();
       const res = await directFetch(core.base + path + (qs ? "?" + qs : ""), { method: op.method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -216,6 +218,7 @@ function makeContext(call) {
     search: { upsert: (type, docs) => host("search.upsert", type, docs), remove: (type, ids = null) => host("search.remove", type, ids) },
     audit: (e) => host("audit", e),
     exposureChanged: () => host("exposure.changed"),
+    rights: { holds: (id) => host("rights.holds", id) },
     identity: {
       users: () => host("identity.users"),
       providers: () => host("identity.providers"),
@@ -416,6 +419,22 @@ func (m *Module) execute(ctx context.Context, b *pluginkit.Bundle, name string, 
 		}
 	}
 	inv, _ := invocationFrom(ctx)
+	if b.Manifest.API >= 11 && h.NeedsPerson() && !inv.Guarded {
+		// A guarded action runs only after Core checked it for the person
+		// calling (guard.go), whatever path reached it: a Builder node, a
+		// Flow step, a provisioner or a queued job that skipped call().
+		return Result{Error: fmt.Sprintf("%s runs only when a person calls it and Core's checks for it pass", name)}, nil
+	}
+	if b.Manifest.API >= 12 && b.Manifest.IsConsoleOpen(name) && !inv.Console {
+		// A console's open handler returns what Core dials with, such as a
+		// short-lived token: Core alone runs it (consoles.go), never the
+		// page, a Flow or anything else that would hand its answer on.
+		return Result{Error: fmt.Sprintf("%s opens a console; only WeManageIt runs it", name)}, nil
+	}
+	// rights.holds answers only a guarded action's run: one whose own
+	// right, switch or Change Calendar Core checked for its person (API 12).
+	_, _, node := b.Manifest.GuardedOperation(name)
+	inv.Holds = b.Manifest.API >= 12 && inv.Guarded && (h.NeedsPerson() && (h.Mode == "write" || h.Mode == "job") || node)
 	var g grant
 	if inv.NotifyHosts != nil {
 		// A Notifications handler reaches only the hosts its source or
@@ -566,7 +585,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, handler := r.PathValue("id"), r.PathValue("handler")
-	p, _, err := m.Plugin(r.Context(), id)
+	p, own, err := m.Plugin(r.Context(), id)
 	if err != nil {
 		if !ownAdmin(r.Context()) {
 			// Others learn nothing about what is installed.
@@ -596,10 +615,17 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// API 11: the action is on for the connection, the caller holds its
+	// right, a list is within its cap and the Change Calendar allows it
+	// (guard.go).
+	if err := m.guard(r.Context(), &p, handler, h, in.Connection, own, in.Args, platform.CurrentUser(r)); err != nil {
+		writeErr(w, err, "Could not check the action")
+		return
+	}
 	if h.StepUp && m.Host.StepUp != nil && !m.Host.StepUp(w, r) {
 		return
 	}
-	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope}
+	inv := invocation{Connection: in.Connection, Caller: callerOf(r), Workspace: g.Workspace, Owner: g.Owner, Private: g.Private, Scope: g.Scope, Guarded: true}
 	if !g.Admin {
 		inv.WorkspaceRole = g.Role
 	}
@@ -638,7 +664,7 @@ func (m *Module) call(w http.ResponseWriter, r *http.Request) {
 		} else if res.Secret != "" {
 			outcome = "success; secret shown: " + res.Secret
 		}
-		platform.Audit(m.DB, r, "plugin.call", id+"/"+handler, outcome)
+		platform.Audit(m.DB, r, "plugin.call", auditResource(id, handler, h, in.Args), outcome)
 	}
 	platform.JSON(w, 200, res)
 }
@@ -664,7 +690,11 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, err.Error())
 		return
 	}
-	values, err := checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	err = secretsFollowAddress(p.Manifest.Connection.Fields, in.Values, old)
+	var values map[string]string
+	if err == nil {
+		values, err = checkValues(p.Manifest.Connection.Fields, in.Values, old)
+	}
 	if err == nil {
 		err = m.checkAgents(r.Context(), p.Manifest.Connection.Fields, values)
 	}
@@ -685,8 +715,41 @@ func (m *Module) saveConnection(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The plugin changed since you opened its settings; reload and try again")
 		return
 	}
-	platform.Audit(m.DB, r, "plugin.connection", id, "success")
+	platform.Audit(m.DB, r, "plugin.connection", id, "success"+switchChanges(p.Manifest.Connection.Fields, old, values))
 	platform.JSON(w, 200, map[string]int{"revision": in.Revision + 1})
+}
+
+// secretsFollowAddress refuses to keep a saved secret (a blank secret in
+// the input) when the input moves one of the connection's addresses to
+// another scheme, host or port: whoever may change the address would
+// otherwise send the keys someone else saved to a server of their choice.
+// Secrets are typed again with the new address.
+func secretsFollowAddress(fields []pluginkit.Field, in, old map[string]string) error {
+	moved := ""
+	for _, f := range fields {
+		if f.Type == "url" && old[f.ID] != "" && origin(old[f.ID]) != origin(in[f.ID]) {
+			moved = f.Label
+			break
+		}
+	}
+	if moved == "" {
+		return nil
+	}
+	for _, f := range fields {
+		if f.Type == "secret" && old[f.ID] != "" && strings.TrimSpace(in[f.ID]) == "" {
+			return fmt.Errorf("%s changed, so enter %s again: saved secrets are not sent to a new address", moved, f.Label)
+		}
+	}
+	return nil
+}
+
+// origin is an address's scheme, host and port, lowercased.
+func origin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return strings.TrimSpace(raw)
+	}
+	return strings.ToLower(u.Scheme + "://" + u.Host)
 }
 
 // checkValues validates connection values against the fields. Blank

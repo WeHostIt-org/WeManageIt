@@ -29,12 +29,16 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/shared"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Limits.
 const (
 	streamsPerUser = 4
 	streamsTotal   = 512
+	// streamsPerTenant bounds the streams opened inside one tenant other than
+	// the platform, so one tenant's members cannot take every stream.
+	streamsPerTenant = streamsTotal / 4
 	// coalesce gathers the changes of a burst into one delivery.
 	coalesce       = 250 * time.Millisecond
 	streamLifetime = 30 * time.Minute
@@ -57,6 +61,12 @@ type Event struct {
 	Resource string `json:"resource,omitempty"`
 	// actor is the id of the person who started a job.
 	actor string
+	// tenant is the tenant the change belongs to: the tenant of the request
+	// that made it, or the tenant_id of the row a trigger saw; 0 is the
+	// platform. A stream inside a tenant hears only its own tenant's
+	// changes; the platform's streams hear every change, as the platform
+	// reads every row.
+	tenant int64
 }
 
 // payload is what triggers and Publish send with NOTIFY.
@@ -65,6 +75,16 @@ type payload struct {
 	I string `json:"i"`
 	R string `json:"r,omitempty"`
 	A string `json:"a,omitempty"`
+	// T is the tenant (Event.tenant), omitted for the platform.
+	T int64 `json:"t,omitempty"`
+}
+
+// tenantOf is ctx's tenant as events carry it: 0 for the platform.
+func tenantOf(ctx context.Context) int64 {
+	if t := tenant.Of(ctx); t != tenant.Platform {
+		return int64(t)
+	}
+	return 0
 }
 
 // Module listens for changes and streams them to browsers.
@@ -76,6 +96,17 @@ type Module struct {
 	// Sockets re-checks open streams with the other live sockets, closing
 	// them when their person loses access; platform.Live when nil.
 	Sockets *platform.Registry
+	// Readable reports whether a request inside a tenant could open an API
+	// path at all (tenancy.Readable: an opened route, not withheld, within
+	// the person's tenant role). A stream inside a tenant hears an event
+	// only when it says yes as well as CanReadPath; nil hears nothing there.
+	Readable func(ctx context.Context, path string) bool
+	// Recheck, for a stream opened inside a tenant, is the check its socket
+	// re-runs with the other live sockets (tenancy's StreamCheck): it fails
+	// once the person could no longer open the stream there as they did
+	// (removed, support access ended, role or sections changed), which
+	// closes it. A stream inside a tenant is refused while it is nil.
+	Recheck func(r *http.Request) func(context.Context) error
 
 	channel string
 	in      chan Event
@@ -134,7 +165,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 func Publish(ctx context.Context, q interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }, path string) error {
-	raw, _ := json.Marshal(payload{K: "api", I: clip(path)})
+	raw, _ := json.Marshal(payload{K: "api", I: clip(path), T: tenantOf(ctx)})
 	_, err := q.Exec(ctx, `SELECT pg_notify($1 || current_schema(), $2)`, channelPrefix, string(raw))
 	return err
 }
@@ -153,13 +184,17 @@ func (m *Module) Watch(next http.Handler) http.Handler {
 		if sw.status >= 400 {
 			return
 		}
-		raw, _ := json.Marshal(payload{K: "api", I: clip(strings.TrimPrefix(r.URL.Path, "/api"))})
+		// The event names the tenant the gate put the request in, so only
+		// that tenant's streams (and the platform's) hear it. It is sent as
+		// the platform: NOTIFY is not tenant data.
+		raw, _ := json.Marshal(payload{K: "api", I: clip(strings.TrimPrefix(r.URL.Path, "/api")), T: tenantOf(r.Context())})
+		ctx := tenant.AsPlatform(context.WithoutCancel(r.Context()))
 		// With the Valkey add-on in use, API writes fan out through it and
 		// spare Postgres; triggers keep using NOTIFY, which is transactional.
-		if shared.Publish(context.WithoutCancel(r.Context()), shared.TopicLive, string(raw)) {
+		if shared.Publish(ctx, shared.TopicLive, string(raw)) {
 			return
 		}
-		if _, err := m.DB.Exec(context.WithoutCancel(r.Context()), `SELECT pg_notify($1, $2)`, m.channel, string(raw)); err != nil {
+		if _, err := m.DB.Exec(ctx, `SELECT pg_notify($1, $2)`, m.channel, string(raw)); err != nil {
 			slog.ErrorContext(r.Context(), "Live updates: could not publish", "path", r.URL.Path, "request_id", platform.RequestID(r.Context()), "error", err)
 		}
 	})
@@ -285,7 +320,7 @@ func (m *Module) receive(raw string) {
 		return
 	}
 	select {
-	case m.in <- Event{Kind: p.K, ID: p.I, Resource: p.R, actor: p.A}:
+	case m.in <- Event{Kind: p.K, ID: p.I, Resource: p.R, actor: p.A, tenant: max(p.T, 0)}:
 	default:
 		m.overflow.Store(true)
 	}
@@ -328,7 +363,9 @@ func (m *Module) fanout(ctx context.Context) {
 // subscriber is one open stream.
 type subscriber struct {
 	user string
-	wake chan struct{}
+	// tenant is the tenant the stream was opened in, 0 for the platform.
+	tenant int64
+	wake   chan struct{}
 
 	mu      sync.Mutex
 	pending []Event
@@ -336,6 +373,20 @@ type subscriber struct {
 }
 
 func (s *subscriber) deliver(batch []Event, resync bool) {
+	if s.tenant != 0 {
+		// A tenant's stream gets its own tenant's changes only: never the
+		// platform's or another tenant's, whatever their path.
+		own := make([]Event, 0, len(batch))
+		for _, e := range batch {
+			if e.tenant == s.tenant {
+				own = append(own, e)
+			}
+		}
+		if len(own) == 0 && !resync {
+			return
+		}
+		batch = own
+	}
 	s.mu.Lock()
 	if resync || len(s.pending)+len(batch) > pendingLimit {
 		s.resync, s.pending = true, nil
@@ -357,13 +408,24 @@ func (s *subscriber) take() ([]Event, bool) {
 	return p, r
 }
 
-func (m *Module) subscribe(user string) (*subscriber, bool) {
+func (m *Module) subscribe(user string, tenantID int64) (*subscriber, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.subs) >= streamsTotal || m.byUser[user] >= streamsPerUser {
 		return nil, false
 	}
-	s := &subscriber{user: user, wake: make(chan struct{}, 1)}
+	if tenantID != 0 {
+		n := 0
+		for s := range m.subs {
+			if s.tenant == tenantID {
+				n++
+			}
+		}
+		if n >= streamsPerTenant {
+			return nil, false
+		}
+	}
+	s := &subscriber{user: user, tenant: tenantID, wake: make(chan struct{}, 1)}
 	m.subs[s] = struct{}{}
 	m.byUser[user]++
 	return s, true

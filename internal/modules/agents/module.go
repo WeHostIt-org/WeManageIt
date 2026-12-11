@@ -180,6 +180,10 @@ ALTER TABLE agents ADD COLUMN IF NOT EXISTS options text[];
 -- a public address routes to the server).
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS peer_address inet;
 ALTER TABLE agents ADD COLUMN IF NOT EXISTS peer_seen timestamptz;
+-- The tenant workload policy version the agent enforces, as it reports it
+-- (workload.Version); NULL for agents from before tenant work, which never
+-- receive it (docs/TENANCY.md, TN5).
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS tenancy_policy integer;
 `
 
 // Purposes and the row the agent authority's secrets are sealed for.

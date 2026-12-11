@@ -4,6 +4,11 @@ package live
 // installations sharing a database (and tests) do not hear each other.
 const channelPrefix = "wmi_live:"
 
+// schema holds the trigger functions. Row triggers send the row's
+// tenant_id (when it is not the platform's) as the event's tenant;
+// statement triggers have no row and send none, so their events reach the
+// platform's streams only.
+//
 // schema holds the trigger functions. wmi_live_row publishes an API path
 // per pair of arguments: a prefix and the column whose value ends it.
 // wmi_live_table publishes its arguments as they are, once per statement,
@@ -15,7 +20,7 @@ DECLARE r jsonb := to_jsonb(CASE WHEN TG_OP='DELETE' THEN OLD ELSE NEW END); i i
 BEGIN
  WHILE i+1 < TG_NARGS LOOP
   IF r->>TG_ARGV[i+1] IS NOT NULL THEN
-   PERFORM pg_notify('` + channelPrefix + `'||current_schema(), json_build_object('k','api','i',TG_ARGV[i]||(r->>TG_ARGV[i+1]))::text);
+   PERFORM pg_notify('` + channelPrefix + `'||current_schema(), json_strip_nulls(json_build_object('k','api','i',TG_ARGV[i]||(r->>TG_ARGV[i+1]),'t',NULLIF((r->>'tenant_id')::bigint,1)))::text);
   END IF;
   i := i+2;
  END LOOP;
@@ -31,7 +36,7 @@ END $$;
 CREATE OR REPLACE FUNCTION wmi_live_job() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='INSERT' OR NEW.state IS DISTINCT FROM OLD.state THEN
-  PERFORM pg_notify('` + channelPrefix + `'||current_schema(), json_build_object('k','job','i',NEW.id,'r',left(NEW.resource,300),'a',NEW.actor_id)::text);
+  PERFORM pg_notify('` + channelPrefix + `'||current_schema(), json_strip_nulls(json_build_object('k','job','i',NEW.id,'r',left(NEW.resource,300),'a',NEW.actor_id,'t',NULLIF((to_jsonb(NEW)->>'tenant_id')::bigint,1)))::text);
  END IF;
  RETURN NULL;
 END $$;

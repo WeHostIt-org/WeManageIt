@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -246,20 +247,66 @@ const tenantKey = "wmi.tenant"
 // The setting is made outside any transaction (the pool never hands out a
 // connection inside one), so no rollback can undo it behind the record.
 // A connection whose setting fails is closed, not reused.
+//
+// Confined work (tenant.Confine, a tenant other than the platform) also
+// switches the session to the application role (SetAppRole), which owns
+// nothing and cannot bypass row-level security, and everything else
+// switches back to Core's own role; the role is tracked like the tenant,
+// so it costs a round trip only when it changes. Confined work with no
+// application role ready fails rather than run unfiltered.
 func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
 	id := tenant.Note(ctx)
+	role := ""
+	if tenant.Confined(ctx) {
+		if role = AppRole(); role == "" {
+			return false, ErrNoAppRole
+		}
+	}
 	data := c.PgConn().CustomData()
-	if current, ok := data[tenantKey].(tenant.ID); ok && current == id {
+	currentRole, _ := data[roleKey].(string)
+	if current, ok := data[tenantKey].(tenant.ID); ok && current == id && currentRole == role {
 		return true, nil
 	}
-	// The ID is an integer, so it is written into the statement: the
-	// simple protocol keeps it to one round trip and no prepared statement.
-	if err := c.PgConn().Exec(ctx, `SELECT set_config('`+tenant.Setting+`','`+id.String()+`',false)`).Close(); err != nil {
+	// The ID is an integer and the role a checked name, so both are written
+	// into the statement: the simple protocol keeps it to one round trip and
+	// no prepared statement.
+	sql := `SELECT set_config('` + tenant.Setting + `','` + id.String() + `',false)`
+	if role != currentRole {
+		if role == "" {
+			sql += `;RESET ROLE`
+		} else {
+			sql += `;SET ROLE ` + pgx.Identifier{role}.Sanitize()
+		}
+	}
+	if err := c.PgConn().Exec(ctx, sql).Close(); err != nil {
 		delete(data, tenantKey)
+		delete(data, roleKey)
 		return false, err
 	}
-	data[tenantKey] = id
+	data[tenantKey], data[roleKey] = id, role
 	return true, nil
+}
+
+// roleKey is where a pooled connection remembers the role its session
+// was switched to ("" for Core's own).
+const roleKey = "wmi.role"
+
+var appRole atomic.Pointer[string]
+
+// ErrNoAppRole refuses confined work while the application role is not
+// ready (docs/TENANCY.md, "Database roles").
+var ErrNoAppRole = errors.New("the database application role is not ready, so work inside a tenant cannot be confined")
+
+// SetAppRole names the application role confined work runs as; "" until
+// the tenancy module has prepared it.
+func SetAppRole(name string) { appRole.Store(&name) }
+
+// AppRole is the application role SetAppRole named, "" when none.
+func AppRole() string {
+	if p := appRole.Load(); p != nil {
+		return *p
+	}
+	return ""
 }
 
 // migrationLock is the advisory lock key, per schema, held while Core's
@@ -287,6 +334,10 @@ func OpenDatabase(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	// Every connection the pool hands out runs as the tenant of the work
 	// that takes it (docs/TENANCY.md).
 	config.PrepareConn = PrepareTenant
+	// A tenant quota's refusal becomes a clear answer (quota.go).
+	if config.ConnConfig.Tracer == nil {
+		config.ConnConfig.Tracer = QuotaTracer()
+	}
 	db, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
 		return nil, err
