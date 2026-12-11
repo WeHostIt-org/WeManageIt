@@ -19,14 +19,16 @@ import (
 // The official catalog is published by the wemanageit-plugins repository's
 // CI to its public GitLab package registry and signed with WeHostIt's key.
 // Every installation has it and reads it without a token; a token can be
-// set for a private mirror. It has two channels: stable lists only plugin
-// API 1 versions, for WeManageIt before plugin API 2, which refuses a
-// catalog listing anything newer; v2 lists every version, and this Core
-// offers the newest one of each plugin it can run.
+// set for a private mirror. It has three channels: v3 lists every version,
+// and this Core offers the newest one of each plugin it can run; v2 is
+// frozen for WeManageIt 1.15 to 1.35, which refuse an index over their
+// limit (4 MiB up to 1.24), so they keep the catalog as it was and are
+// asked to update to see newer plugins; stable lists only plugin API 1
+// versions, for WeManageIt before plugin API 2.
 const (
 	OfficialID         = "00000000-0000-4000-8000-000000000001"
 	OfficialName       = "WeManageIt"
-	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/v2/index.json"
+	DefaultOfficialURL = "https://git.wehostit.org/api/v4/projects/wehostit_public%2Fwemanageit-plugins/packages/generic/catalog/v3/index.json"
 	// DefaultOfficialKey lists the official catalog's public keys; the
 	// private key signs it in wemanageit-plugins CI. To rotate, a release
 	// adds the next key here, CI then signs with it, and a later release
@@ -35,7 +37,10 @@ const (
 	DefaultOfficialKey = "ed25519:8anMiKOI6s+RlqRWDL89ZpilqjvYxOaHH7k5jiTXHVI="
 	// OfficialChannel is the channel DefaultOfficialURL serves; an index
 	// read from it that names another channel is refused.
-	OfficialChannel = "v2"
+	OfficialChannel = "v3"
+	// frozenChannel is the official catalog's earlier channel, which this
+	// Core reads only while a v3 address beside it has no index yet.
+	frozenChannel = "v2"
 )
 
 // RevokedKeys are catalog keys never trusted again, whichever catalog or
@@ -339,11 +344,40 @@ func redirect(req *http.Request, via []*http.Request) error {
 }
 
 // maxIndex is the largest catalog index read. Each entry carries its
-// plugin's whole manifest, and the official catalog passed the earlier
-// 4 MiB as it grew past 200 plugins.
-const maxIndex = 32 << 20
+// plugin's whole manifest: the official catalog passed 4 MiB with 217
+// versions, about 19 KiB each, so 64 MiB holds over 3,000, about 16 times
+// today's. It stays bounded because the index is held in memory twice
+// while it is checked (the bytes and the parsed entries) and is parsed
+// again from the database on every Marketplace load.
+const maxIndex = 64 << 20
 
-// fetch reads up to limit bytes from an address.
+// sizeLabel names a limit in the largest whole unit.
+func sizeLabel(n int64) string {
+	switch {
+	case n >= 1<<20 && n%(1<<20) == 0:
+		return fmt.Sprintf("%d MiB", n>>20)
+	case n >= 1<<10 && n%(1<<10) == 0:
+		return fmt.Sprintf("%d KiB", n>>10)
+	}
+	return fmt.Sprintf("%d bytes", n)
+}
+
+// catalogStatus is an answer other than 200 from a catalog's host.
+type catalogStatus struct {
+	code int
+	msg  string
+}
+
+func (e *catalogStatus) Error() string { return e.msg }
+
+// indexMissing is a catalog address that answered 404 for its index.
+type indexMissing struct{ error }
+
+func (e indexMissing) Unwrap() error { return e.error }
+
+// fetch reads up to limit bytes from an address. A larger answer is
+// refused before it is parsed: one that says its size is not read at all,
+// and one that does not is read only to limit and one byte more.
 func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) ([]byte, error) {
 	u, err := checkURL(raw)
 	if err != nil {
@@ -381,16 +415,20 @@ func (m *Module) fetch(ctx context.Context, raw string, limit int64, a access) (
 	case resp.StatusCode == 401 || resp.StatusCode == 403:
 		return nil, fmt.Errorf("%s refused the access token (%s)", u.Host, resp.Status)
 	case resp.StatusCode == 404 && a.token == "":
-		return nil, fmt.Errorf("%s answered 404; the catalog may need an access token", u.Host)
+		return nil, &catalogStatus{404, fmt.Sprintf("%s answered 404; the catalog may need an access token", u.Host)}
 	case resp.StatusCode != 200:
-		return nil, fmt.Errorf("%s answered %s", u.Host, resp.Status)
+		return nil, &catalogStatus{resp.StatusCode, fmt.Sprintf("%s answered %s", u.Host, resp.Status)}
+	}
+	tooLarge := fmt.Errorf("%s is larger than the %s WeManageIt reads", raw, sizeLabel(limit))
+	if resp.ContentLength > limit {
+		return nil, tooLarge
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("Could not read %s", raw)
 	}
 	if int64(len(b)) > limit {
-		return nil, fmt.Errorf("%s is larger than allowed", raw)
+		return nil, tooLarge
 	}
 	return b, nil
 }
@@ -406,6 +444,10 @@ func (m *Module) load(ctx context.Context, a access, key string) (*pluginkit.Ind
 	}
 	index, err := m.fetch(ctx, a.url, maxIndex, a)
 	if err != nil {
+		var s *catalogStatus
+		if errors.As(err, &s) && s.code == http.StatusNotFound {
+			return nil, indexMissing{err}
+		}
 		return nil, err
 	}
 	sig, err := m.fetch(ctx, signatureURL(a.url), 4<<10, a)
@@ -519,19 +561,64 @@ func (m *Module) channel(c Catalog) string {
 	return ""
 }
 
+// frozenURL is the frozen v2 index beside the official catalog's v3
+// address, or "" for any other catalog or address.
+func frozenURL(c Catalog) string {
+	suffix := "/" + OfficialChannel + "/index.json"
+	if !c.Official || !strings.HasSuffix(c.URL, suffix) {
+		return ""
+	}
+	return strings.TrimSuffix(c.URL, suffix) + "/" + frozenChannel + "/index.json"
+}
+
+// pinBundles makes every bundle address in an index absolute against the
+// address it was read from, so installing fetches them from there and not
+// from the catalog's own address.
+func pinBundles(x *pluginkit.Index, from string) {
+	base, _ := url.Parse(from)
+	for i := range x.Plugins {
+		if ref, err := url.Parse(x.Plugins[i].Bundle); err == nil {
+			x.Plugins[i].Bundle = base.ResolveReference(ref).String()
+		}
+	}
+}
+
 // refresh fetches a catalog again. A failure keeps the last index it
 // verified and records the error.
+//
+// The official catalog's v3 index may not be published yet when this Core
+// first runs: while its address answers 404 and no v3 index was ever
+// accepted, the frozen v2 index beside it is read instead, verified the
+// same way. Once v3 was accepted, v2 is never read again, so a missing v3
+// cannot roll the catalog back.
 func (m *Module) refresh(ctx context.Context, c Catalog) error {
-	x, err := m.load(ctx, access{c.URL, c.token, c.TokenType}, c.PublicKey)
+	a, expect := access{c.URL, c.token, c.TokenType}, m.channel(c)
+	x, err := m.load(ctx, a, c.PublicKey)
+	frozen := frozenURL(c)
+	var missing indexMissing
+	if frozen != "" && c.Channel != OfficialChannel && errors.As(err, &missing) {
+		a.url, expect = frozen, frozenChannel
+		if x, err = m.load(ctx, a, c.PublicKey); err == nil {
+			pinBundles(x, frozen)
+		}
+	}
+	// Moving from the frozen channel to v3, the serial reached on v2 says
+	// nothing about v3's.
+	upgrade := err == nil && frozen != "" && c.Channel == frozenChannel && x.Channel == OfficialChannel
+	if upgrade {
+		c.Serial, c.Channel = 0, ""
+	}
 	if err == nil {
-		err = fresh(x, c, m.channel(c))
+		err = fresh(x, c, expect)
 	}
 	if err == nil {
 		index, _ := json.Marshal(x)
 		// The serial is checked again here, so two refreshes cannot race
 		// an older index in.
-		tag, e := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='',serial=GREATEST(serial,$3),channel=CASE WHEN $4='' THEN channel ELSE $4 END
-		 WHERE id::text=$1 AND serial<=$3 AND (channel='' OR $4='' OR channel=$4)`, c.ID, index, x.Serial, x.Channel)
+		tag, e := m.DB.Exec(ctx, `UPDATE plugin_catalogs SET index_json=$2,fetched_at=now(),last_error='',
+		  serial=CASE WHEN $5 THEN $3 ELSE GREATEST(serial,$3) END,channel=CASE WHEN $4='' THEN channel ELSE $4 END
+		 WHERE id::text=$1 AND (($5 AND channel=$6) OR (serial<=$3 AND (channel='' OR $4='' OR channel=$4)))`,
+			c.ID, index, x.Serial, x.Channel, upgrade, frozenChannel)
 		switch {
 		case e != nil:
 			return e
