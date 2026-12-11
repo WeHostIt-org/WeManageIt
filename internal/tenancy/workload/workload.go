@@ -33,8 +33,20 @@ const Version = 1
 const Label = "io.wemanageit.tenant"
 
 // reservedLabels are label prefixes a tenant may not set: WeManageIt's own,
-// and Docker's and Compose's, which group objects into projects and stacks.
-var reservedLabels = []string{"io.wemanageit.", "wemanageit.", "com.docker.", "com.wemanageit.", "org.opencontainers.wemanageit"}
+// and Docker's and Compose's, which group objects into projects and stacks;
+// and those of tools a platform commonly runs on a node that act on any
+// container's labels there: reverse proxies, which would route a hostname
+// of the platform's or another tenant's to the tenant's container (Traefik,
+// Caddy Docker Proxy, SWAG, nginx-proxy), and schedulers and updaters that
+// would run jobs or start, stop and replace containers on its say (Ofelia,
+// Watchtower, Sablier). A tool that reads other labels must be told on the
+// node to ignore containers carrying Label (docs/TENANCY.md).
+var reservedLabels = []string{"io.wemanageit.", "wemanageit.", "com.docker.", "com.wemanageit.", "org.opencontainers.wemanageit",
+	"traefik.", "caddy", "swag", "com.github.nginx-proxy.", "com.github.jrcs.letsencrypt_nginx_proxy_companion.",
+	"ofelia.", "com.centurylinklabs.watchtower.", "sablier."}
+
+// reservedWhat names the reserved labels in a refusal.
+const reservedWhat = "reserved labels (io.wemanageit., com.docker., traefik., caddy and the like)"
 
 // Prefix is the start of every name Core gives a tenant's objects on a
 // node: "t<tenant>-". The dash ends the number, so tenant 2's prefix is

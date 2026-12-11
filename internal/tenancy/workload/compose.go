@@ -352,7 +352,7 @@ func (v *validator) labels(n *yaml.Node) error {
 			continue
 		}
 		if reservedLabel(k) {
-			return refuse("reserved labels (io.wemanageit., com.docker. and the like)")
+			return refuse(reservedWhat)
 		}
 	}
 	if !v.prepare {

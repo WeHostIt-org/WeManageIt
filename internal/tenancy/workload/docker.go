@@ -128,7 +128,7 @@ func labelBody(tenant int64, raw []byte, field string) ([]byte, error) {
 	}
 	for k := range labels {
 		if reservedLabel(k) {
-			return nil, refuse("reserved labels (io.wemanageit., com.docker. and the like)")
+			return nil, refuse(reservedWhat)
 		}
 	}
 	labels[Label] = strconv.FormatInt(tenant, 10)
@@ -316,7 +316,7 @@ func checkLabels(tenant int64, v any) error {
 			continue
 		}
 		if reservedLabel(k) {
-			return refuse("reserved labels")
+			return refuse(reservedWhat)
 		}
 		if _, ok := x.(string); !ok {
 			return refuse("labels that are not text")
@@ -706,7 +706,7 @@ func checkMount(tenant int64, m map[string]any) error {
 	} else {
 		for k := range l {
 			if reservedLabel(k) {
-				return refuse("reserved labels (io.wemanageit., com.docker. and the like)")
+				return refuse(reservedWhat)
 			}
 		}
 	}
@@ -893,7 +893,7 @@ func Pin(task agentprotocol.Task, ids map[Object]string) (agentprotocol.Task, er
 func ImageLabels(body []byte, labels map[string]string, ref string) ([]byte, error) {
 	for k := range labels {
 		if reservedLabel(k) {
-			return nil, refuse("images that carry reserved labels (io.wemanageit., com.docker. and the like)")
+			return nil, refuse("images that carry " + reservedWhat)
 		}
 	}
 	var c map[string]any
