@@ -330,6 +330,7 @@ var eventSections = map[string]string{
 	"alert.flow":                      "automation/flows",
 	"alert.notify_source":             "notifications/sources",
 	"update.available":                "infrastructure/image-updates",
+	"firewall.report":                 "security-access/firewall",
 }
 
 // eventPrefixes map the other families of event types by their prefix.

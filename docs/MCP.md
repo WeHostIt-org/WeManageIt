@@ -39,6 +39,15 @@ Create an API key (**Security & Access → Security → API Keys**) for the clie
 
 Writes into a protected workspace are refused unless the key's user may bypass its protection. Saved items get their tests run like any deployment.
 
+**Firewall** (where the Firewall module runs, as in the full app and WeSecureIt): read-only tools that answer with the key's user's access, through the same API the page uses. None changes anything.
+
+| Tool | Does |
+| --- | --- |
+| `firewall_blocks` | Blocked addresses across sources, optionally in a range |
+| `firewall_exposure_findings` | Exposure findings, optionally of one status |
+| `firewall_top_attackers` | The addresses refused or blocked most in the last 1, 24 or 168 hours |
+| `firewall_investigate_ip` | Everything kept about an address or range; see [Investigate](FIREWALL.md#investigate) |
+
 ### Security analytics
 
 These tools only read [Security analytics](SECURITY-ANALYTICS.md). Each is marked read-only and calls the same API route

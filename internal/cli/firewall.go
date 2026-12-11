@@ -46,7 +46,7 @@ type fwOverview struct {
 // exposure, findings, rule sets and rule changes. It changes nothing on
 // any Server: changes are previewed and confirmed on the Firewall page.
 func (c *CLI) firewall(ctx context.Context, args []string) error {
-	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json] | rulesets [--json] | changes [--server NAME] [--json] | feeds [--json] | responses [--rule NAME] [--json] | ids [--server NAME] [--hours 1|24|168] [--json]")
+	usage := errors.New("usage: wmi firewall status [--json] | blocks [address|range] [--source S] [--json] | watch [--server NAME] [--interval 1-5] | traffic [--server NAME] [--hours 1|24|168] [--json] | exposure [--server NAME] [--json] | findings [--server NAME] [--status S] [--json] | rulesets [--json] | changes [--server NAME] [--json] | feeds [--json] | responses [--rule NAME] [--json] | ids [--server NAME] [--hours 1|24|168] [--json] | ip ADDRESS|RANGE [--json] | host NAME [--json] | attackers [--hours 1|24|168] [--json] | hunt [--source S,..] [--action A,..] [--address A] [--port N] [--server NAME] [--rule TEXT] [--hours 1|24|168|720] [--format csv|json] | hunts [--json] | report attacks|exposure|bans|hunt [--days 1|7|30|90|365] [--hunt NAME] [--format json|csv|html|pdf] [--out FILE] | reports [--json]")
 	if len(args) == 0 {
 		return usage
 	}
@@ -58,7 +58,14 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 	interval := fs.Int("interval", 2, "seconds between reads, 1-5")
 	hours := fs.Int("hours", 1, "traffic period in hours: 1, 24 or 168")
 	status := fs.String("status", "active", "findings: active, open, acknowledged, suppressed or resolved")
-	rule := fs.String("rule", "", "responses: only this active response rule (name)")
+	rule := fs.String("rule", "", "responses: only this active response rule (name); hunt: part of the rule")
+	action := fs.String("action", "", "hunt: only these actions, comma-separated")
+	address := fs.String("address", "", "hunt: an address or range")
+	port := fs.Int("port", 0, "hunt: only this port")
+	days := fs.Int("days", 7, "report period in days: 1, 7, 30, 90 or 365")
+	hunt := fs.String("hunt", "", "report: the saved hunt (name or ID)")
+	format := fs.String("format", "", "hunt: csv or json; report: json, csv, html or pdf")
+	out := fs.String("out", "", "report: write it to this file")
 	rest, err := parse(fs, args[1:])
 	if err != nil {
 		return err
@@ -132,6 +139,37 @@ func (c *CLI) firewall(ctx context.Context, args []string) error {
 			h = 24
 		}
 		return c.firewallIDS(ctx, *server, h, *asJSON)
+	case "ip":
+		if len(rest) != 1 {
+			return usage
+		}
+		return c.firewallIP(ctx, rest[0], *asJSON)
+	case "host":
+		if len(rest) != 1 {
+			return usage
+		}
+		return c.firewallHost(ctx, rest[0], *asJSON)
+	case "attackers":
+		h := *hours
+		if !hoursSet(fs) {
+			h = 24
+		}
+		return c.firewallAttackers(ctx, h, *asJSON)
+	case "hunt":
+		h := *hours
+		if !hoursSet(fs) {
+			h = 24
+		}
+		return c.firewallHunt(ctx, huntFlags{sources: *source, actions: *action, address: *address, port: *port, server: *server, rule: *rule, hours: h, format: *format})
+	case "hunts":
+		return c.firewallHunts(ctx, *asJSON)
+	case "report":
+		if len(rest) != 1 {
+			return usage
+		}
+		return c.firewallReport(ctx, rest[0], *days, *hunt, *format, *out)
+	case "reports":
+		return c.firewallReports(ctx, *asJSON)
 	}
 	return usage
 }

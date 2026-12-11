@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,10 @@ type Module struct {
 	Delivery *delivery.Module
 	// Wait is how long a run tool waits for its result (60 seconds).
 	Wait time.Duration
+	// Firewall adds the firewall's read tools (editions with the
+	// Firewall). There are no firewall write tools: rule, ban and
+	// Cloudflare changes keep their guarded paths in the API and UI.
+	Firewall bool
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -285,6 +290,19 @@ var management = []Tool{
 	{Name: "get_run", Description: "Read a run: its state, output and result.", InputSchema: obj(map[string]any{"id": str("Run (job) ID")}, "id"), Annotations: map[string]any{"readOnlyHint": true}},
 }
 
+// firewallTools read the Firewall; each calls the API as the client, so
+// what they show is limited to the Servers the client may read.
+var firewallTools = []Tool{
+	{Name: "firewall_blocks", Description: "List addresses blocked by host firewalls, Fail2ban, CrowdSec and other sources, optionally inside an address or range.",
+		InputSchema: obj(map[string]any{"q": str("Address or CIDR range"), "source": str("Source, such as fail2ban or crowdsec")}), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "firewall_exposure_findings", Description: "List exposure findings (unexpected ports, services outside the proxy, expiring certificates, DNS pointing at origins), most severe first.",
+		InputSchema: obj(map[string]any{}), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "firewall_top_attackers", Description: "List the addresses with the most blocked or banned events over 1, 24 or 168 hours.",
+		InputSchema: obj(map[string]any{"hours": map[string]any{"type": "integer", "enum": []int{1, 24, 168}, "description": "Hours"}}), Annotations: map[string]any{"readOnlyHint": true}},
+	{Name: "firewall_investigate_ip", Description: "Everything WeManageIt knows about an address or range: events by source, Servers touched, blocks, bans, threat feeds, intrusion detection alerts and traffic.",
+		InputSchema: obj(map[string]any{"address": str("IPv4 or IPv6 address, or a range")}, "address"), Annotations: map[string]any{"readOnlyHint": true}},
+}
+
 var unsafeName = regexp.MustCompile(`[^a-z0-9_]+`)
 
 func toolName(kind, name string) string {
@@ -375,6 +393,9 @@ func (m *Module) tools(r *http.Request) ([]Tool, error) {
 		if !member(r) || memberTools[t.Name] {
 			out = append(out, t)
 		}
+	}
+	if m.Firewall && !member(r) {
+		out = append(out, firewallTools...)
 	}
 	if !member(r) {
 		out = append(out, securityTools...)
@@ -475,6 +496,28 @@ func (m *Module) call(r *http.Request, name string, a map[string]any) (any, erro
 		return out, err
 	case "get_run":
 		return m.run(r, arg(a, "id"))
+	case "firewall_blocks", "firewall_exposure_findings", "firewall_top_attackers", "firewall_investigate_ip":
+		if !m.Firewall {
+			return nil, errUnknownTool
+		}
+		var path string
+		switch name {
+		case "firewall_blocks":
+			path = "/api/firewall/blocks?" + url.Values{"q": {arg(a, "q")}, "source": {arg(a, "source")}}.Encode()
+		case "firewall_exposure_findings":
+			path = "/api/firewall/exposure/findings"
+		case "firewall_top_attackers":
+			hours := 24
+			if h, ok := a["hours"].(float64); ok {
+				hours = int(h)
+			}
+			path = "/api/firewall/attackers?hours=" + strconv.Itoa(hours)
+		case "firewall_investigate_ip":
+			path = "/api/firewall/investigate/address?" + url.Values{"address": {arg(a, "address")}}.Encode()
+		}
+		var out any
+		err := m.api(r, "GET", path, nil, &out)
+		return out, err
 	}
 	if out, ok, err := m.security(r, name, a); ok {
 		return out, err

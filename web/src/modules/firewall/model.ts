@@ -439,6 +439,8 @@ export type FirewallSettings = {
   idsSelfApproval: boolean;
   packetDays: number;
   idsAlertSeverity: number;
+  summaryDays: number;
+  reverseDns: boolean;
   version: number;
 };
 

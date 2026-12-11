@@ -40,6 +40,7 @@ var rightScopes = map[string]Scope{
 	"firewall.response":     TenantSafe,   // bans through CrowdSec and Fail2ban on the tenant's own Servers
 	"firewall.ids":          TenantSafe,   // WeManageIt's own Suricata rule files on the tenant's Servers
 	"firewall.ids.evidence": TenantSafe,   // packets of alerts on the tenant's own Servers
+	"firewall.investigate":  TenantSafe,   // notes, shared hunts and reports within the tenant, read as the holder
 	"files.share":           PlatformOnly, // shares folders and disks of shared servers
 	"audit.read":            PlatformOnly, // includes service logs, which are platform-wide
 	"workers.manage":        PlatformOnly,

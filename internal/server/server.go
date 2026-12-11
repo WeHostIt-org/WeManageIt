@@ -1750,6 +1750,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// runs and image updates found are events (executions and Flow events
 	// are recorded in wireFlowNodes).
 	notifyModule.Flows = flowModule
+	// FW8: a scheduled firewall report finished; counts only.
+	firewallModule.Notify = func(ctx context.Context, n firewall.ReportNotice) {
+		notifyModule.FirewallReport(ctx, n.RunID, n.ScheduleID, n.Schedule, n.Kind, n.Title, n.Summary, n.Link)
+	}
 	if policyModule != nil {
 		policyModule.Finished = func(ctx context.Context, p backuppolicies.Policy, runID, status, message string) {
 			notifyModule.BackupEnded(ctx, p.ID, p.Name, p.Server, runID, status, message)
@@ -1903,7 +1907,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule}).Register(route("mcp", private))
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall")}).Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
