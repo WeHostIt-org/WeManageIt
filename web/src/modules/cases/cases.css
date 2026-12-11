@@ -1,6 +1,6 @@
 /* Security Cases (docs/CASES.md): the timeline and its entries. */
 .case-title {
-  margin: 16px 0 8px;
+  margin: var(--space-16) 0 var(--space-8);
   overflow-wrap: anywhere;
 }
 /* A Case's reference never breaks at its hyphen. */
@@ -15,9 +15,9 @@
 .case-timeline > li {
   display: grid;
   grid-template-columns: minmax(120px, auto) auto 1fr;
-  gap: 8px;
+  gap: var(--space-8);
   align-items: start;
-  padding: 8px 0;
+  padding: var(--space-8) 0;
   border-bottom: 1px solid var(--divider);
 }
 .case-timeline > li:last-child {
@@ -29,21 +29,21 @@
 }
 .case-pre {
   white-space: pre-wrap;
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
   overflow-wrap: anywhere;
 }
 .case-entry-body .facts {
-  margin-top: 4px;
+  margin-top: var(--space-4);
 }
 .case-entry-body details {
-  margin-top: 4px;
+  margin-top: var(--space-4);
 }
 .case-check-list {
   border: 0;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--space-4);
   max-height: 320px;
   overflow: auto;
 }

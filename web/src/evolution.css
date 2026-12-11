@@ -2603,7 +2603,10 @@ a.button {
 :is(
     .tab-panel,
     .workspace-page,
+    .tenancy-page,
+    .tenancy-shell-main,
     .form-grid,
+    .ox-form,
     .identity-form-grid,
     .identity-detail,
     .inc-form,
@@ -2644,6 +2647,15 @@ a.button {
   > section.panel
   + section.panel {
   margin-top: 0;
+}
+/* A settings form made of several panels (Firewall, Cases and Detections
+   settings) stacks them with the page gap, as the page itself does, rather
+   than letting each panel's border run into the next. */
+:is(.page-layer, .scoped-module, .tab-panel, .workspace-page)
+  > form
+  > :is(.panel, .rpanel, .notice, .error)
+  + :is(.panel, .rpanel) {
+  margin-top: var(--gap);
 }
 .panel > :is(.table-wrap, form) + :is(h2, h3) {
   margin-top: var(--gap);

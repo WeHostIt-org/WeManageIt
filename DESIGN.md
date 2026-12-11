@@ -204,7 +204,7 @@ The header workspace-area switcher groups pages into Dashboard, Overview, Infras
 
 **Action editor.** Header, then the authoring pane beside a Test inputs inspector (16–20rem); the inspector moves under the editor when the shell is narrower than 1000px (container query), and the editor keeps at least 560px when side by side. The run drawer sits below, with logs and result side by side (3:2) above 900px. The Actions list can be hidden for a wider editor.
 
-**Density.** `--row-pad`, `--panel-pad` and `--gap` set row, panel and page rhythm; Compact (`data-density="compact"`) tightens all three without touching text size. Comfortable is the default.
+**Density.** `--row-pad`, `--panel-pad` and `--gap` set row, panel and page rhythm; Compact (`data-density="compact"`) tightens all three without touching text size, and Roomy loosens them. Comfortable is the default. Page-level blocks (panels, card grids, a panel beside a panel, the panels of a settings form) are always `--gap` apart, never a fixed step, so the Spacing setting reaches every page; a page wrapper that stacks with `gap` joins the margin reset in evolution.css (as `.workspace-page` and `.tenancy-page` do) so margins do not add to the gap, and a tenant's own pages use the main area's padding (`--main-pad-y`, `--main-pad-x`).
 
 **Spacing scale.** Fixed gaps, paddings and margins use `--space-2` … `--space-32` (evolution.css), rem steps named by their pixel size at the default text size: 2 (0.125rem), 4, 6, 8, 10, 12, 14, 16, 20, 24 and 32 (2rem). They grow with text size, as rem does; density uses the three tokens above instead. A value off the scale (any px spacing, which does not grow with text size, and odd rem steps) stays written out; never round a value to a step.
 

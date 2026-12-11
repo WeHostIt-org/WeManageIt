@@ -1,10 +1,12 @@
 /* Tenants page, a tenant's own pages and the tenant chooser
    (modules/tenancy). */
+/* Page-level stacks: the page gap between blocks, like .workspace-page, so
+   the Spacing setting reaches them (evolution.css zeroes the margins). */
 .tenancy-page,
 .tenancy-shell-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-16);
+  gap: var(--gap);
 }
 .tenancy-page > *,
 .tenancy-shell-main > * {
@@ -77,12 +79,11 @@
 .tenancy-choose small {
   color: var(--muted);
 }
+/* A tenant's own pages keep the main area's padding (graphite.css). */
 .tenancy-shell-main {
-  display: grid;
-  gap: var(--space-16);
   max-width: 72rem;
   margin: 0 auto;
-  padding: var(--space-16);
+  padding: var(--main-pad-y) var(--main-pad-x);
 }
 @media (max-width: 640px) {
   .tenancy-switch {
@@ -90,9 +91,6 @@
   }
   .tenancy-switch > button {
     grid-column: 1 / -1;
-  }
-  .tenancy-shell-main {
-    padding: var(--space-8);
   }
 }
 .tenancy-switcher {
@@ -280,8 +278,9 @@
   margin: 0 0 0 var(--space-24);
 }
 
-/* A tenant's servers and logs (workloads.tsx). */
-.tenancy-panel h3 {
+/* A tenant's servers and logs (workloads.tsx). An empty state keeps its own
+   title spacing (styles.css .empty h3). */
+.tenancy-panel h3:not(.empty h3) {
   margin: 0;
   font-size: 1rem;
 }

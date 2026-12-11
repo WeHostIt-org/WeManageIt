@@ -659,10 +659,12 @@
   font-size: var(--text-data);
 }
 
+/* A card grid: the page gap between cards, as .card-grid, so the Spacing
+   setting reaches it. */
 .plugin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
-  gap: var(--space-16);
+  gap: var(--gap);
 }
 .shelf-row {
   grid-template-columns: repeat(3, minmax(0, 1fr));

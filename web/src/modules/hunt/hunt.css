@@ -3,7 +3,7 @@
 .hunt-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
-  gap: 16px;
+  gap: var(--gap);
   align-items: start;
 }
 @media (max-width: 900px) {
@@ -14,7 +14,7 @@
 .hunt-facets {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
+  gap: var(--gap);
 }
 .hunt-value {
   overflow-wrap: anywhere;
@@ -23,16 +23,16 @@
 .hunt-facet-pick {
   border: 0;
   padding: 0;
-  margin: 12px 0;
+  margin: var(--space-12) 0;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
 }
 .hunt-facet-pick legend {
   font-weight: 600;
   padding: 0;
-  margin-bottom: 4px;
+  margin-bottom: var(--space-4);
 }
 .hunt-facet-pick select {
   min-width: 0;
@@ -41,17 +41,17 @@
 .hunt-pivots li {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-8);
   align-items: center;
   justify-content: space-between;
-  padding: 6px 0;
+  padding: var(--space-6) 0;
   border-bottom: 1px solid var(--divider);
 }
 .hunt-pivots code {
   overflow-wrap: anywhere;
 }
 .hunt-queries li {
-  padding: 8px 0;
+  padding: var(--space-8) 0;
   border-bottom: 1px solid var(--divider);
 }
 .hunt-queries li:last-child,
