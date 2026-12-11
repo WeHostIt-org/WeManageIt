@@ -820,27 +820,35 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	if err != nil {
 		return refuse(clip(err.Error(), 200) + "; nothing was sent")
 	}
+	revoke := func() {
+		if m.RevokeKey != nil {
+			_ = m.RevokeKey(context.WithoutCancel(ctx), in.KeyID)
+		}
+	}
 	ud, err := userData(in, name)
 	if err != nil {
-		if m.RevokeKey != nil {
-			_ = m.RevokeKey(ctx, in.KeyID)
-		}
+		revoke()
 		return refuse(err.Error() + "; nothing was sent")
 	}
 	if _, err = tx.Exec(ctx, `UPDATE cloud_operations SET key_id=$2 WHERE id::text=$1`, o.id, in.KeyID); err != nil {
+		revoke()
 		return err
 	}
 	if _, err = tx.Exec(ctx, `UPDATE cloud_servers SET state='creating',key_id=$2,enrol_by=$3 WHERE id::text=$1`, o.server, in.KeyID, in.ExpiresAt); err != nil {
+		revoke()
 		return err
 	}
 	// Recorded as sending before anything is sent.
 	if err = tx.Commit(ctx); err != nil {
+		revoke()
 		return err
 	}
 	p, _, err := m.provider(ctx, o.provider)
 	if err != nil {
-		_, _ = m.DB.Exec(ctx, `UPDATE cloud_operations SET state='sent',message=$2 WHERE id::text=$1`, o.id, clip(err.Error(), 300))
-		return err
+		// Nothing was sent: the token could not be opened.
+		revoke()
+		m.finish(ctx, o, "failed", "failed", clip(err.Error(), 200)+"; nothing was sent", "")
+		return nil
 	}
 	tags := map[string]string{tagInstall: installation, tagServer: o.server, tagOp: o.id}
 	if o.poolID != "" {
@@ -852,11 +860,16 @@ func (m *Module) runCreate(ctx context.Context, id string) error {
 	}
 	var pe *ProviderError
 	if errors.As(err, &pe) && pe.Definite {
-		if m.RevokeKey != nil {
-			_ = m.RevokeKey(ctx, in.KeyID)
+		revoke()
+		// A provider may echo the request, user data and key included, in
+		// its answer: the key never reaches the record, audit or alerts.
+		answer := pe.Error()
+		if strings.Contains(answer, in.Token[:8]) || strings.Contains(answer, "cloud-config") {
+			// Even cut short, the key's start is enough to drop the answer.
+			answer = fmt.Sprintf("The provider answered %d; its message repeated the request and is not kept", pe.Status)
 		}
-		m.finish(ctx, o, "failed", "failed", "The provider refused the create", pe.Error())
-		m.alert(ctx, "cloud-operation:"+o.id, "warning", "Creating cloud server "+name+" failed", clip(pe.Error(), 300))
+		m.finish(ctx, o, "failed", "failed", "The provider refused the create", answer)
+		m.alert(ctx, "cloud-operation:"+o.id, "warning", "Creating cloud server "+name+" failed", clip(answer, 300))
 		return nil
 	}
 	// The answer did not arrive: the server may exist. Look it up.

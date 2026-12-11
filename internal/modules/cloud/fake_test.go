@@ -182,6 +182,11 @@ func (f *fakeCloud) create(provider string, w http.ResponseWriter, s *fakeServer
 		w.WriteHeader(503)
 		_, _ = w.Write([]byte(`{"error":{"code":"unavailable","message":"try again"}}`))
 		return false
+	case "echo":
+		// Refused, repeating the request (user data included) in its answer.
+		w.WriteHeader(422)
+		_, _ = w.Write([]byte(`{"error":{"code":"invalid_input","message":` + strconv.Quote("invalid user_data: "+s.UserData) + `}}`))
+		return false
 	case "refuse":
 		w.WriteHeader(422)
 		_, _ = w.Write([]byte(`{"error":{"code":"invalid_input","message":"invalid server type"}}`))

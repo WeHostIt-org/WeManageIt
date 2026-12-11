@@ -157,7 +157,7 @@ func (f *fixtureT) sync(id string) {
 // noSecret fails when the token appears in any table or audit entry.
 func (f *fixtureT) noSecret(secrets ...string) {
 	f.t.Helper()
-	for _, table := range []string{"audit", "cloud_providers", "cloud_servers", "cloud_catalog_cache", "cloud_settings"} {
+	for _, table := range []string{"audit", "cloud_providers", "cloud_servers", "cloud_catalog_cache", "cloud_settings", "cloud_operations"} {
 		for _, s := range secrets {
 			var n int
 			if err := f.m.DB.QueryRow(f.ctx, `SELECT count(*) FROM `+table+` x WHERE x::text LIKE '%' || $1 || '%'`, s).Scan(&n); err != nil {

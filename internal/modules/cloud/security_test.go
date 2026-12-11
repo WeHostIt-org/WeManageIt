@@ -187,6 +187,32 @@ func TestApprovalBoundToItsChange(t *testing.T) {
 	}
 }
 
+// TestEchoedKeyStaysOut: a provider that repeats the request, user data and
+// enrolment key included, in its refusal never puts the key in the
+// change's record, the audit or an alert; the key is revoked.
+func TestEchoedKeyStaysOut(t *testing.T) {
+	c := newChanges(t, false)
+	c.fake.createMode = "echo"
+	_, o := c.create("echo-1", "cx22")
+	c.m.execute(c.ctx)
+	if got := c.op(o.ID); got.State != "failed" || len(c.revoked) != 1 {
+		t.Fatalf("%+v %v", got, c.revoked)
+	}
+	for _, k := range c.keys {
+		c.noSecret(k, k[:12])
+		var n int
+		_ = c.m.DB.QueryRow(c.ctx, `SELECT count(*) FROM cloud_operations x WHERE x::text LIKE '%' || $1 || '%'`, k[:12]).Scan(&n)
+		if n > 0 {
+			t.Fatal("the key is in the change's record")
+		}
+		for _, e := range c.raised {
+			if strings.Contains(e.Message+e.Title, k[:12]) {
+				t.Fatal("the key is in an alert")
+			}
+		}
+	}
+}
+
 // TestCalendarWhenRun: a freeze that begins while a change waits for its
 // approval stops it when it runs; nothing is sent.
 func TestCalendarWhenRun(t *testing.T) {
