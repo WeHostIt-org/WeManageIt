@@ -264,3 +264,14 @@ func TestTenantWorkDelivered(t *testing.T) {
 		t.Fatalf("%d tasks left queued after the refusal", n)
 	}
 }
+
+// BenchmarkPlatformTaskGate is what the gate costs a single-tenant
+// installation per agent task: one context lookup, no query.
+func BenchmarkPlatformTaskGate(b *testing.B) {
+	ctx := context.Background()
+	for i := 0; i < b.N; i++ {
+		if _, ok := tenantWork(ctx); ok {
+			b.Fatal("platform work taken for tenant work")
+		}
+	}
+}

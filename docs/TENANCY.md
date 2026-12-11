@@ -450,6 +450,10 @@ With one tenant the hook never changes the setting after a connection's first us
 
 Adoption of a full Core (`TestTenancyInventory` and `TestTenancyUpgrade` log it): 473 tables, of which Adopt changes 471 (`jobs` and `schedules` already have `tenant_id` from `tenancy.Own`, so Adopt only records them), in 1.4 s on a new installation and 2.3 s when upgrading a populated one, once; 33 ms on every later start, when it only reads the catalog. Each Core start in the server tests pays the first figure, which adds roughly two minutes across CI's server shards.
 
+### TN5
+
+A single-tenant installation sends no tenant work, so the gate in front of every agent task costs it one context lookup: 3.8 ns and no allocation per task (`BenchmarkPlatformTaskGate` in `internal/modules/agents`), against a task round trip of milliseconds. The `tenant_id` indexes are built once, online; the five add one index entry per row written to those tables. Tenant tasks pay one indexed query for the server's offer and, when they publish host ports, one extra round trip to the agent to list the ports in use.
+
 ### TN2
 
 `TestTenancyIdentity` logs both. A request inside a tenant (`GET /api/tenant`, through sign-in, the gate and the handler) took 1.8 ms on average over 100 requests on the development machine; the gate adds one batched round trip of three small indexed queries. Sign-in refusals at a tenant's address took 2.7 to 5.0 ms for every kind (the test build hashes with a low cost; in production the password hash, run for every attempt, dominates and is the same for all).
