@@ -56,6 +56,7 @@ import {
 } from "./Fields";
 import {
   ActionDialog,
+  confirmWanted,
   Failure,
   SecretDialog,
   TextOutput,
@@ -1173,7 +1174,12 @@ function TableView({
     );
     onDeepLink?.();
   }, [deepLink, s.data]);
-  async function run(action: Action, row: Row | undefined, values: Values) {
+  async function run(
+    action: Action,
+    row: Row | undefined,
+    values: Values,
+    confirmed = "",
+  ) {
     const args = actionInput(bound, action, row);
     Object.assign(args, toArgs(action.fields, values));
     const out = (await call(
@@ -1181,6 +1187,7 @@ function TableView({
       action.handler,
       args,
       connection,
+      confirmed,
     )) as Row | null;
     const file = saveFile(out),
       then = action.then ?? "refresh",
@@ -1214,7 +1221,7 @@ function TableView({
   }
   function start(action: Action, row?: Row) {
     setNotice(null);
-    if (!action.fields?.length && !action.confirm) {
+    if (!action.fields?.length && !action.confirm && !action.confirmText) {
       run(action, row, {}).catch((e) =>
         setNotice({ tone: "bad", text: message(e) }),
       );
@@ -1458,9 +1465,13 @@ function TableView({
           subject={running.row ? label(running.row) : undefined}
           row={running.row}
           options={actionOptions}
+          confirmText={confirmWanted(
+            running.action,
+            actionInput(bound, running.action, running.row),
+          )}
           onClose={() => setRunning(null)}
-          onRun={(values) =>
-            run(running.action, running.row, values).then(() =>
+          onRun={(values, confirmed) =>
+            run(running.action, running.row, values, confirmed).then(() =>
               setRunning(null),
             )
           }
