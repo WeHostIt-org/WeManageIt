@@ -13,6 +13,7 @@ import (
 
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/search/query"
 )
 
@@ -161,7 +162,9 @@ func (m *Module) palette(w http.ResponseWriter, r *http.Request) {
 	if !m.allow(w, r, false) {
 		return
 	}
-	if m.Legacy != nil && m.empty(r.Context()) && utf8.RuneCountInString(raw) >= 2 && utf8.RuneCountInString(raw) <= 100 {
+	// The old palette is not scoped by tenant: inside a tenant an empty
+	// index answers from the index (nothing) instead.
+	if m.Legacy != nil && tenant.Of(r.Context()) == tenant.Platform && m.empty(r.Context()) && utf8.RuneCountInString(raw) >= 2 && utf8.RuneCountInString(raw) <= 100 {
 		m.Legacy(w, r)
 		return
 	}
@@ -788,7 +791,7 @@ func (m *Module) recent(w http.ResponseWriter, r *http.Request) {
 	var any, all []string
 	var role string
 	var grantable bool
-	if m.read.QueryRow(r.Context(), `SELECT acl_any,acl_all,min_role,grantable FROM search_docs WHERE type=$1 AND id=$2`, in.Type, in.ID).Scan(&any, &all, &role, &grantable) != nil || !s.Sees(any, all, role, grantable) {
+	if m.read.QueryRow(r.Context(), `SELECT acl_any,acl_all,min_role,grantable FROM search_docs WHERE type=$1 AND id=$2 AND ($3::bigint=0 OR tenant_id=$3)`, in.Type, in.ID, s.Tenant()).Scan(&any, &all, &role, &grantable) != nil || !s.Sees(any, all, role, grantable) {
 		// The same answer as for a recorded one.
 		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return

@@ -293,6 +293,10 @@ type PluginRun func(ctx context.Context, plugin, handler string, args map[string
 // administrators (live results cannot be checked against the index). A
 // type that keeps timing out rests for five minutes.
 func (m *Module) liveHits(ctx context.Context, s *Scope, raw string) []Group {
+	// Plugins' live types answer from the plugin, which knows no tenant.
+	if s.InTenant() {
+		return nil
+	}
 	if m.RunPlugin == nil || !s.All {
 		return nil
 	}

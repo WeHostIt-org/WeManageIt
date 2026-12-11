@@ -84,6 +84,13 @@ type TextSource struct {
 type textSource = *TextSource
 
 func (t *TextSource) allowed(r *http.Request, s *Scope) bool {
+	// Text sources (the audit trail, alerts, incidents, logs, executions,
+	// scripts, plugins' sources) do not filter by tenant, so inside a
+	// tenant none answers: a search that cannot be shown to be limited to
+	// the tenant is refused, with the answer an unknown source gets.
+	if s != nil && s.InTenant() {
+		return false
+	}
 	return t.Allowed == nil || t.Allowed(r, s)
 }
 

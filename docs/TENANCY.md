@@ -327,7 +327,7 @@ Both live in `tenant_sections` (platform-global, one row per tenant, audience an
 | Notifications inbox (`/api/notifications`) | Open, confined (`user_notifications` enforced) | A member's inbox in this tenant only. Background producers (alerts, Notifications routes) still write the platform's rows, so a tenant's inbox stays empty until those modules open (below) |
 | API keys (`/api/me/api-keys`) | Open, confined (`auth_api_keys` enforced) | Keys made in a tenant act only there, below the maker's tenant role |
 | Notification settings, quiet hours, contact methods | Closed | They change platform-global contact methods and delivery |
-| Global search, Ctrl+K, saved and recent searches | Closed | `search_docs` and friends are not tenant-scoped (TN5); confined writes do not touch the index |
+| Global search, Ctrl+K, saved and recent searches | Closed | Scoped by tenant since TN5 ([Shared services](#shared-services-scoped-by-tenant-tn5-part-two)): documents carry their source row's tenant and every query inside a tenant is limited to it. It stays closed until a module whose documents it would show is open inside tenants; text sources stay refused there |
 | Quick Access | Closed | The tenant view has no Quick Access bar, and its page keys name platform pages |
 | Live updates (`/api/events`, `/api/ws`) | Closed | Events are fanned out per person, not per tenant; confined writes publish nothing |
 | Groups, IAM, resource permissions | Closed | Groups become per-tenant objects with identity per tenant (TN4) |
@@ -342,7 +342,7 @@ Closed modules are not hidden behind a menu only: their routes answer 404 inside
 ### Caches, search, events and rate limits
 
 - **Live updates.** A confined write publishes no live event, and tenant members have no live socket, so nobody learns when or what a tenant changed.
-- **Search.** A confined write queues nothing for the index. Search stays closed inside tenants.
+- **Search.** Since TN5 a write inside a tenant queues its search types as the platform's writes do, and the indexer takes each document's tenant from its source row. Search stays closed inside tenants.
 - **Caches.** Opened modules cache nothing outside the database.
 - **Rate limits.** Sign-in and token limits are keyed by person and address, which are platform-global, as in TN2. A tenant's API rate is its `api_requests` quota (TN4), counted per Core.
 
@@ -510,6 +510,12 @@ Each change is audited as `tenancy.node.update` in the platform's trail, and in 
 ### Indexes on tenant_id
 
 Each start builds, when missing, `environments_tenant`, `stacks_tenant`, `flows_tenant`, `auth_api_keys_tenant` (with `expires_at`) and the partial `jobs_tenant_flow_runs` (Flow runs only), the columns the quota triggers and the meter count by. They are built with `CREATE INDEX CONCURRENTLY`, waiting at most 3 seconds for a lock, so no write waits on them; an interrupted build leaves an invalid index that the next start drops and builds again (`internal/tenancy/indexes.go`). This turns the quota count from a scan of the table into an index range, which answers the TN4 question on counting cost for these tables.
+
+### Shared services scoped by tenant (TN5 part two)
+
+Who owns an object on a node is read from Core's two marks together, never from one alone and never from anything the object says about itself: the tenant label (`io.wemanageit.tenant`) and the `t<tenant>-` name (`workload.OwnerOf`). A container with only one of them is the platform's.
+
+- **Search.** Every document in the index (`search_docs`) and the blind index (`search_blind`) carries `tenant_id`, which the indexer copies from the document's source row (servers, stacks, workspace items, websites, monitors, registries and every other table-backed type; a stack's services take their stack's) or, for containers, from `workload.OwnerOf`; people and plugins are the platform's. Nothing about a request decides it: a write inside a tenant only queues the type, as the platform's writes do. Inside a tenant every entity query, count, facet, suggestion, name lookup, command and recent-item check adds `tenant_id = <the tenant>` to the caller's scope in SQL, whatever the caller's role, so a guessed ID of another tenant's document answers as a missing one. Text sources (the audit trail, alerts, incidents, logs, executions, scripts and plugins' sources) and plugins' live types do not filter by tenant, so inside a tenant none of them answers, with the answer an unknown source gets; the old palette, used while the index is empty after a restore, is not used inside a tenant. Saved searches belong to the tenant they were saved in and are listed, changed and deleted only there. The platform searches every document, as Core's own reads do. Search itself stays closed inside tenants until the modules whose documents it shows open (see [Open and closed modules](#open-and-closed-modules)); `TestSearchByTenant` proves the filter.
 ## Shared nodes: threat model (TN5)
 
 Nodes are shared by default: one Docker server may run containers of several tenants and of the platform. This section says what WeManageIt can and cannot protect two tenants on one node from. It was written before any enforcement, and every row names where the rule lives. Where isolation on a shared node cannot be guaranteed, the answer is a dedicated node or a refusal inside the tenant, never a softer promise.

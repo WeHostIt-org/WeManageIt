@@ -49,7 +49,10 @@ CREATE TABLE IF NOT EXISTS search_blind(type text NOT NULL,id text NOT NULL,key_
  at timestamptz NOT NULL,acl_any text[] NOT NULL,acl_all text[] NOT NULL DEFAULT '{}',min_role text NOT NULL DEFAULT 'viewer',
  grantable boolean NOT NULL DEFAULT false,PRIMARY KEY(type,id));
 CREATE INDEX IF NOT EXISTS search_blind_tokens ON search_blind USING gin(tokens);
-CREATE INDEX IF NOT EXISTS search_blind_at ON search_blind(type,at DESC);`
+CREATE INDEX IF NOT EXISTS search_blind_at ON search_blind(type,at DESC);
+ALTER TABLE search_docs ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+ALTER TABLE search_blind ADD COLUMN IF NOT EXISTS tenant_id bigint NOT NULL DEFAULT 1;
+CREATE INDEX IF NOT EXISTS search_docs_tenant ON search_docs(tenant_id) WHERE tenant_id<>1;`
 
 // ExtensionSchema is where Core creates pg_trgm when it may: its own
 // schema, so the extension's functions never sit among Core's tables.

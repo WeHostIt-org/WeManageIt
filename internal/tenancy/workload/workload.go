@@ -50,6 +50,22 @@ func Owns(tenant int64, name string) bool {
 	return tenant > 1 && len(name) > len(p) && strings.HasPrefix(name, p)
 }
 
+// OwnerOf is the tenant an existing object on a node belongs to, from its
+// Label value and its name together: the label must name a tenant other
+// than the platform and the name must carry that tenant's Prefix. Either
+// alone is not enough (a platform container may carry any label, and any
+// name may start with "t2-"), so anything else is the platform's (0).
+// Core uses it to say whose a container is in search, live state and
+// telemetry; nothing a container emits about itself is read.
+func OwnerOf(label, name string) int64 {
+	label = strings.TrimSpace(label)
+	t, err := strconv.ParseInt(label, 10, 64)
+	if err != nil || t <= 1 || strconv.FormatInt(t, 10) != label || !Owns(t, name) {
+		return 0
+	}
+	return t
+}
+
 // shortName is a name a tenant gives an object before Core prefixes it.
 var shortName = regexp.MustCompile(`^[a-z0-9][a-z0-9_.-]{0,62}$`)
 

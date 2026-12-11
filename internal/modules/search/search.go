@@ -65,7 +65,9 @@ type Module struct {
 	trgm      string
 	liveTypes map[string]bool
 	// sqlTables are the query-backed types and the table each needs.
-	sqlTables  map[string]string
+	sqlTables map[string]string
+	// tenantCols remembers the tables that have the tenancy column.
+	tenantCols sync.Map
 	sources    []textSource
 	wake       chan struct{}
 	mu         sync.Mutex

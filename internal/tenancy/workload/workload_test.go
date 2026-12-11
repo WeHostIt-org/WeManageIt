@@ -436,3 +436,31 @@ func TestNames(t *testing.T) {
 		t.Fatal("clash not found")
 	}
 }
+
+// TestOwnerOf: a node object is a tenant's only when its label and its name
+// both say so; everything else is the platform's.
+func TestOwnerOf(t *testing.T) {
+	for _, c := range []struct {
+		label, name string
+		want        int64
+	}{
+		{"7", "t7-web", 7},
+		{"7", "/t7-web", 7},
+		{"7", "t7-shop-web-1", 7},
+		{"7", "web", 0},      // label without the name
+		{"", "t7-web", 0},    // name without the label
+		{"8", "t7-web", 0},   // label of another tenant
+		{"7", "t70-web", 0},  // another tenant's prefix
+		{"1", "t1-web", 0},   // the platform is never a tenant
+		{"07", "t7-web", 0},  // not the canonical number
+		{" 7", "t7-web", 7},  // spaces around the value
+		{"7x", "t7-web", 0},  // not a number
+		{"-7", "t-7-web", 0}, // negative
+		{"7", "t7-", 0},      // the prefix alone
+		{"9223372036854775808", "t9223372036854775808-a", 0},
+	} {
+		if got := OwnerOf(c.label, c.name); got != c.want {
+			t.Errorf("OwnerOf(%q, %q) = %d, want %d", c.label, c.name, got, c.want)
+		}
+	}
+}
