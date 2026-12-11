@@ -39099,6 +39099,8 @@ pub struct MarketplaceInstalledItemManifestConsolesItem {
     pub label: ::std::string::String,
     #[serde(rename = "open")]
     pub open: ::std::string::String,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }
@@ -40788,6 +40790,8 @@ pub struct MarketplaceOffersItemManifestConsolesItem {
     pub label: ::std::string::String,
     #[serde(rename = "open")]
     pub open: ::std::string::String,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }
@@ -50880,6 +50884,8 @@ pub struct PluginManifestConsolesItem {
     pub label: ::std::string::String,
     #[serde(rename = "open")]
     pub open: ::std::string::String,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }
@@ -52855,6 +52861,8 @@ pub struct PluginUploadManifestConsolesItem {
     pub label: ::std::string::String,
     #[serde(rename = "open")]
     pub open: ::std::string::String,
+    #[serde(rename = "ports", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ports: ::std::option::Option<::std::vec::Vec<i64>>,
     #[serde(rename = "right")]
     pub right: ::std::string::String,
 }

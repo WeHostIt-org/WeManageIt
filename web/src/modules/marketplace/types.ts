@@ -241,6 +241,8 @@ export type PluginConsoleDecl = {
   open: string;
   right: string;
   enabledBy: string;
+  // Ports its socket may use on hosts other than the connection's own.
+  ports?: number[] | null;
   input?: {
     right: string;
     enabledBy: string;

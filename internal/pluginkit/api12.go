@@ -3,6 +3,7 @@ package pluginkit
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -28,8 +29,10 @@ import (
 //     input lines and their rate, asks the Change Calendar for input when
 //     change is set, and audits who opened the console and every line sent.
 //
-// A console's host is whatever its open handler names, so installing a
-// plugin with a console asks the administrator's consent (console:<id>).
+// A console's host is whatever its open handler names, within what Core
+// allows: an address the connection names, on its port, or a port the
+// console declares (Reaches). Installing a plugin with a console asks the
+// administrator's consent for it and each port (console:<id>[:port:<n>]).
 
 // Console is a live console a plugin declares.
 type Console struct {
@@ -42,6 +45,54 @@ type Console struct {
 	// Audit names the open handler's inputs recorded with the console's
 	// audit entries, such as the server.
 	Audit []string `json:"audit,omitempty"`
+	// Ports are the ports the console's socket may use on a host other
+	// than the connection's own addresses (up to 8). Without them a console
+	// reaches only an address the connection names, on its port. They are
+	// part of the console's grants, so adding one asks consent again.
+	Ports []int `json:"ports,omitempty"`
+}
+
+// defaultPort is a ws, wss, http or https address's port.
+func defaultPort(u *url.URL) int {
+	if p := u.Port(); p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return -1
+		}
+		return n
+	}
+	switch u.Scheme {
+	case "wss", "https":
+		return 443
+	case "ws", "http":
+		return 80
+	}
+	return -1
+}
+
+// Reaches says whether a console may dial target: an address the
+// connection names (own), on that address's port, or any host on a port
+// the console declares. Core still applies its dialer's address rules.
+func (c Console) Reaches(target *url.URL, own []string) error {
+	if target == nil || target.Hostname() == "" {
+		return fmt.Errorf("the console's address names no host")
+	}
+	port := defaultPort(target)
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("the console's address has no valid port")
+	}
+	for _, raw := range own {
+		u, err := url.Parse(strings.TrimSpace(raw))
+		if err == nil && strings.EqualFold(u.Hostname(), target.Hostname()) && defaultPort(u) == port {
+			return nil
+		}
+	}
+	for _, p := range c.Ports {
+		if p == port {
+			return nil
+		}
+	}
+	return fmt.Errorf("the console's address uses port %d, which is neither the connection's own address nor a port the plugin declares for this console", port)
 }
 
 // ConsoleInput is who may send a line to a console, and how much.
@@ -235,8 +286,9 @@ func WithLine(template json.RawMessage, line string) (json.RawMessage, error) {
 	return json.Marshal(walk(v))
 }
 
-// grants12 names each console: its host is chosen by the plugin's open
-// handler, so adding one needs an administrator's consent.
+// grants12 names each console and the ports it may use on other hosts:
+// its host is chosen by the plugin's open handler, so adding a console or
+// a port needs an administrator's consent.
 func (m *Manifest) grants12() []string {
 	out := []string{}
 	if m.API < 12 {
@@ -244,6 +296,9 @@ func (m *Manifest) grants12() []string {
 	}
 	for _, c := range m.Consoles {
 		out = append(out, "console:"+c.ID)
+		for _, p := range c.Ports {
+			out = append(out, fmt.Sprintf("console:%s:port:%d", c.ID, p))
+		}
 	}
 	return out
 }
@@ -293,6 +348,16 @@ func (m *Manifest) api12Problems(conn map[string]Field, bad func(string, ...any)
 		}
 		if len(c.Audit) > 8 {
 			bad("%s: audit names up to 8 inputs", w)
+		}
+		if len(c.Ports) > 8 {
+			bad("%s: ports names up to 8 ports", w)
+		}
+		ports := map[int]bool{}
+		for _, p := range c.Ports {
+			if p < 1 || p > 65535 || ports[p] {
+				bad("%s: ports are unique, 1 to 65535", w)
+			}
+			ports[p] = true
 		}
 		for _, k := range c.Audit {
 			if !namePattern.MatchString(k) {

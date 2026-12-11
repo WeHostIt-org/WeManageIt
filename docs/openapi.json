@@ -78048,6 +78048,19 @@
                                   "open": {
                                     "type": "string"
                                   },
+                                  "ports": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "integer"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
                                   "right": {
                                     "type": "string"
                                   }
@@ -81780,6 +81793,19 @@
                                   },
                                   "open": {
                                     "type": "string"
+                                  },
+                                  "ports": {
+                                    "anyOf": [
+                                      {
+                                        "items": {
+                                          "type": "integer"
+                                        },
+                                        "type": "array"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   },
                                   "right": {
                                     "type": "string"
@@ -101341,6 +101367,19 @@
                         "open": {
                           "type": "string"
                         },
+                        "ports": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "integer"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "right": {
                           "type": "string"
                         }
@@ -106309,6 +106348,19 @@
                         },
                         "open": {
                           "type": "string"
+                        },
+                        "ports": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "integer"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         },
                         "right": {
                           "type": "string"

@@ -2,6 +2,7 @@ package pluginkit
 
 import (
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,8 @@ func TestAPI12Problems(t *testing.T) {
 		"input.max is 1 to 1000":          func(m *Manifest) { m.Consoles[0].Input.Max = 5000 },
 		"input.perMinute is 1 to 60":      func(m *Manifest) { m.Consoles[0].Input.PerMinute = 600 },
 		"ids are unique":                  func(m *Manifest) { m.Consoles = append(m.Consoles, m.Consoles[0]) },
+		"ports are unique, 1 to 65535":    func(m *Manifest) { m.Consoles[0].Ports = []int{8080, 8080} },
+		"ports names up to 8":             func(m *Manifest) { m.Consoles[0].Ports = []int{1, 2, 3, 4, 5, 6, 7, 8, 9} },
 		"Core alone runs it":              func(m *Manifest) { m.Schedules = []Schedule{{Handler: "open", Every: "5m"}} },
 		"names a declared console": func(m *Manifest) {
 			m.Page = &Page{Title: "P", Tabs: []Tab{{ID: "t", Label: "T", Sections: []View{{Type: "console", Console: "nope"}}}}}
@@ -48,6 +51,46 @@ func TestAPI12Problems(t *testing.T) {
 		if !strings.Contains(strings.Join(p, "\n"), want) {
 			t.Errorf("%s: got %v", want, p)
 		}
+	}
+}
+
+// TestConsoleReaches: a hostile open handler cannot turn a console into a
+// tunnel to any port: only the connection's own address and port, or a
+// declared port, and each declared port is a grant of its own.
+func TestConsoleReaches(t *testing.T) {
+	c := Console{ID: "server", Ports: []int{8080}}
+	own := []string{"https://panel.example.test", "http://10.0.0.5:8000"}
+	for raw, ok := range map[string]bool{
+		"wss://panel.example.test/ws":          true,  // the connection's host, 443
+		"wss://PANEL.example.test:443/ws":      true,  // the same, spelled otherwise
+		"ws://10.0.0.5:8000/ws":                true,  // the second address, its port
+		"wss://node.example.test:8080/ws":      true,  // a declared port
+		"wss://panel.example.test:22/ws":       false, // the connection's host, another port
+		"ws://10.0.0.5:5432/ws":                false, // a database next to it
+		"wss://node.example.test/ws":           false, // 443 is not declared
+		"wss://169.254.169.254:8081/latest":    false,
+		"ws://[::ffff:10.0.0.5]:6379/ws":       false,
+		"wss://node.example.test:99999/ws":     false,
+		"wss://node.example.test:08080/ws":     true, // the dialer reads 08080 as 8080
+		"wss://node.example.test:8080x/ws":     false,
+		"wss://user@node.example.test:8080/ws": true, // Core refuses user info before this check
+	} {
+		u, err := url.Parse(raw)
+		if err != nil {
+			if ok {
+				t.Errorf("%s: %v", raw, err)
+			}
+			continue
+		}
+		if err := c.Reaches(u, own); (err == nil) != ok {
+			t.Errorf("%s: want allowed %v, got %v", raw, ok, err)
+		}
+	}
+	m := api12Manifest()
+	m.Consoles[0].Ports = []int{8080, 443}
+	g := strings.Join(m.Grants(), " ")
+	if !strings.Contains(g, "console:server:port:8080") || !strings.Contains(g, "console:server:port:443") {
+		t.Fatalf("each port needs consent: %s", g)
 	}
 }
 

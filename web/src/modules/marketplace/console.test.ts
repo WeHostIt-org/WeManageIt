@@ -1,5 +1,23 @@
 import { assert, test } from "../observe/lib/testing";
-import { KEEP, apply, start, statusTone } from "./consoleState";
+import { KEEP, apply, consoleReach, start, statusTone } from "./consoleState";
+
+test("the review says where a console may connect", () => {
+  const c = {
+    id: "s",
+    label: "Console",
+    open: "o",
+    right: "r",
+    enabledBy: "e",
+  };
+  assert(
+    consoleReach(c) === "Console, to the connection's own address only",
+    "own address only",
+  );
+  assert(
+    consoleReach({ ...c, ports: [443, 8080] }).includes("ports 443, 8080"),
+    "declared ports named",
+  );
+});
 
 test("console frames fold into the page's state", () => {
   let s = apply(start, { type: "ready", input: false }, false);

@@ -43,7 +43,7 @@ let n = 0;
 export function open(args, ctx) {
   n++;
   return {
-    socket: "ws" + String(ctx.connection.url).slice(4) + "/ws/" + args.server,
+    socket: args.socket ? String(args.socket) : "ws" + String(ctx.connection.url).slice(4) + "/ws/" + args.server,
     origin: String(ctx.connection.url),
     auth: { event: "auth", args: ["tok-" + n] },
     after: [{ event: "send logs", args: [null] }],
@@ -199,9 +199,14 @@ func TestConsoleRelay(t *testing.T) {
 	public := save(map[string]string{"url": upstream.URL, "allowWatch": "true"})
 	plain := save(map[string]string{"url": "http://203.0.113.5:9", "allowWatch": "true"})
 
+	var extra map[string]any
 	ticket := func(c string) (int, ConsoleTicket) {
 		t.Helper()
-		raw, _ := json.Marshal(ConsoleTicketInput{Connection: c, Args: map[string]any{"server": "s1"}})
+		args := map[string]any{"server": "s1"}
+		for k, v := range extra {
+			args[k] = v
+		}
+		raw, _ := json.Marshal(ConsoleTicketInput{Connection: c, Args: args})
 		res, err := http.Post(core.URL+"/api/plugins/"+p.ID+"/consoles/server/tickets", "application/json", bytes.NewReader(raw))
 		if err != nil {
 			t.Fatal(err)
@@ -267,6 +272,15 @@ func TestConsoleRelay(t *testing.T) {
 	}
 	refused(public, "private network")
 	refused(plain, "must use wss")
+	// A hostile open handler cannot point the console at another port,
+	// even on the connection's own host: a console is not a tunnel.
+	elsewhere := strings.Replace(upstream.URL, "http://", "ws://", 1)
+	elsewhere = elsewhere[:strings.LastIndex(elsewhere, ":")] + ":5432/ws"
+	extra = map[string]any{"socket": elsewhere}
+	refused(conn, "not allowed")
+	extra = map[string]any{"socket": "ws://10.1.2.3:6379/"}
+	refused(conn, "port 6379")
+	extra = nil
 
 	// A console on a private connection still never reaches this machine.
 	refused(conn, "Could not reach the console")

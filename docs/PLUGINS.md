@@ -1205,7 +1205,7 @@ What an administrator should know: the remote service's answers, including its e
 
 ```json
 "consoles": [
-  { "id": "server", "label": "Console", "open": "consoleOpen",
+  { "id": "server", "label": "Console", "open": "consoleOpen", "ports": [443, 8080, 8443],
     "right": "console-view", "enabledBy": "allowConsoleView", "audit": ["server"],
     "input": { "right": "console", "enabledBy": "allowConsole", "max": 200, "perMinute": 20, "change": true } }
 ],
@@ -1230,11 +1230,12 @@ What an administrator should know: the remote service's answers, including its e
 Core enforces, whatever the plugin returns:
 
 - The browser asks for a single-use ticket valid for one minute (`POST /api/plugins/{id}/consoles/{console}/tickets`, after the connection's operator role, the right and the switch are checked), then opens `GET …/consoles/{console}/socket/{ticket}` with the `wmi.plugin-console.v1` subprotocol and a matching Origin. The ticket works once, for the person it was made for. Once the person's access is checked, a failure to open or reach the console reaches the page as the reason it closed, and is audited as a failed `plugin.console.open`.
-- Core dials the socket through the same checked dialer as every request it makes for a plugin: never metadata addresses, never this machine or link-local addresses, private addresses only when the connection's private switch is on (API 10), and plain `ws://` only then. No Core-held credential is added to it.
+- Core dials only an address the connection names, on that address's port, or a host the open handler names on one of the console's declared `ports` (up to 8, such as `[443, 8080, 8443]` for a game panel's nodes). A console without `ports` reaches only the connection's own addresses. Each port is a grant of its own (`console:<id>:port:<n>`), so the install review shows where each console may connect, and an update that adds a port asks consent again. Any other address or port closes the console before anything is dialled, so a plugin cannot use a console as a tunnel to another port, such as a database next to the panel.
+- Core dials the socket through the same checked dialer as every request it makes for a plugin: never metadata addresses, never this machine or link-local addresses, private addresses only when the connection's private switch is on (API 10), and plain `ws://` only then. The address is resolved once and the checked address is dialled; a redirect on the handshake is refused. No Core-held credential, cookie or header other than the `origin` the handler names is sent. While the private switch is on, a console may reach a private host other than the address typed, on a declared port: that is wider than the API 10 rule for requests, and is why ports need consent.
 - Output becomes plain text: terminal control sequences (colours, cursor moves, window titles), control characters, direction overrides and zero-width characters are removed, each line is cut to 2,000 characters, at most 200 lines a second reach the browser (the rest are counted in a notice), messages over 1 MiB close the console and a console closes after 64 MiB in all. The page shows the text as text and keeps the last 2,000 lines.
 - A typed line is sent only if, at that moment, the person holds the input's right, its switch is on and the Change Calendar allows it. It must be one line without control characters, within `max` (1 to 1,000, 200 by default) and `perMinute` (1 to 60, 20 by default).
 - The watching checks run again every 15 seconds and when the person's access changes; the console closes when they fail, when the switch is turned off, after 30 minutes, or when either side closes.
-- A console names a host chosen by its plugin, so its grants name `console:<id>`: adding one asks an administrator's consent, and the update review lists it.
+- A console names a host chosen by its plugin, so its grants name `console:<id>` and each declared port: adding one asks an administrator's consent, and the install and update reviews list each console and where it may connect.
 
 The page's console section has Open Console, Pause and Resume (new lines wait while paused), Clear and Close Console, shows the server's state as words, and shows the Command box only to people who may type.
 

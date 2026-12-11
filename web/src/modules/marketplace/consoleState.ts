@@ -1,6 +1,17 @@
 // The state of a plugin's live console (API 12), apart from the page so it
 // can be tested.
 import type { Tone } from "../../components/workspace";
+import type { PluginConsoleDecl } from "./types";
+
+// consoleReach says where a console may connect, for the install and
+// update review: the connection's own address, or the ports it declares
+// on a host its plugin names (Core enforces both).
+export function consoleReach(c: PluginConsoleDecl) {
+  const ports = c.ports ?? [];
+  return ports.length
+    ? `${c.label}, to the connection's own address or to port${ports.length === 1 ? "" : "s"} ${ports.join(", ")} of a host the plugin names`
+    : `${c.label}, to the connection's own address only`;
+}
 
 // The most lines kept on the page; older ones scroll away.
 export const KEEP = 2000;
