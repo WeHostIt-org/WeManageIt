@@ -627,6 +627,7 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 		return nil, refuse("publishing every port")
 	}
 	var ports []HostPort
+	published := 0
 	if pb, ok := h["PortBindings"].(map[string]any); ok {
 		for spec, v := range pb {
 			_, proto, _ := strings.Cut(spec, "/")
@@ -651,10 +652,18 @@ func checkContainer(tenant int64, raw []byte) ([]HostPort, error) {
 					return nil, err
 				}
 				ports = append(ports, p...)
+				published += len(p)
+				if strings.TrimSpace(hp) == "" {
+					// A port Docker chooses, one for each container port.
+					published += rangeSize(spec)
+				}
 			}
 		}
 	} else if !zero(h["PortBindings"]) {
 		return nil, refuse("an unreadable container configuration")
+	}
+	if published > MaxHostPorts {
+		return nil, refuse("publishing more than " + strconv.Itoa(MaxHostPorts) + " host ports at once")
 	}
 	return ports, nil
 }

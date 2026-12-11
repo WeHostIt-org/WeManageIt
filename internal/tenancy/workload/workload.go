@@ -323,6 +323,29 @@ func parsePorts(spec, proto string) ([]HostPort, error) {
 	return out, nil
 }
 
+// MaxHostPorts is the most host ports one container, or one Compose file
+// with its replicas, may publish, the ports Docker chooses included: Docker
+// runs a forwarding process per published port and address family on the
+// node, which every tenant shares.
+const MaxHostPorts = 100
+
+// rangeSize is how many ports a container port or range ("80",
+// "8000-8010", "80/tcp") names; one when it cannot be read, which Docker
+// then refuses itself.
+func rangeSize(spec string) int {
+	spec, _, _ = strings.Cut(strings.TrimSpace(spec), "/")
+	lo, hi, ok := strings.Cut(spec, "-")
+	if !ok {
+		return 1
+	}
+	a, err1 := strconv.Atoi(lo)
+	b, err2 := strconv.Atoi(hi)
+	if err1 != nil || err2 != nil || b < a {
+		return 1
+	}
+	return b - a + 1
+}
+
 // anyHost reports a host address that publishes on every interface, the
 // only kind a tenant may use: a specific address could be one the node's
 // own services listen on.

@@ -16,6 +16,9 @@ import (
 const (
 	MaxComposeBytes    = 256 << 10
 	MaxComposeServices = 100
+	// MaxComposeContainers is the most containers one file may run, its
+	// services' replicas together.
+	MaxComposeContainers = 100
 )
 
 // PrepareCompose validates a tenant's Compose file and returns it as Core
@@ -137,6 +140,30 @@ type validator struct {
 	networks map[string]bool
 	volumes  map[string]bool
 	ports    []HostPort
+	// containers and published count the file's containers (replicas
+	// included) and the host ports they publish, Docker's choices too.
+	containers, published int
+}
+
+// replicasOf is how many containers a service runs: scale, or
+// deploy.replicas, one when neither is set.
+func replicasOf(n *yaml.Node) (int, error) {
+	count, set := 0, false
+	for _, c := range []*yaml.Node{get(n, "scale"), get(get(n, "deploy"), "replicas")} {
+		if c == nil {
+			continue
+		}
+		s, _ := scalar(c)
+		i, err := strconv.Atoi(strings.TrimSpace(s))
+		if err != nil || i < 0 || i > MaxComposeContainers {
+			return 0, refuse("a number of replicas that is not a whole number up to " + strconv.Itoa(MaxComposeContainers))
+		}
+		count, set = max(count, i), true
+	}
+	if !set {
+		count = 1
+	}
+	return count, nil
 }
 
 // pairs returns a mapping's keys and values; a null value is an empty
@@ -269,6 +296,12 @@ func (v *validator) document(root *yaml.Node) error {
 		if err := v.service(s[1], names); err != nil {
 			return err
 		}
+	}
+	if v.containers > MaxComposeContainers {
+		return refuse("more than " + strconv.Itoa(MaxComposeContainers) + " containers in one Compose file")
+	}
+	if v.published > MaxHostPorts {
+		return refuse("publishing more than " + strconv.Itoa(MaxHostPorts) + " host ports at once")
 	}
 	return nil
 }
@@ -482,9 +515,16 @@ func (v *validator) service(n *yaml.Node, services map[string]bool) error {
 	if err := v.serviceVolumes(get(n, "volumes")); err != nil {
 		return err
 	}
-	if err := v.servicePorts(get(n, "ports")); err != nil {
+	published, err := v.servicePorts(get(n, "ports"))
+	if err != nil {
 		return err
 	}
+	replicas, err := replicasOf(n)
+	if err != nil {
+		return err
+	}
+	v.containers += replicas
+	v.published += published * max(replicas, 1)
 	if err := dependsOn(get(n, "depends_on"), services); err != nil {
 		return err
 	}
@@ -847,14 +887,15 @@ func (v *validator) serviceVolumes(n *yaml.Node) error {
 }
 
 // servicePorts reads published ports: short or long syntax, on every
-// address, at 1024 or above.
-func (v *validator) servicePorts(n *yaml.Node) error {
+// address, at 1024 or above. It returns how many ports it publishes.
+func (v *validator) servicePorts(n *yaml.Node) (int, error) {
 	if n == nil {
-		return nil
+		return 0, nil
 	}
 	if n.Kind != yaml.SequenceNode {
-		return refuse("ports that are not a list")
+		return 0, refuse("ports that are not a list")
 	}
+	count := 0
 	for _, e := range n.Content {
 		if s, ok := scalar(e); ok {
 			spec, proto, _ := strings.Cut(s, "/")
@@ -862,11 +903,11 @@ func (v *validator) servicePorts(n *yaml.Node) error {
 			if strings.HasPrefix(spec, "[") {
 				end := strings.Index(spec, "]:")
 				if end < 0 {
-					return refuse("this port")
+					return 0, refuse("this port")
 				}
 				ip, spec = spec[1:end], spec[end+2:]
 				if strings.Count(spec, ":") != 1 {
-					return refuse("this port")
+					return 0, refuse("this port")
 				}
 			}
 			parts := strings.Split(spec, ":")
@@ -877,46 +918,56 @@ func (v *validator) servicePorts(n *yaml.Node) error {
 				host = parts[0]
 			case 3:
 				if ip != "" {
-					return refuse("this port")
+					return 0, refuse("this port")
 				}
 				ip, host = parts[0], parts[1]
 			default:
-				return refuse("this port")
+				return 0, refuse("this port")
 			}
 			if !anyHost(ip) {
-				return refuse("publishing on one of the server's addresses")
+				return 0, refuse("publishing on one of the server's addresses")
 			}
 			ports, err := parsePorts(host, proto)
 			if err != nil {
-				return err
+				return 0, err
 			}
 			v.ports = append(v.ports, ports...)
+			count += len(ports)
+			if host == "" {
+				// A port Docker chooses, one for each container port.
+				count += rangeSize(parts[len(parts)-1])
+			}
 			continue
 		}
 		ps, err := pairs(e, "a port")
 		if err != nil {
-			return err
+			return 0, err
 		}
 		for _, p := range ps {
 			switch p[0].Value {
 			case "target", "published", "host_ip", "protocol", "mode", "name", "app_protocol":
 			default:
-				return refuse("the port setting " + strconv.Quote(p[0].Value))
+				return 0, refuse("the port setting " + strconv.Quote(p[0].Value))
 			}
 		}
 		ip, _ := scalar(get(e, "host_ip"))
 		if !anyHost(ip) {
-			return refuse("publishing on one of the server's addresses")
+			return 0, refuse("publishing on one of the server's addresses")
 		}
 		published, _ := scalar(get(e, "published"))
 		proto, _ := scalar(get(e, "protocol"))
 		ports, err := parsePorts(published, proto)
 		if err != nil {
-			return err
+			return 0, err
 		}
 		v.ports = append(v.ports, ports...)
+		count += len(ports)
+		if strings.TrimSpace(published) == "" {
+			target, _ := scalar(get(e, "target"))
+			count += rangeSize(target)
+		}
 	}
-	return nil
+	return count, nil
 }
 
 // label adds the tenant's label to every service, network and volume of
