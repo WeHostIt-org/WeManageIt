@@ -274,6 +274,10 @@ func TestDockerHostile(t *testing.T) {
 		"image delete":       task("DELETE", "/images/nginx", nil),
 		"image import":       task("POST", "/images/create?fromSrc=-", nil),
 		"image push":         task("POST", "/images/nginx/push", nil),
+		"image pull":         task("POST", "/images/create?fromImage=nginx&tag=1.27", nil),
+		"internal pull":      task("POST", "/images/create?fromImage=10.0.0.5:5000/app", nil),
+		"compose pull":       {Kind: KindCompose, Action: "pull", Project: "app", Definition: compose("")},
+		"compose may pull":   {Kind: KindCompose, Action: "deploy", Project: "app", Definition: compose("    pull_policy: always\n")},
 		"prune":              task("POST", "/containers/prune", nil),
 		"volume prune":       task("POST", "/volumes/prune", nil),
 		"swarm service":      task("POST", "/services/create", map[string]any{}),
@@ -347,7 +351,6 @@ func TestDockerAllowed(t *testing.T) {
 		task("GET", "/networks", nil),
 		task("GET", "/volumes", nil),
 		task("POST", "/networks/n1/connect", map[string]any{"Container": "c1"}),
-		task("POST", "/images/create?fromImage=nginx&tag=1.27", nil),
 		{Kind: KindCompose, Action: "deploy", Project: "app", Definition: compose("")},
 	}
 	// Names in bodies are short names; Core prefixes them. A container on
@@ -374,7 +377,7 @@ func TestDockerAllowed(t *testing.T) {
 		// agent then checks the objects' labels.)
 		prepared.Tenant = "8"
 		switch i {
-		case 0, 1, 6, 7, 8, 9, 12:
+		case 0, 1, 6, 7, 8, 9, 11:
 			if _, err := Check(prepared); err == nil {
 				t.Fatalf("%d: a task prepared for one tenant passed as another's", i)
 			}
@@ -392,7 +395,7 @@ func TestDockerAllowed(t *testing.T) {
 	if len(need.Objects) != 2 || need.Objects[0].Kind != "network" || need.Objects[1].Kind != "container" {
 		t.Fatalf("connect must check the network and the container: %+v", need.Objects)
 	}
-	c, _, _ := Prepare(tenantA, ok[12])
+	c, _, _ := Prepare(tenantA, ok[11])
 	if c.Project != "t7-app" {
 		t.Fatalf("project not namespaced: %s", c.Project)
 	}

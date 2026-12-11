@@ -115,6 +115,10 @@ func IsRefused(err error) bool {
 
 func refuse(what string) error { return &Refused{What: what} }
 
+// noPulls is the refusal of image pulls for tenants: only images already on
+// the server can be used.
+const noPulls = "image pulls; only images already on the server can be used"
+
 // TenantOf is the tenant a task is for, from its Tenant field: 0 for a
 // platform task. A malformed or platform value is an error.
 func TenantOf(task agentprotocol.Task) (int64, error) {
@@ -215,7 +219,9 @@ func Check(task agentprotocol.Task) (Need, error) {
 			return Need{}, refuse("a Compose project outside the tenant")
 		}
 		switch task.Action {
-		case "validate", "deploy", "create", "pull", "images", "down":
+		case "validate", "deploy", "create", "images", "down":
+		case "pull":
+			return Need{}, refuse(noPulls)
 		default:
 			return Need{}, refuse("this Compose operation")
 		}

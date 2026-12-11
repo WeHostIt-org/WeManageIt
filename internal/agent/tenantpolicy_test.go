@@ -168,6 +168,8 @@ func TestTenantTaskRefused(t *testing.T) {
 		"image reserved label":  {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"evil"`, 1))},
 		"image compose label":   {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"claims"`, 1))},
 		"image not on server":   {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"missing"`, 1))},
+		"pull":                  {Kind: "docker", Method: "POST", Path: "/images/create?fromImage=nginx"},
+		"internal pull":         {Kind: "docker", Method: "POST", Path: "/images/create?fromImage=10.0.0.5:5000/app"},
 		"image path trick":      {Kind: "docker", Method: "POST", Path: create, Body: []byte(strings.Replace(string(limitsBody("")), `"nginx"`, `"a/../../containers/mine"`, 1))},
 	}
 	for name, task := range cases {
@@ -202,7 +204,6 @@ func TestTenantTaskAllowed(t *testing.T) {
 		"connect":        {Kind: "docker", Method: "POST", Path: "/networks/mine/connect", Body: []byte(`{"Container":"mine"}`), Tenant: "7"},
 		"volume":         {Kind: "docker", Method: "DELETE", Path: "/volumes/t7-data", Tenant: "7"},
 		"own port again": {Kind: "docker", Method: "POST", Path: "/containers/create?name=t7-web", Body: limitsBody(`,"PortBindings":{"80/tcp":[{"HostPort":"7000"}]}`), Tenant: "7"},
-		"pull":           {Kind: "docker", Method: "POST", Path: "/images/create?fromImage=nginx", Tenant: "7"},
 	} {
 		if _, err := c.tenantTask(context.Background(), task); err != nil {
 			t.Errorf("%s: %v", name, err)
