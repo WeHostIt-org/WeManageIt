@@ -48,9 +48,12 @@ var rightScopes = map[string]Scope{
 	"changes.override":     TenantSafe,
 	"costs.read":           TenantSafe,
 	"costs.manage":         PlatformOnly, // currency rates and Cost settings are platform-wide
-	"cloud.read":           TenantSafe,   // the tenant's provider connections and the cloud servers of its Servers
-	"cloud.provision":      TenantSafe,   // within the tenant's own connections' rails
-	"cloud.destroy":        TenantSafe,   // only servers WeManageIt created on the tenant's connections
+	// Cloud is installation-wide until it is tenant-aware: one kill switch,
+	// settings and installation ID, every connection listed to readers,
+	// and provision and destroy acting on any connection's servers.
+	"cloud.read":      PlatformOnly,
+	"cloud.provision": PlatformOnly,
+	"cloud.destroy":   PlatformOnly,
 	"restore.destructive":  TenantSafe,
 	"backup.delete":        TenantSafe,
 	"recovery.export":      PlatformOnly, // database backups hold every tenant
