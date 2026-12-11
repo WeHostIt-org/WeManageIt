@@ -1,0 +1,37 @@
+{
+  "id": "renderer",
+  "name": "Renderer",
+  "category": "observability",
+  "summary": "A headless Chromium that Core drives to draw dashboards and panels as PNG images and PDF files.",
+  "improves": "Download a dashboard or panel as PNG or PDF from its Share menu. Core loads only its own pages in the browser, as the person who asked, and refuses every request to any other address.",
+  "upstream": "https://github.com/chromedp/docker-headless-shell",
+  "source": "https://github.com/chromedp/docker-headless-shell",
+  "license": "BSD-3-Clause (Chromium)",
+  "version": "160.0.8195.19",
+  "optIn": true,
+  "footprint": {
+    "cpu": "0.5–2 vCPU while drawing",
+    "memory": "200 MB idle, up to the memory limit while drawing",
+    "disk": "None kept",
+    "note": "It keeps nothing: each drawing runs in a fresh browser context that is thrown away. Core draws at most two at a time."
+  },
+  "limits": {"memory": "1g", "cpus": "2", "pids": 512},
+  "integration": {
+    "state": "available",
+    "summary": "Connected: with rendering allowed in Settings › Observability › Dashboard Sharing, Share › Image or PDF on a dashboard or panel draws it here. Core gives the browser a one-time credential for that drawing only, adds it to Core's own requests, and blocks every other request the page makes.",
+    "design": "docs/DASHBOARDS.md",
+    "usedBy": [
+      {"feature": "Share › Image or PDF: a dashboard or one panel as PNG or PDF", "state": "available"},
+      {"feature": "Scheduled reports with a PDF attached", "state": "planned"}
+    ]
+  },
+  "connect": [
+    "Core connects to the browser's DevTools at http://${BIND_ADDRESS}:${PORT}",
+    "The browser must reach Core's public address to load the page it draws"
+  ],
+  "note": "The DevTools port has no password: keep the listen address at 127.0.0.1 when Core runs on this server, or use a private address only Core reaches. Core does not use a Renderer that listens on every address or a public one.",
+  "parameters": [
+    {"name": "BIND_ADDRESS", "label": "Listen address", "description": "Host address to publish the DevTools port on. Keep 127.0.0.1 when Core runs on this server; otherwise a private address only Core reaches.", "default": "127.0.0.1", "required": true},
+    {"name": "PORT", "label": "DevTools port", "type": "number", "default": "9222", "required": true}
+  ]
+}

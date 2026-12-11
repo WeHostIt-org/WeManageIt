@@ -54,7 +54,11 @@ export type TimeSettings = {
   refreshIntervals?: string[];
   fiscalYearStartMonth?: number;
   nowDelay?: string;
+  // The dashboard's own quick ranges, shown beside the time picker.
+  quickRanges?: QuickRange[];
 };
+
+export type QuickRange = { display: string; from: string; to: string };
 
 export type VariableOption = {
   text: string;
@@ -111,6 +115,11 @@ export type AnnotationQuery = {
   query?: string;
   target?: Record<string, unknown>;
   tags?: string[];
+  // Grafana: every tag must match unless matchAny; limit caps the count.
+  matchAny?: boolean;
+  limit?: number;
+  // Which panels show this query's annotations (Grafana's filter).
+  filter?: { exclude?: boolean; ids?: (string | number)[] };
   titleFormat?: string;
   textFormat?: string;
   [key: string]: unknown;

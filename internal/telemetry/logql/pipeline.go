@@ -15,6 +15,8 @@ import (
 
 // Entry is a line moving through a pipeline, with its extracted labels.
 type Entry struct {
+	// T is the line's time in nanoseconds since the epoch.
+	T      int64
 	Line   string
 	Labels map[string]string
 	// Value is set by unwrap.
@@ -74,7 +76,24 @@ func matchOffsets(filters []*LineFilter, line string) []model.Match {
 
 func (f *LineFilter) keep(line string) bool {
 	any := false
+	if f.IP {
+		for _, r := range f.nets {
+			if r.inLine(line) {
+				any = true
+				break
+			}
+		}
+		return any == (f.Op == "|=")
+	}
 	switch f.Op {
+	case "|>", "!>":
+		for _, p := range f.pats {
+			if p.match(line) != nil {
+				any = true
+				break
+			}
+		}
+		return any == (f.Op == "|>")
 	case "|=", "!=":
 		for _, v := range f.Values {
 			if strings.Contains(line, v) {
@@ -211,6 +230,19 @@ func (p *Parser) parse(e *Entry) {
 	}
 	switch p.Kind {
 	case "json", "unpack":
+		if p.Kind == "json" && len(p.Extract) > 0 {
+			var v any
+			if err := json.Unmarshal([]byte(e.Line), &v); err != nil {
+				e.Labels["__error__"] = "JSONParserErr"
+				return
+			}
+			for _, ex := range p.Extract {
+				if s, ok := jsonAt(v, ex.path); ok {
+					set(ex.Label, s)
+				}
+			}
+			return
+		}
 		var v any
 		if err := json.Unmarshal([]byte(e.Line), &v); err != nil {
 			e.Labels["__error__"] = "JSONParserErr"
@@ -237,7 +269,20 @@ func (p *Parser) parse(e *Entry) {
 		}
 		flatten("", obj, set)
 	case "logfmt":
-		for k, v := range logfmt(e.Line) {
+		kv := logfmt(e.Line)
+		if len(p.Extract) > 0 {
+			for _, ex := range p.Extract {
+				key := ex.Path
+				if key == "" {
+					key = ex.Label
+				}
+				if v, ok := kv[key]; ok {
+					set(ex.Label, v)
+				}
+			}
+			return
+		}
+		for k, v := range kv {
 			set(k, v)
 		}
 	case "regexp":
@@ -373,6 +418,9 @@ func (f *LabelFilter) test(e *Entry) bool {
 		v, present = e.Labels["__error__"], true
 	}
 	switch f.kind {
+	case "ip":
+		in := present && f.ipnet.contains(v)
+		return in == (f.Op == "=")
 	case "string":
 		switch f.Op {
 		case "=":
@@ -432,7 +480,13 @@ type patternPart struct {
 	capture string // "" for literal, "_" for skip
 }
 
-func compilePattern(s string) (*pattern, error) {
+func compilePattern(s string) (*pattern, error) { return compilePatternOf(s, true) }
+
+// compileLinePattern compiles a |> or !> line filter pattern, which needs
+// no named capture.
+func compileLinePattern(s string) (*pattern, error) { return compilePatternOf(s, false) }
+
+func compilePatternOf(s string, needCapture bool) (*pattern, error) {
 	p := &pattern{}
 	for len(s) > 0 {
 		i := strings.IndexByte(s, '<')
@@ -466,7 +520,7 @@ func compilePattern(s string) (*pattern, error) {
 			captures++
 		}
 	}
-	if captures == 0 {
+	if captures == 0 && needCapture {
 		return nil, fmt.Errorf("pattern needs at least one named capture")
 	}
 	return p, nil
@@ -503,91 +557,6 @@ func (p *pattern) match(line string) map[string]string {
 		}
 	}
 	return out
-}
-
-// template is a small text template: {{.name}}, {{ .name }}, {{__line__}},
-// {{__timestamp__}} and the pipes | ToUpper, | ToLower, | TrimSpace. It
-// reads only the entry's labels and line; nothing else is reachable.
-type template struct {
-	parts []tplPart
-}
-
-type tplPart struct {
-	lit   string
-	field string
-	pipes []string
-}
-
-func compileTemplate(s string) (*template, error) {
-	t := &template{}
-	for len(s) > 0 {
-		i := strings.Index(s, "{{")
-		if i < 0 {
-			t.parts = append(t.parts, tplPart{lit: s})
-			break
-		}
-		j := strings.Index(s[i:], "}}")
-		if j < 0 {
-			return nil, fmt.Errorf("unclosed {{ in template")
-		}
-		if i > 0 {
-			t.parts = append(t.parts, tplPart{lit: s[:i]})
-		}
-		inner := strings.TrimSpace(s[i+2 : i+j])
-		segs := strings.Split(inner, "|")
-		field := strings.TrimSpace(segs[0])
-		switch {
-		case strings.HasPrefix(field, "."):
-			field = field[1:]
-		case field == "__line__" || field == "__timestamp__":
-		default:
-			return nil, fmt.Errorf("unsupported template expression {{%s}}; use {{.label}}, {{__line__}} or {{__timestamp__}}", inner)
-		}
-		var pipes []string
-		for _, pp := range segs[1:] {
-			pp = strings.TrimSpace(pp)
-			switch pp {
-			case "ToUpper", "ToLower", "TrimSpace", "upper", "lower", "trim":
-				pipes = append(pipes, pp)
-			default:
-				return nil, fmt.Errorf("unsupported template function %q", pp)
-			}
-		}
-		t.parts = append(t.parts, tplPart{field: field, pipes: pipes})
-		s = s[i+j+2:]
-	}
-	return t, nil
-}
-
-func (t *template) render(e *Entry) string {
-	var b strings.Builder
-	for _, p := range t.parts {
-		if p.field == "" {
-			b.WriteString(p.lit)
-			continue
-		}
-		var v string
-		switch p.field {
-		case "__line__":
-			v = e.Line
-		case "__timestamp__":
-			v = ""
-		default:
-			v = e.Labels[p.field]
-		}
-		for _, pp := range p.pipes {
-			switch pp {
-			case "ToUpper", "upper":
-				v = strings.ToUpper(v)
-			case "ToLower", "lower":
-				v = strings.ToLower(v)
-			case "TrimSpace", "trim":
-				v = strings.TrimSpace(v)
-			}
-		}
-		b.WriteString(v)
-	}
-	return b.String()
 }
 
 // rangeValue computes a range aggregation over the entries of one window.

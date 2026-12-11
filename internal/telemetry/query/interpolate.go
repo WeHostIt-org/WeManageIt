@@ -33,6 +33,7 @@ const (
 	DialectSQL    Dialect = "sql" // quoted and escaped
 	DialectLucene Dialect = "lucene"
 	DialectRaw    Dialect = "raw"
+	DialectGlob   Dialect = "glob" // Graphite: {a,b}
 )
 
 // Globals computes the built-in variables for a range and interval.
@@ -125,6 +126,8 @@ func formatValues(vals []string, format string, dialect Dialect, name string, fr
 			format = "sqlstring"
 		case DialectLucene:
 			format = "lucene"
+		case DialectGlob:
+			format = "glob"
 		case DialectPromQL, DialectLogQL:
 			if len(vals) == 1 {
 				return regexpEscape(vals[0]), nil

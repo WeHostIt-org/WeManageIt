@@ -8,10 +8,18 @@ export type Point = { at: string | number | Date; value: number | null };
 export type Series = { label: string; points: Point[] };
 
 const H = 220,
-  left = 40,
+  minLeft = 40,
   right = 12,
   top = 12,
   bottom = 28;
+
+// yAxisLeft is the left margin that fits the widest y-axis label: the label
+// ends 6 px before the plot and keeps 2 px from the edge. Labels up to about
+// 34 px wide keep the usual 40 px margin.
+export function yAxisLeft(labels: string[]): number {
+  const widest = Math.max(0, ...labels.map((l) => l.length * 6.6));
+  return Math.max(minLeft, Math.ceil(widest + 6 + 2));
+}
 
 function stats(points: Point[]) {
   const values = points
@@ -230,6 +238,12 @@ export default function LineChart({
     .filter((p) => p.value !== null && Number.isFinite(p.value));
   if (!values.length || !Number.isFinite(t0) || !Number.isFinite(t1))
     return <p className="chart-empty">Not enough data yet.</p>;
+  const peak = Math.max(max, ...values.map((p) => p.value!));
+  const whole = values.every((p) => Number.isInteger(p.value));
+  const fitted = max === 0 ? niceTicks(0, peak, whole) : null,
+    top100 = fitted ? fitted[fitted.length - 1] : peak || 1;
+  const yTicks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
+  const left = yAxisLeft(yTicks.map((v) => axisNumber(Math.round(v))));
   const plot = W - left - right;
   // One instant (a single sample, without a window) gets a minute either
   // side, so it is drawn in the middle rather than at an edge.
@@ -238,10 +252,6 @@ export default function LineChart({
   const { ticks: rawTicks, format } = timeTicks(a, b, plot, utc);
   const span = b - a;
   const pointLabel = timeFormat(span > 36 * HOUR ? DAY : MIN, utc);
-  const peak = Math.max(max, ...values.map((p) => p.value!));
-  const whole = values.every((p) => Number.isInteger(p.value));
-  const fitted = max === 0 ? niceTicks(0, peak, whole) : null,
-    top100 = fitted ? fitted[fitted.length - 1] : peak || 1;
   const x = (at: Point["at"]) => left + ((time(at) - a) / span) * plot;
   const y = (v: number) => top + (1 - v / top100) * (H - top - bottom);
   // Labels that repeat or would touch are left out, and so are labels that
@@ -268,7 +278,6 @@ export default function LineChart({
       ? `${s.label}: current ${st.current.toFixed(1)}${unit}, average ${st.average.toFixed(1)}${unit}, peak ${st.peak.toFixed(1)}${unit}`
       : `${s.label}: no samples`;
   });
-  const yTicks = fitted ?? [0, 0.25, 0.5, 0.75, 1].map((f) => f * top100);
   return (
     <figure className="line-chart" ref={setBox}>
       <svg

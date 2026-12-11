@@ -33,6 +33,11 @@ type QueryRequest struct {
 	// Dashboard names the dashboard for $__dashboard and audit.
 	Dashboard string `json:"dashboard"`
 	TimeZone  string `json:"timezone"`
+	// RefreshMs is the viewer's refresh interval (0: not refreshing); a
+	// result is reused for at most a fifth of it (querycache.go).
+	RefreshMs int64 `json:"refreshMs"`
+	// NoCache reads afresh (the Query inspector's Refresh).
+	NoCache bool `json:"noCache"`
 }
 
 // PanelQuery is one panel's queries in a batch.
@@ -43,6 +48,12 @@ type PanelQuery struct {
 	IntervalMs    int64             `json:"intervalMs"`
 	TimeFrom      string            `json:"timeFrom"`  // relative override (1h)
 	TimeShift     string            `json:"timeShift"` // shift back (1d)
+	// CacheTimeout lets the panel's results be reused for longer (5m), up
+	// to an hour and never longer than the viewer's refresh interval.
+	CacheTimeout string `json:"cacheTimeout,omitempty"`
+	// CompareTo also runs the panel's queries this far back (1d, 1w) and
+	// draws them over the current range, as refId + "-compare".
+	CompareTo string `json:"compareTo,omitempty"`
 }
 
 // QueryResult holds each query's frames or error, by refId.
@@ -70,7 +81,10 @@ type target struct {
 	Hide          bool   `json:"hide"`
 	MaxDataPoints int    `json:"maxDataPoints"`
 	IntervalMs    int64  `json:"intervalMs"`
-	Datasource    struct {
+	// TimeShift runs this query over an earlier range (1d) and draws it
+	// over the current one.
+	TimeShift  string `json:"timeShift"`
+	Datasource struct {
 		UID  string `json:"uid"`
 		Type string `json:"type"`
 	} `json:"datasource"`
@@ -79,6 +93,7 @@ type target struct {
 func (m *Module) registerQuery(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/observe/query", m.query)
 	mux.HandleFunc("GET /api/observe/tail", m.tail)
+	m.registerStream(mux)
 	mux.HandleFunc("GET /api/observe/traces/{traceId}", m.trace)
 	mux.HandleFunc("GET /api/observe/history", m.history)
 	mux.HandleFunc("POST /api/observe/history", m.addHistory)
@@ -169,6 +184,9 @@ func (m *Module) resolve(r *http.Request, uid string, logs bool) (sources.Source
 		uid = query.UIDMetrics
 	}
 	needLogs := logs || uid == query.UIDLogs
+	if fs, ok := fixedOf(r); ok {
+		return m.resolveFixed(r.Context(), fs, uid, needLogs)
+	}
 	scope, err := query.ScopeFor(r, m.DB, needLogs)
 	if err != nil {
 		return nil, scope, err
@@ -242,7 +260,7 @@ func (m *Module) query(w http.ResponseWriter, r *http.Request) {
 	}
 	var out QueryResult
 	if len(req.Queries) > 0 {
-		out.Results = m.runQueries(ctx, r.WithContext(ctx), req, req.Queries, from, to, 0, 0)
+		out.Results = m.runQueries(ctx, r.WithContext(ctx), req, req.Queries, from, to, runOpts{})
 	}
 	if len(req.Panels) > 0 {
 		out.Panels = map[string]PanelRes{}
@@ -263,7 +281,7 @@ func (m *Module) query(w http.ResponseWriter, r *http.Request) {
 				if d, err := promql.ParseDuration(p.TimeShift); err == nil && p.TimeShift != "" {
 					pf, pt = pf.Add(-d), pt.Add(-d)
 				}
-				res := m.runQueries(ctx, r.WithContext(ctx), req, p.Queries, pf, pt, p.MaxDataPoints, p.IntervalMs)
+				res := m.runQueries(ctx, r.WithContext(ctx), req, p.Queries, pf, pt, p.opts())
 				mu.Lock()
 				out.Panels[p.ID] = PanelRes{Results: res, From: pf.UnixMilli(), To: pt.UnixMilli()}
 				mu.Unlock()
@@ -278,15 +296,43 @@ func (m *Module) query(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-// runQueries runs targets grouped by data source, concurrently (at most 4).
-func (m *Module) runQueries(ctx context.Context, r *http.Request, req QueryRequest, raw []json.RawMessage, from, to time.Time, maxPoints int, intervalMs int64) map[string]RefResult {
+// runOpts are a panel's query options.
+type runOpts struct {
+	maxPoints    int
+	intervalMs   int64
+	cacheTimeout time.Duration
+	compare      time.Duration
+	compareText  string
+}
+
+// runQueries runs targets grouped by data source and time shift,
+// concurrently, then the server-side expressions (data source __expr__)
+// over their results. Hidden queries run only when an expression reads
+// them, and their results are not returned.
+func (m *Module) runQueries(ctx context.Context, r *http.Request, req QueryRequest, raw []json.RawMessage, from, to time.Time, o runOpts) map[string]RefResult {
 	type group struct {
 		uid     string
+		shift   time.Duration
+		label   string
 		queries []sources.Query
 	}
 	groups := map[string]*group{}
 	var order []string
 	results := map[string]RefResult{}
+	add := func(uid string, shift time.Duration, label string, q sources.Query) {
+		k := uid + "\x00" + shift.String()
+		g := groups[k]
+		if g == nil {
+			g = &group{uid: uid, shift: shift, label: label}
+			groups[k] = g
+			order = append(order, k)
+		}
+		g.queries = append(g.queries, q)
+	}
+	var targets []target
+	var raws []json.RawMessage
+	exprs := map[string]*exprSpec{}
+	var exprOrder []string
 	for i, q := range raw {
 		var t target
 		if err := json.Unmarshal(q, &t); err != nil {
@@ -296,7 +342,29 @@ func (m *Module) runQueries(ctx context.Context, r *http.Request, req QueryReque
 		if t.RefID == "" {
 			t.RefID = string(rune('A' + i%26))
 		}
-		if t.Hide {
+		if isExprTarget(t) {
+			spec, err := parseExpr(q)
+			if err != nil {
+				if !t.Hide {
+					results[t.RefID] = RefResult{Error: err.Error(), Status: 400, Frames: []model.Frame{}}
+				}
+				continue
+			}
+			exprs[t.RefID] = spec
+			exprOrder = append(exprOrder, t.RefID)
+			if t.Hide {
+				// A hidden expression is neither returned nor evaluated
+				// unless another expression reads it.
+				spec.hidden = true
+			}
+			continue
+		}
+		targets = append(targets, t)
+		raws = append(raws, q)
+	}
+	needed := neededInputs(exprs)
+	for i, t := range targets {
+		if t.Hide && !needed[t.RefID] {
 			continue
 		}
 		uid := t.Datasource.UID
@@ -304,39 +372,61 @@ func (m *Module) runQueries(ctx context.Context, r *http.Request, req QueryReque
 			uid = query.UIDMetrics
 		}
 		if t.MaxDataPoints == 0 {
-			t.MaxDataPoints = maxPoints
+			t.MaxDataPoints = o.maxPoints
 		}
 		if t.IntervalMs == 0 {
-			t.IntervalMs = intervalMs
+			t.IntervalMs = o.intervalMs
 		}
-		g := groups[uid]
-		if g == nil {
-			g = &group{uid: uid}
-			groups[uid] = g
-			order = append(order, uid)
+		var shift time.Duration
+		label := ""
+		if t.TimeShift != "" {
+			d, err := promql.ParseDuration(strings.TrimPrefix(t.TimeShift, "-"))
+			if err != nil || d <= 0 {
+				results[t.RefID] = RefResult{Error: fmt.Sprintf("time shift %q is not a duration such as 1d", t.TimeShift), Status: 400, Frames: []model.Frame{}}
+				continue
+			}
+			shift, label = d, t.TimeShift
 		}
-		g.queries = append(g.queries, sources.Query{RefID: t.RefID, Raw: q, MaxDataPoints: t.MaxDataPoints, IntervalMs: t.IntervalMs})
+		sq := sources.Query{RefID: t.RefID, Raw: raws[i], MaxDataPoints: t.MaxDataPoints, IntervalMs: t.IntervalMs}
+		add(uid, shift, label, sq)
+		if o.compare > 0 && !t.Hide {
+			cq := sq
+			cq.RefID = t.RefID + compareSuffix
+			lbl := o.compareText
+			if label != "" {
+				lbl = fmtShift(shift + o.compare)
+			}
+			add(uid, shift+o.compare, lbl, cq)
+		}
 	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, uid := range order {
-		g := groups[uid]
+	for _, k := range order {
+		g := groups[k]
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			res := m.runGroup(ctx, r, req, g.uid, g.queries, from, to)
+			res := m.runGroup(ctx, r, req, g.uid, g.queries, from.Add(-g.shift), to.Add(-g.shift), o.cacheTimeout)
 			mu.Lock()
-			for k, v := range res {
-				results[k] = v
+			for ref, v := range res {
+				results[ref] = shiftResult(v, ref, g.shift, g.label)
 			}
 			mu.Unlock()
 		}()
 	}
 	wg.Wait()
+	if len(exprs) > 0 {
+		m.runExpressions(exprs, exprOrder, results, from, to)
+	}
+	for _, t := range targets {
+		if t.Hide {
+			delete(results, t.RefID)
+		}
+	}
 	return results
 }
 
-func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest, uid string, qs []sources.Query, from, to time.Time) map[string]RefResult {
+func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest, uid string, qs []sources.Query, from, to time.Time, cacheTimeout time.Duration) map[string]RefResult {
 	out := map[string]RefResult{}
 	fail := func(err error, status int) map[string]RefResult {
 		for _, q := range qs {
@@ -355,7 +445,9 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		return fail(sources.Error(err), 400)
 	}
 	logScope := scope
-	if uid == query.UIDLogs {
+	if fs, ok := fixedOf(r); ok {
+		logScope = fs.logs
+	} else if uid == query.UIDLogs {
 		// resolve already used the logs permission for wmi-logs.
 		logScope = scope
 	} else if ls, err := query.ScopeFor(r, m.DB, true); err == nil {
@@ -363,21 +455,18 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 	}
 	dialect := query.DialectPromQL
 	if k, ok := m.kindOf(ctx, uid); ok {
-		switch k.QueryLanguage {
-		case "sql", "influxql":
-			dialect = query.DialectSQL
-		case "lucene":
-			dialect = query.DialectLucene
-		case "logql":
-			dialect = query.DialectLogQL
-		case "json", "cloudwatch", "zabbix", "traceql", "inventory", "annotations":
-			dialect = query.DialectRaw
-		}
+		dialect = dialectOf(k.QueryLanguage)
+	}
+	// $__rate_interval follows the collection interval: the instance default
+	// for WeManageIt's own metrics, 15 s (Prometheus' default) elsewhere.
+	scrape := 15 * time.Second
+	if uid == query.UIDMetrics {
+		scrape = time.Duration(m.Current().interval()) * time.Second
 	}
 	// Interpolate variables in every string field of each target.
 	for i := range qs {
 		step := (sources.Request{From: from, To: to}).Step(qs[i])
-		vars := query.Merge(query.Globals(from, to, step, 15*time.Second, req.Dashboard, user(r).Username), req.Vars)
+		vars := query.Merge(query.Globals(from, to, step, scrape, req.Dashboard, user(r).Username), req.Vars)
 		raw, err := interpolateJSON(qs[i].Raw, vars, dialect, from, to)
 		if err != nil {
 			out[qs[i].RefID] = RefResult{Error: err.Error(), Status: 400}
@@ -386,29 +475,52 @@ func (m *Module) runGroup(ctx context.Context, r *http.Request, req QueryRequest
 		qs[i].Raw = raw
 	}
 	// Each query runs on its own, so one failing query does not hide the
-	// others' results.
+	// others' results. Identical queries share a read (querycache.go).
+	refresh := time.Duration(req.RefreshMs) * time.Millisecond
+	if floor := time.Duration(m.Current().minRefresh()) * time.Second; refresh > 0 && refresh < floor {
+		refresh = floor
+	}
+	viewer := ""
+	switch uid {
+	case query.UIDInventory, query.UIDAnnotations, query.UIDProfiles:
+		viewer = user(r).ID + "/" + user(r).Role
+	}
 	for _, q := range qs {
 		if _, failed := out[q.RefID]; failed {
 			continue
 		}
 		sreq := sources.Request{Queries: []sources.Query{q}, From: from, To: to, Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, UserID: user(r).ID, Dashboard: req.Dashboard}
-		frames, err := src.Query(ctx, sreq)
-		if err != nil {
-			status := 400
-			if errors.Is(err, context.DeadlineExceeded) {
-				err, status = errors.New("the query took longer than the time limit"), 504
+		run := func() RefResult {
+			frames, err := src.Query(ctx, sreq)
+			if err != nil {
+				status := 400
+				if errors.Is(err, context.DeadlineExceeded) {
+					err, status = errors.New("the query took longer than the time limit"), 504
+				}
+				return RefResult{Error: sources.Error(err).Error(), Status: status, Frames: []model.Frame{}}
 			}
-			out[q.RefID] = RefResult{Error: sources.Error(err).Error(), Status: status, Frames: []model.Frame{}}
+			res := RefResult{Frames: []model.Frame{}, Status: 200}
+			for _, f := range frames {
+				if f.RefID == "" {
+					f.RefID = q.RefID
+				}
+				res.Frames = append(res.Frames, f)
+			}
+			return res
+		}
+		if m.cache == nil {
+			out[q.RefID] = run()
 			continue
 		}
-		res := RefResult{Frames: []model.Frame{}, Status: 200}
-		for _, f := range frames {
-			if f.RefID == "" {
-				f.RefID = q.RefID
-			}
-			res.Frames = append(res.Frames, f)
+		window := cacheWindow(sreq.Step(q), refresh)
+		if cacheTimeout > window {
+			window = panelCacheWindow(cacheTimeout, refresh)
 		}
-		out[q.RefID] = res
+		key := cacheKeyInput{UID: uid, Raw: q.Raw, Points: q.MaxDataPoints, Interval: q.IntervalMs, From: from.UnixMilli(), To: to.UnixMilli(),
+			Scope: scope, LogScope: logScope, AdHoc: req.AdHoc, Dashboard: req.Dashboard, Viewer: viewer}.key(window)
+		// The key holds the target with its refId, so a shared result's
+		// frames already carry this query's refId.
+		out[q.RefID] = m.cache.do(key, window, req.NoCache, run)
 	}
 	for _, q := range qs {
 		if _, ok := out[q.RefID]; !ok {
@@ -505,6 +617,17 @@ func (m *Module) tail(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
+	// Like panel streams, a tail closes when its session ends or its
+	// person's access goes.
+	var session func(context.Context) error
+	if m.SessionCheck != nil {
+		session = m.SessionCheck(r)
+	}
+	sockets := m.Sockets
+	if sockets == nil {
+		sockets = platform.Live
+	}
+	defer sockets.Add(platform.LiveSocket{Kind: "observe-tail", UserID: user(r).ID, Grant: platform.LiveGrant(r), Check: session, Close: func(string) { cancel() }})()
 	ch, err := m.Engine.TailExpr(ctx, scope, parsed.Log)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -524,6 +647,11 @@ func (m *Module) tail(w http.ResponseWriter, r *http.Request) {
 			fl.Flush()
 			return
 		case <-beat.C:
+			if session != nil && session(ctx) != nil {
+				fmt.Fprint(w, "event: end\ndata: {}\n\n")
+				fl.Flush()
+				return
+			}
 			fmt.Fprint(w, ": heartbeat\n\n")
 			fl.Flush()
 		case l, ok := <-ch:
@@ -629,4 +757,23 @@ func (m *Module) deleteHistory(w http.ResponseWriter, r *http.Request) {
 
 func wantsArrow(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "application/vnd.apache.arrow.stream")
+}
+
+// dialectOf is how a data source kind's query language formats multi-value
+// variables: SQL lists, Lucene and LogQL alternations, Graphite globs, and
+// raw text for JSON targets; anything else is PromQL.
+func dialectOf(lang string) query.Dialect {
+	switch lang {
+	case "sql", "influxql":
+		return query.DialectSQL
+	case "lucene":
+		return query.DialectLucene
+	case "logql":
+		return query.DialectLogQL
+	case "graphite":
+		return query.DialectGlob
+	case "json", "cloudwatch", "zabbix", "traceql", "inventory", "annotations", "cloudmonitoring", "azuremonitor", "googlesheets", "csv":
+		return query.DialectRaw
+	}
+	return query.DialectPromQL
 }

@@ -21,7 +21,7 @@ import (
 
 func init() {
 	for _, t := range []NodeType{eventTrigger{}, notifyTrigger{}, procedureNode{}, stackNode{}, commandNode{}, incidentNode{}, alertNode{},
-		runbookNode{}, changeCheckNode{}, observeNode{}, inventoryNode{}} {
+		runbookNode{}, changeCheckNode{}, observeNode{}, observeWriteNode{}, inventoryNode{}} {
 		registerNode(t)
 	}
 }
@@ -871,6 +871,89 @@ func (observeNode) Check(n *Node, problem func(string, ...any)) {
 	if s := paramString(n, "source"); s != "" && s != "metrics" && s != "logs" {
 		problem("the source is metrics or logs")
 	}
+}
+
+// --- Write to Observe ---------------------------------------------------------
+
+type observeWriteNode struct{}
+
+func (observeWriteNode) Spec() NodeSpec {
+	metrics, logs := show("kind", "metric"), show("kind", "log")
+	return NodeSpec{Type: "wmi.observe.write", Version: 1, Title: "Write to Observe", Group: "wmi", Mode: "perItem", PerItem: true, Docs: "flow-nodes/write-observe.md",
+		Description: "Writes a metric sample or a log line to Observe with the run's own identity, labelled with a Server the run may change.",
+		Parameters: []ParamSpec{
+			{Name: "kind", Label: "Write", Type: "options", Options: []string{"metric", "log"}, Default: "metric"},
+			{Name: "environment", Label: "Server", Type: "string", Description: "The Server's ID; the data is labelled with it. Empty writes instance-level data, which needs an administrator."},
+			{Name: "name", Label: "Metric name", Type: "string", ShowWhen: metrics},
+			{Name: "value", Label: "Value", Type: "number", ShowWhen: metrics},
+			{Name: "counter", Label: "Counter", Type: "boolean", ShowWhen: metrics, Description: "Store as a counter instead of a gauge."},
+			{Name: "body", Label: "Log line", Type: "string", ShowWhen: logs},
+			{Name: "level", Label: "Level", Type: "options", Options: []string{"auto", "debug", "info", "warn", "error"}, Default: "auto", ShowWhen: logs, Description: "auto finds it in the line."},
+			{Name: "labels", Label: "Labels", Type: "object", Description: "Label names and values, such as {\"job\": \"backup\"}."},
+		}}
+}
+func (observeWriteNode) Ports(*Node) ([]string, []string) { return mainHandle, mainHandle }
+func (observeWriteNode) Check(n *Node, problem func(string, ...any)) {
+	switch paramString(n, "kind") {
+	case "", "metric":
+		required(n, problem, "name", "name the metric")
+	case "log":
+		required(n, problem, "body", "write the log line")
+	default:
+		problem("write a metric or a log")
+	}
+}
+
+func (observeWriteNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
+	r := c.r
+	u, err := r.wmiActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := c.Params()
+	if err != nil {
+		return nil, err
+	}
+	labels := map[string]string{}
+	if m, ok := p["labels"].(map[string]any); ok {
+		for k, v := range m {
+			labels[k] = str(v)
+		}
+	}
+	body := map[string]any{"environmentId": str(p["environment"])}
+	if str(p["kind"]) == "log" {
+		level := str(p["level"])
+		if level == "auto" {
+			level = ""
+		}
+		body["logs"] = []any{map[string]any{"body": str(p["body"]), "level": level, "labels": labels}}
+	} else {
+		v, ok := num(p["value"])
+		if !ok {
+			return nil, errors.New("the value is not a number")
+		}
+		typ := "gauge"
+		if counter, _ := p["counter"].(bool); counter {
+			typ = "counter"
+		}
+		body["metrics"] = []any{map[string]any{"name": str(p["name"]), "value": v, "labels": labels, "type": typ}}
+	}
+	var res struct {
+		Accepted   int `json:"accepted"`
+		Rejected   int `json:"rejected"`
+		Rejections []struct {
+			Reason string `json:"reason"`
+		} `json:"rejections"`
+	}
+	if err := r.api(ctx, u, http.MethodPost, "/api/observe/write", body, &res); err != nil {
+		return nil, err
+	}
+	if res.Rejected > 0 && len(res.Rejections) > 0 {
+		return nil, errors.New("Observe refused it: " + res.Rejections[0].Reason)
+	}
+	item := cloneItem(c.input0()[0])
+	item.JSON["observe"] = map[string]any{"accepted": res.Accepted}
+	return one([]Item{item}), nil
 }
 
 // frame is a columnar Observe frame.

@@ -38,6 +38,7 @@ import {
 import { lineDiff, hunks } from "./diff";
 import { refreshChoices, timeZones } from "./time";
 import { HelpTip } from "../../components/HelpTip";
+import { Look } from "./DashboardLook";
 
 const paletteNames = [
   "blue",
@@ -169,6 +170,7 @@ export default function DashboardSettings({
         onChange={setTab}
         tabs={[
           { id: "general", label: "General" },
+          { id: "look", label: "Look" },
           {
             id: "variables",
             label: `Variables ${draft.variables?.length ?? 0}`,
@@ -186,6 +188,7 @@ export default function DashboardSettings({
         {tab === "general" && (
           <General draft={draft} set={set} folders={folders} />
         )}
+        {tab === "look" && <Look draft={draft} set={set} />}
         {tab === "variables" && (
           <Variables
             value={draft.variables ?? []}
@@ -1075,7 +1078,59 @@ function Annotations({
                     }
                   />
                 </Field>
-              ) : (
+              ) : null}
+              {builtin && (a.tags ?? []).length > 1 && (
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={!!a.matchAny}
+                    onChange={(e) =>
+                      set(i, { matchAny: e.target.checked || undefined })
+                    }
+                  />{" "}
+                  Match any tag (otherwise all)
+                </label>
+              )}
+              <Field
+                label="Panels"
+                hint="Panel IDs, comma separated; empty shows it on every panel"
+              >
+                <input
+                  value={(a.filter?.ids ?? []).join(", ")}
+                  onChange={(e) => {
+                    const ids = e.target.value
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    set(i, {
+                      filter: ids.length
+                        ? { exclude: !!a.filter?.exclude, ids }
+                        : undefined,
+                    });
+                  }}
+                />
+              </Field>
+              {(a.filter?.ids ?? []).length > 0 && (
+                <Field label="Those panels">
+                  <select
+                    value={a.filter?.exclude ? "exclude" : "include"}
+                    onChange={(e) =>
+                      set(i, {
+                        filter: {
+                          ids: a.filter?.ids ?? [],
+                          exclude: e.target.value === "exclude",
+                        },
+                      })
+                    }
+                  >
+                    <option value="include">Show it only on them</option>
+                    <option value="exclude">
+                      Show it on every other panel
+                    </option>
+                  </select>
+                </Field>
+              )}
+              {builtin ? null : (
                 <Field
                   helpDoc="dashboard"
                   label="Query"

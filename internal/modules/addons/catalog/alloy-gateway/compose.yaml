@@ -9,17 +9,24 @@ services:
       - --disable-reporting
       - /etc/alloy/config.alloy
     environment:
-      # Read by the configuration with sys.env, so neither appears in it.
+      # Read by the configuration with sys.env, so none appears in it.
       WMI_INGEST_TOKEN: ${WMI_INGEST_TOKEN}
       WMI_CORE_CA: ${CORE_CA}
+      WMI_STATSD_TOKEN: ${WMI_STATSD_TOKEN}
+      WMI_GRAPHITE_TOKEN: ${WMI_GRAPHITE_TOKEN}
     configs:
       - source: alloy
         target: /etc/alloy/config.alloy
+      - source: statsd-mapping
+        target: /etc/alloy/statsd-mapping.yml
     ports:
       - "${BIND_ADDRESS}:${OTLP_GRPC_PORT}:4317"
       - "${BIND_ADDRESS}:${OTLP_HTTP_PORT}:4318"
       - "${BIND_ADDRESS}:${SYSLOG_PORT}:1514/tcp"
       - "${BIND_ADDRESS}:${SYSLOG_PORT}:1514/udp"
+      # StatsD: Alloy listens only when a StatsD listener is chosen.
+      - "${BIND_ADDRESS}:${STATSD_PORT}:9125/tcp"
+      - "${BIND_ADDRESS}:${STATSD_PORT}:9125/udp"
     read_only: true
     cap_drop:
       - ALL
@@ -29,8 +36,33 @@ services:
       - /tmp
     volumes:
       - data:/var/lib/alloy/data
+  # Graphite plaintext. Without a Graphite listener it listens only inside
+  # its own container, so the published port reaches nothing.
+  graphite:
+    image: prom/graphite-exporter:v0.17.0@sha256:c1a266f63a84fd11048ab6ad1552a4c497b14522d02823925247698e41eeac2b
+    restart: unless-stopped
+    command:
+      - --graphite.listen-address=${GRAPHITE_LISTEN}
+      - --graphite.mapping-config=/etc/graphite/mapping.yml
+      - --graphite.sample-expiry=5m
+      - --web.listen-address=:9108
+    configs:
+      - source: graphite-mapping
+        target: /etc/graphite/mapping.yml
+    ports:
+      - "${BIND_ADDRESS}:${GRAPHITE_PORT}:9109/tcp"
+      - "${BIND_ADDRESS}:${GRAPHITE_PORT}:9109/udp"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
 configs:
   alloy:
     content: ${ALLOY_CONFIG}
+  statsd-mapping:
+    content: ${STATSD_MAPPING}
+  graphite-mapping:
+    content: ${GRAPHITE_MAPPING}
 volumes:
   data:
