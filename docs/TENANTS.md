@@ -10,7 +10,7 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 
 | Who | What |
 | --- | --- |
-| Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations |
+| Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations, offer servers to tenants |
 | Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
 | Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
@@ -123,6 +123,19 @@ To set them, open **Security & access → Tenants**:
 Use is counted from what each tenant has, every 15 minutes, and kept for 400 days. When a tenant first reaches a warning level or a limit, its Owners get a notification in the tenant, and platform administrators get a **Tenant Quota Reached** notification ([Notifications](NOTIFICATIONS.md)).
 
 Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily`; WeManageIt itself holds no prices or invoices.
+
+## Servers for Tenants
+
+A server takes no tenant work until platform staff with **Tenant Administration** offer it, on the **Servers** tab of the Tenants page:
+
+- **Platform Only**: the default. No tenant work runs on it.
+- **Shared**: every tenant may run work there. Each tenant's containers, networks and volumes are named and labelled for it, every container must set memory, CPU and process limits, and anything that reaches the server itself (privileged containers, host paths, the Docker socket, host networking, devices, extra capabilities, other tenants' objects) is refused. Images and disk are shared on the server; see the threat model in [TENANCY.md](TENANCY.md#shared-nodes-threat-model-tn5).
+- **Dedicated**: only one tenant runs work there. Use it for tenants that need private images, fixed ports or guaranteed capacity.
+
+Before saving, WeManageIt asks the server's agent what runs there, so the server must be online. A server with another tenant's containers cannot be dedicated. Ending a dedication, or taking a server back, while tenant containers run there asks you to type the server's name; those containers keep running. Each change needs a recent sign-in and is recorded in the platform's trail and in the Activity of a tenant that gains or loses a dedication.
+
+Tenant work goes only to servers whose agent enforces the tenant rules; the Servers tab marks older agents **Needs an upgrade for tenants**. Upgrading the agent is enough.
+
 ## Activity
 
 Every change to a tenant is recorded twice: in the platform's audit trail and in the tenant's own **Activity**, which its Owners and Admins read. A tenant's Activity never names another tenant.

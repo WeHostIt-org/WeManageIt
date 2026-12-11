@@ -264,3 +264,20 @@ export type OwnUsage = {
   usage: Meter[];
   history: { day: string; values: Record<string, number> }[];
 };
+
+/** A server and how it is offered to tenants (GET /api/tenancy/nodes). */
+export type NodeMode = "platform" | "shared" | "dedicated";
+export type TenantNode = {
+  id: string;
+  name: string;
+  mode: NodeMode;
+  tenantId: number | null;
+  tenantName: string;
+  tenantSlug: string;
+  online: boolean;
+  ready: boolean;
+  version: number;
+  changedAt?: string | null;
+  changedBy: string;
+};
+export type TenantNodeSaved = { node: TenantNode; remaining: string[] };

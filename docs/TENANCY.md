@@ -332,8 +332,9 @@ Both live in `tenant_sections` (platform-global, one row per tenant, audience an
 | Live updates (`/api/events`, `/api/ws`) | Closed | Events are fanned out per person, not per tenant; confined writes publish nothing |
 | Groups, IAM, resource permissions | Closed | Groups become per-tenant objects with identity per tenant (TN4) |
 | MCP and MCP keys | Closed | Tools reach modules that are still closed |
-| Servers, stacks, containers, Swarms, Kubernetes, terminals, files, packages, Fail2ban, backups, Proxmox (node-level modules) | Closed | Nodes are shared by default; how a tenant is given part of a shared node (containers, servers as resources) is TN5's data-plane work, and nothing short of that keeps one tenant off another's workload on the same node |
-| Flows, Actions, Automation, schedules, webhooks | Closed | Runs reach nodes and platform resources; matching Flows to the event's tenant is TN5 |
+| Servers, stacks, containers (node-level modules) | Closed | TN5 puts the data plane in place: every task Core sends for a tenant is gated and prepared, and the agent re-checks it ([The workload policy](#the-workload-policy)). The modules' own reads are not yet scoped: the Servers list and a server's page read `environments` and the agents' snapshots as the platform, and Stacks read `stacks` rows and stack values that are still filtered by nothing but the platform. They open when their reads are confined to the servers offered to the tenant and their pages are covered by `TestTenancyOpenModules` |
+| Swarms, Kubernetes, terminals, files, packages, Fail2ban, CrowdSec, firewall, backups of host paths, Proxmox, host scripts | Closed, and refused by the workload policy | They act on the node, not on a tenant's containers; a shared node cannot give them to a tenant |
+| Flows, Actions, Automation, schedules, webhooks | Closed | Runs reach nodes and platform resources; matching Flows to the event's tenant is still to do. A run made in a tenant's context now reaches only nodes offered to the tenant, under the workload policy |
 | Observe, uptime, status pages, incidents, alerts, compliance, vulnerabilities, inventory, costs, changes, builds, databases, websites, plugins, AI | Closed | Each needs its background producers, loops and caches scoped before it can open completely |
 
 Closed modules are not hidden behind a menu only: their routes answer 404 inside tenants, for sessions and keys alike.
@@ -636,6 +637,15 @@ Options taken from the plan's recommendations in TN4:
 - Notices through the existing notification catalog: the tenant inbox for owners, a `tenant_quota` alert for platform staff.
 - No billing in Core: no prices, invoices or payment data; a usage API for an outside billing system.
 
+Options taken from the plan's recommendations in TN5:
+
+- One workload policy, an allow-list, in a package both Core and the agent build (`internal/tenancy/workload`), enforced at the one place Core queues agent tasks and again on the agent, rather than checks in each module.
+- Names and labels set by Core (`t<tenant>-<name>`, `io.wemanageit.tenant`); the tenant is part of the signed task, and the agent checks it against each object's label.
+- Compose files refused when they use anything the validator does not model: `extends`, `include`, interpolation (any `$`), anchors, aliases and merge keys, profiles, `build`, secrets and configs, and every unknown key.
+- Shared nodes by default as the owner decided, read as: offering a server to tenants defaults to shared, and dedicated is the option. A server not offered at all takes no tenant work (deny by default).
+- A dedication is refused while another tenant's containers run on the server; release with tenant containers present needs the server's name typed; nothing is moved or stopped automatically.
+- Agents report the policy version they enforce (`X-WMI-Agent-Tenancy`) and Core gates tenant work on it, so the agent protocol stays compatible.
+- tenant_id indexes built online at start, never in a migration transaction.
 Where the plan and the code disagreed, the code was followed: the plan placed domain-based tenant resolution and a tenant-scoped identity right in TN2. Domains need verification and a takeover story and the identity providers they would route to are per-tenant (TN4), so TN2 resolves tenants by path, header and session only; tenant administration uses tenant roles because people and providers remain platform-wide until TN4.
 
 ### Where the plan and the code differ
@@ -645,6 +655,7 @@ Where the plan and the code disagreed, the code was followed: the plan placed do
 - **Search, Ctrl+K, Quick Access and activity feeds scoped.** The plan scopes them in TN3. The search index is not tenant-scoped (TN5 in the code's plan), so they stay closed inside tenants rather than open unscoped. A tenant's own Activity is scoped (TN2).
 - **MCP keys.** Closed until the modules their tools reach are open.
 - **Quota kinds (TN4).** The plan lists containers, log and metric retention and ingest, plugin instances, concurrent sessions, Flow concurrency and fair queueing, and agent message rates. Containers have no table of their own (they are read from the nodes, which are shared, TN5); retention and ingest are Observe's store (TN5); plugin instances are platform-global; sessions, backup storage and AI tokens are metered and warn but are not refused, because refusing them would sign people out, fail backups or stop Flows midway. Flow concurrency and fair queueing need the job dispatcher to know tenants, which it does not yet. The API rate is per Core, not cluster-wide (no shared counter in Valkey yet).
+- **Scoping shared services and opening modules (TN5).** The plan scopes search, live events, caches, background producers, logs and metrics, files, backups and secrets per tenant in TN5 and then opens modules. This branch stops after the data plane and dedicated nodes: those services stay closed inside tenants, exactly as in TN3, so nothing is opened unscoped. See [Remaining work by phase](#remaining-work-by-phase).
 - **Where usage shows.** The plan puts tenant usage on the tenant's Overview; it is its own section, Usage, which Billing members see as well as Owners and Admins, and which the platform can withhold.
 
 ## Open questions
@@ -656,6 +667,8 @@ Where the plan and the code disagreed, the code was followed: the plan placed do
 - **Quota counting cost.** Each limited row counts its tenant's rows again. Since TN5 the count uses an index on `tenant_id` ([Indexes on tenant_id](#indexes-on-tenant_id)), so it reads only the tenant's own rows, but a bulk insert of n rows into one limited tenant still costs about n²/2 index entries. A statement-level check or a per-tenant counter row would make it linear; both change how the triggers work.
 - **Upserts at a limit.** `INSERT … ON CONFLICT DO UPDATE` fires the insert check before the conflict is found, so at a limit it is refused even when it would only update an existing row. No route of a tenant does this today; a module opened later that upserts tenant rows would need an update instead.
 - **Cost for single-tenant installations.** The triggers exist whether or not a tenant does; for the platform's rows they cost the `WHEN` test only (measured about 2 µs a row on a bulk insert into `environments`). Installing them only once a tenant has limits would remove that, at the price of DDL while Core runs.
+- **Shared by default.** The owner chose shared nodes by default. This branch reads that as the default way to offer a server, not that every server takes tenant work as soon as tenancy is on: the platform's servers stay its own until offered. If every server should be shared from the start, the default row could be `shared`; that exposes the platform's own containers' ports and names to tenant work on the same server.
+- **Ports on shared nodes.** Host ports are first come, first served, and a stopped container does not hold its port. Reserving ports per tenant, or refusing published ports on shared nodes, are product choices.
 - **What the API rate counts.** It is a fixed calendar minute per Core, and every request the gate admits counts, including ones a handler then refuses; any member can spend the minute for the others. Per-member shares, or counting writes only, are product choices.
 
 ## Remaining work by phase
@@ -663,4 +676,4 @@ Where the plan and the code disagreed, the code was followed: the plan placed do
 - **TN2** (done): see [What TN2 puts in place](#what-tn2-puts-in-place). Tenant domains moved to TN4 with per-tenant identity.
 - **TN3** (done): see [What TN3 puts in place](#what-tn3-puts-in-place). Still to open, module by module, with the same harness: every closed module above whose data and background work can be confined; composite `(tenant_id, …)` indexes as each opens.
 - **TN4** (this branch, quotas): see [What TN4 puts in place](#what-tn4-puts-in-place). Still to come: per-tenant identity providers and groups, tenant domains (verified), support consent, quotas for containers, retention and Flow concurrency, and a cluster-wide API rate.
-- **TN5**: plugins (tokens and dynamic tables), Data Tables and Pipelines' dynamic tables, Observe telemetry, search indexes, `aci_connections` rename.
+- **TN5** (this branch, part one): the shared-node threat model, the workload policy in Core and the agent, the Core gate on every tenant task, dedicated and shared nodes, and the `tenant_id` indexes. Still to come, in order: scope the shared services by tenant (the search index, live events and the websocket, the `securityPolicy` and `accessSettings` caches, background producers and leader loops, Observe logs and metrics and the telemetry `tenant` label, files, backups, secrets); then open Servers and Stacks reads for the servers offered to a tenant, then logs and metrics, each with `AppGrants`, confinement and `TestTenancyOpenModules` checks; relax the policy on dedicated nodes; plugins (tokens and dynamic tables), Data Tables and Pipelines' dynamic tables, the `aci_connections` rename.

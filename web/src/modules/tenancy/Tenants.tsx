@@ -30,6 +30,7 @@ import {
 } from "./panels";
 import { PlatformSectionsPanel } from "./open";
 import { PlansPanel, QuotaPanel, UsageOverviewPanel } from "./quotas";
+import { NodesPanel } from "./nodes";
 import {
   statusLabels,
   statusTone,
@@ -157,9 +158,11 @@ export default function Tenants() {
           { id: "tenants", label: "Tenants", badge: tenants?.length },
           { id: "plans", label: "Plans" },
           { id: "usage", label: "Usage" },
+          { id: "servers", label: "Servers" },
         ]}
       >
         {view === "plans" && <PlansPanel />}
+        {view === "servers" && <NodesPanel tenants={tenants ?? []} />}
         {view === "usage" && <UsageOverviewPanel onOpen={setOpen} />}
         {view === "tenants" &&
           (tenants === null ? (
