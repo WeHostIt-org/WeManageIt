@@ -125,12 +125,17 @@ export function TenantSwitcher({ me }: { me: TenancyMe }) {
   );
   if (options.length < 2) return null;
   const current = me.current?.id ?? 1;
+  // A long name is cut short in the top bar: the full one is in the tip.
+  const name =
+    current === 1
+      ? "Platform"
+      : (options.find((o) => o.id === current)?.name ?? "");
   return (
     <label className="tenancy-switcher">
       <Building2 size={16} aria-hidden="true" />
       <select
         aria-label="Tenant"
-        title={error || "Switch tenant"}
+        title={error || "Tenant: " + name}
         value={String(current)}
         onChange={(e) => {
           const t = options.find((o) => String(o.id) === e.target.value);
@@ -237,11 +242,19 @@ export function TenantShell({
         </div>
         <div className="tenancy-topbar-actions">
           <TenantSwitcher me={me} />
-          <span className="muted">
+          <span
+            className="muted"
+            title={`${user.displayName || user.username} · ${describeAccess(current)}`}
+          >
             {user.displayName || user.username} · {describeAccess(current)}
           </span>
-          <button type="button" onClick={onLogout}>
-            <LogOut size={16} aria-hidden="true" /> Sign Out
+          <button
+            type="button"
+            className="tenancy-sign-out"
+            title="Sign Out"
+            onClick={onLogout}
+          >
+            <LogOut size={16} aria-hidden="true" /> <span>Sign Out</span>
           </button>
         </div>
       </header>

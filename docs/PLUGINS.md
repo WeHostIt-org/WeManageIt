@@ -67,6 +67,16 @@ When a catalog offers a newer version, the plugin appears under **Updates**. The
 
 **Uninstall** removes the plugin's page and its saved connection, including secrets. Nothing the plugin changed in other systems is undone.
 
+### Retired plugins
+
+A catalog can retire a plugin it no longer offers, for example because WeManageIt now does what it did. A retired plugin is listed only while it is installed: its card and page say **Retired** with the reason (for the CrowdSec plugin, **Retired: Built into Core**), and its page says what to do instead. It has no **Review & Install**, and installing it anew is refused. An installation keeps working: it can still be updated to a newer version the catalog lists, and **Uninstall** removes it as usual. WeManageIt 1.35 and earlier read the frozen `v2` channel and still offer it.
+
+Retired official plugins:
+
+| Plugin | Reason | Instead |
+|---|---|---|
+| CrowdSec | Built into Core | [CrowdSec](CROWDSEC.md): add the Local API the plugin used with **Add Connection** on **Security & Access → CrowdSec**, check its decisions there, then uninstall the plugin. |
+
 ### Catalogs
 
 **Marketplace → Catalogs** lists the official catalog and the ones you add.
@@ -494,6 +504,8 @@ wmi plugin index site --key catalog.key --name "Example plugins"
 The index also names a channel (`--channel`, `stable` by default), a serial (the time it was written) and an expiry date (`--days`, 30 by default). Publish the index again before it expires, for example from a scheduled pipeline, or WeManageIt stops offering its plugins. Keep each catalog address on one channel: WeManageIt refuses an index for another channel, or one older than the last it read.
 
 A catalog entry written for a newer plugin API than a WeManageIt implements is left out there, with a note asking to update WeManageIt. WeManageIt versions before plugin API 2 instead refuse the whole catalog, so publish newer plugins in a separate catalog, as the official one does with its `stable`, `v2` and `v3` channels.
+
+An entry may also carry `retired`, a short reason (up to 40 characters), and `retiredNote`, what to do instead (up to 300): WeManageIt then treats the plugin as [retired](#retired-plugins). The official catalog marks every entry of a retired plugin in its `v3` channel; WeManageIt 1.35 and earlier ignore both fields.
 
 To release a new version, pack it, run `index` again and upload both files. Keep the private key secret and backed up: losing it means administrators must add a new key.
 

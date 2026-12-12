@@ -227,6 +227,13 @@ type Entry struct {
 	Bundle   string   `json:"bundle"`
 	SHA256   string   `json:"sha256"`
 	Size     int      `json:"size"`
+	// Retired, when set, says why the publisher no longer offers the
+	// plugin for new installs, such as "Built into Core", and RetiredNote
+	// what to do instead. Its versions stay listed so installations that
+	// have it can keep updating and uninstalling it. Cores that predate
+	// these fields ignore them.
+	Retired     string `json:"retired,omitempty"`
+	RetiredNote string `json:"retiredNote,omitempty"`
 }
 
 // KeyPrefix marks a catalog public key.

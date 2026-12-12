@@ -36,7 +36,7 @@ fn installed(v: Value) -> Vec<Value> {
 
 fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     let m = &v["manifest"];
-    let state = match s(v, "installedVersion").as_ref() {
+    let mut state = match s(v, "installedVersion").as_ref() {
         "" => cell("", "", 0),
         x if x == s(m, "version") => tag_cell("Installed", ""),
         x => {
@@ -45,6 +45,9 @@ fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
             c
         }
     };
+    if !s(v, "retired").is_empty() {
+        state.sub = format!("Retired: {}", s(v, "retired")).into();
+    }
     vec![
         cell(s(m, "name").into_owned(), s(m, "publisher").into_owned(), 0),
         cell(or_dash(&s(m, "summary")).to_string(), s(v, "categoryLabel").into_owned(), 0),
@@ -56,9 +59,12 @@ fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 
 fn offer_side(v: &Value, _now: i64) -> Side {
     let m = &v["manifest"];
+    let retired = s(v, "retired");
+    let installed = !s(v, "installedVersion").is_empty();
     let mut side = facts(
         &s(m, "name"),
         &[
+            ("Retired", if retired.is_empty() { String::new() } else { format!("{retired}. {}", s(v, "retiredNote")).trim_end().to_string() }),
             ("Publisher", s(m, "publisher").into_owned()),
             ("Version", s(m, "version").into_owned()),
             ("Trust", title_case(&s(v, "tier"))),
@@ -68,9 +74,15 @@ fn offer_side(v: &Value, _now: i64) -> Side {
             ("Operations", joined(v, "operations")),
             ("Digest", s(v, "digest").into_owned()),
         ],
-        "Review and Install shows what the plugin may do; installing grants it.".into(),
+        if !retired.is_empty() && !installed {
+            "Retired: it can no longer be installed."
+        } else {
+            "Review and Install shows what the plugin may do; installing grants it."
+        }
+        .into(),
     );
-    side.buttons = vec!["mk-install"];
+    // A retired plugin is not installed anew; an installation can update it.
+    side.buttons = if retired.is_empty() || installed { vec!["mk-install"] } else { vec![] };
     side
 }
 
@@ -175,6 +187,9 @@ fn catalog_side(v: &Value, now: i64) -> Side {
 fn addon_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     let st = s(v, "status");
     let mut c = tag_cell(&st.replace('-', " "), s(&v["integration"], "summary").into_owned());
+    if let Some(r) = super::market::retired(v) {
+        c.sub = format!("Retired: {r}").into();
+    }
     c.tone = match st.as_ref() {
         "running" | "installed" => 1,
         "unhealthy" | "failed" => 3,
@@ -192,18 +207,26 @@ fn addon_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 fn addon_side(v: &Value, _now: i64) -> Side {
     let f = &v["footprint"];
     let on: Vec<String> = list(v, "installations").iter().map(|i| format!("{} on {} ({})", s(i, "name"), s(i, "environment"), s(i, "status"))).collect();
+    let retired = super::market::retired(v);
     let mut side = facts(
         &s(v, "name"),
         &[
+            ("Retired", retired.clone().unwrap_or_default()),
             ("What It Does", s(v, "summary").into_owned()),
             ("Version", s(v, "version").into_owned()),
             ("Needs", format!("{} CPU · {} memory · {} disk", s(f, "cpu"), s(f, "memory"), s(f, "disk"))),
             ("Installed", on.join(", ")),
             ("Integration", s(&v["integration"], "summary").into_owned()),
         ],
-        "Install deploys it as a Stack on a Docker server. Removing an installation stays in the browser.".into(),
+        if retired.is_some() {
+            "Retired: it can no longer be installed. An installation keeps running until you uninstall it in the browser, and its data volume is kept."
+        } else {
+            "Install deploys it as a Stack on a Docker server. Removing an installation stays in the browser."
+        }
+        .into(),
     );
-    side.buttons = vec!["mk-addon-install"];
+    // A retired add-on cannot be installed again.
+    side.buttons = if retired.is_some() { vec![] } else { vec!["mk-addon-install"] };
     side
 }
 

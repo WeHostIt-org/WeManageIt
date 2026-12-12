@@ -18,8 +18,13 @@
 .workspace-trigger svg {
   flex-shrink: 0;
 }
+/* One line: a long name ends in an ellipsis (the full one is in the
+   button's tip and name); how long it may be is the top bar's (shell.css). */
 .workspace-trigger span {
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .workspace-options {
   position: absolute;
@@ -36,7 +41,7 @@
   background: var(--panel-raised);
   box-shadow: 0 14px 36px #0005;
 }
-.workspace-options button {
+.workspace-options > button {
   display: flex;
   /* The menu is a nav, which styles.css makes a flex column: without this,
      once the areas outgrow max-height every row shrinks unevenly instead of
@@ -48,14 +53,14 @@
   padding: 0.8rem;
   text-align: left;
 }
-.workspace-options button > span {
+.workspace-options > button > span {
   flex: 1;
   min-width: 0;
 }
 .workspace-options svg {
   flex-shrink: 0;
 }
-.workspace-options strong {
+.workspace-options > button strong {
   display: block;
   font-size: 1rem;
 }
@@ -65,48 +70,35 @@
   font-size: 0.875rem;
   margin-top: 0.15rem;
 }
-.workspace-options button[aria-current="true"] {
+.workspace-options > button[aria-current="true"] {
   background: var(--selected);
   color: var(--cyan);
 }
 @media (hover: hover) {
-  .workspace-options button:hover:not(:disabled) {
+  /* The "?" beside an area's name stands over its row (HelpTip "beside"):
+     pointing at it keeps the row lit. */
+  .workspace-options > button:has(+ .help-tip:hover):not(:disabled),
+  .workspace-options > button:hover:not(:disabled) {
     background: var(--selected);
     color: var(--cyan);
   }
 }
-.workspace-options button:disabled {
+.workspace-options > button:disabled {
   opacity: 0.65;
   cursor: not-allowed;
 }
-.topbar {
-  flex-wrap: wrap;
-}
-.topbar .global-search {
-  /* Grows into the room left; a small basis keeps the header on one row
-     at laptop widths. */
-  flex: 1 1 140px;
-  min-width: 140px;
-}
+/* Where the switcher sits in the top bar and how much of it shows is the
+   top bar's (shell.css). On a phone its menu spans the bar, so it stays on
+   screen wherever the switcher is. */
 @media (max-width: 800px) {
-  .topbar .workspace-switcher {
-    flex: 1 1 calc(100% - 64px);
+  .main-shell > .topbar .workspace-switcher {
+    position: static;
   }
-  .workspace-trigger {
-    width: 100%;
-  }
-  .workspace-trigger span {
-    flex: 1;
-  }
-  .workspace-options {
-    left: auto;
-    right: 0;
-  }
-  .topbar .global-search {
-    order: 3;
-    flex-basis: 100%;
-  }
-  .topbar .header-actions {
-    order: 2;
+  .main-shell > .topbar .workspace-options {
+    left: var(--space-12);
+    right: var(--space-12);
+    width: auto;
+    max-width: none;
+    top: calc(100% + var(--space-4));
   }
 }

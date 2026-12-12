@@ -97,7 +97,7 @@ func TestValkey(t *testing.T) {
 	if !slices.Equal(v.Generated, []string{"PASSWORD"}) || v.secrets["PASSWORD"] < 16 {
 		t.Fatalf("generated %v", v.Generated)
 	}
-	if v.Integration.State != "available" || !v.OptIn || len(v.Images) != 1 || !strings.HasPrefix(v.Images[0], "valkey/valkey:"+v.Version+"-alpine@sha256:") {
+	if v.Integration.State != "none" || !v.OptIn || len(v.Images) != 1 || !strings.HasPrefix(v.Images[0], "valkey/valkey:"+v.Version+"-alpine@sha256:") {
 		t.Fatalf("valkey %s %v %v", v.Integration.State, v.OptIn, v.Images)
 	}
 	values, err := v.values(map[string]string{"MAX_MEMORY_MB": "512"})
@@ -121,8 +121,49 @@ func TestValkey(t *testing.T) {
 	if strings.Contains(out, "--requirepass "+values["PASSWORD"]) {
 		t.Error("the password is on the command line")
 	}
-	if c.Version < 2 {
-		t.Errorf("catalog version %d was not raised", c.Version)
+	if c.Version < 9 {
+		t.Errorf("catalog version %d was not raised for the retirement", c.Version)
+	}
+}
+
+// The Valkey add-on is retired (Core runs its own Valkey): it stays in the
+// catalog so installations made before remain manageable, but the catalog
+// lists it only while one exists. No other add-on is retired.
+func TestRetired(t *testing.T) {
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range c.Addons {
+		if (a.Retired != "") != (a.ID == "valkey") {
+			t.Errorf("%s: retired %q", a.ID, a.Retired)
+		}
+	}
+	v, _ := find(c, "valkey")
+	if v.Retired != "Built into Core" || len(v.Integration.UsedBy) != 0 {
+		t.Fatalf("valkey retired %q, used by %v", v.Retired, v.Integration.UsedBy)
+	}
+	running := []Installation{{ID: "d1", Status: "running"}}
+	if listed(v, nil) || !listed(v, running) {
+		t.Error("a retired add-on is listed only while installed")
+	}
+	g, _ := find(c, "garage")
+	if !listed(g, nil) || !listed(g, running) {
+		t.Error("an add-on that is not retired is always listed")
+	}
+	// The view keeps the reason, so pages can mark it.
+	if view := (&Module{}).view(v, running); view.Retired != v.Retired || view.Status != "running" {
+		t.Fatalf("view %q %s", view.Retired, view.Status)
+	}
+	b := g
+	b.Retired = "Built into Core"
+	if err := b.check("garage"); err == nil {
+		t.Error("accepted a retired add-on that Core still uses")
+	}
+	b.Integration = Integration{State: "none", Summary: "x"}
+	b.Retired = strings.Repeat("x", 41)
+	if err := b.check("garage"); err == nil {
+		t.Error("accepted a long retirement reason")
 	}
 }
 

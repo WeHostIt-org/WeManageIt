@@ -3059,7 +3059,7 @@ impl Client {
 
     /// Read the Marketplace.
     ///
-    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
+    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
     ///
     /// `GET /api/marketplace` · requires administrator.
     pub async fn read_marketplace(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -3128,7 +3128,7 @@ impl Client {
 
     /// Install or update a plugin.
     ///
-    /// Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+    /// Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since; 410 when the catalog retired the plugin and it is not installed (an installed one can still be updated). The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
     ///
     /// `POST /api/plugins/install` · requires administrator.
     ///
@@ -12859,7 +12859,7 @@ impl Client {
 
     /// List Core add-ons.
     ///
-    /// The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
+    /// The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. retired, when set, says why an add-on is no longer offered (the Valkey add-on: Built into Core); a retired add-on is listed only while it has installations, which keep running and can be changed and uninstalled. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
     ///
     /// `GET /api/addons` · requires administrator.
     pub async fn list_core_add_ons(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -12877,7 +12877,7 @@ impl Client {
 
     /// Install a Core add-on.
     ///
-    /// Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists.
+    /// Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists; 410 when the add-on is retired.
     ///
     /// `POST /api/addons/{id}/install` · requires administrator.
     ///
@@ -12889,7 +12889,7 @@ impl Client {
 
     /// Get Core's use of Valkey.
     ///
-    /// Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here.
+    /// Whether Core uses Valkey for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here. The setting is the retired Valkey add-on's Use for Core, which applies only to a Core without a Valkey of its own.
     ///
     /// `GET /api/addons/valkey/core` · requires administrator.
     pub async fn get_core_s_use_of_valkey(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -12898,7 +12898,7 @@ impl Client {
 
     /// Set Core's use of Valkey.
     ///
-    /// Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.
+    /// Turns Core's use of the retired Valkey add-on on or off, for a Core without a Valkey of its own. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.
     ///
     /// `PUT /api/addons/valkey/core` · requires administrator.
     ///

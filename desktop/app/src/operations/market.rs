@@ -270,12 +270,42 @@ fn category_icon(id: &str) -> &'static str {
     }
 }
 
+/// Why the catalog retired a plugin (no longer offered, such as "Built into
+/// Core"), or None while it is offered. Core lists a retired plugin only
+/// while it is installed; it can be updated, not installed anew.
+pub(crate) fn retired_plugin(e: &Entry) -> Option<String> {
+    let r = s(&e.offer, "retired");
+    (!r.is_empty()).then(|| r.into_owned())
+}
+
+/// The warning on a retired plugin's page, worded as the web's.
+fn retired_text(reason: &str, installed: bool, note: &str) -> String {
+    let mut out = format!("Retired: {reason}. It can no longer be installed.");
+    if installed {
+        out.push_str(" This installation keeps working until you uninstall it.");
+    }
+    if !note.is_empty() {
+        out.push(' ');
+        out.push_str(note);
+    }
+    out
+}
+
+/// Whether a plugin can be installed or updated from its offer (the web's
+/// canInstall): a retired one only when it is installed.
+fn can_install(e: &Entry) -> bool {
+    e.offer.is_object() && (retired_plugin(e).is_none() || e.installed.is_object())
+}
+
 fn card(e: &Entry) -> MkCard {
     let m = &e.manifest;
     let tier = tier_of(e);
     let tier_icon = TIERS.iter().find(|x| x.0 == tier).map_or("users", |x| x.2);
     let (state, tone) = if e.update {
         (format!("Update to {}", s(m, "version")), 2)
+    } else if let Some(r) = retired_plugin(e) {
+        // Warning tone, as an update's.
+        (format!("Retired: {r}"), 2)
     } else if e.installed.is_object() {
         ("Installed".into(), 1)
     } else {
@@ -317,6 +347,11 @@ fn addon_card(a: &Value) -> MkCard {
         "planned" => "Core integration planned",
         _ => "Not used by Core",
     };
+    // A retired add-on (no longer offered) says so instead, with its reason.
+    let adds = match retired(a) {
+        Some(r) => format!("Retired: {r}"),
+        None => integration.to_string(),
+    };
     let f = &a["footprint"];
     MkCard {
         id: format!("addon:{}", s(a, "id")).into(),
@@ -328,12 +363,20 @@ fn addon_card(a: &Value) -> MkCard {
         publisher: if yes(a, "heavy") { "Heavy · opt-in".into() } else { SharedString::new() },
         summary: if s(a, "improves").is_empty() { s(a, "summary") } else { s(a, "improves") }.as_ref().into(),
         lands: format!("RAM {} · {}", s(f, "memory"), s(f, "cpu")).into(),
-        adds: integration.into(),
+        adds: adds.into(),
         state: state.into(),
         state_tone: tone,
         addon: true,
         ..Default::default()
     }
+}
+
+/// Why an add-on is retired (no longer offered, such as "Built into Core"),
+/// or None while it is offered. Core lists a retired one only while it has
+/// installations; it cannot be installed again.
+pub(crate) fn retired(a: &Value) -> Option<String> {
+    let r = s(a, "retired");
+    (!r.is_empty()).then(|| r.into_owned())
 }
 
 /// The add-ons a search matches (the web's matchesAddon, by its words).
@@ -485,12 +528,14 @@ fn paint(st: &AppState, state: &mut State) {
     }
     // Discover: the spotlight, Browse by Category and the shelves.
     if state.view == View::Discover && query.is_empty() {
-        let lead = all
+        // A retired plugin is never the spotlight.
+        let offered: Vec<&Entry> = all.iter().filter(|e| retired_plugin(e).is_none()).collect();
+        let lead = offered
             .iter()
             .find(|e| s(&e.manifest, "id") == "wemanageit.mailcow")
-            .or_else(|| all.iter().find(|e| e.manifest["page"].is_object() && tier_of(e) == "official"))
-            .or(all.first())
-            .cloned();
+            .or_else(|| offered.iter().find(|e| e.manifest["page"].is_object() && tier_of(e) == "official"))
+            .or(offered.first())
+            .map(|e| (*e).clone());
         let Some(lead) = lead else {
             st.set_mk_empty_title("No Plugins Yet".into());
             st.set_mk_empty_text("Official plugins appear once the WeManageIt catalog has been read. Open catalogs to refresh it or see why it failed, add other catalogs, or upload a plugin bundle.".into());
@@ -883,13 +928,22 @@ fn paint_detail(st: &AppState, state: &mut State) {
         meta.push(part("·".into(), -1));
         meta.push(part("Installed".into(), 3));
     }
+    let retired = retired_plugin(&e);
+    if let Some(r) = &retired {
+        meta.push(part("·".into(), -1));
+        // Warning tone (1 is warn, 2 bad, 3 good).
+        meta.push(part(format!("Retired: {r}"), 1));
+    }
     st.set_list_meta(ModelRc::new(VecModel::from(meta)));
+    // A retired plugin says so above its description, with what to do
+    // instead (the web's warning).
+    st.set_mk_detail_warn(retired.as_ref().map_or(String::new(), |r| retired_text(r, e.installed.is_object(), &s(&e.offer, "retiredNote"))).into());
     let page = m.pointer("/page/title").and_then(|t| t.as_str());
     let mut actions = vec![];
     if let (true, Some(t)) = (e.installed.is_object(), page) {
         actions.push(crate::pages::action("mkd-open", &format!("Open {t}"), !e.update, false));
     }
-    if (!e.installed.is_object() || e.update) && e.offer.is_object() {
+    if (!e.installed.is_object() || e.update) && can_install(&e) {
         actions.push(crate::pages::action("mkd-review", if e.update { "Review Update" } else { "Review & Install" }, true, false));
     }
     if e.installed.is_object() {
@@ -987,16 +1041,27 @@ fn paint_addon(st: &AppState, state: &mut State) {
         3 => 2,
         _ => 4,
     };
-    st.set_list_meta(ModelRc::new(VecModel::from(vec![
+    let retired = retired(&a);
+    let mut meta = vec![
         MetaPart { text: format!("v{} · {} ·", s(&a, "version"), s(&a, "license")).into(), tone: -1 },
         MetaPart { text: card.state.clone(), tone: level },
-    ])));
+    ];
+    if let Some(r) = &retired {
+        meta.push(MetaPart { text: "·".into(), tone: -1 });
+        // Warning tone, as the state's (1 is warn, 2 bad, 3 good).
+        meta.push(MetaPart { text: format!("Retired: {r}").into(), tone: 1 });
+    }
+    st.set_list_meta(ModelRc::new(VecModel::from(meta)));
     let installs = list(&a, "installations");
-    let mut actions = vec![crate::pages::action("mkd-addon-install", if installs.is_empty() { "Install" } else { "Install on Another Server" }, true, false)];
+    let mut actions = vec![];
+    if retired.is_none() {
+        actions.push(crate::pages::action("mkd-addon-install", if installs.is_empty() { "Install" } else { "Install on Another Server" }, true, false));
+    }
     if !s(&a, "upstream").is_empty() {
         actions.push(crate::pages::action("mkd-upstream", "Upstream Project", false, false));
     }
-    if matches!(s(&a, "id").as_ref(), "step-ca" | "valkey" | "openbao") && !installs.is_empty() {
+    // Uninstalling (a retired add-on's way out) stays in the web view.
+    if (retired.is_some() || matches!(s(&a, "id").as_ref(), "step-ca" | "openbao")) && !installs.is_empty() {
         actions.push(crate::pages::action("mkd-web", "Open in Web View", false, false));
     }
     st.set_list_header_actions(ModelRc::new(VecModel::from(actions)));
@@ -1004,7 +1069,9 @@ fn paint_addon(st: &AppState, state: &mut State) {
     st.set_mk_detail_improves(s(&a, "improves").as_ref().into());
     let f = &a["footprint"];
     st.set_mk_detail_warn(
-        if yes(&a, "heavy") {
+        if let Some(r) = &retired {
+            format!("Retired: {r}. It can no longer be installed. An installation keeps running until you uninstall it, and its data volume is kept.")
+        } else if yes(&a, "heavy") {
             format!("Heavy and opt-in: {} of memory{}", s(f, "memory"), if s(f, "note").is_empty() { String::new() } else { format!(". {}", s(f, "note")) })
         } else {
             String::new()
@@ -1079,7 +1146,7 @@ fn addon_groups(a: &Value) -> Vec<MkGroup> {
         if !s(a, "note").is_empty() {
             items.push(s(a, "note").into_owned());
         }
-        out.push(group("Connect It", "", items));
+        out.push(group(if retired(a).is_some() { "Before You Uninstall" } else { "Connect It" }, "", items));
     }
     out
 }
@@ -1298,7 +1365,7 @@ pub fn header(app: &Rc<App>, id: &str) -> bool {
             "mkd-upstream" => {
                 let _ = wmi_desktop_platform::open_url(&s(&a, "upstream"));
             }
-            // Recovery kits and Core's own use of it stay in the web view.
+            // Recovery kits and uninstalling stay in the web view.
             "mkd-web" => app.open_web("/#Marketplace"),
             _ => return false,
         }
@@ -1431,6 +1498,38 @@ mod tests {
 
     fn entry(id: &str, category: &str) -> Entry {
         Entry { manifest: json!({"id": id, "name": id, "category": category}), ..Default::default() }
+    }
+
+    #[test]
+    fn retired_plugins_say_so() {
+        let offer = json!({"manifest": {"id": "wemanageit.crowdsec", "name": "CrowdSec", "version": "1.2.0"}, "retired": "Built into Core", "retiredNote": "Use the built-in page."});
+        let mut e = Entry { offer: offer.clone(), manifest: offer["manifest"].clone(), ..Default::default() };
+        assert_eq!(retired_plugin(&e).as_deref(), Some("Built into Core"));
+        assert!(!can_install(&e), "a retired plugin is not installed anew");
+        assert_eq!(card(&e).state.as_str(), "Retired: Built into Core");
+        e.installed = json!({"id": "wemanageit.crowdsec", "version": "1.2.0"});
+        assert!(can_install(&e), "an installation can still update it");
+        assert_eq!(
+            retired_text("Built into Core", true, "Use the built-in page."),
+            "Retired: Built into Core. It can no longer be installed. This installation keeps working until you uninstall it. Use the built-in page."
+        );
+        let other = entry("x", "cloud");
+        assert_eq!(retired_plugin(&other), None);
+        assert!(!can_install(&other), "nothing to install without an offer");
+    }
+
+    #[test]
+    fn retired_addons_say_so() {
+        let valkey = json!({"id": "valkey", "name": "Valkey", "retired": "Built into Core", "status": "running",
+            "integration": {"state": "none", "summary": "Not used.", "usedBy": []}, "connect": ["Move Core first"], "installations": [{"name": "wmi-valkey"}]});
+        assert_eq!(retired(&valkey).as_deref(), Some("Built into Core"));
+        assert_eq!(addon_card(&valkey).adds.as_str(), "Retired: Built into Core");
+        let groups = addon_groups(&valkey);
+        assert_eq!(groups.last().map(|g| g.title.as_str()), Some("Before You Uninstall"));
+        let garage = json!({"id": "garage", "integration": {"state": "available"}, "connect": ["Endpoint"]});
+        assert_eq!(retired(&garage), None);
+        assert_eq!(addon_card(&garage).adds.as_str(), "Used by Core today");
+        assert_eq!(addon_groups(&garage).last().map(|g| g.title.as_str()), Some("Connect It"));
     }
 
     #[test]

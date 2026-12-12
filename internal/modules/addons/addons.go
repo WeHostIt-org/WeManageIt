@@ -196,9 +196,17 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	}
 	out := List{Version: m.catalog.Version, Addons: []View{}}
 	for _, a := range m.catalog.Addons {
-		out.Addons = append(out.Addons, m.view(a, installs[a.ID]))
+		if listed(a, installs[a.ID]) {
+			out.Addons = append(out.Addons, m.view(a, installs[a.ID]))
+		}
 	}
 	platform.JSON(w, 200, out)
+}
+
+// listed says whether the catalog shows an add-on: always, unless it is
+// retired and nothing is installed (then there is nothing left to manage).
+func listed(a Addon, installs []Installation) bool {
+	return a.Retired == "" || len(installs) > 0
 }
 
 func (m *Module) get(w http.ResponseWriter, r *http.Request) {
@@ -270,6 +278,10 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 	a, ok := m.find(r.PathValue("id"))
 	if !ok {
 		platform.Error(w, 404, "Add-on not found")
+		return
+	}
+	if a.Retired != "" {
+		platform.Error(w, 410, a.Name+" is retired ("+a.Retired+") and can no longer be installed")
 		return
 	}
 	var in InstallInput

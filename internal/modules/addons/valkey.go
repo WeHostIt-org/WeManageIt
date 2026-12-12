@@ -21,11 +21,14 @@ import (
 	"wemanageit/internal/platform/valkey"
 )
 
-// Core's use of the Valkey add-on. When an administrator turns it on,
-// every Core connects to the installation and shares sign-in rate limits,
-// live-update events and execution wake-ups through it (package shared).
-// Without it, or while it is unreachable, Core keeps that state in process
-// and in Postgres, as it always has.
+// Core's connection to Valkey for the state its replicas share: sign-in
+// rate limits, live-update events and execution wake-ups (package shared).
+// Core's own Valkey (CoreValkey, from VALKEY_ADDR or VALKEY_URL) is always
+// used when it is configured, which Core requires to start. The Valkey
+// add-on is retired (built into Core); its Use for Core setting in
+// addon_valkey is still read when Core has no Valkey of its own, so a
+// stored setting keeps working. Without either, or while Valkey is
+// unreachable, Core keeps that state in process and in Postgres.
 
 const valkeySchema = `CREATE TABLE IF NOT EXISTS addon_valkey(id boolean PRIMARY KEY DEFAULT true CHECK(id),
  enabled boolean NOT NULL DEFAULT false, installation text NOT NULL DEFAULT '', address text NOT NULL DEFAULT '',
