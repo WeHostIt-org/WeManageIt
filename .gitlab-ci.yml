@@ -659,6 +659,9 @@ release:
   # One release at a time; a release for an older commit that runs after a
   # newer one is skipped by the planner.
   resource_group: release
+  # Building and pushing every image for both architectures takes longer
+  # than the project's default job timeout.
+  timeout: 3h
   # RELEASE_TOKEN and the signing key are scoped to this protected
   # environment.
   environment:
