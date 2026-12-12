@@ -110,6 +110,31 @@ func migrate(ctx context.Context, tx pgx.Tx) error {
 			return err
 		}
 	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='tenancy' AND version=6)`).Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		if _, err := tx.Exec(ctx, schemaV6); err != nil {
+			return err
+		}
+	}
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='tenancy' AND version=7)`).Scan(&applied); err != nil {
+		return err
+	}
+	if !applied {
+		if _, err := tx.Exec(ctx, schemaV7); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, billingColumns); err != nil {
+		return err
+	}
+	// Sessions issued on a tenant's domain (TN6, domains.go), added after
+	// TN6's first build: made when missing, so a database already at version
+	// 6 gets it too.
+	if _, err := tx.Exec(ctx, domainSessionsTable); err != nil {
+		return err
+	}
 	// The quota limit lookup the triggers and the gate call (quota.go),
 	// replaced on every start so it follows the code.
 	var schema string

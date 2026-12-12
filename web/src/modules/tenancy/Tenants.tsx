@@ -29,8 +29,10 @@ import {
   MembersPanel,
 } from "./panels";
 import { PlatformSectionsPanel } from "./open";
+import { DomainsPanel } from "./brand";
 import { PlansPanel, QuotaPanel, UsageOverviewPanel } from "./quotas";
 import { NodesPanel } from "./nodes";
+import { BillingPanel, TenantBillingPanel } from "./billing";
 import {
   statusLabels,
   statusTone,
@@ -158,9 +160,11 @@ export default function Tenants() {
           { id: "tenants", label: "Tenants", badge: tenants?.length },
           { id: "plans", label: "Plans" },
           { id: "usage", label: "Usage" },
+          { id: "billing", label: "Billing" },
           { id: "servers", label: "Servers" },
         ]}
       >
+        {view === "billing" && <BillingPanel onOpen={setOpen} />}
         {view === "plans" && <PlansPanel />}
         {view === "servers" && <NodesPanel tenants={tenants ?? []} />}
         {view === "usage" && <UsageOverviewPanel onOpen={setOpen} />}
@@ -478,6 +482,8 @@ function TenantDetail({
           { id: "activity", label: "Activity" },
           { id: "sections", label: "Sections" },
           { id: "quota", label: "Quota" },
+          { id: "billing", label: "Billing" },
+          { id: "domains", label: "Domains" },
         ]}
       >
         {tab === "overview" && (
@@ -534,6 +540,18 @@ function TenantDetail({
           <PlatformSectionsPanel base={base} readOnly={archived} />
         )}
         {tab === "quota" && <QuotaPanel base={base} readOnly={archived} />}
+        {tab === "billing" && (
+          <TenantBillingPanel
+            base={base}
+            readOnly={archived}
+            onChanged={() =>
+              void api<TenantRecord>(base)
+                .then(onChanged)
+                .catch(() => {})
+            }
+          />
+        )}
+        {tab === "domains" && <DomainsPanel base={base} readOnly={archived} />}
       </Tabs>
       {dialog === "member" && (
         <AddMemberDialog

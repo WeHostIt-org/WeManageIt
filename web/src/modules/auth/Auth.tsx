@@ -25,7 +25,8 @@ import {
   tenantFromPath,
   type TenantOffer,
 } from "../tenancy/enter";
-import { roleLabel } from "../tenancy/types";
+import { roleLabel, type DomainBrand } from "../tenancy/types";
+import { brandStyle, TenantLogo, useTenantIcon } from "../tenancy/brand";
 import { formatDateTime } from "../../lib/datetime";
 
 // The words that name each sign-in field in an error from Core.
@@ -97,7 +98,16 @@ export default function Auth({
   // A tenant's own sign-in address, /t/<slug>: the sign-in names the tenant
   // and the session then acts in it (docs/TENANTS.md). The page shows the
   // slug from the address only, so it says nothing about whether it exists.
-  const [tenantSlug] = useState(() => (setup ? "" : tenantFromPath()));
+  const [pathSlug] = useState(() => (setup ? "" : tenantFromPath()));
+  // A tenant's own verified domain (TN6): Core says which tenant from the
+  // address alone; sign-in there is that tenant's, with its branding.
+  const [domain, setDomain] = useState<DomainBrand | null>(null);
+  const tenantSlug = domain?.slug ?? pathSlug;
+  useTenantIcon(
+    domain?.brand?.icon
+      ? `/api/tenancy/brand/icon?v=${domain.brand.version}`
+      : undefined,
+  );
   // A standalone app signs in and sets up under its own name.
   const edition = useEdition(),
     standalone = isStandalone(edition),
@@ -205,15 +215,23 @@ export default function Auth({
   }
   useEffect(() => {
     if (setup) return;
-    void api<{
-      registration: boolean;
-      providers: typeof providers;
-      passwordless?: boolean;
-    }>("/auth/status")
-      .then((s) => {
-        setRegistration(s.registration);
-        setProviders(s.providers.filter((p) => !p.guests));
-        setPasswordless(!!s.passwordless);
+    void Promise.all([
+      api<DomainBrand>("/tenancy/brand").catch(() => ({}) as DomainBrand),
+      api<{
+        registration: boolean;
+        providers: typeof providers;
+        passwordless?: boolean;
+      }>("/auth/status"),
+    ])
+      .then(([d, s]) => {
+        // On a tenant's domain only its members sign in, with a password:
+        // registration, single sign-on and passkey-only sign-in are the
+        // shared address's.
+        const onDomain = !!d.slug;
+        setDomain(onDomain ? d : null);
+        setRegistration(!onDomain && s.registration);
+        setProviders(onDomain ? [] : s.providers.filter((p) => !p.guests));
+        setPasswordless(!onDomain && !!s.passwordless);
       })
       .catch((e) => setError(message(e)));
     const auth = new URLSearchParams(location.search).get("auth");
@@ -422,7 +440,7 @@ export default function Auth({
     }
   }
   return (
-    <div className="auth-layout">
+    <div className="auth-layout" {...brandStyle(domain?.brand)}>
       <section className="auth-story">
         <NetworkBackground />
         <Brand />
@@ -486,11 +504,31 @@ export default function Auth({
               ? `Sign in to ${product}, part of ${edition.family}.`
               : "Sign in to your WeManageIt workspace."}
         </p>
-        {tenantSlug && (
-          <p className="auth-tenant">
-            Signing in to <strong className="mono">{tenantSlug}</strong>.{" "}
-            <a href="/">Use the main sign-in instead</a>
-          </p>
+        {domain ? (
+          <div className="auth-tenant auth-tenant-brand">
+            <TenantLogo
+              className="auth-tenant-logo"
+              src={
+                domain.brand?.logo
+                  ? `/api/tenancy/brand/logo?v=${domain.brand.version}`
+                  : undefined
+              }
+              name={domain.name ?? ""}
+            />
+            <p>
+              Signing in to <strong>{domain.name}</strong>.
+            </p>
+            {domain.brand?.signInText && (
+              <p className="auth-tenant-text">{domain.brand.signInText}</p>
+            )}
+          </div>
+        ) : (
+          tenantSlug && (
+            <p className="auth-tenant">
+              Signing in to <strong className="mono">{tenantSlug}</strong>.{" "}
+              <a href="/">Use the main sign-in instead</a>
+            </p>
+          )
         )}
         {notice && (
           <div className="success" role="status">

@@ -52,6 +52,14 @@ var SectionCatalog = []Section{
 	{Key: "tenant/policy", Label: "Security Policy", Managers: true},
 	{Key: "tenant/sections", Label: "Sections", Managers: true, Fixed: true},
 	{Key: "tenant/usage", Label: "Usage", Managers: true, Billing: true},
+	// TN7: the tenant's billing status as the platform's billing sees it,
+	// read-only.
+	{Key: "tenant/billing", Label: "Billing", Managers: true, Billing: true},
+	// TN6: the tenant's branding and its own domains. Withholding Branding
+	// takes the branding down everywhere; withholding Domains disconnects
+	// every domain of the tenant at once.
+	{Key: "tenant/branding", Label: "Branding", Managers: true},
+	{Key: "tenant/domains", Label: "Domains", Managers: true},
 	{Key: "tenant/api-keys", Label: "API Keys"},
 	{Key: "tenant/account", Label: "Your Account", Fixed: true},
 }
@@ -301,6 +309,8 @@ func (m *Module) PutTenantSections(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the sections")
 		return
 	}
+	// Withholding Domains disconnects the tenant's domains (domains.go).
+	m.refreshDomains(ctx)
 	platform.JSON(w, 200, PlatformSections{Catalog: SectionCatalog, Withheld: keys})
 }
 

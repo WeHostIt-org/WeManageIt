@@ -13,17 +13,18 @@ A tenant's members see their tenant's overview, members, invitations, activity a
 | Platform staff with the **Tenant Administration** right (administrators have it unless duties are separated) | Turn tenancy on, create, edit, suspend, resume, archive and export tenants, manage any tenant's members and invitations, offer servers to tenants |
 | Platform staff with the **Tenant Support Access** right | Enter a tenant for a limited time, with a reason the tenant sees |
 | Platform staff with the **Tenant Plans and Quotas** right | Create and change plans, set each tenant's plan and limits, read every tenant's usage |
+| Platform staff with the **Tenant Billing Links** right | Link tenants to an outside billing system, export usage for billing, turn billing signals and automatic suspension on or off, and hold or clear a tenant's overdue status |
 | **Tenant Owner** | Everything about their tenant, including other owners and which sections each role sees |
-| **Tenant Admin** | Members, invitations, the security policy and sections of their tenant; not owners |
+| **Tenant Admin** | Members, invitations, the security policy, sections, branding and domains of their tenant; not owners |
 | **Operator** | Read their tenant's overview and members; their own notifications; API keys that read and change |
-| **Billing** | Read their tenant's overview, members and usage; their own notifications; read-only API keys |
+| **Billing** | Read their tenant's overview, members, usage and billing status; their own notifications; read-only API keys |
 | **Viewer** | Read their tenant's overview and members; their own notifications; read-only API keys |
 
 Inside a tenant nobody is a platform administrator, whatever their platform role: Owners, Admins and Operators act with operator rights on what the tenant owns, Billing and Viewers read.
 
 An API key made in a tenant never manages it: a key with the operator role acts as an Operator and a viewer key as a Viewer, even when an Owner or Admin made it. Members, invitations, the security policy and sections are changed in the browser. A key follows its maker: when their role is lowered the key is lowered at once, and when they leave the tenant it stops working there.
 
-All three rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
+All four rights are separated from administration when duties are separated ([Permissions](PERMISSIONS.md)): grant them to whoever runs tenants. Platform staff are the people who existed before tenants, and anyone you add the usual ways; people who join through a tenant invitation belong to that tenant only.
 
 ## Turn Tenancy On
 
@@ -54,8 +55,39 @@ People can sign in two ways:
 
 - **At the usual address.** After signing in, someone with one tenant goes straight to it; someone with several chooses one; platform staff go to the platform. Switch tenants at any time with the tenant name at the top of the page.
 - **At the tenant's own address**, `https://<your instance>/t/<slug>`. Signing in there takes the person straight into that tenant. Someone who is not a member gets the same message as for a wrong password, so the address says nothing about who belongs where. Platform staff can use `/t/platform`.
+- **At the tenant's own domain**, when it has one ([Your Own Domain](#your-own-domain)). The sign-in page shows the tenant's name, logo and sign-in text, and only the tenant's members can sign in, with a password and second factor. Single sign-on, passkey-only sign-in and creating an account stay at the usual address.
 
 Inside a tenant, its members see the tenant's own pages: **Overview**, **Servers**, **Logs**, **Notifications**, **Members** and **API Keys** for everyone, and **Invitations**, **Activity**, **Security Policy** and **Sections** for Tenant Owners and Tenant Admins. **Your Account** holds their password, second factor, passkeys and signed-in sessions. Someone who opens an invitation link while signed out can create an account, or choose **I Already Have an Account**, sign in, and join the tenant straight away. People who belong only to tenants cannot sign in to File Sharing's WebDAV, SFTP or FTP, which serve the platform's shares.
+
+## Getting Started
+
+A new tenant's **Overview** shows its Owners and Admins a **Get Started** list: see the servers your provider offers, run your first Stack, invite your team, require a second factor, add your branding and connect your domain. Each step is ticked from what the tenant has, whoever did it. Steps for sections your provider withheld are left out. **Dismiss** hides the list for every Owner and Admin of the tenant.
+
+## Branding
+
+Tenant Owners and Tenant Admins brand their tenant on its **Branding** tab:
+
+- **Logo**: a PNG or JPEG of up to 256 KB, 16 to 1024 pixels a side and at most eight times as wide as it is tall. It shows beside WeManageIt's mark at the top of your pages and on your domain's sign-in page.
+- **Icon**: a square PNG or JPEG, 16 to 512 pixels, shown as the browser tab's icon on your pages.
+- **Light theme accent** and **Dark theme accent**: the colour of links, focus rings and checked controls in each theme, as `#rrggbb`. Each must reach a contrast of 4.5:1 on every background of its theme, so text stays readable; the tab says by how much a colour falls short. Leave one empty to keep WeManageIt's.
+- **Sign-in text**: up to 500 characters of plain text for your domain's sign-in page, such as who to ask for access. Control characters and invisible formatting characters (such as right-to-left overrides) are refused.
+
+Images are checked and stored again as PNG; anything else is refused. Changes need a recent sign-in in the browser and are recorded in your **Activity**. The tenant's name is the one your provider gave it, and WeManageIt's own name always stays. Branding shows only to your members and on your own domain, never on the usual sign-in page or at `/t/<slug>`. Your provider can withhold Branding; it then shows nowhere.
+
+## Your Own Domain
+
+Tenant Owners and Tenant Admins can give their members their own address for WeManageIt, such as `panel.example.com`, on the **Domains** tab:
+
+1. Ask your provider to route the domain to WeManageIt with TLS. Your provider decides whether and how.
+2. Select **Add Domain** and give the domain. You can have up to 5.
+3. At your DNS provider, add the TXT record the tab shows: the name `_wemanageit-tenant.<domain>` with the value `wmi-tenant=…`.
+4. Select **Verify**. DNS changes can take a while to appear; try again later if the record is not found yet.
+
+Once verified, everything at that domain is your tenant: people sign in there as your members only, and every page and API request there acts in your tenant, whatever else it names. Only the pages, sign-in and the API work there. **Remove** disconnects a domain at once; adding it again needs a new record. A domain that another tenant, or your provider, already uses cannot be connected, nor can a name under or above your provider's own address, or a shared suffix such as `co.uk` or `github.io`.
+
+A sign-in on your domain works on that domain only: the same browser session does not open the usual address or another domain, and it ends when the domain is removed or disconnected. People who also belong to other tenants, or work for your provider, sign in at the usual address for those.
+
+Platform staff see each tenant's domains, removed ones included, on its **Domains** tab in **Security & access → Tenants**, and can **Disconnect** one; withholding the Domains section disconnects them all. Route only domains shown as verified to WeManageIt in your reverse proxy, with the Host header unchanged; do not route other names to WeManageIt (no catch-all route or on-demand certificates), since any other name is served as the usual address. WeManageIt reads the Host header only, never `X-Forwarded-Host`, and issues no certificates for tenant domains.
 
 ## Notifications
 
@@ -156,7 +188,19 @@ To set them, open **Security & access → Tenants**:
 
 Use is counted from what each tenant has, every 15 minutes, and kept for 400 days. When a tenant first reaches a warning level or a limit, its Owners get a notification in the tenant, and platform administrators get a **Tenant Quota Reached** notification ([Notifications](NOTIFICATIONS.md)).
 
-Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily`; WeManageIt itself holds no prices or invoices.
+Inside a tenant, Owners, Admins and Billing members see the **Usage** tab: the plan's name, each quantity's use against its limits, and the last 90 days. They never see other tenants. Billing systems read `GET /api/tenancy/usage/daily` or the usage export below; WeManageIt itself holds no prices or invoices.
+
+## Billing
+
+WeManageIt does not bill. A billing system you choose prices usage and collects payment; WeManageIt holds no prices, invoices or payment details. Platform staff with the **Tenant Billing Links** right connect the two on the **Billing** tab of the Tenants page and on each tenant's **Billing** tab. The billing system's side is described in [Connecting a billing system](BILLING-INTEGRATION.md).
+
+- **Edit Link** on a tenant's Billing tab stores the billing system's customer reference (and subscription reference, if any) for the tenant and gives it a link ID. References are identifiers, never names or addresses, and no two tenants share them. Plans are still set on the Quota tab.
+- **Usage export**: `GET /api/tenancy/billing/usage?month=2026-11` gives each tenant's usage for the month, by ID and link, in numbers only. A platform staff API key may read it.
+- **Billing signals**: the billing system tells WeManageIt that a tenant is paid up or overdue with a signed request. **Make Secret** shows the signing secret once; **Edit Settings** turns signals on. If the secret may have leaked, turn signals off, make a new secret (made while signals are off, it replaces the old one at once), and turn them on again. Unsigned, stale, repeated or unknown signals change nothing.
+- **Automatic suspension** is off until you turn it on in **Edit Settings**. Then a tenant overdue for longer than the grace period (14 days unless you change it, 1 to 90) is suspended as by hand: read-only, with its servers and running work still going, and nothing deleted. Its members see "Payment overdue since" and the date, and platform administrators are notified. Turning it on, or shortening the grace period while it is on, starts every grace period again from that moment, so nobody is suspended the day you turn it on; each tenant's Billing tab shows when it would be. At most 10 tenants are suspended automatically in 24 hours: if more are due, the rest wait and you get a critical alert, because a billing system that suddenly marks many tenants overdue is more likely broken or compromised. Check it first.
+- **Override**: **Hold** postpones automatic suspension for 1 to 90 days, **Mark Current** clears the overdue status, and **Resume** on the tenant works as always. Each resumes a tenant billing suspended, needs a reason and is recorded in both trails. A suspension you made for another reason is never lifted by billing.
+
+Inside a tenant, Owners, Admins and Billing members see the **Billing** tab, read-only: the plan's name, whether billing is current or overdue, and from when the tenant would become read-only. They never see references or other tenants. The platform can withhold the tab like any section.
 
 ## Servers for Tenants
 
@@ -184,4 +228,4 @@ Platform staff can list, create, suspend, resume, invite to and export tenants, 
 
 ## API
 
-Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant and accepting invitations. An API key acts in the tenant it was made in and needs no tenant header; a header naming any other tenant is refused. A browser session may send the `X-WMI-Tenant` header to name a tenant for one request; it is accepted only for tenants the person may enter.
+Every action is in the API ([API.md](API.md), `GET /api/openapi.json`): `/api/tenants…` for platform staff, `/api/tenant…` for a tenant's own pages, and `/api/tenancy/…` for choosing a tenant, accepting invitations and a domain's sign-in branding. An API key acts in the tenant it was made in and needs no tenant header; a header naming any other tenant is refused. A browser session may send the `X-WMI-Tenant` header to name a tenant for one request; it is accepted only for tenants the person may enter.

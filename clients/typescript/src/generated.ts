@@ -1441,15 +1441,30 @@ export type TeleportRule = { groups: string[] | null; match: string; suggestedOn
 export type TeleportRules = TeleportRule[];
 export type TeleportServerAccess = { nodes: ({ addr: string; candidates: number; cluster: string; connection: string; connectionName: string; firstSeen: string; goneAt: string | null; hostname: string; id: string; labels: Record<string, string> | null; lastSeen: string; manual: boolean; match: string; serverId: string; serverName: string; subKind: string; version: string; webUrl: string; })[] | null; sessions: ({ connection: string; endedAt: string | null; id: string; impersonator: string; login: string; node: string; recordingUrl: string; startedAt: string; terminalId: string; user: string; })[] | null; terminals: ({ connectAs: string; connection: string; name: string; node: string; })[] | null; };
 export type TeleportSetup = { botCommand: string; compose: string; helm: string; identityPath: string; role: string; systemd: string; tbotConfig: string; };
-export type TenancyMe = { choosing: boolean; current: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; } | null; enabled: boolean; staff: boolean; tenants: ({ id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; })[] | null; };
+export type TenancyMe = { choosing: boolean; current: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; } | null; domain: boolean; enabled: boolean; staff: boolean; tenants: ({ id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; })[] | null; };
 export type TenancySettings = { appRoleProblem: string; appRoleReady: boolean; enabled: boolean; version: number; };
 export type TenancySettingsInput = { enabled: boolean; version: number; };
 export type TenantAccepted = { message: string; slug: string; };
 export type TenantAccess = { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; };
 export type TenantArchiveInput = { confirm: string; reason?: string; retentionDays?: number; };
+export type TenantBilling = { billingSuspended: boolean; customerRef: string; holdReason: string; holdUntil: string | null; lastSignalAt: string | null; link: string; linked: boolean; name: string; overdueSince: string | null; planId: number | null; planName: string; signals: ({ detail: string; occurredAt: string | null; outcome: string; receivedAt: string; signalId: string; status: string; })[] | null; slug: string; status: string; subscriptionRef: string; suspendsAt: string | null; tenantId: number; tenantStatus: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type TenantBillingLink = { billingSuspended: boolean; customerRef: string; holdReason: string; holdUntil: string | null; lastSignalAt: string | null; link: string; linked: boolean; name: string; overdueSince: string | null; planId: number | null; planName: string; slug: string; status: string; subscriptionRef: string; suspendsAt: string | null; tenantId: number; tenantStatus: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type TenantBillingLinkInput = { customerRef: string; subscriptionRef?: string; version: number; };
+export type TenantBillingOverride = { action: string; days?: number; reason: string; };
+export type TenantBillingSecret = { previousUntil: string | null; secret: string; settings: { autoSuspend: boolean; endpoint: string; graceDays: number; lastRefusedAt: string | null; lastRefusedReason: string; previousUntil: string | null; refused: number; secretSet: boolean; secretSetAt: string | null; signals: boolean; updatedAt: string; updatedBy: string; version: number; }; };
+export type TenantBillingSettings = { autoSuspend: boolean; endpoint: string; graceDays: number; lastRefusedAt: string | null; lastRefusedReason: string; previousUntil: string | null; refused: number; secretSet: boolean; secretSetAt: string | null; signals: boolean; updatedAt: string; updatedBy: string; version: number; };
+export type TenantBillingSettingsInput = { autoSuspend: boolean; graceDays: number; signals: boolean; version: number; };
+export type TenantBillingSignal = { customer: string; id: string; link: string; occurredAt: string; status: string; subscription?: string; };
+export type TenantBillingSignalResult = { error: string; original: string; outcome: string; status: string; };
+export type TenantBrand = { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; };
+export type TenantBrandAsset = { data: string; };
+export type TenantBrandInput = { accentDark?: string; accentLight?: string; signInText?: string; version: number; };
 export type TenantContainer = { created: number; id: string; image: string; name: string; ports: ({ private: number; proto: string; public: number; })[] | null; project: string; service: string; state: string; status: string; };
 export type TenantContainerInput = { command?: string[] | null; cpus?: number; engine?: unknown; env?: string[] | null; image?: string; memoryMb?: number; name: string; network?: string; pids?: number; ports?: ({ container?: number; host?: number; proto?: string; })[] | null; restart?: string; volumes?: ({ name?: string; readOnly?: boolean; target?: string; })[] | null; };
 export type TenantCreated = { invitation: { acceptedBy: string; createdAt: string; createdBy: string; expiresAt: string; id: string; note: string; path: string; role: string; state: string; token: string; } | null; tenant: { archivedAt: string | null; createdAt: string; createdBy: string; externalRef: string; id: number; name: string; ownerContact: string; retainUntil: string | null; slug: string; status: string; statusChangedAt: string | null; statusChangedBy: string; statusReason: string; updatedAt: string; usage: { activeSessions: number; members: number; openSupport: number; pendingInvitations: number; }; version: number; }; };
+export type TenantDomain = { checkError: string; checkedAt: string | null; createdAt: string; createdBy: string; domain: string; id: string; recordName: string; recordValue: string; removedAt: string | null; removedBy: string; status: string; verifiedAt: string | null; };
+export type TenantDomainBrand = { brand: { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; } | null; name: string; slug: string; };
+export type TenantDomainInput = { domain: string; };
 export type TenantEvent = { action: string; actor: string; at: string; details: unknown; id: number; outcome: string; resource: string; };
 export type TenantExport = Record<string, unknown>;
 export type TenantInput = { externalRef?: string; invitationDays?: number; name?: string; ownerContact?: string; ownerInvitation?: boolean; slug?: string; version?: number; };
@@ -1467,6 +1482,9 @@ export type TenantNode = { changedAt: string | null; changedBy: string; id: stri
 export type TenantNodeInput = { confirm?: string; mode: string; tenantId?: number | null; version: number; };
 export type TenantNodeSaved = { node: { changedAt: string | null; changedBy: string; id: string; mode: string; name: string; online: boolean; ready: boolean; tenantId: number | null; tenantName: string; tenantSlug: string; version: number; }; remaining: string[] | null; };
 export type TenantOffer = { expiresAt: string; note: string; role: string; slug: string; tenant: string; };
+export type TenantOnboarding = { dismissed: boolean; done: boolean; steps: ({ done: boolean; key: string; label: string; section: string; })[] | null; };
+export type TenantOnboardingInput = { dismissed: boolean; };
+export type TenantOwnBilling = { overdueSince: string | null; plan: string; readOnlyFrom: string | null; status: string; suspendedForBilling: boolean; };
 export type TenantOwnUsage = { history: ({ day: string; values: Record<string, number> | null; })[] | null; plan: string; usage: ({ enforced: boolean; hard: number | null; kind: string; label: string; period: string; soft: number | null; state: string; unit: string; used: number; })[] | null; };
 export type TenantPlan = { archived: boolean; createdAt: string; description: string; id: number; limits: Record<string, { hard: number | null; soft: number | null; }> | null; name: string; tenants: number; updatedAt: string; updatedBy: string; version: number; };
 export type TenantPlanInput = { archived?: boolean; description?: string; limits?: Record<string, { hard?: number | null; soft?: number | null; }> | null; name: string; version?: number; };
@@ -1486,9 +1504,10 @@ export type TenantStackInput = { definition: string; name?: string; serverId?: s
 export type TenantSupportGrant = { expiresAt: string; id: string; reason: string; };
 export type TenantSupportInput = { minutes?: number; reason?: string; role?: string; };
 export type TenantSwitch = { tenant: string; };
+export type TenantUsageExport = { from: string; generatedAt: string; next: number | null; tenants: ({ billingStatus: string; customerRef: string; link: string; planId: number | null; subscriptionRef: string; tenantId: number; usage: ({ daySum: number; days: number; kind: string; last: number; max: number; total: number | null; unit: string; })[] | null; })[] | null; to: string; };
 export type TenantUsageOverview = { consumers: ({ enforced: boolean; hard: number | null; kind: string; label: string; name: string; period: string; plan: string; slug: string; soft: number | null; state: string; status: string; tenantId: number; unit: string; used: number; })[] | null; kinds: ({ enforced: boolean; key: string; label: string; perServer: boolean; period: string; unit: string; })[] | null; };
 export type TenantUsageRow = { day: string; kind: string; slug: string; tenantId: number; value: number; };
-export type TenantView = { members: number; policy: { ipAllow: string[] | null; mfaRequired: boolean; sessionHours: number; version: number; }; sections: string[] | null; statusReason: string; tenant: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; }; };
+export type TenantView = { brand: { accentDark: string; accentLight: string; icon: boolean; logo: boolean; signInText: string; updatedAt: string | null; updatedBy: string; version: number; } | null; members: number; policy: { ipAllow: string[] | null; mfaRequired: boolean; sessionHours: number; version: number; }; sections: string[] | null; statusReason: string; tenant: { id: number; name: string; role: string; slug: string; status: string; support: { expiresAt: string; id: string; reason: string; } | null; }; };
 export type TenantWorkResult = { deployed: boolean; error: string; id: string; keptVolumes: string[] | null; output: string; removedVolumes: string[] | null; version: number; };
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; };
@@ -2036,6 +2055,18 @@ export interface Operations {
    */
   withholdSectionsFromTenant(id: string, body: PlatformTenantSectionsInput): Promise<PlatformTenantSections>;
   /**
+   * List a tenant's domains.
+   * Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+   * `GET /api/tenants/{id}/domains` · requires administrator.
+   */
+  listTenantSDomains(id: string, query?: Query): Promise<TenantDomain[]>;
+  /**
+   * Disconnect a tenant's domain.
+   * Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.
+   * `DELETE /api/tenants/{id}/domains/{domain}` · requires administrator.
+   */
+  disconnectTenantSDomain(id: string, domain: string): Promise<OK>;
+  /**
    * List servers offered to tenants.
    * Needs tenants.manage. The platform's servers with an agent and how each is offered to tenants: platform (not offered), shared (every tenant may run work there) or dedicated (one tenant), whether it is online and whether its agent enforces the tenant workload policy (ready). Tenant work goes only to servers offered to the tenant whose agent is ready (docs/TENANCY.md, "Dedicated nodes").
    * `GET /api/tenancy/nodes` · requires administrator.
@@ -2089,6 +2120,54 @@ export interface Operations {
    * `PUT /api/tenants/{id}/quota` · requires administrator.
    */
   setTenantSPlanAndLimits(id: string, body: TenantQuotaInput): Promise<TenantQuotaSaved>;
+  /**
+   * Read billing settings.
+   * Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.
+   * `GET /api/tenancy/billing` · requires administrator.
+   */
+  readBillingSettings(query?: Query): Promise<TenantBillingSettings>;
+  /**
+   * Change billing settings.
+   * Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+   * `PUT /api/tenancy/billing` · requires administrator.
+   */
+  changeBillingSettings(body: TenantBillingSettingsInput): Promise<TenantBillingSettings>;
+  /**
+   * Make or rotate the signing secret.
+   * Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. While signals are on, the secret before is still accepted for 24 hours (previousUntil); a secret made while signals are off replaces it at once, so turning signals off and making a new secret cuts off a leaked one. The secret cannot be chosen. Audited as tenancy.billing.secret, never with the secret.
+   * `POST /api/tenancy/billing/secret` · requires administrator.
+   */
+  makeOrRotateSigningSecret(): Promise<TenantBillingSecret>;
+  /**
+   * List billing links.
+   * Needs tenants.billing. Every tenant, archived ones last, with its billing link: the opaque link ID signals name it by, the outside system's customer and subscription references, the billing status (none without a link, current or overdue), since when it is overdue, when automatic suspension would make it read-only (suspendsAt), any hold and whether billing suspended it.
+   * `GET /api/tenancy/billing/links` · requires administrator.
+   */
+  listBillingLinks(query?: Query): Promise<TenantBillingLink[]>;
+  /**
+   * Export usage for billing.
+   * Needs tenants.billing; an API key of platform staff may read it. The usage of every tenant (or tenant=<id>) for one period: month=YYYY-MM, or from and to (YYYY-MM-DD, the last 31 days by default, at most 366). One page at a time: up to limit tenants (1 to 200, 100 by default) by ascending ID after after (0 by default); next is the after of the next page, null on the last, and a page lists those of its tenants with usage. Per tenant its ID, billing link, references, plan ID and billing status, and per metered kind the days recorded, the highest and last daily value, the sum of daily values and, for Flow runs and AI tokens, the period's total. IDs and numbers only: no names, addresses, prices or money. The figures are tenant_usage_daily's, recorded every 15 minutes.
+   * `GET /api/tenancy/billing/usage` · requires administrator.
+   */
+  exportUsageForBilling(query?: Query): Promise<TenantUsageExport>;
+  /**
+   * Read a tenant's billing link.
+   * Needs tenants.billing. The tenant's billing link as in the list, with its 20 latest signals (ID, status, when it occurred and was received, outcome and why). 404 for the platform tenant and for IDs that do not exist.
+   * `GET /api/tenants/{id}/billing` · requires administrator.
+   */
+  readTenantSBillingLink(id: string, query?: Query): Promise<TenantBilling>;
+  /**
+   * Set a tenant's billing references.
+   * Needs tenants.billing and a recent sign-in (an API key of platform staff may set them). customerRef and subscriptionRef are the outside system's identifiers: up to 100 letters, digits, dots, colons, underscores and hyphens, never a name or an address. version is the link's (0 to create it; 409 when it changed). The first save makes the link ID, which never changes. No two tenants share references (409). Signals can never change references. 409 for an archived tenant. Audited in both trails; the tenant's own trail does not show the references.
+   * `PUT /api/tenants/{id}/billing` · requires administrator.
+   */
+  setTenantSBillingReferences(id: string, body: TenantBillingLinkInput): Promise<TenantBilling>;
+  /**
+   * Override billing for a tenant.
+   * Needs tenants.billing and a browser session with a recent sign-in. action hold (days 1 to 90: automatic suspension does not apply until then, and a tenant billing suspended is resumed at once), release (the hold ends) or current (marks the tenant paid up and resumes it if billing suspended it). reason 5 to 500 characters. A suspension made by platform staff for another reason is never lifted here. Audited in both trails.
+   * `POST /api/tenants/{id}/billing/override` · requires administrator.
+   */
+  overrideBillingForTenant(id: string, body: TenantBillingOverride): Promise<TenantBilling>;
   /**
    * Check a provider's connection.
    * Discovery, endpoints, callback address, client credentials or directory bind, and CA validity, without signing anyone in. staged=true checks staged credentials.
@@ -13837,6 +13916,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeActiveResponseRule: ["PUT","/api/firewall/response/rules/{id}",["id"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
+  changeBillingSettings: ["PUT","/api/tenancy/billing",[],true],
   changeCase: ["PATCH","/api/cases/{id}",["id"],true],
   changeCloudPool: ["PUT","/api/cloud/pools/{id}",["id"],true],
   changeCloudSettings: ["PUT","/api/cloud/settings",[],true],
@@ -14194,6 +14274,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   disconnectOAuth2Credential: ["POST","/api/credentials/{id}/oauth/disconnect",["id"],false],
   disconnectOrReconnectTeleportConnection: ["POST","/api/teleport/connections/{id}/{action}",["id","action"],false],
   disconnectSideroOmni: ["DELETE","/api/kubernetes/omni",[],false],
+  disconnectTenantSDomain: ["DELETE","/api/tenants/{id}/domains/{domain}",["id","domain"],false],
   disconnectWebsite: ["DELETE","/api/websites/sites/{id}",["id"],false],
   discoverComposeProjects: ["GET","/api/environments/{id}/compose-projects",["id"],false],
   discoverProxmoxCluster: ["POST","/api/proxmox/{id}/discover",["id"],false],
@@ -14245,6 +14326,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportServerSSoftware: ["GET","/api/vulnerabilities/software/servers/{id}/export",["id"],false],
   exportStackSSoftware: ["GET","/api/vulnerabilities/software/stacks/{id}/export",["id"],false],
   exportTenant: ["GET","/api/tenants/{id}/export",["id"],false],
+  exportUsageForBilling: ["GET","/api/tenancy/billing/usage",[],false],
   exportWorkspaceSDefinitions: ["GET","/api/workspaces/{id}/definitions",["id"],false],
   fetchDashboardFromGrafanaCom: ["GET","/api/observe/grafana-com/{id}",["id"],false],
   findAssetByKeyOrIdentifier: ["GET","/api/inventory/lookup",[],false],
@@ -14348,6 +14430,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listBackupSnapshots: ["GET","/api/backup-snapshots",[],false],
   listBenchmarkAssignments: ["GET","/api/compliance/assignments",[],false],
   listBenchmarks: ["GET","/api/compliance/benchmarks",[],false],
+  listBillingLinks: ["GET","/api/tenancy/billing/links",[],false],
   listBlockedAddressesAcrossSources: ["GET","/api/firewall/blocks",[],false],
   listBuilders: ["GET","/api/builders",[],false],
   listCITests: ["GET","/api/ci-tests",[],false],
@@ -14641,6 +14724,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listTeleportClusterSNodes: ["GET","/api/teleport/connections/{id}/nodes",["id"],false],
   listTeleportConnections: ["GET","/api/teleport/connections",[],false],
   listTemplateFormats: ["GET","/api/notify/templates/formats",[],false],
+  listTenantSDomains: ["GET","/api/tenants/{id}/domains",["id"],false],
   listTenantSInvitations: ["GET","/api/tenants/{id}/invitations",["id"],false],
   listTenantSMembers: ["GET","/api/tenants/{id}/members",["id"],false],
   listTenants: ["GET","/api/tenants",[],false],
@@ -14691,6 +14775,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   lookUpAddressSReverseDNS: ["POST","/api/firewall/investigate/address/reverse-dns",[],true],
   mCPServerStream: ["GET","/api/mcp",[],false],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
+  makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
   makePublicChatSToken: ["POST","/api/flows/{id}/nodes/{node}/chat-token",["id","node"],false],
   makePublicDashboardLink: ["POST","/api/observe/public-dashboards",[],true],
@@ -14735,6 +14820,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   openSecurityCase: ["POST","/api/cases",[],true],
   openTerminal: ["POST","/api/terminals",[],true],
   orderNotificationRoutes: ["POST","/api/notify/routes/order",[],true],
+  overrideBillingForTenant: ["POST","/api/tenants/{id}/billing/override",["id"],true],
   overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
@@ -14850,6 +14936,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBackupPolicy: ["GET","/api/backup-policies/{id}",["id"],false],
   readBackupRestorePlan: ["GET","/api/backup-restores/{id}",["id"],false],
   readBandwidthLimits: ["GET","/api/backup-limits",[],false],
+  readBillingSettings: ["GET","/api/tenancy/billing",[],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCaptureSManifest: ["GET","/api/backup-snapshots/{id}/manifest",["id"],false],
@@ -15135,6 +15222,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readTenancySettings: ["GET","/api/tenancy/settings",[],false],
   readTenant: ["GET","/api/tenants/{id}",["id"],false],
   readTenantSActivity: ["GET","/api/tenants/{id}/activity",["id"],false],
+  readTenantSBillingLink: ["GET","/api/tenants/{id}/billing",["id"],false],
   readTenantSQuota: ["GET","/api/tenants/{id}/quota",["id"],false],
   readTenantSSections: ["GET","/api/tenants/{id}/sections",["id"],false],
   readTerminal: ["GET","/api/terminals/{id}",["id"],false],
@@ -15498,6 +15586,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setServerSLogCollection: ["PUT","/api/observe/agent-logs/{environmentId}",["environmentId"],true],
   setServerSWebAddress: ["PUT","/api/environments/{id}/web-address",["id"],true],
   setShareUserSPassword: ["POST","/api/share-users/{id}/password",["id"],true],
+  setTenantSBillingReferences: ["PUT","/api/tenants/{id}/billing",["id"],true],
   setTenantSPlanAndLimits: ["PUT","/api/tenants/{id}/quota",["id"],true],
   setUpSSHCertificatesOnServer: ["POST","/api/servers/{id}/ssh",["id"],false],
   setWhereScriptsRun: ["PUT","/api/actions/placement",[],true],

@@ -57,7 +57,8 @@ func Check(ctx context.Context, q querier) ([]Finding, error) {
 // tenant_id of every adopted table (tenancy_tables lists exactly those, so
 // aci_connections' own tenant_id is never touched), turns row-level
 // security off again and drops the tenancy tables, with the quota
-// triggers and functions (TN4), and the search index's tenant column (TN5;
+// triggers and functions (TN4), the branding, domain and onboarding tables
+// (TN6), the billing tables (TN7), and the search index's tenant column (TN5;
 // search adds it again on every start). docs/TENANCY.md quotes
 // it; TestTenancyUpgrade runs it. A Core of this version or later adopts
 // the tables again when it next starts; an earlier Core never reads them.
@@ -80,6 +81,8 @@ BEGIN
   EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY, DISABLE ROW LEVEL SECURITY, DROP COLUMN IF EXISTS tenant_id', t.name);
  END LOOP;
 END $$;
+DROP TABLE IF EXISTS tenant_billing_signals, tenant_billing_links, tenant_billing_settings;
+DROP TABLE IF EXISTS tenant_domain_sessions, tenant_branding, tenant_domains, tenant_onboarding;
 DROP TABLE IF EXISTS tenant_nodes, tenant_quota_states, tenant_usage_daily, tenant_quotas, tenant_plans;
 DROP TABLE IF EXISTS tenant_sessions, tenant_invitations, tenant_policies, tenant_support_access, tenant_sections;
 DROP TABLE tenancy_tables, tenancy_settings, tenant_members, tenants;
