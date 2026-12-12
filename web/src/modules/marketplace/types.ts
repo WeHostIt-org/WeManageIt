@@ -423,6 +423,11 @@ export type Offer = {
   sourceName: string;
   size: number;
   operations: Operation[] | null;
+  // Why the catalog retired the plugin, such as "Built into Core", and what
+  // to do instead. Core lists a retired plugin only while it is installed;
+  // it can be updated and uninstalled, not installed anew.
+  retired?: string;
+  retiredNote?: string;
 };
 
 export type Installed = {
@@ -661,6 +666,18 @@ export function compareVersions(a: string, b: string) {
   }
   return 0;
 }
+
+// retiredLabel marks a plugin its catalog retired ("Retired: Built into
+// Core"), or is empty while it is offered.
+export const retiredLabel = (offer?: Pick<Offer, "retired"> | null) =>
+  offer?.retired ? `Retired: ${offer.retired}` : "";
+
+// canInstall says whether a plugin can be installed or updated from its
+// offer: a retired plugin only when it is already installed.
+export const canInstall = (
+  offer: Pick<Offer, "retired"> | undefined,
+  installed: boolean,
+) => !!offer && (!offer.retired || installed);
 
 // pluginsChanged tells the shell to reload installed plugins' pages.
 export const pluginsChanged = () =>

@@ -3059,7 +3059,7 @@ impl Client {
 
     /// Read the Marketplace.
     ///
-    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
+    /// Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
     ///
     /// `GET /api/marketplace` · requires administrator.
     pub async fn read_marketplace(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -3128,7 +3128,7 @@ impl Client {
 
     /// Install or update a plugin.
     ///
-    /// Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+    /// Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since; 410 when the catalog retired the plugin and it is not installed (an installed one can still be updated). The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
     ///
     /// `POST /api/plugins/install` · requires administrator.
     ///

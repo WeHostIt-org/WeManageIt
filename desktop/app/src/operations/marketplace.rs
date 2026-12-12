@@ -36,7 +36,7 @@ fn installed(v: Value) -> Vec<Value> {
 
 fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     let m = &v["manifest"];
-    let state = match s(v, "installedVersion").as_ref() {
+    let mut state = match s(v, "installedVersion").as_ref() {
         "" => cell("", "", 0),
         x if x == s(m, "version") => tag_cell("Installed", ""),
         x => {
@@ -45,6 +45,9 @@ fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
             c
         }
     };
+    if !s(v, "retired").is_empty() {
+        state.sub = format!("Retired: {}", s(v, "retired")).into();
+    }
     vec![
         cell(s(m, "name").into_owned(), s(m, "publisher").into_owned(), 0),
         cell(or_dash(&s(m, "summary")).to_string(), s(v, "categoryLabel").into_owned(), 0),
@@ -56,9 +59,12 @@ fn offer_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 
 fn offer_side(v: &Value, _now: i64) -> Side {
     let m = &v["manifest"];
+    let retired = s(v, "retired");
+    let installed = !s(v, "installedVersion").is_empty();
     let mut side = facts(
         &s(m, "name"),
         &[
+            ("Retired", if retired.is_empty() { String::new() } else { format!("{retired}. {}", s(v, "retiredNote")).trim_end().to_string() }),
             ("Publisher", s(m, "publisher").into_owned()),
             ("Version", s(m, "version").into_owned()),
             ("Trust", title_case(&s(v, "tier"))),
@@ -68,9 +74,15 @@ fn offer_side(v: &Value, _now: i64) -> Side {
             ("Operations", joined(v, "operations")),
             ("Digest", s(v, "digest").into_owned()),
         ],
-        "Review and Install shows what the plugin may do; installing grants it.".into(),
+        if !retired.is_empty() && !installed {
+            "Retired: it can no longer be installed."
+        } else {
+            "Review and Install shows what the plugin may do; installing grants it."
+        }
+        .into(),
     );
-    side.buttons = vec!["mk-install"];
+    // A retired plugin is not installed anew; an installation can update it.
+    side.buttons = if retired.is_empty() || installed { vec!["mk-install"] } else { vec![] };
     side
 }
 

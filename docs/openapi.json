@@ -94385,6 +94385,12 @@
                         }
                       ]
                     },
+                    "retired": {
+                      "type": "string"
+                    },
+                    "retiredNote": {
+                      "type": "string"
+                    },
                     "size": {
                       "type": "integer"
                     },
@@ -330428,7 +330434,7 @@
     },
     "/api/marketplace": {
       "get": {
-        "description": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
+        "description": "Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).",
         "operationId": "get_api_marketplace",
         "parameters": [],
         "responses": {
@@ -371710,7 +371716,7 @@
     },
     "/api/plugins/install": {
       "post": {
-        "description": "Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:\u003cid\u003e), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.",
+        "description": "Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:\u003cid\u003e), id, version and the manifest digest the review showed. 409 when the offer changed since; 410 when the catalog retired the plugin and it is not installed (an installed one can still be updated). The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.",
         "operationId": "post_api_plugins_install",
         "parameters": [
           {

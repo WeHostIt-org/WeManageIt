@@ -223,6 +223,17 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 409, "The catalog changed since you reviewed this plugin; review it again")
 			return
 		}
+		// A retired plugin is not installed anew; one already installed can
+		// still be updated.
+		if offer.Retired != "" {
+			if _, _, err := m.Plugin(r.Context(), in.ID); errors.Is(err, errNotInstalled) {
+				platform.Error(w, 410, offer.Manifest.Name+" is retired ("+offer.Retired+") and can no longer be installed")
+				return
+			} else if err != nil {
+				platform.Error(w, 500, "Could not read the installed plugin")
+				return
+			}
+		}
 		if _, err = m.operations(offer.Manifest.Operations()); err != nil {
 			platform.Error(w, 409, err.Error())
 			return

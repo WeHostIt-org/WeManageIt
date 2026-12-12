@@ -45387,6 +45387,10 @@ pub struct MarketplaceOffersItem {
     pub manifest: MarketplaceOffersItemManifest,
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemOperationsItem>>,
+    #[serde(rename = "retired")]
+    pub retired: ::std::string::String,
+    #[serde(rename = "retiredNote")]
+    pub retired_note: ::std::string::String,
     #[serde(rename = "size")]
     pub size: i64,
     #[serde(rename = "source")]
