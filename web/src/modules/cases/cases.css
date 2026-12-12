@@ -32,6 +32,11 @@
   margin: var(--space-4) 0 0;
   overflow-wrap: anywhere;
 }
+/* A task's tick box sits on the entry's line like a note's text, not
+   with a form field's margins above and below it. */
+.case-entry-body > .check {
+  margin: 0;
+}
 .case-entry-body .facts {
   margin-top: var(--space-4);
 }

@@ -1087,9 +1087,10 @@ main {
 .table-wrap + :is(button, .button, .toolbar, .button-row, .pager) {
   margin-top: var(--space-12);
 }
-/* A section heading after a table starts a new section (Compliance's
-   Lowest Scores and Benchmarks). */
-.table-wrap + :is(h2, h3, h4) {
+/* A section heading after a table or a fact list starts a new section
+   (Compliance's Lowest Scores and Benchmarks, a Cloud server's Tags). */
+.table-wrap + :is(h2, h3, h4),
+.facts + :is(h2, h3, h4) {
   margin-top: var(--space-24);
 }
 table {
@@ -1153,6 +1154,14 @@ td.mono {
   flex-direction: column;
   gap: 8px;
   margin-bottom: 18px;
+}
+/* Groups of tick boxes in a form (Active Response and Cloud pool dialogs)
+   keep the field rhythm from the group before them and from the next
+   heading, instead of their frames touching. */
+form
+  > :is(fieldset, .workspace-columns)
+  + :is(fieldset, .workspace-columns, h3, h4) {
+  margin-top: 18px;
 }
 .field > label,
 .field-label-row > label {
@@ -3959,7 +3968,8 @@ td .resource-details {
 .update-summary {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 14px;
+  /* Summary tiles are a card grid: the page gap, as on every other page. */
+  gap: var(--gap);
   margin-bottom: 22px;
 }
 .update-summary > div {

@@ -133,6 +133,23 @@ td small.cell-line {
 .toolbar {
   flex-wrap: wrap;
 }
+/* A row's own buttons (Secret Scanning's Resolved and False Positive,
+   Cloud, Exposure, File Integrity) sit in a row with the button-row gap
+   and wrap with the same gap, instead of stacking edge to edge. */
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+/* A bare search box in a filter row shares the row with its button and
+   filters (CrowdSec decisions, Firewall blocks) instead of taking the
+   whole width and pushing them onto a line of their own. */
+.toolbar > input:not([type="checkbox"], [type="radio"]) {
+  flex: 1 1 14rem;
+  width: auto;
+  min-width: 0;
+}
 
 /* A name drawn as a text button (a row header, a stacked cell's main
    value) wraps like any name; other text buttons stay on one line. */

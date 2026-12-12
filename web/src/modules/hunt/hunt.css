@@ -6,6 +6,19 @@
   gap: var(--gap);
   align-items: start;
 }
+/* Each column stacks its blocks (query, result line, figures, chart,
+   facets, matches) with the page gap, as a page does, instead of letting
+   them touch. */
+.hunt-layout > div {
+  display: grid;
+  gap: var(--gap);
+  align-content: start;
+  min-width: 0;
+}
+.hunt-layout > div > * {
+  min-width: 0;
+  margin-block: 0;
+}
 @media (max-width: 900px) {
   .hunt-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -57,4 +70,12 @@
 .hunt-queries li:last-child,
 .hunt-pivots li:last-child {
   border-bottom: 0;
+}
+/* The list starts and ends at the panel's padding; only the rules
+   between queries take the extra step. */
+.hunt-queries li:first-child {
+  padding-top: 0;
+}
+.hunt-queries li:last-child {
+  padding-bottom: 0;
 }
