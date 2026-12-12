@@ -135,53 +135,6 @@
   "installations": []
  },
  {
-  "id": "valkey",
-  "name": "Valkey",
-  "category": "database",
-  "summary": "An in-memory key-value store and message broker, the open-source fork of Redis.",
-  "improves": "Shared state for several Core replicas (high availability): sign-in rate limits, live-update fan-out and execution wake-ups.",
-  "upstream": "https://valkey.io/",
-  "source": "https://github.com/valkey-io/valkey",
-  "license": "BSD-3-Clause",
-  "version": "9.1.3",
-  "heavy": false,
-  "optIn": true,
-  "footprint": {
-   "cpu": "0.1 vCPU",
-   "memory": "20 MB, up to the memory limit",
-   "disk": "Under 1 GB (append-only file)",
-   "note": "Every Core replica must reach it: set the listen address to a private address unless Core runs on the same server."
-  },
-  "integration": {
-   "state": "available",
-   "summary": "Optional. When it is installed and turned on under Use for Core, every Core shares sign-in rate limits, publishes live updates for API changes and wakes the execution dispatcher through it. Without it, or while it is unreachable, Core keeps that state in each process and in Postgres, as before.",
-   "design": "docs/ADDONS.md",
-   "usedBy": [
-    {
-     "feature": "Sign-in rate limits: counted once for every Core replica",
-     "state": "available"
-    },
-    {
-     "feature": "Live updates: API changes fan out to every Core's open pages through Valkey",
-     "state": "available"
-    },
-    {
-     "feature": "Executions: queued executions wake the dispatcher at once instead of at its next poll",
-     "state": "available"
-    }
-   ]
-  },
-  "connect": [
-   "Install it, then turn it on under Use for Core on this page; Core connects to ${BIND_ADDRESS}:${PORT} with the generated password",
-   "With several Core replicas, use a private listen address every replica reaches, or enter that address under Use for Core"
-  ],
-  "note": "Data is kept in an append-only file. When the memory limit is reached, writes are refused rather than keys evicted, and Core falls back to in-process state.",
-  "images": [],
-  "definition": "services:\n  valkey:\n    image: valkey/valkey:9.1.3-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b\n    restart: unless-stopped\n    # The password stays out of the command line: the shell reads it from\n    # the environment ($$ is a literal $ in Compose).\n    command: [\"sh\", \"-c\", \"exec valkey-server --requirepass \\\"$$VALKEY_PASSWORD\\\" --appendonly yes --appendfsync everysec --save '' --maxmemory ${MAX_MEMORY_MB}mb --maxmemory-policy noeviction\"]\n    environment:\n      VALKEY_PASSWORD: ${PASSWORD}\n      REDISCLI_AUTH: ${PASSWORD}\n    ports:\n      - \"${BIND_ADDRESS}:${PORT}:6379\"\n    volumes:\n      - data:/data\n    healthcheck:\n      test: [\"CMD-SHELL\", \"valkey-cli ping | grep -q PONG\"]\n      interval: 30s\n      timeout: 5s\n      retries: 3\nvolumes:\n  data:\n",
-  "status": "not-installed",
-  "installations": []
- },
- {
   "id": "openbao",
   "name": "OpenBao",
   "category": "security",

@@ -28,7 +28,6 @@ import {
 } from "../../components/workspace";
 import { useLive } from "../../lib/live";
 import { ParameterField } from "../templates/Browse";
-import { ValkeyCore } from "./ValkeyCore";
 import { OpenBaoPanel } from "./OpenBao";
 import { StepCAPanel } from "./StepCA";
 import type { Parameter } from "../templates/types";
@@ -69,6 +68,9 @@ export type Addon = {
   version: string;
   heavy: boolean;
   optIn: boolean;
+  // Why a retired add-on is no longer offered, such as "Built into Core".
+  // It cannot be installed; installations made before can be removed.
+  retired?: string;
   footprint: { cpu: string; memory: string; disk: string; note?: string };
   integration: {
     state: "available" | "partial" | "planned" | "none";
@@ -116,6 +118,12 @@ const integrationText = {
   planned: "Core integration planned",
   none: "Not used by Core",
 };
+
+// Retired marks an add-on that is no longer offered, with the reason.
+export function Retired({ addon }: { addon: Addon }) {
+  if (!addon.retired) return null;
+  return <Status tone="warn">Retired: {addon.retired}</Status>;
+}
 
 export function Integration({ addon }: { addon: Addon }) {
   const i = addon.integration;
@@ -232,7 +240,7 @@ function AddonCard({
             <button
               type="button"
               className="plugin-card-open"
-              aria-label={`${a.name}: Core add-on details, ${statusText[a.status]?.[0] ?? a.status}`}
+              aria-label={`${a.name}: Core add-on details, ${a.retired ? `retired, ${a.retired}, ` : ""}${statusText[a.status]?.[0] ?? a.status}`}
               onClick={() => onOpen(a.id)}
             >
               {a.name}
@@ -251,7 +259,7 @@ function AddonCard({
       </p>
       <p className="plugin-adds">
         <span className="plugin-adds-line">
-          <Integration addon={a} />
+          {a.retired ? <Retired addon={a} /> : <Integration addon={a} />}
           <AddonState status={a.status} />
         </span>
       </p>
@@ -303,18 +311,28 @@ export function AddonDetail({
         meta={
           <>
             v{a.version} · {a.license} · <AddonState status={a.status} />
+            {a.retired && (
+              <>
+                {" "}
+                · <Retired addon={a} />
+              </>
+            )}
           </>
         }
         actions={
           <>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => setInstalling(true)}
-            >
-              <Download size={16} aria-hidden="true" />
-              {a.installations.length ? "Install on Another Server" : "Install"}
-            </button>
+            {!a.retired && (
+              <button
+                type="button"
+                className="primary"
+                onClick={() => setInstalling(true)}
+              >
+                <Download size={16} aria-hidden="true" />
+                {a.installations.length
+                  ? "Install on Another Server"
+                  : "Install"}
+              </button>
+            )}
             <a
               className="button"
               href={a.upstream}
@@ -342,6 +360,15 @@ export function AddonDetail({
           <p>
             <strong>What it improves in WeManageIt:</strong> {a.improves}
           </p>
+          {a.retired && (
+            <p className="addon-warning">
+              <Status tone="warn">
+                Retired: {a.retired}. It can no longer be installed. An
+                installation keeps running until you uninstall it, and its data
+                volume is kept.
+              </Status>
+            </p>
+          )}
           {a.heavy && (
             <p className="addon-warning">
               <Status tone="warn">
@@ -386,12 +413,16 @@ export function AddonDetail({
               <Empty
                 title="Not Installed"
                 action={
-                  <button type="button" onClick={() => setInstalling(true)}>
-                    Install {a.name}
-                  </button>
+                  !a.retired && (
+                    <button type="button" onClick={() => setInstalling(true)}>
+                      Install {a.name}
+                    </button>
+                  )
                 }
               >
-                Installing deploys it as a Stack on a Server you choose.
+                {a.retired
+                  ? "Nothing is installed."
+                  : "Installing deploys it as a Stack on a Server you choose."}
               </Empty>
             ) : (
               <ul className="addon-installs">
@@ -433,15 +464,12 @@ export function AddonDetail({
               </ul>
             )}
           </Panel>
-          {a.id === "valkey" && a.installations.length > 0 && (
-            <ValkeyCore installations={a.installations} />
-          )}
           {a.id === "openbao" &&
             a.installations
               .filter((i) => i.status !== "pending")
               .map((i) => <OpenBaoPanel key={i.id} installation={i} />)}
           {a.connect.length > 0 && (
-            <Panel title="Connect It">
+            <Panel title={a.retired ? "Before You Uninstall" : "Connect It"}>
               <ol className="addon-connect">
                 {a.connect.map((c) => (
                   <li key={c}>{c}</li>

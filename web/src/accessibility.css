@@ -112,34 +112,59 @@ label > input:is([type="radio"], [type="checkbox"]) {
 :root[data-help="off"] .help-tip-pop .help-text {
   display: revert;
 }
-/* Inline, after a word joiner: a heading or label that wraps takes its last
-   word to the next line with the "?", never the "?" alone. */
+/* One rule for every "?": to the right of the words it belongs to, the
+   same gap from them everywhere, centred on their line, and never on a
+   line of its own.
+   Inline, after a word joiner: a heading or label that wraps takes its last
+   word to the next line with the "?", never the "?" alone. The span keeps
+   the font of the words around it, so the button below is exactly one of
+   their lines tall (1lh) at every text size and spacing, and its icon
+   centres on that line. A "?" that is an item of a flex or grid row takes
+   the row's gap back (--help-tip-flex-gap, HelpTip flexGap). */
+:root {
+  --help-tip-gap: var(--space-6);
+}
 .help-tip {
   display: inline;
-  margin-inline-start: var(--space-4);
-  font-size: 1rem;
   font-weight: 400;
-  line-height: 1;
   white-space: nowrap;
+}
+/* Twice the class: a page's rule for "a span in a heading" (a count's pill,
+   say) never restyles the "?". */
+.help-tip.help-tip {
+  margin-inline-start: calc(
+    var(--help-tip-gap) - var(--help-tip-flex-gap, 0px)
+  );
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
 }
 .help-tip::before {
   content: "\2060";
 }
-/* A "?" for a label's help (HelpTip "beside"): the label takes the width it
-   needs and the "?" stands at the end of it, out of the flow, so nothing
-   moves. Without anchor positioning the label and the "?" share a line
-   instead. A help text that shares a heading's "?" (HelpTip "join") has
-   none of its own. */
+/* A "?" for a label's or an item's help (HelpTip "beside"): the words (the
+   label, or the title inside a menu's or a list's item) take the width
+   they need and the "?" stands at the end of them, centred on their first
+   line, out of the flow, so nothing moves. It has their font (HelpTip
+   lineOf), so 1lh is one of their lines; --help-tip-top is their padding.
+   Without anchor positioning the label and the "?" share a line instead.
+   A help text that shares a heading's "?" (HelpTip "join") has none of its
+   own. */
 @supports (anchor-name: --a) {
-  :root[data-help="off"] [data-help-beside] {
+  :root[data-help="off"] [data-help-beside]:not([data-help-beside="inline"]) {
     width: fit-content;
-    max-width: calc(100% - 1.75rem);
+    max-width: calc(100% - 1.25rem - var(--help-tip-gap));
   }
   .help-tip.help-tip-beside {
     position: absolute;
     left: anchor(right);
-    top: anchor(center);
-    translate: 0 -50%;
+    top: calc(anchor(top) + var(--help-tip-top, 0px));
+    display: flex;
+    align-items: center;
+    margin-inline-start: var(--help-tip-gap);
   }
 }
 @supports not (anchor-name: --a) {
@@ -166,22 +191,31 @@ label > input:is([type="radio"], [type="checkbox"]) {
 }
 .help-tip > button.help-tip-button {
   position: relative;
-  display: inline-grid;
-  vertical-align: middle;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  /* One line of the words around it tall, on their baseline like a word
+     (its ::before is an empty word): the icon sits on the middle of their
+     line, whatever else is on it, and the line grows no taller. */
+  vertical-align: baseline;
   width: 1.125rem;
-  height: 1.125rem;
+  min-width: 0;
+  height: 1lh;
   min-height: 0;
-  /* Takes no more height on its line than a small word, so a line with a
-     "?" is no taller than without one. */
-  margin-block: -0.25rem;
+  margin: 0;
   padding: 0;
+  font: inherit;
+  line-height: inherit;
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--secondary);
   cursor: pointer;
   transition: color var(--duration-150) var(--ease-standard);
+}
+.help-tip-button::before {
+  content: "\200B";
 }
 .help-tip-button::after {
   content: "";
@@ -192,6 +226,7 @@ label > input:is([type="radio"], [type="checkbox"]) {
   color: var(--cyan);
 }
 .help-tip-button svg {
+  flex: none;
   width: 1rem;
   height: 1rem;
 }
@@ -261,11 +296,13 @@ label > input:is([type="radio"], [type="checkbox"]) {
     border-color: CanvasText;
   }
 }
-/* A field's label and its "?" share a line (ui.tsx Field). */
+/* A field's label and its "?" share a line (ui.tsx Field): the "?" stands
+   beside the label (HelpTip anchorPlace), so the row never wraps it under. */
 .field-label-row {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
 /* Roomy spacing, beside Compact in evolution.css. */
@@ -524,51 +561,10 @@ label > input:is([type="radio"], [type="checkbox"]) {
 .a11y-panel footer button {
   min-height: 2.25rem;
 }
-/* Icons only until the header has room for the words on one row beside
-   the workspace switcher and search. */
-@media (max-width: 1600px) {
-  .header-toggle {
-    width: 40px;
-    padding: 0;
-    justify-content: center;
-  }
-  .header-toggle span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-/* Tighter gaps between the header buttons keep them on the search's row
-   on a laptop screen (graphite.css sets 8px below 1100px). */
-@media (min-width: 1101px) and (max-width: 1600px) {
-  .topbar .header-actions {
-    gap: var(--space-10);
-  }
-}
-/* On a phone the header's buttons keep their size and wrap onto a second
-   row rather than squeezing each other. */
-@media (max-width: 800px) {
-  .topbar .header-actions {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-  .header-toggle,
-  .a11y-anchor,
-  .header-actions > .wiki-button,
-  .header-actions > .notification-inbox {
-    flex-shrink: 0;
-  }
-}
-/* The switcher's own words need the row; its label is for sighted people
-   only (the switcher is named for screen readers). */
-@media (max-width: 560px) {
-  .topbar .workspace-switcher .workspace-label {
-    display: none;
-  }
-}
+/* When the header buttons show their icons only, and when they move into
+   the More menu, is up to the top bar (shell.css, components/headerFit.ts).
+   The switcher's label is for sighted people only (the switcher is named
+   for screen readers), so it goes first. */
 @media (max-width: 800px) {
   .a11y-panel {
     position: fixed;

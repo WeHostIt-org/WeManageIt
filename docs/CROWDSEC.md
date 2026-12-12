@@ -130,7 +130,15 @@ Observe reads with WeManageIt's own metrics. The **CrowdSec** dashboard template
 The inventory lists bouncers (running on the Server at their address) and machines (watching the Server whose logs
 they read).
 
-If a CrowdSec plugin is installed, the CrowdSec page says so; WeManageIt reads CrowdSec itself and leaves the plugin
+### Moving from the CrowdSec plugin
+
+CrowdSec is built into WeManageIt, so the official CrowdSec plugin is [retired](PLUGINS.md#retired-plugins): the
+Marketplace no longer offers it, and an installed one shows **Retired: Built into Core** but keeps working until you
+uninstall it. To move, add the Local API the plugin used with **Add Connection** on **Security & Access → CrowdSec** (the
+plugin's machine login works), check that its decisions and alerts appear, then uninstall the plugin under
+**Integrations → Marketplace**. Uninstalling deletes the plugin's saved connection; CrowdSec itself is not changed.
+
+While a CrowdSec plugin is installed, the CrowdSec page says so; WeManageIt reads CrowdSec itself and leaves the plugin
 as it is.
 
 ## For other features

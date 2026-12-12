@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -114,8 +115,38 @@ type Offer struct {
 	Size       int                `json:"size"`
 	// Operations are the WeManageIt operations the plugin asks for.
 	Operations []Operation `json:"operations"`
-	entry      *pluginkit.Entry
-	catalogURL string
+	// Retired says why the catalog no longer offers the plugin for new
+	// installs (such as "Built into Core"), and RetiredNote what to do
+	// instead. A retired plugin is listed only while it is installed; it
+	// can be updated and uninstalled, not installed anew.
+	Retired     string `json:"retired,omitempty"`
+	RetiredNote string `json:"retiredNote,omitempty"`
+	entry       *pluginkit.Entry
+	catalogURL  string
+}
+
+// maxRetired and maxRetiredNote cap what a catalog says about a retired
+// plugin, as shown on the Marketplace.
+const maxRetired, maxRetiredNote = 40, 300
+
+// clip shortens s to at most n characters.
+func clip(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+// retirement is why a catalog retired a plugin and what to do instead,
+// from any of its entries (publishers mark them all).
+func retirement(entries []pluginkit.Entry, id string) (string, string) {
+	for _, e := range entries {
+		if e.Manifest.ID == id && strings.TrimSpace(e.Retired) != "" {
+			return clip(e.Retired, maxRetired), clip(e.RetiredNote, maxRetiredNote)
+		}
+	}
+	return "", ""
 }
 
 // Market is the Marketplace page: what can be installed, what is, the
@@ -244,7 +275,9 @@ func (m *Module) Offers(ctx context.Context) ([]Offer, []Catalog, []string, erro
 			if expired {
 				continue
 			}
-			out = append(out, Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, Operations: m.describe(e.Manifest.Operations()), entry: e, catalogURL: c.URL})
+			o := Offer{Manifest: e.Manifest, Digest: e.Manifest.Digest(), Tier: c.Tier, Source: c.ID, SourceName: c.Name, Size: e.Size, Operations: m.describe(e.Manifest.Operations()), entry: e, catalogURL: c.URL}
+			o.Retired, o.RetiredNote = retirement(c.index.Plugins, id)
+			out = append(out, o)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -295,7 +328,19 @@ func (m *Module) marketplace(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load plugins")
 		return
 	}
-	platform.JSON(w, 200, Market{Offers: offers, Installed: installed, Catalogs: cats, Notes: notes, Categories: pluginkit.CategoryList})
+	platform.JSON(w, 200, Market{Offers: listedOffers(offers, installed), Installed: installed, Catalogs: cats, Notes: notes, Categories: pluginkit.CategoryList})
+}
+
+// listedOffers leaves out retired plugins that are not installed: nothing
+// is left to manage, and they cannot be installed anew.
+func listedOffers(offers []Offer, installed []Installed) []Offer {
+	out := make([]Offer, 0, len(offers))
+	for _, o := range offers {
+		if o.Retired == "" || slices.ContainsFunc(installed, func(i Installed) bool { return i.ID == o.Manifest.ID }) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 func (m *Module) listCatalogs(w http.ResponseWriter, r *http.Request) {

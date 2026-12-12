@@ -1,6 +1,10 @@
 # Help and accessibility
 
-Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. On a laptop or smaller screen they show as icons; hover over one to see its name.
+Two buttons in the header, on every page, control how much the app explains and how it looks and moves: **Help** and **Accessibility**. When the header has no room for their names they show as icons; hover over one to see its name.
+
+## The header
+
+The header stays on one row at every screen size. As the window narrows, its items make room in this order: the "Workspace area" label goes; Quick Access, Help and Accessibility show their icons only; then Add Environment and the update notice; long workspace and tenant names end in "…" (hover over them, or use a screen reader, for the full name); search becomes a button with a magnifying glass (`/` and Ctrl+K still open it); the tenant switcher shows its building icon; then Help and the Wiki, and after them Quick Access and Add Environment, move into the **More** menu (the button with three dots); on a phone the workspace name and the tenant switcher go into icons and **More** too. Accessibility, notifications and your account always stay in the header. Only with the largest text on the narrowest phones does the header take a second row rather than run off the screen.
 
 ## Help
 
@@ -8,7 +12,7 @@ Pages show their controls, data and warnings, and leave the explanations out. Ch
 
 ### Help for one item
 
-While Help is off, a small question mark in a circle stands beside each heading, field label or sentence that has an explanation: at the end of a checkbox's label, in the name of a group of options (never among its buttons), and in the card's heading for a note that stands on its own. When a heading or label has more than one explanation, its one question mark shows them all. Choose it to read that one explanation in a small box beside it, without turning Help on for the whole page. The box ends with **Open The Guide**, which opens the guide for that item in the Wiki, at its section where it has one.
+While Help is off, a small question mark in a circle stands beside each heading, field label or sentence that has an explanation, always to the right of its words, in line with them (with the first line of a label or a title that wraps) and the same small gap away, at every text size: at the end of a checkbox's label, in the name of a group of options (never among its buttons), beside the name of an item in a menu or a list (never under it), and in the card's heading for a note that stands on its own. When a heading or label has more than one explanation, its one question mark shows them all. Choose it to read that one explanation in a small box beside it, without turning Help on for the whole page. The box ends with **Open The Guide**, which opens the guide for that item in the Wiki, at its section where it has one.
 
 - One box is open at a time: opening another closes the first.
 - **Escape**, or a click or tap anywhere else, closes it. **Escape** puts the cursor back on the question mark.

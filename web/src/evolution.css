@@ -279,9 +279,23 @@ td {
 .rpanel-body.flush {
   padding: 0;
 }
+/* A panel that holds only a table draws it edge to edge, as a flush
+   panel does, so its header band meets the panel's border instead of
+   floating inset (Detections' By Severity beside Latest Hits). */
+.rpanel-body:has(> :is(table, .table-wrap, .table-scroll):only-child) {
+  padding: 0;
+}
+/* The panel is the table's frame then: no second border inside it
+   (Databases' I/O By Backend). */
+.rpanel-body > .table-wrap:only-child {
+  border: 0;
+  border-radius: 0;
+}
 /* A filter bar in a flush panel keeps the heading's inset, ruled off from
-   the table below it like .cn-filters. */
-.rpanel-body.flush > .toolbar {
+   the table below it like .cn-filters; so does each connection's bar in
+   a flush list of sections (Cloudflare's Connections). */
+.rpanel-body.flush > .toolbar,
+.rpanel-body.flush > section > .toolbar {
   margin: 0;
   padding: var(--space-12) var(--panel-pad);
   border-bottom: 1px solid var(--divider);
@@ -294,6 +308,11 @@ td {
 }
 .panel-note + .panel-note {
   border-top: 1px solid var(--divider);
+}
+/* Outside a panel a note is a page block: the page's gap spaces it and it
+   lines up with the page edge (Cloud's Add Pool under the Pools table). */
+:is(.tab-panel, .workspace-page, .page-layer, .scoped-module) > .panel-note {
+  padding: 0;
 }
 .quiet-state {
   padding: var(--space-20) var(--panel-pad);
@@ -2603,7 +2622,10 @@ a.button {
 :is(
     .tab-panel,
     .workspace-page,
+    .tenancy-page,
+    .tenancy-shell-main,
     .form-grid,
+    .ox-form,
     .identity-form-grid,
     .identity-detail,
     .inc-form,
@@ -2644,6 +2666,15 @@ a.button {
   > section.panel
   + section.panel {
   margin-top: 0;
+}
+/* A settings form made of several panels (Firewall, Cases and Detections
+   settings) stacks them with the page gap, as the page itself does, rather
+   than letting each panel's border run into the next. */
+:is(.page-layer, .scoped-module, .tab-panel, .workspace-page)
+  > form
+  > :is(.panel, .rpanel, .notice, .error)
+  + :is(.panel, .rpanel) {
+  margin-top: var(--gap);
 }
 .panel > :is(.table-wrap, form) + :is(h2, h3) {
   margin-top: var(--gap);

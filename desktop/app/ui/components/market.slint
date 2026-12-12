@@ -863,7 +863,8 @@ export component MarketDetail inherits VerticalLayout {
                 default-color: Graphite.foreground;
                 default-font-size: Tokens.scaled(15px);
             }
-            if AppState.mk-detail-addon && AppState.mk-detail-warn != "": MkState {
+            // A heavy or retired add-on's warning, or a retired plugin's.
+            if AppState.mk-detail-warn != "": MkState {
                 text: AppState.mk-detail-warn;
                 tone: 2;
             }

@@ -96,7 +96,8 @@ export default function WorkspaceSwitcher({
           e.preventDefault();
           const buttons = Array.from(
             host.current!.querySelectorAll<HTMLButtonElement>(
-              ".workspace-options button:not(:disabled)",
+              // The areas only, not the "?" beside their names.
+              ".workspace-options > button:not(:disabled)",
             ),
           );
           const index = buttons.indexOf(
@@ -120,6 +121,8 @@ export default function WorkspaceSwitcher({
         ref={trigger}
         className="workspace-trigger"
         aria-label={`Workspace area: ${areaTitle(area)}`}
+        // The name may be cut short or hidden in a narrow top bar.
+        title={`Workspace area: ${areaTitle(area)}`}
         aria-expanded={open}
         aria-controls="workspace-options"
         onClick={() => setOpen(!open)}

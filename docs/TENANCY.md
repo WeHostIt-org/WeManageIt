@@ -479,7 +479,7 @@ Designed for tens to low hundreds of tenants per installation, each with up to a
 
 ## Valkey keys
 
-Not namespaced by tenant in TN1. With the Valkey add-on, every key and channel starts with `wmi:<schema>:`:
+Not namespaced by tenant in TN1. In Core's Valkey (once the Valkey add-on, now retired), every key and channel starts with `wmi:<schema>:`:
 
 | Key or channel | Holds | Tenant concern |
 | --- | --- | --- |
