@@ -45,6 +45,8 @@ import {
   pluginsChanged,
   reaches,
   relays,
+  canInstall,
+  retiredLabel,
   tierLabel,
   tiers,
   writes,
@@ -629,10 +631,12 @@ function Listing({
     );
 
   if (view.kind === "discover" && !query) {
+    // A retired plugin is never the spotlight.
+    const offered = entries.filter((e) => !e.offer?.retired);
     const lead =
-      entries.find((e) => e.manifest.id === "wemanageit.mailcow") ??
-      entries.find((e) => e.manifest.page && tierOf(e) === "official") ??
-      entries[0];
+      offered.find((e) => e.manifest.id === "wemanageit.mailcow") ??
+      offered.find((e) => e.manifest.page && tierOf(e) === "official") ??
+      offered[0];
     if (!lead)
       return (
         <Empty
@@ -868,6 +872,12 @@ function InstallState({ entry }: { entry: Entry }) {
   return null;
 }
 
+// Retired marks a plugin its catalog no longer offers, with the reason.
+function Retired({ entry }: { entry: Entry }) {
+  const label = retiredLabel(entry.offer);
+  return label ? <Status tone="warn">{label}</Status> : null;
+}
+
 // PluginCard opens a plugin's details from anywhere on the card: its name's
 // button stretches over it. An update is its own button above that.
 function PluginCard({
@@ -889,7 +899,7 @@ function PluginCard({
             <button
               type="button"
               className="plugin-card-open"
-              aria-label={`${m.name}: details${entry.update ? `, update to ${entry.offer!.manifest.version} available` : entry.installed ? ", installed" : ""}`}
+              aria-label={`${m.name}: details${entry.offer?.retired ? `, retired, ${entry.offer.retired}` : ""}${entry.update ? `, update to ${entry.offer!.manifest.version} available` : entry.installed ? ", installed" : ""}`}
               onClick={() => onOpen(m.id)}
             >
               {m.name}
@@ -908,6 +918,7 @@ function PluginCard({
         </strong>
         <span className="plugin-adds-line">
           <span>{adds(m).join(" · ")}</span>
+          <Retired entry={entry} />
           {entry.update ? (
             <button
               type="button"
@@ -1044,6 +1055,12 @@ function PluginDetail({
                 <InstallState entry={entry} />
               </>
             )}
+            {entry.offer?.retired && (
+              <>
+                {" · "}
+                <Retired entry={entry} />
+              </>
+            )}
           </>
         }
         actions={
@@ -1058,7 +1075,7 @@ function PluginDetail({
                 Open {m.page.title}
               </button>
             )}
-            {(!i || entry.update) && entry.offer && (
+            {(!i || entry.update) && canInstall(entry.offer, !!i) && (
               <button type="button" className="primary" onClick={onReview}>
                 <Download size={16} aria-hidden="true" />
                 {entry.update ? "Review Update" : "Review & Install"}
@@ -1087,6 +1104,19 @@ function PluginDetail({
           <div className="plugin-overview">
             <div className="plugin-overview-main">
               <p className="plugin-description">{m.description || m.summary}</p>
+              {entry.offer?.retired && (
+                <p className="addon-warning">
+                  <Status tone="warn">
+                    {retiredLabel(entry.offer)}. It can no longer be installed.
+                    {i
+                      ? " This installation keeps working until you uninstall it."
+                      : ""}
+                    {entry.offer.retiredNote
+                      ? ` ${entry.offer.retiredNote}`
+                      : ""}
+                  </Status>
+                </p>
+              )}
               <LandsIn manifest={m} />
               {i && i.manifest.page && (
                 <AppearsIn plugin={i} onSaved={() => void onChanged()} />

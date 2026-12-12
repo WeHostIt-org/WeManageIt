@@ -94,3 +94,53 @@
 :root:not([data-theme="dark"]) .status-card.bad .status-tone {
   color: #a42d28;
 }
+
+/* ---- From web/src/modules/marketplace/marketplace.css ------------------
+   .valkey-*: the Valkey add-on's Use for Core panel (web/_discard/ValkeyCore.tsx).
+   The add-on is retired because Valkey is built into Core. */
+/* Core's use of the Valkey add-on. */
+.valkey-core .facts {
+  margin-bottom: var(--space-16);
+}
+.valkey-memory {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  align-items: center;
+}
+.valkey-memory meter {
+  width: 8rem;
+  max-width: 100%;
+}
+.valkey-cores-title {
+  margin: 0 0 var(--space-8);
+  font-size: var(--text-sm, 0.875rem);
+}
+.valkey-cores {
+  display: grid;
+  gap: var(--space-6);
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  list-style: none;
+}
+.valkey-cores li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: baseline;
+  min-width: 0;
+}
+.valkey-cores code {
+  overflow-wrap: anywhere;
+}
+.valkey-form {
+  display: grid;
+  gap: var(--space-12);
+  max-width: 32rem;
+}
+.valkey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: center;
+}

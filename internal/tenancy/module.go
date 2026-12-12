@@ -71,10 +71,22 @@ type Module struct {
 	// tenant's scope itself.
 	Logs, Metrics http.HandlerFunc
 
+	// LookupTXT asks DNS for a tenant domain's proof record (domains.go);
+	// nil uses the system resolver. Tests set it.
+	LookupTXT func(ctx context.Context, name string) ([]string, error)
+	// CoreNames are Core's own names, and HostTaken reports a name a status
+	// page or File Sharing serves: neither may become a tenant's domain.
+	CoreNames func() []string
+	HostTaken func(ctx context.Context, host string) bool
+
+	// domains caches verified tenant domains for DomainHosts (domains.go).
+	domains domainCache
 	// kinds are the metered kinds whose tables this Core has (quota.go).
 	kinds map[string]bool
 	// rates counts API requests per tenant and minute (rate.go).
 	rates rateCounter
+	// signals counts billing signals per address and minute (signal.go).
+	signals signalLimiter
 }
 
 // New adopts the tables (Adopt) and prepares the tenant audit index. Call

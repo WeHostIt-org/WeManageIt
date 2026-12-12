@@ -10,7 +10,7 @@ import {
 } from "../lib/theme";
 
 // useAppearance follows the stored preference and what it resolves to.
-function useAppearance() {
+export function useAppearance() {
   const [look, setLook] = useState(appearance);
   useEffect(() => {
     const update = () => setLook(appearance());
@@ -28,7 +28,7 @@ export function HelpButton() {
   return (
     <button
       type="button"
-      className="header-toggle"
+      className="header-toggle header-help"
       aria-pressed={look.help}
       title={look.help ? "Hide the explanations" : "Show the explanations"}
       onClick={() => choose({ help: !look.help })}

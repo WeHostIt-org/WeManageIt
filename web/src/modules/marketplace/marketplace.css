@@ -659,10 +659,12 @@
   font-size: var(--text-data);
 }
 
+/* A card grid: the page gap between cards, as .card-grid, so the Spacing
+   setting reaches it. */
 .plugin-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
-  gap: var(--space-16);
+  gap: var(--gap);
 }
 .shelf-row {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1059,15 +1061,29 @@
   margin: 0;
   color: var(--secondary);
 }
+/* In the connection dialog the intro sits above the fields with the form's
+   field rhythm, not glued to the first label. */
+form.plugin-setup > .plugin-setup-intro {
+  margin-bottom: 18px;
+}
 .plugin-setup-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-12) var(--space-16);
 }
+/* Plugin fields keep the form's 18px field rhythm: the grid gap spaces
+   them, so a field's own bottom margin would double it (34px after a
+   field, 16px after a fieldset). */
 .plugin-fields {
   display: grid;
-  gap: var(--space-16);
+  gap: 18px;
+}
+.plugin-fields:not(.inline) > .field {
+  margin-bottom: 0;
+}
+form.plugin-setup > .plugin-fields {
+  margin-bottom: 18px;
 }
 .plugin-fields.inline {
   display: flex;
@@ -1336,6 +1352,13 @@ th code,
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
+}
+/* A list block keeps its heading off its first item, as the table and
+   chart blocks do (the Pterodactyl Overview's Needs Attention). */
+.plugin-list {
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
 }
 .plugin-list ul,
 .plugin-steps {
@@ -1968,52 +1991,6 @@ div.plugin-pager {
 }
 .addon-note {
   margin: var(--space-12) 0 0;
-}
-/* Core's use of the Valkey add-on. */
-.valkey-core .facts {
-  margin-bottom: var(--space-16);
-}
-.valkey-memory {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-  align-items: center;
-}
-.valkey-memory meter {
-  width: 8rem;
-  max-width: 100%;
-}
-.valkey-cores-title {
-  margin: 0 0 var(--space-8);
-  font-size: var(--text-sm, 0.875rem);
-}
-.valkey-cores {
-  display: grid;
-  gap: var(--space-6);
-  margin: 0 0 var(--space-16);
-  padding: 0;
-  list-style: none;
-}
-.valkey-cores li {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-  align-items: baseline;
-  min-width: 0;
-}
-.valkey-cores code {
-  overflow-wrap: anywhere;
-}
-.valkey-form {
-  display: grid;
-  gap: var(--space-12);
-  max-width: 32rem;
-}
-.valkey-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-  align-items: center;
 }
 .bao-kit {
   display: grid;

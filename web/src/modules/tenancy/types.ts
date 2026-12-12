@@ -38,6 +38,8 @@ export type TenancyMe = {
   staff: boolean;
   tenants: TenantAccess[];
   enabled: boolean;
+  /** Set on a tenant's own domain: only that tenant is offered. */
+  domain?: boolean;
 };
 
 export type TenantUsage = {
@@ -123,6 +125,55 @@ export type TenantView = {
   policy: TenantPolicy;
   /** The sections of the tenant view this person sees. */
   sections: TenantSectionKey[];
+  /** The tenant's branding, left out when the platform withheld it. */
+  brand?: TenantBrand;
+};
+
+/** TenantBrand is a tenant's branding (internal/tenancy/brand.go). */
+export type TenantBrand = {
+  accentLight: string;
+  accentDark: string;
+  signInText: string;
+  logo: boolean;
+  icon: boolean;
+  version: number;
+  updatedAt?: string;
+  updatedBy?: string;
+};
+
+/** TenantDomain is one of a tenant's own domains (domains.go). */
+export type TenantDomain = {
+  id: string;
+  domain: string;
+  status: "pending" | "verified" | "removed";
+  recordName: string;
+  recordValue: string;
+  createdAt: string;
+  createdBy: string;
+  checkedAt?: string;
+  checkError: string;
+  verifiedAt?: string;
+  removedAt?: string;
+  removedBy?: string;
+};
+
+/** DomainBrand is what a tenant domain's sign-in page shows. */
+export type DomainBrand = {
+  name?: string;
+  slug?: string;
+  brand?: TenantBrand;
+};
+
+export type OnboardingStep = {
+  key: string;
+  label: string;
+  section: string;
+  done: boolean;
+};
+export type Onboarding = {
+  steps: OnboardingStep[];
+  dismissed: boolean;
+  done: boolean;
 };
 
 /** The tenant view's sections (internal/tenancy/sections.go), in the order
@@ -139,6 +190,9 @@ export const tenantSectionKeys = [
   "tenant/policy",
   "tenant/sections",
   "tenant/usage",
+  "tenant/billing",
+  "tenant/branding",
+  "tenant/domains",
   "tenant/api-keys",
   "tenant/account",
 ] as const;
@@ -193,6 +247,19 @@ export const actionLabels: Record<string, string> = {
   "tenancy.support.end": "Support access ended",
   "tenancy.sections.update": "Sections changed",
   "tenancy.sections.withhold": "Sections withheld by the platform",
+  "tenancy.branding.update": "Branding changed",
+  "tenancy.branding.upload": "Logo or icon uploaded",
+  "tenancy.branding.remove": "Logo or icon removed",
+  "tenancy.domain.add": "Domain added",
+  "tenancy.domain.verify": "Domain verification tried",
+  "tenancy.domain.remove": "Domain removed",
+  "tenancy.onboarding.update": "Getting started list changed",
+  "tenancy.billing.settings": "Billing settings changed",
+  "tenancy.billing.secret": "Billing signing secret made",
+  "tenancy.billing.link": "Billing link changed",
+  "tenancy.billing.signal": "Billing status reported",
+  "tenancy.billing.override": "Billing overridden",
+  "tenancy.billing.suspend": "Suspended for billing",
 };
 export const actionLabel = (a: string) => actionLabels[a] ?? a;
 
@@ -287,3 +354,74 @@ export type TenantNode = {
   changedBy: string;
 };
 export type TenantNodeSaved = { node: TenantNode; remaining: string[] };
+
+/** BillingSettings is the billing integration (internal/tenancy/billing.go).
+ * The signing secret itself is never returned after it is made. */
+export type BillingSettings = {
+  signals: boolean;
+  autoSuspend: boolean;
+  graceDays: number;
+  secretSet: boolean;
+  secretSetAt?: string;
+  previousUntil?: string;
+  refused: number;
+  lastRefusedAt?: string;
+  lastRefusedReason: string;
+  endpoint: string;
+  version: number;
+  updatedAt: string;
+  updatedBy: string;
+};
+export type NewBillingSecret = {
+  secret: string;
+  previousUntil?: string;
+  settings: BillingSettings;
+};
+export type BillingStatus = "none" | "current" | "overdue";
+/** BillingLink is a tenant's link with an outside billing system. */
+export type BillingLink = {
+  tenantId: number;
+  slug: string;
+  name: string;
+  tenantStatus: TenantStatus;
+  linked: boolean;
+  link: string;
+  customerRef: string;
+  subscriptionRef: string;
+  status: BillingStatus;
+  overdueSince?: string;
+  suspendsAt?: string;
+  lastSignalAt?: string;
+  holdUntil?: string;
+  holdReason: string;
+  billingSuspended: boolean;
+  planId: number | null;
+  planName: string;
+  version: number;
+  updatedAt?: string;
+  updatedBy: string;
+};
+export type BillingSignal = {
+  signalId: string;
+  status: "" | "current" | "overdue";
+  occurredAt?: string;
+  receivedAt: string;
+  outcome: "applied" | "unchanged" | "ignored" | "refused";
+  detail: string;
+};
+export type TenantBilling = BillingLink & { signals: BillingSignal[] };
+/** OwnBilling is a tenant's billing status as its members read it. */
+export type OwnBilling = {
+  plan: string;
+  status: BillingStatus;
+  overdueSince?: string;
+  readOnlyFrom?: string;
+  suspendedForBilling: boolean;
+};
+export const billingStatusLabels: Record<BillingStatus, string> = {
+  none: "Not Linked",
+  current: "Current",
+  overdue: "Overdue",
+};
+export const billingStatusTone = (s: BillingStatus) =>
+  s === "current" ? "good" : s === "overdue" ? "warn" : "neutral";

@@ -335,6 +335,9 @@ type TenantView struct {
 	// Sections are the sections of the tenant view the person sees
 	// (sections.go).
 	Sections []string `json:"sections"`
+	// Brand is the tenant's branding (TN6), left out when the platform
+	// withheld it.
+	Brand *Brand `json:"brand,omitempty"`
 }
 
 func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
@@ -357,6 +360,15 @@ func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v.Sections = visibleSections(a.Role, a.withheld, hidden[a.Role])
+	if !brandWithheld(a) {
+		b, err := readBrand(r.Context(), m.DB, a.Tenant)
+		if err != nil {
+			platform.Error(w, 500, "Could not load the tenant")
+			return
+		}
+		b.UpdatedAt, b.UpdatedBy = nil, ""
+		v.Brand = &b
+	}
 	platform.JSON(w, 200, v)
 }
 

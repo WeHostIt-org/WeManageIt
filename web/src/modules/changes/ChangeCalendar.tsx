@@ -381,38 +381,40 @@ function Agenda({
                 </Status>
               </p>
             ))}
-          <table className="table">
-            <tbody>
-              {list
-                .filter((i) => sameDay(d, i.at))
-                .map((i) => {
-                  const e = cal.events.find((x) => "e:" + x.id === i.id);
-                  const p = cal.planned.find((x) => "p:" + x.id === i.id);
-                  const scope = e ?? p;
-                  return (
-                    <tr key={i.id}>
-                      <td>
-                        <ItemLine item={i} />
-                      </td>
-                      <td>{classLabel(i.class)}</td>
-                      <td className="muted">
-                        {scope
-                          ? describeScope(
-                              {
-                                ...emptyScope(),
-                                servers: scope.servers,
-                                stacks: scope.stacks,
-                              },
-                              names,
-                            )
-                          : ""}
-                      </td>
-                      <td className="muted">{i.note}</td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
+          <div className="table-scroll">
+            <table className="table">
+              <tbody>
+                {list
+                  .filter((i) => sameDay(d, i.at))
+                  .map((i) => {
+                    const e = cal.events.find((x) => "e:" + x.id === i.id);
+                    const p = cal.planned.find((x) => "p:" + x.id === i.id);
+                    const scope = e ?? p;
+                    return (
+                      <tr key={i.id}>
+                        <td>
+                          <ItemLine item={i} />
+                        </td>
+                        <td>{classLabel(i.class)}</td>
+                        <td className="muted">
+                          {scope
+                            ? describeScope(
+                                {
+                                  ...emptyScope(),
+                                  servers: scope.servers,
+                                  stacks: scope.stacks,
+                                },
+                                names,
+                              )
+                            : ""}
+                        </td>
+                        <td className="muted">{i.note}</td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
         </section>
       ))}
     </div>
@@ -542,87 +544,92 @@ function Freezes({
         </Empty>
       )}
       {list && list.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>When</th>
-              <th>Scope</th>
-              <th>Mode</th>
-              <th>Now</th>
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((f) => (
-              <tr key={f.id}>
-                <td>
-                  <strong>{f.title}</strong>
-                  {f.description && (
-                    <div className="muted">{f.description}</div>
-                  )}
-                </td>
-                <td>{describeSchedule(f.schedule)}</td>
-                <td>
-                  {describeScope(f.scope, names)}
-                  <div className="muted">
-                    {f.classes.length === classes.length || !f.classes.length
-                      ? "Every change"
-                      : f.classes.map(classLabel).join(", ")}
-                    {f.appliesTo === "automatic" && " · automatic only"}
-                  </div>
-                </td>
-                <td>
-                  <Status tone={modeTone(f.mode)}>{modeLabel(f.mode)}</Status>
-                </td>
-                <td>
-                  {f.archivedAt ? (
-                    <span className="muted">
-                      Archived <Ago at={f.archivedAt} />
-                    </span>
-                  ) : !f.enabled ? (
-                    <span className="muted">Turned off</span>
-                  ) : f.on ? (
-                    <Status tone="bad">On {untilWords(f.current?.to)}</Status>
-                  ) : f.next ? (
-                    <span className="muted">
-                      Next {formatDateTime(f.next.from)}
-                    </span>
-                  ) : (
-                    <span className="muted">Not planned</span>
-                  )}
-                </td>
-                <td>
-                  {admin && (
-                    <RowMenu
-                      label={"Actions for " + f.title}
-                      actions={
-                        f.archivedAt
-                          ? [
-                              {
-                                label: "Restore",
-                                onSelect: () => act(f, "restore"),
-                              },
-                            ]
-                          : [
-                              { label: "Edit", onSelect: () => setEditing(f) },
-                              {
-                                label: f.enabled ? "Turn Off" : "Turn On",
-                                onSelect: () => toggle(f),
-                              },
-                              {
-                                label: "Archive",
-                                onSelect: () => act(f, "archive"),
-                              },
-                            ]
-                      }
-                    />
-                  )}
-                </td>
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>When</th>
+                <th>Scope</th>
+                <th>Mode</th>
+                <th>Now</th>
+                <th aria-label="Actions" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.map((f) => (
+                <tr key={f.id}>
+                  <td>
+                    <strong>{f.title}</strong>
+                    {f.description && (
+                      <div className="muted">{f.description}</div>
+                    )}
+                  </td>
+                  <td>{describeSchedule(f.schedule)}</td>
+                  <td>
+                    {describeScope(f.scope, names)}
+                    <div className="muted">
+                      {f.classes.length === classes.length || !f.classes.length
+                        ? "Every change"
+                        : f.classes.map(classLabel).join(", ")}
+                      {f.appliesTo === "automatic" && " · automatic only"}
+                    </div>
+                  </td>
+                  <td>
+                    <Status tone={modeTone(f.mode)}>{modeLabel(f.mode)}</Status>
+                  </td>
+                  <td>
+                    {f.archivedAt ? (
+                      <span className="muted">
+                        Archived <Ago at={f.archivedAt} />
+                      </span>
+                    ) : !f.enabled ? (
+                      <span className="muted">Turned off</span>
+                    ) : f.on ? (
+                      <Status tone="bad">On {untilWords(f.current?.to)}</Status>
+                    ) : f.next ? (
+                      <span className="muted">
+                        Next {formatDateTime(f.next.from)}
+                      </span>
+                    ) : (
+                      <span className="muted">Not planned</span>
+                    )}
+                  </td>
+                  <td>
+                    {admin && (
+                      <RowMenu
+                        label={"Actions for " + f.title}
+                        actions={
+                          f.archivedAt
+                            ? [
+                                {
+                                  label: "Restore",
+                                  onSelect: () => act(f, "restore"),
+                                },
+                              ]
+                            : [
+                                {
+                                  label: "Edit",
+                                  onSelect: () => setEditing(f),
+                                },
+                                {
+                                  label: f.enabled ? "Turn Off" : "Turn On",
+                                  onSelect: () => toggle(f),
+                                },
+                                {
+                                  label: "Archive",
+                                  onSelect: () => act(f, "archive"),
+                                },
+                              ]
+                        }
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {editing && (
         <FreezeEditor
@@ -1025,62 +1032,69 @@ function Requests() {
         </Empty>
       )}
       {list && list.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Request</th>
-              <th>Change</th>
-              <th>Freezes</th>
-              <th>State</th>
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  #{r.number} by {r.requestedBy} <Ago at={r.createdAt} />
-                  <div className="muted">{r.reason}</div>
-                </td>
-                <td>
-                  {classLabel(r.class)}: {r.label || r.kind}
-                </td>
-                <td>{r.freezes.join(", ")}</td>
-                <td>
-                  <Status tone={requestStateTone(r.state)}>
-                    {r.state[0].toUpperCase() + r.state.slice(1)}
-                  </Status>
-                  {r.state === "approved" && r.passUntil && (
-                    <div className="muted">
-                      Start it {untilWords(r.passUntil)}
-                    </div>
-                  )}
-                  {r.responder && <div className="muted">by {r.responder}</div>}
-                </td>
-                <td>
-                  {r.state === "waiting" && (
-                    <RowMenu
-                      label={"Actions for request " + r.number}
-                      actions={[
-                        ...(r.approvalId
-                          ? [
-                              {
-                                label: "Open Approval",
-                                onSelect: () => {
-                                  location.hash = "#Approvals";
-                                },
-                              },
-                            ]
-                          : []),
-                        { label: "Cancel Request", onSelect: () => cancel(r) },
-                      ]}
-                    />
-                  )}
-                </td>
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Request</th>
+                <th>Change</th>
+                <th>Freezes</th>
+                <th>State</th>
+                <th aria-label="Actions" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    #{r.number} by {r.requestedBy} <Ago at={r.createdAt} />
+                    <div className="muted">{r.reason}</div>
+                  </td>
+                  <td>
+                    {classLabel(r.class)}: {r.label || r.kind}
+                  </td>
+                  <td>{r.freezes.join(", ")}</td>
+                  <td>
+                    <Status tone={requestStateTone(r.state)}>
+                      {r.state[0].toUpperCase() + r.state.slice(1)}
+                    </Status>
+                    {r.state === "approved" && r.passUntil && (
+                      <div className="muted">
+                        Start it {untilWords(r.passUntil)}
+                      </div>
+                    )}
+                    {r.responder && (
+                      <div className="muted">by {r.responder}</div>
+                    )}
+                  </td>
+                  <td>
+                    {r.state === "waiting" && (
+                      <RowMenu
+                        label={"Actions for request " + r.number}
+                        actions={[
+                          ...(r.approvalId
+                            ? [
+                                {
+                                  label: "Open Approval",
+                                  onSelect: () => {
+                                    location.hash = "#Approvals";
+                                  },
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Cancel Request",
+                            onSelect: () => cancel(r),
+                          },
+                        ]}
+                      />
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Panel>
   );
@@ -1143,51 +1157,53 @@ function Overrides({
         </Empty>
       )}
       {list && list.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Override</th>
-              <th>Freezes</th>
-              <th>Scope</th>
-              <th>Time</th>
-              <th>Changes</th>
-              <th aria-label="Actions" />
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((o) => (
-              <tr key={o.id}>
-                <td>
-                  #{o.number} by {o.actor}
-                  <div className="muted">{o.reason}</div>
-                </td>
-                <td>{o.freezes.join(", ")}</td>
-                <td>{describeScope(o.scope, names)}</td>
-                <td>
-                  {o.active ? (
-                    <Status tone="warn">Active {untilWords(o.endsAt)}</Status>
-                  ) : o.revokedAt ? (
-                    <span className="muted">
-                      Revoked by {o.revokedBy} <Ago at={o.revokedAt} />
-                    </span>
-                  ) : (
-                    <span className="muted">
-                      Ended <Ago at={o.endsAt} />
-                    </span>
-                  )}
-                </td>
-                <td>{o.changes}</td>
-                <td>
-                  {o.active && role === "admin" && (
-                    <button type="button" onClick={() => revoke(o)}>
-                      Revoke
-                    </button>
-                  )}
-                </td>
+        <div className="table-scroll">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Override</th>
+                <th>Freezes</th>
+                <th>Scope</th>
+                <th>Time</th>
+                <th>Changes</th>
+                <th aria-label="Actions" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {list.map((o) => (
+                <tr key={o.id}>
+                  <td>
+                    #{o.number} by {o.actor}
+                    <div className="muted">{o.reason}</div>
+                  </td>
+                  <td>{o.freezes.join(", ")}</td>
+                  <td>{describeScope(o.scope, names)}</td>
+                  <td>
+                    {o.active ? (
+                      <Status tone="warn">Active {untilWords(o.endsAt)}</Status>
+                    ) : o.revokedAt ? (
+                      <span className="muted">
+                        Revoked by {o.revokedBy} <Ago at={o.revokedAt} />
+                      </span>
+                    ) : (
+                      <span className="muted">
+                        Ended <Ago at={o.endsAt} />
+                      </span>
+                    )}
+                  </td>
+                  <td>{o.changes}</td>
+                  <td>
+                    {o.active && role === "admin" && (
+                      <button type="button" onClick={() => revoke(o)}>
+                        Revoke
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {opening && (
         <OverrideDialog

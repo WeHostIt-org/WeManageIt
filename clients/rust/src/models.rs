@@ -1606,6 +1606,8 @@ pub struct Addon {
     pub privileged: bool,
     #[serde(rename = "provided", skip_serializing_if = "::std::option::Option::is_none")]
     pub provided: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "retired")]
+    pub retired: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
     #[serde(rename = "status")]
@@ -1790,6 +1792,8 @@ pub struct AddonListAddonsItem {
     pub privileged: bool,
     #[serde(rename = "provided", skip_serializing_if = "::std::option::Option::is_none")]
     pub provided: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "retired")]
+    pub retired: ::std::string::String,
     #[serde(rename = "source")]
     pub source: ::std::string::String,
     #[serde(rename = "status")]
@@ -45387,6 +45391,10 @@ pub struct MarketplaceOffersItem {
     pub manifest: MarketplaceOffersItemManifest,
     #[serde(rename = "operations", skip_serializing_if = "::std::option::Option::is_none")]
     pub operations: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemOperationsItem>>,
+    #[serde(rename = "retired")]
+    pub retired: ::std::string::String,
+    #[serde(rename = "retiredNote")]
+    pub retired_note: ::std::string::String,
     #[serde(rename = "size")]
     pub size: i64,
     #[serde(rename = "source")]
@@ -71067,6 +71075,8 @@ pub struct TenancyMe {
     pub choosing: bool,
     #[serde(rename = "current", skip_serializing_if = "::std::option::Option::is_none")]
     pub current: ::std::option::Option<TenancyMeCurrent>,
+    #[serde(rename = "domain")]
+    pub domain: bool,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "staff")]
@@ -71204,6 +71214,306 @@ pub struct TenantArchiveInput {
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "retentionDays", skip_serializing_if = "::std::option::Option::is_none")]
     pub retention_days: ::std::option::Option<i64>,
+}
+
+/// `TenantBilling` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBilling {
+    #[serde(rename = "billingSuspended")]
+    pub billing_suspended: bool,
+    #[serde(rename = "customerRef")]
+    pub customer_ref: ::std::string::String,
+    #[serde(rename = "holdReason")]
+    pub hold_reason: ::std::string::String,
+    #[serde(rename = "holdUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hold_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastSignalAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_signal_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "linked")]
+    pub linked: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "overdueSince", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overdue_since: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "planId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_id: ::std::option::Option<i64>,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "signals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub signals: ::std::option::Option<::std::vec::Vec<TenantBillingSignalsItem>>,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "subscriptionRef")]
+    pub subscription_ref: ::std::string::String,
+    #[serde(rename = "suspendsAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suspends_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "tenantStatus")]
+    pub tenant_status: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBillingLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingLink {
+    #[serde(rename = "billingSuspended")]
+    pub billing_suspended: bool,
+    #[serde(rename = "customerRef")]
+    pub customer_ref: ::std::string::String,
+    #[serde(rename = "holdReason")]
+    pub hold_reason: ::std::string::String,
+    #[serde(rename = "holdUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hold_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastSignalAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_signal_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "linked")]
+    pub linked: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "overdueSince", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overdue_since: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "planId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_id: ::std::option::Option<i64>,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "subscriptionRef")]
+    pub subscription_ref: ::std::string::String,
+    #[serde(rename = "suspendsAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub suspends_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "tenantStatus")]
+    pub tenant_status: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBillingLinkInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingLinkInput {
+    #[serde(rename = "customerRef")]
+    pub customer_ref: ::std::string::String,
+    #[serde(rename = "subscriptionRef", skip_serializing_if = "::std::option::Option::is_none")]
+    pub subscription_ref: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBillingOverride` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingOverride {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+}
+
+/// `TenantBillingSecret` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSecret {
+    #[serde(rename = "previousUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "secret")]
+    pub secret: ::std::string::String,
+    #[serde(rename = "settings")]
+    pub settings: TenantBillingSecretSettings,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSecretSettings {
+    #[serde(rename = "autoSuspend")]
+    pub auto_suspend: bool,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "graceDays")]
+    pub grace_days: i64,
+    #[serde(rename = "lastRefusedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_refused_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastRefusedReason")]
+    pub last_refused_reason: ::std::string::String,
+    #[serde(rename = "previousUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+    #[serde(rename = "secretSetAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "signals")]
+    pub signals: bool,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBillingSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSettings {
+    #[serde(rename = "autoSuspend")]
+    pub auto_suspend: bool,
+    #[serde(rename = "endpoint")]
+    pub endpoint: ::std::string::String,
+    #[serde(rename = "graceDays")]
+    pub grace_days: i64,
+    #[serde(rename = "lastRefusedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_refused_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lastRefusedReason")]
+    pub last_refused_reason: ::std::string::String,
+    #[serde(rename = "previousUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub previous_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "secretSet")]
+    pub secret_set: bool,
+    #[serde(rename = "secretSetAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub secret_set_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "signals")]
+    pub signals: bool,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBillingSettingsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSettingsInput {
+    #[serde(rename = "autoSuspend")]
+    pub auto_suspend: bool,
+    #[serde(rename = "graceDays")]
+    pub grace_days: i64,
+    #[serde(rename = "signals")]
+    pub signals: bool,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBillingSignal` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSignal {
+    #[serde(rename = "customer")]
+    pub customer: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "occurredAt")]
+    pub occurred_at: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "subscription", skip_serializing_if = "::std::option::Option::is_none")]
+    pub subscription: ::std::option::Option<::std::string::String>,
+}
+
+/// `TenantBillingSignalResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSignalResult {
+    #[serde(rename = "error")]
+    pub error: ::std::string::String,
+    #[serde(rename = "original")]
+    pub original: ::std::string::String,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBillingSignalsItem {
+    #[serde(rename = "detail")]
+    pub detail: ::std::string::String,
+    #[serde(rename = "occurredAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub occurred_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "outcome")]
+    pub outcome: ::std::string::String,
+    #[serde(rename = "receivedAt")]
+    pub received_at: ::std::string::String,
+    #[serde(rename = "signalId")]
+    pub signal_id: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+}
+
+/// `TenantBrand` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBrand {
+    #[serde(rename = "accentDark")]
+    pub accent_dark: ::std::string::String,
+    #[serde(rename = "accentLight")]
+    pub accent_light: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: bool,
+    #[serde(rename = "logo")]
+    pub logo: bool,
+    #[serde(rename = "signInText")]
+    pub sign_in_text: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantBrandAsset` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBrandAsset {
+    #[serde(rename = "data")]
+    pub data: ::std::string::String,
+}
+
+/// `TenantBrandInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantBrandInput {
+    #[serde(rename = "accentDark", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent_dark: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "accentLight", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent_light: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "signInText", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sign_in_text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 /// `TenantContainer` in the OpenAPI contract.
@@ -71376,6 +71686,77 @@ pub struct TenantCreatedTenantUsage {
     pub open_support: i64,
     #[serde(rename = "pendingInvitations")]
     pub pending_invitations: i64,
+}
+
+/// `TenantDomain` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomain {
+    #[serde(rename = "checkError")]
+    pub check_error: ::std::string::String,
+    #[serde(rename = "checkedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checked_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "domain")]
+    pub domain: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "recordName")]
+    pub record_name: ::std::string::String,
+    #[serde(rename = "recordValue")]
+    pub record_value: ::std::string::String,
+    #[serde(rename = "removedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub removed_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "removedBy")]
+    pub removed_by: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "verifiedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub verified_at: ::std::option::Option<::std::string::String>,
+}
+
+/// `TenantDomainBrand` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomainBrand {
+    #[serde(rename = "brand", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand: ::std::option::Option<TenantDomainBrandBrand>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "slug")]
+    pub slug: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomainBrandBrand {
+    #[serde(rename = "accentDark")]
+    pub accent_dark: ::std::string::String,
+    #[serde(rename = "accentLight")]
+    pub accent_light: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: bool,
+    #[serde(rename = "logo")]
+    pub logo: bool,
+    #[serde(rename = "signInText")]
+    pub sign_in_text: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `TenantDomainInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantDomainInput {
+    #[serde(rename = "domain")]
+    pub domain: ::std::string::String,
 }
 
 /// `TenantEvent` in the OpenAPI contract.
@@ -71683,6 +72064,55 @@ pub struct TenantOffer {
     pub slug: ::std::string::String,
     #[serde(rename = "tenant")]
     pub tenant: ::std::string::String,
+}
+
+/// `TenantOnboarding` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOnboarding {
+    #[serde(rename = "dismissed")]
+    pub dismissed: bool,
+    #[serde(rename = "done")]
+    pub done: bool,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<TenantOnboardingStepsItem>>,
+}
+
+/// `TenantOnboardingInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOnboardingInput {
+    #[serde(rename = "dismissed")]
+    pub dismissed: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOnboardingStepsItem {
+    #[serde(rename = "done")]
+    pub done: bool,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "section")]
+    pub section: ::std::string::String,
+}
+
+/// `TenantOwnBilling` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantOwnBilling {
+    #[serde(rename = "overdueSince", skip_serializing_if = "::std::option::Option::is_none")]
+    pub overdue_since: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "plan")]
+    pub plan: ::std::string::String,
+    #[serde(rename = "readOnlyFrom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_only_from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
+    #[serde(rename = "suspendedForBilling")]
+    pub suspended_for_billing: bool,
 }
 
 /// `TenantOwnUsage` in the OpenAPI contract.
@@ -72152,6 +72582,60 @@ pub struct TenantSwitch {
     pub tenant: ::std::string::String,
 }
 
+/// `TenantUsageExport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageExport {
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "generatedAt")]
+    pub generated_at: ::std::string::String,
+    #[serde(rename = "next", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next: ::std::option::Option<i64>,
+    #[serde(rename = "tenants", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tenants: ::std::option::Option<::std::vec::Vec<TenantUsageExportTenantsItem>>,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageExportTenantsItem {
+    #[serde(rename = "billingStatus")]
+    pub billing_status: ::std::string::String,
+    #[serde(rename = "customerRef")]
+    pub customer_ref: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "planId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plan_id: ::std::option::Option<i64>,
+    #[serde(rename = "subscriptionRef")]
+    pub subscription_ref: ::std::string::String,
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+    #[serde(rename = "usage", skip_serializing_if = "::std::option::Option::is_none")]
+    pub usage: ::std::option::Option<::std::vec::Vec<TenantUsageExportTenantsItemUsageItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantUsageExportTenantsItemUsageItem {
+    #[serde(rename = "daySum")]
+    pub day_sum: i64,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "last")]
+    pub last: i64,
+    #[serde(rename = "max")]
+    pub max: i64,
+    #[serde(rename = "total", skip_serializing_if = "::std::option::Option::is_none")]
+    pub total: ::std::option::Option<i64>,
+    #[serde(rename = "unit")]
+    pub unit: ::std::string::String,
+}
+
 /// `TenantUsageOverview` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -72232,6 +72716,8 @@ pub struct TenantUsageRow {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct TenantView {
+    #[serde(rename = "brand", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand: ::std::option::Option<TenantViewBrand>,
     #[serde(rename = "members")]
     pub members: i64,
     #[serde(rename = "policy")]
@@ -72242,6 +72728,27 @@ pub struct TenantView {
     pub status_reason: ::std::string::String,
     #[serde(rename = "tenant")]
     pub tenant: TenantViewTenant,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct TenantViewBrand {
+    #[serde(rename = "accentDark")]
+    pub accent_dark: ::std::string::String,
+    #[serde(rename = "accentLight")]
+    pub accent_light: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: bool,
+    #[serde(rename = "logo")]
+    pub logo: bool,
+    #[serde(rename = "signInText")]
+    pub sign_in_text: ::std::string::String,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]

@@ -40,6 +40,19 @@ func (f tenancyFixture) do(c *http.Client, method, path string, body any, header
 	n := addressSeq.Add(1)
 	req.Header.Set("X-Forwarded-For", fmt.Sprintf("10.%d.%d.%d", n/62500%250+1, n/250%250, n%250+1))
 	for k, v := range header {
+		// A "Host" entry is the request's Host, as a reverse proxy passes a
+		// tenant's domain (TN6).
+		// The client's jar files cookies under the Host, so the session's
+		// cookies are added here, as a browser on that domain sends its own.
+		if k == "Host" {
+			req.Host = v
+			if c.Jar != nil {
+				for _, ck := range c.Jar.Cookies(req.URL) {
+					req.AddCookie(ck)
+				}
+			}
+			continue
+		}
 		req.Header.Set(k, v)
 	}
 	res, err := c.Do(req)

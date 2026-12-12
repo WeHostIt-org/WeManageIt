@@ -80,8 +80,13 @@ type Addon struct {
 	OptIn bool `json:"optIn"`
 	// Privileged add-ons run with host privileges (eBPF); installing one
 	// needs a fresh sign-in.
-	Privileged bool      `json:"privileged,omitempty"`
-	Footprint  Footprint `json:"footprint"`
+	Privileged bool `json:"privileged,omitempty"`
+	// Retired says why an add-on is no longer offered, such as "Built into
+	// Core". It cannot be installed again; installations made before keep
+	// running, can be changed and uninstalled, and the catalog lists it
+	// only while it has some. Its folder stays so they remain manageable.
+	Retired   string    `json:"retired,omitempty"`
+	Footprint Footprint `json:"footprint"`
 	// Limits are applied to every service; nil leaves them unlimited.
 	Limits      *Limits     `json:"limits,omitempty"`
 	Integration Integration `json:"integration"`
@@ -223,6 +228,10 @@ func (a *Addon) check(id string) error {
 		return errors.New("upstream and source must be https links")
 	case a.Footprint.CPU == "" || a.Footprint.Memory == "" || a.Footprint.Disk == "":
 		return errors.New("the footprint needs cpu, memory and disk")
+	case len(a.Retired) > 40:
+		return errors.New("retired is a short reason, 40 characters at most")
+	case a.Retired != "" && a.Integration.State != "none":
+		return errors.New("a retired add-on is not used by Core: its integration state is none")
 	case !slices.Contains(states, a.Integration.State) || a.Integration.Summary == "":
 		return fmt.Errorf("integration state must be one of %v, with a summary", states)
 	case a.Integration.State == "planned" && len(a.Integration.UsedBy) == 0:

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
 )
 
@@ -56,6 +57,39 @@ func (m *Module) tenantGated(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// TenantDomain names the tenant whose verified domain a request came to
+// (its slug), "" on every other host (TN6).
+type TenantDomain func(r *http.Request) string
+
+// SetTenantDomain installs the domain check: a password sign-in on a
+// tenant's domain is a sign-in at that tenant's address, whatever tenant
+// the request names.
+func (m *Module) SetTenantDomain(f TenantDomain) { m.tenantDomain.Store(&f) }
+
+// TenantSession records, in the transaction that makes a browser session,
+// that it was issued on a tenant's verified domain (TN6), so the gate
+// accepts it on that domain only. An error fails the sign-in.
+type TenantSession func(ctx context.Context, tx pgx.Tx, sessionID string, r *http.Request) error
+
+// SetTenantSession installs the session hook.
+func (m *Module) SetTenantSession(f TenantSession) { m.tenantSession.Store(&f) }
+
+// bindSession runs the TenantSession hook, nothing when none is installed.
+func (m *Module) bindSession(ctx context.Context, tx pgx.Tx, sessionID string, r *http.Request) error {
+	if f := m.tenantSession.Load(); f != nil && *f != nil {
+		return (*f)(ctx, tx, sessionID, r)
+	}
+	return nil
+}
+
+// domainTenant is the TenantDomain check, "" when none is installed.
+func (m *Module) domainTenant(r *http.Request) string {
+	if f := m.tenantDomain.Load(); f != nil && *f != nil {
+		return (*f)(r)
+	}
+	return ""
 }
 
 // tenantMember is the TenantSignIn check, false when none is installed.

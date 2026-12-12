@@ -606,6 +606,24 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/tenants/{id}/sections", {"id": id}), None, body)
 
+    def list_tenant_s_domains(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a tenant's domains.
+
+        Needs tenants.manage. Every domain the tenant added, removed ones included, newest first, with its TXT record and state: pending (not verified yet), verified (requests for it act in the tenant) or removed. Route verified domains to Core in your reverse proxy, passing the Host header unchanged.
+
+        ``GET /api/tenants/{id}/domains`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/domains", {"id": id}), query, None)
+
+    def disconnect_tenant_s_domain(self, id: str, domain: str) -> Any:
+        """Disconnect a tenant's domain.
+
+        Needs tenants.manage and a recent sign-in. Marks the domain removed: it stops mapping to the tenant at once. Audited in both trails. To stop a tenant connecting domains at all, withhold its Domains section.
+
+        ``DELETE /api/tenants/{id}/domains/{domain}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/tenants/{id}/domains/{domain}", {"id": id, "domain": domain}), None, None)
+
     def list_servers_offered_to_tenants(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List servers offered to tenants.
 
@@ -690,6 +708,81 @@ class Operations:
         Body schema: ``TenantQuotaInput`` in the OpenAPI contract.
         """
         return self.call("PUT", self._path("/api/tenants/{id}/quota", {"id": id}), None, body)
+
+    def read_billing_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read billing settings.
+
+        Needs tenants.billing. Whether billing signals and automatic suspension are on (both off by default), the grace period in days, whether a signing secret exists (never the secret), until when the secret before a rotation is still accepted, how many signals were refused before their signature was checked and why the last was, and the path signals are sent to (docs/BILLING-INTEGRATION.md). Core holds no prices, invoices or payment data.
+
+        ``GET /api/tenancy/billing`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/billing", query, None)
+
+    def change_billing_settings(self, body: Any) -> Any:
+        """Change billing settings.
+
+        Needs tenants.billing and a browser session with a recent sign-in; API keys are refused. signals, autoSuspend, graceDays (1 to 90) and the current version (409 when it changed). Signals cannot be turned on before a signing secret exists (409); turning them off ends the 24-hour overlap of the secret before a rotation. Turning automatic suspension on, or shortening the grace period while it is on, restarts every grace period from that moment, and at most 10 tenants are suspended automatically in 24 hours (the rest wait, with a critical alert). Automatic suspension makes an overdue tenant read-only once the grace period has passed, never deletes anything, and its servers keep running. Audited as tenancy.billing.settings.
+
+        ``PUT /api/tenancy/billing`` · requires administrator.
+        Body schema: ``TenantBillingSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/tenancy/billing", None, body)
+
+    def make_or_rotate_signing_secret(self) -> Any:
+        """Make or rotate the signing secret.
+
+        Needs tenants.billing and a browser session with a recent sign-in. Returns the new secret once (Cache-Control: no-store); Core keeps it sealed in its vault. While signals are on, the secret before is still accepted for 24 hours (previousUntil); a secret made while signals are off replaces it at once, so turning signals off and making a new secret cuts off a leaked one. The secret cannot be chosen. Audited as tenancy.billing.secret, never with the secret.
+
+        ``POST /api/tenancy/billing/secret`` · requires administrator.
+        """
+        return self.call("POST", "/api/tenancy/billing/secret", None, None)
+
+    def list_billing_links(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List billing links.
+
+        Needs tenants.billing. Every tenant, archived ones last, with its billing link: the opaque link ID signals name it by, the outside system's customer and subscription references, the billing status (none without a link, current or overdue), since when it is overdue, when automatic suspension would make it read-only (suspendsAt), any hold and whether billing suspended it.
+
+        ``GET /api/tenancy/billing/links`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/billing/links", query, None)
+
+    def export_usage_for_billing(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export usage for billing.
+
+        Needs tenants.billing; an API key of platform staff may read it. The usage of every tenant (or tenant=<id>) for one period: month=YYYY-MM, or from and to (YYYY-MM-DD, the last 31 days by default, at most 366). One page at a time: up to limit tenants (1 to 200, 100 by default) by ascending ID after after (0 by default); next is the after of the next page, null on the last, and a page lists those of its tenants with usage. Per tenant its ID, billing link, references, plan ID and billing status, and per metered kind the days recorded, the highest and last daily value, the sum of daily values and, for Flow runs and AI tokens, the period's total. IDs and numbers only: no names, addresses, prices or money. The figures are tenant_usage_daily's, recorded every 15 minutes.
+
+        ``GET /api/tenancy/billing/usage`` · requires administrator.
+        """
+        return self.call("GET", "/api/tenancy/billing/usage", query, None)
+
+    def read_tenant_s_billing_link(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a tenant's billing link.
+
+        Needs tenants.billing. The tenant's billing link as in the list, with its 20 latest signals (ID, status, when it occurred and was received, outcome and why). 404 for the platform tenant and for IDs that do not exist.
+
+        ``GET /api/tenants/{id}/billing`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/tenants/{id}/billing", {"id": id}), query, None)
+
+    def set_tenant_s_billing_references(self, id: str, body: Any) -> Any:
+        """Set a tenant's billing references.
+
+        Needs tenants.billing and a recent sign-in (an API key of platform staff may set them). customerRef and subscriptionRef are the outside system's identifiers: up to 100 letters, digits, dots, colons, underscores and hyphens, never a name or an address. version is the link's (0 to create it; 409 when it changed). The first save makes the link ID, which never changes. No two tenants share references (409). Signals can never change references. 409 for an archived tenant. Audited in both trails; the tenant's own trail does not show the references.
+
+        ``PUT /api/tenants/{id}/billing`` · requires administrator.
+        Body schema: ``TenantBillingLinkInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/tenants/{id}/billing", {"id": id}), None, body)
+
+    def override_billing_for_tenant(self, id: str, body: Any) -> Any:
+        """Override billing for a tenant.
+
+        Needs tenants.billing and a browser session with a recent sign-in. action hold (days 1 to 90: automatic suspension does not apply until then, and a tenant billing suspended is resumed at once), release (the hold ends) or current (marks the tenant paid up and resumes it if billing suspended it). reason 5 to 500 characters. A suspension made by platform staff for another reason is never lifted here. Audited in both trails.
+
+        ``POST /api/tenants/{id}/billing/override`` · requires administrator.
+        Body schema: ``TenantBillingOverride`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/tenants/{id}/billing/override", {"id": id}), None, body)
 
     def check_provider_s_connection(self, id: str) -> Any:
         """Check a provider's connection.
@@ -2842,7 +2935,7 @@ class Operations:
     def read_marketplace(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the Marketplace.
 
-        Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
+        Plugins that can be installed (offers: the newest version of each, with the manifest to review and its digest; retired and retiredNote, when set, say why the catalog no longer offers a plugin and what to do instead, and a retired plugin is listed only while it is installed), installed plugins, catalogs, categories (id, label, definition, the rail heading as group, and deprecated with its replacement; a plugin whose category is not listed is shown as other), and notes: why official plugins are missing, or a plugin a catalog offers under an ID another source already provides. Every installation has the official catalog (official, tier official), published by WeHostIt and read with a token; it is fetched when it is more than six hours old. Other catalogs carry their tier (community or private).
 
         ``GET /api/marketplace`` · requires administrator.
         """
@@ -2908,7 +3001,7 @@ class Operations:
     def install_or_update_plugin(self, body: Any) -> Any:
         """Install or update a plugin.
 
-        Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since. The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
+        Queues plugin.install for the offer reviewed: source (a catalog ID, or upload:<id>), id, version and the manifest digest the review showed. 409 when the offer changed since; 410 when the catalog retired the plugin and it is not installed (an installed one can still be updated). The execution downloads the bundle, checks its sha256 against the signed catalog and its manifest against the digest, then installs it; an update keeps the connection.
 
         ``POST /api/plugins/install`` · requires administrator.
         Body schema: ``PluginInstallInput`` in the OpenAPI contract.
@@ -12243,7 +12336,7 @@ class Operations:
     def list_core_add_ons(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Core add-ons.
 
-        The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
+        The add-on catalog (version changes with any entry): optional services WeManageIt deploys and uses itself, unlike plugins, which manage an outside product. Each entry has what it improves, its footprint, upstream links, images pinned by digest, its Compose definition and parameters, integration (state available, partial, planned or none; usedBy lists the Core features that consume it; design is the repository path of a planned integration's design), and its installations. retired, when set, says why an add-on is no longer offered (the Valkey add-on: Built into Core); a retired add-on is listed only while it has installations, which keep running and can be changed and uninstalled. status is not-installed or the most pressing installation status: unhealthy, installing, pending, installed or running, from the deployment's execution and its stack's containers (read from each server for at most 5 seconds).
 
         ``GET /api/addons`` · requires administrator.
         """
@@ -12261,7 +12354,7 @@ class Operations:
     def install_core_add_on(self, id: str, body: Any) -> Any:
         """Install a Core add-on.
 
-        Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists.
+        Deploys the add-on's pinned Compose definition as a stack named name (default wmi-<id>) on a Docker environment, as an application deployment: values are checked against the parameters and sealed, enforced governance policies check the rendered definition, and the deploy runs as an execution. Generated secrets left empty are generated (hex) and never returned; entered ones need 16 characters without $, quotes or backslashes. Values are redacted in the audit trail. 409 when a stack of that name exists; 410 when the add-on is retired.
 
         ``POST /api/addons/{id}/install`` · requires administrator.
         Body schema: ``AddonInstallInput`` in the OpenAPI contract.
@@ -12272,7 +12365,7 @@ class Operations:
     def get_core_s_use_of_valkey(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Get Core's use of Valkey.
 
-        Whether Core uses the Valkey add-on for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here.
+        Whether Core uses Valkey for state its replicas share (sign-in rate limits, live-update events, execution wake-ups) and this Core's connection: state is off, not-installed, connecting, connected or unreachable. While connected it carries the server's version, memory used and limit (bytes), memory policy, append-only persistence, client count, and the Cores connected to it. configured is true when Core's own Valkey is set in its environment (VALKEY_ADDR or VALKEY_URL, required from this version): Core then always uses it, for that state and for its cache of each Server's state (docs/CACHE.md), and the setting cannot be changed here. The setting is the retired Valkey add-on's Use for Core, which applies only to a Core without a Valkey of its own.
 
         ``GET /api/addons/valkey/core`` · requires administrator.
         """
@@ -12281,7 +12374,7 @@ class Operations:
     def set_core_s_use_of_valkey(self, body: Any) -> Any:
         """Set Core's use of Valkey.
 
-        Turns Core's use of the Valkey add-on on or off. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.
+        Turns Core's use of the retired Valkey add-on on or off, for a Core without a Valkey of its own. installation picks the installation (default: the first); address (host:port) overrides its address for replicas that reach it another way. Every Core applies it within 10 seconds, this one at once. Audited as addon.valkey.configure. 409 when Core's Valkey is configured in its environment.
 
         ``PUT /api/addons/valkey/core`` · requires administrator.
         Body schema: ``ValkeyInput`` in the OpenAPI contract.

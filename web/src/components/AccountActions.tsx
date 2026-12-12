@@ -12,6 +12,7 @@ import {
 import { type User } from "../lib/api";
 import NotificationInbox from "./NotificationInbox";
 import { AccessibilityButton, HelpButton } from "./AccessibilityPanel";
+import HeaderMore from "./HeaderMore";
 import { appearance, saveAppearance, useTheme } from "../lib/theme";
 import { wikiHash } from "../lib/wiki";
 
@@ -28,9 +29,13 @@ export default function AccountActions({
   fileShare = false,
   wikiOpen,
   quickAccess,
+  tenant,
 }: {
   // quickAccess is the Quick Access button and menu (QuickAccessMenu).
   quickAccess?: ReactNode;
+  // tenant is the tenant switcher again, for the More menu of the
+  // narrowest top bars (headerFit.ts).
+  tenant?: ReactNode;
   user: User;
   refreshSeconds: number;
   onAdd?: () => void;
@@ -90,11 +95,15 @@ export default function AccountActions({
         onEvents={onEvents}
       />
       {user.role === "admin" && onAdd && (
-        <button className="header-add" onClick={onAdd}>
-          <Plus size={18} />
+        <button className="header-add" onClick={onAdd} title="Add Environment">
+          <Plus size={18} aria-hidden="true" />
           <span>Add Environment</span>
         </button>
       )}
+      <HeaderMore
+        onAdd={user.role === "admin" ? onAdd : undefined}
+        tenant={tenant}
+      />
       <details className="account-menu" ref={menu}>
         <summary aria-label={`Account: ${user.username}`} title="Your account">
           <UserRound size={21} />

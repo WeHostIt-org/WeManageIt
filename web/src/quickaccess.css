@@ -342,21 +342,8 @@ a.qa-open:hover .qa-title {
     flex-shrink: 0;
   }
 }
-@media (max-width: 1600px) {
-  .qa-button {
-    width: 40px;
-    padding: 0;
-    justify-content: center;
-  }
-  .qa-button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
+/* When the button shows its icon only, or moves into the More menu, is
+   up to the top bar (shell.css, components/headerFit.ts). */
 @media (prefers-reduced-motion: reduce) {
   .qa-panel {
     animation: none;

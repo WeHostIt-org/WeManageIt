@@ -38,6 +38,10 @@ func (m *Module) RunUsage(ctx context.Context) {
 		if err := m.MeterOnce(ctx, time.Now()); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "Tenancy: usage was not recorded this round", "error", err)
 		}
+		// Automatic suspension for billing (TN7), off by default.
+		if err := m.BillingOnce(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.WarnContext(ctx, "Tenancy: billing was not checked this round", "error", err)
+		}
 		t.Reset(MeterEvery)
 	}
 }

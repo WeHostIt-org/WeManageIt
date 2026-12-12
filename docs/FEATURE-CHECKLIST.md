@@ -11,20 +11,20 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 337 | 63 |
-| Automation | 264 | 77 |
-| Git, GitOps and integrations | 120 | 91 |
+| Infrastructure | 367 | 33 |
+| Automation | 274 | 70 |
+| Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 89 | 24 |
-| Security & access | 102 | 122 |
+| Security & access | 171 | 53 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
-| Observe | 4 | 73 |
-| Platform | 27 | 166 |
+| Observe | 5 | 72 |
+| Platform | 55 | 141 |
 | Artificial intelligence | 0 | 46 |
-| **Total** | **998** | **663** |
+| **Total** | **1172** | **499** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -556,6 +556,46 @@ Also: 13 items [not planned](#not-planned).
 
 - [x] WMI-1266 — The Infrastructure workspace opens on an **Infrastructure Overview** (shown as **Overview**) with live CPU, memory and disk usage per Server against its warning and critical thresholds.
 
+#### Databases
+
+[Databases](DATABASES.md)
+
+- [x] WMI-1308 — Discover database instances from running containers by image and port on each managed server, shown as found but not monitored until a login is added; administrators can also add an instance by address.
+- [x] WMI-1309 — Core's own Postgres and Valkey appear automatically for administrators, with a check of what Core's database user may read and the exact grant that is missing.
+- [x] WMI-1310 — Monitoring logins per instance: a sealed credential, TLS mode, optional connection through the server's agent, and copy-ready setup commands for a Postgres `pg_monitor` role and a read-only Valkey ACL user.
+- [x] WMI-1311 — A `databases.view` right per instance through existing grants; query text and client addresses shown only to people allowed to see them.
+- [x] WMI-1312 — One shared sampler per instance: every 1 to 5 seconds while someone watches, a background interval otherwise (default 15 s, from 5 s to 5 min), capped fast samplers and connections, and skipped samples instead of a queue.
+- [x] WMI-1313 — Live delivery to the browser with capture times, "updated N s ago" and a clear stale state when sampling fails.
+- [x] WMI-1314 — Rates computed on the server from counter deltas, with a gap instead of a negative spike after a counter reset.
+- [x] WMI-1315 — Safety limits: read-only Postgres transactions with statement and lock timeouts and row limits; only read-only Valkey commands, never `MONITOR`, `KEYS`, `DEBUG` or a full keyspace scan; capped client and slow-log lists.
+- [x] WMI-1316 — Core's Valkey client extended with only the read commands the page needs.
+- [x] WMI-1317 — Postgres overview: version, uptime, primary or standby role, database size, and connections by state against `max_connections` with a near-limit state.
+- [x] WMI-1318 — Transactions and rows per second, cache hit ratio, temp files, deadlocks and conflicts from `pg_stat_database` deltas.
+- [x] WMI-1319 — Checkpoints, background writer, WAL rate and I/O by backend (`pg_stat_checkpointer`, `pg_stat_wal`, `pg_stat_io`), with fallbacks for older servers.
+- [x] WMI-1320 — Autovacuum workers, transaction ID age against wraparound, and standby replication lag.
+- [x] WMI-1322 — Live activity list from `pg_stat_activity`, with long-running and idle-in-transaction sessions labelled against configurable thresholds.
+- [x] WMI-1323 — Blocking tree from `pg_locks` and `pg_blocking_pids`, and sessions grouped by application name so Core's own sessions stand out.
+- [x] WMI-1324 — Raw query text for administrators, masked and truncated for others unless they hold the sensitive-data right; raw views are audited and query text is never stored in Observe.
+- [x] WMI-1325 — Top statements by total time, mean time and calls from `pg_stat_statements`, or the setup steps when it is not installed.
+- [x] WMI-1326 — Valkey overview: version, role, uptime, clients, used memory against `maxmemory` and its policy, fragmentation, keys per database, persistence and replication state.
+- [x] WMI-1327 — Operations per second, network in and out, and hits against misses with the hit ratio.
+- [x] WMI-1328 — Evicted and expired keys per second, and rejected connections.
+- [x] WMI-1329 — Per-command calls and time per call from `commandstats`, sortable, with per-interval change.
+- [x] WMI-1330 — Client list grouped by client name so Core's own connections stand out, with addresses only for people allowed to see them.
+- [x] WMI-1331 — Slow log with its threshold, latency events, and pub/sub channel and subscriber counts.
+- [x] WMI-1332 — Core's own Valkey shows used memory against `maxmemory` prominently, with a warning well before full and rejected-write counters for `noeviction`.
+- [x] WMI-1336 — Starter Observe dashboards for Postgres and Valkey.
+- [x] WMI-1337 — Starter alert rules: Postgres connections, idle-in-transaction and blocked sessions, replication lag and transaction ID age; Valkey memory at 80% and 90%, evictions or rejected writes, blocked clients and replication lag.
+- [x] WMI-1338 — Core's database health failures link to the live view.
+
+#### Cloud provisioning and autoscaling
+
+[Cloud](CLOUD.md)
+
+- [x] WMI-1353 — Pools of servers with the same role and profile: minimum and maximum size, provider, location, type, image and bootstrap.
+- [x] WMI-1357 — Autoscaling control loop producing proposals with reason, estimated cost and effect, in simulate, propose or act mode.
+- [x] WMI-1361 — Every scaling decision audited, including decisions not to act.
+
 ### Automation
 
 #### Jobs & Executions
@@ -749,6 +789,13 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1300 — Change Calendar: past changes from a ledger and planned changes (Schedules, waiting package, remediation and GitOps runs, open Runbook runs) with freeze, maintenance and allow windows, in Month, Week, Day and Agenda views.
 - [x] WMI-1301 — Freeze windows, one-off or recurring, scoped to Servers, Stacks, tags or environments and to classes of change, that block changes, require an approved change request or warn; automatic changes wait or are skipped.
 - [x] WMI-1302 — Emergency freeze overrides with a reason and optional incident, audited, alerted and revocable.
+- [x] WMI-1370 — A personal subscription URL per person, with a long random token stored hashed and shown once with Copy, Regenerate and Revoke; administrators can revoke tokens.
+- [x] WMI-1371 — The feed is built with the token owner's rights on every request, leaving out changes on Servers or Stacks they cannot read.
+- [x] WMI-1372 — Feed contents: freeze windows expanded into occurrences, planned changes, maintenance and allow windows, change requests and emergency overrides, filtered by class, scope and kind with a URL builder.
+- [x] WMI-1373 — Valid RFC 5545 output with stable UIDs, sequences, time zones, all-day events and escaped, folded text; generic titles that never carry secret-bearing text, and a link back to the change.
+- [x] WMI-1374 — Short caching with an ETag and refresh hint, a rate limit per token, and last-used time.
+- [x] WMI-1375 — Token creation, regeneration and revocation audited.
+- [x] WMI-1376 — A Subscribe button on the Change Calendar page, `wmi changes ical-token create|revoke` and the API.
 
 #### HTTP routes and webhooks
 
@@ -1119,6 +1166,57 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1227 — Plugin API 5 fields: selects taking several values (a checklist with search, the handler searching long lists as people type), repeatable groups of fields with a minimum and maximum, code fields with line numbers (Python, YAML, JSON and more; JSON checked before submit), file fields read in the browser (up to 1 MiB), fields shown only while others have some values, and action dialogs and forms that start at a row's values or what a read handler returns; Flow step inputs checked as lists and objects. See [PLUGINS.md](PLUGINS.md#richer-forms-and-large-directories-api-5).
 - [x] WMI-1228 — Plugin API 5 results and tables: table actions that open returned blocks (a typed "New …" flow picks the kind, then shows its form) or show text with Copy and Download, secrets shown once and recorded in Activity without their value, danger forms that confirm first, tables paged and searched by their source (pages or Load more), link columns, and a tab's forms and actions refreshing its other sections.
 - [x] WMI-1229 — Plugin API 5 pages that follow the connected service: a capabilities handler per connection decides which tabs and sections show, deep links (`#plugin/<id>/<tab>?detail=<key>`) open one row's detail, and an event's alert level is read from its data (`alert.levelFrom` and `map`, or no alert).
+- [x] WMI-1904 — Plugin API 10: a Core-held credential per API path (such as a panel's administration and user keys on one host), credentials sent only over the address's scheme and port and never through a redirect, and private addresses reached only while an administrator turns on the connection's private network switch. See [PLUGINS.md](PLUGINS.md#credentials-per-path-and-private-addresses-api-10).
+- [x] WMI-1905 — Plugin API 11: guarded actions with the plugin's own rights, a connection switch that turns each kind of action on, Change Calendar checks, inputs audited by Core, bulk caps, typed confirmation, step-up and approval, enforced by Core on every call to a guarded handler. See [PLUGINS.md](PLUGINS.md#guarded-actions-api-11).
+- [x] WMI-1906 — Plugin API 12: live consoles relayed through Core, so the browser gets plain lines and never the service's token, and guarded Flow node operations under the same guards. See [PLUGINS.md](PLUGINS.md#live-consoles-api-12).
+
+#### Pterodactyl plugin
+
+Lives in the plugins repository.
+
+- [x] WMI-1382 — Servers list with filters and a summary, plus users, locations, nests and eggs, and allocation pools per node.
+- [x] WMI-1383 — Polling with pagination, rate-limit awareness and a request budget per panel.
+- [x] WMI-1384 — Inventory mapping: nodes as host assets matched by FQDN or IP, servers running on nodes, eggs as catalogue items and allocations as port records.
+- [x] WMI-1385 — Global search for servers by name, UUID, short ID, owner and external ID.
+- [x] WMI-1386 — Observe series for server CPU, memory, disk, network and uptime, node allocation and free allocations, sampling only running servers at adaptive intervals.
+- [x] WMI-1390 — Power (start, stop, restart, kill), console command, suspend and unsuspend, and reinstall with confirmation, each with rights, audit and optional Approvals.
+- [x] WMI-1391 — Change limits, allocation, startup variables and Docker image.
+- [x] WMI-1392 — Create, restore, delete and download backups, and run or enable schedules.
+- [x] WMI-1398 — Flow templates: provision a game server, safe restart with announce, nightly restart and backup, crash auto-recover with escalation, suspend overdue then notify, and decommission.
+- [x] WMI-1399 — Triggers from the plugin's events, panel webhooks where available and signed webhooks from the platform billing plugin.
+- [x] WMI-1401 — Right-sizing proposals for servers far above or constantly near their memory limit, never applied automatically.
+- [x] WMI-1402 — Port management: host firewall rules generated from allocations, with allocations lacking a rule and listeners lacking an allocation flagged.
+- [x] WMI-1403 — Image and egg hygiene: outdated images, eggs that differ between nodes and orphaned servers.
+- [x] WMI-1404 — Backup posture per server: coverage, last success, size trend and restore-test marker.
+- [x] WMI-1405 — The Paymenter service ID kept in the server's external ID, with customer, plan, invoice status and next due date on the server detail from the platform billing plugin.
+- [x] WMI-1406 — Actions for overdue handling: suspend on overdue, unsuspend on payment, and terminate after grace with Approvals.
+- [x] WMI-1407 — Egg and server configuration import and export as YAML for GitOps, and a server template library.
+- [x] WMI-1408 — Tags and labels kept in WeManageIt, with optional sync to panel descriptions.
+- [x] WMI-1409 — Panel and Wings version drift detection with update guidance.
+- [x] WMI-1410 — Several Pterodactyl panels, each with its own credentials.
+
+#### Platform billing plugin (Paymenter)
+
+Lives in the plugins repository.
+
+- [x] WMI-1413 — Credential type with base URL, API token and webhook secret, and a connection test.
+- [x] WMI-1414 — Read-only Overview, Customers, Services and Invoices pages through the Paymenter API or a read-only adapter.
+- [x] WMI-1415 — Inventory: a service asset per active Paymenter service linked to its server, and customers as lightweight references.
+- [x] WMI-1417 — Separate billing and server visibility rights, customer personal data masked in lists without the billing right, and audited access to customer records.
+- [x] WMI-1418 — Signed webhook intake with HMAC signatures, timestamp tolerance, replay protection, idempotency keys and a deduplicated event store.
+- [x] WMI-1419 — Events for Alerts and Flows: order created, invoice overdue, service mismatch and provision failed.
+- [x] WMI-1422 — Idempotent provisioning, so a repeated order event never creates a second server.
+
+#### Vaultwarden plugin
+
+Lives in the plugins repository.
+
+- [x] WMI-1437 — Admin token stored sealed, with handlers that stay defensive against admin interface changes between versions.
+- [x] WMI-1440 — User actions: invite, disable, enable, deauthorize sessions, remove two-step login (reviewed), and delete with typed confirmation and an Approval.
+- [x] WMI-1441 — Organizations with member counts, read only.
+- [x] WMI-1442 — Diagnostics: version, database type, domain and SMTP checks, with Test SMTP.
+- [x] WMI-1443 — Alerts: update available, admin page unreachable, sign-ups enabled against the expected setting, and a user deauthorized or deleted.
+- [x] WMI-1444 — Never reads or requests vault items, passwords or keys, with secret-leak tests and audited calls.
 
 ### Backup & recovery
 
@@ -1381,6 +1479,90 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1269 — Drift findings for changes made outside WeManageIt and for definitions that differ from what was deployed.
 - [x] WMI-1270 — Waivers with an owner and an expiry date, remediation through reviewed Procedures and Actions, `compliance` alerts that incident rules can pick up, and reports.
 
+#### CrowdSec
+
+[CrowdSec](CROWDSEC.md)
+
+- [x] WMI-1493 — Read through the agent with fixed read-only `cscli` commands on the host or in the CrowdSec container: decisions, alerts, bouncers, machines, metrics, hub status and version, on a configurable interval with Refresh.
+- [x] WMI-1494 — Optional central LAPI connection with a sealed read-only credential, through the outbound guard or an agent relay, for fleet-wide reads.
+- [x] WMI-1495 — Fleet page: servers and LAPIs read, active decisions by scope, type and origin, alerts in the last 24 hours, bouncers and machines with last pull or heartbeat, top scenarios and source countries.
+- [x] WMI-1496 — CrowdSec tab per Server with summary, decisions, alerts, bouncers, machines, hub status and history.
+- [x] WMI-1497 — Decisions table with value, scope, type, origin as text, scenario, remaining duration and source server, with Unban per row.
+- [x] WMI-1498 — Alerts table with scenario, source address, event count, time and the decisions produced.
+- [x] WMI-1499 — Code shared with Fail2ban for protected addresses, requests, approvals and history, without changing Fail2ban's behaviour.
+- [x] WMI-1500 — Ban and Unban an address, range or other scope with duration and reason on one server or through the LAPI, plus Ban Everywhere and Unban Everywhere.
+- [x] WMI-1501 — The same guard rails as Fail2ban: protected addresses, WeManageIt's own address and the requester's address refused, Approvals when configured, step-up for multi-server changes, one request at a time, audited.
+- [x] WMI-1502 — Allowlists: view, add and remove entries as reviewed changes.
+- [x] WMI-1503 — Hub updates shown and applied as a reviewed Execution under maintenance window and Change Calendar rules.
+- [x] WMI-1504 — Bouncer and machine management: create a bouncer key shown once, delete stale bouncers and machines, each reviewed and audited.
+- [x] WMI-1505 — Docs state that nothing edits CrowdSec's configuration files, profiles or acquisition.
+- [x] WMI-1506 — Alerts (`crowdsec_*`): decision spike, protected address banned, LAPI unreachable, bouncer not pulling, machine heartbeat stopped, hub updates available and CrowdSec not answering.
+- [x] WMI-1507 — Intrusion protection overview of everything blocked by Fail2ban and CrowdSec, with source, where it is banned, the shared Never Ban list and history; unban goes to the right engine.
+- [x] WMI-1508 — `wmi_crowdsec_*` Observe series with a starter dashboard.
+- [x] WMI-1509 — CrowdSec bouncers and machines contributed to Inventory.
+- [x] WMI-1511 — Edition mapping documented.
+
+#### Firewall Management
+
+[Firewall Management](FIREWALL.md)
+
+- [x] WMI-1512 — Firewall Management sidebar entry in Security, with a tab shell, Sections keys and an Overview skeleton.
+- [x] WMI-1514 — Read-only adapters for nftables, UFW, iptables, firewalld, Docker chains, Fail2ban and CrowdSec, with nftables showing the effective ruleset beneath the others.
+- [x] WMI-1515 — The active management stack detected per host, with conflict warnings (such as Docker published ports bypassing UFW) and one controlling engine per host.
+- [x] WMI-1516 — A normalised rule model, and a normalised security event schema in Observe with one writer per source, back-pressure and sampling.
+- [x] WMI-1518 — Live update controls: an interval of 1 to 5 seconds per tab, Pause and Resume, pausing in hidden tabs with catch-up, collector budgets per host and a kill switch.
+- [x] WMI-1519 — Blocks tab merging Fail2ban and CrowdSec bans per IP.
+- [x] WMI-1520 — GeoIP and ASN enrichment from a freely licensed, updatable database.
+- [x] WMI-1521 — `wmi firewall watch` streams the live feed.
+- [x] WMI-1523 — Cloudflare firewall, bot and rate-limit events mapped into the event schema, with zone health.
+- [x] WMI-1524 — Pangolin and proxy tab: access logs, denied requests, auth and SSO failures, top paths and user agents, per-resource rates and error spikes.
+- [x] WMI-1527 — Agent flow collector from conntrack or nflog counters and the per-process socket table, with optional eBPF or packet sampling; off by default, opt-in per host or group, with CPU and rate caps.
+- [x] WMI-1528 — Agent-side aggregation into 1-minute flow records with retention tiers and no payload capture.
+- [x] WMI-1530 — New destination detection and a "what is this host talking to" page.
+- [x] WMI-1531 — `wmi_flow_*` metrics.
+- [x] WMI-1532 — Exposure map from listening sockets, published Docker ports, Traefik routers, Pangolin routes and Cloudflare DNS records, comparing declared with observed exposure.
+- [x] WMI-1533 — Optional external scan from a designated agent, of the fleet's own public IP addresses only (they must be in Inventory), with TLS expiry and banner checks, rate limits and approval for broad scans.
+- [x] WMI-1534 — Exposure findings: unexpected open port, service exposed outside Pangolin, certificate expiring and DNS bypassing Cloudflare, each with owner, status and an expiring suppression.
+- [x] WMI-1538 — Safety: dry run, diff preview, lockout check against the Core and administrator paths, and a commit-confirm timer with automatic rollback.
+- [x] WMI-1539 — Approvals for broad changes, Change Calendar windows, and full audit with before and after.
+- [x] WMI-1540 — Drift detection between observed and declared rules, with adopt observed or reapply declared.
+- [x] WMI-1541 — Rule templates: default deny inbound, SSH from admin ranges, game port ranges, and Pangolin or NetBird only.
+- [x] WMI-1542 — Game port ranges generated from Pterodactyl allocations.
+- [x] WMI-1545 — Active response rules across sources, with a preview of who is affected, Never Ban respected, and undo.
+- [x] WMI-1546 — Cloudflare write actions (IP access rules, Under Attack mode) behind step-up and Approvals, with automatic expiry and tags on rules WeManageIt creates.
+- [x] WMI-1547 — Optional path to push CrowdSec decisions to Cloudflare.
+- [x] WMI-1548 — Suricata add-on on selected hosts with ET Open and custom rule sets, suppress and threshold, and alert ingestion.
+- [x] WMI-1549 — Suricata flow records feeding the Traffic tab.
+- [x] WMI-1550 — Optional Zeek add-on for DNS, HTTP and TLS protocol logs.
+- [x] WMI-1551 — Pcap snippets on alerts with strict size, time and retention caps.
+- [x] WMI-1552 — JA3 and JA4 fingerprints and DNS anomaly lists as enrichments.
+- [x] WMI-1553 — Intrusion detection tab with alerts, signatures and rule-set management.
+- [x] WMI-1558 — Scheduled reports (weekly attack summary, exposure changes, ban statistics) and CSV or JSON export.
+- [x] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
+
+#### Security analytics
+
+[Security analytics](SECURITY-ANALYTICS.md)
+
+- [x] WMI-1562 — Detection rules over Observe logs and security events, with Sigma YAML import and a native editor that tests against the last N hours.
+- [x] WMI-1563 — Rule lifecycle: draft, enabled, tuned with expiring suppressions, disabled; severity, MITRE ATT&CK tags, references, hit counts and false-positive marks.
+- [x] WMI-1564 — Starter host rules: SSH brute force and success after failures, new admin login from a new country or ASN, sudo anomalies, privileged containers, new listening ports, Docker socket access and rare outbound countries.
+- [x] WMI-1565 — Starter platform rules: WeManageIt audit anomalies (mass delete, new API key, rights change, secret reveal), Pangolin auth failures and Cloudflare WAF spikes.
+- [x] WMI-1566 — Hits become Alerts and can open or add to a Case.
+- [x] WMI-1567 — Agent file integrity monitoring with default paths, baseline hashes with owner and mode, before and after hashes, and exclusions.
+- [x] WMI-1568 — Changes from package updates suppressed, and rate caps.
+- [x] WMI-1569 — Optional host sensors: new users and groups, `authorized_keys`, cron and systemd unit changes, kernel module loads and container escape indicators.
+- [x] WMI-1571 — Cases with severity, status, assignee, timeline, linked alerts, events, IPs, hosts and users, evidence, notes, tasks, MITRE tags and closure reason.
+- [x] WMI-1575 — Configuration assessment packs as declarative YAML run by the agent (SSH, kernel sysctls, Docker daemon, sudoers, file permissions, time sync, auditd), extending the existing Compliance checks.
+- [x] WMI-1576 — Assessment score per host, trend, and exceptions with expiry.
+- [x] WMI-1579 — Findings ranked with exposure context from the Firewall Management Exposure tab.
+- [x] WMI-1581 — Hunt workbench with saved queries over logs, events and flows, pivots, time compare, export and query to rule.
+- [x] WMI-1582 — MITRE ATT&CK coverage matrix of rules, hits and gaps.
+- [x] WMI-1583 — Secrets-in-logs scanner using patterns and entropy, with optional redaction at ingest and owner alerts.
+- [x] WMI-1584 — Secret scanning of GitOps repositories through a Flow step.
+- [x] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
+- [x] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
+
 ### Websites
 
 #### Websites
@@ -1482,6 +1664,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1282 — **Alert Rules** that raise and resolve ordinary WeManageIt alerts, **Silences** and **SLOs**.
 - [x] WMI-1283 — **Ingestion**, **Telemetry Storage** (Postgres by default, or VictoriaMetrics, VictoriaLogs and Jaeger run by Core), **Correlations**, **Snapshots**, and query panels as dashboard widgets.
 
+#### Live data, ingestion and querying
+
+[Observability](OBSERVABILITY.md)
+
+- [x] WMI-1618 — Dashboard query cache never longer than the panel's refresh interval.
+
 ### Platform
 
 #### Search
@@ -1571,6 +1759,44 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1034 — Scale server replicas independently of workers: Core runs as several replicas on one database (`WMI_HA=on`), one active and the others hot standbys that forward requests to it, while worker groups scale executions on their own; Settings lists the replicas with their role, version and heartbeat.
 - [x] WMI-1035 — Configure high availability with PostgreSQL replication and failover: a standby takes over within seconds through a PostgreSQL advisory lock when the active Core stops, and an active Core that loses its lock connection on a database failover steps down; multi-host `DATABASE_URL` with `target_session_attrs=read-write`, managed and operator-run PostgreSQL clusters documented; mismatched master keys refused.
 
+#### Quick Access
+
+[Quick Access](QUICK-ACCESS.md)
+
+- [x] WMI-1688 — Favourites per account stored on the server: pages by stable page key and views by a validated in-app link, unique per user, with a configurable cap.
+- [x] WMI-1689 — `/api/me/quick-access` endpoints to list, add, remove, rename and reorder your own entries, with OpenAPI, generated clients and `wmi quick-access` CLI.
+- [x] WMI-1690 — Star toggle in every workspace page header, with an action name, `aria-pressed`, a filled or outline icon and an announcement on change.
+- [x] WMI-1691 — Quick Access button in the global header opening a popover grouped by workspace, with search.
+- [x] WMI-1692 — A Recent list of the last visited pages under the favourites (default 5).
+- [x] WMI-1693 — Open, rename, remove and reorder entries by drag or keyboard, with an empty state that explains how to star a page.
+- [x] WMI-1694 — Same-origin relative links only (absolute, `javascript:` and protocol-relative links rejected), and no secrets in labels or links.
+- [x] WMI-1695 — Favourites block at the top of each workspace sidebar with that workspace's favourites, which also stay in their normal place.
+- [x] WMI-1697 — One shared rule: a star beats a personal Sections hide, and an admin Always Hidden section removes it.
+- [x] WMI-1698 — Unavailable entries dimmed with the text "Unavailable" and a remove action; a star never grants access.
+- [x] WMI-1699 — Favourites listed first in the Ctrl+K palette.
+- [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
+- [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
+
+#### Tenancy
+
+[Tenancy](TENANCY.md) · [Tenants](TENANTS.md)
+
+- [x] WMI-1706 — Tenancy docs: how access works today, an inventory of platform-global, tenant-owned and shared-readable tables, and a threat model.
+- [x] WMI-1707 — `tenants` and `tenant_members` tables and a `platform` tenant that holds all existing data, with no change for single-tenant installs.
+- [x] WMI-1708 — `tenant_id` on tenant-owned tables through additive, batched migrations with indexes.
+- [x] WMI-1709 — Request tenant context middleware setting `app.tenant_id` per transaction through one database helper.
+- [x] WMI-1710 — Background jobs, schedulers, the event bus and Flow runs carry the tenant explicitly.
+- [x] WMI-1711 — Row-Level Security in audit mode first, then enforced table by table, with a separate migration role and an app role without `BYPASSRLS`.
+- [x] WMI-1712 — Isolation test suite in CI, generated from the OpenAPI spec so new routes are covered.
+- [x] WMI-1713 — Tenancy capability switch, off by default.
+- [x] WMI-1714 — Tenants platform page: list, create, suspend, archive, and delete with export and retention, plus quotas, usage, activity and support access.
+- [x] WMI-1715 — Tenant signup by the operator, an invitation link or the API.
+- [x] WMI-1718 — Invitations, role assignment, offboarding, and a tenant switcher for people in several tenants.
+- [x] WMI-1721 — Every right flagged platform-only or tenant-safe and documented, with CI failing on a right without a flag.
+- [x] WMI-1726 — Another tenant's IDs return 404, and errors never name other tenants.
+- [x] WMI-1728 — Daily metering per tenant and a usage API for billing.
+- [x] WMI-1730 — Tenant usage page and a platform view of the top consumers.
+
 ## Remaining
 
 Items from WMI-1307 onwards come from fifteen feature plans. They are planned in this order:
@@ -1592,46 +1818,19 @@ Later phases of each plan follow its own order. The Work management customer por
 **Databases: DB1**
 
 - [ ] WMI-1307 — Inventory kind `database` (Postgres, Valkey, Redis) with engine, version, role, server, container, address and Stack, shown in Inventory, search and the service map.
-- [ ] WMI-1308 — Discover database instances from running containers by image and port on each managed server, shown as found but not monitored until a login is added; administrators can also add an instance by address.
-- [ ] WMI-1309 — Core's own Postgres and Valkey appear automatically for administrators, with a check of what Core's database user may read and the exact grant that is missing.
-- [ ] WMI-1310 — Monitoring logins per instance: a sealed credential, TLS mode, optional connection through the server's agent, and copy-ready setup commands for a Postgres `pg_monitor` role and a read-only Valkey ACL user.
-- [ ] WMI-1311 — A `databases.view` right per instance through existing grants; query text and client addresses shown only to people allowed to see them.
-- [ ] WMI-1312 — One shared sampler per instance: every 1 to 5 seconds while someone watches, a background interval otherwise (default 15 s, from 5 s to 5 min), capped fast samplers and connections, and skipped samples instead of a queue.
-- [ ] WMI-1313 — Live delivery to the browser with capture times, "updated N s ago" and a clear stale state when sampling fails.
-- [ ] WMI-1314 — Rates computed on the server from counter deltas, with a gap instead of a negative spike after a counter reset.
-- [ ] WMI-1315 — Safety limits: read-only Postgres transactions with statement and lock timeouts and row limits; only read-only Valkey commands, never `MONITOR`, `KEYS`, `DEBUG` or a full keyspace scan; capped client and slow-log lists.
-- [ ] WMI-1316 — Core's Valkey client extended with only the read commands the page needs.
 
 **Databases: DB2**
 
-- [ ] WMI-1317 — Postgres overview: version, uptime, primary or standby role, database size, and connections by state against `max_connections` with a near-limit state.
-- [ ] WMI-1318 — Transactions and rows per second, cache hit ratio, temp files, deadlocks and conflicts from `pg_stat_database` deltas.
-- [ ] WMI-1319 — Checkpoints, background writer, WAL rate and I/O by backend (`pg_stat_checkpointer`, `pg_stat_wal`, `pg_stat_io`), with fallbacks for older servers.
-- [ ] WMI-1320 — Autovacuum workers, transaction ID age against wraparound, and standby replication lag.
 - [ ] WMI-1321 — The database container's network traffic in and out from the agent's container metrics, labelled as container traffic.
-- [ ] WMI-1322 — Live activity list from `pg_stat_activity`, with long-running and idle-in-transaction sessions labelled against configurable thresholds.
-- [ ] WMI-1323 — Blocking tree from `pg_locks` and `pg_blocking_pids`, and sessions grouped by application name so Core's own sessions stand out.
-- [ ] WMI-1324 — Raw query text for administrators, masked and truncated for others unless they hold the sensitive-data right; raw views are audited and query text is never stored in Observe.
-- [ ] WMI-1325 — Top statements by total time, mean time and calls from `pg_stat_statements`, or the setup steps when it is not installed.
 
 **Databases: DB3**
 
-- [ ] WMI-1326 — Valkey overview: version, role, uptime, clients, used memory against `maxmemory` and its policy, fragmentation, keys per database, persistence and replication state.
-- [ ] WMI-1327 — Operations per second, network in and out, and hits against misses with the hit ratio.
-- [ ] WMI-1328 — Evicted and expired keys per second, and rejected connections.
-- [ ] WMI-1329 — Per-command calls and time per call from `commandstats`, sortable, with per-interval change.
-- [ ] WMI-1330 — Client list grouped by client name so Core's own connections stand out, with addresses only for people allowed to see them.
-- [ ] WMI-1331 — Slow log with its threshold, latency events, and pub/sub channel and subscriber counts.
-- [ ] WMI-1332 — Core's own Valkey shows used memory against `maxmemory` prominently, with a warning well before full and rejected-write counters for `noeviction`.
 - [ ] WMI-1333 — The Valkey add-on page links to this view instead of keeping a separate status page.
 
 **Databases: DB4**
 
 - [ ] WMI-1334 — Samples written to Observe as `wmi_postgres_*` and `wmi_valkey_*` series with instance and environment labels, kept 30 days, with a storage cost estimate.
 - [ ] WMI-1335 — An Observe tab on the database container page, with Open in Explore.
-- [ ] WMI-1336 — Starter Observe dashboards for Postgres and Valkey.
-- [ ] WMI-1337 — Starter alert rules: Postgres connections, idle-in-transaction and blocked sessions, replication lag and transaction ID age; Valkey memory at 80% and 90%, evictions or rejected writes, blocked clients and replication lag.
-- [ ] WMI-1338 — Core's database health failures link to the live view.
 - [ ] WMI-1339 — Each database linked to the Stacks that use it, as a service map overlay (stretch).
 - [ ] WMI-1340 — Sampler load measured at 1 s and 5 s with one and many viewers, recorded in the docs.
 - [ ] WMI-1341 — Databases guide with the monitoring login setup, what each panel means and the permission model.
@@ -1657,18 +1856,15 @@ Later phases of each plan follow its own order. The Work management customer por
 
 **Cloud provisioning: CP3**
 
-- [ ] WMI-1353 — Pools of servers with the same role and profile: minimum and maximum size, provider, location, type, image and bootstrap.
 - [ ] WMI-1354 — Node registration hook for game-node pools: create the Pterodactyl node and allocations, install Wings and register.
 - [ ] WMI-1355 — Capacity signals from Pterodactyl allocation, Observe usage, orders queued by the platform billing plugin and scheduled demand.
 - [ ] WMI-1356 — Pool policy: scale-up threshold, headroom in servers of a given size, cooldowns, spend caps per day and month, allowed hours and approval mode (auto, approve to scale, notify only).
 
 **Cloud provisioning: CP4**
 
-- [ ] WMI-1357 — Autoscaling control loop producing proposals with reason, estimated cost and effect, in simulate, propose or act mode.
 - [ ] WMI-1358 — Scale-up: create, enrol, bootstrap, register the Pterodactyl node, leave maintenance mode and resume queued orders.
 - [ ] WMI-1359 — Scale-down only of drained, empty nodes: maintenance mode, wait or transfer servers, remove from the panel, optional snapshot, then destroy; aborts on new servers, active players or a Change Calendar freeze.
 - [ ] WMI-1360 — Guard rails: minimum hosts, minimum free allocations, no scale-down soon after a scale-up, an anomaly brake, a pause switch and manual override.
-- [ ] WMI-1361 — Every scaling decision audited, including decisions not to act.
 - [ ] WMI-1362 — `wmi_pool_*` metrics, and alerts for failed scale actions and pools at their maximum.
 
 **Cloud provisioning: CP5**
@@ -1790,13 +1986,6 @@ Later phases of each plan follow its own order. The Work management customer por
 
 **iCal feed: IC1**
 
-- [ ] WMI-1370 — A personal subscription URL per person, with a long random token stored hashed and shown once with Copy, Regenerate and Revoke; administrators can revoke tokens.
-- [ ] WMI-1371 — The feed is built with the token owner's rights on every request, leaving out changes on Servers or Stacks they cannot read.
-- [ ] WMI-1372 — Feed contents: freeze windows expanded into occurrences, planned changes, maintenance and allow windows, change requests and emergency overrides, filtered by class, scope and kind with a URL builder.
-- [ ] WMI-1373 — Valid RFC 5545 output with stable UIDs, sequences, time zones, all-day events and escaped, folded text; generic titles that never carry secret-bearing text, and a link back to the change.
-- [ ] WMI-1374 — Short caching with an ETag and refresh hint, a rate limit per token, and last-used time.
-- [ ] WMI-1375 — Token creation, regeneration and revocation audited.
-- [ ] WMI-1376 — A Subscribe button on the Change Calendar page, `wmi changes ical-token create|revoke` and the API.
 - [ ] WMI-1377 — Subscribing instructions for Google Calendar, Outlook, Apple Calendar and Thunderbird.
 
 ### Git, GitOps and integrations
@@ -1811,23 +2000,15 @@ Lives in the plugins repository.
 - [ ] WMI-1379 — Calls through the outbound guard with a host allow-list and an agent relay for panels on a private network; a key hygiene page with age, rotation reminder and last error.
 - [ ] WMI-1380 — Overview: servers by state, nodes online, allocation against capacity per node and across the fleet, players online from linked game monitors, recent events and API health.
 - [ ] WMI-1381 — Nodes list and detail: location, Wings version, heartbeat, maintenance mode, limits and over-allocation, servers and port allocation usage.
-- [ ] WMI-1382 — Servers list with filters and a summary, plus users, locations, nests and eggs, and allocation pools per node.
-- [ ] WMI-1383 — Polling with pagination, rate-limit awareness and a request budget per panel.
-- [ ] WMI-1384 — Inventory mapping: nodes as host assets matched by FQDN or IP, servers running on nodes, eggs as catalogue items and allocations as port records.
-- [ ] WMI-1385 — Global search for servers by name, UUID, short ID, owner and external ID.
 
 **Pterodactyl: PT2**
 
-- [ ] WMI-1386 — Observe series for server CPU, memory, disk, network and uptime, node allocation and free allocations, sampling only running servers at adaptive intervals.
 - [ ] WMI-1387 — Events: server crashed or offline unexpectedly, install failed, node offline, Wings outdated, disk or memory near limit, backup failed or missing, allocation pool low, API key expiring and unexpected suspension.
 - [ ] WMI-1388 — Crash-loop detection: N restarts in M minutes raise one grouped alert with the last console lines.
 - [ ] WMI-1389 — Alert rule templates the administrator can enable, linked to runbooks.
 
 **Pterodactyl: PT3**
 
-- [ ] WMI-1390 — Power (start, stop, restart, kill), console command, suspend and unsuspend, and reinstall with confirmation, each with rights, audit and optional Approvals.
-- [ ] WMI-1391 — Change limits, allocation, startup variables and Docker image.
-- [ ] WMI-1392 — Create, restore, delete and download backups, and run or enable schedules.
 - [ ] WMI-1393 — Transfer a server to another node with a downtime estimate, and delete a server with Approvals, step-up and the typed name.
 - [ ] WMI-1394 — Live console relayed through Core from the panel's websocket, read-only by default with a send-command right and optional session recording; the Wings token never reaches the browser.
 - [ ] WMI-1395 — Safe bulk actions such as restarting every server on a node, staggered with health checks and aborted on failure.
@@ -1836,29 +2017,15 @@ Lives in the plugins repository.
 **Pterodactyl: PT4**
 
 - [ ] WMI-1397 — Flow nodes: Get Server, List Servers, Create Server, Update Build or Startup, Power, Send Command, Suspend, Unsuspend, Reinstall, Delete, Create and Delete Backup, Create User, Assign Allocation, Transfer Server, Wait Until State, Get Node Capacity and Pick Node.
-- [ ] WMI-1398 — Flow templates: provision a game server, safe restart with announce, nightly restart and backup, crash auto-recover with escalation, suspend overdue then notify, and decommission.
-- [ ] WMI-1399 — Triggers from the plugin's events, panel webhooks where available and signed webhooks from the platform billing plugin.
 
 **Pterodactyl: PT5**
 
 - [ ] WMI-1400 — Capacity planner: headroom per node and location in servers of a given size, growth trend and days until full, feeding autoscaling.
-- [ ] WMI-1401 — Right-sizing proposals for servers far above or constantly near their memory limit, never applied automatically.
-- [ ] WMI-1402 — Port management: host firewall rules generated from allocations, with allocations lacking a rule and listeners lacking an allocation flagged.
-- [ ] WMI-1403 — Image and egg hygiene: outdated images, eggs that differ between nodes and orphaned servers.
-- [ ] WMI-1404 — Backup posture per server: coverage, last success, size trend and restore-test marker.
-
-**Pterodactyl: PT6**
-
-- [ ] WMI-1405 — The Paymenter service ID kept in the server's external ID, with customer, plan, invoice status and next due date on the server detail from the platform billing plugin.
-- [ ] WMI-1406 — Actions for overdue handling: suspend on overdue, unsuspend on payment, and terminate after grace with Approvals.
 
 **Pterodactyl: PT7**
 
-- [ ] WMI-1407 — Egg and server configuration import and export as YAML for GitOps, and a server template library.
-- [ ] WMI-1408 — Tags and labels kept in WeManageIt, with optional sync to panel descriptions.
-- [ ] WMI-1409 — Panel and Wings version drift detection with update guidance.
-- [ ] WMI-1410 — Several Pterodactyl panels, each with its own credentials.
 - [ ] WMI-1411 — A Pelican adapter behind the same API interface.
+- [ ] WMI-1903 — An AMP plugin for game servers on AMP instances, on the same plugin APIs as the Pterodactyl plugin.
 
 #### Platform billing plugin (Paymenter)
 
@@ -1867,22 +2034,15 @@ Lives in the plugins repository, with a small Paymenter extension on the billing
 **Platform billing: WP1**
 
 - [ ] WMI-1412 — A discovery document of the Paymenter setup (version, customisations, APIs, webhooks, provisioning path and data model), with an adapter so the plugin never depends on private tables where an API exists.
-- [ ] WMI-1413 — Credential type with base URL, API token and webhook secret, and a connection test.
-- [ ] WMI-1414 — Read-only Overview, Customers, Services and Invoices pages through the Paymenter API or a read-only adapter.
-- [ ] WMI-1415 — Inventory: a service asset per active Paymenter service linked to its server, and customers as lightweight references.
 - [ ] WMI-1416 — Search by customer email, service ID, domain and server name.
-- [ ] WMI-1417 — Separate billing and server visibility rights, customer personal data masked in lists without the billing right, and audited access to customer records.
 
 **Platform billing: WP2**
 
-- [ ] WMI-1418 — Signed webhook intake with HMAC signatures, timestamp tolerance, replay protection, idempotency keys and a deduplicated event store.
-- [ ] WMI-1419 — Events for Alerts and Flows: order created, invoice overdue, service mismatch and provision failed.
 - [ ] WMI-1420 — A small Paymenter extension that posts order, service, invoice, ticket and customer events, with install docs.
 
 **Platform billing: WP3**
 
 - [ ] WMI-1421 — A versioned provisioning API for provision, suspend, unsuspend, terminate and status, with a narrow service credential, a rate limit and an OpenAPI contract.
-- [ ] WMI-1422 — Idempotent provisioning, so a repeated order event never creates a second server.
 - [ ] WMI-1423 — Flow template to provision a game server from an order: check the plan mapping, pick a node by capacity, create through the Pterodactyl plugin, set the external ID, take a baseline backup and notify through the billing site.
 - [ ] WMI-1424 — Flow templates for suspend on overdue after grace, unsuspend on payment, terminate after grace with backup and approval, and capacity shortfall that queues the order and triggers scale-up.
 - [ ] WMI-1425 — Plans and products page mapping each product to a versioned provisioning profile (egg, limits, node pool, location, backups, ports).
@@ -1913,14 +2073,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Vaultwarden: VW1**
 
-- [ ] WMI-1437 — Admin token stored sealed, with handlers that stay defensive against admin interface changes between versions.
 - [ ] WMI-1438 — Overview: version and available update, admin page and SMTP status, user and organization counts, and the data volume's backup status through the inventory relation.
 - [ ] WMI-1439 — Users list with email, enabled state, two-step login, created and last active, and devices.
-- [ ] WMI-1440 — User actions: invite, disable, enable, deauthorize sessions, remove two-step login (reviewed), and delete with typed confirmation and an Approval.
-- [ ] WMI-1441 — Organizations with member counts, read only.
-- [ ] WMI-1442 — Diagnostics: version, database type, domain and SMTP checks, with Test SMTP.
-- [ ] WMI-1443 — Alerts: update available, admin page unreachable, sign-ups enabled against the expected setting, and a user deauthorized or deleted.
-- [ ] WMI-1444 — Never reads or requests vault items, passwords or keys, with secret-leak tests and audited calls.
 
 #### Infrastructure-as-code runner
 
@@ -2013,98 +2167,37 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### CrowdSec
 
-**CrowdSec: CS1**
-
-- [ ] WMI-1493 — Read through the agent with fixed read-only `cscli` commands on the host or in the CrowdSec container: decisions, alerts, bouncers, machines, metrics, hub status and version, on a configurable interval with Refresh.
-- [ ] WMI-1494 — Optional central LAPI connection with a sealed read-only credential, through the outbound guard or an agent relay, for fleet-wide reads.
-- [ ] WMI-1495 — Fleet page: servers and LAPIs read, active decisions by scope, type and origin, alerts in the last 24 hours, bouncers and machines with last pull or heartbeat, top scenarios and source countries.
-- [ ] WMI-1496 — CrowdSec tab per Server with summary, decisions, alerts, bouncers, machines, hub status and history.
-- [ ] WMI-1497 — Decisions table with value, scope, type, origin as text, scenario, remaining duration and source server, with Unban per row.
-- [ ] WMI-1498 — Alerts table with scenario, source address, event count, time and the decisions produced.
-- [ ] WMI-1499 — Code shared with Fail2ban for protected addresses, requests, approvals and history, without changing Fail2ban's behaviour.
-
-**CrowdSec: CS2**
-
-- [ ] WMI-1500 — Ban and Unban an address, range or other scope with duration and reason on one server or through the LAPI, plus Ban Everywhere and Unban Everywhere.
-- [ ] WMI-1501 — The same guard rails as Fail2ban: protected addresses, WeManageIt's own address and the requester's address refused, Approvals when configured, step-up for multi-server changes, one request at a time, audited.
-- [ ] WMI-1502 — Allowlists: view, add and remove entries as reviewed changes.
-- [ ] WMI-1503 — Hub updates shown and applied as a reviewed Execution under maintenance window and Change Calendar rules.
-- [ ] WMI-1504 — Bouncer and machine management: create a bouncer key shown once, delete stale bouncers and machines, each reviewed and audited.
-- [ ] WMI-1505 — Docs state that nothing edits CrowdSec's configuration files, profiles or acquisition.
-
 **CrowdSec: CS3**
 
-- [ ] WMI-1506 — Alerts (`crowdsec_*`): decision spike, protected address banned, LAPI unreachable, bouncer not pulling, machine heartbeat stopped, hub updates available and CrowdSec not answering.
-- [ ] WMI-1507 — Intrusion protection overview of everything blocked by Fail2ban and CrowdSec, with source, where it is banned, the shared Never Ban list and history; unban goes to the right engine.
-- [ ] WMI-1508 — `wmi_crowdsec_*` Observe series with a starter dashboard.
-- [ ] WMI-1509 — CrowdSec bouncers and machines contributed to Inventory.
 - [ ] WMI-1510 — Reuse of the CrowdSec plugin's connection when it is installed, and docs on when to use the plugin or the built-in module.
-- [ ] WMI-1511 — Edition mapping documented.
 
 #### Firewall Management
 
 **Firewall Management: FW1**
 
-- [ ] WMI-1512 — Firewall Management sidebar entry in Security, with a tab shell, Sections keys and an Overview skeleton.
 - [ ] WMI-1513 — Engine adapter interface (detect, read state, read logs, stream, diff, validate, apply, rollback, ban and unban, capabilities), with the UI showing only what each engine supports.
-- [ ] WMI-1514 — Read-only adapters for nftables, UFW, iptables, firewalld, Docker chains, Fail2ban and CrowdSec, with nftables showing the effective ruleset beneath the others.
-- [ ] WMI-1515 — The active management stack detected per host, with conflict warnings (such as Docker published ports bypassing UFW) and one controlling engine per host.
-- [ ] WMI-1516 — A normalised rule model, and a normalised security event schema in Observe with one writer per source, back-pressure and sampling.
 - [ ] WMI-1517 — Live pipeline from agent to browser: pushed changes, counter snapshots at most 5 seconds apart, coalesced deltas, "updated N s ago" and a stale indicator with its reason.
-- [ ] WMI-1518 — Live update controls: an interval of 1 to 5 seconds per tab, Pause and Resume, pausing in hidden tabs with catch-up, collector budgets per host and a kill switch.
-- [ ] WMI-1519 — Blocks tab merging Fail2ban and CrowdSec bans per IP.
-- [ ] WMI-1520 — GeoIP and ASN enrichment from a freely licensed, updatable database.
-- [ ] WMI-1521 — `wmi firewall watch` streams the live feed.
 
 **Firewall Management: FW2**
 
 - [ ] WMI-1522 — Traefik and Pangolin access logs parsed into denied, auth-failed and rate-limited events and `wmi_proxy_*` metrics.
-- [ ] WMI-1523 — Cloudflare firewall, bot and rate-limit events mapped into the event schema, with zone health.
-- [ ] WMI-1524 — Pangolin and proxy tab: access logs, denied requests, auth and SSO failures, top paths and user agents, per-resource rates and error spikes.
 - [ ] WMI-1525 — Cloudflare tab (read only): WAF events, rate-limit hits, bot scores, security level, country blocks, zone rules and a DNS audit.
 - [ ] WMI-1526 — Log input (syslog, CEF, JSON) with mapping templates for appliances that only send logs, such as Fortinet, Sophos and Palo Alto.
 
 **Firewall Management: FW3**
 
-- [ ] WMI-1527 — Agent flow collector from conntrack or nflog counters and the per-process socket table, with optional eBPF or packet sampling; off by default, opt-in per host or group, with CPU and rate caps.
-- [ ] WMI-1528 — Agent-side aggregation into 1-minute flow records with retention tiers and no payload capture.
 - [ ] WMI-1529 — Traffic tab: top talkers, per-container egress, protocols, ports, bytes, DNS names, country and ASN, a time scrubber and saved views.
-- [ ] WMI-1530 — New destination detection and a "what is this host talking to" page.
-- [ ] WMI-1531 — `wmi_flow_*` metrics.
-
-**Firewall Management: FW4**
-
-- [ ] WMI-1532 — Exposure map from listening sockets, published Docker ports, Traefik routers, Pangolin routes and Cloudflare DNS records, comparing declared with observed exposure.
-- [ ] WMI-1533 — Optional external scan from a designated agent, of the fleet's own public IP addresses only (they must be in Inventory), with TLS expiry and banner checks, rate limits and approval for broad scans.
-- [ ] WMI-1534 — Exposure findings: unexpected open port, service exposed outside Pangolin, certificate expiring and DNS bypassing Cloudflare, each with owner, status and an expiring suppression.
 
 **Firewall Management: FW5**
 
 - [ ] WMI-1535 — Write support for UFW and nftables first, then firewalld, iptables, CSF and APF; appliance and cloud firewall adapters (OPNsense, pfSense, MikroTik, OpenWrt, Hetzner, DigitalOcean, OVHcloud) follow as separate increments.
 - [ ] WMI-1536 — Rules tab: rules per host grouped and diffed across hosts, with engine-native rules flagged read-only.
 - [ ] WMI-1537 — Declarative rule sets bound to host groups, rendered per engine, Docker-aware through `DOCKER-USER`.
-- [ ] WMI-1538 — Safety: dry run, diff preview, lockout check against the Core and administrator paths, and a commit-confirm timer with automatic rollback.
-- [ ] WMI-1539 — Approvals for broad changes, Change Calendar windows, and full audit with before and after.
-- [ ] WMI-1540 — Drift detection between observed and declared rules, with adopt observed or reapply declared.
-- [ ] WMI-1541 — Rule templates: default deny inbound, SSH from admin ranges, game port ranges, and Pangolin or NetBird only.
-- [ ] WMI-1542 — Game port ranges generated from Pterodactyl allocations.
 
 **Firewall Management: FW6**
 
 - [ ] WMI-1543 — Threat-intel feeds (CrowdSec CTI, AbuseIPDB, Spamhaus DROP, Tor exit list, own lists) with scheduled sync, expiry, confidence and action.
 - [ ] WMI-1544 — Threat intel tab with IP, ASN and country reputation matched against traffic.
-- [ ] WMI-1545 — Active response rules across sources, with a preview of who is affected, Never Ban respected, and undo.
-- [ ] WMI-1546 — Cloudflare write actions (IP access rules, Under Attack mode) behind step-up and Approvals, with automatic expiry and tags on rules WeManageIt creates.
-- [ ] WMI-1547 — Optional path to push CrowdSec decisions to Cloudflare.
-
-**Firewall Management: FW7**
-
-- [ ] WMI-1548 — Suricata add-on on selected hosts with ET Open and custom rule sets, suppress and threshold, and alert ingestion.
-- [ ] WMI-1549 — Suricata flow records feeding the Traffic tab.
-- [ ] WMI-1550 — Optional Zeek add-on for DNS, HTTP and TLS protocol logs.
-- [ ] WMI-1551 — Pcap snippets on alerts with strict size, time and retention caps.
-- [ ] WMI-1552 — JA3 and JA4 fingerprints and DNS anomaly lists as enrichments.
-- [ ] WMI-1553 — Intrusion detection tab with alerts, signatures and rule-set management.
 
 **Firewall Management: FW8**
 
@@ -2112,57 +2205,31 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1555 — Host pages: exposure, rules, flows, bans, IDS alerts and detections.
 - [ ] WMI-1556 — Investigations tab with timeline, notes and saved hunts.
 - [ ] WMI-1557 — Overview with posture score, blocked and allowed trends, top attackers and engine health; Alerts tab for `crowdsec_*`, `fail2ban_*` and `firewall_*`; Logs tab with unified search and saved queries.
-- [ ] WMI-1558 — Scheduled reports (weekly attack summary, exposure changes, ban statistics) and CSV or JSON export.
-- [ ] WMI-1559 — Settings: engines, retention, IP truncation in long-term storage, GeoIP updates, thresholds and privacy options.
 - [ ] WMI-1560 — `wmi firewall` CLI, the desktop app and MCP read tools, with no rule-writing MCP tool unless the AI permission engine allows it.
 - [ ] WMI-1561 — Load test at realistic event rates, with retention and downsampling jobs.
 
 #### Security analytics
 
-**Security analytics: SA1**
-
-- [ ] WMI-1562 — Detection rules over Observe logs and security events, with Sigma YAML import and a native editor that tests against the last N hours.
-- [ ] WMI-1563 — Rule lifecycle: draft, enabled, tuned with expiring suppressions, disabled; severity, MITRE ATT&CK tags, references, hit counts and false-positive marks.
-- [ ] WMI-1564 — Starter host rules: SSH brute force and success after failures, new admin login from a new country or ASN, sudo anomalies, privileged containers, new listening ports, Docker socket access and rare outbound countries.
-- [ ] WMI-1565 — Starter platform rules: WeManageIt audit anomalies (mass delete, new API key, rights change, secret reveal), Pangolin auth failures and Cloudflare WAF spikes.
-- [ ] WMI-1566 — Hits become Alerts and can open or add to a Case.
-
 **Security analytics: SA2**
 
-- [ ] WMI-1567 — Agent file integrity monitoring with default paths, baseline hashes with owner and mode, before and after hashes, and exclusions.
-- [ ] WMI-1568 — Changes from package updates suppressed, and rate caps.
-- [ ] WMI-1569 — Optional host sensors: new users and groups, `authorized_keys`, cron and systemd unit changes, kernel module loads and container escape indicators.
 - [ ] WMI-1570 — Opt-in per host or group with CPU and I/O budgets and a kill switch; file contents are never read beyond hashing, except opt-in diffs of allow-listed text paths with secrets masked.
 
 **Security analytics: SA3**
 
-- [ ] WMI-1571 — Cases with severity, status, assignee, timeline, linked alerts, events, IPs, hosts and users, evidence, notes, tasks, MITRE tags and closure reason.
 - [ ] WMI-1572 — Cases created from alerts or IP and host pages, merged, with SLA timers and PDF export.
 - [ ] WMI-1573 — Response actions from a case (ban an IP, isolate a host with commit-confirm, rotate a secret, disable a user) through Approvals and audit.
 - [ ] WMI-1574 — Links to Docs postmortem templates and recovery plans.
 
 **Security analytics: SA4**
 
-- [ ] WMI-1575 — Configuration assessment packs as declarative YAML run by the agent (SSH, kernel sysctls, Docker daemon, sudoers, file permissions, time sync, auditd), extending the existing Compliance checks.
-- [ ] WMI-1576 — Assessment score per host, trend, and exceptions with expiry.
 - [ ] WMI-1577 — Host package vulnerabilities matched against OSV and distribution advisories from an offline feed, extending the existing Vulnerabilities features.
 - [ ] WMI-1578 — Container image scanning with Trivy as an add-on container.
-- [ ] WMI-1579 — Findings ranked with exposure context from the Firewall Management Exposure tab.
 - [ ] WMI-1580 — Vulnerability workflow: owner, SLA, accepted risk with expiry, automatic close on fix and links to patch Flows.
-
-**Security analytics: SA5**
-
-- [ ] WMI-1581 — Hunt workbench with saved queries over logs, events and flows, pivots, time compare, export and query to rule.
-- [ ] WMI-1582 — MITRE ATT&CK coverage matrix of rules, hits and gaps.
-- [ ] WMI-1583 — Secrets-in-logs scanner using patterns and entropy, with optional redaction at ingest and owner alerts.
-- [ ] WMI-1584 — Secret scanning of GitOps repositories through a Flow step.
-- [ ] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
 
 **Security analytics: SA6**
 
 - [ ] WMI-1586 — `wmi security` CLI, MCP read tools for detections and cases, and the desktop app.
 - [ ] WMI-1587 — "Explain this alert" assistant helper through the AI permission engine, with secrets and personal data redacted.
-- [ ] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
 
 #### Remote Access
 
@@ -2224,7 +2291,6 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1615 — Data age measured per path (agent, scrape job, OTLP, remote write), with p50 and p95 data age on the Telemetry Storage page.
 - [ ] WMI-1616 — Collection interval per server, per scrape job and as an instance default, down to 5 seconds, with an estimate of the extra samples per second.
 - [ ] WMI-1617 — Samples queryable from the in-memory head as soon as they are accepted.
-- [ ] WMI-1618 — Dashboard query cache never longer than the panel's refresh interval.
 - [ ] WMI-1619 — `$__interval`, `$__rate_interval`, min interval and max data points correct at a 5-second step, with a per-panel min interval.
 - [ ] WMI-1620 — Refresh scheduler that cancels or skips overlapping ticks, staggers panels, coalesces identical queries and pauses hidden tabs.
 - [ ] WMI-1621 — Panel freshness: "updated N s ago" and a clear stale state after a failed refresh.
@@ -2329,71 +2395,37 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Quick Access
 
-**Quick Access: QA1**
-
-- [ ] WMI-1688 — Favourites per account stored on the server: pages by stable page key and views by a validated in-app link, unique per user, with a configurable cap.
-- [ ] WMI-1689 — `/api/me/quick-access` endpoints to list, add, remove, rename and reorder your own entries, with OpenAPI, generated clients and `wmi quick-access` CLI.
-- [ ] WMI-1690 — Star toggle in every workspace page header, with an action name, `aria-pressed`, a filled or outline icon and an announcement on change.
-- [ ] WMI-1691 — Quick Access button in the global header opening a popover grouped by workspace, with search.
-- [ ] WMI-1692 — A Recent list of the last visited pages under the favourites (default 5).
-- [ ] WMI-1693 — Open, rename, remove and reorder entries by drag or keyboard, with an empty state that explains how to star a page.
-- [ ] WMI-1694 — Same-origin relative links only (absolute, `javascript:` and protocol-relative links rejected), and no secrets in labels or links.
-
 **Quick Access: QA2**
 
-- [ ] WMI-1695 — Favourites block at the top of each workspace sidebar with that workspace's favourites, which also stay in their normal place.
 - [ ] WMI-1696 — Icons with tooltips in the collapsed rail, and the block at the top of the phone drawer.
-- [ ] WMI-1697 — One shared rule: a star beats a personal Sections hide, and an admin Always Hidden section removes it.
-- [ ] WMI-1698 — Unavailable entries dimmed with the text "Unavailable" and a remove action; a star never grants access.
-- [ ] WMI-1699 — Favourites listed first in the Ctrl+K palette.
 - [ ] WMI-1700 — Changes made in another tab or in the desktop app picked up live.
 
 **Quick Access: QA3**
 
 - [ ] WMI-1701 — Pin this view: save a deep link (Explore query, dashboard, server, container, database instance, filtered list) with an editable label.
-- [ ] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
-- [ ] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
 - [ ] WMI-1704 — Quick Access menu and sidebar block in the desktop app.
 - [ ] WMI-1705 — Quick Access guide, with updates to the workspace and Sections docs.
 
 #### Tenancy
 
-**Tenancy: TN1**
-
-- [ ] WMI-1706 — Tenancy docs: how access works today, an inventory of platform-global, tenant-owned and shared-readable tables, and a threat model.
-- [ ] WMI-1707 — `tenants` and `tenant_members` tables and a `platform` tenant that holds all existing data, with no change for single-tenant installs.
-- [ ] WMI-1708 — `tenant_id` on tenant-owned tables through additive, batched migrations with indexes.
-- [ ] WMI-1709 — Request tenant context middleware setting `app.tenant_id` per transaction through one database helper.
-- [ ] WMI-1710 — Background jobs, schedulers, the event bus and Flow runs carry the tenant explicitly.
-- [ ] WMI-1711 — Row-Level Security in audit mode first, then enforced table by table, with a separate migration role and an app role without `BYPASSRLS`.
-- [ ] WMI-1712 — Isolation test suite in CI, generated from the OpenAPI spec so new routes are covered.
-- [ ] WMI-1713 — Tenancy capability switch, off by default.
-
 **Tenancy: TN2**
 
-- [ ] WMI-1714 — Tenants platform page: list, create, suspend, archive, and delete with export and retention, plus quotas, usage, activity and support access.
-- [ ] WMI-1715 — Tenant signup by the operator, an invitation link or the API.
 - [ ] WMI-1716 — Per-tenant SSO (OIDC or SAML) or a shared login realm, domain-to-tenant login routing and email domain verification.
 - [ ] WMI-1717 — Per-tenant security policy: MFA, session lifetime, IP allow-list, password rules and API key lifetime.
-- [ ] WMI-1718 — Invitations, role assignment, offboarding, and a tenant switcher for people in several tenants.
 - [ ] WMI-1719 — Built-in tenant roles (Owner, Admin, Operator, Billing, Viewer) and custom roles from tenant-safe rights.
 - [ ] WMI-1720 — `wmi tenant` CLI (create, list, suspend, usage, support access) and tenant parameters in the generated clients.
 
 **Tenancy: TN3**
 
-- [ ] WMI-1721 — Every right flagged platform-only or tenant-safe and documented, with CI failing on a right without a flag.
 - [ ] WMI-1722 — Authorisation checks take tenant, user, right and resource; groups and Applies To belong to a tenant.
 - [ ] WMI-1723 — Sections per tenant: an operator allow-list per plan that tenant admins can narrow further.
 - [ ] WMI-1724 — Search, Ctrl+K, Quick Access, notifications and activity feeds scoped to the tenant, with no cross-tenant autocomplete.
 - [ ] WMI-1725 — API and MCP keys bound to a tenant, separate from clearly marked platform admin keys.
-- [ ] WMI-1726 — Another tenant's IDs return 404, and errors never name other tenants.
 
 **Tenancy: TN4**
 
 - [ ] WMI-1727 — Quota profiles: hosts, containers, stacks, Flow runs, storage, retention and ingest rate, API rates, users, plugin instances, AI usage and sessions, with soft and hard limits.
-- [ ] WMI-1728 — Daily metering per tenant and a usage API for billing.
 - [ ] WMI-1729 — Rate limiting and noisy-neighbour protection per tenant, with fair queueing for Flow runs.
-- [ ] WMI-1730 — Tenant usage page and a platform view of the top consumers.
 
 **Tenancy: TN5**
 
@@ -2421,6 +2453,9 @@ Lives in the plugins repository. Check first whether it already exists.
 - [ ] WMI-1746 — Support access with a reason, optional consent and a time limit, audited in both the platform and tenant logs.
 - [ ] WMI-1747 — Tenant health score, per-tenant audit export, and tenant data export and verifiable erasure.
 - [ ] WMI-1748 — Tenant export and import (configuration as YAML, backups as files) for moving to a separate install.
+- [ ] WMI-1900 — Image pulls in a tenant limited to the registries on the tenant's allow-list.
+- [ ] WMI-1901 — A tenant Metrics page built on `GET /api/tenant/metrics`.
+- [ ] WMI-1902 — Outbound billing webhooks that send tenant usage and lifecycle events to the billing system.
 
 #### Docs workspace
 

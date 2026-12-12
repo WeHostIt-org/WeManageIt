@@ -1533,8 +1533,10 @@ export default function CrowdSecPage({
       )}
       {fleet && fleet.plugins.length > 0 && (
         <p className="help-text">
-          The {fleet.plugins.join(", ")} plugin is installed too. This page
-          reads CrowdSec itself and leaves the plugin as it is.
+          The {fleet.plugins.join(", ")} plugin is installed too. CrowdSec is
+          built into WeManageIt, so the plugin is no longer needed: add its
+          Local API here with Add Connection, then uninstall the plugin under
+          Integrations → Marketplace. This page leaves the plugin as it is.
         </p>
       )}
       {nothing ? (

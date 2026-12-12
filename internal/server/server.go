@@ -106,6 +106,7 @@ import (
 	"wemanageit/internal/modules/workers"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 	"wemanageit/internal/telemetry/grafana"
@@ -212,7 +213,8 @@ type App struct {
 	// Replicas registers this Core among those sharing the database.
 	Replicas *replicas.Module
 	// Addons is the Core add-on catalog and runs the OpenBao lifecycle;
-	// RunValkey connects every Core to the Valkey add-on when it is in use.
+	// RunValkey connects every Core to Core's own Valkey (or, without one,
+	// to the retired Valkey add-on when its Use for Core setting is on).
 	Addons *addons.Module
 	// Agents enrols Servers and keeps the agent trust anchors (step-ca).
 	Agents *agents.Module
@@ -2632,14 +2634,27 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// replicaModule.Accept(websiteModule.PreviewHosts(fileshareModule.FileHosts(
 	// uptimeModule.StatusHosts(auditModule.Outer(Security(public))))))), pattern).
 	outer := auditModule.Outer(Security(public))
+	// A tenant's verified domain (TN6) stays the tenant's: the host routers
+	// are skipped there even when a status page, File Sharing or a preview
+	// was later given the same name (tenancy.OnDomain).
+	hostRouter := func(route func(http.Handler) http.Handler, next http.Handler) http.Handler {
+		routed := route(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tenancy.OnDomain(r.Context()) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			routed.ServeHTTP(w, r)
+		})
+	}
 	if has("uptime") {
-		outer = uptimeModule.StatusHosts(outer)
+		outer = hostRouter(uptimeModule.StatusHosts, outer)
 	}
 	if has("fileshare") {
-		outer = fileshareModule.FileHosts(outer)
+		outer = hostRouter(fileshareModule.FileHosts, outer)
 	}
 	if has("websites") {
-		outer = websiteModule.PreviewHosts(outer)
+		outer = hostRouter(websiteModule.PreviewHosts, outer)
 	}
 	handler := metricsModule.Instrument(replicaModule.Forward(replicaModule.Accept(outer)), pattern)
 	// Public status pages may be listed by search engines.
@@ -2706,13 +2721,39 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	// A live stream inside a tenant closes when its person's standing there
 	// changes (re-checked with the other live sockets).
 	liveModule.Recheck = tenancyModule.StreamCheck
+	// Tenant domains (TN6): Core's own names, status page domains and the
+	// File Share hostname can never become a tenant's.
+	tenancyModule.CoreNames = certificateModule.CoreNames
+	tenancyModule.HostTaken = func(ctx context.Context, host string) bool {
+		ctx = tenant.AsPlatform(ctx)
+		var taken bool
+		if has("uptime") {
+			if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM uptime_domains WHERE hostname=$1)`, host).Scan(&taken); err != nil || taken {
+				return true
+			}
+		}
+		if has("fileshare") {
+			if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM file_page_settings WHERE hostname=$1 AND hostname<>'')`, host).Scan(&taken); err != nil || taken {
+				return true
+			}
+		}
+		return false
+	}
 	tenancyroutes.Register(route("tenancy", private), route("tenancy", public), tenancyModule)
 	a.SetTenantGate(tenancyModule.Gate)
 	a.SetTenantSignIn(tenancyModule.SignIn)
 	a.SetTenantStaff(tenancyModule.Staff)
+	a.SetTenantDomain(tenancyModule.DomainSlug)
+	a.SetTenantSession(tenancyModule.BindSession)
+	// A tenant's verified domain serves the web app, sign-in and the API
+	// behind sign-in only (TN6); the public mux's pattern says which.
+	publicPattern := func(r *http.Request) string {
+		_, p := public.Handler(r)
+		return p
+	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

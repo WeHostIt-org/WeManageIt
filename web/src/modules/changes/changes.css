@@ -4,7 +4,7 @@
 .change-gate {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-10);
   flex-wrap: wrap;
   white-space: normal;
 }
@@ -14,14 +14,14 @@
 }
 .change-chip {
   text-decoration: none;
-  margin-left: 6px;
+  margin-left: var(--space-6);
 }
 .change-refusal .change-freeze-list {
   list-style: none;
   padding: 0;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-12);
   display: grid;
-  gap: 4px;
+  gap: var(--space-4);
 }
 .change-refusal .form-actions a {
   margin-right: auto;
@@ -32,41 +32,41 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-12);
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-8);
 }
 .change-nav {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-6);
 }
 .change-nav h2 {
   font-size: 1.05rem;
-  margin: 0 0 0 8px;
+  margin: 0 0 0 var(--space-8);
 }
 .change-filter {
   border: 0;
   padding: 0;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-8);
   display: flex;
   flex-wrap: wrap;
-  gap: 0 16px;
+  gap: 0 var(--space-16);
 }
 .change-filter legend {
   float: left;
-  margin-right: 12px;
+  margin-right: var(--space-12);
   padding: 0;
   font-weight: 600;
   line-height: 3.5;
 }
 .change-filter .check {
-  margin: 8px 0;
+  margin: var(--space-8) 0;
 }
 .change-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-12);
 }
 .change-actions .check {
   margin: 0;
@@ -83,7 +83,7 @@
 }
 .change-day {
   min-height: 7rem;
-  padding: 6px;
+  padding: var(--space-6);
   border-right: 1px solid var(--divider);
   border-bottom: 1px solid var(--divider);
   min-width: 0;
@@ -104,12 +104,12 @@
 }
 .change-day-head {
   color: var(--muted);
-  margin-bottom: 4px;
+  margin-bottom: var(--space-4);
 }
 .change-band {
   display: block;
   border-radius: 4px;
-  padding: 1px 6px;
+  padding: 1px var(--space-6);
   margin-bottom: 3px;
   font-size: 0.75rem;
   overflow: hidden;
@@ -123,7 +123,7 @@
   width: 1.5em;
   height: 0.9em;
   padding: 0;
-  margin: 0 4px 0 12px;
+  margin: 0 var(--space-4) 0 var(--space-12);
   vertical-align: middle;
 }
 /* Bands are state surfaces (evolution.css): a 1px border and a tint in the
@@ -145,9 +145,9 @@
 .change-items {
   list-style: none;
   padding: 0;
-  margin: 4px 0 0;
+  margin: var(--space-4) 0 0;
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
 }
 .change-items li {
   overflow: hidden;
@@ -166,14 +166,14 @@
   font-variant-numeric: tabular-nums;
 }
 .change-agenda section {
-  margin-bottom: 16px;
+  margin-bottom: var(--space-16);
 }
 .change-agenda h3 {
   font-size: 0.95rem;
-  margin: 12px 0 6px;
+  margin: var(--space-12) 0 var(--space-6);
 }
 .change-legend {
-  margin-top: 10px;
+  margin-top: var(--space-10);
   font-size: 0.8125rem;
 }
 .change-fieldset {

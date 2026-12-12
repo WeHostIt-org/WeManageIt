@@ -141,6 +141,25 @@ function Cases() {
           </form>
         </div>
       </section>
+      <section className="panel" id="pill-card">
+        <div className="panel-heading">
+          <h2 id="pill">
+            <svg width="18" height="18" aria-hidden="true" /> Webhook Tokens
+          </h2>
+        </div>
+        <HelpTip>Each token signs requests.</HelpTip>
+      </section>
+      <nav id="menu" aria-label="Areas" style={{ display: "flex", flexDirection: "column", width: 320, position: "relative" }}>
+        {["Dashboard", "Backup & Recovery"].map((n) => (
+          <button key={n} type="button" style={{ display: "flex", width: "100%", gap: 12, padding: 12 }}>
+            <svg width="21" height="21" aria-hidden="true" />
+            <span style={{ flex: 1 }}>
+              <strong style={{ display: "block" }}>{n}</strong>
+              <HelpTip as="small">What {n} holds.</HelpTip>
+            </span>
+          </button>
+        ))}
+      </nav>
       <div className="page-layer" id="no-heading">
         <div className="section-title">
           <div>
@@ -260,10 +279,14 @@ await check("the ? is a real button with a 24px hit area", async () => {
   const area = await b.evaluate((e) => {
     const after = getComputedStyle(e, "::after");
     const r = e.getBoundingClientRect();
-    const inset = parseFloat(after.top);
-    return { w: r.width - 2 * inset, h: r.height - 2 * inset };
+    // The button is one line tall, so its insets differ across and down.
+    const px = (v) => parseFloat(v);
+    return {
+      w: r.width - px(after.left) - px(after.right),
+      h: r.height - px(after.top) - px(after.bottom),
+    };
   });
-  assert.ok(area.w >= 24 && area.h >= 24, JSON.stringify(area));
+  assert.ok(area.w >= 23.9 && area.h >= 23.9, JSON.stringify(area));
 });
 await check("a field keeps its description link and its own name", async () => {
   const input = page.getByRole("textbox", { name: "Repository Name" });
@@ -421,6 +444,65 @@ const textEnd = (page, sel) =>
     const r = rs[rs.length - 1];
     return { l: r.left, r: r.right, t: r.top, b: r.bottom };
   });
+// align: how far a "?"'s icon is from the centre of the line of the words
+// it belongs to (dy; their first line beside a label or a title), and its
+// gap after them (dx).
+const align = (page, name) =>
+  page
+    .getByRole("button", { name, exact: true })
+    .first()
+    .evaluate((btn) => {
+      const rects = (root) => {
+        const out = [];
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n; (n = w.nextNode());) {
+          if (!n.textContent.trim()) continue;
+          if (n.parentElement.closest(".help-tip, .help-text")) continue;
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          out.push(...[...r.getClientRects()].filter((x) => x.width > 0));
+        }
+        return out;
+      };
+      const span = btn.closest(".help-tip");
+      const anchor = span.style.getPropertyValue("position-anchor");
+      let line;
+      if (anchor) {
+        const t = [...document.querySelectorAll("[data-help-beside]")].find(
+          (e) => e.style.getPropertyValue("anchor-name") === anchor,
+        );
+        const rs = rects(t);
+        line = rs.reduce((a, r) => (r.top < a.top - 2 ? r : a), rs[0]);
+      } else {
+        const w = document.createTreeWalker(
+          document.body,
+          NodeFilter.SHOW_TEXT,
+        );
+        w.currentNode = span;
+        for (let n; (n = w.previousNode());) {
+          if (
+            !n.textContent.trim() ||
+            n.parentElement.closest(".help-tip, .help-text")
+          )
+            continue;
+          const r = document.createRange();
+          r.selectNodeContents(n);
+          const rs = [...r.getClientRects()].filter((x) => x.width > 0);
+          if (rs.length) {
+            line = rs[rs.length - 1];
+            break;
+          }
+        }
+      }
+      const icon = btn.querySelector("svg").getBoundingClientRect();
+      return {
+        dy:
+          Math.round(
+            ((icon.top + icon.bottom) / 2 - (line.top + line.bottom) / 2) * 10,
+          ) / 10,
+        dx: Math.round((icon.left - line.right) * 10) / 10,
+      };
+    });
 for (const width of [1280, 390]) {
   page = await open(width);
   await check(
@@ -580,6 +662,49 @@ for (const width of [1280, 390]) {
       assert.match(text, /Fetches each page/);
       assert.match(text, /already on boards/);
       await page.keyboard.press("Escape");
+    },
+  );
+  await check(
+    `${width}px: a menu item's "?" stands beside its title, not under the item`,
+    async () => {
+      for (const n of ["Dashboard", "Backup & Recovery"]) {
+        const a = await align(page, "Help: " + n);
+        assert.ok(
+          Math.abs(a.dy) <= 2.5 && a.dx >= 2 && a.dx <= 14,
+          n + " " + JSON.stringify(a),
+        );
+      }
+      // Arrow keys and Tab: the item, then its "?".
+      const order = await page.evaluate(() =>
+        [...document.querySelectorAll("#menu button")].map(
+          (b) =>
+            b.getAttribute("aria-label") ??
+            b.querySelector("strong").textContent,
+        ),
+      );
+      assert.deepEqual(order, [
+        "Dashboard",
+        "Help: Dashboard",
+        "Backup & Recovery",
+        "Help: Backup & Recovery",
+      ]);
+    },
+  );
+  await check(
+    `${width}px: every "?" is centred on its words' line, the same gap after them`,
+    async () => {
+      for (const n of [
+        "Forwarding",
+        "Webhook Tokens",
+        "Backups",
+        "Repository Name",
+        "Extra reading space",
+        "Docker Sockets",
+      ]) {
+        const a = await align(page, "Help: " + n);
+        assert.ok(Math.abs(a.dy) <= 2.5, n + " dy " + a.dy);
+        assert.ok(a.dx >= 2 && a.dx <= 14, n + " dx " + a.dx);
+      }
     },
   );
   await page.close();

@@ -22,6 +22,7 @@ var rightScopes = map[string]Scope{
 	"tenants.manage":        PlatformOnly, // acts on every tenant
 	"tenants.support":       PlatformOnly, // enters any tenant
 	"tenants.quotas":        PlatformOnly, // every tenant's plan, limits and usage
+	"tenants.billing":       PlatformOnly, // every tenant's billing link, the usage export, signals, automatic suspension and overrides
 	"infrastructure.admin":  PlatformOnly, // nodes are shared by default
 	"deployment.operate":    TenantSafe,
 	"security.analyze":      TenantSafe,

@@ -104,10 +104,11 @@ try {
       /Unlike plugins, they don't manage an outside product; they extend Core\./,
     ),
   ).toBeVisible();
-  // One card per add-on in Core's catalogue (internal/modules/addons/catalog).
-  await expect(section.getByRole("article")).toHaveCount(18);
+  // One card per add-on in Core's catalogue (internal/modules/addons/catalog),
+  // less retired ones with nothing installed (Valkey, built into Core).
+  await expect(section.getByRole("article")).toHaveCount(20);
   await expect(section.getByText("Core add-on", { exact: true })).toHaveCount(
-    18,
+    20,
   );
   const card = (name) =>
     section.getByRole("article").filter({
@@ -122,6 +123,7 @@ try {
   ).toBeVisible();
   await expect(card("Garage").getByText("Used by Core today")).toBeVisible();
   await expect(card("Garage").getByText("Not installed")).toBeVisible();
+  await expect(card("Valkey")).toHaveCount(0);
   await shot("addons-discover");
   checks.push("separate section");
 
@@ -130,7 +132,7 @@ try {
     .getByRole("navigation", { name: "Marketplace sections" })
     .getByRole("button", { name: /Core Add-Ons/ })
     .click();
-  await expect(addonsSection().getByRole("article")).toHaveCount(18);
+  await expect(addonsSection().getByRole("article")).toHaveCount(20);
   await page.getByRole("searchbox").fill("push notifications");
   // ntfy, and Apprise API, which also sends push notifications.
   await expect(addonsSection().getByRole("article")).toHaveCount(2);

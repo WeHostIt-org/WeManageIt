@@ -22,7 +22,7 @@ Each entry holds the raw engine answer, not a response rendered for one person. 
 - **Volume sizes** (`sizes=true`). This is an explicit, slow measurement someone asked for.
 - **Kubernetes, Swarm services and cloud environments.** These have their own readers and their own paging.
 - **Image update checks and alerts.** They compare against registries and raise alerts, so they keep reading live (`ListLive`). A cached copy that missed a change would delay an alert.
-- **Sessions and rate limits.** Auth costs one indexed query per request and was not a cause of slow pages, so they stay where they were (Postgres, and the optional shared state in [ADDONS.md](ADDONS.md#valkey-shared-state-for-core-replicas)).
+- **Sessions and rate limits.** Auth costs one indexed query per request and was not a cause of slow pages, so they stay where they were (Postgres, and the shared state in [ADDONS.md](ADDONS.md#what-core-uses-valkey-for)).
 
 ## How a read is answered
 
@@ -82,7 +82,7 @@ Core's Valkey runs with `maxmemory` (256 MB by default: `VALKEY_MEMORY` in Compo
 
 - The state cache treats a refused write as a miss. That state is not cached, reads of it go live (as without the cache), and entries already cached are still served.
 - Core logs `State cache: Valkey is at its memory limit` at most once a minute, with how many writes were refused.
-- Valkey stays in use for everything else. Rate limits fall back to each Core's own count for the writes Valkey refuses ([ADDONS.md](ADDONS.md#valkey-shared-state-for-core-replicas)).
+- Valkey stays in use for everything else. Rate limits fall back to each Core's own count for the writes Valkey refuses ([ADDONS.md](ADDONS.md#what-core-uses-valkey-for)).
 
 Each entry is the engine's JSON, sealed (AES-GCM, base64), so about 1.4 times the raw size. These are estimates from typical Docker answers, not measurements of your Servers:
 
@@ -101,7 +101,7 @@ A typical Server with 30 containers, 30 images, 20 volumes and 10 networks takes
 | 1,000 | 384 MB |
 | 2,500 | 1 GB |
 
-Servers with hundreds of containers count for several. Valkey's `INFO memory` (`used_memory_human`) shows the real figure, and the Valkey add-on page shows it when Core's Valkey is configured. Raise the limit before it is reached. With Compose, set `VALKEY_MEMORY` (such as `512mb`) and run `docker compose up -d valkey`. Restarting Valkey empties the cache, which costs one live read per Server.
+Servers with hundreds of containers count for several. Valkey's `INFO memory` (`used_memory_human`) shows the real figure, and **Infrastructure → Databases** shows it for Core's Valkey. Raise the limit before it is reached. With Compose, set `VALKEY_MEMORY` (such as `512mb`) and run `docker compose up -d valkey`. Restarting Valkey empties the cache, which costs one live read per Server.
 
 ## Security
 
@@ -136,7 +136,7 @@ A Valkey that an in-app upgrade added is reached by its container name (`VALKEY_
 
 **Once Core is running**, a Valkey that goes away does not stop it. Pages read Servers live, as before the cache. Core logs one warning, retries every 5 seconds, and logs when Valkey answers again. Each Valkey command has a 1 second timeout, so a hung Valkey costs a page at most that.
 
-Core's Valkey also takes the place of the Valkey add-on's **Use for Core** setting: Core always uses it for the shared state described in [ADDONS.md](ADDONS.md#valkey-shared-state-for-core-replicas). `GET /api/addons/valkey/core` reports `configured: true`, and `PUT` answers 409.
+Core's Valkey also takes the place of the Valkey add-on, which is retired ([ADDONS.md](ADDONS.md#valkey-retired-built-into-core)): Core always uses it for the shared state described there. `GET /api/addons/valkey/core` reports `configured: true`, and `PUT` answers 409.
 
 ## Client
 

@@ -255,11 +255,13 @@ var Rights = []Right{
 	{Name: "auth.policy", Label: "Authentication policy", Separated: true, Description: "Change the security policy, authentication settings and the permission mode.",
 		match: []string{"PUT /api/authentication/policy", "PUT /api/authentication/settings", "PUT /api/iam/settings"}},
 	{Name: "tenants.manage", Label: "Tenant administration", Separated: true, Description: "Turn tenancy on or off; create, edit, suspend, resume and archive tenants; manage their members, invitations and sections; read and export their activity; offer servers to tenants, shared or dedicated. Platform staff only.",
-		match: []string{"* /api/tenants*", "!POST /api/tenants/{id}/support", "!* /api/tenants/{id}/quota", "* /api/tenancy/settings", "* /api/tenancy/nodes*"}},
+		match: []string{"* /api/tenants*", "!POST /api/tenants/{id}/support", "!* /api/tenants/{id}/quota", "!* /api/tenants/{id}/billing*", "* /api/tenancy/settings", "* /api/tenancy/nodes*"}},
 	{Name: "tenants.support", Label: "Tenant support access", Separated: true, Description: "Start time-limited, read-only support access to a tenant, with a reason the tenant sees in its activity. Platform staff only.",
 		match: []string{"POST /api/tenants/{id}/support"}},
 	{Name: "tenants.quotas", Label: "Tenant plans and quotas", Separated: true, Description: "Create and change plans; set each tenant's plan and limits; read every tenant's usage and the usage API. Platform staff only.",
 		match: []string{"* /api/tenancy/plans*", "* /api/tenancy/usage*", "* /api/tenants/{id}/quota"}},
+	{Name: "tenants.billing", Label: "Tenant billing links", Separated: true, Description: "Applies to every tenant's link with an outside billing system: set its customer and subscription references, read the usage export, turn billing signals and automatic suspension on or off, set the grace period, make or rotate the signing secret, and override billing for a tenant (hold automatic suspension, mark it paid up). Never prices or payment data, which Core does not hold. Platform staff only.",
+		match: []string{"* /api/tenancy/billing*", "!POST /api/tenancy/billing/signal", "* /api/tenants/{id}/billing*"}},
 }
 
 func rightOf(name string) (Right, bool) {
