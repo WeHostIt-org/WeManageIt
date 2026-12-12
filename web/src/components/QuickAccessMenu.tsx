@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { message } from "../lib/api";
+import { focusTrigger } from "./headerFit";
 import {
   entryHref,
   entryTitle,
@@ -68,7 +69,8 @@ export default function QuickAccessMenu({ userId }: { userId: string }) {
   const view = useSectionView();
   const close = (refocus = true) => {
     setOpen(false);
-    if (refocus) button.current?.focus();
+    // The button may be in the More menu on a narrow screen.
+    if (refocus) focusTrigger(button.current);
   };
   useEffect(() => {
     if (!open) return;

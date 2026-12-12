@@ -99,9 +99,24 @@ func TestAddons(t *testing.T) {
 	var list addons.List
 	json.Unmarshal(call(admin, "GET", "/api/addons", nil, 200), &list)
 	catalog, _ := addons.Load()
-	if list.Version < 1 || len(list.Addons) != len(catalog.Addons) || len(list.Addons) < 16 {
-		t.Fatalf("catalog %d %d", list.Version, len(list.Addons))
+	offered := 0
+	for _, a := range catalog.Addons {
+		if a.Retired == "" {
+			offered++
+		}
 	}
+	// A retired add-on with nothing installed is not listed.
+	if list.Version < 1 || len(list.Addons) != offered || offered == len(catalog.Addons) || len(list.Addons) < 16 {
+		t.Fatalf("catalog %d %d of %d", list.Version, len(list.Addons), len(catalog.Addons))
+	}
+	// The retired Valkey add-on still opens by its address, says why, and
+	// cannot be installed.
+	var retired addons.View
+	json.Unmarshal(call(admin, "GET", "/api/addons/valkey", nil, 200), &retired)
+	if retired.Retired != "Built into Core" || retired.Status != "not-installed" {
+		t.Fatalf("retired valkey %q %s", retired.Retired, retired.Status)
+	}
+	call(admin, "POST", "/api/addons/valkey/install", map[string]any{"environmentId": env}, 410)
 	// Core's use of Valkey: off until an administrator turns it on, and
 	// then not installed until there is an installation.
 	call(operator, "GET", "/api/addons/valkey/core", nil, 403)
@@ -160,6 +175,36 @@ func TestAddons(t *testing.T) {
 	db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='addon.install' AND resource LIKE 'garage/%'`).Scan(&audited)
 	if audited != 1 {
 		t.Fatalf("audit entries %d", audited)
+	}
+
+	// An installation of the retired Valkey add-on made before it was
+	// retired (a copy of Garage's deployment row here) keeps it listed, with
+	// its installation, so it can still be removed.
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE old_valkey ON COMMIT DROP AS SELECT * FROM app_deployments WHERE id::text=$1`, inst.ID); err == nil {
+		_, err = tx.Exec(ctx, `UPDATE old_valkey SET id=gen_random_uuid(),template_id='addon:valkey',name='wmi-valkey'`)
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO app_deployments SELECT * FROM old_valkey`)
+	}
+	if err != nil || tx.Commit(ctx) != nil {
+		t.Fatalf("old valkey installation: %v", err)
+	}
+	json.Unmarshal(call(admin, "GET", "/api/addons", nil, 200), &list)
+	found := false
+	for _, a := range list.Addons {
+		if a.ID == "valkey" {
+			found = a.Retired != "" && len(a.Installations) == 1 && a.Installations[0].Name == "wmi-valkey"
+		}
+	}
+	if !found {
+		t.Fatal("an installed retired add-on is not listed with its installation")
+	}
+	if _, err = db.Exec(ctx, `UPDATE app_deployments SET state='removed' WHERE template_id='addon:valkey'`); err != nil {
+		t.Fatal(err)
 	}
 
 	// Add-ons are not templates: the template routes cannot reach them.

@@ -187,6 +187,9 @@ fn catalog_side(v: &Value, now: i64) -> Side {
 fn addon_cells(v: &Value, _now: i64) -> Vec<TableCell> {
     let st = s(v, "status");
     let mut c = tag_cell(&st.replace('-', " "), s(&v["integration"], "summary").into_owned());
+    if let Some(r) = super::market::retired(v) {
+        c.sub = format!("Retired: {r}").into();
+    }
     c.tone = match st.as_ref() {
         "running" | "installed" => 1,
         "unhealthy" | "failed" => 3,
@@ -204,18 +207,26 @@ fn addon_cells(v: &Value, _now: i64) -> Vec<TableCell> {
 fn addon_side(v: &Value, _now: i64) -> Side {
     let f = &v["footprint"];
     let on: Vec<String> = list(v, "installations").iter().map(|i| format!("{} on {} ({})", s(i, "name"), s(i, "environment"), s(i, "status"))).collect();
+    let retired = super::market::retired(v);
     let mut side = facts(
         &s(v, "name"),
         &[
+            ("Retired", retired.clone().unwrap_or_default()),
             ("What It Does", s(v, "summary").into_owned()),
             ("Version", s(v, "version").into_owned()),
             ("Needs", format!("{} CPU · {} memory · {} disk", s(f, "cpu"), s(f, "memory"), s(f, "disk"))),
             ("Installed", on.join(", ")),
             ("Integration", s(&v["integration"], "summary").into_owned()),
         ],
-        "Install deploys it as a Stack on a Docker server. Removing an installation stays in the browser.".into(),
+        if retired.is_some() {
+            "Retired: it can no longer be installed. An installation keeps running until you uninstall it in the browser, and its data volume is kept."
+        } else {
+            "Install deploys it as a Stack on a Docker server. Removing an installation stays in the browser."
+        }
+        .into(),
     );
-    side.buttons = vec!["mk-addon-install"];
+    // A retired add-on cannot be installed again.
+    side.buttons = if retired.is_some() { vec![] } else { vec!["mk-addon-install"] };
     side
 }
 

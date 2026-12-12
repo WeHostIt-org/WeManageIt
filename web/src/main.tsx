@@ -24,6 +24,8 @@ import "./loading.css";
 import "./tables.css";
 import "./modules/observe/observe.css";
 import "./modules/flows/builder/builder.css";
+// The top bar's layout, last so it wins over older rules (shell.css).
+import "./shell.css";
 import { applyAppearance } from "./lib/theme";
 import { installLoadingSignals } from "./lib/loading";
 import { installErrorReporting } from "./lib/report";

@@ -166,6 +166,7 @@ import {
 import type { FindingFocus } from "./modules/vulnerabilities/Vulnerabilities";
 import type { Crumb } from "./components/workspace";
 import AccountActions from "./components/AccountActions";
+import { useHeaderFit } from "./components/headerFit";
 import QuickAccessMenu from "./components/QuickAccessMenu";
 import { usePinView, useStarPage } from "./components/QuickAccessStar";
 import {
@@ -989,6 +990,9 @@ export default function App() {
   // Tab and Shift+Tab stay inside it, Escape or the backdrop closes it, and
   // closing it returns focus to the menu button.
   const menuButton = useRef<HTMLButtonElement>(null);
+  // The top bar stays one row: items give way as it narrows (headerFit).
+  const [topbar, setTopbar] = useState<HTMLElement | null>(null);
+  useHeaderFit(topbar);
   const navDrawer = useRef<HTMLElement>(null);
   const drawerWasOpen = useRef(false);
   useEffect(() => {
@@ -2445,7 +2449,7 @@ export default function App() {
         />
       )}
       <div className="main-shell" inert={narrow && mobile}>
-        <header className="topbar">
+        <header className="topbar" ref={setTopbar}>
           <button
             ref={menuButton}
             className="mobile-menu icon-button"
@@ -2508,6 +2512,13 @@ export default function App() {
             onLogout={logout}
             fileShare={fileSharing.shares > 0 || fileSharing.manage}
             wikiOpen={!!wiki}
+            tenant={
+              tenancy && (
+                <Suspense fallback={null}>
+                  <TenantSwitcher me={tenancy} />
+                </Suspense>
+              )
+            }
           />
         </header>
         <TopProgress />

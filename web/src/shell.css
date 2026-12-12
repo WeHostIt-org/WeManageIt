@@ -1,0 +1,400 @@
+/* The top bar (App.tsx, header.topbar) and the tenant shell's bar
+   (modules/tenancy/TenantHome.tsx): one row.
+
+   The bar's items never wrap. As the bar narrows, lower-priority items give
+   way in steps, which components/headerFit.ts measures and writes into the
+   bar's data-fit (see the list there): labels drop to icons (their names
+   stay for screen readers, their tips for the pointer), search becomes a
+   button, long names end in an ellipsis, then items move into the More
+   menu. Only when even the last step does not fit (the largest text on a
+   phone) may the row wrap.
+
+   This file is loaded last (main.tsx) and is the one place for the bar's
+   layout: older rules for it in styles.css, graphite.css, reading.css and
+   evolution.css are overridden here. */
+
+.main-shell > .topbar {
+  position: relative;
+  flex-wrap: nowrap;
+  gap: var(--space-16);
+  height: auto;
+  min-height: 76px;
+  padding-block: var(--space-12);
+}
+.main-shell > .topbar > * {
+  flex-shrink: 0;
+  order: 0;
+}
+.main-shell > .topbar > .global-search {
+  flex: 1 1 auto;
+  min-width: 14rem;
+  max-width: 680px;
+  margin: 0 auto 0 0;
+}
+.main-shell > .topbar > .workspace-switcher {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.main-shell > .topbar .workspace-label {
+  display: inline-block;
+}
+.main-shell > .topbar .workspace-trigger {
+  width: auto;
+  max-width: none;
+}
+.main-shell > .topbar .workspace-trigger > span {
+  flex: 0 1 auto;
+  max-width: 16rem;
+}
+/* As wide as the tenant you are in, not the longest name in the list. */
+.main-shell > .topbar .tenancy-switcher select {
+  field-sizing: content;
+  max-width: 14rem;
+  text-overflow: ellipsis;
+}
+/* The round buttons stay round at every text size. */
+.main-shell > .topbar > .header-actions > details > summary {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+.main-shell > .topbar > .header-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: var(--space-10);
+  min-width: auto;
+  max-width: none;
+  margin-left: auto;
+}
+.main-shell > .topbar > .header-actions > * {
+  flex-shrink: 0;
+}
+
+/* Step 1: the switcher's visible label goes. */
+.main-shell > .topbar[data-fit~="1"] .workspace-label {
+  display: none;
+}
+/* Step 2: Quick Access, Help and Accessibility show their icons. */
+.main-shell > .topbar[data-fit~="2"] .header-toggle {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+.main-shell > .topbar[data-fit~="2"] .header-toggle > span,
+.main-shell > .topbar[data-fit~="3"] .header-add > span,
+.main-shell > .topbar[data-fit~="3"] .update-notice-label,
+.main-shell > .topbar[data-fit~="5"] .global-search-trigger > span,
+.main-shell > .topbar[data-fit~="9"] .workspace-trigger > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Step 3: Add Environment and the update notice show their icons. */
+.main-shell > .topbar[data-fit~="3"] .header-add {
+  width: 42px;
+  padding: 0;
+  justify-content: center;
+}
+.main-shell > .topbar[data-fit~="3"] .update-notice > button:first-child {
+  padding-inline: var(--space-8) var(--space-4);
+}
+/* Step 4: long names truncate sooner; the gaps tighten. */
+.main-shell > .topbar[data-fit~="4"] {
+  gap: var(--space-10);
+}
+.main-shell > .topbar[data-fit~="4"] > .header-actions {
+  gap: var(--space-6);
+}
+.main-shell > .topbar[data-fit~="4"] .workspace-trigger > span {
+  max-width: 9rem;
+}
+.main-shell > .topbar[data-fit~="4"] .tenancy-switcher select {
+  max-width: 9rem;
+}
+.main-shell > .topbar[data-fit~="4"] > .global-search {
+  min-width: 9rem;
+}
+/* Step 5: search is a button with its icon (its name and "/" stay). */
+.main-shell > .topbar[data-fit~="5"] > .global-search {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin: 0;
+}
+.main-shell > .topbar[data-fit~="5"] .global-search-trigger {
+  width: 42px;
+  min-height: 42px;
+  padding: 0;
+  justify-content: center;
+  cursor: pointer;
+}
+.main-shell > .topbar[data-fit~="5"] .global-search-trigger kbd {
+  display: none;
+}
+/* Step 6: the tenant switcher shows its icon; the select still opens the
+   list of tenants, and its tip names the tenant you are in. */
+.main-shell > .topbar[data-fit~="6"] .tenancy-switcher {
+  position: relative;
+  width: 42px;
+  height: 42px;
+}
+.main-shell > .topbar[data-fit~="6"] .tenancy-switcher > svg {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+.main-shell > .topbar[data-fit~="6"] .tenancy-switcher select {
+  width: 42px;
+  height: 42px;
+  max-width: none;
+  padding: 0;
+  color: transparent;
+  background-image: none;
+  cursor: pointer;
+}
+.main-shell > .topbar[data-fit~="6"] .tenancy-switcher option {
+  color: var(--foreground);
+}
+/* Steps 7 to 9: items move into the More menu; each entry of the menu
+   shows while its item is out of the bar. */
+.header-more {
+  display: none;
+  position: relative;
+}
+.main-shell > .topbar[data-fit~="7"] .header-more {
+  display: block;
+}
+.main-shell > .topbar[data-fit~="7"] .header-actions > .header-help,
+.main-shell > .topbar[data-fit~="7"] .header-actions > .wiki-button,
+.main-shell > .topbar[data-fit~="8"] .header-actions > .header-add,
+.main-shell > .topbar[data-fit~="8"] .qa-button,
+.main-shell > .topbar[data-fit~="9"] > .tenancy-switcher {
+  display: none;
+}
+.header-more-menu > [data-more],
+.header-more-tenant {
+  display: none;
+}
+.main-shell > .topbar[data-fit~="7"] .header-more-menu > [data-more="help"],
+.main-shell > .topbar[data-fit~="7"] .header-more-menu > [data-more="wiki"],
+.main-shell
+  > .topbar[data-fit~="8"]
+  .header-more-menu
+  > [data-more="quick-access"],
+.main-shell > .topbar[data-fit~="8"] .header-more-menu > [data-more="add"] {
+  display: flex;
+}
+.main-shell > .topbar[data-fit~="9"] .header-more-tenant:has(select) {
+  display: block;
+}
+/* Step 9: the narrowest bars, a phone: icons only, smaller buttons. */
+.main-shell > .topbar[data-fit~="9"],
+.main-shell > .topbar[data-fit~="9"] > .header-actions {
+  gap: var(--space-4);
+}
+.main-shell > .topbar[data-fit~="9"] .workspace-trigger {
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  min-height: 34px;
+}
+.main-shell
+  > .topbar[data-fit~="9"]
+  :is(
+    .mobile-menu,
+    .global-search-trigger,
+    .header-toggle,
+    .wiki-button,
+    .notification-inbox > summary,
+    .header-more > summary,
+    .account-menu > summary
+  ) {
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+}
+/* Step 10: nothing more can go; the row may wrap rather than run off the
+   screen (the largest text on the narrowest phones). */
+.main-shell > .topbar[data-fit~="10"] {
+  flex-wrap: wrap;
+  row-gap: var(--space-8);
+}
+
+/* The More menu: its button looks like the account button beside it. */
+.header-more > summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  cursor: pointer;
+  background: var(--panel-raised);
+  color: var(--foreground);
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+}
+.header-more > summary::-webkit-details-marker {
+  display: none;
+}
+.header-more[open] > summary {
+  background: var(--selected);
+  border-color: var(--cyan);
+}
+.header-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--space-10));
+  z-index: 50;
+  display: grid;
+  width: max-content;
+  min-width: 14rem;
+  max-width: calc(100vw - 2rem);
+  padding: var(--space-8);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 12px 32px rgb(0 0 0 / 0.24);
+}
+.header-more-menu > :is(button, a) {
+  align-items: center;
+  gap: var(--space-10);
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-10) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-inset);
+  background: transparent;
+  color: var(--foreground);
+  font-weight: 500;
+  text-align: start;
+  text-decoration: none;
+  justify-content: flex-start;
+}
+.header-more-menu > button[aria-pressed="true"] {
+  color: var(--cyan);
+}
+.header-more-state {
+  margin-left: auto;
+  padding-left: var(--space-12);
+  color: var(--secondary);
+  font-weight: 400;
+}
+.header-more-tenant {
+  padding: var(--space-6) var(--space-6) var(--space-10);
+  margin-bottom: var(--space-4);
+  border-bottom: 1px solid var(--edge);
+}
+.header-more-tenant select {
+  width: 100%;
+  max-width: none;
+}
+@media (hover: hover) {
+  .header-more-menu > :is(button, a):hover {
+    background: var(--panel-raised);
+  }
+}
+@media (max-width: 800px) {
+  .main-shell > .topbar {
+    min-height: 60px;
+    padding: var(--space-8) var(--space-12);
+  }
+}
+@media (forced-colors: active) {
+  .header-more[open] > summary {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* The tenant shell's bar: one row too. The marks shrink first (the tenant's
+   logo has a height and a width it never passes), the person's name and
+   role end in an ellipsis, then Sign Out shows its icon. */
+.tenancy-shell > .tenancy-topbar {
+  flex-wrap: nowrap;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.tenancy-shell > .tenancy-topbar > .tenancy-marks {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+}
+.tenancy-shell > .tenancy-topbar > .tenancy-marks > * {
+  flex: 0 0 auto;
+}
+.tenancy-shell > .tenancy-topbar > .tenancy-marks > img {
+  flex: 0 1 auto;
+  min-width: 2rem;
+}
+.tenancy-shell > .tenancy-topbar > .tenancy-marks img {
+  display: block;
+  max-height: 2rem;
+  max-width: min(10rem, 30vw);
+  width: auto;
+  object-fit: contain;
+}
+.tenancy-shell > .tenancy-topbar > .tenancy-topbar-actions {
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.tenancy-shell > .tenancy-topbar > .tenancy-topbar-actions > * {
+  flex-shrink: 0;
+}
+.tenancy-shell > .tenancy-topbar .tenancy-topbar-actions > .muted {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tenancy-shell > .tenancy-topbar .tenancy-switcher {
+  flex-shrink: 1;
+  min-width: 0;
+}
+.tenancy-shell > .tenancy-topbar .tenancy-switcher select {
+  min-width: 0;
+  max-width: 14rem;
+  text-overflow: ellipsis;
+}
+@media (max-width: 900px) {
+  .tenancy-shell > .tenancy-topbar .tenancy-topbar-actions > .muted {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .tenancy-shell > .tenancy-topbar {
+    gap: var(--space-8);
+    padding-inline: var(--space-12);
+  }
+  .tenancy-shell > .tenancy-topbar .tenancy-switcher select {
+    min-width: 5rem;
+    max-width: 8rem;
+  }
+  /* The tenant's own logo is the mark that matters on a phone. */
+  .tenancy-shell > .tenancy-topbar > .tenancy-marks:has(img) > .brand {
+    display: none;
+  }
+  .tenancy-shell > .tenancy-topbar .tenancy-sign-out {
+    width: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .tenancy-shell > .tenancy-topbar .tenancy-sign-out > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
