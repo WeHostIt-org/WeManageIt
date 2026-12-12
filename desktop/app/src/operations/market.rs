@@ -1042,10 +1042,8 @@ fn paint_addon(st: &AppState, state: &mut State) {
         _ => 4,
     };
     let retired = retired(&a);
-    let mut meta = vec![
-        MetaPart { text: format!("v{} · {} ·", s(&a, "version"), s(&a, "license")).into(), tone: -1 },
-        MetaPart { text: card.state.clone(), tone: level },
-    ];
+    let mut meta =
+        vec![MetaPart { text: format!("v{} · {} ·", s(&a, "version"), s(&a, "license")).into(), tone: -1 }, MetaPart { text: card.state.clone(), tone: level }];
     if let Some(r) = &retired {
         meta.push(MetaPart { text: "·".into(), tone: -1 });
         // Warning tone, as the state's (1 is warn, 2 bad, 3 good).
