@@ -1,3 +1,10 @@
+// Moved here from web/src/modules/marketplace/ValkeyCore.tsx in December
+// 2026, kept rather than deleted. The Valkey add-on is retired (Valkey is
+// built into Core, which always uses its own), so the Use for Core panel
+// had nothing left to set; Databases shows Core's Valkey. Nothing imports
+// this folder, so the build never bundles it. Its CSS is in
+// removed-css-2026-12.css.
+//
 // Core's use of the Valkey add-on: whether Core shares sign-in rate
 // limits, live-update events and execution wake-ups through it, this
 // Core's connection, the server's memory and the Cores connected to it.

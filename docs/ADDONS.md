@@ -1,6 +1,6 @@
 # Core add-ons
 
-Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Elasticsearch and OpenSearch are not add-ons, and nothing is ever required: even the Valkey add-on (the open-source Redis fork) is optional for instances with several Core replicas.
+Core add-ons are optional services that WeManageIt can deploy and use directly, such as VictoriaMetrics for long-term metrics or ntfy for push notifications to phones. A fresh install needs nothing beyond Postgres. Add-ons are for instances that outgrow it, or that want a feature only a dedicated service gives. Elasticsearch and OpenSearch are not add-ons, and no add-on is ever required. Valkey, once an add-on, is built into Core ([retired](#valkey-retired-built-into-core)).
 
 They are listed in **Integrations → Marketplace → Core Add-Ons**, and in their own section at the end of **Discover**. That section is separate from the plugin shelves.
 
@@ -36,7 +36,7 @@ A plugin can depend on an add-on. For example, the Guacamole and Authentik RAC p
 | [guacd](https://guacamole.apache.org/) | A browser RDP and VNC gateway | 0.25 vCPU, plus 50–150 MB per desktop | **Planned**: Guacamole and Authentik RAC plugins |
 | [Ollama](https://ollama.com/) | Local AI models for future AI features | 4+ vCPU or a GPU, 8–16 GB. **Heavy and opt-in** | **Planned**: no design yet |
 | [CrowdSec Traefik bouncer](https://www.crowdsec.net/) | Protects WeManageIt's sign-in and API in front of Core | 0.25 vCPU, 100–250 MB | **Today**: as a ForwardAuth middleware on the Traefik router that serves WeManageIt. To read and act on CrowdSec on your Servers, see [CrowdSec](CROWDSEC.md) |
-| [Valkey](https://valkey.io/) | Shared state for several Core replicas: sign-in rate limits, live-update fan-out and execution wake-ups | 0.1 vCPU, 20 MB up to its memory limit. **Opt-in**; Core now has a Valkey of its own ([CACHE.md](CACHE.md)) | **Today**, once turned on under **Use for Core** on its page, unless Core's own Valkey is configured ([below](#valkey-shared-state-for-core-replicas)) |
+| [Valkey](https://valkey.io/) | **Retired: built into Core.** Core runs its own Valkey ([CACHE.md](CACHE.md)) | Listed only while an older installation exists | **No**: it cannot be installed; existing installations keep running until you uninstall them ([below](#valkey-retired-built-into-core)) |
 | [Meilisearch](https://www.meilisearch.com/) | An optional search engine, only if Postgres full-text search is not enough | 0.5 vCPU, 256 MB–2 GB. **Opt-in** | **No**: the [search design](design/search.md) keeps search in Postgres and rejects a Meilisearch backend |
 | [OpenBao](https://openbao.org/) | Keeps secrets out of WeManageIt, read by reference | 0.25 vCPU, 100–300 MB | **Today**: the default backend for `bao://` references in Shared Values, Stack env, Action and Procedure inputs, plugin settings and connection resources ([OpenBao](#openbao)) |
 | [step-ca](https://smallstep.com/docs/step-ca/) | Agent certificates from a dedicated authority, and SSH Logins with short-lived certificates | 0.1 vCPU, 30–80 MB | **Today**: agents' mTLS certificates and Terminals' SSH Login ([step-ca](#step-ca)) |
@@ -106,32 +106,18 @@ A card shows the most pressing status of its installations, or **Not installed**
 
 Status comes from the deploy execution and the stack's containers, read through the server's agent or Docker API for at most 5 seconds. Core makes no outbound health requests to the add-on's ports. A future check that does must go through the SSRF guard (`internal/probe/guard.go`).
 
-## Valkey: shared state for Core replicas
+## Valkey: retired, built into Core
 
-Valkey is an in-memory store, the open-source fork of Redis. With [several Core replicas](HIGH-AVAILABILITY.md) it lets them share state that otherwise lives in each process.
+The Valkey add-on is **retired**: Valkey is built into Core. Core requires a Valkey of its own, set with `VALKEY_ADDR` or `VALKEY_URL` and deployed beside it by every install path ([CACHE.md](CACHE.md)), and always uses it for the state its replicas share. The add-on can no longer be installed (`POST /api/addons/valkey/install` answers 410), and its page no longer has a **Use for Core** panel. **Infrastructure → Databases → Core's Own** shows Core's Valkey: its address, memory against the limit, clients and a live view ([DATABASES.md](DATABASES.md)).
 
-**Core's own Valkey.** From this version, Core requires a Valkey of its own, set with `VALKEY_ADDR` or `VALKEY_URL` and deployed beside it by every install path ([CACHE.md](CACHE.md)). Core always uses that one for the state below, as if **Use for Core** were on: `GET /api/addons/valkey/core` reports `configured: true` and its status, and the setting cannot be changed (`PUT` answers 409). The add-on remains for installations that want a Valkey managed as an add-on, and its page still shows the connection. Core's own Valkey keeps nothing on disk and, like the add-on, never evicts (`noeviction`): at its memory limit it refuses new writes, so sign-in rate limit counters are never dropped. The state cache then stops caching and reads Servers live ([Sizing Valkey](CACHE.md#sizing-valkey)).
+### What Core uses Valkey for
 
-The add-on runs Valkey 9.1 with:
-
-- **Password authentication**: the password is generated when left empty, sealed with the deployment like other add-on secrets, and passed through the environment, never on the command line.
-- **Persistence**: an append-only file (`appendfsync everysec`) in the `data` volume.
-- **A memory limit** (setting `MAX_MEMORY_MB`, default 256). When it is reached, Valkey refuses writes (`noeviction`) rather than evicting rate limit counters, and Core falls back to in-process state for those calls.
-- **A health check** (`valkey-cli ping`), which feeds the installation's status.
-
-### Turning it on
-
-Installing Valkey changes nothing by itself. When Core's own Valkey is not configured (versions before it was required), **Use for Core** on its page turns it on for every Core: each Core reads the setting within 10 seconds (the one that saved it at once), connects with the installation's password, and subscribes to Core's channels. Without the setting, or while Valkey is unreachable, Core behaves exactly as before.
-
-Core connects to the installation's listen address and port; when it listens on all addresses, Core uses its server's address. With Cores on other servers, publish Valkey on a private address they reach, or enter that address under **Address override**. Keys and channels start with `wmi:<schema>:`, so several WeManageIt instances can share one server.
-
-### What Core uses it for
-
-| Area | With Valkey | Without it, or while it is unreachable |
+| Area | With Valkey | While it is unreachable |
 |---|---|---|
 | Sign-in rate limits (the per-address limits on sign-in, passkeys, password reset, invitations, federation and step-up) | Counted once for every Core, in a sliding window on Valkey's clock. Each Core's own count still applies | Each Core counts alone. The per-account failure counter and lockout were already shared in Postgres |
 | Live updates after API writes | Published through Valkey to every Core's open pages | Published with Postgres `NOTIFY` |
 | Execution wake-ups | Queuing an execution wakes the dispatcher at once | The dispatcher finds it at its next poll |
+| Each Server's last known state | The state cache ([CACHE.md](CACHE.md)) | Pages read Servers live |
 
 Some state stays where it is:
 
@@ -139,20 +125,27 @@ Some state stays where it is:
 - **Executions queued inside another module's transaction** (for example a webhook delivery recorded with its execution) wait for the dispatcher's next poll, since Core cannot publish after a transaction it does not own commits.
 - **Other in-process limiters** (audit denials, trigger, web view and status preview limits, agent and plugin limits) are per Core.
 
-Delivery through Valkey is at most once. Whenever a Core's subscription starts, stops or is down while Valkey is in use, that Core's open pages are told to refetch, so nothing they show stays stale.
+Delivery through Valkey is at most once. Whenever a Core's subscription starts, stops or is down, that Core's open pages are told to refetch, so nothing they show stays stale. When any command to Valkey fails, the Core stops using it at once and checks again; it uses Valkey again once it answers and the subscription is back. Keys and channels start with `wmi:<schema>:`, so several WeManageIt instances can share one server.
 
-When any command to Valkey fails, the Core stops using it at once and checks again; it uses Valkey again once it answers and the subscription is back.
+### Existing installations
 
-### Status
+An installation made before the add-on was retired is not touched:
 
-The **Use for Core** panel shows this Core's connection (Not used by Core, Not installed, Connecting, Connected or Unreachable), and while connected:
+- It **keeps running**. The catalog still lists the add-on while it has an installation, marked **Retired: Built into Core**, and its page shows the installation with **Change Settings** and **Uninstall**.
+- **Nothing is removed automatically.** Uninstalling stops the Stack and keeps its `data` volume, as for every add-on.
+- **If Core uses it.** An earlier **Use for Core** setting no longer applies, because Core always uses its own Valkey. But if Core's `VALKEY_ADDR` (or `VALKEY_URL`) points at the add-on's installation, Core depends on it like on any Valkey: check the address under **Databases → Core's Own** first. To move Core to a Valkey of its own, add the `valkey` service from the Compose file of your install path (or let an in-app upgrade add one, [UPGRADES.md](UPGRADES.md#valkey-and-in-app-upgrades)), point `VALKEY_ADDR` and the password at it, and recreate Core. Then uninstall the add-on. Core's Valkey keeps nothing on disk, so nothing needs copying: the state cache and rate limit windows refill on their own.
 
-- the server's address, version and uptime;
-- memory used against the limit, and what happens when it is full;
-- whether the append-only file is on;
-- the number of clients, and the **Connected Cores** with their role and address, marking **This Core**.
+A Core started without a Valkey of its own (only tests do this) still reads the stored **Use for Core** setting (`GET` and `PUT /api/addons/valkey/core`), so a setting saved before keeps working there.
 
-The panel follows changes to the setting as they happen and reads the server again every 10 seconds (every 3 while connecting). Changes are audited as `addon.valkey.configure`.
+## Retired add-ons
+
+An add-on that WeManageIt no longer offers is **retired** rather than removed from the catalog, so installations made before stay manageable. Its entry carries `retired`, a short reason (such as `Built into Core`), and its integration state is **Not used by Core**. A retired add-on:
+
+- cannot be installed (`410`);
+- is listed only while it has installations, with a **Retired** mark on its card and page and no **Install** button;
+- keeps its installations running until an administrator uninstalls them, and keeps their volumes after that.
+
+Retired today: **Valkey** (built into Core).
 ## step-ca
 
 [step-ca](https://smallstep.com/docs/step-ca/) gives WeManageIt its own certificate authority, apart from Core. Core uses it for two things:
@@ -273,10 +266,10 @@ Uninstalling removes its Secret Backend, so `bao://` references fail until it is
 |---|---|---|
 | GET | `/api/addons` | The catalog with its version, each entry's installations and status |
 | GET | `/api/addons/{id}` | One entry |
-| POST | `/api/addons/{id}/install` | `{environmentId, name, values}` → the installation (202) |
+| POST | `/api/addons/{id}/install` | `{environmentId, name, values}` → the installation (202); 410 for a retired add-on |
 | DELETE | `/api/addons/{id}/installations/{installation}` | Uninstall |
-| GET | `/api/addons/valkey/core` | Core's use of Valkey: the setting, this Core's connection, memory and connected Cores |
-| PUT | `/api/addons/valkey/core` | `{enabled, installation, address}`: turn Core's use of Valkey on or off |
+| GET | `/api/addons/valkey/core` | Core's Valkey: this Core's connection, memory and connected Cores (`configured: true`), and the retired add-on's stored setting |
+| PUT | `/api/addons/valkey/core` | `{enabled, installation, address}`: the retired add-on's **Use for Core**, only for a Core without its own Valkey (otherwise 409) |
 | GET | `/api/addons/openbao/installations/{installation}/status` | An OpenBao installation's state, keys, backend and snapshot source |
 | POST | `/api/addons/openbao/installations/{installation}/init` | Initialise; answers with the recovery kit, once |
 | POST | `/api/addons/openbao/installations/{installation}/unseal` | `{}` for Unseal Now with Core's keys, or `{share}` for one recovery-kit key |
