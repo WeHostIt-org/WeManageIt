@@ -2,6 +2,23 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.37.1 — 2026-12-13
+
+### Fixes and improvements
+
+- resume interrupted runs only when it is safe ([`44f4ea56`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/44f4ea5648dda0b69d9a283e68b6964109a6162e))
+- refuse a Core upgrade while a remediation run is changing servers ([`e5374355`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e5374355194e237e07edc5530a019ba861f1121f))
+- honest run outcomes, kernel steps and runs across Core restarts ([`ed8db5e0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ed8db5e080a170094b7c306659c92983916406bc))
+- Vulnerabilities web: show run outcomes, waiting counts and the no-fix group ([`95f464d0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/95f464d07dafe5ff9b8aef412b65dc369ac394b8))
+
+### Documentation, tests and tooling
+
+- iterate run steps and no-fix targets by reference (clippy) ([`9e4fa16e`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/9e4fa16e00545767385ac7017af2c44cf779c4a3))
+- regenerate OpenAPI and clients for the new run fields ([`605a6b53`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/605a6b534cd79666044389ee84f153e0725373d9))
+- Server tests: new run outcomes, kernel step and resuming after a restart ([`ccc78351`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ccc78351632aff424b3a6706e71f32b65774e7eb))
+- show remediation run outcomes, waiting counts and the no-fix group ([`4b2b60e8`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4b2b60e81f38ec865f6c495459336962149ec5ec))
+- remediation run outcomes, kernel steps and runs across Core restarts ([`82ab7418`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/82ab74182ca2c28150e17e534fe98e27071d9c8b))
+
 ## 1.37.0 — 2026-12-12
 
 ### Features
