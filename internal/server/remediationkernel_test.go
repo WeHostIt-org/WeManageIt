@@ -327,7 +327,7 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 	}
 	type step struct {
 		Action, Status, Detail string
-		Manual                 []string
+		Manual, Pending        []string
 		Host                   *host
 	}
 	run := func(planID string) (string, step, string) {
@@ -445,13 +445,13 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// apt offers nothing newer by the time it runs: unchanged, nothing is
+	// apt offers nothing newer by the time it runs: waiting on upstream, nothing is
 	// installed and the findings stay open.
 	mu.Lock()
 	offered = map[string]string{}
 	mu.Unlock()
 	state, s, output := run(planID)
-	if state != "succeeded" || s.Status != "unchanged" || !strings.Contains(s.Detail, "apt offers no newer version of linux-image-cloud-amd64 6.12.69-1 (the plan expected 6.12.73-1)") ||
+	if state != "succeeded" || s.Status != "waiting-upstream" || !strings.Contains(s.Detail, "apt offers no newer version of linux-image-cloud-amd64 6.12.69-1 (the plan expected 6.12.73-1)") ||
 		strings.Contains(output, "apt-get install") ||
 		s.Host == nil || s.Host.Reboot != "not needed" || restarts != 0 || strings.Contains(output, "Unhealthy") {
 		t.Fatalf("unchanged %s %+v\n%s", state, s, output)
@@ -462,15 +462,15 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 		}
 	}
 
-	// The policy leaves restarts to a person: the restart and the removal
-	// of the old kernel are hand steps, and the findings are fix pending.
+	// The policy leaves restarts to a person: the step ends Restart Needed,
+	// says what is left by hand, and the findings are fix pending.
 	mu.Lock()
 	offered = map[string]string{"linux-image-cloud-amd64": "6.12.73-1", "linux-headers-cloud-amd64": "6.12.73-1"}
 	mu.Unlock()
 	planID, _ = plan("Kernel, restart by hand")
 	state, s, output = run(planID)
-	if state != "succeeded" || s.Status != "manual" || s.Host == nil || !s.Host.Pending || !strings.Contains(s.Host.Reboot, "the policy leaves restarts to you") || restarts != 0 ||
-		!strings.Contains(s.Detail, "Installed the next kernel (linux-image-cloud-amd64 6.12.73-1, linux-headers-cloud-amd64 6.12.73-1). 4 of 4 findings stay fix pending") ||
+	if state != "succeeded" || s.Status != "restart-needed" || len(s.Pending) != 4 || s.Host == nil || !s.Host.Pending || !strings.Contains(s.Host.Reboot, "the policy leaves restarts to you") || restarts != 0 ||
+		!strings.Contains(s.Detail, "Restart Needed: installed the next kernel (linux-image-cloud-amd64 6.12.73-1, linux-headers-cloud-amd64 6.12.73-1). 4 of 4 findings stay open until the Server runs it and a rescan verifies them") ||
 		!strings.Contains(s.Detail, "web-01 needs a restart to run the new kernel") || !strings.Contains(s.Detail, "check that uname -r no longer shows 6.12.69+deb13-cloud-amd64, then remove the old kernel packages: apt-get autoremove --purge") ||
 		len(s.Manual) != 1 || !strings.Contains(output, already) || strings.Contains(output, "Unhealthy") {
 		t.Fatalf("restart by hand %s %+v\n%s", state, s, output)

@@ -241,8 +241,8 @@ func TestRemediationUnmanaged(t *testing.T) {
 	mu.Lock()
 	got := slices.Clone(redeploys)
 	mu.Unlock()
-	// The web fix is verified; komodo is left to a person: partial.
-	if state != "succeeded" || r.Status != "partial" || !slices.Equal(got, []string{"container web"}) ||
+	// The web fix is verified; komodo is left to a person: it needs you.
+	if state != "succeeded" || r.Status != "needs-you" || !slices.Equal(got, []string{"container web"}) ||
 		r.Steps[komodo].Status != "manual" || !strings.Contains(r.Steps[komodo].Detail, "komodo-postgres-1: Managed outside WeManageIt (Compose project komodo)") ||
 		r.Steps[web].Status != "succeeded" || r.Steps[pangolin].Status != "excluded" || r.Steps[api].Status != "excluded" ||
 		!strings.Contains(output, "changed nothing, so the next step is the canary") {

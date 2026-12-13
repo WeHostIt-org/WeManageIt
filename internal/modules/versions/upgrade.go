@@ -325,6 +325,12 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, err.Error())
 		return
 	}
+	// Restarting Core stops a remediation run in the middle of a step on a
+	// Server: wait for it, or cancel it, first.
+	if n := remediationRuns(r.Context(), m.DB); n > 0 {
+		platform.Error(w, 409, fmt.Sprintf("%d vulnerability remediation runs are changing Servers now. Upgrading restarts Core, which stops a run in the middle of its step; wait until they finish, or cancel them under Vulnerabilities, then upgrade", n))
+		return
+	}
 	if !m.claim() {
 		platform.Error(w, 409, "An upgrade is already running")
 		return
@@ -353,6 +359,20 @@ func (m *Module) upgradeCoreNow(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	platform.JSON(w, 202, u)
+}
+
+// remediationRuns counts the vulnerability remediation runs whose
+// execution is pending or running now, on every tenant: 0 where they cannot
+// be read (no Vulnerabilities module), so it never blocks an upgrade it
+// cannot judge.
+func remediationRuns(ctx context.Context, db interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) int {
+	var n int
+	if db.QueryRow(tenant.AsPlatform(ctx), `SELECT count(*) FROM vuln_runs r JOIN jobs j ON j.id=r.job_id WHERE r.status IN ('queued','running') AND j.state IN ('pending','running')`).Scan(&n) != nil {
+		return 0
+	}
+	return n
 }
 
 // upgradeCore backs up the database when asked, pulls the new image and

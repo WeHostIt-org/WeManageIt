@@ -178,13 +178,13 @@ func repository(name string) string {
 	return name
 }
 
-// upgradeList lists findings' packages as "package installed → fixed".
+// upgradeList lists findings' packages once each, as "package installed →
+// fixed" with the highest fixed version any of them needs.
 func upgradeList(findings []PlanFinding) []string {
+	keys, fixed, name := highestFixes(findings)
 	out := []string{}
-	for _, f := range findings {
-		if u := f.Package + " " + f.Installed + " → " + f.Fixed; !slices.Contains(out, u) {
-			out = append(out, u)
-		}
+	for _, k := range keys {
+		out = append(out, name[k][0]+" "+name[k][1]+" → "+fixed[k])
 	}
 	return out
 }
@@ -412,15 +412,24 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 			}
 		}
 		base := PlanItem{ArtifactID: a.id, Kind: a.kind, Target: a.name}
+		// Versioned kernel packages that no fix check covered: their fix ships
+		// under a new name, so upgrading them installs nothing. A step of
+		// their own upgrades the kernel metapackages installed on the server.
+		if a.kind == "host" {
+			var kernel *PlanItem
+			kernel, fixable = kernelStep(base, a.os, fixable)
+			if kernel != nil {
+				items = append(items, *kernel)
+			}
+		}
 		if len(fixable) > 0 {
 			item := base
 			item.Findings = fixable
 			packages := []string{}
-			upgrades := []string{}
+			upgrades := upgradeList(fixable)
 			for _, f := range fixable {
 				if !slices.Contains(packages, f.Package) {
 					packages = append(packages, f.Package)
-					upgrades = append(upgrades, f.Package+" "+f.Installed+" → "+f.Fixed)
 				}
 			}
 			switch a.kind {

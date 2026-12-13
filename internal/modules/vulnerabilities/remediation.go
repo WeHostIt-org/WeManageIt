@@ -74,18 +74,29 @@ type ContainerState struct {
 // StepResult is what a remediation step did. Status is succeeded (healthy
 // and the findings no longer reported, so they are verified), failed,
 // skipped, rolled-back (unhealthy, previous images restored),
-// rollback-failed, stopped (not run after too many failures), stale,
-// excluded (the plan excludes it), unchanged (it changed nothing: the same
-// images run, as when the registry has no newer image for the tag, or the
-// same package versions are installed) or manual (all or part of it is
-// done by hand: Compose projects WeManageIt does not manage, excluded
-// places, kernel packages whose fix ships under a new name, or a kernel
-// upgrade's restart and removal of the old kernel; Manual lists them).
-// Failed,
-// rolled-back, rollback-failed and stale count towards the failure limit;
-// skipped, excluded, unchanged and manual do not.
+// rollback-failed, stopped (not run: too many failures, or the run was
+// cancelled), stale, excluded (the plan excludes it), unchanged (it changed
+// nothing, as when a build produced the image that already runs),
+// waiting-upstream (no newer image or package with the fix is published:
+// planned so, or the step found it so), no-fix (no fixed version exists),
+// restart-needed (installed; the server runs the fix once it restarts,
+// which the policy left to a person or a later window, and Pending are the
+// findings waiting for it), manual (all or part of it is done by hand:
+// Compose projects WeManageIt does not manage, excluded places, kernel
+// packages whose fix ships under a new name without an installed kernel
+// metapackage, or the removal of an old kernel; Manual lists them),
+// interrupted (Core stopped while it ran: check the server), pending (not
+// started yet) or running (started; Core records the outcome).
+// Failed, rolled-back, rollback-failed and stale count towards the failure
+// limit; the others do not.
 type StepResult struct {
 	Manual []string `json:"manual,omitempty"`
+	// Pending are the findings that wait for the server to restart.
+	Pending []string `json:"pending,omitempty"`
+	// Workloads says, for a server's packages, how the containers on it
+	// that did not change fared; Before and After list only those whose
+	// health changed or that are unhealthy or stopped afterwards.
+	Workloads string `json:"workloads,omitempty"`
 	// ran is set once the step changed something, which makes it a canary.
 	ran         bool
 	Index       int               `json:"index"`
@@ -198,7 +209,7 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_ = m.reconcileRuns(r.Context())
+	_ = m.reconcileRuns(r.Context(), false)
 	rows, err := m.DB.Query(r.Context(), `SELECT `+runColumns+` WHERE ($1='' OR r.plan_id::text=$1) AND ($2 OR p.filter->>'environment'=ANY($3)) ORDER BY r.created_at DESC LIMIT 100`, r.URL.Query().Get("plan"), sc.all, sc.envs)
 	if err != nil {
 		platform.Error(w, 500, "Could not load remediation runs")
@@ -220,25 +231,46 @@ func (m *Module) runs(w http.ResponseWriter, r *http.Request) {
 // unfinished is what a run records for steps its execution never finished.
 const unfinished = "Not finished: the run's execution ended before recording this step (Core restarted, or the execution was stopped). Check the Server before running it again"
 
-// reconcileRuns finishes runs whose execution ended without finishing them,
-// as when Core restarts during a run: the run fails, and the steps it had
-// not recorded are stopped. An execution that ended only recently may
-// still be writing, so it gets two minutes.
-func (m *Module) reconcileRuns(ctx context.Context) error {
-	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.steps FROM vuln_runs r JOIN jobs j ON j.id=r.job_id
- WHERE r.status IN ('queued','running') AND j.state IN ('succeeded','failed','cancelled') AND j.finished_at<now()-interval '2 minutes'`)
+// interruptedStep is what a run records for the step Core stopped in the
+// middle of: what it changed is unknown.
+const interruptedStep = "Core stopped while this step ran, so what it changed is not known: check the Server"
+
+// resumable says whether a run's steps were recorded by a Core that marks
+// each step before it runs it (pending, then running), so the step in
+// flight when the execution ended is known. Runs from before that are not
+// resumed: the step in flight could be any not recorded.
+func resumable(steps []StepResult) bool {
+	return slices.ContainsFunc(steps, func(s StepResult) bool { return s.Status == "pending" || s.Status == "running" })
+}
+
+// ReconcileRuns finishes or goes on with runs whose execution ended without
+// finishing them, as when Core restarts during a run. A run that Core
+// stopped (not a person, nor its time limit) goes on: the step that was
+// running is marked interrupted, for a person to check, and a new execution
+// runs the steps not started yet, as the run's requester. Other runs fail,
+// and the steps they had not recorded are stopped. An execution that ended
+// only recently and was not stopped by Core may still be writing, so it
+// gets two minutes.
+func (m *Module) ReconcileRuns(ctx context.Context) error { return m.reconcileRuns(ctx, true) }
+
+// reconcileRuns is ReconcileRuns; reads (resume false) leave runs that can
+// go on to the watcher.
+func (m *Module) reconcileRuns(ctx context.Context, resume bool) error {
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.plan_id::text,r.steps,j.interrupted AND NOT j.cancel_requested FROM vuln_runs r JOIN jobs j ON j.id=r.job_id
+ WHERE r.status IN ('queued','running') AND j.state IN ('succeeded','failed','cancelled') AND (j.interrupted OR j.finished_at<now()-interval '2 minutes')`)
 	if err != nil {
 		return err
 	}
 	type stuck struct {
-		id    string
-		steps []StepResult
+		id, plan string
+		steps    []StepResult
+		stopped  bool
 	}
 	list := []stuck{}
 	for rows.Next() {
 		var s stuck
 		var raw []byte
-		if err = rows.Scan(&s.id, &raw); err != nil {
+		if err = rows.Scan(&s.id, &s.plan, &raw, &s.stopped); err != nil {
 			rows.Close()
 			return err
 		}
@@ -250,25 +282,147 @@ func (m *Module) reconcileRuns(ctx context.Context) error {
 		return err
 	}
 	for _, s := range list {
-		for i := range s.steps {
-			// Recorded steps have a detail; ones with nothing to run say so.
-			if s.steps[i].Status == "skipped" && s.steps[i].Detail == "" {
-				s.steps[i].Status, s.steps[i].Detail = "stopped", unfinished
+		if s.stopped && resumable(s.steps) {
+			if !resume {
+				continue
+			}
+			handled, err := m.resumeRun(ctx, s.id, s.plan, s.steps)
+			if err != nil {
+				return err
+			}
+			if handled {
+				continue
 			}
 		}
-		raw, _ := json.Marshal(s.steps)
-		if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now(),steps=$2 WHERE id::text=$1 AND status IN ('queued','running')`, s.id, raw); err != nil {
+		if err = m.abandonRun(ctx, s.id, s.steps, unfinished); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// abandonRun fails a run that cannot go on: the step that was running is
+// interrupted, and the steps not recorded are stopped, saying why.
+func (m *Module) abandonRun(ctx context.Context, id string, steps []StepResult, why string) error {
+	for i := range steps {
+		switch {
+		case steps[i].Status == "running":
+			steps[i].Status, steps[i].Detail = "interrupted", interruptedStep+" before running it again"
+		case steps[i].Status == "pending", steps[i].Status == "skipped" && steps[i].Detail == "":
+			// Recorded steps have a detail; ones with nothing to run say so.
+			steps[i].Status, steps[i].Detail = "stopped", why
+		}
+	}
+	raw, _ := json.Marshal(steps)
+	_, err := m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now(),steps=$2 WHERE id::text=$1 AND status IN ('queued','running')`, id, raw)
+	return err
+}
+
+// resumeRun goes on with a run Core stopped: the step that was running is
+// interrupted, and a new execution runs the steps not started. It is not
+// handled (the run is abandoned) when its requester is no longer an active
+// administrator; it waits while another execution of the plan runs; a
+// change freeze stops the rest.
+func (m *Module) resumeRun(ctx context.Context, id, plan string, steps []StepResult) (bool, error) {
+	var u platform.User
+	var started *time.Time
+	if err := m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role,r.started_at FROM vuln_runs r JOIN users u ON u.id=r.requested_by_id
+ WHERE r.id::text=$1 AND u.status='active' AND u.role='admin'`, id).Scan(&u.ID, &u.Username, &u.Role, &started); err != nil {
+		return false, nil
+	}
+	// Core was down for long: what was not run waits for a person.
+	if resumeLate(started, steps, m.now()) {
+		return true, m.abandonRun(ctx, id, steps, fmt.Sprintf("Not run: Core was stopped for more than %d hours during the run; run the plan again", int(resumeWithin.Hours())))
+	}
+	// The new execution marks the step that was running interrupted when it
+	// starts; writing the steps here could overwrite what it records.
+	j, err := m.Jobs.Enqueue(platform.WithChangeOrigin(ctx, platform.OriginRemediation), u, "vulnerability.remediate", "vulnerability-remediation:"+plan, "Remediate: run "+id[:8]+", going on after Core restarted",
+		struct {
+			RunID  string
+			Resume bool
+		}{id, true})
+	if errors.Is(err, jobs.ErrBusy) {
+		return true, nil
+	}
+	if _, _, frozen := platform.FrozenChange(err); frozen {
+		return true, m.abandonRun(ctx, id, steps, "Not run: a change freeze began while Core restarted; run the plan again after it")
+	}
+	if err != nil {
+		return false, nil
+	}
+	if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET job_id=$2 WHERE id::text=$1`, id, j.ID); err != nil {
+		return true, err
+	}
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "system", Action: "vulnerability.remediation.resume", Resource: id, Outcome: "success"})
+	return true, nil
+}
+
+// resumeSteps works out how a run Core stopped goes on: the steps of order
+// not started yet (left), how many recorded steps count towards the failure
+// limit, and whether a recorded step passed the canary. A step Core stopped
+// in the middle of (running, or interrupted) did not pass it: what it did is
+// not known, so the next step runs alone as the canary. ok is false when the
+// recorded steps are not the plan's (another count, or another action or
+// target at an index), and the run must not go on.
+func resumeSteps(items []PlanItem, steps []StepResult, order []int) (left []int, failures int, passed, ok bool) {
+	if len(steps) != len(items) {
+		return nil, 0, false, false
+	}
+	for i, item := range items {
+		if steps[i].Action != item.Action || steps[i].Target != item.Target {
+			return nil, 0, false, false
+		}
+	}
+	left = []int{}
+	for _, i := range order {
+		s := steps[i]
+		switch {
+		case s.Status == "pending":
+			left = append(left, i)
+		case failedStep(s.Status):
+			failures++
+			passed = true
+		case slices.Contains([]string{"succeeded", "restart-needed", "proposed"}, s.Status):
+			passed = true
+		}
+	}
+	return left, failures, passed, true
+}
+
+// resumeWithin is how long after its last recorded activity a run Core
+// stopped still goes on by itself; after that, a person runs the plan again
+// rather than it changing servers hours later with no one watching.
+const resumeWithin = 3 * time.Hour
+
+// resumeLate says whether a run's last recorded activity (its start, or a
+// step starting or finishing) is longer ago than resumeWithin.
+func resumeLate(started *time.Time, steps []StepResult, now time.Time) bool {
+	last := time.Time{}
+	if started != nil {
+		last = *started
+	}
+	for _, s := range steps {
+		for _, t := range []*time.Time{s.StartedAt, s.FinishedAt} {
+			if t != nil && t.After(last) {
+				last = *t
+			}
+		}
+	}
+	return last.IsZero() || now.Sub(last) > resumeWithin
+}
+
+// cancelRequested says whether a person stopped the current execution.
+func (m *Module) cancelRequested(ctx context.Context) bool {
+	var requested bool
+	_ = m.DB.QueryRow(context.WithoutCancel(ctx), `SELECT cancel_requested FROM jobs WHERE id::text=$1`, jobs.Current(ctx)).Scan(&requested)
+	return requested
+}
+
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !reader(w, r) {
 		return
 	}
-	_ = m.reconcileRuns(r.Context())
+	_ = m.reconcileRuns(r.Context(), false)
 	sc, ok := m.requestScope(w, r)
 	if !ok {
 		return
@@ -445,9 +599,15 @@ func (m *Module) startScheduled(ctx context.Context) error {
 var executable = []string{"upgrade-packages", "install-packages", "kernel-upgrade", "update-image", "use-fixed-image", "rebuild", "rebuild-image"}
 
 // executeRemediation runs a plan's steps: a canary first, then batches,
-// stopping after the policy's failure limit.
+// stopping after the policy's failure limit. Each step is recorded as
+// running before it starts, so when Core stops during a run the step in
+// flight is known: the run goes on with the steps not started when Core
+// starts again (Resume), and that step is left for a person to check.
 func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, out io.Writer) error {
-	var in struct{ RunID string }
+	var in struct {
+		RunID  string
+		Resume bool
+	}
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid remediation run")
 	}
@@ -461,7 +621,8 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	// The run does only what the plan's approval covers.
 	if !maps.Equal(run.Procedures, plan.Procedures) || (run.Override != "" && run.Override != plan.Override) {
-		_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now() WHERE id=$1`, run.ID)
+		// Steps a resumed run recorded as pending or running are closed too.
+		_ = m.abandonRun(ctx, run.ID, run.Steps, "Not run: the plan's Procedure substitutions or override changed")
 		return errors.New("The run's Procedure substitutions or override are not the ones the plan was approved with")
 	}
 	g, err := m.governance(ctx)
@@ -469,14 +630,20 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 		return err
 	}
 	if inside, next := window(g.Windows, m.now()); g.Remediation.RequireWindow && !inside && run.Override == "" {
-		_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now() WHERE id=$1`, run.ID)
 		message := "Outside the maintenance windows"
 		if next != nil {
 			message += "; the next starts " + next.UTC().Format("2006-01-02 15:04 UTC")
 		}
+		if in.Resume {
+			// Core came back after the window closed: what was not run waits
+			// for the plan to run again.
+			_ = m.abandonRun(ctx, run.ID, run.Steps, "Not run: Core restarted after the maintenance window closed; run the plan again in a window")
+		} else {
+			_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now() WHERE id=$1`, run.ID)
+		}
 		return errors.New(message)
 	}
-	if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='running',started_at=now(),job_id=$2 WHERE id=$1`, run.ID, jobs.Current(ctx)); err != nil {
+	if _, err = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='running',started_at=COALESCE(started_at,now()),job_id=$2 WHERE id=$1`, run.ID, jobs.Current(ctx)); err != nil {
 		return err
 	}
 	if run.Override != "" {
@@ -493,7 +660,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	for i, item := range plan.Items {
 		results[i] = StepResult{Index: i, Action: item.Action, Target: item.Target, Findings: item.Findings, Before: []ContainerState{}, After: []ContainerState{},
-			Resolved: []string{}, Remaining: []string{}, Status: "skipped"}
+			Resolved: []string{}, Remaining: []string{}, Status: "pending"}
 		if run.Procedures[strconv.Itoa(i)] != "" || slices.Contains(executable, item.Action) {
 			if why := excluded(i); why != nil {
 				results[i].Status, results[i].Detail, results[i].Manual = "excluded", "Excluded from the plan: "+strings.Join(why, "; "), why
@@ -502,25 +669,72 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			order = append(order, i)
 			continue
 		}
-		results[i].Detail = "Nothing to run: " + item.Detail
+		// Nothing to run: said as what it waits for.
+		results[i].Environment = placesNames(item)
+		switch item.Action {
+		case "no-fix":
+			results[i].Status, results[i].Detail = "no-fix", item.Detail
+		case "waiting-upstream", "no-candidate":
+			results[i].Status, results[i].Detail = "waiting-upstream", item.Detail
+		default:
+			results[i].Status, results[i].Detail = "skipped", "Nothing to run: "+item.Detail
+		}
 	}
-	save := func() {
-		raw, _ := json.Marshal(results)
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET steps=$2 WHERE id=$1`, run.ID, raw)
-	}
-	fmt.Fprintf(out, "Remediation of %s: %d steps to run, the first that changes something as a canary, then in batches of %d.\n", plan.Name, len(order), g.Remediation.BatchSize)
 	failures, succeeded, manual := 0, 0, 0
 	canary := true
-	for b, next := 0, 0; next < len(order); b++ {
+	// Going on after Core restarted: steps already recorded keep what they
+	// recorded, and only those not started run.
+	if in.Resume {
+		left, failed, passed, ok := resumeSteps(plan.Items, run.Steps, order)
+		if !ok {
+			// The steps recorded are not this plan's: going on could run a step
+			// again, or the wrong one.
+			_ = m.abandonRun(ctx, run.ID, run.Steps, "Not run: the plan's steps changed while Core restarted; run the plan again")
+			return errors.New("The plan's steps changed while Core restarted, so the run does not go on")
+		}
+		for i := range results {
+			if !slices.Contains(left, i) && slices.Contains(order, i) {
+				results[i] = run.Steps[i]
+				if results[i].Status == "running" {
+					results[i].Status, results[i].Detail = "interrupted", interruptedStep+". The run went on with the other steps"
+				}
+			}
+		}
+		failures, canary, order = failed, !passed, left
+		fmt.Fprintf(out, "Going on with the run after Core restarted: %d steps not started yet.\n", len(order))
+	}
+	record := func() error {
+		raw, _ := json.Marshal(results)
+		_, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET steps=$2 WHERE id=$1`, run.ID, raw)
+		return err
+	}
+	save := func() { _ = record() }
+	save()
+	// stopping says whether Core is stopping (not a person, nor the run's
+	// time limit): the run then goes on when Core starts again.
+	stopping := func() bool {
+		return errors.Is(ctx.Err(), context.Canceled) && !m.cancelRequested(ctx)
+	}
+	fmt.Fprintf(out, "Remediation of %s: %d steps to run, the first that changes something as a canary, then in batches of %d.\n", plan.Name, len(order), g.Remediation.BatchSize)
+	interrupted := false
+	for b, next := 0, 0; next < len(order) && !interrupted; b++ {
 		size := g.Remediation.BatchSize
 		if canary {
 			size = 1
 		}
 		batch := order[next:min(next+size, len(order))]
 		next += len(batch)
+		if ctx.Err() != nil && stopping() {
+			interrupted = true
+			break
+		}
 		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil {
+			why := fmt.Sprintf("Not run: the run stopped after %d failed steps", failures)
+			if ctx.Err() != nil {
+				why = "Not run: the run was cancelled or ran out of time"
+			}
 			for _, i := range batch {
-				results[i].Status, results[i].Detail = "stopped", fmt.Sprintf("Not run: the run stopped after %d failed steps", failures)
+				results[i].Status, results[i].Detail = "stopped", why
 			}
 			continue
 		}
@@ -530,7 +744,20 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 		}
 		fmt.Fprintf(out, "%s: %d steps.\n", label, len(batch))
 		for _, i := range batch {
+			if ctx.Err() != nil && stopping() {
+				interrupted = true
+				break
+			}
 			results[i].Batch = b + 1
+			// Recorded before it starts, so a restart knows it was in flight.
+			began := m.now()
+			results[i].Status, results[i].StartedAt = "running", &began
+			// Unrecorded, a restart would see the step as not started and run
+			// it again: it does not start.
+			if err := record(); err != nil {
+				fmt.Fprintf(out, "Step %d not started: could not record it as running (%v).\n", i+1, err)
+				return fmt.Errorf("Could not record step %d as running, so the run stopped before it: %w", i+1, err)
+			}
 			// Exclusions added since the run started still apply.
 			var raw []byte
 			if m.DB.QueryRow(ctx, `SELECT exclusions FROM vuln_plans WHERE id::text=$1`, plan.ID).Scan(&raw) == nil {
@@ -542,11 +769,22 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			} else {
 				m.step(ctx, run, plan.Filter.Environment, plan.Items[i], stepExclusions(plan, i, run.Procedures), &results[i], g, out)
 			}
+			if ctx.Err() != nil && stopping() {
+				// Core stopped while the step ran: it is not known how far it got.
+				detail := interruptedStep + ". The run goes on with the other steps when Core starts again"
+				if results[i].Detail != "" {
+					detail += ". The step recorded: " + results[i].Detail
+				}
+				results[i].Status, results[i].Detail = "interrupted", detail
+				save()
+				interrupted = true
+				break
+			}
 			save()
 			switch results[i].Status {
-			case "succeeded", "proposed":
+			case "succeeded", "proposed", "restart-needed":
 				succeeded++
-			case "manual", "skipped", "excluded", "unchanged":
+			case "manual", "skipped", "excluded", "unchanged", "waiting-upstream":
 				manual++
 			default:
 				failures++
@@ -557,6 +795,12 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 				fmt.Fprintf(out, "  Step %d changed nothing, so the next step is the canary.\n", i+1)
 			}
 		}
+	}
+	if interrupted {
+		// The run stays running: the watcher goes on with it once Core is
+		// back (ReconcileRuns).
+		fmt.Fprintln(out, "Core is stopping: the steps not started yet run when Core starts again.")
+		return errors.New("Core stopped during the run; it goes on with the steps not started when Core starts again")
 	}
 	summary := summarizeRun(results)
 	status := runStatus(summary)
@@ -569,29 +813,52 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	fmt.Fprintf(out, "Remediation %s: %d of %d findings verified. %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n",
 		runLabel(status), summary.Verified, summary.Targeted, succeeded, failures, manual)
-	if summary.NeedsYou > 0 {
-		fmt.Fprintf(out, "Needs you: %d steps left to do by hand, %d merge requests waiting.\n", summary.Manual, summary.Proposed)
+	if waits := waitingLine(summary); waits != "" {
+		fmt.Fprintf(out, "Waiting: %s.\n", waits)
+	}
+	if needs := needsYouLine(summary); needs != "" {
+		fmt.Fprintf(out, "Needs you: %s.\n", needs)
 	}
 	// The execution fails when steps failed; a run that changed nothing is
-	// reported as No Change, not as a failed execution.
+	// reported as such, not as a failed execution.
 	if failures > 0 || status == "cancelled" {
 		return fmt.Errorf("Remediation %s: %d of %d steps did not complete", runLabel(status), failures, len(order))
 	}
 	return nil
 }
 
-// runLabel names a run status in text.
-func runLabel(status string) string {
-	switch status {
-	case "no-change":
-		return "No Change"
-	case "partial":
-		return "Partial"
+// waitingLine names the findings that wait for a restart, on upstream or
+// for a fix to exist, or is empty.
+func waitingLine(s RunSummary) string {
+	parts := []string{}
+	if s.WaitingRestart > 0 {
+		parts = append(parts, fmt.Sprintf("%d findings for a server restart", s.WaitingRestart))
 	}
-	if status == "" {
-		return status
+	if s.WaitingUpstream > 0 {
+		parts = append(parts, fmt.Sprintf("%d findings on upstream (no fixed image or package published yet)", s.WaitingUpstream))
 	}
-	return strings.ToUpper(status[:1]) + status[1:]
+	if s.NoFix > 0 {
+		parts = append(parts, fmt.Sprintf("%d findings with no fixed version", s.NoFix))
+	}
+	return strings.Join(parts, ", ")
+}
+
+// needsYouLine names what waits on a person, or is empty.
+func needsYouLine(s RunSummary) string {
+	parts := []string{}
+	if s.Manual > 0 {
+		parts = append(parts, fmt.Sprintf("%d steps to do by hand", s.Manual))
+	}
+	if s.Proposed > 0 {
+		parts = append(parts, fmt.Sprintf("%d merge requests waiting", s.Proposed))
+	}
+	if s.Restart > 0 {
+		parts = append(parts, fmt.Sprintf("%d servers to restart", s.Restart))
+	}
+	if s.Interrupted > 0 {
+		parts = append(parts, fmt.Sprintf("%d steps to check (Core stopped while they ran)", s.Interrupted))
+	}
+	return strings.Join(parts, ", ")
 }
 
 // untouched says whether containers are the same ones, running the same
@@ -632,17 +899,12 @@ func (m *Module) nothingChanged(ctx context.Context, item PlanItem, states []Con
 			images = append(images, i)
 		}
 	}
-	packages, ids := []string{}, []string{}
+	ids := []string{}
 	for _, f := range item.Findings {
 		ids = append(ids, f.ID)
-		p := f.Package + " " + f.Installed
-		if f.Fixed != "" {
-			p += " (fixed in " + f.Fixed + ")"
-		}
-		if !slices.Contains(packages, p) {
-			packages = append(packages, p)
-		}
 	}
+	// Each package once, with the highest fixed version it needs.
+	packages := fixList(item.Findings)
 	days := g.Patching.RecheckDays
 	if days < 1 {
 		days = 7
@@ -920,6 +1182,11 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	defer func() {
 		done := m.now()
 		res.FinishedAt = &done
+		// A server's packages list only the containers whose health changed
+		// or that are unhealthy or stopped afterwards; the rest in one line.
+		if item.Kind == "host" {
+			res.Before, res.After, res.Workloads = workloadChanges(res.Before, res.After)
+		}
 	}()
 	fail := func(format string, args ...any) {
 		res.Status, res.Detail = "failed", fmt.Sprintf(format, args...)
@@ -1040,6 +1307,23 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				fmt.Fprintf(out, "  %s: %s redeploys nothing here: %s\n", p.env.Name, product(), strings.Join(unmanaged, "; "))
 				continue
 			}
+		}
+		// A kernel upgrade planned without a fix check: the kernel
+		// metapackages apt says are installed here, and offers newer. With
+		// none, the kernel is left to a person.
+		if item.Action == "kernel-upgrade" && procedure == "" && len(item.Packages) == 0 {
+			packages, why, upstream := m.kernelMetapackages(ctx, p.env, item, out)
+			if upstream {
+				res.Status, res.Detail = "waiting-upstream", why
+				fmt.Fprintf(out, "  %s: %s\n", p.env.Name, why)
+				return
+			}
+			if len(packages) == 0 {
+				res.Manual = append(res.Manual, p.env.Name+": "+why)
+				fmt.Fprintf(out, "  %s: %s\n", p.env.Name, why)
+				continue
+			}
+			item.Packages = packages
 		}
 		// Backup gate.
 		if g.Remediation.BackupMaxAgeHours > 0 {
@@ -1364,7 +1648,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				res.Manual = append(res.Manual, kernelNote(stuck))
 			}
 		} else {
-			res.Status, res.Detail = "unchanged", m.nothingChanged(ctx, item, still, recreated, g)
+			// No newer image for the tag waits on upstream, as a plan step
+			// that knew so beforehand does; a build that made the same image
+			// is just unchanged.
+			res.Status, res.Detail = "waiting-upstream", m.nothingChanged(ctx, item, still, recreated, g)
+			if item.Action == "rebuild" {
+				res.Status = "unchanged"
+			}
 		}
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
@@ -1425,8 +1715,50 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		fail("Healthy, but %d of %d findings are still reported after the rescan", len(res.Remaining), len(ids))
 		return
 	}
+	// Installed, but the server runs the fix only once it restarts, which
+	// the restart policy left for later or to a person.
+	if len(waiting) > 0 {
+		for _, f := range waiting {
+			res.Pending = append(res.Pending, f.ID)
+		}
+		reboot := "the restart policy left it for later"
+		if res.Host != nil && res.Host.Reboot != "" {
+			reboot = res.Host.Reboot
+		}
+		res.Status, res.Detail = "restart-needed", fmt.Sprintf("Restart Needed: installed and healthy; %d findings verified, and %d wait until the Server restarts (%s), then the scan after the restart verifies them", len(ids), len(waiting), reboot)
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
 	res.Status, res.Detail = "succeeded", fmt.Sprintf("Healthy, and all %d findings are no longer reported; verified", len(ids))
 	fmt.Fprintf(out, "  %s\n", res.Detail)
+}
+
+// workloadChanges keeps, of the containers on a server before and after a
+// step, those whose health or image changed, or that are unhealthy or not
+// running afterwards, and says in one line how the others fared.
+func workloadChanges(before, after []ContainerState) ([]ContainerState, []ContainerState, string) {
+	if len(after) != len(before) || len(before) == 0 {
+		return []ContainerState{}, []ContainerState{}, ""
+	}
+	keptBefore, keptAfter := []ContainerState{}, []ContainerState{}
+	for i, b := range before {
+		a := after[i]
+		if a.Health != b.Health || a.Running != b.Running || a.ImageID != b.ImageID || a.Health == "unhealthy" || a.Health == "missing" || !a.Running {
+			keptBefore, keptAfter = append(keptBefore, b), append(keptAfter, a)
+		}
+	}
+	same := len(before) - len(keptBefore)
+	switch {
+	case same == 0:
+		return keptBefore, keptAfter, ""
+	case len(keptBefore) == 0 && same == 1:
+		return keptBefore, keptAfter, "The 1 container on the Server runs as before"
+	case len(keptBefore) == 0:
+		return keptBefore, keptAfter, fmt.Sprintf("All %d containers on the Server run as before", same)
+	case same == 1:
+		return keptBefore, keptAfter, "1 other container runs as before"
+	}
+	return keptBefore, keptAfter, fmt.Sprintf("%d other containers run as before", same)
 }
 
 // verify records which of a step's findings are resolved now, and marks

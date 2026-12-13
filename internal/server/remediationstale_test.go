@@ -238,8 +238,8 @@ func TestRemediationStaleInventory(t *testing.T) {
 	mu.Unlock()
 	slices.Sort(gotRemoved)
 	// The rac image has no fix published yet, so not every finding is
-	// verified: partial, and the execution still succeeds.
-	if state != "succeeded" || r.Status != "partial" {
+	// verified: it waits on upstream, and the execution still succeeds.
+	if state != "succeeded" || r.Status != "waiting-upstream" {
 		t.Fatalf("%s %s %+v\n%s", state, r.Status, r.Steps, output)
 	}
 	// Gone, with nothing running its image: not in use now, not a failure.
@@ -257,7 +257,7 @@ func TestRemediationStaleInventory(t *testing.T) {
 		t.Fatalf("tag %+v %q\n%s", s, gotRemoved, output)
 	}
 	// The RAC outpost's pull gets the image it runs: not replaced at all.
-	if s := r.Steps[same]; s.Status != "unchanged" || s.Rollback.Attempted ||
+	if s := r.Steps[same]; s.Status != "waiting-upstream" || s.Rollback.Attempted ||
 		!strings.Contains(s.Detail, "No fixed image published yet: ghcr.io/goauthentik/rac:2026.2.0 (777777777777) is still the newest image for its tag") ||
 		!strings.Contains(s.Detail, "Nothing was recreated, so the step changed nothing") ||
 		!strings.Contains(output, "ak-outpost-rac: the pull got ghcr.io/goauthentik/rac:2026.2.0 (777777777777), the image it already runs, so it is not recreated.") {

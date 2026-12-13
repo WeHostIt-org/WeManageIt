@@ -374,7 +374,7 @@ func TestVulnerabilityHostFixes(t *testing.T) {
 			step = &runs[0].Steps[i]
 		}
 	}
-	if state != "succeeded" || step == nil || step.Status != "succeeded" || step.Host == nil || !slices.Equal(step.Host.Restarted, []string{"nginx.service"}) || !step.Host.Pending || !strings.Contains(step.Host.Reboot, "no maintenance window is set") {
+	if state != "succeeded" || runs[0].Status != "needs-you" || step == nil || step.Status != "restart-needed" || !strings.HasPrefix(step.Detail, "Restart Needed: installed and healthy; 1 findings verified, and 1 wait until the Server restarts") || step.Host == nil || !slices.Equal(step.Host.Restarted, []string{"nginx.service"}) || !step.Host.Pending || !strings.Contains(step.Host.Reboot, "no maintenance window is set") {
 		t.Fatalf("%s %+v\n%s", state, runs, output)
 	}
 	installs := []string{}
