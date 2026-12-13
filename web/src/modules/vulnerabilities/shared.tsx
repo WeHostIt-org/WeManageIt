@@ -555,6 +555,10 @@ export type RunStep = {
   batch: number;
   // What was left to a person, or excluded.
   manual?: string[];
+  // Findings that wait for the Server to restart into the fix.
+  pending?: string[];
+  // How the containers not listed in before/after fared, in one line.
+  workloads?: string;
 };
 export type Run = {
   id: string;
