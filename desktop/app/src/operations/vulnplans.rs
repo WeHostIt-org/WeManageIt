@@ -134,7 +134,7 @@ pub fn waiting_counts(sm: &Value) -> Vec<String> {
 /// The no-fix targets of a run's summary shown under step `index`, or, with
 /// -1, in their own No Fix Available Yet section.
 fn no_fix_targets(sm: &Value, index: i64) -> Vec<Value> {
-    list(sm, "noFixTargets").into_iter().filter(|x| x["step"].as_i64().unwrap_or(-1) == index).cloned().collect()
+    list(sm, "noFixTargets").iter().filter(|x| x["step"].as_i64().unwrap_or(-1) == index).cloned().collect()
 }
 
 fn findings_count(k: i64) -> String {
@@ -747,7 +747,7 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
             fields.push(F::line("", &[("Needs You", form_tone(2)), (&needs, 0)]));
         }
         // Steps with no fix are shown together below, each target once.
-        for st in list(r, "steps").into_iter().filter(|x| s(x, "status") != "no-fix") {
+        for st in list(r, "steps").iter().filter(|x| s(x, "status") != "no-fix") {
             let ss = s(st, "status").into_owned();
             fields.push(F::line(
                 "",
