@@ -466,8 +466,9 @@ A run is **Failed** only when a step failed or rolled back. The run header shows
 **When Core restarts.** A run goes on after Core restarts, as long as no one stopped it:
 
 - steps not started yet run as usual;
-- a step Core stopped in the middle of is marked **check this step**, with what it recorded so far; it is not run again, and the run goes on with the next. The run ends **Needs You**, so someone checks that step's servers;
-- a run someone cancelled stays cancelled, and one whose maintenance window has closed, or that a change freeze now holds, ends **Failed** with the steps not run marked so.
+- a step Core stopped in the middle of is marked **check this step**, with what it recorded so far; it is not run again, and the run goes on with the next. If that step was the canary, the next step runs alone as the canary before the batches. The run ends **Needs You**, so someone checks that step's servers;
+- a run someone cancelled stays cancelled, and one whose maintenance window has closed, that a change freeze now holds, whose plan's steps changed, or that was last active more than 3 hours before Core came back, ends **Failed** with the steps not run marked so;
+- a step that could not be recorded as running (the database did not take it) is not started, so a restart never runs a step twice.
 
 The run resumes as the person who started it (who has to still be an active administrator), and the audit log has a `vulnerability.remediation.resume` entry by `system`. Upgrading Core from the console is refused while a remediation run is changing servers: wait until it finishes, or cancel it, then upgrade.
 

@@ -325,9 +325,14 @@ func (m *Module) abandonRun(ctx context.Context, id string, steps []StepResult, 
 // change freeze stops the rest.
 func (m *Module) resumeRun(ctx context.Context, id, plan string, steps []StepResult) (bool, error) {
 	var u platform.User
-	if err := m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role FROM vuln_runs r JOIN users u ON u.id=r.requested_by_id
- WHERE r.id::text=$1 AND u.status='active' AND u.role='admin'`, id).Scan(&u.ID, &u.Username, &u.Role); err != nil {
+	var started *time.Time
+	if err := m.DB.QueryRow(ctx, `SELECT u.id::text,u.username,u.role,r.started_at FROM vuln_runs r JOIN users u ON u.id=r.requested_by_id
+ WHERE r.id::text=$1 AND u.status='active' AND u.role='admin'`, id).Scan(&u.ID, &u.Username, &u.Role, &started); err != nil {
 		return false, nil
+	}
+	// Core was down for long: what was not run waits for a person.
+	if resumeLate(started, steps, m.now()) {
+		return true, m.abandonRun(ctx, id, steps, fmt.Sprintf("Not run: Core was stopped for more than %d hours during the run; run the plan again", int(resumeWithin.Hours())))
 	}
 	// The new execution marks the step that was running interrupted when it
 	// starts; writing the steps here could overwrite what it records.
@@ -350,6 +355,60 @@ func (m *Module) resumeRun(ctx context.Context, id, plan string, steps []StepRes
 	}
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "system", Action: "vulnerability.remediation.resume", Resource: id, Outcome: "success"})
 	return true, nil
+}
+
+// resumeSteps works out how a run Core stopped goes on: the steps of order
+// not started yet (left), how many recorded steps count towards the failure
+// limit, and whether a recorded step passed the canary. A step Core stopped
+// in the middle of (running, or interrupted) did not pass it: what it did is
+// not known, so the next step runs alone as the canary. ok is false when the
+// recorded steps are not the plan's (another count, or another action or
+// target at an index), and the run must not go on.
+func resumeSteps(items []PlanItem, steps []StepResult, order []int) (left []int, failures int, passed, ok bool) {
+	if len(steps) != len(items) {
+		return nil, 0, false, false
+	}
+	for i, item := range items {
+		if steps[i].Action != item.Action || steps[i].Target != item.Target {
+			return nil, 0, false, false
+		}
+	}
+	left = []int{}
+	for _, i := range order {
+		s := steps[i]
+		switch {
+		case s.Status == "pending":
+			left = append(left, i)
+		case failedStep(s.Status):
+			failures++
+			passed = true
+		case slices.Contains([]string{"succeeded", "restart-needed", "proposed"}, s.Status):
+			passed = true
+		}
+	}
+	return left, failures, passed, true
+}
+
+// resumeWithin is how long after its last recorded activity a run Core
+// stopped still goes on by itself; after that, a person runs the plan again
+// rather than it changing servers hours later with no one watching.
+const resumeWithin = 3 * time.Hour
+
+// resumeLate says whether a run's last recorded activity (its start, or a
+// step starting or finishing) is longer ago than resumeWithin.
+func resumeLate(started *time.Time, steps []StepResult, now time.Time) bool {
+	last := time.Time{}
+	if started != nil {
+		last = *started
+	}
+	for _, s := range steps {
+		for _, t := range []*time.Time{s.StartedAt, s.FinishedAt} {
+			if t != nil && t.After(last) {
+				last = *t
+			}
+		}
+	}
+	return last.IsZero() || now.Sub(last) > resumeWithin
 }
 
 // cancelRequested says whether a person stopped the current execution.
@@ -562,7 +621,8 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	// The run does only what the plan's approval covers.
 	if !maps.Equal(run.Procedures, plan.Procedures) || (run.Override != "" && run.Override != plan.Override) {
-		_, _ = m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now() WHERE id=$1`, run.ID)
+		// Steps a resumed run recorded as pending or running are closed too.
+		_ = m.abandonRun(ctx, run.ID, run.Steps, "Not run: the plan's Procedure substitutions or override changed")
 		return errors.New("The run's Procedure substitutions or override are not the ones the plan was approved with")
 	}
 	g, err := m.governance(ctx)
@@ -624,32 +684,31 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	canary := true
 	// Going on after Core restarted: steps already recorded keep what they
 	// recorded, and only those not started run.
-	if in.Resume && len(run.Steps) == len(results) {
-		left := []int{}
-		for _, i := range order {
-			prev := run.Steps[i]
-			switch prev.Status {
-			case "pending":
-				left = append(left, i)
-				continue
-			case "running":
-				prev.Status, prev.Detail = "interrupted", interruptedStep+". The run went on with the other steps"
-			}
-			results[i] = prev
-			if failedStep(prev.Status) {
-				failures++
-			}
-			if prev.StartedAt != nil && !slices.Contains([]string{"excluded", "skipped", "unchanged", "waiting-upstream", "stopped"}, prev.Status) {
-				canary = false
+	if in.Resume {
+		left, failed, passed, ok := resumeSteps(plan.Items, run.Steps, order)
+		if !ok {
+			// The steps recorded are not this plan's: going on could run a step
+			// again, or the wrong one.
+			_ = m.abandonRun(ctx, run.ID, run.Steps, "Not run: the plan's steps changed while Core restarted; run the plan again")
+			return errors.New("The plan's steps changed while Core restarted, so the run does not go on")
+		}
+		for i := range results {
+			if !slices.Contains(left, i) && slices.Contains(order, i) {
+				results[i] = run.Steps[i]
+				if results[i].Status == "running" {
+					results[i].Status, results[i].Detail = "interrupted", interruptedStep+". The run went on with the other steps"
+				}
 			}
 		}
-		order = left
+		failures, canary, order = failed, !passed, left
 		fmt.Fprintf(out, "Going on with the run after Core restarted: %d steps not started yet.\n", len(order))
 	}
-	save := func() {
+	record := func() error {
 		raw, _ := json.Marshal(results)
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET steps=$2 WHERE id=$1`, run.ID, raw)
+		_, err := m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET steps=$2 WHERE id=$1`, run.ID, raw)
+		return err
 	}
+	save := func() { _ = record() }
 	save()
 	// stopping says whether Core is stopping (not a person, nor the run's
 	// time limit): the run then goes on when Core starts again.
@@ -693,7 +752,12 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			// Recorded before it starts, so a restart knows it was in flight.
 			began := m.now()
 			results[i].Status, results[i].StartedAt = "running", &began
-			save()
+			// Unrecorded, a restart would see the step as not started and run
+			// it again: it does not start.
+			if err := record(); err != nil {
+				fmt.Fprintf(out, "Step %d not started: could not record it as running (%v).\n", i+1, err)
+				return fmt.Errorf("Could not record step %d as running, so the run stopped before it: %w", i+1, err)
+			}
 			// Exclusions added since the run started still apply.
 			var raw []byte
 			if m.DB.QueryRow(ctx, `SELECT exclusions FROM vuln_plans WHERE id::text=$1`, plan.ID).Scan(&raw) == nil {

@@ -311,4 +311,28 @@ func TestRemediationStuckRecreate(t *testing.T) {
 	if r = lastRun(); r.Status != "failed" || r.Steps[step].Status != "interrupted" {
 		t.Fatalf("cancelled %+v", r)
 	}
+
+	// A step that cannot be recorded as running does not start: a restart
+	// would otherwise see it as not started and run it again.
+	if _, err = db.Exec(ctx, `CREATE FUNCTION refuse_running() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(NEW.steps) e WHERE e->>'status'='running') THEN RAISE EXCEPTION 'database unavailable'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER refuse_running BEFORE UPDATE ON vuln_runs FOR EACH ROW EXECUTE FUNCTION refuse_running();`); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	before = len(calls)
+	mu.Unlock()
+	state, output = wait(call("POST", "/api/vulnerabilities/plans/"+plan.ID+"/runs", map[string]any{"when": "now"}, 202))
+	mu.Lock()
+	after = len(calls)
+	mu.Unlock()
+	if r = lastRun(); state != "failed" || after != before || r.Steps[step].Status != "pending" || !strings.Contains(output, "could not record it as running") {
+		t.Fatalf("unrecorded step %s, redeploys %d → %d, %+v\n%s", state, before, after, r.Steps[step], output)
+	}
+	if _, err = db.Exec(ctx, `DROP TRIGGER refuse_running ON vuln_runs`); err != nil {
+		t.Fatal(err)
+	}
 }
