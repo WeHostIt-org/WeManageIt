@@ -306,6 +306,7 @@ func TestRemediationLifecycle(t *testing.T) {
 	type runView struct {
 		Status, Override string
 		Steps            []step
+		Summary          vulnerabilities.RunSummary
 	}
 	lastRun := func() runView {
 		var list []runView
@@ -353,14 +354,19 @@ func TestRemediationLifecycle(t *testing.T) {
 		s.Before[0].ImageID != vulnerable || s.After[0].ImageID != fixed || !strings.Contains(s.Rollback.Condition, "previous image") {
 		t.Fatalf("%s %+v\n%s", state, r, output)
 	}
-	skipped := 0
+	// Steps with nothing to run say what they wait for: no fix yet, or
+	// nothing to run (mitigated).
+	skipped, nofix := 0, 0
 	for _, x := range r.Steps {
 		if x.Status == "skipped" && strings.HasPrefix(x.Detail, "Nothing to run") {
 			skipped++
 		}
+		if x.Status == "no-fix" && x.Action == "no-fix" {
+			nofix++
+		}
 	}
-	if skipped != 2 {
-		t.Fatalf("documented steps %+v", r.Steps)
+	if skipped != 1 || nofix != 1 || r.Summary.NoFix != 1 || len(r.Summary.NoFixTargets) != 1 {
+		t.Fatalf("documented steps %+v %+v", r.Steps, r.Summary)
 	}
 	if f := find(openssl.Advisory); f.Workflow != "verified" {
 		t.Fatalf("not verified: %+v", f)
