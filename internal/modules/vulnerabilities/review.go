@@ -16,6 +16,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/approvals"
+	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
@@ -561,6 +562,28 @@ func (m *Module) executeDryRun(ctx context.Context, raw json.RawMessage, out io.
 				if !isAgent || m.OSInstall == nil {
 					check("Agent", false, "Package installs need the WeManageIt agent with -host-root and -os-updates")
 					break
+				}
+				// A kernel upgrade planned without a fix check: the installed
+				// metapackages the run would upgrade, read without changing them.
+				if item.Action == "kernel-upgrade" && len(item.Packages) == 0 && plan.Procedures[strconv.Itoa(i)] == "" {
+					env := environments.Environment{ID: p.id, Name: p.name, Endpoint: p.endpoint}
+					packages, why, upstream := m.kernelMetapackages(ctx, env, item, io.Discard)
+					switch {
+					case upstream:
+						check("Kernel", true, "Warns: "+why)
+					case len(packages) == 0:
+						check("Kernel", true, "Warns: left to you: "+why)
+					default:
+						names := []string{}
+						for _, c := range packages {
+							names = append(names, c.Name)
+						}
+						check("Kernel", true, "Would upgrade the installed kernel metapackages "+strings.Join(names, ", ")+", then needs a restart")
+						item.Packages = packages
+					}
+					if len(packages) == 0 {
+						break
+					}
 				}
 				m.dryRepositories(ctx, agent, p.id, item, refreshed, check)
 				var os string

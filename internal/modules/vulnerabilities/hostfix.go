@@ -877,12 +877,17 @@ func stuckKernel(before, after []agentprotocol.PackageCandidate) []agentprotocol
 // remove the old kernel. The packages are listed by name: they arrive in
 // no fixed order, and the same step should read the same every time.
 func kernelNote(stuck []agentprotocol.PackageCandidate) string {
+	// Each package once, with the highest fix it needs.
+	findings := []PlanFinding{}
+	for _, c := range stuck {
+		findings = append(findings, PlanFinding{Package: c.Name, Installed: c.Current, Fixed: c.Fixed})
+	}
+	names := sortedFixList(findings)
 	stuck = slices.Clone(stuck)
 	sort.Slice(stuck, func(i, j int) bool { return stuck[i].Name < stuck[j].Name })
-	names, metas := []string{}, []string{}
+	metas := []string{}
 	headers := false
 	for _, c := range stuck {
-		names = append(names, c.Name+" "+c.Current+" (fixed in "+c.Fixed+")")
 		headers = headers || strings.HasPrefix(c.Name, "linux-headers-")
 	}
 	for _, c := range stuck {
@@ -908,7 +913,8 @@ func kernelNote(stuck []agentprotocol.PackageCandidate) string {
 // newer versions the package manager offered but did not install, and
 // unchanged otherwise.
 func unchangedPackages(before, after []agentprotocol.PackageCandidate) (status, detail string) {
-	still, held := []string{}, []string{}
+	held := []string{}
+	latest := []PlanFinding{}
 	stuck := stuckKernel(before, after)
 	for _, c := range after {
 		switch {
@@ -918,15 +924,11 @@ func unchangedPackages(before, after []agentprotocol.PackageCandidate) (status, 
 				held = append(held, h)
 			}
 		default:
-			p := c.Name + " " + c.Current
-			if c.Fixed != "" {
-				p += " (fixed in " + c.Fixed + ")"
-			}
-			if !slices.Contains(still, p) {
-				still = append(still, p)
-			}
+			latest = append(latest, PlanFinding{Package: c.Name, Installed: c.Current, Fixed: c.Fixed})
 		}
 	}
+	// Each package once, with the highest fix it needs.
+	still := fixList(latest)
 	parts := []string{"The package manager upgraded and installed nothing, so there was nothing to check the health of or roll back"}
 	if len(stuck) > 0 {
 		parts = append(parts, kernelNote(stuck))
@@ -938,8 +940,11 @@ func unchangedPackages(before, after []agentprotocol.PackageCandidate) (status, 
 		parts = append(parts, "The server's repositories have no newer version of "+strings.Join(still, "; ")+"; the findings stay open until they offer the fix")
 	}
 	status = "unchanged"
-	if len(stuck) > 0 || len(held) > 0 {
+	switch {
+	case len(stuck) > 0 || len(held) > 0:
 		status = "manual"
+	case len(still) > 0:
+		status = "waiting-upstream"
 	}
 	return status, strings.Join(parts, ". ")
 }
@@ -1014,8 +1019,11 @@ func kernelUnchanged(item PlanItem, after []agentprotocol.PackageCandidate) (sta
 		parts = append(parts, "apt offers no newer version of "+strings.Join(none, "; ")+" now; the findings stay open until the repositories offer the fix")
 	}
 	status = "unchanged"
-	if len(outside) > 0 || len(held) > 0 {
+	switch {
+	case len(outside) > 0 || len(held) > 0:
 		status = "manual"
+	case len(none) > 0:
+		status = "waiting-upstream"
 	}
 	return status, strings.Join(parts, ". ")
 }
@@ -1085,6 +1093,7 @@ func (m *Module) kernelOutcome(ctx context.Context, run Run, item PlanItem, res 
 		installed = append(installed, p.Name+" "+p.To)
 	}
 	notes := []string{}
+	restart := false
 	for _, h := range hosts {
 		switch {
 		case h.steps.BootAfter != nil && h.steps.KernelAfter != "":
@@ -1092,12 +1101,149 @@ func (m *Module) kernelOutcome(ctx context.Context, run Run, item PlanItem, res 
 		case h.steps.BootAfter != nil:
 			notes = append(notes, fmt.Sprintf("%s restarted, but the agent did not say which kernel it runs: check that uname -r no longer shows %s, then remove the old kernel packages: %s", h.name, old, removeOldKernel))
 		default:
+			restart = true
 			notes = append(notes, fmt.Sprintf("%s needs a restart to run the new kernel (%s): restart it, check that uname -r no longer shows %s, then remove the old kernel packages: %s", h.name, h.steps.Reboot, old, removeOldKernel))
 		}
 	}
 	res.Manual = append(res.Manual, notes...)
-	res.Status = "manual"
-	res.Detail = fmt.Sprintf("Installed the next kernel (%s). %d of %d findings stay fix pending until the server runs it and the old kernel packages are removed; the scan after that verifies them. To do by hand: %s", strings.Join(installed, ", "), len(remaining), len(ids), strings.Join(notes, "; "))
+	if restart {
+		// The server runs the old kernel until it restarts, which the
+		// restart policy left for later or to a person.
+		for _, f := range remaining {
+			res.Pending = append(res.Pending, f.ID)
+		}
+		res.Status = "restart-needed"
+		res.Detail = fmt.Sprintf("Restart Needed: installed the next kernel (%s). %d of %d findings stay open until the Server runs it and a rescan verifies them. %s", strings.Join(installed, ", "), len(remaining), len(ids), strings.Join(notes, "; "))
+	} else {
+		res.Status = "manual"
+		res.Detail = fmt.Sprintf("Installed the next kernel (%s). %d of %d findings stay fix pending until the old kernel packages are removed; the scan after that verifies them. To do by hand: %s", strings.Join(installed, ", "), len(remaining), len(ids), strings.Join(notes, "; "))
+	}
 	fmt.Fprintf(out, "  %s\n", res.Detail)
 	return nil
+}
+
+// kernelStep is the plan step for a server's findings on versioned kernel
+// packages that no fix check covered (apt only): their fix ships as a newer
+// kernel under a new package name, so upgrading them installs nothing. The
+// step upgrades the kernel metapackages of their flavours that apt says are
+// installed when it runs (kernelMetapackages), and is left to a person when
+// none is. Packages every flavour shares need a flavour beside them to name
+// a metapackage. Rest are the other findings.
+func kernelStep(base PlanItem, os string, findings []PlanFinding) (*PlanItem, []PlanFinding) {
+	if !aptFamily(os) {
+		return nil, findings
+	}
+	kernel, rest := []PlanFinding{}, []PlanFinding{}
+	for _, f := range findings {
+		if v, _ := kernelVersion(f.Package); v != "" {
+			kernel = append(kernel, f)
+		} else {
+			rest = append(rest, f)
+		}
+	}
+	metas := []string{}
+	for _, q := range kernelQueries(os, kernel) {
+		if !slices.Contains(metas, q.Name) {
+			metas = append(metas, q.Name)
+		}
+	}
+	if len(metas) == 0 {
+		return nil, findings
+	}
+	// The image metapackage first, as apt installs them.
+	sort.SliceStable(metas, func(i, j int) bool {
+		return strings.HasPrefix(metas[i], "linux-image-") && !strings.HasPrefix(metas[j], "linux-image-")
+	})
+	item := base
+	item.Action, item.Findings, item.Risk = "kernel-upgrade", kernel, "high"
+	item.Detail = fmt.Sprintf("Upgrade the kernel: the fix ships as a newer kernel under a new package name, so upgrading %s installs nothing. The step upgrades the kernel metapackages installed on the Server (of %s, only those apt says are installed), which install the next kernel. The Server needs a restart to run it, which follows the restart policy (in a maintenance window by default; otherwise it is left to you), and the findings stay open until it runs the new kernel and a rescan verifies them. The old kernel packages are removed by hand once the Server runs the new kernel (%s). With no kernel metapackage installed, the step is left to you",
+		strings.Join(upgradeList(kernel), ", "), strings.Join(metas, ", "), removeOldKernel)
+	item.Command = "apt-get update && apt-get install --only-upgrade " + strings.Join(metas, " ")
+	return &item, rest
+}
+
+// kernelMetapackages finds what a kernel-upgrade step planned without a fix
+// check installs on a server: the kernel metapackages of its findings'
+// flavours (kernelQueries) that apt, asked through the agent, says are
+// installed and offers newer, not below a fix. Their names come from the
+// findings' package names but are used only when apt says they are
+// installed, so no name is invented. With none, why says what is left to a
+// person.
+func (m *Module) kernelMetapackages(ctx context.Context, env environments.Environment, item PlanItem, out io.Writer) (packages []PackageChange, why string, upstream bool) {
+	stuck := []agentprotocol.PackageCandidate{}
+	for _, f := range item.Findings {
+		stuck = append(stuck, agentprotocol.PackageCandidate{Name: f.Package, Current: f.Installed, Fixed: f.Fixed})
+	}
+	byHand := kernelNote(stuck)
+	agent, ok := strings.CutPrefix(env.Endpoint, "agent://")
+	if !ok || m.OSCandidates == nil {
+		return nil, "Package installs need the WeManageIt agent with -host-root and -os-updates. " + byHand, false
+	}
+	var hostOS string
+	_ = m.DB.QueryRow(ctx, `SELECT os FROM vuln_artifacts WHERE id::text=$1`, item.ArtifactID).Scan(&hostOS)
+	queries := kernelQueries(hostOS, item.Findings)
+	if len(queries) == 0 {
+		return nil, byHand, false
+	}
+	fmt.Fprintf(out, "  Asking apt which kernel metapackages are installed: %s.\n", queryNames(queries))
+	res, err := m.OSCandidates(ctx, agent, agentprotocol.OSCandidatesRequest{Packages: queries[:min(len(queries), 500)], Refresh: true})
+	if err != nil {
+		return nil, "Could not ask apt about the kernel metapackages (" + err.Error() + "). " + byHand, false
+	}
+	found := []PackageChange{}
+	already := []string{}
+	for _, c := range res.Candidates {
+		if res.Manager != "apt" || c.Current == "" || !slices.ContainsFunc(queries, func(q agentprotocol.CandidateQuery) bool { return q.Name == c.Name }) {
+			continue
+		}
+		if !c.Newer {
+			if c.Compare == "ge" && !slices.Contains(already, c.Name+" "+c.Current) {
+				already = append(already, c.Name+" "+c.Current)
+			}
+			continue
+		}
+		if c.Compare == "lt" {
+			continue
+		}
+		p := PackageChange{Name: c.Name, From: c.Current, To: c.Candidate, Fixed: c.Fixed, Repository: c.Repository, Security: c.Security, Compare: c.Compare, Evidence: c.Evidence}
+		if i := slices.IndexFunc(found, func(x PackageChange) bool { return x.Name == c.Name }); i < 0 {
+			found = append(found, p)
+		} else if versionCompare(c.Fixed, found[i].Fixed) > 0 {
+			found[i] = p
+		}
+	}
+	sort.SliceStable(found, func(i, j int) bool {
+		return strings.HasPrefix(found[i].Name, "linux-image-") && !strings.HasPrefix(found[j].Name, "linux-image-")
+	})
+	if len(found) > 0 {
+		names := []string{}
+		for _, p := range found {
+			names = append(names, p.Name+" "+p.From+" → "+p.To)
+		}
+		fmt.Fprintf(out, "  Upgrading the installed kernel metapackages: %s.\n", strings.Join(names, ", "))
+		return found, "", false
+	}
+	old := strings.Join(kernelReleases(item), " or ")
+	if old == "" {
+		old = "the old kernel"
+	}
+	switch {
+	case len(already) > 0:
+		sort.Strings(already)
+		return nil, fmt.Sprintf("The newer kernel is already installed (%s): restart the Server if uname -r still shows %s, then remove the old kernel packages (%s)", strings.Join(already, ", "), old, removeOldKernel), false
+	case slices.ContainsFunc(res.Candidates, func(c agentprotocol.PackageCandidate) bool { return c.Current != "" }):
+		return nil, "apt offers no newer kernel metapackage with the fix yet, so there is nothing to install; the findings stay open until it does", true
+	}
+	return nil, "No kernel metapackage of this kernel is installed (" + queryNames(queries) + "), so " + product() + " does not choose one. " + byHand, false
+}
+
+// queryNames lists the package names of candidate queries once each.
+func queryNames(queries []agentprotocol.CandidateQuery) string {
+	names := []string{}
+	for _, q := range queries {
+		if !slices.Contains(names, q.Name) {
+			names = append(names, q.Name)
+		}
+	}
+	return strings.Join(names, ", ")
 }

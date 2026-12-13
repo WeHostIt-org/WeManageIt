@@ -67,7 +67,7 @@ func TestUnchangedPackages(t *testing.T) {
 		t.Fatal("a package at its fix goes on to the rescan")
 	}
 	status, detail := unchangedPackages(before, before)
-	if status != "unchanged" || !strings.Contains(detail, "nothing to check the health of or roll back") || !strings.Contains(detail, "no newer version of libexpat1 2.7.1-2 (fixed in 2.7.3-1)") {
+	if status != "waiting-upstream" || !strings.Contains(detail, "nothing to check the health of or roll back") || !strings.Contains(detail, "no newer version of libexpat1 2.7.1-2 (fixed in 2.7.3-1)") {
 		t.Fatalf("%s: %s", status, detail)
 	}
 	held := []agentprotocol.PackageCandidate{pc("libexpat1", "2.7.1-2", "2.7.3-1", "2.7.3-1", "ge", true)}
@@ -186,7 +186,7 @@ func TestKernelUpgrade(t *testing.T) {
 	// Nothing newer now, offered but not installed, installed outside.
 	nothing := meta
 	nothing.Candidate, nothing.Newer = "6.12.69-1", false
-	if status, detail := kernelUnchanged(item, []agentprotocol.PackageCandidate{nothing}); status != "unchanged" || !strings.Contains(detail, "apt offers no newer version of linux-image-cloud-amd64 6.12.69-1 (the plan expected 6.12.73-1) now; the findings stay open") {
+	if status, detail := kernelUnchanged(item, []agentprotocol.PackageCandidate{nothing}); status != "waiting-upstream" || !strings.Contains(detail, "apt offers no newer version of linux-image-cloud-amd64 6.12.69-1 (the plan expected 6.12.73-1) now; the findings stay open") {
 		t.Fatalf("%s: %s", status, detail)
 	}
 	if status, detail := kernelUnchanged(item, []agentprotocol.PackageCandidate{meta}); status != "manual" || !strings.Contains(detail, "Offered but not installed: linux-image-cloud-amd64 6.12.73-1") {
