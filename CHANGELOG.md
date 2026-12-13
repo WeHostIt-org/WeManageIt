@@ -2,7 +2,45 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
-## 1.36.0 — 2026-12-12
+## 1.37.0 — 2026-12-12
+
+### Features
+
+- Add tenant billing links, usage export and signed billing signals ([`0c118f2d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0c118f2dc2015f72e1e5c8852e7e13ae0e717fb4))
+- Add tenant branding, own domains and a getting started list ([`f6900bcd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f6900bcdff1a07cc01f94e885c7243260622c80e))
+
+### Fixes and improvements
+
+- Fix page spacing on new pages with data ([`38a01063`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/38a01063c9a31d002b52d9dd8e2be2317b876f06))
+- Show retired plugins: the CrowdSec plugin is built into Core ([`7948d066`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7948d066e4e7574ed451e1cee3065689c362b937))
+- Keep the header on one row and align every help icon ([`20ff18f1`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/20ff18f1157ce653893ba2a2e42985ac4c9d654f))
+- Even out spacing on the pages added since 1.33 ([`ac92f289`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ac92f289338833e05010840b3ffa21b436de4b39))
+- Retire the Valkey add-on: Valkey is built into Core ([`a361bb93`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a361bb930bee37b0d0c943e3f4e425c3f10ebe1b))
+- Page the billing usage export ([`1739a662`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1739a6621432a56b9081e5c87c8853d8636781b8))
+- Make the gate's rule for tenant usage and billing the real one ([`8a7970df`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/8a7970dfb9d865945e8be354746b2606fbc3f7a5))
+- Let a new billing secret cut off a leaked one ([`cfca07d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cfca07d99c35183f66193adc3f845cd5ad940b00))
+- Brake automatic suspension for billing ([`fe554da4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fe554da4a72e42f3249ebdbed3ada0980f56446e))
+- Read billing signal headers strictly ([`327f4ed4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/327f4ed4d77d6efbba5f13ccf79babc309945efd))
+- Word an unlinked tenant's billing plainly ([`7edbb293`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7edbb2935515e33db0712ab0a115008803903391))
+- Show billing links and the tenant's billing status in the web app ([`2bcc00ba`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2bcc00ba78d2c93a7b4a5b7c151d5e085ceaa162))
+- Test tenant billing isolation and signals end to end ([`d304c8cf`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d304c8cf2811d84ce2c85b726a6fd247a22ed216))
+- Show the accent contrast readout when Help is off ([`7d343ef2`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7d343ef2a7bce0ddf90d96f2a286624933b13b9a))
+- Keep sessions issued on a tenant's domain to that domain ([`a166b60d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a166b60d02e0e83b4797f23ee1723a5f15fddb46))
+- Pin tenant domains from the database and refuse names that are not a tenant's own ([`bb7b5b62`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/bb7b5b6233b44abdaa4dd453fd787b6afd9d6bab))
+- Refuse invisible format characters in a tenant's sign-in text ([`4e2956c6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/4e2956c6524c281917168724c7ff3b5851be0418))
+- Check the domain cache before looking up a tenant's domain ([`ba8a5355`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ba8a53556b6843e419053ac5fe2ea8ccb0428143))
+- Show tenant branding, domains and getting started in the web app ([`26892d4f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/26892d4f64ba11a1a21086fb2ac026665ade6e8f))
+
+### Documentation, tests and tooling
+
+- Format the desktop Marketplace after merging the retired add-on and plugin work ([`94497362`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/944973627c3e512d1df04bc60e8ff71a011ec71e))
+- Give the release job a three-hour timeout ([`c0563477`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/c05634775307371e0d0af74001966dda090ea29b))
+- Tick the built and tested checklist rows for stages 1 to 4 ([`cccf5833`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/cccf583357773cfd67edb76f228cc638e77c404d))
+- Document billing references in the audit trail and the billing right's reach ([`df93c829`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/df93c8296905d9842eea577a2d075655a25d409b))
+- Test that tenant billing is its own separated right ([`6fa60906`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6fa609061723cf7ca4fd94653d338429616cd511))
+- Document the TN6 security review: domains, sessions and proxy setup ([`22c06fad`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/22c06fad1df1ffe309d85d94c82de96d00449cd1))
+
+## 1.36.0 — 2026-12-11
 
 ### Features
 
