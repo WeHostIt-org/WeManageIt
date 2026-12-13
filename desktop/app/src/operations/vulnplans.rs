@@ -15,8 +15,11 @@ use crate::kube::{act, one, row, sec, t, table, Cx};
 
 pub const PLAN_STATUS: [(&str, &str); 5] =
     [("draft", "Draft"), ("pending", "Waiting for approval"), ("reviewed", "Approved"), ("rejected", "Rejected"), ("stale", "Out of date")];
-pub const RUN_LABELS: [(&str, &str); 8] = [
-    ("succeeded", "Succeeded"),
+pub const RUN_LABELS: [(&str, &str); 11] = [
+    ("succeeded", "Done"),
+    ("needs-you", "Needs You"),
+    ("waiting-upstream", "Waiting on Upstream"),
+    ("no-fix", "No Fix Yet"),
     ("partial", "Partial"),
     ("no-change", "No Change"),
     ("failed", "Failed"),
@@ -25,8 +28,9 @@ pub const RUN_LABELS: [(&str, &str); 8] = [
     ("queued", "Queued"),
     ("running", "Running"),
 ];
-const ACTIONS: [(&str, &str); 11] = [
+const ACTIONS: [(&str, &str); 12] = [
     ("upgrade-packages", "Upgrade packages"),
+    ("kernel-upgrade", "Upgrade the kernel"),
     ("update-image", "Update the image"),
     ("manual-update", "Update by hand"),
     ("install-packages", "Install packages"),
@@ -38,7 +42,7 @@ const ACTIONS: [(&str, &str); 11] = [
     ("mitigated", "Mitigated"),
     ("no-fix", "No fix available"),
 ];
-const RUNS: [&str; 6] = ["upgrade-packages", "install-packages", "update-image", "use-fixed-image", "rebuild", "rebuild-image"];
+const RUNS: [&str; 7] = ["upgrade-packages", "install-packages", "kernel-upgrade", "update-image", "use-fixed-image", "rebuild", "rebuild-image"];
 const CHANGES: [(&str, &str); 7] = [
     ("container", "Container"),
     ("stack-pull", "Stack"),
@@ -90,10 +94,51 @@ fn label(list: &[(&str, &str)], k: &str) -> String {
 pub fn run_tone(x: &str) -> i32 {
     match x {
         "succeeded" => 1,
-        "partial" | "no-change" | "running" => 2,
+        "partial" | "needs-you" | "running" => 2,
         "failed" => 3,
         _ => 4,
     }
+}
+
+/// Step statuses, named for people (as the browser's runSummary.ts).
+const STEP_LABELS: [(&str, &str); 17] = [
+    ("succeeded", "Verified"),
+    ("skipped", "Skipped"),
+    ("excluded", "Excluded"),
+    ("unchanged", "Unchanged"),
+    ("manual", "By Hand"),
+    ("stale", "Out of Date"),
+    ("proposed", "Merge Request"),
+    ("stopped", "Not Run"),
+    ("failed", "Failed"),
+    ("rolled-back", "Rolled Back"),
+    ("rollback-failed", "Rollback Failed"),
+    ("pending", "Not Started"),
+    ("running", "Running"),
+    ("interrupted", "Check This Step"),
+    ("restart-needed", "Restart Needed"),
+    ("waiting-upstream", "Waiting on Upstream"),
+    ("no-fix", "No Fix Yet"),
+];
+
+/// What a run left waiting, apart from the verified findings: for a
+/// restart, on upstream, with no fix yet (as the browser's waitingCounts).
+pub fn waiting_counts(sm: &Value) -> Vec<String> {
+    [("waitingRestart", "Waiting for Restart"), ("waitingUpstream", "Waiting on Upstream"), ("noFix", "No Fix Available")]
+        .iter()
+        .filter(|x| n(sm, x.0) > 0)
+        .map(|x| format!("{} {}", n(sm, x.0), x.1))
+        .collect()
+}
+
+/// The no-fix targets of a run's summary shown under step `index`, or, with
+/// -1, in their own No Fix Available Yet section.
+fn no_fix_targets(sm: &Value, index: i64) -> Vec<Value> {
+    list(sm, "noFixTargets").iter().filter(|x| x["step"].as_i64().unwrap_or(-1) == index).cloned().collect()
+}
+
+fn findings_count(k: i64) -> String {
+    format!("{k} {}", if k == 1 { "finding" } else { "findings" })
 }
 
 /// What a run achieved, from Core's summary: "X Of Y Findings Verified",
@@ -143,13 +188,20 @@ pub fn run_summary(r: &Value) -> (String, String, String) {
     if proposed > 0 {
         needs.push(plural(proposed, "merge request to merge", "merge requests to merge"));
     }
+    let (restart, interrupted) = (n(sm, "restart") as usize, n(sm, "interrupted") as usize);
+    if restart > 0 {
+        needs.push(plural(restart, "step waits for a Server restart", "steps wait for a Server restart"));
+    }
+    if interrupted > 0 {
+        needs.push(plural(interrupted, "step to check (Core stopped while it ran)", "steps to check (Core stopped while they ran)"));
+    }
     (verified, why, needs.join(", "))
 }
 
 fn step_tone(x: &str) -> i32 {
     match x {
         "succeeded" | "proposed" => 1,
-        "manual" | "rolled-back" => 2,
+        "manual" | "rolled-back" | "running" | "interrupted" | "restart-needed" => 2,
         "stale" | "failed" | "rollback-failed" => 3,
         _ => 4,
     }
@@ -683,19 +735,28 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
         }
         let pieces: Vec<(&str, i32)> = head.iter().map(|x| (x.0.as_str(), x.1)).collect();
         fields.push(F::line("", &pieces));
+        let sm = &r["summary"];
+        let waiting = waiting_counts(sm);
+        if !waiting.is_empty() {
+            fields.push(F::line("", &[(&waiting.join(" · "), 0)]));
+        }
         if !why.is_empty() {
             fields.push(F::line("", &[(&why, 0)]));
         }
         if !needs.is_empty() {
             fields.push(F::line("", &[("Needs You", form_tone(2)), (&needs, 0)]));
         }
-        for st in list(r, "steps") {
+        // Steps with no fix are shown together below, each target once.
+        for st in list(r, "steps").iter().filter(|x| s(x, "status") != "no-fix") {
             let ss = s(st, "status").into_owned();
-            fields.push(F::line("", &[(&ss, form_tone(step_tone(&ss))), (&s(st, "target"), 1), (&format!("on {}", s(st, "environment")), 4)]));
+            fields.push(F::line(
+                "",
+                &[(&label(&STEP_LABELS, &ss), form_tone(step_tone(&ss))), (&s(st, "target"), 1), (&format!("on {}", s(st, "environment")), 4)],
+            ));
             if !s(st, "detail").is_empty() {
                 fields.push(F::line("", &[(&s(st, "detail"), 0)]));
             }
-            if ss == "succeeded" {
+            if ss == "succeeded" || ss == "restart-needed" {
                 for m in list(st, "manual") {
                     fields.push(F::line("", &[(&format!("By hand: {}", m.as_str().unwrap_or("")), 4)]));
                 }
@@ -713,6 +774,9 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
                 let health = a.map(|a| s(a, "health").into_owned()).filter(|x| !x.is_empty()).map(|h| format!(" ({h})")).unwrap_or_default();
                 fields.push(F::line("", &[(&format!("{}: {} → {to}{health}", s(x, "name"), short(&s(x, "imageId"))), 3)]));
             }
+            if !s(st, "workloads").is_empty() {
+                fields.push(F::line("", &[(&s(st, "workloads"), 4)]));
+            }
             let rb = &st["rollback"];
             if !s(rb, "condition").is_empty() {
                 let res = if rb["attempted"].as_bool() == Some(true) { format!(" — {}", s(rb, "result")) } else { String::new() };
@@ -723,6 +787,21 @@ pub fn plan_form(p: &Value, runs: &Value, ctx: &Value) -> Form {
             let (res, rem) = (list(st, "resolved").len(), list(st, "remaining").len());
             let still = if res + rem > 0 { rem } else { list(st, "findings").len().saturating_sub(res) };
             fields.push(F::line("", &[(&format!("{res} verified, {still} still reported"), 0)]));
+            for x in no_fix_targets(sm, n(st, "index")) {
+                fields.push(F::line("", &[(&format!("Also no fix available yet: {}", findings_count(n(&x, "findings"))), 4)]));
+            }
+        }
+        let group = no_fix_targets(sm, -1);
+        if !group.is_empty() {
+            fields.push(F::line("", &[("No Fix Available Yet", 1)]));
+            fields.push(F::line(
+                "",
+                &[("No fixed version is published for these findings, so there was nothing to run. A later scan picks up a fix once one exists.", 4)],
+            ));
+            for x in &group {
+                let on = if s(x, "environment").is_empty() { String::new() } else { format!(" on {}", s(x, "environment")) };
+                fields.push(F::line("", &[(&s(x, "target"), 1), (&format!("{on}: {}", findings_count(n(x, "findings"))), 4)]));
+            }
         }
     }
     // Review footer.

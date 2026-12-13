@@ -62106,6 +62106,8 @@ pub struct RemediationRunStepsItem {
     pub index: i64,
     #[serde(rename = "manual", skip_serializing_if = "::std::option::Option::is_none")]
     pub manual: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pending", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pending: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "procedure")]
     pub procedure: ::std::string::String,
     #[serde(rename = "remaining", skip_serializing_if = "::std::option::Option::is_none")]
@@ -62120,6 +62122,8 @@ pub struct RemediationRunStepsItem {
     pub status: ::std::string::String,
     #[serde(rename = "target")]
     pub target: ::std::string::String,
+    #[serde(rename = "workloads")]
+    pub workloads: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -62233,18 +62237,45 @@ pub struct RemediationRunStepsItemRollback {
 pub struct RemediationRunSummary {
     #[serde(rename = "failed")]
     pub failed: i64,
+    #[serde(rename = "interrupted")]
+    pub interrupted: i64,
     #[serde(rename = "manual")]
     pub manual: i64,
     #[serde(rename = "needsYou")]
     pub needs_you: i64,
+    #[serde(rename = "noFix")]
+    pub no_fix: i64,
+    #[serde(rename = "noFixTargets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub no_fix_targets: ::std::option::Option<::std::vec::Vec<RemediationRunSummaryNoFixTargetsItem>>,
     #[serde(rename = "outcomes", skip_serializing_if = "::std::option::Option::is_none")]
     pub outcomes: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
     #[serde(rename = "proposed")]
     pub proposed: i64,
+    #[serde(rename = "restart")]
+    pub restart: i64,
     #[serde(rename = "targeted")]
     pub targeted: i64,
     #[serde(rename = "verified")]
     pub verified: i64,
+    #[serde(rename = "waitingRestart")]
+    pub waiting_restart: i64,
+    #[serde(rename = "waitingUpstream")]
+    pub waiting_upstream: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RemediationRunSummaryNoFixTargetsItem {
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "findings")]
+    pub findings: i64,
+    #[serde(rename = "step")]
+    pub step: i64,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
 }
 
 /// `RemoteInstance` in the OpenAPI contract.

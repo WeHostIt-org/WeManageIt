@@ -116,7 +116,7 @@ func (m *Module) Check(ctx context.Context) error {
 	}
 	// Remediation runs whose window has come, plans whose approval
 	// expired, findings due for a fix check, weekly reports and retention.
-	if err = m.reconcileRuns(ctx); err != nil {
+	if err = m.ReconcileRuns(ctx); err != nil {
 		return err
 	}
 	if err = m.startScheduled(ctx); err != nil {

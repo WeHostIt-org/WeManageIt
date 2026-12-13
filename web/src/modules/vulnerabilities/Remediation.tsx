@@ -18,28 +18,36 @@ import {
 } from "./shared";
 import { HelpTip } from "../../components/HelpTip";
 import {
+  listedSteps,
   needsYouLine,
   noChangeReasons,
+  noFixGroup,
+  noFixUnder,
   runLabels,
   runTone,
   stepCounts,
+  stepLabels,
+  stepTone,
   summaryOf,
   verifiedLine,
+  waitingCounts,
+  type RunTarget,
 } from "./runSummary";
 
-const stepTone: Record<string, string> = {
-  succeeded: "good",
-  skipped: "neutral",
-  excluded: "neutral",
-  unchanged: "neutral",
-  manual: "warn",
-  stale: "bad",
-  proposed: "good",
-  stopped: "neutral",
-  failed: "bad",
-  "rolled-back": "warn",
-  "rollback-failed": "bad",
-};
+const findingCount = (n: number) => `${n} ${n === 1 ? "finding" : "findings"}`;
+
+// NoFixLine is one image or Server whose findings have no fixed version.
+function NoFixLine({ t, under }: { t: RunTarget; under?: boolean }) {
+  return (
+    <small className="muted">
+      {under ? "Also no fix available yet: " : ""}
+      {!under && <strong>{t.target}</strong>}
+      {!under && t.environment && ` on ${t.environment}`}
+      {!under && ": "}
+      {findingCount(t.findings)}
+    </small>
+  );
+}
 
 // StepPlaces shows the servers and containers a step was planned and
 // approved for: a run changes nothing else.
@@ -283,7 +291,9 @@ export function RunsPanel({
       {runs?.map((r) => {
         const summary = summaryOf(r),
           why = noChangeReasons(r.status, r.steps),
-          needs = needsYouLine(summary);
+          needs = needsYouLine(summary),
+          waiting = waitingCounts(summary),
+          noFix = noFixGroup(summary);
         return (
           <details key={r.id} className="run" open={r === runs[0]}>
             <summary>
@@ -302,6 +312,15 @@ export function RunsPanel({
                 </small>
               )}
             </summary>
+            {waiting.length > 0 && (
+              <ul className="plain-list run-counts" aria-label="Not verified">
+                {waiting.map((w) => (
+                  <li key={w.label}>
+                    <strong>{w.count}</strong> {w.label}
+                  </li>
+                ))}
+              </ul>
+            )}
             {why && <p>{why}</p>}
             {needs && (
               <p>
@@ -309,17 +328,18 @@ export function RunsPanel({
               </p>
             )}
             <ol className="plain-list" aria-label="Run steps">
-              {r.steps.map((s) => (
+              {listedSteps(r.steps).map((s) => (
                 <li key={s.index}>
                   <Badge tone={stepTone[s.status] ?? "neutral"}>
-                    {s.status}
+                    {stepLabels[s.status] ?? s.status}
                   </Badge>{" "}
                   <strong>{s.target}</strong>{" "}
                   {s.environment && (
                     <small className="muted">on {s.environment}</small>
                   )}
                   <small>{s.detail}</small>
-                  {s.status === "succeeded" &&
+                  {(s.status === "succeeded" ||
+                    s.status === "restart-needed") &&
                     s.manual &&
                     s.manual.length > 0 && (
                       <ul
@@ -347,6 +367,9 @@ export function RunsPanel({
                       {s.after[i]?.health && ` (${s.after[i].health})`}
                     </small>
                   ))}
+                  {s.workloads && (
+                    <small className="muted">{s.workloads}</small>
+                  )}
                   {s.rollback.condition && (
                     <small className="muted">
                       Rollback: {s.rollback.condition}
@@ -357,9 +380,28 @@ export function RunsPanel({
                     {stepCounts(s).verified} verified, {stepCounts(s).still}{" "}
                     still reported
                   </small>
+                  {noFixUnder(summary, s.index) && (
+                    <NoFixLine t={noFixUnder(summary, s.index)!} under />
+                  )}
                 </li>
               ))}
             </ol>
+            {noFix.length > 0 && (
+              <section className="run-nofix" aria-label="No Fix Available Yet">
+                <h4>No Fix Available Yet</h4>
+                <p className="help-text">
+                  No fixed version is published for these findings, so there was
+                  nothing to run. A later scan picks up a fix once one exists.
+                </p>
+                <ul className="plain-list">
+                  {noFix.map((t) => (
+                    <li key={t.target}>
+                      <NoFixLine t={t} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </details>
         );
       })}

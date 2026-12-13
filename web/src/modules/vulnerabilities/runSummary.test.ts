@@ -1,11 +1,17 @@
 import { assert, test } from "../observe/lib/testing";
 import {
+  listedSteps,
   needsYouLine,
   noChangeReasons,
+  noFixGroup,
+  noFixUnder,
   runLabels,
   stepCounts,
+  stepLabels,
   summaryOf,
   verifiedLine,
+  waitingCounts,
+  type RunSummary,
   type SummaryStep,
 } from "./runSummary";
 
@@ -107,7 +113,94 @@ test("each step shows verified and still reported, including zeros", () => {
   });
 });
 
-test("every run status has a label in Title Case", () => {
-  for (const s of ["succeeded", "partial", "no-change", "failed"])
-    assert.ok(/^[A-Z][a-z]*( [A-Z][a-z]*)*$/.test(runLabels[s]), s);
+test("every run and step status has a label in Title Case", () => {
+  const title = /^[A-Z][a-z]*( ([A-Z][a-z]*|on|of))*$/;
+  for (const s of [
+    "succeeded",
+    "partial",
+    "no-change",
+    "needs-you",
+    "waiting-upstream",
+    "no-fix",
+    "failed",
+  ])
+    assert.ok(title.test(runLabels[s]), s);
+  for (const s of [
+    "pending",
+    "interrupted",
+    "restart-needed",
+    "waiting-upstream",
+    "no-fix",
+  ])
+    assert.ok(title.test(stepLabels[s]), s);
+  assert.equal(runLabels.succeeded, "Done");
+  assert.equal(runLabels["needs-you"], "Needs You");
+});
+
+const core = (extra: Partial<RunSummary>): RunSummary => ({
+  targeted: 5,
+  verified: 1,
+  outcomes: {},
+  failed: 0,
+  manual: 0,
+  proposed: 0,
+  needsYou: 0,
+  ...extra,
+});
+
+test("the header separates restart, upstream and no fix", () => {
+  assert.deepEqual(
+    waitingCounts(core({ waitingRestart: 3, waitingUpstream: 2, noFix: 7 })),
+    [
+      { label: "Waiting for Restart", count: 3 },
+      { label: "Waiting on Upstream", count: 2 },
+      { label: "No Fix Available", count: 7 },
+    ],
+  );
+  // Older Cores send none: nothing to show.
+  assert.deepEqual(waitingCounts(core({})), []);
+});
+
+test("restarts and interrupted steps need you", () => {
+  assert.equal(
+    needsYouLine(core({ restart: 1, interrupted: 2 })),
+    "1 step waits for a Server restart, 2 steps to check (Core stopped while they ran)",
+  );
+});
+
+test("no-fix steps are grouped, each target once", () => {
+  const steps = [
+    { ...step("kernel-upgrade", "restart-needed", ["a"]), index: 0 },
+    { ...step("no-fix", "no-fix", ["b"]), index: 1 },
+    { ...step("no-fix", "no-fix", ["c"]), index: 2 },
+  ];
+  assert.deepEqual(
+    listedSteps(steps).map((s) => s.index),
+    [0],
+  );
+  const s = core({
+    noFixTargets: [
+      {
+        target: "web-01",
+        environment: "web-01",
+        findings: 3,
+        step: 0,
+        steps: [1],
+      },
+      {
+        target: "busybox:1",
+        environment: "web-01, web-02",
+        findings: 1,
+        step: -1,
+        steps: [2],
+      },
+    ],
+  });
+  assert.equal(noFixUnder(s, 0)?.findings, 3);
+  assert.equal(noFixUnder(s, 1), undefined);
+  assert.deepEqual(
+    noFixGroup(s).map((t) => t.target),
+    ["busybox:1"],
+  );
+  assert.deepEqual(noFixGroup(core({})), []);
 });

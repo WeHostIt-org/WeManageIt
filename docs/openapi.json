@@ -124871,6 +124871,19 @@
                         }
                       ]
                     },
+                    "pending": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "procedure": {
                       "type": "string"
                     },
@@ -124931,6 +124944,9 @@
                     },
                     "target": {
                       "type": "string"
+                    },
+                    "workloads": {
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -124948,11 +124964,58 @@
               "failed": {
                 "type": "integer"
               },
+              "interrupted": {
+                "type": "integer"
+              },
               "manual": {
                 "type": "integer"
               },
               "needsYou": {
                 "type": "integer"
+              },
+              "noFix": {
+                "type": "integer"
+              },
+              "noFixTargets": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "environment": {
+                          "type": "string"
+                        },
+                        "findings": {
+                          "type": "integer"
+                        },
+                        "step": {
+                          "type": "integer"
+                        },
+                        "steps": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "integer"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "target": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "outcomes": {
                 "anyOf": [
@@ -124970,10 +125033,19 @@
               "proposed": {
                 "type": "integer"
               },
+              "restart": {
+                "type": "integer"
+              },
               "targeted": {
                 "type": "integer"
               },
               "verified": {
+                "type": "integer"
+              },
+              "waitingRestart": {
+                "type": "integer"
+              },
+              "waitingUpstream": {
                 "type": "integer"
               }
             },

@@ -261,4 +261,78 @@ func TestRemediationStuckRecreate(t *testing.T) {
 		t.Fatalf("running %+v", r)
 	}
 	db.Exec(ctx, `UPDATE jobs SET state='failed',finished_at=now() WHERE id::text=$1`, r.JobID)
+
+	// Core stopped during a step of a run recorded with step markers: reading
+	// it leaves it to the watcher, which goes on with it as its requester.
+	// The step that was running is not run again but marked for checking, and
+	// the run needs a person instead of failing.
+	inflight := time.Now()
+	r.Steps[step].Status, r.Steps[step].Detail, r.Steps[step].StartedAt = "running", "", &inflight
+	steps, _ = json.Marshal(r.Steps)
+	if _, err = db.Exec(ctx, `UPDATE vuln_runs SET status='running',finished_at=NULL,steps=$2 WHERE id::text=$1`, r.ID, steps); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, `UPDATE jobs SET state='failed',interrupted=true,cancel_requested=false,finished_at=now() WHERE id::text=$1`, r.JobID); err != nil {
+		t.Fatal(err)
+	}
+	if r = lastRun(); r.Status != "running" {
+		t.Fatalf("read resumed %+v", r)
+	}
+	mu.Lock()
+	before := len(calls)
+	mu.Unlock()
+	if err = app.Vulns.ReconcileRuns(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline) && (r.Status == "running" || r.Status == "queued"); time.Sleep(100 * time.Millisecond) {
+		r = lastRun()
+	}
+	mu.Lock()
+	after := len(calls)
+	mu.Unlock()
+	if r.Status != "needs-you" || r.Steps[step].Status != "interrupted" || !strings.HasPrefix(r.Steps[step].Detail, "Core stopped while this step ran") || after != before {
+		t.Fatalf("resumed %+v, redeploys %d → %d", r, before, after)
+	}
+	var audited bool
+	_ = db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM audit WHERE action='vulnerability.remediation.resume' AND resource=$1)`, r.ID).Scan(&audited)
+	if !audited {
+		t.Fatal("no resume audit entry")
+	}
+
+	// A run a person cancelled is not resumed: it fails, the step it was
+	// running marked for checking.
+	r.Steps[step].Status, r.Steps[step].Detail = "running", ""
+	steps, _ = json.Marshal(r.Steps)
+	db.Exec(ctx, `UPDATE vuln_runs SET status='running',finished_at=NULL,steps=$2 WHERE id::text=$1`, r.ID, steps)
+	db.Exec(ctx, `UPDATE jobs SET state='cancelled',interrupted=true,cancel_requested=true,finished_at=now()-interval '5 minutes' WHERE id::text=$1`, r.JobID)
+	if err = app.Vulns.ReconcileRuns(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r = lastRun(); r.Status != "failed" || r.Steps[step].Status != "interrupted" {
+		t.Fatalf("cancelled %+v", r)
+	}
+
+	// A step that cannot be recorded as running does not start: a restart
+	// would otherwise see it as not started and run it again.
+	if _, err = db.Exec(ctx, `CREATE FUNCTION refuse_running() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM jsonb_array_elements(NEW.steps) e WHERE e->>'status'='running') THEN RAISE EXCEPTION 'database unavailable'; END IF;
+ RETURN NEW;
+END $$;
+CREATE TRIGGER refuse_running BEFORE UPDATE ON vuln_runs FOR EACH ROW EXECUTE FUNCTION refuse_running();`); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	before = len(calls)
+	mu.Unlock()
+	state, output = wait(call("POST", "/api/vulnerabilities/plans/"+plan.ID+"/runs", map[string]any{"when": "now"}, 202))
+	mu.Lock()
+	after = len(calls)
+	mu.Unlock()
+	if r = lastRun(); state != "failed" || after != before || r.Steps[step].Status != "pending" || !strings.Contains(output, "could not record it as running") {
+		t.Fatalf("unrecorded step %s, redeploys %d → %d, %+v\n%s", state, before, after, r.Steps[step], output)
+	}
+	if _, err = db.Exec(ctx, `DROP TRIGGER refuse_running ON vuln_runs`); err != nil {
+		t.Fatal(err)
+	}
 }

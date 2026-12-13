@@ -255,7 +255,7 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 		json.Unmarshal(call("GET", "/api/vulnerabilities/runs?plan="+plan.ID, nil, 200), &runs)
 		for _, r := range runs {
 			for _, s := range r.Steps {
-				if s.Action == "upgrade-packages" {
+				if s.Action == "upgrade-packages" || s.Action == "kernel-upgrade" {
 					return state, s, output
 				}
 			}
@@ -265,25 +265,28 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	}
 	already := "Already unhealthy or stopped before the step, so its health check does not count them: proxy (unhealthy)."
 
-	// Versioned kernel packages: their fix is the next kernel, by hand.
+	// Versioned kernel packages: their fix is the next kernel. The plan has a
+	// kernel step, which asks apt for the installed metapackages; with none
+	// installed it chooses none and leaves the kernel to a person.
 	advisories := map[string][]vulnscan.Finding{}
 	for _, k := range kernel {
 		advisories[k] = []vulnscan.Finding{{Advisory: "CVE-2026-31001", Fixed: "6.12.73-1", Status: "fixed", Severity: "HIGH", Score: 7.8, Ecosystem: "debian"}}
 	}
 	advise(advisories)
 	state, s, output := remediate("Kernel")
-	if state != "succeeded" || s.Status != "manual" ||
+	if state != "succeeded" || s.Action != "kernel-upgrade" || s.Status != "manual" ||
+		!strings.Contains(s.Detail, "No kernel metapackage of this kernel is installed (linux-headers-cloud-amd64, linux-image-cloud-amd64), so WeManageIt does not choose one") ||
 		!strings.Contains(s.Detail, "The fix ships as a newer kernel package under a new name, so upgrading linux-headers-6.12.69+deb13-cloud-amd64 6.12.69-1 (fixed in 6.12.73-1), linux-headers-6.12.69+deb13-common 6.12.69-1 (fixed in 6.12.73-1), linux-kbuild-6.12.69+deb13 6.12.69-1 (fixed in 6.12.73-1) cannot install it") ||
 		!strings.Contains(s.Detail, "upgrade the kernel metapackage (apt-get dist-upgrade, or apt-get install linux-image-cloud-amd64 linux-headers-cloud-amd64), restart the server, then remove the old kernel packages") ||
-		!strings.Contains(output, "Step 1 changed nothing, so the next step is the canary.") || !strings.Contains(output, already) ||
-		strings.Contains(output, "Unhealthy") || strings.Contains(output, "restore the server from its backup") || installs != 1 {
+		!strings.Contains(output, "Step 1 changed nothing, so the next step is the canary.") ||
+		strings.Contains(output, "Unhealthy") || strings.Contains(output, "restore the server from its backup") || installs != 0 {
 		t.Fatalf("kernel %s %+v (%d installs)\n%s", state, s, installs, output)
 	}
 
-	// Nothing newer in the repositories: unchanged, without a health check.
+	// Nothing newer in the repositories: waiting on upstream, without a health check.
 	advise(map[string][]vulnscan.Finding{"zlib1g": {{Advisory: "CVE-2026-31002", Fixed: "1:1.3.dfsg-4", Status: "fixed", Severity: "MEDIUM", Score: 5.3, Ecosystem: "debian"}}})
 	state, s, output = remediate("Zlib")
-	if state != "succeeded" || s.Status != "unchanged" || !strings.Contains(s.Detail, "The package manager upgraded and installed nothing, so there was nothing to check the health of or roll back") ||
+	if state != "succeeded" || s.Status != "waiting-upstream" || !strings.Contains(s.Detail, "The package manager upgraded and installed nothing, so there was nothing to check the health of or roll back") ||
 		!strings.Contains(s.Detail, "no newer version of zlib1g 1:1.3.dfsg-3 (fixed in 1:1.3.dfsg-4)") || !strings.Contains(output, "web-01: nothing changed; every package is at the version it was before.") ||
 		!strings.Contains(output, "Step 1 changed nothing, so the next step is the canary.") || strings.Contains(output, "Unhealthy") ||
 		!strings.Contains(output, "0 steps succeeded, 0 failed or were rolled back, and 1 changed nothing (no fix to install, left to do by hand, excluded or not in use).") {

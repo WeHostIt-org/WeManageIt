@@ -1,6 +1,19 @@
-// What a remediation run achieved, in words: the verified findings, why
-// nothing changed, and what waits on a person. Core works out the counts
+// What a remediation run achieved, in words: the verified findings, what
+// waits for a restart, on upstream or for a fix to exist, why nothing
+// changed, and what waits on a person. Core works out the counts
 // (Run.summary); this lays them out.
+
+// RunTarget is an image or Server whose findings have no fixed version.
+// step is another step of the run for the same target, under which it is
+// shown so it is listed once, or -1; steps are the run's steps it stands
+// for.
+export type RunTarget = {
+  target: string;
+  environment: string;
+  findings: number;
+  step: number;
+  steps: number[];
+};
 
 export type RunSummary = {
   targeted: number;
@@ -10,22 +23,36 @@ export type RunSummary = {
   manual: number;
   proposed: number;
   needsYou: number;
+  // Older Cores send none of these.
+  restart?: number;
+  interrupted?: number;
+  waitingRestart?: number;
+  waitingUpstream?: number;
+  noFix?: number;
+  noFixTargets?: RunTarget[];
 };
 
 export type SummaryStep = {
+  index?: number;
   action: string;
   status: string;
+  target?: string;
+  environment?: string;
   findings: { id: string }[] | null;
   resolved: string[];
   remaining: string[];
+  pending?: string[];
 };
 
 // Run statuses, named for people. A badge always shows its words, so the
 // tone is never the only sign.
 export const runLabels: Record<string, string> = {
-  succeeded: "Succeeded",
+  succeeded: "Done",
   partial: "Partial",
   "no-change": "No Change",
+  "needs-you": "Needs You",
+  "waiting-upstream": "Waiting on Upstream",
+  "no-fix": "No Fix Yet",
   failed: "Failed",
   cancelled: "Cancelled",
   scheduled: "Scheduled",
@@ -36,12 +63,56 @@ export const runLabels: Record<string, string> = {
 export const runTone: Record<string, string> = {
   succeeded: "good",
   partial: "warn",
-  "no-change": "warn",
+  "no-change": "neutral",
+  "needs-you": "warn",
+  "waiting-upstream": "neutral",
+  "no-fix": "neutral",
   failed: "bad",
   cancelled: "neutral",
   scheduled: "neutral",
   queued: "neutral",
   running: "warn",
+};
+
+// Step statuses, named for people.
+export const stepLabels: Record<string, string> = {
+  succeeded: "Verified",
+  skipped: "Skipped",
+  excluded: "Excluded",
+  unchanged: "Unchanged",
+  manual: "By Hand",
+  stale: "Out of Date",
+  proposed: "Merge Request",
+  stopped: "Not Run",
+  failed: "Failed",
+  "rolled-back": "Rolled Back",
+  "rollback-failed": "Rollback Failed",
+  pending: "Not Started",
+  running: "Running",
+  interrupted: "Check This Step",
+  "restart-needed": "Restart Needed",
+  "waiting-upstream": "Waiting on Upstream",
+  "no-fix": "No Fix Yet",
+};
+
+export const stepTone: Record<string, string> = {
+  succeeded: "good",
+  skipped: "neutral",
+  excluded: "neutral",
+  unchanged: "neutral",
+  manual: "warn",
+  stale: "bad",
+  proposed: "good",
+  stopped: "neutral",
+  failed: "bad",
+  "rolled-back": "warn",
+  "rollback-failed": "bad",
+  pending: "neutral",
+  running: "warn",
+  interrupted: "warn",
+  "restart-needed": "warn",
+  "waiting-upstream": "neutral",
+  "no-fix": "neutral",
 };
 
 const hostActions = ["upgrade-packages", "install-packages", "kernel-upgrade"];
@@ -52,6 +123,19 @@ const plural = (n: number, one: string, many: string) =>
 // verifiedLine is the run's headline count.
 export function verifiedLine(s: RunSummary) {
   return `${s.verified} Of ${s.targeted} Findings Verified`;
+}
+
+// waitingCounts is what the run left waiting, apart from the verified
+// findings: for a restart, on upstream, with no fix yet. Empty parts are
+// left out.
+export function waitingCounts(s: RunSummary) {
+  const parts: { label: string; count: number }[] = [];
+  if (s.waitingRestart)
+    parts.push({ label: "Waiting for Restart", count: s.waitingRestart });
+  if (s.waitingUpstream)
+    parts.push({ label: "Waiting on Upstream", count: s.waitingUpstream });
+  if (s.noFix) parts.push({ label: "No Fix Available", count: s.noFix });
+  return parts;
 }
 
 // noChangeReasons says why a run verified nothing, from its steps: those
@@ -105,6 +189,22 @@ export function needsYouLine(s: RunSummary) {
     parts.push(
       plural(s.proposed, "merge request to merge", "merge requests to merge"),
     );
+  if (s.restart)
+    parts.push(
+      plural(
+        s.restart,
+        "step waits for a Server restart",
+        "steps wait for a Server restart",
+      ),
+    );
+  if (s.interrupted)
+    parts.push(
+      plural(
+        s.interrupted,
+        "step to check (Core stopped while it ran)",
+        "steps to check (Core stopped while they ran)",
+      ),
+    );
   return parts.join(", ");
 }
 
@@ -118,6 +218,24 @@ export function stepCounts(s: SummaryStep) {
       ? s.remaining.length
       : Math.max((s.findings ?? []).length - verified, 0);
   return { verified, still };
+}
+
+// listedSteps are the steps a run lists one by one: those with no fix are
+// shown together (noFixTargets) instead.
+export function listedSteps<T extends SummaryStep>(steps: T[]) {
+  return steps.filter((s) => s.status !== "no-fix");
+}
+
+// noFixUnder is the no-fix group shown under a listed step, its target
+// listed once: the target's no-fix findings, or undefined.
+export function noFixUnder(s: RunSummary, index: number) {
+  return (s.noFixTargets ?? []).find((t) => t.step === index);
+}
+
+// noFixGroup is the no-fix targets shown in their own section: those no
+// listed step names.
+export function noFixGroup(s: RunSummary) {
+  return (s.noFixTargets ?? []).filter((t) => t.step < 0);
 }
 
 // summaryOf reads a run's summary, working it out from the steps for a

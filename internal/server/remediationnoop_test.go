@@ -186,8 +186,9 @@ func TestRemediationNoOpCanary(t *testing.T) {
 	mu.Lock()
 	got := slices.Clone(deployed)
 	mu.Unlock()
-	// One finding verified, the other waits on upstream: partial.
-	if state != "succeeded" || r.Status != "partial" || r.Summary.Verified != 1 || r.Summary.Targeted != 2 || r.Steps[noop].Status != "unchanged" ||
+	// One finding verified, the other waits on upstream: the run waits on
+	// upstream, and the step that pulled nothing newer says so too.
+	if state != "succeeded" || r.Status != "waiting-upstream" || r.Summary.Verified != 1 || r.Summary.Targeted != 2 || r.Summary.WaitingUpstream != 1 || r.Steps[noop].Status != "waiting-upstream" ||
 		!strings.Contains(r.Steps[noop].Detail, "No fixed image published yet: aaa/pangolin:ee-latest (aaaaaaaaaaaa) is still the newest image for its tag and still has openssl 3.0.9-1 (fixed in 3.0.11-1~deb12u2)") ||
 		r.Steps[noop].Rollback.Attempted || r.Steps[fix].Status != "succeeded" || r.Steps[fix].Batch != 2 ||
 		!strings.Contains(output, "changed nothing, so the next step is the canary") || !slices.Equal(got, []string{"pangolin", "api"}) {
