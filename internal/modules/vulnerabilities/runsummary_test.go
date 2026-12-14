@@ -39,6 +39,8 @@ func TestRunStatus(t *testing.T) {
 		{"verified, the rest upstream", []StepResult{step("update-image", "succeeded", []string{"a"}, "a"), step("rebuild-image", "waiting-upstream", []string{"b"})}, "waiting-upstream", 2, 1, 0},
 		{"a restart left", []StepResult{step("kernel-upgrade", "restart-needed", []string{"a"}), step("update-image", "succeeded", []string{"b"}, "b")}, "needs-you", 2, 1, 1},
 		{"Core stopped during a step", []StepResult{step("update-image", "interrupted", []string{"a"}), step("update-image", "succeeded", []string{"b"}, "b")}, "needs-you", 2, 1, 1},
+		// Changed, but its image could not be scanned: neither verified nor failed.
+		{"could not verify", []StepResult{step("rebuild-image", "unverified", []string{"a"}), step("update-image", "succeeded", []string{"b"}, "b")}, "needs-you", 2, 1, 1},
 	} {
 		s := summarizeRun(c.steps)
 		if got := runStatus(s); got != c.status || s.Targeted != c.targeted || s.Verified != c.verified || s.NeedsYou != c.needsYou {
