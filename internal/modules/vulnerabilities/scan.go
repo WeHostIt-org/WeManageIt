@@ -194,9 +194,29 @@ func short(id string) string {
 	return id[:min(12, len(id))]
 }
 
+// Time limits of a scan's stages. Every call that reads from a server, or
+// runs Trivy, has one, so a stalled export or SBOM ends that image (or that
+// step's rescan) instead of the whole run waiting with no end.
+var (
+	// exportIdle: an image export that sends no data for this long has
+	// stalled, and is stopped. Docker streams exports as it writes them.
+	exportIdle = 3 * time.Minute
+	// imageLimit bounds one image: its export and its SBOM.
+	imageLimit = 30 * time.Minute
+	// matchLimit bounds matching one SBOM against the advisory database.
+	matchLimit = 10 * time.Minute
+	// rescanLimit bounds a remediation step's rescan of a server.
+	rescanLimit = 60 * time.Minute
+)
+
+// errNoSBOM is the error of an image whose SBOM a verification rescan does
+// not make: the step did not change it, and it has none yet.
+var errNoSBOM = errors.New("no SBOM yet, and the step did not change it")
+
 // imageArtifact returns the artifact for an image, making its SBOM from a
-// docker save archive the first time the image ID is seen.
-func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageID string, out io.Writer) (string, bool, error) {
+// docker save archive the first time the image ID is seen (unless create
+// is false: then errNoSBOM).
+func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageID string, create bool, out io.Writer) (string, bool, error) {
 	b, err := e.Call(ctx, "GET", "/images/"+url.PathEscape(imageID)+"/json", nil)
 	if err != nil {
 		return "", false, err
@@ -212,6 +232,11 @@ func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageI
 	platformName := image.Os + "/" + image.Architecture
 	if image.Variant != "" {
 		platformName += "/" + image.Variant
+	}
+	// The platform the server has: a multi-platform image's inspection may
+	// name another one than the one pulled.
+	if local := localPlatform(ctx, e, image.ID, platformName); local != "" {
+		platformName = local
 	}
 	name := image.ID
 	if len(image.RepoTags) > 0 && image.RepoTags[0] != "<none>:<none>" {
@@ -230,20 +255,26 @@ func (m *Module) imageArtifact(ctx context.Context, e *containers.Engine, imageI
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", false, err
 	}
+	if !create {
+		return "", false, errNoSBOM
+	}
 	fmt.Fprintf(out, "Making an SBOM of %s (%s, %s).\n", name, short(image.ID), platformName)
 	dir, err := m.workdir()
 	if err != nil {
 		return "", false, err
 	}
 	defer os.RemoveAll(dir)
+	// The export and the SBOM within the image's time.
+	ictx, cancel := context.WithTimeout(ctx, imageLimit)
+	defer cancel()
 	archive := filepath.Join(dir, "image.tar")
-	if err = exportImage(ctx, e, image.ID, platformName, archive); err != nil {
-		return "", false, err
+	if err = exportImage(ictx, e, image.ID, platformName, archive); err != nil {
+		return "", false, timedOut(ictx, ctx, err, "The export and SBOM of the image", imageLimit)
 	}
 	sbomPath := filepath.Join(dir, "sbom.json")
 	// Trivy reads Docker archives and OCI layouts; exports may be either.
-	if err = vulnscan.ScanExport(archive, image.ID, platformName, func(input string) error { return m.Scanner.ImageSBOM(ctx, input, sbomPath) }); err != nil {
-		return "", false, err
+	if err = vulnscan.ScanExport(archive, image.ID, platformName, func(input string) error { return m.Scanner.ImageSBOM(ictx, input, sbomPath) }); err != nil {
+		return "", false, timedOut(ictx, ctx, err, "The export and SBOM of the image", imageLimit)
 	}
 	sbom, err := os.ReadFile(sbomPath)
 	if err != nil {
@@ -275,19 +306,134 @@ func exportPath(prefix, apiVersion, imageID, platformName string) string {
 	return p + "?platform=" + url.QueryEscape(string(raw))
 }
 
-// exportImage saves an image (docker save) to archive.
+// timedOut says that a stage ran out of its own time (ctx is the stage's,
+// parent the caller's), or returns err as it is.
+func timedOut(ctx, parent context.Context, err error, what string, limit time.Duration) error {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && parent.Err() == nil {
+		return fmt.Errorf("%s did not finish within %s, so it was stopped", what, limit)
+	}
+	return err
+}
+
+// localPlatform is the platform of an image the server has, when its
+// inspection names one the server does not have: Docker's containerd image
+// store names a multi-platform image by its index, and inspects it as the
+// engine's default platform even when only another one was pulled (an
+// export for that platform then fails with "does not provide the
+// specified platform"). Empty when the inspection's platform is there, or
+// the engine cannot say (before API 1.48).
+func localPlatform(ctx context.Context, e *containers.Engine, imageID, inspected string) string {
+	var major, minor int
+	if _, err := fmt.Sscanf(e.APIVersion, "%d.%d", &major, &minor); err != nil || major != 1 || minor < 48 {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+"/v1.48/images/"+url.PathEscape(imageID)+"/json?manifests=1", nil)
+	if err != nil {
+		return ""
+	}
+	res, err := e.HTTP.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	if res.StatusCode != 200 {
+		return ""
+	}
+	var image struct {
+		Manifests []struct {
+			Kind      string
+			Available bool
+			ImageData *struct {
+				Platform struct {
+					OS           string `json:"os"`
+					Architecture string `json:"architecture"`
+					Variant      string `json:"variant"`
+				}
+			}
+		}
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 4<<20)).Decode(&image) != nil {
+		return ""
+	}
+	available := []string{}
+	for _, m := range image.Manifests {
+		if m.Kind != "image" || !m.Available || m.ImageData == nil || m.ImageData.Platform.OS == "" || m.ImageData.Platform.OS == "unknown" {
+			continue
+		}
+		p := m.ImageData.Platform.OS + "/" + m.ImageData.Platform.Architecture
+		if m.ImageData.Platform.Variant != "" {
+			p += "/" + m.ImageData.Platform.Variant
+		}
+		if p == inspected {
+			return ""
+		}
+		if !slices.Contains(available, p) {
+			available = append(available, p)
+		}
+	}
+	if len(available) == 0 {
+		return ""
+	}
+	return available[0]
+}
+
+// errExportStalled ends an export that sent nothing for exportIdle.
+var errExportStalled = errors.New("export stalled")
+
+// idleReader resets its timer whenever data arrives.
+type idleReader struct {
+	r     io.Reader
+	timer *time.Timer
+	idle  time.Duration
+}
+
+func (r *idleReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if n > 0 {
+		r.timer.Reset(r.idle)
+	}
+	return n, err
+}
+
+// exportImage saves an image (docker save) to archive. An export that sends
+// nothing for exportIdle (before or during the transfer) is stopped: the
+// request's context ends, which also ends an agent's stream of it. When
+// Docker says the image does not provide the platform asked for, it is
+// exported once more without naming one.
 func exportImage(ctx context.Context, e *containers.Engine, imageID, platformName, archive string) error {
+	err := exportOnce(ctx, e, imageID, platformName, archive)
+	if err != nil && platformName != "" && strings.Contains(err.Error(), "does not provide the specified platform") && ctx.Err() == nil {
+		if again := exportOnce(ctx, e, imageID, "", archive); again == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func exportOnce(ctx context.Context, e *containers.Engine, imageID, platformName, archive string) error {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stall := time.AfterFunc(exportIdle, func() { cancel(errExportStalled) })
+	defer stall.Stop()
+	failed := func(err error) error {
+		if errors.Is(context.Cause(ctx), errExportStalled) {
+			return fmt.Errorf("Could not export the image: Docker sent no data for %s, so the export was stopped", exportIdle)
+		}
+		return fmt.Errorf("Could not export the image: %w", err)
+	}
 	req, err := http.NewRequestWithContext(ctx, "GET", e.Base+exportPath(e.Prefix, e.APIVersion, imageID, platformName), nil)
 	if err != nil {
 		return err
 	}
 	res, err := e.HTTP.Do(req)
 	if err != nil {
-		return fmt.Errorf("Could not export the image: %w", err)
+		return failed(err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
-		b, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		b, _ := io.ReadAll(io.LimitReader(&idleReader{res.Body, stall, exportIdle}, 4096))
 		var m struct{ Message string }
 		if json.Unmarshal(b, &m) == nil && m.Message != "" {
 			return fmt.Errorf("Could not export the image (HTTP %d): %s", res.StatusCode, m.Message)
@@ -298,12 +444,12 @@ func exportImage(ctx context.Context, e *containers.Engine, imageID, platformNam
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(f, res.Body)
+	_, err = io.Copy(f, &idleReader{res.Body, stall, exportIdle})
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
 	if err != nil {
-		return fmt.Errorf("Could not export the image: %w", err)
+		return failed(err)
 	}
 	return nil
 }
@@ -320,9 +466,12 @@ func (m *Module) hostArtifact(ctx context.Context, envID, agentID, name string, 
 		return "", err
 	}
 	defer os.RemoveAll(dir)
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, imageLimit)
+	defer cancel()
 	var archive bytes.Buffer
 	if err = m.Packages(ctx, agentID, &archive); err != nil {
-		return "", err
+		return "", timedOut(ctx, parent, err, "Reading the packages", imageLimit)
 	}
 	root := filepath.Join(dir, "root")
 	files, err := extractPackages(&archive, root)
@@ -334,7 +483,7 @@ func (m *Module) hostArtifact(ctx context.Context, envID, agentID, name string, 
 	}
 	sbomPath := filepath.Join(dir, "sbom.json")
 	if err = m.Scanner.RootfsSBOM(ctx, root, sbomPath); err != nil {
-		return "", err
+		return "", timedOut(ctx, parent, err, "The SBOM of the packages", imageLimit)
 	}
 	sbom, err := os.ReadFile(sbomPath)
 	if err != nil {
@@ -446,7 +595,12 @@ func (m *Module) scanArtifact(ctx context.Context, id string, out io.Writer) (Sc
 	if err = os.WriteFile(file, sbom, 0600); err != nil {
 		return scan, err
 	}
-	report, scanErr := m.Scanner.Scan(ctx, file)
+	mctx, cancel := context.WithTimeout(ctx, matchLimit)
+	report, scanErr := m.Scanner.Scan(mctx, file)
+	if scanErr != nil {
+		scanErr = timedOut(mctx, ctx, scanErr, "Matching against the advisory database", matchLimit)
+	}
+	cancel()
 	scan.ScannerVersion, scan.Adapter = report.Version, report.Adapter
 	if report.Adapter == "" {
 		scan.Adapter = vulnscan.TrivyAdapter
@@ -725,43 +879,136 @@ func (m *Module) executeScan(ctx context.Context, raw json.RawMessage, out io.Wr
 	return nil
 }
 
-// scanEnvironment scans a server, as executions and remediation steps do.
+// scanEnvironment scans a server, as executions do.
 func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Writer) error {
+	_, err := m.scanServer(ctx, in, nil, out)
+	return err
+}
+
+// verifyScope narrows the rescan that verifies a remediation step to what
+// the step changed: new SBOMs only for the images it put in place (Changed;
+// the host's packages when the request says Host), the others keeping the
+// SBOMs they have. Failed remembers, for the whole run, the images whose
+// export or SBOM failed, so a later step's rescan does not try them again.
+type verifyScope struct {
+	Changed map[string]bool
+	Failed  map[string]string
+}
+
+// scanOutcome is what a scan could not read: images without an SBOM, by
+// image ID, with why (Unread), and the host's packages when they could not
+// be read (HostFailed). Linked is set once the server's links were
+// recorded: before that, nothing the scan found is recorded.
+type scanOutcome struct {
+	Unread     map[string]string
+	HostFailed string
+	Linked     bool
+	// Matched are the artifacts matched against the advisory database, and
+	// Complete is set once each was tried.
+	Matched  int
+	Complete bool
+}
+
+// transientExport says whether an image's failure may pass by itself
+// (the server or Core could not be reached), so a run tries it again.
+func transientExport(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "Cannot connect to Docker") || strings.Contains(s, "offline")
+}
+
+// planRescan sorts a verification rescan's images: those it makes SBOMs
+// for (the step changed them), those it skips because their export already
+// failed in this run, and the rest, which keep their SBOMs (or stay
+// without one).
+func planRescan(ids []string, scope *verifyScope) (made, failed, kept []string) {
+	made, failed, kept = []string{}, []string{}, []string{}
+	for _, id := range ids {
+		switch {
+		case scope.Failed[id] != "":
+			failed = append(failed, id)
+		case scope.Changed[id]:
+			made = append(made, id)
+		default:
+			kept = append(kept, id)
+		}
+	}
+	return made, failed, kept
+}
+
+// scanServer scans a server: every image it runs (or has), and for agent
+// servers its packages. With a scope (a remediation step's rescan), only
+// the images the step changed get new SBOMs and are matched again, and it
+// says so in a few lines instead of one per image.
+func (m *Module) scanServer(ctx context.Context, in ScanRequest, verify *verifyScope, out io.Writer) (scanOutcome, error) {
+	outcome := scanOutcome{Unread: map[string]string{}}
 	if m.Scanner == nil {
-		return errors.New("No vulnerability scanner is configured")
+		return outcome, errors.New("No vulnerability scanner is configured")
 	}
 	env, credentials, err := m.Environments.Get(ctx, in.EnvironmentID)
 	if err != nil {
-		return errors.New("The environment was deleted")
+		return outcome, errors.New("The environment was deleted")
 	}
 	if env.Kind == "kubernetes" {
-		return errors.New(env.Name + " is a Kubernetes cluster; scans cover Docker servers")
+		return outcome, errors.New(env.Name + " is a Kubernetes cluster; scans cover Docker servers")
 	}
 	settings, err := m.settings(ctx)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	scope := "images used by containers"
 	if settings.Scope == "images" {
 		scope = "every image"
 	}
-	fmt.Fprintf(out, "Scanning %s: %s.\n", env.Name, scope)
+	if verify == nil {
+		fmt.Fprintf(out, "Scanning %s: %s.\n", env.Name, scope)
+	}
 	e, err := containers.NewEngine(ctx, env, credentials, m.Environments.AgentTransport)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer e.Close()
-	// Image archives outlast the usual request timeout.
+	// Image archives outlast the usual request timeout; each image has its
+	// own limits (imageArtifact).
 	e.HTTP.Timeout = 0
 	images, err := inventory(ctx, e, settings.Scope)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	ids := make([]string, 0, len(images))
 	for id := range images {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
+	// What this scan reads, and what it says per image: all of it, or for a
+	// step's rescan only what the step changed.
+	create := map[string]bool{}
+	detail := out
+	if verify != nil {
+		made, failed, kept := planRescan(ids, verify)
+		for _, id := range made {
+			create[id] = true
+		}
+		for _, id := range failed {
+			outcome.Unread[id] = verify.Failed[id]
+		}
+		what := fmt.Sprintf("%d %s the step changed", len(made), plural(len(made), "image", "images"))
+		if in.Host {
+			what += " and the host packages"
+		}
+		fmt.Fprintf(out, "  Rescanning %s: %s; %d other %s keep their SBOMs.\n", env.Name, what, len(kept), plural(len(kept), "image", "images"))
+		if len(failed) > 0 {
+			names := []string{}
+			for _, id := range failed {
+				names = append(names, short(id))
+			}
+			fmt.Fprintf(out, "  Not tried again (failed earlier in this run): %s.\n", strings.Join(names, ", "))
+		}
+		detail = io.Discard
+	} else {
+		for _, id := range ids {
+			create[id] = true
+		}
+	}
 	artifacts, failures := []string{}, []string{}
 	type link struct {
 		artifact, kind, name, reference string
@@ -771,120 +1018,194 @@ func (m *Module) scanEnvironment(ctx context.Context, in ScanRequest, out io.Wri
 	}
 	links := []link{}
 	created := 0
+	// The artifacts matched below: all, or for a step's rescan only those of
+	// the images it changed and the host's.
+	match := []string{}
+	// imageOf is each image artifact's image ID.
+	imageOf := map[string]string{}
 	// Images in use whose SBOM could not be made keep the links they had:
 	// the scan says nothing about them.
 	unread := []string{}
 	for _, imageID := range ids {
-		id, isNew, err := m.imageArtifact(ctx, e, imageID, out)
+		if why := outcome.Unread[imageID]; why != "" {
+			failures = append(failures, short(imageID)+": "+why)
+			unread = append(unread, imageID)
+			continue
+		}
+		id, isNew, err := m.imageArtifact(ctx, e, imageID, create[imageID], out)
+		if errors.Is(err, errNoSBOM) {
+			// Not the step's: it keeps its links, and says nothing new.
+			unread = append(unread, imageID)
+			continue
+		}
 		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return outcome, ctx.Err()
 			}
 			fmt.Fprintf(out, "  %s: %v\n", short(imageID), err)
 			failures = append(failures, short(imageID)+": "+err.Error())
 			unread = append(unread, imageID)
+			outcome.Unread[imageID] = err.Error()
+			if verify != nil && !transientExport(err) {
+				verify.Failed[imageID] = err.Error()
+			}
 			continue
 		}
 		if isNew {
 			created++
 		}
 		artifacts = append(artifacts, id)
+		imageOf[id] = imageID
+		if create[imageID] {
+			match = append(match, id)
+		}
 		for _, use := range images[imageID] {
 			links = append(links, link{id, use.kind, use.name, use.reference, use.running, use.ports, use.project})
 		}
 	}
-	imageFailures := len(failures)
+	imageFailures := len(unread)
+	if verify != nil {
+		// Images without an SBOM that the step did not change were not
+		// tried, so they are not counted as failed.
+		imageFailures = 0
+		for _, id := range unread {
+			if outcome.Unread[id] != "" {
+				imageFailures++
+			}
+		}
+	}
 	host, hostError := "not-agent", ""
 	agentID, isAgent := strings.CutPrefix(env.Endpoint, "agent://")
-	if in.Host || isAgent {
-		id, err := m.hostArtifact(ctx, env.ID, agentID, env.Name, out)
+	// A step's rescan reads the host's packages only for a package step;
+	// the host keeps its SBOM and link otherwise.
+	keepHost := verify != nil && !in.Host
+	if (in.Host || isAgent) && !keepHost {
+		id, err := m.hostArtifact(ctx, env.ID, agentID, env.Name, detail)
 		switch {
 		case !isAgent:
 			fmt.Fprintln(out, "  Host packages: inventories of a server's own packages need the WeManageIt agent with -host-root.")
 			failures = append(failures, "host packages need the agent")
+			outcome.HostFailed = "the server has no agent"
 		case err != nil:
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return outcome, ctx.Err()
 			}
 			fmt.Fprintf(out, "  Host packages: %v\n", err)
 			host, hostError = "failed", err.Error()
+			outcome.HostFailed = err.Error()
 			if in.Host {
 				failures = append(failures, "host packages: "+err.Error())
 			}
 		default:
 			artifacts = append(artifacts, id)
+			match = append(match, id)
 			host = "covered"
 			links = append(links, link{id, "host", env.Name, "", true, []string{}, ""})
 		}
 	}
+	if verify == nil {
+		match = artifacts
+	}
 	// The server's links now match what it runs, except what this scan could
 	// not read: images without an SBOM, and the host when its packages
-	// could not be read.
+	// could not be read (or were not read).
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return err
+		return outcome, err
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `DELETE FROM vuln_links l WHERE l.environment_id=$1
  AND NOT (l.artifact_id IN (SELECT id FROM vuln_artifacts WHERE kind='image' AND identity=ANY($2)))
- AND NOT (l.kind='host' AND $3)`, env.ID, unread, host == "failed"); err != nil {
-		return err
+ AND NOT (l.kind='host' AND $3)`, env.ID, unread, host == "failed" || keepHost); err != nil {
+		return outcome, err
 	}
 	for _, l := range links {
 		if _, err = tx.Exec(ctx, `INSERT INTO vuln_links(artifact_id,environment_id,kind,resource,reference,seen_at,running,ports,project) VALUES($1,$2,$3,$4,$5,now(),$6,$7,$8) ON CONFLICT DO NOTHING`, l.artifact, env.ID, l.kind, l.name, l.reference, l.running, l.ports, l.project); err != nil {
-			return err
+			return outcome, err
 		}
 	}
 	// Images a fix check pulled are in use now, so their findings count.
 	if _, err = tx.Exec(ctx, `UPDATE vuln_artifacts SET candidate=false WHERE candidate AND id IN (SELECT artifact_id FROM vuln_links WHERE environment_id=$1)`, env.ID); err != nil {
-		return err
+		return outcome, err
 	}
-	// Coverage is kept apart from findings: what was scanned, not what was found.
+	// Coverage is kept apart from findings: what was scanned, not what was
+	// found. A step's rescan that did not read the host leaves its coverage.
 	if _, err = tx.Exec(ctx, `INSERT INTO vuln_coverage(environment_id,scanned_at,scope,images,sboms,failed,host,host_error) VALUES($1,now(),$2,$3,$4,$5,$6,$7)
- ON CONFLICT(environment_id) DO UPDATE SET scanned_at=now(),scope=EXCLUDED.scope,images=EXCLUDED.images,sboms=EXCLUDED.sboms,failed=EXCLUDED.failed,host=EXCLUDED.host,host_error=EXCLUDED.host_error`,
-		env.ID, settings.Scope, len(ids), len(ids)-imageFailures, imageFailures, host, hostError); err != nil {
-		return err
+ ON CONFLICT(environment_id) DO UPDATE SET scanned_at=now(),scope=EXCLUDED.scope,images=EXCLUDED.images,sboms=EXCLUDED.sboms,failed=EXCLUDED.failed,
+ host=CASE WHEN $8 THEN vuln_coverage.host ELSE EXCLUDED.host END,host_error=CASE WHEN $8 THEN vuln_coverage.host_error ELSE EXCLUDED.host_error END`,
+		env.ID, settings.Scope, len(ids), len(ids)-len(unread), imageFailures, host, hostError, keepHost); err != nil {
+		return outcome, err
 	}
 	if err = tx.Commit(ctx); err != nil {
-		return err
+		return outcome, err
 	}
-	fmt.Fprintf(out, "%d images (%d new SBOMs). Matching against the advisory database:\n", len(ids), created)
+	outcome.Linked = true
+	if verify == nil {
+		fmt.Fprintf(out, "%d images (%d new SBOMs). Matching against the advisory database:\n", len(ids), created)
+	}
 	unmatched := 0
-	for _, id := range artifacts {
-		if _, err := m.scanArtifact(ctx, id, out); err != nil {
+	var findings, added, resolved int
+	for _, id := range match {
+		scan, err := m.scanArtifact(ctx, id, detail)
+		if err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return outcome, ctx.Err()
+			}
+			if verify != nil {
+				fmt.Fprintf(out, "  %v\n", err)
 			}
 			failures = append(failures, err.Error())
 			unmatched++
+			// Its findings are not known: the same as not read.
+			if imageID := imageOf[id]; imageID != "" {
+				outcome.Unread[imageID] = err.Error()
+			} else {
+				outcome.HostFailed = err.Error()
+			}
+			continue
 		}
+		outcome.Matched++
+		findings, added, resolved = findings+scan.Findings, added+scan.New, resolved+scan.Resolved
 	}
-	if err = m.prioritizeAll(ctx, out); err != nil {
-		return err
+	outcome.Complete = true
+	if verify != nil {
+		fmt.Fprintf(out, "  Matched %d %s: %d findings (%d new, %d resolved).\n", outcome.Matched, plural(outcome.Matched, "SBOM", "SBOMs"), findings, added, resolved)
+	}
+	if err = m.prioritizeAll(ctx, detail); err != nil {
+		return outcome, err
 	}
 	// Changes proposed to Git that now run close their findings.
 	if err = m.verifyChanges(ctx, env.ID); err != nil {
-		return err
+		return outcome, err
 	}
 	if err = m.verifyRestarts(ctx, env); err != nil {
-		return err
+		return outcome, err
 	}
 	// Images no server uses any more stop counting. A scan that missed
 	// some of this server's images leaves that to a complete one.
 	if len(unread) == 0 && unmatched == 0 {
 		n, err := m.resolveUndeployed(ctx)
 		if err != nil {
-			return err
+			return outcome, err
 		}
 		if n > 0 {
 			fmt.Fprintf(out, "%d findings resolved: their images are no longer deployed on any Server.\n", n)
 		}
 	}
 	if len(failures) > 0 {
-		return fmt.Errorf("Some of %s could not be scanned: %s", env.Name, strings.Join(failures, "; "))
+		return outcome, fmt.Errorf("Some of %s could not be scanned: %s", env.Name, strings.Join(failures, "; "))
 	}
-	fmt.Fprintln(out, "Scan complete.")
-	return nil
+	if verify == nil {
+		fmt.Fprintln(out, "Scan complete.")
+	}
+	return outcome, nil
+}
+
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
 }
 
 // executeRescan matches stored SBOMs again, without touching servers: all

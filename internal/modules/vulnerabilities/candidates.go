@@ -794,7 +794,7 @@ func (m *Module) checkImageCandidate(ctx context.Context, e *containers.Engine, 
 	if s.platform != "" && platformName != s.platform {
 		return fail(fmt.Sprintf("It is a %s image; the container runs %s", platformName, s.platform))
 	}
-	artifactID, created, err := m.imageArtifact(ctx, e, imageID, out)
+	artifactID, created, err := m.imageArtifact(ctx, e, imageID, true, out)
 	if err != nil {
 		return fail("No SBOM: " + err.Error())
 	}
