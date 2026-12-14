@@ -26,6 +26,7 @@ export type RunSummary = {
   // Older Cores send none of these.
   restart?: number;
   interrupted?: number;
+  unverified?: number;
   waitingRestart?: number;
   waitingUpstream?: number;
   noFix?: number;
@@ -90,6 +91,7 @@ export const stepLabels: Record<string, string> = {
   pending: "Not Started",
   running: "Running",
   interrupted: "Check This Step",
+  unverified: "Could Not Verify",
   "restart-needed": "Restart Needed",
   "waiting-upstream": "Waiting on Upstream",
   "no-fix": "No Fix Yet",
@@ -110,6 +112,7 @@ export const stepTone: Record<string, string> = {
   pending: "neutral",
   running: "warn",
   interrupted: "warn",
+  unverified: "warn",
   "restart-needed": "warn",
   "waiting-upstream": "neutral",
   "no-fix": "neutral",
@@ -201,8 +204,16 @@ export function needsYouLine(s: RunSummary) {
     parts.push(
       plural(
         s.interrupted,
-        "step to check (Core stopped while it ran)",
-        "steps to check (Core stopped while they ran)",
+        "step to check (stopped before it finished)",
+        "steps to check (stopped before they finished)",
+      ),
+    );
+  if (s.unverified)
+    parts.push(
+      plural(
+        s.unverified,
+        "step whose findings could not be verified",
+        "steps whose findings could not be verified",
       ),
     );
   return parts.join(", ");

@@ -125039,6 +125039,9 @@
               "targeted": {
                 "type": "integer"
               },
+              "unverified": {
+                "type": "integer"
+              },
               "verified": {
                 "type": "integer"
               },

@@ -128,6 +128,7 @@ test("every run and step status has a label in Title Case", () => {
   for (const s of [
     "pending",
     "interrupted",
+    "unverified",
     "restart-needed",
     "waiting-upstream",
     "no-fix",
@@ -161,10 +162,10 @@ test("the header separates restart, upstream and no fix", () => {
   assert.deepEqual(waitingCounts(core({})), []);
 });
 
-test("restarts and interrupted steps need you", () => {
+test("restarts, interrupted and unverified steps need you", () => {
   assert.equal(
-    needsYouLine(core({ restart: 1, interrupted: 2 })),
-    "1 step waits for a Server restart, 2 steps to check (Core stopped while they ran)",
+    needsYouLine(core({ restart: 1, interrupted: 2, unverified: 1 })),
+    "1 step waits for a Server restart, 2 steps to check (stopped before they finished), 1 step whose findings could not be verified",
   );
 });
 

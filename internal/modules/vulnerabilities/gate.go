@@ -158,7 +158,7 @@ func (m *Module) gate(ctx context.Context, kind, mode string, g Governance, env 
 			settle(policy(g.Gate.Failed, ref+" is not on the server, so it was not scanned (images built by Compose are checked when they exist)"), envExceptions)
 			continue
 		}
-		artifact, _, err := m.imageArtifact(ctx, e, image.ID, out)
+		artifact, _, err := m.imageArtifact(ctx, e, image.ID, true, out)
 		if err != nil {
 			settle(policy(g.Gate.Failed, ref+": no SBOM: "+err.Error()), envExceptions)
 			continue
