@@ -62255,6 +62255,8 @@ pub struct RemediationRunSummary {
     pub restart: i64,
     #[serde(rename = "targeted")]
     pub targeted: i64,
+    #[serde(rename = "unverified")]
+    pub unverified: i64,
     #[serde(rename = "verified")]
     pub verified: i64,
     #[serde(rename = "waitingRestart")]
