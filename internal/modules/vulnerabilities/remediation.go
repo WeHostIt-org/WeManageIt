@@ -730,6 +730,18 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	fmt.Fprintf(out, "Remediation of %s: %d steps to run, the first that changes something as a canary, then in batches of %d.\n", plan.Name, len(order), g.Remediation.BatchSize)
 	interrupted := false
+	// leftBehind is set once a stalled step did not stop when asked: it may
+	// still be changing a Server (a rollback runs with its own time), so no
+	// other step starts, and the execution (with the plan's lock) ends only
+	// once it has returned.
+	var leftBehind <-chan struct{}
+	const behind = "Not run: an earlier step stalled and did not stop when asked, so it may still be changing a Server; run the plan again once it is checked"
+	defer func() {
+		if leftBehind != nil {
+			fmt.Fprintln(out, "Waiting for the stalled step to end before the run ends.")
+			<-leftBehind
+		}
+	}()
 	for b, next := 0, 0; next < len(order) && !interrupted; b++ {
 		size := g.Remediation.BatchSize
 		if canary {
@@ -741,9 +753,12 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			interrupted = true
 			break
 		}
-		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil {
+		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil || leftBehind != nil {
 			why := fmt.Sprintf("Not run: the run stopped after %d failed steps", failures)
-			if ctx.Err() != nil {
+			switch {
+			case leftBehind != nil:
+				why = behind
+			case ctx.Err() != nil:
 				why = "Not run: the run was cancelled or ran out of time"
 			}
 			for _, i := range batch {
@@ -760,6 +775,10 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			if ctx.Err() != nil && stopping() {
 				interrupted = true
 				break
+			}
+			if leftBehind != nil {
+				results[i].Status, results[i].Detail = "stopped", behind
+				continue
 			}
 			results[i].Batch = b + 1
 			// Recorded before it starts, so a restart knows it was in flight.
@@ -783,13 +802,22 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 				// Watched: a step that writes nothing for longer than any of
 				// its stages may take is stopped, and the run goes on.
 				stall := stallAfter(m.stepTime(g), time.Duration(g.Remediation.HealthSeconds)*time.Second)
+				if m.StallTime > 0 {
+					stall = m.StallTime
+				}
+				grace := stopGrace
+				if m.StopGrace > 0 {
+					grace = m.StopGrace
+				}
 				r := results[i]
-				w := watchStep(ctx, progress, stall, func(sctx context.Context) {
+				w := watchStepGrace(ctx, progress, stall, grace, func(sctx context.Context) {
 					m.step(sctx, run, plan.Filter.Environment, plan.Items[i], stepExclusions(plan, i, run.Procedures), &r, g, out)
 				})
 				switch {
 				case w.Abandoned:
-					// It still runs, with its own copy of the result.
+					// It still runs, with its own copy of the result: nothing
+					// else starts until it ends.
+					leftBehind = w.left
 					done := m.now()
 					results[i].Status, results[i].Detail, results[i].FinishedAt = "interrupted", stalledDetail(stall, w, ""), &done
 					fmt.Fprintf(out, "  %s\n", results[i].Detail)

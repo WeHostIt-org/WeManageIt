@@ -114,6 +114,9 @@ type Module struct {
 	// Dir holds temporary image archives and SBOMs while they are made.
 	// StepTime, when set, replaces the policy's step time (tests).
 	StepTime time.Duration
+	// StallTime and StopGrace, when set, replace how long a step may write
+	// nothing and how long a stalled step has to stop (tests).
+	StallTime, StopGrace time.Duration
 	// Serves reports whether Core's edition serves a module; nil (the full
 	// edition) serves every one. A standalone edition fixes findings only by
 	// replacing containers' images and installing host packages

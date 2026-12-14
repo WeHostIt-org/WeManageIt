@@ -97,12 +97,20 @@ func busy(ctx context.Context) func() {
 // run then goes on without it).
 type watched struct {
 	Stalled, Abandoned bool
+	// left closes once an abandoned step has returned after all (a
+	// rollback it started runs on with its own time).
+	left <-chan struct{}
 }
 
 // watchStep runs a step and stops it once progress has seen no write for
 // stall: its context ends (with errStalled), and if it has not returned
 // stopGrace later it is left behind.
 func watchStep(ctx context.Context, progress *progressWriter, stall time.Duration, step func(context.Context)) watched {
+	return watchStepGrace(ctx, progress, stall, stopGrace, step)
+}
+
+// watchStepGrace is watchStep with the time a stalled step has to stop.
+func watchStepGrace(ctx context.Context, progress *progressWriter, stall, grace time.Duration, step func(context.Context)) watched {
 	sctx, cancel := context.WithCancelCause(context.WithValue(ctx, progressKey{}, progress))
 	defer cancel(nil)
 	progress.last.Store(time.Now().UnixNano())
@@ -123,8 +131,8 @@ func watchStep(ctx context.Context, progress *progressWriter, stall time.Duratio
 				select {
 				case <-done:
 					return watched{Stalled: true}
-				case <-time.After(stopGrace):
-					return watched{Stalled: true, Abandoned: true}
+				case <-time.After(grace):
+					return watched{Stalled: true, Abandoned: true, left: done}
 				}
 			}
 		}
