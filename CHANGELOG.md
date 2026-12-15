@@ -2,6 +2,21 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.37.2 — 2026-12-15
+
+### Fixes and improvements
+
+- start no other step while a stalled step runs on ([`db2d3601`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/db2d360141d2d709d5ac6d882a920003827f4d25))
+- Show Could Not Verify steps in the web and desktop clients ([`00b9cf11`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/00b9cf11a36cdac50a773fbceb4cd217304fdbd6))
+- Stop stalled remediation steps and narrow their rescans ([`1dd82a7d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/1dd82a7df7f159d6a456e9c05152256771cb7b2f))
+- Bound image exports, SBOMs and matching in scans ([`2393e9dc`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/2393e9dc009f881c45bb744794514b29f106a091))
+- Stop stalled image exports in the agent ([`e7c4bf6f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/e7c4bf6f48dc6505ad715b8ebc639a5a3930b55b))
+
+### Documentation, tests and tooling
+
+- Update the run summary line expected by a server test ([`51f63093`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/51f630932507fc44ead19021dd53359274f54727))
+- Document remediation time limits and narrowed rescans ([`aaa15f0f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/aaa15f0fe5e5dd26560b51980e6a6937eaba2d85))
+
 ## 1.37.1 — 2026-12-13
 
 ### Fixes and improvements
