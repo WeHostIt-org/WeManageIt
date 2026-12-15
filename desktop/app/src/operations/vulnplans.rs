@@ -101,7 +101,7 @@ pub fn run_tone(x: &str) -> i32 {
 }
 
 /// Step statuses, named for people (as the browser's runSummary.ts).
-const STEP_LABELS: [(&str, &str); 17] = [
+const STEP_LABELS: [(&str, &str); 18] = [
     ("succeeded", "Verified"),
     ("skipped", "Skipped"),
     ("excluded", "Excluded"),
@@ -116,6 +116,7 @@ const STEP_LABELS: [(&str, &str); 17] = [
     ("pending", "Not Started"),
     ("running", "Running"),
     ("interrupted", "Check This Step"),
+    ("unverified", "Could Not Verify"),
     ("restart-needed", "Restart Needed"),
     ("waiting-upstream", "Waiting on Upstream"),
     ("no-fix", "No Fix Yet"),
@@ -193,7 +194,11 @@ pub fn run_summary(r: &Value) -> (String, String, String) {
         needs.push(plural(restart, "step waits for a Server restart", "steps wait for a Server restart"));
     }
     if interrupted > 0 {
-        needs.push(plural(interrupted, "step to check (Core stopped while it ran)", "steps to check (Core stopped while they ran)"));
+        needs.push(plural(interrupted, "step to check (stopped before it finished)", "steps to check (stopped before they finished)"));
+    }
+    let unverified = n(sm, "unverified") as usize;
+    if unverified > 0 {
+        needs.push(plural(unverified, "step whose findings could not be verified", "steps whose findings could not be verified"));
     }
     (verified, why, needs.join(", "))
 }
@@ -201,7 +206,7 @@ pub fn run_summary(r: &Value) -> (String, String, String) {
 fn step_tone(x: &str) -> i32 {
     match x {
         "succeeded" | "proposed" => 1,
-        "manual" | "rolled-back" | "running" | "interrupted" | "restart-needed" => 2,
+        "manual" | "rolled-back" | "running" | "interrupted" | "unverified" | "restart-needed" => 2,
         "stale" | "failed" | "rollback-failed" => 3,
         _ => 4,
     }

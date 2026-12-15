@@ -31,6 +31,7 @@ func TestResumeSteps(t *testing.T) {
 		{"canary marked interrupted", steps("interrupted", "pending", "pending"), []int{1, 2}, 0, false},
 		{"canary passed", steps("succeeded", "running", "pending"), []int{2}, 0, true},
 		{"canary restart needed", steps("restart-needed", "pending", "pending"), []int{1, 2}, 0, true},
+		{"canary changed but not verified", steps("unverified", "pending", "pending"), []int{1, 2}, 0, true},
 		{"canary failed", steps("failed", "pending", "pending"), []int{1, 2}, 1, true},
 		{"nothing changed yet", steps("unchanged", "manual", "pending"), []int{2}, 0, false},
 	}

@@ -1108,6 +1108,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				if auth := task.Header.Get("X-Registry-Auth"); auth != "" {
 					req.Header.Set("X-Registry-Auth", auth)
 				}
+				// An image export that stalls (Docker sends nothing) is stopped
+				// rather than holding the operation slot until the deadline.
+				var stalled *idleWatch
+				if task.Method == http.MethodGet && imageExport.MatchString(strings.SplitN(task.Path, "?", 2)[0]) {
+					stalled = watchIdle(exportIdle, cancel)
+					defer stalled.stop()
+				}
 				var res *http.Response
 				res, err = c.docker.Do(req)
 				if err == nil {
@@ -1115,9 +1122,16 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 					out.header.Set("Content-Type", res.Header.Get("Content-Type"))
 					err = out.send(nil, false, nil)
 					if err == nil {
-						_, err = io.Copy(out, res.Body)
+						var body io.Reader = res.Body
+						if stalled != nil {
+							body = stalled.reader(res.Body)
+						}
+						_, err = io.Copy(out, body)
 					}
 					res.Body.Close()
+				}
+				if err != nil && stalled.fired() {
+					err = fmt.Errorf("Docker sent no data for %s, so the image export was stopped", exportIdle)
 				}
 			}
 		}

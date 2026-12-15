@@ -76,11 +76,17 @@ func TestRemediationStuckRecreate(t *testing.T) {
 	app.Vulns.StepTime = 2 * time.Second
 	var mu sync.Mutex
 	hang := true
+	var ignore chan struct{}
 	calls, removed := []string{}, []string{}
 	app.Vulns.Redeploy = func(ctx context.Context, env environments.Environment, target vulnerabilities.Target, pull bool, out io.Writer) error {
 		mu.Lock()
 		stuck := hang && pull
+		deaf := ignore
 		mu.Unlock()
+		if deaf != nil && pull {
+			// A deploy that does not stop when asked.
+			<-deaf
+		}
 		if stuck {
 			// Compose up waiting on health checks that never pass.
 			<-ctx.Done()
@@ -335,4 +341,44 @@ CREATE TRIGGER refuse_running BEFORE UPDATE ON vuln_runs FOR EACH ROW EXECUTE FU
 	if _, err = db.Exec(ctx, `DROP TRIGGER refuse_running ON vuln_runs`); err != nil {
 		t.Fatal(err)
 	}
+
+	// A stalled step that does not stop when asked is left behind: the run
+	// ends with it to check, but its execution (and the plan's lock) lasts
+	// until the step has returned, so nothing else changes the server
+	// meanwhile.
+	engine.mu.Lock()
+	engine.containers = []map[string]any{{"Id": strings.Repeat("1", 64), "Names": []string{"/web"}, "Image": "ccc/web:1", "ImageID": vulnerable, "State": "running"}}
+	engine.mu.Unlock()
+	if state, output := wait(call("POST", "/api/vulnerabilities/scan", map[string]any{"environmentId": env}, 202)); state != "succeeded" {
+		t.Fatal(output)
+	}
+	json.Unmarshal(call("POST", "/api/vulnerabilities/plans", map[string]any{"name": "Patch netsec01 again", "filter": map[string]any{"environment": env}}, 200), &plan)
+	if step = slices.IndexFunc(plan.Items, func(i vulnerabilities.PlanItem) bool {
+		return i.Action == "rebuild-image" || i.Action == "use-fixed-image"
+	}); step < 0 {
+		t.Fatalf("plan %+v", plan.Items)
+	}
+	call("PUT", "/api/vulnerabilities/plans/"+plan.ID+"/review", map[string]any{}, 200)
+	release := make(chan struct{})
+	mu.Lock()
+	ignore = release
+	mu.Unlock()
+	app.Vulns.StallTime, app.Vulns.StopGrace = time.Second, 200*time.Millisecond
+	job := idOf(call("POST", "/api/vulnerabilities/plans/"+plan.ID+"/runs", map[string]any{"when": "now"}, 202))
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if r = lastRun(); r.Status != "running" && r.Status != "queued" {
+			break
+		}
+	}
+	var j struct{ State, Output string }
+	json.Unmarshal(call("GET", "/api/jobs/"+job, nil, 200), &j)
+	if r.Steps[step].Status != "interrupted" || !strings.Contains(r.Steps[step].Detail, "did not stop when asked") || j.State != "running" {
+		close(release)
+		t.Fatalf("left behind: job %s, %+v", j.State, r.Steps[step])
+	}
+	close(release)
+	if state, output = wait([]byte(`{"id":"` + job + `"}`)); !strings.Contains(output, "Waiting for the stalled step to end") {
+		t.Fatalf("after release %s\n%s", state, output)
+	}
+	app.Vulns.StallTime, app.Vulns.StopGrace = 0, 0
 }

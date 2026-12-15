@@ -48,6 +48,9 @@ type Target struct {
 	Name     string   `json:"name"`
 	StackID  string   `json:"stackId,omitempty"`
 	Services []string `json:"services,omitempty"`
+	// Containers are the step's containers of a stack, to check before it
+	// is redeployed whether a pull changes anything.
+	Containers []string `json:"-"`
 }
 
 // BackupEvidence is the backup a step relied on.
@@ -85,8 +88,11 @@ type ContainerState struct {
 // Compose projects WeManageIt does not manage, excluded places, kernel
 // packages whose fix ships under a new name without an installed kernel
 // metapackage, or the removal of an old kernel; Manual lists them),
-// interrupted (Core stopped while it ran: check the server), pending (not
-// started yet) or running (started; Core records the outcome).
+// interrupted (Core stopped while it ran, or it stalled and was stopped:
+// check the server), unverified (it changed something and is healthy, but
+// the rescan could not read what it changed, so its findings are neither
+// verified nor still reported), pending (not started yet) or running
+// (started; Core records the outcome).
 // Failed, rolled-back, rollback-failed and stale count towards the failure
 // limit; the others do not.
 type StepResult struct {
@@ -382,7 +388,7 @@ func resumeSteps(items []PlanItem, steps []StepResult, order []int) (left []int,
 		case failedStep(s.Status):
 			failures++
 			passed = true
-		case slices.Contains([]string{"succeeded", "restart-needed", "proposed"}, s.Status):
+		case slices.Contains([]string{"succeeded", "restart-needed", "proposed", "unverified"}, s.Status):
 			passed = true
 		}
 	}
@@ -611,6 +617,13 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid remediation run")
 	}
+	// Image pulls said once per image; progress noted, to stop a step that
+	// stalls; exports that failed not tried again in this run.
+	filtered := newRunOutput(out)
+	defer filtered.Flush()
+	progress := newProgressWriter(filtered)
+	out = progress
+	ctx = withRunFailures(ctx, map[string]string{})
 	run, err := scanRun(m.DB.QueryRow(ctx, `SELECT `+runColumns+` WHERE r.id::text=$1`, in.RunID))
 	if err != nil {
 		return errors.New("The remediation run was deleted")
@@ -680,7 +693,7 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			results[i].Status, results[i].Detail = "skipped", "Nothing to run: "+item.Detail
 		}
 	}
-	failures, succeeded, manual := 0, 0, 0
+	failures, succeeded, manual, unverified := 0, 0, 0, 0
 	canary := true
 	// Going on after Core restarted: steps already recorded keep what they
 	// recorded, and only those not started run.
@@ -717,6 +730,18 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	}
 	fmt.Fprintf(out, "Remediation of %s: %d steps to run, the first that changes something as a canary, then in batches of %d.\n", plan.Name, len(order), g.Remediation.BatchSize)
 	interrupted := false
+	// leftBehind is set once a stalled step did not stop when asked: it may
+	// still be changing a Server (a rollback runs with its own time), so no
+	// other step starts, and the execution (with the plan's lock) ends only
+	// once it has returned.
+	var leftBehind <-chan struct{}
+	const behind = "Not run: an earlier step stalled and did not stop when asked, so it may still be changing a Server; run the plan again once it is checked"
+	defer func() {
+		if leftBehind != nil {
+			fmt.Fprintln(out, "Waiting for the stalled step to end before the run ends.")
+			<-leftBehind
+		}
+	}()
 	for b, next := 0, 0; next < len(order) && !interrupted; b++ {
 		size := g.Remediation.BatchSize
 		if canary {
@@ -728,9 +753,12 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			interrupted = true
 			break
 		}
-		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil {
+		if failures >= g.Remediation.FailureLimit || ctx.Err() != nil || leftBehind != nil {
 			why := fmt.Sprintf("Not run: the run stopped after %d failed steps", failures)
-			if ctx.Err() != nil {
+			switch {
+			case leftBehind != nil:
+				why = behind
+			case ctx.Err() != nil:
 				why = "Not run: the run was cancelled or ran out of time"
 			}
 			for _, i := range batch {
@@ -747,6 +775,10 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 			if ctx.Err() != nil && stopping() {
 				interrupted = true
 				break
+			}
+			if leftBehind != nil {
+				results[i].Status, results[i].Detail = "stopped", behind
+				continue
 			}
 			results[i].Batch = b + 1
 			// Recorded before it starts, so a restart knows it was in flight.
@@ -767,7 +799,38 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 				results[i].Status, results[i].Detail, results[i].Manual = "excluded", "Excluded from the plan: "+strings.Join(why, "; "), why
 				fmt.Fprintf(out, "Step %d: %s\n", i+1, results[i].Detail)
 			} else {
-				m.step(ctx, run, plan.Filter.Environment, plan.Items[i], stepExclusions(plan, i, run.Procedures), &results[i], g, out)
+				// Watched: a step that writes nothing for longer than any of
+				// its stages may take is stopped, and the run goes on.
+				stall := stallAfter(m.stepTime(g), time.Duration(g.Remediation.HealthSeconds)*time.Second)
+				if m.StallTime > 0 {
+					stall = m.StallTime
+				}
+				grace := stopGrace
+				if m.StopGrace > 0 {
+					grace = m.StopGrace
+				}
+				r := results[i]
+				w := watchStepGrace(ctx, progress, stall, grace, func(sctx context.Context) {
+					m.step(sctx, run, plan.Filter.Environment, plan.Items[i], stepExclusions(plan, i, run.Procedures), &r, g, out)
+				})
+				switch {
+				case w.Abandoned:
+					// It still runs, with its own copy of the result: nothing
+					// else starts until it ends.
+					leftBehind = w.left
+					done := m.now()
+					results[i].Status, results[i].Detail, results[i].FinishedAt = "interrupted", stalledDetail(stall, w, ""), &done
+					fmt.Fprintf(out, "  %s\n", results[i].Detail)
+				case w.Stalled && ctx.Err() == nil:
+					results[i] = r
+					if r.Status != "unverified" {
+						results[i].Status = "interrupted"
+					}
+					results[i].Detail = stalledDetail(stall, w, r.Detail)
+					fmt.Fprintf(out, "  %s\n", results[i].Detail)
+				default:
+					results[i] = r
+				}
 			}
 			if ctx.Err() != nil && stopping() {
 				// Core stopped while the step ran: it is not known how far it got.
@@ -786,6 +849,8 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 				succeeded++
 			case "manual", "skipped", "excluded", "unchanged", "waiting-upstream":
 				manual++
+			case "unverified":
+				unverified++
 			default:
 				failures++
 			}
@@ -811,8 +876,11 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if _, err = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE vuln_runs SET status=$2,finished_at=now() WHERE id=$1`, run.ID, status); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Remediation %s: %d of %d findings verified. %d steps succeeded, %d failed or were rolled back, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n",
+	fmt.Fprintf(out, "Remediation %s: %d of %d findings verified. %d steps succeeded, %d failed, were rolled back or stopped, and %d changed nothing (no fix to install, left to do by hand, excluded or not in use).\n",
 		runLabel(status), summary.Verified, summary.Targeted, succeeded, failures, manual)
+	if unverified > 0 {
+		fmt.Fprintf(out, "%d %s changed something that could not be scanned afterwards, so %s findings could not be verified.\n", unverified, plural(unverified, "step", "steps"), plural(unverified, "its", "their"))
+	}
 	if waits := waitingLine(summary); waits != "" {
 		fmt.Fprintf(out, "Waiting: %s.\n", waits)
 	}
@@ -856,7 +924,10 @@ func needsYouLine(s RunSummary) string {
 		parts = append(parts, fmt.Sprintf("%d servers to restart", s.Restart))
 	}
 	if s.Interrupted > 0 {
-		parts = append(parts, fmt.Sprintf("%d steps to check (Core stopped while they ran)", s.Interrupted))
+		parts = append(parts, fmt.Sprintf("%d steps to check (stopped before they finished)", s.Interrupted))
+	}
+	if s.Unverified > 0 {
+		parts = append(parts, fmt.Sprintf("%d steps whose findings could not be verified", s.Unverified))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -925,7 +996,7 @@ func (m *Module) nothingChanged(ctx context.Context, item PlanItem, states []Con
 // upToDate pulls a container's image and says whether that got the image
 // it already runs: recreating it would change nothing, so it is left as
 // it is. When the pull fails, the redeploy pulls again and reports it.
-func (m *Module) upToDate(ctx context.Context, e *containers.Engine, env environments.Environment, name string, before []ContainerState, out io.Writer) bool {
+func (m *Module) upToDate(ctx context.Context, e *containers.Engine, env environments.Environment, name string, before []ContainerState, say bool, out io.Writer) bool {
 	i := slices.IndexFunc(before, func(s ContainerState) bool { return s.Name == name })
 	if i < 0 || m.Pull == nil {
 		return false
@@ -944,7 +1015,42 @@ func (m *Module) upToDate(ctx context.Context, e *containers.Engine, env environ
 	if err != nil || json.Unmarshal(b, &image) != nil || image.ID != s.ImageID {
 		return false
 	}
-	fmt.Fprintf(out, "  %s: the pull got %s (%s), the image it already runs, so it is not recreated.\n", name, s.Image, short(image.ID))
+	if say {
+		fmt.Fprintf(out, "  %s: the pull got %s (%s), the image it already runs, so it is not recreated.\n", name, s.Image, short(image.ID))
+	}
+	return true
+}
+
+// stackUpToDate pulls the images of a stack's containers in the step and
+// says whether every pull got the image its container already runs: then
+// the stack is not redeployed at all, so Compose recreates nothing (a
+// service whose configuration differs from what runs would otherwise be
+// recreated from the same image) and the stack's files are not written
+// again. Each image is pulled once.
+func (m *Module) stackUpToDate(ctx context.Context, e *containers.Engine, env environments.Environment, t Target, before []ContainerState, out io.Writer) bool {
+	if len(t.Containers) == 0 || m.Pull == nil {
+		return false
+	}
+	pulled := map[string]bool{}
+	for _, name := range t.Containers {
+		i := slices.IndexFunc(before, func(s ContainerState) bool { return s.Name == name })
+		if i < 0 {
+			return false
+		}
+		key := before[i].Image + "|" + before[i].ImageID
+		if same, done := pulled[key]; done {
+			if !same {
+				return false
+			}
+			continue
+		}
+		same := m.upToDate(ctx, e, env, name, before, false, out)
+		pulled[key] = same
+		if !same {
+			return false
+		}
+	}
+	fmt.Fprintf(out, "  %s: the pull got the images its services already run, so the stack is not redeployed and no container is recreated.\n", t.Name)
 	return true
 }
 
@@ -1089,6 +1195,7 @@ func (m *Module) targets(ctx context.Context, e *containers.Engine, env string, 
 		if service != "" && !slices.Contains(t.Services, service) {
 			t.Services = append(t.Services, service)
 		}
+		t.Containers = append(t.Containers, name)
 	}
 	keys := make([]string, 0, len(stacks))
 	for k := range stacks {
@@ -1164,12 +1271,8 @@ func healthy(ctx context.Context, e *containers.Engine, before []ContainerState,
 
 var packageName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
 
-// step runs one plan step on the servers and containers it was approved
-// for that still run its images; scope is the plan's server (all when
-// empty).
-func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem, exclusions []Exclusion, res *StepResult, g Governance, out io.Writer) {
-	now := m.now()
-	// Each change gets the policy's step time; a rollback as long again.
+// stepTime is the time a step's action has: the policy's step time.
+func (m *Module) stepTime(g Governance) time.Duration {
 	limit := time.Duration(g.Remediation.StepMinutes) * time.Minute
 	if m.StepTime > 0 {
 		limit = m.StepTime
@@ -1177,6 +1280,16 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	if limit <= 0 {
 		limit = 30 * time.Minute
 	}
+	return limit
+}
+
+// step runs one plan step on the servers and containers it was approved
+// for that still run its images; scope is the plan's server (all when
+// empty).
+func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem, exclusions []Exclusion, res *StepResult, g Governance, out io.Writer) {
+	now := m.now()
+	// Each change gets the policy's step time; a rollback as long again.
+	limit := m.stepTime(g)
 	ctx = context.WithValue(ctx, stepLimit{}, limit)
 	res.StartedAt = &now
 	defer func() {
@@ -1256,6 +1369,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 	// Gone are planned containers that no longer exist, with nothing that
 	// replaced them running the step's images.
 	gone := []string{}
+	// Unverified says what of a rescan the findings depend on could not be
+	// read: without it, a finding would look fixed only because its image
+	// was not scanned.
+	unverified := []string{}
 	procedure := run.Procedures[strconv.Itoa(res.Index)]
 	type proposal struct {
 		environment string
@@ -1335,7 +1452,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				fail("The backup gate is on but backups are unavailable")
 				return
 			}
+			// A backup run first may be quiet for long; it has its own limits.
+			working := busy(ctx)
 			ev, err := m.Backup(ctx, p.env.ID, time.Duration(g.Remediation.BackupMaxAgeHours)*time.Hour, g.Remediation.BackupFirst, out)
+			working()
 			if err != nil {
 				fail("Backup gate on %s: %v", p.env.Name, err)
 				return
@@ -1542,7 +1662,11 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			}
 			for _, t := range targets {
 				// A container whose pull gets the image it runs is not replaced.
-				if t.Kind == "container" && pull && m.upToDate(actx, e, p.env, t.Name, before, out) {
+				if t.Kind == "container" && pull && m.upToDate(actx, e, p.env, t.Name, before, true, out) {
+					continue
+				}
+				// Nor is a stack whose pulls all got the images it runs.
+				if t.Kind == "stack" && pull && m.stackUpToDate(actx, e, p.env, t, before, out) {
 					continue
 				}
 				if err = timed(m.Redeploy(actx, p.env, t, pull, out)); err != nil {
@@ -1616,8 +1740,24 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		if placeHost != nil {
 			kernels = append(kernels, kernelHost{p.env.Name, *placeHost})
 		}
-		// Rescan exactly what runs now.
-		if err = m.scanEnvironment(ctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, out); err != nil {
+		// Rescan what the step changed (a Procedure could change anything:
+		// all of the server), within its own time.
+		var scope *verifyScope
+		if procedure == "" {
+			scope = &verifyScope{Changed: changedImages(before, after), Failed: runFailures(ctx)}
+		}
+		rctx, cancelRescan := context.WithTimeout(ctx, rescanLimit)
+		outcome, err := m.scanServer(rctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, scope, out)
+		if err != nil {
+			err = timedOut(rctx, ctx, err, "The rescan", rescanLimit)
+		}
+		cancelRescan()
+		if scope != nil {
+			recordFailures(ctx, scope.Failed)
+		}
+		if why := unscanned(p.env.Name, item.Kind == "host", after, outcome, err); len(why) > 0 {
+			unverified = append(unverified, why...)
+		} else if err != nil && scope == nil {
 			fmt.Fprintf(out, "  Rescan: %v\n", err)
 		}
 	}
@@ -1671,6 +1811,13 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 			links = append(links, c.change.URL)
 		}
 		res.Status, res.Detail = "proposed", "Proposed "+strings.Join(links, ", ")+": the findings are verified once it is merged and the new image runs"
+		fmt.Fprintf(out, "  %s\n", res.Detail)
+		return
+	}
+	// What runs now could not be scanned: the findings are neither verified
+	// nor still reported, so a person checks them (or the next scan does).
+	if len(unverified) > 0 {
+		res.Status, res.Detail = "unverified", "Healthy, but the findings could not be verified: "+strings.Join(unverified, "; ")+". They stay open until a scan reads what the step changed"
 		fmt.Fprintf(out, "  %s\n", res.Detail)
 		return
 	}

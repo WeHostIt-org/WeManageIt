@@ -289,7 +289,7 @@ func TestRemediationPackagesUnchanged(t *testing.T) {
 	if state != "succeeded" || s.Status != "waiting-upstream" || !strings.Contains(s.Detail, "The package manager upgraded and installed nothing, so there was nothing to check the health of or roll back") ||
 		!strings.Contains(s.Detail, "no newer version of zlib1g 1:1.3.dfsg-3 (fixed in 1:1.3.dfsg-4)") || !strings.Contains(output, "web-01: nothing changed; every package is at the version it was before.") ||
 		!strings.Contains(output, "Step 1 changed nothing, so the next step is the canary.") || strings.Contains(output, "Unhealthy") ||
-		!strings.Contains(output, "0 steps succeeded, 0 failed or were rolled back, and 1 changed nothing (no fix to install, left to do by hand, excluded or not in use).") {
+		!strings.Contains(output, "0 steps succeeded, 0 failed, were rolled back or stopped, and 1 changed nothing (no fix to install, left to do by hand, excluded or not in use).") {
 		t.Fatalf("zlib %s %+v\n%s", state, s, output)
 	}
 

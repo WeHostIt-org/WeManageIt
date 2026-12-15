@@ -11,8 +11,10 @@ import (
 // reported (Verified), how many steps ended with each status (Outcomes),
 // how many failed (failed, rolled-back, rollback-failed or stale), and how
 // many wait on a person (NeedsYou): steps left to do by hand, merge
-// requests waiting to be merged, servers waiting for a restart (Restart)
-// and steps Core stopped in the middle of (Interrupted), to be checked.
+// requests waiting to be merged, servers waiting for a restart (Restart),
+// steps stopped in the middle (Interrupted: Core stopped, or the step
+// stalled), to be checked, and steps whose rescan could not read what they
+// changed (Unverified).
 // WaitingRestart, WaitingUpstream and NoFix count the findings that wait
 // for a server's restart, for a fixed image or package to be published,
 // and that have no fixed version at all; NoFixTargets groups the last by
@@ -27,6 +29,7 @@ type RunSummary struct {
 	Proposed        int            `json:"proposed"`
 	Restart         int            `json:"restart"`
 	Interrupted     int            `json:"interrupted"`
+	Unverified      int            `json:"unverified"`
 	NeedsYou        int            `json:"needsYou"`
 	WaitingRestart  int            `json:"waitingRestart"`
 	WaitingUpstream int            `json:"waitingUpstream"`
@@ -81,6 +84,8 @@ func summarizeRun(steps []StepResult) RunSummary {
 			s.Restart++
 		case step.Status == "interrupted":
 			s.Interrupted++
+		case step.Status == "unverified":
+			s.Unverified++
 		}
 		for _, id := range step.Resolved {
 			verified[id] = true
@@ -142,7 +147,7 @@ func summarizeRun(steps []StepResult) RunSummary {
 	}
 	s.Targeted = len(targeted)
 	s.WaitingRestart, s.WaitingUpstream, s.NoFix = len(restart), len(upstream), len(nofix)
-	s.NeedsYou = s.Manual + s.Proposed + s.Restart + s.Interrupted
+	s.NeedsYou = s.Manual + s.Proposed + s.Restart + s.Interrupted + s.Unverified
 	return s
 }
 
