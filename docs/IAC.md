@@ -57,7 +57,7 @@ The container then runs Core's own script, never one from the repository: `init 
 
 ## Variables and Credentials
 
-- **Variables** belong to a project, for all its environments or one (the environment's wins). A value can be typed, or a reference: a [Shared Value](SHARED-CONFIGURATION.md)'s name or a `bao://` reference the project's workspace may use, read each run.
+- **Variables** belong to a project, for all its environments or one (the environment's wins). A value can be typed, or a reference: a [Shared Value](SHARED-CONFIGURATION.md)'s name or a `bao://` reference the project's workspace may use (so a project needs a workspace for one), read each run.
 - **Sensitive** variables are write-only: the API and the page never show them again. Their values are masked in output and in the plan's JSON.
 - **Credentials**: an environment can name a **Runner Environment Variables** Credential (`iac_env`) of the project's workspace, holding one `NAME=value` per line, such as a cloud provider's keys. The Credential is used as the person who starts the plan, who needs use access to it ([Credentials](CREDENTIALS.md)); a webhook plan uses it as the person who set the webhook. Core never sends this Credential in a request.
 
@@ -81,7 +81,7 @@ If Core restarts during a run, the run ends as Failed ("interrupted") and its co
 Choose **Set Webhook** on a project to get its address (`/hooks/iac/<project>`) and a secret, shown once. Add it to the repository's webhooks: GitLab sends the secret as its token; GitHub, Gitea and Forgejo sign deliveries with it. Deliveries that are not authenticated are refused. Plans a webhook starts act as the person who set it, while they are active and may still start plans.
 
 - **Pushes** to the project's branch plan the branch's newest commit, read from the repository, never the commit the delivery names.
-- **Merge requests** to the branch plan the merge request's newest commit. Plans of merge requests from authors not on the project's **Trusted Authors** list, from forks (planned only when **Plan Merge Requests From Forks** is on) or whose commit is not the head of their branch in the repository run **without Credentials or sensitive variables**: their code cannot read secrets.
+- **Merge requests** to the branch plan the merge request's newest commit. Plans of merge requests from authors not on the project's **Trusted Authors** list, from forks (planned only when **Plan Merge Requests From Forks** is on) or whose commit is not the head of their branch in the repository run **without Credentials, sensitive variables or variables that read a secret store or Shared Value**: their code cannot read secrets.
 
 One delivery starts at most one plan per environment, for at most ten environments.
 

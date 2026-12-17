@@ -589,7 +589,7 @@ func (m *Module) checkVariable(ctx context.Context, p Project, in VariableInput)
 		return nil
 	}
 	if secretref.Is(in.Reference) {
-		if p.WorkspaceID == "" && !jobs.InstanceAdmin(ctx) {
+		if p.WorkspaceID == "" {
 			return errors.New("OpenBao references need the project's Automation workspace")
 		}
 		return secretref.Allowed(ctx, m.DB, jobs.InstanceAdmin(ctx), p.WorkspaceID, in.Reference)

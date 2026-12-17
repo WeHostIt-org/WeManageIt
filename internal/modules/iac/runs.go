@@ -501,7 +501,7 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 	env = map[string]string{}
 	untrusted := l.Run.Untrusted
 	if untrusted {
-		fmt.Fprintln(out, "This merge request is not from a trusted author, or comes from a fork: the plan gets no Credential and no sensitive variable.")
+		fmt.Fprintln(out, "This merge request is not from a trusted author, comes from a fork or names a commit that is not its branch's head: the plan gets no Credential, no sensitive variable and no reference.")
 	}
 	// Variables for one environment win over the project's.
 	chosen := map[string]Variable{}
@@ -517,7 +517,10 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 	}
 	refs := map[string]string{}
 	for key, v := range chosen {
-		if untrusted && v.Sensitive {
+		// An untrusted plan gets no sensitive variable and no reference:
+		// a reference reads a secret store or Shared Value, whatever the
+		// variable's own flag says.
+		if untrusted && (v.Sensitive || v.Source == "reference") {
 			continue
 		}
 		name := v.Name
@@ -526,7 +529,10 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 		}
 		switch v.Source {
 		case "reference":
-			if secretref.Is(v.Reference) && l.Project.WorkspaceID != "" {
+			if secretref.Is(v.Reference) {
+				if l.Project.WorkspaceID == "" {
+					return nil, false, secrets, fmt.Errorf("Variable %s: a secret reference needs the project's workspace", v.Name)
+				}
 				if err = secretref.Allowed(ctx, m.DB, false, l.Project.WorkspaceID, v.Reference); err != nil {
 					return nil, false, secrets, fmt.Errorf("Variable %s: %w", v.Name, err)
 				}
