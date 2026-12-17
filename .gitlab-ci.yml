@@ -450,6 +450,13 @@ ansible-collection:
 
 desktop-check:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-check
+  variables:
+    # Debug information costs the compiler memory and no step reads it.
+    CARGO_PROFILE_DEV_DEBUG: "0"
+    CARGO_INCREMENTAL: "0"
   # Uses no other job's artifacts.
   dependencies: []
   stage: test
@@ -472,6 +479,9 @@ desktop-check:
 
 desktop-linux:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-linux
   # Uses no other job's artifacts.
   dependencies: []
   stage: build
@@ -544,6 +554,9 @@ desktop-linux:
 
 desktop-windows:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-windows
   # Uses no other job's artifacts.
   dependencies: []
   stage: build
