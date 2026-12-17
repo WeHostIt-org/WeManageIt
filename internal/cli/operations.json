@@ -23128,6 +23128,176 @@
     "Status": 200
   },
   {
+    "Name": "previewStartingRecoveryRun",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/run-preview",
+    "Title": "Preview starting a recovery run",
+    "Note": "What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the plan's active run, and problems: why it cannot start now (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryRunPreview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "startRecoveryRun",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/runs",
+    "Title": "Start a recovery run",
+    "Note": "Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of changes.override; when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.",
+    "Access": "admin",
+    "Input": "RecoveryStartRun",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "listRecoveryRuns",
+    "Method": "GET",
+    "Path": "/api/recovery/runs",
+    "Title": "List recovery runs",
+    "Note": "Newest first. plan filters to one plan, active=true to runs that are not over. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage or recovery.run.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryRunList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRecoveryRun",
+    "Method": "GET",
+    "Path": "/api/recovery/runs/{id}",
+    "Title": "Read a recovery run",
+    "Note": "The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete. 404 for a run of a plan that refers to anything the caller may not see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "pauseRecoveryRun",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/pause",
+    "Title": "Pause a recovery run",
+    "Note": "No new step starts; running steps finish. 409 unless the run is running, needs someone or is rolling back. Holders of recovery.run. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryRunAction",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "resumeRecoveryRun",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/resume",
+    "Title": "Resume a recovery run",
+    "Note": "Goes on with the plan, or with the rollback when it had begun. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryRunAction",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelRecoveryRun",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/cancel",
+    "Title": "Cancel a recovery run",
+    "Note": "reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running and asked to stop (it may have partly run), and what never started. Stops nothing it may not stop. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryRunAction",
+    "Output": "RecoveryCancelReport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "rollBackRecoveryRun",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/rollback",
+    "Title": "Roll back a recovery run",
+    "Note": "Runs the plan's rollback stages after a run failed, needs someone or was cancelled; steps not yet started are cancelled. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryRunAction",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "completeManualRecoveryStep",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/steps/{step}/complete",
+    "Title": "Complete a manual recovery step",
+    "Note": "outcome is done or failed, with an optional note. Only the step's owner (or its stage's owner) or an administrator; a step without an owner, anyone who may run plans. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryStepChoice",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id",
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "skipRecoveryStep",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/steps/{step}/skip",
+    "Title": "Skip a recovery step",
+    "Note": "note is the reason, required. For a step that is pending, failed, cancelled or waits for a decision. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryStepChoice",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id",
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "retryRecoveryStep",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/steps/{step}/retry",
+    "Title": "Retry a recovery step",
+    "Note": "Runs a failed or cancelled step again. A destructive step needs its title in confirm and a recent sign-in. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryStepChoice",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id",
+      "step"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "decideAboutInterruptedRecoveryStep",
+    "Method": "POST",
+    "Path": "/api/recovery/runs/{id}/steps/{step}/decide",
+    "Title": "Decide about an interrupted recovery step",
+    "Note": "For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in). Audited.",
+    "Access": "admin",
+    "Input": "RecoveryStepChoice",
+    "Output": "RecoveryRun",
+    "Params": [
+      "id",
+      "step"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listWhatPlanStepsMayReferTo",
     "Method": "GET",
     "Path": "/api/recovery/catalog",

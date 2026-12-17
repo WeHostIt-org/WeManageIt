@@ -1249,6 +1249,7 @@ export type QuickAccessRename = { label: string; };
 export type QuickAccessSave = { items: ({ href?: string; id?: string; kind?: string; label?: string; pageKey?: string; })[] | null; recent?: number | null; };
 export type ReadCount = { read: number; };
 export type RecoveryArchived = { archived: boolean; };
+export type RecoveryCancelReport = { done: ({ note: string; stepId: string; title: string; })[] | null; notStarted: ({ note: string; stepId: string; title: string; })[] | null; rollback: boolean; state: string; stopped: ({ note: string; stepId: string; title: string; })[] | null; };
 export type RecoveryCatalog = { actions: ({ id: string; kind: string; name: string; })[] | null; credentials: ({ id: string; kind: string; name: string; })[] | null; flows: ({ id: string; kind: string; name: string; })[] | null; policies: ({ id: string; kind: string; name: string; })[] | null; procedures: ({ id: string; kind: string; name: string; })[] | null; runbooks: ({ id: string; kind: string; name: string; })[] | null; servers: ({ id: string; kind: string; name: string; })[] | null; services: ({ id: string; kind: string; name: string; })[] | null; stepTypes: string[] | null; };
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type RecoveryDiff = { changes: ({ fields: string[] | null; id: string; kind: string; name: string; of: string; values: ({ after: string; before: string; field: string; })[] | null; })[]; };
@@ -1257,18 +1258,24 @@ export type RecoveryEvaluated = { collectedAt: string; };
 export type RecoveryObjectivesInput = { items: ({ excluded?: boolean; notes?: string; rpoMinutes?: number; rtoMinutes?: number; serviceKey?: string; site?: string; version?: number; })[] | null; };
 export type RecoveryObjectivesSaved = { objectives: ({ excluded: boolean; id: string; notes: string; rpoMinutes: number; rtoMinutes: number; serviceKey: string; site: string; updatedAt: string; updatedBy: string; version: number; })[]; };
 export type RecoveryOverview = { canConfigure: boolean; canManage: boolean; collectedAt: string | null; counts: { excluded: number; none: number; partial: number; protected: number; rpoBreached: number; rpoNotSet: number; sameSite: number; services: number; singleCopy: number; stateless: number; unknown: number; untested: number; }; problems: string[] | null; readiness: { losses: ({ code: string; label: string; points: number; services: number; })[] | null; score: number | null; services: number; }; stale: boolean; worst: ({ copies: number; criticality: number; dataAgeMinutes: number | null; findings: ({ code: string; message: string; points: number; severity: string; })[] | null; key: string; kind: string; lastCopy: string | null; lastTested: string | null; name: string; objective: { excluded: boolean; id: string; notes: string; rpoMinutes: number; rtoMinutes: number; serviceKey: string; site: string; updatedAt: string; updatedBy: string; version: number; } | null; protection: string; protectors: ({ hidden: boolean; id: string; name: string; source: string; })[] | null; rpoStatus: string; rtoStatus: string; score: number; serverId: string; site: string; siteStatus: string; sites: string[] | null; testStatus: string; why: string; })[] | null; };
-export type RecoveryPlan = { archived: boolean; archivedAt: string | null; archivedBy: string; canApprove: boolean; canEdit: boolean; canManage: boolean; changed: boolean; createdAt: string; createdBy: string; description: string; draft: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; stages: ({ id: string; name: string; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; id: string; instructions: string; item: string; minutes: number; optional: boolean; service: string; target: string; timeoutMinutes: number; title: string; type: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; id: string; name: string; pending: { approvalId: string; by: string; definition: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; stages: ({ id: string; name: string; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; id: string; instructions: string; item: string; minutes: number; optional: boolean; service: string; target: string; timeoutMinutes: number; title: string; type: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; note: string; } | null; publishedVersion: number; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; updatedAt: string; updatedBy: string; version: number; };
+export type RecoveryPlan = { archived: boolean; archivedAt: string | null; archivedBy: string; canApprove: boolean; canEdit: boolean; canManage: boolean; changed: boolean; createdAt: string; createdBy: string; description: string; draft: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; parallelRuns: boolean; stages: ({ id: string; name: string; owner: string; rollback: boolean; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; destructive: boolean; id: string; instructions: string; item: string; minutes: number; optional: boolean; owner: string; replaces: string; restoreMode: string; retries: number; service: string; target: string; timeoutMinutes: number; title: string; type: string; when: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; id: string; name: string; pending: { approvalId: string; by: string; definition: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; parallelRuns: boolean; stages: ({ id: string; name: string; owner: string; rollback: boolean; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; destructive: boolean; id: string; instructions: string; item: string; minutes: number; optional: boolean; owner: string; replaces: string; restoreMode: string; retries: number; service: string; target: string; timeoutMinutes: number; title: string; type: string; when: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; note: string; } | null; publishedVersion: number; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; updatedAt: string; updatedBy: string; version: number; };
 export type RecoveryPlanImport = { name?: string; yaml: string; };
-export type RecoveryPlanInput = { definition?: { environments?: ({ name?: string; values?: Record<string, string> | null; })[] | null; stages?: ({ id?: string; name?: string; steps?: ({ arguments?: Record<string, string> | null; backup?: string; credential?: string; dependsOn?: string[] | null; id?: string; instructions?: string; item?: string; minutes?: number; optional?: boolean; service?: string; target?: string; timeoutMinutes?: number; title?: string; type?: string; })[] | null; })[] | null; variables?: ({ description?: string; name?: string; value?: string; })[] | null; } | null; description?: string; name: string; services?: string[] | null; };
+export type RecoveryPlanInput = { definition?: { environments?: ({ name?: string; values?: Record<string, string> | null; })[] | null; parallelRuns?: boolean; stages?: ({ id?: string; name?: string; owner?: string; rollback?: boolean; steps?: ({ arguments?: Record<string, string> | null; backup?: string; credential?: string; dependsOn?: string[] | null; destructive?: boolean; id?: string; instructions?: string; item?: string; minutes?: number; optional?: boolean; owner?: string; replaces?: string; restoreMode?: string; retries?: number; service?: string; target?: string; timeoutMinutes?: number; title?: string; type?: string; when?: string; })[] | null; })[] | null; variables?: ({ description?: string; name?: string; value?: string; })[] | null; } | null; description?: string; name: string; services?: string[] | null; };
 export type RecoveryPlanList = { canManage: boolean; next: string; plans: ({ archived: boolean; changed: boolean; description: string; id: string; name: string; pending: boolean; publishedVersion: number; stages: number; steps: number; updatedAt: string; updatedBy: string; version: number; })[]; };
-export type RecoveryPlanUpdate = { definition: { environments?: ({ name?: string; values?: Record<string, string> | null; })[] | null; stages?: ({ id?: string; name?: string; steps?: ({ arguments?: Record<string, string> | null; backup?: string; credential?: string; dependsOn?: string[] | null; id?: string; instructions?: string; item?: string; minutes?: number; optional?: boolean; service?: string; target?: string; timeoutMinutes?: number; title?: string; type?: string; })[] | null; })[] | null; variables?: ({ description?: string; name?: string; value?: string; })[] | null; }; description?: string; name: string; version: number; };
-export type RecoveryPlanVersion = { definition: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; stages: ({ id: string; name: string; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; id: string; instructions: string; item: string; minutes: number; optional: boolean; service: string; target: string; timeoutMinutes: number; title: string; type: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; refs: Record<string, { missing: boolean; name: string; usable: boolean; }>; };
+export type RecoveryPlanUpdate = { definition: { environments?: ({ name?: string; values?: Record<string, string> | null; })[] | null; parallelRuns?: boolean; stages?: ({ id?: string; name?: string; owner?: string; rollback?: boolean; steps?: ({ arguments?: Record<string, string> | null; backup?: string; credential?: string; dependsOn?: string[] | null; destructive?: boolean; id?: string; instructions?: string; item?: string; minutes?: number; optional?: boolean; owner?: string; replaces?: string; restoreMode?: string; retries?: number; service?: string; target?: string; timeoutMinutes?: number; title?: string; type?: string; when?: string; })[] | null; })[] | null; variables?: ({ description?: string; name?: string; value?: string; })[] | null; }; description?: string; name: string; version: number; };
+export type RecoveryPlanVersion = { definition: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; parallelRuns: boolean; stages: ({ id: string; name: string; owner: string; rollback: boolean; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; destructive: boolean; id: string; instructions: string; item: string; minutes: number; optional: boolean; owner: string; replaces: string; restoreMode: string; retries: number; service: string; target: string; timeoutMinutes: number; title: string; type: string; when: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; refs: Record<string, { missing: boolean; name: string; usable: boolean; }>; };
 export type RecoveryPublishInput = { changeNote?: string; version: number; };
 export type RecoveryPublished = { approvalId: string; state: string; version: number; };
+export type RecoveryRun = { approvalId: string; breakGlass: boolean; canAct: boolean; createdAt: string; done: number; environment: string; events: ({ actor: string; at: string; id: number; kind: string; message: string; stepId: string; })[] | null; finishedAt: string | null; hasRollback: boolean; id: string; measured: { elapsedSeconds: number; rtoMinutes: number; services: ({ key: string; name: string; rtoMinutes: number; seconds: number | null; within: boolean | null; })[] | null; }; next: { kind: string; stepId: string; text: string; }; outcome: string; planId: string; planName: string; planVersion: number; reason: string; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; startedAt: string | null; startedBy: string; state: string; steps: ({ attempt: number; canComplete: boolean; deadline: string | null; dependsOn: string[] | null; destructive: boolean; doneBy: string; evidence: ({ at: string; kind: string; link: string; text: string; })[] | null; finishedAt: string | null; instructions: string; link: string; message: string; notBefore: string | null; optional: boolean; owner: string; replaces: string; rollback: boolean; stage: string; stageIndex: number; startedAt: string | null; state: string; stepId: string; title: string; tries: number; type: string; })[] | null; version: number; };
+export type RecoveryRunAction = { confirm?: string; reason?: string; };
+export type RecoveryRunList = { canRun: boolean; next: string; runs: ({ breakGlass: boolean; createdAt: string; done: number; environment: string; finishedAt: string | null; id: string; planId: string; planName: string; planVersion: number; reason: string; startedAt: string | null; startedBy: string; state: string; steps: number; })[]; };
+export type RecoveryRunPreview = { activeRun: string; canBreakGlass: boolean; canRun: boolean; confirm: string; destructive: ({ replaces: string; rollback: boolean; stepId: string; title: string; })[] | null; environments: string[] | null; frozen: boolean; frozenReason: string; hash: string; needsApproval: boolean; problems: string[] | null; version: number; };
 export type RecoveryRunbookImport = { name?: string; runbook: string; };
 export type RecoveryServiceList = { canManage: boolean; collectedAt: string | null; services: ({ copies: number; criticality: number; dataAgeMinutes: number | null; findings: ({ code: string; message: string; points: number; severity: string; })[] | null; key: string; kind: string; lastCopy: string | null; lastTested: string | null; name: string; objective: { excluded: boolean; id: string; notes: string; rpoMinutes: number; rtoMinutes: number; serviceKey: string; site: string; updatedAt: string; updatedBy: string; version: number; } | null; protection: string; protectors: ({ hidden: boolean; id: string; name: string; source: string; })[] | null; rpoStatus: string; rtoStatus: string; score: number; serverId: string; site: string; siteStatus: string; sites: string[] | null; testStatus: string; why: string; })[] | null; stale: boolean; };
-export type RecoverySettings = { alertRpo?: boolean; alertUntested?: boolean; approvalGroups?: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites?: Record<string, string> | null; maxPlans?: number; publishApproval?: boolean; selfApproval?: boolean; testDays: number; updatedAt?: string; updatedBy?: string; version: number; };
-export type RecoverySettingsView = { approvals: boolean; kinds: string[]; locations: ({ id: string; kind: string; name: string; })[]; settings: { alertRpo: boolean; alertUntested: boolean; approvalGroups: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites: Record<string, string> | null; maxPlans: number; publishApproval: boolean; selfApproval: boolean; testDays: number; updatedAt: string; updatedBy: string; version: number; }; };
+export type RecoverySettings = { alertRpo?: boolean; alertUntested?: boolean; approvalGroups?: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites?: Record<string, string> | null; maxActiveRuns?: number; maxPlans?: number; notifyRuns?: boolean; publishApproval?: boolean; runApproval?: boolean; selfApproval?: boolean; testDays: number; updatedAt?: string; updatedBy?: string; version: number; };
+export type RecoverySettingsView = { approvals: boolean; kinds: string[]; locations: ({ id: string; kind: string; name: string; })[]; settings: { alertRpo: boolean; alertUntested: boolean; approvalGroups: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites: Record<string, string> | null; maxActiveRuns: number; maxPlans: number; notifyRuns: boolean; publishApproval: boolean; runApproval: boolean; selfApproval: boolean; testDays: number; updatedAt: string; updatedBy: string; version: number; }; };
+export type RecoveryStartRun = { breakGlass?: boolean; confirm?: string; environment?: string; hash: string; reason: string; version: number; };
+export type RecoveryStepChoice = { confirm?: string; decision?: string; note?: string; outcome?: string; };
 export type RecoverySuggestions = { suggestions: ({ after: string; reason: string; step: string; })[]; };
 export type RecoveryValidateInput = { environment?: string; version?: string; };
 export type RecoveryValidation = { environment: string; errors: number; issues: ({ level: string; message: string; stage: string; step: string; })[] | null; steps: number; warnings: number; };
@@ -12081,6 +12088,78 @@ export interface Operations {
    */
   compareTwoVersionsOfRecoveryPlan(id: string, query?: Query): Promise<RecoveryDiff>;
   /**
+   * Preview starting a recovery run.
+   * What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the plan's active run, and problems: why it cannot start now (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+   * `GET /api/recovery/plans/{id}/run-preview` · requires administrator.
+   */
+  previewStartingRecoveryRun(id: string, query?: Query): Promise<RecoveryRunPreview>;
+  /**
+   * Start a recovery run.
+   * Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of changes.override; when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+   * `POST /api/recovery/plans/{id}/runs` · requires administrator.
+   */
+  startRecoveryRun(id: string, body: RecoveryStartRun): Promise<RecoveryRun>;
+  /**
+   * List recovery runs.
+   * Newest first. plan filters to one plan, active=true to runs that are not over. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage or recovery.run.
+   * `GET /api/recovery/runs` · requires administrator.
+   */
+  listRecoveryRuns(query?: Query): Promise<RecoveryRunList>;
+  /**
+   * Read a recovery run.
+   * The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete. 404 for a run of a plan that refers to anything the caller may not see.
+   * `GET /api/recovery/runs/{id}` · requires administrator.
+   */
+  readRecoveryRun(id: string, query?: Query): Promise<RecoveryRun>;
+  /**
+   * Pause a recovery run.
+   * No new step starts; running steps finish. 409 unless the run is running, needs someone or is rolling back. Holders of recovery.run. Audited.
+   * `POST /api/recovery/runs/{id}/pause` · requires administrator.
+   */
+  pauseRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryRun>;
+  /**
+   * Resume a recovery run.
+   * Goes on with the plan, or with the rollback when it had begun. Audited.
+   * `POST /api/recovery/runs/{id}/resume` · requires administrator.
+   */
+  resumeRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryRun>;
+  /**
+   * Cancel a recovery run.
+   * reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running and asked to stop (it may have partly run), and what never started. Stops nothing it may not stop. Audited.
+   * `POST /api/recovery/runs/{id}/cancel` · requires administrator.
+   */
+  cancelRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryCancelReport>;
+  /**
+   * Roll back a recovery run.
+   * Runs the plan's rollback stages after a run failed, needs someone or was cancelled; steps not yet started are cancelled. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
+   * `POST /api/recovery/runs/{id}/rollback` · requires administrator.
+   */
+  rollBackRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryRun>;
+  /**
+   * Complete a manual recovery step.
+   * outcome is done or failed, with an optional note. Only the step's owner (or its stage's owner) or an administrator; a step without an owner, anyone who may run plans. Audited.
+   * `POST /api/recovery/runs/{id}/steps/{step}/complete` · requires administrator.
+   */
+  completeManualRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
+  /**
+   * Skip a recovery step.
+   * note is the reason, required. For a step that is pending, failed, cancelled or waits for a decision. Audited.
+   * `POST /api/recovery/runs/{id}/steps/{step}/skip` · requires administrator.
+   */
+  skipRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
+  /**
+   * Retry a recovery step.
+   * Runs a failed or cancelled step again. A destructive step needs its title in confirm and a recent sign-in. Audited.
+   * `POST /api/recovery/runs/{id}/steps/{step}/retry` · requires administrator.
+   */
+  retryRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
+  /**
+   * Decide about an interrupted recovery step.
+   * For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in). Audited.
+   * `POST /api/recovery/runs/{id}/steps/{step}/decide` · requires administrator.
+   */
+  decideAboutInterruptedRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
+  /**
    * List what plan steps may refer to.
    * Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.
    * `GET /api/recovery/catalog` · requires administrator.
@@ -14564,6 +14643,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelFlowRunSAutomaticRetry: ["POST","/api/flow-runs/{job}/cancel-retry",["job"],false],
   cancelHostRun: ["POST","/api/host-runs/{id}/cancel",["id"],false],
   cancelHostUpload: ["DELETE","/api/environments/{id}/host/files/uploads/{upload}",["id","upload"],false],
+  cancelRecoveryRun: ["POST","/api/recovery/runs/{id}/cancel",["id"],true],
   cancelRouteRun: ["POST","/api/notify/runs/{id}/cancel",["id"],false],
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
@@ -14695,6 +14775,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   compareItemVersion: ["GET","/api/item-versions/{id}/diff",["id"],false],
   compareTwoRangesOfProfiles: ["POST","/api/observe/profiles/diff",[],true],
   compareTwoVersionsOfRecoveryPlan: ["GET","/api/recovery/plans/{id}/diff",["id"],false],
+  completeManualRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/complete",["id","step"],true],
   complianceOfOneAsset: ["GET","/api/compliance/assets/{asset}",["asset"],false],
   complianceOverview: ["GET","/api/compliance/overview",[],false],
   configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
@@ -14826,6 +14907,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createWorkerGroup: ["POST","/api/worker-groups",[],true],
   createWorkspace: ["POST","/api/workspaces",[],true],
   decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
+  decideAboutInterruptedRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/decide",["id","step"],true],
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
   declareServerSExpectedPorts: ["PUT","/api/environments/{id}/firewall/expected",["id"],true],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
@@ -15331,6 +15413,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listQueryFunctions: ["GET","/api/observe/editor/functions",[],false],
   listRecoveryPlanSVersions: ["GET","/api/recovery/plans/{id}/versions",["id"],false],
   listRecoveryPlans: ["GET","/api/recovery/plans",[],false],
+  listRecoveryRuns: ["GET","/api/recovery/runs",[],false],
   listRegistryRepositories: ["GET","/api/registries/{id}/repositories",["id"],false],
   listRemediationPlans: ["GET","/api/vulnerabilities/plans",[],false],
   listRemediationPlans2: ["GET","/api/compliance/plans",[],false],
@@ -15522,6 +15605,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   overrideFreezeWindows: ["POST","/api/changes/overrides",[],true],
   pageDockerContainers: ["GET","/api/environments/{id}/containers/page",["id"],false],
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  pauseRecoveryRun: ["POST","/api/recovery/runs/{id}/pause",["id"],true],
   pauseRule: ["POST","/api/observe/rules/{uid}/pause",["uid"],false],
   pinTimelineEvent: ["POST","/api/incidents/{id}/events/{event}/pin",["id","event"],true],
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
@@ -15561,6 +15645,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewScheduleOccurrences: ["POST","/api/schedules/preview",[],true],
   previewServerHostTargets: ["POST","/api/actions/host-targets",[],true],
   previewSourceSMapping: ["POST","/api/notify/sources/{id}/map-preview",["id"],true],
+  previewStartingRecoveryRun: ["GET","/api/recovery/plans/{id}/run-preview",["id"],false],
   previewStatusPageDesign: ["POST","/api/uptime/pages/{id}/design/preview",["id"],true],
   previewTakingOverComposeProject: ["GET","/api/environments/{id}/compose-projects/{project}/take-over",["id","project"],false],
   previewTelemetryReport: ["GET","/api/telemetry/preview",[],false],
@@ -15844,6 +15929,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
   readRecoveryPlan: ["GET","/api/recovery/plans/{id}",["id"],false],
   readRecoveryReadiness: ["GET","/api/recovery/overview",[],false],
+  readRecoveryRun: ["GET","/api/recovery/runs/{id}",["id"],false],
   readRecoverySettings: ["GET","/api/recovery/settings",[],false],
   readReleaseForWeManageItDesktop: ["GET","/api/desktop/release",[],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
@@ -16127,6 +16213,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreStatusPageDesignVersion: ["POST","/api/uptime/pages/{id}/design/versions/{version}/restore",["id","version"],false],
   restoreWebhookSourceFromTrash: ["POST","/api/notify/sources/{id}/restore",["id"],false],
   resubscribeExternalSubscriberSContactMethod: ["POST","/api/notify/subscribers/{id}/unsubscribes/{cid}/undo",["id","cid"],false],
+  resumeRecoveryRun: ["POST","/api/recovery/runs/{id}/resume",["id"],true],
   resumeRule: ["POST","/api/observe/rules/{uid}/resume",["uid"],false],
   resumeShareUser: ["POST","/api/share-users/{id}/resume",["id"],false],
   resumeStoppedCloudPool: ["POST","/api/cloud/pools/{id}/resume",["id"],false],
@@ -16134,6 +16221,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
+  retryRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/retry",["id","step"],true],
   returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
@@ -16162,6 +16250,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeYourCalendarSubscription: ["POST","/api/changes/ical-token/revoke",[],false],
   rollBackFirewallChange: ["POST","/api/firewall/changes/{id}/rollback",["id"],false],
   rollBackIntrusionDetectionRuleChange: ["POST","/api/firewall/ids/changes/{id}/rollback",["id"],false],
+  rollBackRecoveryRun: ["POST","/api/recovery/runs/{id}/rollback",["id"],true],
   rollBackSwarmService: ["POST","/api/swarms/{id}/services/{service}/rollback",["id","service"],false],
   rollProxmoxGuestBackToSnapshot: ["POST","/api/proxmox/{id}/guests/{vmid}/snapshots/{snapshot}/rollback",["id","vmid","snapshot"],true],
   rollTableBack: ["POST","/api/pipelines/{id}/rollback",["id"],true],
@@ -16338,6 +16427,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   simulateRoutes: ["POST","/api/notify/routes/simulate",[],true],
+  skipRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/skip",["id","step"],true],
   snapshotPlanSClaims: ["POST","/api/kubernetes-protection/{plan}/snapshot",["plan"],false],
   snoozeNotification: ["POST","/api/notifications/{id}/snooze",["id"],true],
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
@@ -16346,6 +16436,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
   startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
+  startRecoveryRun: ["POST","/api/recovery/plans/{id}/runs",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],

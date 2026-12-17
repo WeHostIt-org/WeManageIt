@@ -16263,6 +16263,123 @@ class Operations:
         """
         return self.call("GET", self._path("/api/recovery/plans/{id}/diff", {"id": id}), query, None)
 
+    def preview_starting_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview starting a recovery run.
+
+        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the plan's active run, and problems: why it cannot start now (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+
+        ``GET /api/recovery/plans/{id}/run-preview`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/recovery/plans/{id}/run-preview", {"id": id}), query, None)
+
+    def start_recovery_run(self, id: str, body: Any) -> Any:
+        """Start a recovery run.
+
+        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of changes.override; when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+
+        ``POST /api/recovery/plans/{id}/runs`` · requires administrator.
+        Body schema: ``RecoveryStartRun`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/plans/{id}/runs", {"id": id}), None, body)
+
+    def list_recovery_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List recovery runs.
+
+        Newest first. plan filters to one plan, active=true to runs that are not over. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage or recovery.run.
+
+        ``GET /api/recovery/runs`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/runs", query, None)
+
+    def read_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a recovery run.
+
+        The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete. 404 for a run of a plan that refers to anything the caller may not see.
+
+        ``GET /api/recovery/runs/{id}`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/recovery/runs/{id}", {"id": id}), query, None)
+
+    def pause_recovery_run(self, id: str, body: Any) -> Any:
+        """Pause a recovery run.
+
+        No new step starts; running steps finish. 409 unless the run is running, needs someone or is rolling back. Holders of recovery.run. Audited.
+
+        ``POST /api/recovery/runs/{id}/pause`` · requires administrator.
+        Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/pause", {"id": id}), None, body)
+
+    def resume_recovery_run(self, id: str, body: Any) -> Any:
+        """Resume a recovery run.
+
+        Goes on with the plan, or with the rollback when it had begun. Audited.
+
+        ``POST /api/recovery/runs/{id}/resume`` · requires administrator.
+        Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/resume", {"id": id}), None, body)
+
+    def cancel_recovery_run(self, id: str, body: Any) -> Any:
+        """Cancel a recovery run.
+
+        reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running and asked to stop (it may have partly run), and what never started. Stops nothing it may not stop. Audited.
+
+        ``POST /api/recovery/runs/{id}/cancel`` · requires administrator.
+        Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/cancel", {"id": id}), None, body)
+
+    def roll_back_recovery_run(self, id: str, body: Any) -> Any:
+        """Roll back a recovery run.
+
+        Runs the plan's rollback stages after a run failed, needs someone or was cancelled; steps not yet started are cancelled. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
+
+        ``POST /api/recovery/runs/{id}/rollback`` · requires administrator.
+        Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/rollback", {"id": id}), None, body)
+
+    def complete_manual_recovery_step(self, id: str, step: str, body: Any) -> Any:
+        """Complete a manual recovery step.
+
+        outcome is done or failed, with an optional note. Only the step's owner (or its stage's owner) or an administrator; a step without an owner, anyone who may run plans. Audited.
+
+        ``POST /api/recovery/runs/{id}/steps/{step}/complete`` · requires administrator.
+        Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/steps/{step}/complete", {"id": id, "step": step}), None, body)
+
+    def skip_recovery_step(self, id: str, step: str, body: Any) -> Any:
+        """Skip a recovery step.
+
+        note is the reason, required. For a step that is pending, failed, cancelled or waits for a decision. Audited.
+
+        ``POST /api/recovery/runs/{id}/steps/{step}/skip`` · requires administrator.
+        Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/steps/{step}/skip", {"id": id, "step": step}), None, body)
+
+    def retry_recovery_step(self, id: str, step: str, body: Any) -> Any:
+        """Retry a recovery step.
+
+        Runs a failed or cancelled step again. A destructive step needs its title in confirm and a recent sign-in. Audited.
+
+        ``POST /api/recovery/runs/{id}/steps/{step}/retry`` · requires administrator.
+        Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/steps/{step}/retry", {"id": id, "step": step}), None, body)
+
+    def decide_about_interrupted_recovery_step(self, id: str, step: str, body: Any) -> Any:
+        """Decide about an interrupted recovery step.
+
+        For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in). Audited.
+
+        ``POST /api/recovery/runs/{id}/steps/{step}/decide`` · requires administrator.
+        Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/runs/{id}/steps/{step}/decide", {"id": id, "step": step}), None, body)
+
     def list_what_plan_steps_may_refer_to(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List what plan steps may refer to.
 
