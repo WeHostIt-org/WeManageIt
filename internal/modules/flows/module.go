@@ -96,6 +96,9 @@ type Module struct {
 	testClient   *http.Client
 	// Alert raises alerts, for AI usage limits; nil sends none.
 	Alert func(ctx context.Context, e alerts.Event) error
+	// AIGate is the AI policy every model call asks first; nil allows
+	// them as before.
+	AIGate AIGate
 	// WMI is how WeManageIt nodes call Core; nil makes them unavailable.
 	WMI    *WMI
 	events eventIndex

@@ -27,7 +27,8 @@ func newAnthropic(base, model string, doer Doer) *claude {
 		option.WithBaseURL(base+"/"),
 		option.WithAPIKey(noKey),
 		option.WithHTTPClient(stripKeys{doer}),
-		option.WithMaxRetries(2),
+		// The caller retries, asking the AI policy before every attempt.
+		option.WithMaxRetries(0),
 	)
 	return &claude{client: c, model: model}
 }

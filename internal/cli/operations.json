@@ -8458,6 +8458,346 @@
     "Status": 204
   },
   {
+    "Name": "readAIKillSwitchState",
+    "Method": "GET",
+    "Path": "/api/ai/status",
+    "Title": "Read the AI kill switch state",
+    "Note": "Whether the kill switch is on, with its reason, who turned it on and when, and whether the caller holds Use AI. The kill switch details are returned only to people who hold Use AI and to administrators. Every page reads it for the kill switch banner.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIStatus",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAIOverview",
+    "Method": "GET",
+    "Path": "/api/ai/overview",
+    "Title": "Read the AI overview",
+    "Note": "The kill switch, the providers with whether the caller may use each (and why not), the caller's use this month and, for administrators and Manage AI holders, everyone's use, the number of permission rules and whether the one-time notice about Flows is due.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAIPolicy",
+    "Method": "GET",
+    "Path": "/api/ai/policy",
+    "Title": "Read the AI policy",
+    "Note": "Needs Manage AI (ai.manage) or administrator. The kill switch, how Flows' AI calls are decided (flowsMode policy or credentials), redaction defaults, the act tier, retention, and each provider's cloud use, groups, key mode, address, redaction and allowed models. Never a key.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIPolicyView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAIPolicy",
+    "Method": "PUT",
+    "Path": "/api/ai/policy",
+    "Title": "Change the AI policy",
+    "Note": "Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).",
+    "Access": "admin",
+    "Input": "AIPolicyInput",
+    "Output": "AIPolicyView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeProviderSAIPolicy",
+    "Method": "PUT",
+    "Path": "/api/ai/policy/providers/{provider}",
+    "Title": "Change a provider's AI policy",
+    "Note": "provider is its type (ai_anthropic, ai_ollama...). cloudMode none (the default: local only), all or groups (with groups, their IDs); keyMode per_user, group, global or disabled; models (an allow-list, empty is any) and defaultModel. Local-capable providers (ai_ollama, ai_openai_compatible) take an address: it is local only when every address it resolves to is private, and metadata addresses are refused (400). Cloud providers' addresses are fixed. Keys saved for another address stop working (keysStopped) until they are entered again. Enabling cloud use or a key mode needs a recent sign-in. Current version required. Audited.",
+    "Access": "admin",
+    "Input": "AIProviderPolicyInput",
+    "Output": "AIProviderPolicySaved",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "chooseHowFlowsAICallsAreDecided",
+    "Method": "POST",
+    "Path": "/api/ai/policy/flows",
+    "Title": "Choose how Flows' AI calls are decided",
+    "Note": "mode policy (Flows' model calls follow the AI policy, the default) or credentials (calls through workspaces' AI Credentials keep working as before the AI policy; needs a recent sign-in). Answers the one-time notice either way. Audited (ai.policy.update).",
+    "Access": "admin",
+    "Input": "AIFlowsModeInput",
+    "Output": "AIPolicyView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "turnAIKillSwitchOnOrOff",
+    "Method": "POST",
+    "Path": "/api/ai/kill-switch",
+    "Title": "Turn the AI kill switch on or off",
+    "Note": "On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).",
+    "Access": "admin",
+    "Input": "AIKillSwitchInput",
+    "Output": "AIPolicyView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAIProviders",
+    "Method": "GET",
+    "Path": "/api/ai/providers",
+    "Title": "List AI providers",
+    "Note": "Every provider with its adapter, whether it is local or cloud, its address, whether the caller may use it now (and why not) and the caller's own key's dates and last test. Administrators and Manage AI holders also see each provider's policy, its global and group keys' dates and tests, and how many people saved their own key. Never a key.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIProvider[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testAIProviderSKey",
+    "Method": "POST",
+    "Path": "/api/ai/providers/{provider}/test",
+    "Title": "Test an AI provider's key",
+    "Note": "source mine (the caller's own key; needs Use AI and the policy to allow the provider), global or group (administrators and Manage AI holders; refused while the kill switch is on) or none (a local provider without a key). Lists the provider's models with the stored key through the outbound guard (a local provider reaches only private addresses, a cloud provider only public ones, never metadata addresses, no redirects) and records the outcome on the key. A key saved for another address of the provider is not sent.",
+    "Access": "user",
+    "Input": "AIProviderTestInput",
+    "Output": "AIProviderTest",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAIProviderSModels",
+    "Method": "GET",
+    "Path": "/api/ai/providers/{provider}/models",
+    "Title": "List an AI provider's models",
+    "Note": "source and groupId as for the test. 502 with the provider's answer (never a key) when it refuses or cannot be reached.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIModel[]",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveGlobalOrGroupAIKey",
+    "Method": "PUT",
+    "Path": "/api/ai/keys/{provider}",
+    "Title": "Save a global or group AI key",
+    "Note": "scope global or group (with groupId). Sealed, bound to the provider's current address and never returned. Replacing a key rotates it. Needs a recent sign-in. Audited (ai.key.create or ai.key.rotate) without the key.",
+    "Access": "admin",
+    "Input": "AIKeyInput",
+    "Output": "AIKey",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeGlobalOrGroupAIKey",
+    "Method": "POST",
+    "Path": "/api/ai/keys/{id}/remove",
+    "Title": "Remove a global or group AI key",
+    "Note": "The key's value is destroyed and its record kept. People's own keys cannot be removed here (404). Audited (ai.key.remove).",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readMyAI",
+    "Method": "GET",
+    "Path": "/api/ai/me",
+    "Title": "Read My AI",
+    "Note": "The caller's providers and own keys (dates and last test, never a key), default models, use this month and the limits that apply to them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIMe",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveMyAIKey",
+    "Method": "PUT",
+    "Path": "/api/ai/me/keys/{provider}",
+    "Title": "Save my AI key",
+    "Note": "Needs Use AI and the provider's key mode Per User. Sealed, bound to the caller and the provider's current address, never returned, and never usable by anyone else, administrators included. Replacing it rotates it. Audited without the key.",
+    "Access": "user",
+    "Input": "AIKeyInput",
+    "Output": "AIKey",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeMyAIKey",
+    "Method": "POST",
+    "Path": "/api/ai/me/keys/{provider}/remove",
+    "Title": "Remove my AI key",
+    "Note": "The key's value is destroyed and its record kept. Audited (ai.key.remove).",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "testMyAIKey",
+    "Method": "POST",
+    "Path": "/api/ai/me/keys/{provider}/test",
+    "Title": "Test my AI key",
+    "Note": "As testing with source mine.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIProviderTest",
+    "Params": [
+      "provider"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeMyAISettings",
+    "Method": "PUT",
+    "Path": "/api/ai/me/settings",
+    "Title": "Change my AI settings",
+    "Note": "Needs Use AI. defaultModels maps a provider to the model the caller prefers.",
+    "Access": "user",
+    "Input": "AISettingsInput",
+    "Output": "AISettingsInput",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAIPermissionTree",
+    "Method": "GET",
+    "Path": "/api/ai/permissions/tree",
+    "Title": "Read the AI permission tree",
+    "Note": "Categories (workspaces) and their pages, the capabilities, the presets, and the layers the caller may change: their own; groups for administrators and Manage AI holders; the instance for administrators.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIPermissionTree",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAIPermissionRules",
+    "Method": "GET",
+    "Path": "/api/ai/permissions/rules",
+    "Title": "List AI permission rules",
+    "Note": "layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed. version is the tenant's rules version, which every change, preset and import names.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIRuleList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAIPermissionRules",
+    "Method": "PUT",
+    "Path": "/api/ai/permissions/rules",
+    "Title": "Change AI permission rules",
+    "Note": "Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction against the rules version named (409 when someone changed the rules since). A non-administrator may not allow, or remove a deny, for a group they belong to (403). Audited (ai.permissions.update) with each change's old and new value.",
+    "Access": "user",
+    "Input": "AIRulesInput",
+    "Output": "AIRulesChanged",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "previewAIPermissionChanges",
+    "Method": "POST",
+    "Path": "/api/ai/permissions/preview",
+    "Title": "Preview AI permission changes",
+    "Note": "What a change would do before it is applied: each rule's old and new value and the nodes below that keep rules of their own. Changes nothing.",
+    "Access": "user",
+    "Input": "AIRulesInput",
+    "Output": "AIRuleDiff[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "applyAIPermissionPreset",
+    "Method": "POST",
+    "Path": "/api/ai/permissions/preset",
+    "Title": "Apply an AI permission preset",
+    "Note": "preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Applying names the rules version (409 when stale); a non-administrator may not widen a group they belong to (403). Audited as a rules change.",
+    "Access": "user",
+    "Input": "AIPresetInput",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatAIMayDoHere",
+    "Method": "GET",
+    "Path": "/api/ai/permissions/effective",
+    "Title": "Read what AI may do here",
+    "Note": "node (workspace or workspace/page), optional capability, itemKind and itemId, tier and userId (another person: administrators and Manage AI holders only, to test as them). Each capability's decision and the layer and rule that decided. Unknown pages and capabilities are denied; nothing is allowed by default.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIEffective",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "exportAIPermissionRules",
+    "Method": "GET",
+    "Path": "/api/ai/permissions/export",
+    "Title": "Export the AI permission rules",
+    "Note": "The instance's and groups' rules as a definition (kind AIPermissions, version 1) with groups' names, to keep in Git or import elsewhere.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "AIPermissionsDefinition",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importAIPermissionRules",
+    "Method": "POST",
+    "Path": "/api/ai/permissions/import",
+    "Title": "Import AI permission rules",
+    "Note": "Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. One transaction against the rules version named (409 when stale). Audited as rules changes.",
+    "Access": "admin",
+    "Input": "AIPermissionsImport",
+    "Output": "AIRulesChanged",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readEveryoneSAIUsage",
+    "Method": "GET",
+    "Path": "/api/ai/usage/users",
+    "Title": "Read everyone's AI usage",
+    "Note": "Needs Manage AI or administrator. month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost per person, provider, model and feature, and the personal limits.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIUsersUsage",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setPersonalAILimit",
+    "Method": "PUT",
+    "Path": "/api/ai/limits/users",
+    "Title": "Set a personal AI limit",
+    "Note": "A monthly cap (capUsd) and token budget (tokens) for one person (userId; empty is everyone) and provider (empty is all); both null removes it. The lowest that applies wins, beside the workspace's limits. Audited (ai.limits.update).",
+    "Access": "admin",
+    "Input": "AIUserLimitInput",
+    "Output": "AIUserLimit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listPoolSDecisions",
     "Method": "GET",
     "Path": "/api/cloud/pools/{id}/events",
@@ -19016,6 +19356,18 @@
       "id",
       "node"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listWorkspaceSAIEvaluations",
+    "Method": "GET",
+    "Path": "/api/flows/ai/evaluations",
+    "Title": "List a workspace's AI evaluations",
+    "Note": "workspaceId (required). The Evaluations of every Flow in the workspace the caller may read, with their Flow's name and last run, for Artificial Intelligence → Evaluations. Members of the workspace only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "FlowWorkspaceEvaluation[]",
+    "Params": [],
     "Status": 200
   },
   {

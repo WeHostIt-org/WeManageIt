@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"wemanageit/internal/modules/credentials"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -501,7 +502,19 @@ const maxDepth = 5
 // and references followed, as user, who needs use access to every
 // resource involved. Secret values are hidden in job's output.
 func (m *Module) Resolve(ctx context.Context, workspace string, u platform.User, job, name string) (map[string]any, string, error) {
-	return m.resolve(ctx, workspace, u, job, name, nil)
+	return m.resolveOpen(ctx, workspace, u, job, name, nil)
+}
+
+// resolveOpen is resolve for every caller outside a model call: Actions,
+// scripts, Procedures, plugins and references. AI provider Credentials
+// are refused there, so their keys only ever reach a model call that the
+// AI policy allowed (Do, with credentials.PurposeAIModel).
+func (m *Module) resolveOpen(ctx context.Context, workspace string, u platform.User, job, name string, seen []string) (map[string]any, string, error) {
+	var typ string
+	if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE workspace_id::text=$1 AND name=$2`, workspace, name).Scan(&typ) == nil && credentials.IsAIType(typ) {
+		return nil, "", credentials.AIRefusal(name)
+	}
+	return m.resolve(ctx, workspace, u, job, name, seen)
 }
 
 func (m *Module) resolve(ctx context.Context, workspace string, u platform.User, job, name string, seen []string) (map[string]any, string, error) {
@@ -558,7 +571,7 @@ func (m *Module) resolve(ctx context.Context, workspace string, u platform.User,
 // the value must be hidden.
 func (m *Module) reference(ctx context.Context, workspace string, u platform.User, job, ref string, seen []string) (any, bool, error) {
 	if name, ok := strings.CutPrefix(ref, resPrefix); ok {
-		v, _, err := m.resolve(ctx, workspace, u, job, name, seen)
+		v, _, err := m.resolveOpen(ctx, workspace, u, job, name, seen)
 		return v, false, err
 	}
 	if backend, key, ok := splitSecret(ref); ok {

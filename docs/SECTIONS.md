@@ -93,7 +93,7 @@ Each event type belongs to the section of the page it is about:
 | Executions | Automation → Executions |
 | Procedures, Runbooks, Approvals, Flows | Automation → the page of that name |
 | Change freezes | Automation → Change Calendar |
-| AI usage limits | Automation → AI Usage |
+| AI usage limits | Artificial Intelligence → Usage |
 | Unreviewed runs blocked | Automation |
 | Cost budgets | Overview → Cost |
 | Notification sources rejecting requests | Notifications → Sources |

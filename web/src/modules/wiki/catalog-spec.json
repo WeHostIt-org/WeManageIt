@@ -362,12 +362,12 @@
         },
         {
           "file": "FLOWS-AI.md",
-          "label": "AI in Flows",
-          "pages": ["AI usage"]
+          "label": "AI in Flows"
         },
         {
           "file": "FLOW-EVALUATIONS.md",
-          "label": "Flow evaluations"
+          "label": "Flow evaluations",
+          "pages": ["AI evaluations"]
         },
         {
           "file": "FLOW-INSIGHTS.md",
@@ -719,6 +719,23 @@
             "Correlations",
             "Snapshots",
             "Grafana migration"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Artificial intelligence",
+      "entries": [
+        {
+          "file": "AI.md",
+          "label": "Artificial Intelligence",
+          "pages": [
+            "AI overview",
+            "My AI",
+            "AI providers",
+            "AI policy",
+            "AI permissions",
+            "AI usage"
           ]
         }
       ]
