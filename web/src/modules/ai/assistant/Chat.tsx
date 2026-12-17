@@ -27,6 +27,7 @@ import {
   type AIRequest,
   type AssistantState,
   type ChatMessage,
+  pageExtra,
   type PageContext,
 } from "./store";
 
@@ -103,6 +104,11 @@ function Message({ m, requests }: { m: ChatMessage; requests: AIRequest[] }) {
       {m.role === "user" && m.page && (
         <p className="ai-chat-meta">Shared: {m.page}</p>
       )}
+      {m.role === "user" && m.shared && (
+        <p className="ai-chat-meta">
+          Sent with what you chose to share for help (not kept here)
+        </p>
+      )}
     </li>
   );
 }
@@ -154,7 +160,9 @@ export function Chat({
     const t = text.trim();
     if (!t || live.running || !provider) return;
     setText("");
-    void send(t, provider, model, context);
+    // The page's item and filters go with its key and title (WMI-1913).
+    const extra = context ? pageExtra(context.node) : undefined;
+    void send(t, provider, model, context && { ...context, ...extra });
   }
   function keys(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

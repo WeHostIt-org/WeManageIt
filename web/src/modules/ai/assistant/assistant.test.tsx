@@ -9,7 +9,14 @@ import {
   parseBlocks,
   parseInline,
 } from "./markdown";
-import { bindAssistantUser, parseEvents, send, snapshot } from "./store";
+import {
+  bindAssistantUser,
+  pageExtra,
+  parseEvents,
+  send,
+  setPageExtra,
+  snapshot,
+} from "./store";
 import { isShortcut } from "./AssistantButton";
 
 const html = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
@@ -202,6 +209,66 @@ test("another person signing in ends the reply and forgets the conversation", as
         c.startsWith("GET /api/ai/assistant/conversations/c1"),
       ),
     );
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("pages share their item and filters until they close", () => {
+  setPageExtra("automation/executions", {
+    filters: { filter: "state:failed" },
+    item: { kind: "execution", id: "r1", name: "r1" },
+  });
+  assert.equal(
+    pageExtra("automation/executions")?.filters?.filter,
+    "state:failed",
+  );
+  assert.equal(pageExtra("infrastructure/containers"), undefined);
+  setPageExtra("automation/executions", null);
+  assert.equal(pageExtra("automation/executions"), undefined);
+});
+
+test("help sends the preview's id and only the parts kept", async () => {
+  const bodies: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    if (input.endsWith("/messages")) {
+      bodies.push(String(init?.body ?? ""));
+      return new Response(
+        new ReadableStream({
+          start(c) {
+            c.close();
+          },
+        }),
+        { status: 200 },
+      );
+    }
+    return new Response(
+      JSON.stringify({
+        id: "c2",
+        title: "",
+        provider: "",
+        model: "",
+        messages: [],
+        requests: [],
+        running: false,
+        createdAt: "",
+        updatedAt: "",
+      }),
+      { status: 201 },
+    );
+  }) as typeof fetch;
+  try {
+    bindAssistantUser("person-c");
+    await send("Explain these logs", "ai_ollama", "fake", undefined, {
+      shareId: "s1",
+      parts: ["logs"],
+    });
+    const sent = JSON.parse(bodies[0]) as {
+      help?: { shareId: string; parts: string[] };
+    };
+    assert.equal(sent.help?.shareId, "s1");
+    assert.equal(sent.help?.parts.join(","), "logs");
   } finally {
     globalThis.fetch = real;
   }

@@ -37,6 +37,8 @@ import ObserveTab from "./ObserveTab";
 import { poll } from "../../lib/poll";
 import { formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { AICanReadLogs, AIHelpButton } from "../ai/assistant/AIHelp";
+import { setPageExtra } from "../ai/assistant/store";
 
 export type ContainerSummary = {
   id: string;
@@ -139,6 +141,13 @@ export default function ContainerWorkspace({
   // the instance (and its ID) under the same name.
   const [cid, setCid] = useState("");
   const base = `${list}/${cid}`;
+  // The assistant knows which container the page shows (WMI-1913).
+  useEffect(() => {
+    setPageExtra("infrastructure/containers", {
+      item: { kind: "container", id: name, name },
+    });
+    return () => setPageExtra("infrastructure/containers", null);
+  }, [name]);
   const load = () =>
     api<
       {
@@ -535,18 +544,32 @@ export default function ContainerWorkspace({
         {active === "logs" && canLogs && cid && (
           <Panel
             title="Logs"
-            meta={`${name} on ${environment.name}`}
+            meta={
+              <>
+                {`${name} on ${environment.name}`}{" "}
+                <AICanReadLogs item={{ kind: "container", id: name, name }} />
+              </>
+            }
             action={
-              <a
-                className="button ox-explore-link"
-                href={exploreFor(
-                  { environment: environment.id, container: name },
-                  "logs",
-                )}
-              >
-                <Compass size={15} aria-hidden="true" />
-                Open in Explore
-              </a>
+              <span className="toolbar">
+                <AIHelpButton
+                  kind="logs"
+                  node="infrastructure/containers"
+                  title={name}
+                  item={{ kind: "container", id: name, name }}
+                  logs={{ server: environment.id, container: name }}
+                />
+                <a
+                  className="button ox-explore-link"
+                  href={exploreFor(
+                    { environment: environment.id, container: name },
+                    "logs",
+                  )}
+                >
+                  <Compass size={15} aria-hidden="true" />
+                  Open in Explore
+                </a>
+              </span>
             }
           >
             <LogViewer title={`${name} Logs`} path={base + "/logs"} />

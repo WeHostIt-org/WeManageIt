@@ -1,6 +1,6 @@
 // AI Policy (docs/AI.md): the kill switch, how Flows' AI calls are
-// decided, redaction defaults, the act tier and how long conversations are
-// kept. Administrators change it; Manage AI holders read it.
+// decided, redaction defaults, the act tier, how long conversations are
+// kept, and Error Help and logs for AI (docs/AI-ASSISTANT.md). Administrators change it; Manage AI holders read it.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
@@ -33,6 +33,13 @@ export default function AIPolicy() {
   const [patterns, setPatterns] = useState("");
   const [act, setAct] = useState(false);
   const [days, setDays] = useState(90);
+  const [help, setHelp] = useState({
+    errorHelp: false,
+    containerLogs: false,
+    logLines: 200,
+    logMinutes: 60,
+    logReadsPerHour: 30,
+  });
   const [reason, setReason] = useState("");
   const load = useCallback(async () => {
     try {
@@ -42,6 +49,13 @@ export default function AIPolicy() {
       setPatterns(v.redaction.patterns.join("\n"));
       setAct(v.actEnabled);
       setDays(v.retentionDays);
+      setHelp({
+        errorHelp: v.errorHelp,
+        containerLogs: v.containerLogs,
+        logLines: v.logLines,
+        logMinutes: v.logMinutes,
+        logReadsPerHour: v.logReadsPerHour,
+      });
       setError("");
     } catch (e) {
       setError(message(e));
@@ -95,6 +109,7 @@ export default function AIPolicy() {
         redaction: { ...red, patterns: list },
         actEnabled: act,
         retentionDays: days,
+        ...help,
         version: p.version,
       });
       setP(v);
@@ -255,6 +270,82 @@ export default function AIPolicy() {
                     onChange={(e) => setDays(Number(e.target.value))}
                   />
                 </Field>
+              </Panel>
+              <Panel title="Error Help And Logs">
+                <HelpTip doc="ai.assistant" section="Error Help And Logs">
+                  Both are off until you turn them on here. Permission rules
+                  then decide where, down to one container, and people can turn
+                  Error Help off for themselves. Nothing is sent until a person
+                  has seen what will be shared and sends it.
+                </HelpTip>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={help.errorHelp}
+                    disabled={!edit}
+                    onChange={(e) =>
+                      setHelp({ ...help, errorHelp: e.target.checked })
+                    }
+                  />
+                  Offer Help With AI on errors and failed runs
+                </label>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={help.containerLogs}
+                    disabled={!edit}
+                    onChange={(e) =>
+                      setHelp({ ...help, containerLogs: e.target.checked })
+                    }
+                  />
+                  Let AI read logs people can read
+                </label>
+                <p className="help-text small">
+                  Logs are read as the person, only where they could read them
+                  on the page, and every read is audited without its content.
+                  This also covers AI clients over MCP.
+                </p>
+                <div className="ai-help-limits">
+                  <Field label="Log Lines Per Read">
+                    <input
+                      type="number"
+                      min={10}
+                      max={1000}
+                      value={help.logLines}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({ ...help, logLines: Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                  <Field label="Log Window (Minutes)">
+                    <input
+                      type="number"
+                      min={1}
+                      max={1440}
+                      value={help.logMinutes}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({ ...help, logMinutes: Number(e.target.value) })
+                      }
+                    />
+                  </Field>
+                  <Field label="Log Reads Per Person Per Hour">
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={help.logReadsPerHour}
+                      disabled={!edit}
+                      onChange={(e) =>
+                        setHelp({
+                          ...help,
+                          logReadsPerHour: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </Field>
+                </div>
                 {edit && (
                   <div className="form-actions">
                     <button type="submit" className="primary">
