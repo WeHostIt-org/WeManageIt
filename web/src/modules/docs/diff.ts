@@ -238,3 +238,10 @@ export function merge3(
 /** hasConflictMarkers says a text still holds an unresolved merge. */
 export const hasConflictMarkers = (s: string) =>
   /^<{7} .*$[\s\S]*?^={7}$[\s\S]*?^>{7} .*$/m.test(s);
+
+/** mergeDraft brings a draft made from an older revision up to date: the
+ * version it began from is the common ancestor, so changes others saved
+ * since are kept, and only lines both changed conflict. */
+export function mergeDraft(ancestor: string, draft: string, current: string) {
+  return merge3(ancestor, draft, current);
+}

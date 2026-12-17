@@ -835,6 +835,12 @@ export function MovePage({
           <option value={siblings.length}>At the End</option>
         </select>
       </Field>
+      <p className="docs-muted">
+        Moving a page under another changes the rights it inherits from the
+        pages above it. Such a move needs Admin on the page and on the new
+        place, and never gives you more access than you have now. Pages nest at
+        most 20 deep.
+      </p>
       <p className="help-text">
         The page's old address keeps working and leads here.
       </p>

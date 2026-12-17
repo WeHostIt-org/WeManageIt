@@ -10,6 +10,8 @@ export type DocsSettings = {
   defaultVisibility: "restricted" | "internal";
   maxPageKb: number;
   maxImageMb: number;
+  maxPageImagesMb: number;
+  maxSpaceImagesMb: number;
   autosaveSeconds: number;
   version: number;
   updatedBy: string;
@@ -135,6 +137,9 @@ export type TrashItem = {
   pages: number;
   deletedAt: string;
   deletedBy: string;
+  // parentInTrash: the page above it is in the trash too, so it returns
+  // with it or at a place chosen for it.
+  parentInTrash: boolean;
 };
 
 export type Trash = { spaces: Space[]; pages: TrashItem[] };
@@ -286,9 +291,30 @@ export function linkTarget(href: string, from: string): LinkTarget {
 /** childrenOf orders a tree's pages under each parent ("" is the top). */
 export function childrenOf(nodes: TreeNode[]) {
   const out = new Map<string, TreeNode[]>();
-  const ids = new Set(nodes.map((n) => n.id));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  // A page in a loop of parents (which Core no longer lets happen) hangs
+  // at the top, so every page is shown once and no walk goes round.
+  const parent = new Map<string, string>();
+  for (const n of nodes)
+    parent.set(n.id, n.parentId && byId.has(n.parentId) ? n.parentId : "");
+  const settled = new Set<string>([""]);
   for (const n of nodes) {
-    const p = n.parentId && ids.has(n.parentId) ? n.parentId : "";
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let cur = n.id;
+    while (!settled.has(cur)) {
+      if (onPath.has(cur)) {
+        parent.set(cur, "");
+        break;
+      }
+      onPath.add(cur);
+      path.push(cur);
+      cur = parent.get(cur) ?? "";
+    }
+    for (const id of path) settled.add(id);
+  }
+  for (const n of nodes) {
+    const p = parent.get(n.id) ?? "";
     out.set(p, [...(out.get(p) ?? []), n]);
   }
   for (const list of out.values())
@@ -297,6 +323,23 @@ export function childrenOf(nodes: TreeNode[]) {
         a.position - b.position ||
         a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
     );
+  return out;
+}
+
+/** ancestors is a page and the pages above it, nearest first, stopping at
+ * a loop. */
+export function ancestors(nodes: TreeNode[], id: string): string[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (
+    let n = byId.get(id);
+    n && !seen.has(n.id);
+    n = byId.get(n.parentId ?? "")
+  ) {
+    seen.add(n.id);
+    out.push(n.id);
+  }
   return out;
 }
 
@@ -313,8 +356,7 @@ export function dropFor(
   if (moving === target) return null;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   // Never under itself.
-  for (let cur = byId.get(target); cur; cur = byId.get(cur.parentId ?? ""))
-    if (cur.id === moving) return null;
+  if (ancestors(nodes, target).includes(moving)) return null;
   const kids = childrenOf(nodes);
   if (where === "inside")
     return {

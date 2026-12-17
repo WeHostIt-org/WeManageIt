@@ -7,7 +7,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+
 import {
   Bold,
   Code,
@@ -32,11 +32,16 @@ import { Button } from "../../components/Button";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { ErrorBox, Field, Modal } from "../../components/ui";
 import { Ago } from "../../components/workspace";
-import type { Draft, DocsSettings, Page } from "./model";
+import type { Draft, DocsSettings, Page, Version } from "./model";
 import { slugify } from "./model";
-import { hasConflictMarkers, merge3 } from "./diff";
-import { DocsMarkdown } from "./render";
-import { markdownFromDom } from "./visual";
+import { hasConflictMarkers, merge3, mergeDraft } from "./diff";
+import { DocsMarkdown, visualMarkup } from "./render";
+import {
+  drawVisual as drawBlocks,
+  readVisual as readBlocks,
+  type VisualModel,
+} from "./visual";
+import { blockRanges } from "../wiki/markdown";
 import { errorOf, Notice } from "./ui";
 
 type Mode = "write" | "split" | "preview" | "visual";
@@ -135,6 +140,11 @@ export function Editor({
   const visual = useRef<HTMLDivElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const mergedRef = useRef<HTMLDivElement>(null);
+  // model is what Visual mode drew: each block's source and markup, so
+  // untouched blocks read back exactly as they were.
+  const model = useRef<VisualModel | null>(null);
+  // selectAfter is source to select once Write mode shows (Edit In Write).
+  const selectAfter = useRef<string | null>(null);
   const dirty =
     title !== base.title || body !== base.body || slug !== page.slug;
   const dirtyRef = useRef(dirty);
@@ -200,8 +210,11 @@ export function Editor({
     (source: string) => {
       if (!visual.current) return;
       // The safe renderer builds the markup (text is escaped by React).
-      visual.current.innerHTML = renderToStaticMarkup(
-        <DocsMarkdown source={source} view={{ ...view, visual: true }} />,
+      model.current = drawBlocks(
+        visual.current,
+        source,
+        blockRanges(source),
+        (md) => visualMarkup(md, view),
       );
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,6 +223,15 @@ export function Editor({
 
   useEffect(() => {
     if (mode === "visual") drawVisual(body);
+    const pick = selectAfter.current;
+    if (mode !== "visual" && pick !== null && area.current) {
+      selectAfter.current = null;
+      const at = area.current.value.indexOf(pick);
+      if (at >= 0) {
+        area.current.focus();
+        area.current.setSelectionRange(at, at + pick.length);
+      }
+    }
     // Drawn when Visual opens; typing there updates body from the page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
@@ -224,12 +246,17 @@ export function Editor({
     }
   }
 
-  const readVisual = () => {
-    const root =
-      (visual.current?.firstElementChild as HTMLElement | null) ??
-      visual.current;
-    return root ? markdownFromDom(root) : body;
-  };
+  const readVisual = () =>
+    visual.current && model.current
+      ? readBlocks(visual.current, model.current)
+      : body;
+
+  // A block Visual mode cannot carry over unchanged is edited in Write,
+  // with its text selected.
+  function editInWrite(k: number) {
+    selectAfter.current = model.current?.blocks[k]?.source ?? null;
+    chooseMode("write");
+  }
 
   // --- Write mode edits ---------------------------------------------------
 
@@ -417,9 +444,38 @@ export function Editor({
 
   function onDrop(e: DragEvent) {
     const files = Array.from(e.dataTransfer.files);
-    if (!files.length) return;
+    if (files.length) {
+      e.preventDefault();
+      void upload(files);
+      return;
+    }
+    if (mode !== "visual") return;
+    // Dropped content is taken in as its text only, never its markup.
     e.preventDefault();
-    void upload(files);
+    const text = e.dataTransfer.getData("text/plain");
+    if (!text) return;
+    const doc = document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      caretPositionFromPoint?: (
+        x: number,
+        y: number,
+      ) => { offsetNode: Node; offset: number } | null;
+    };
+    let range = doc.caretRangeFromPoint?.(e.clientX, e.clientY) ?? null;
+    if (!range) {
+      const p = doc.caretPositionFromPoint?.(e.clientX, e.clientY);
+      if (p) {
+        range = document.createRange();
+        range.setStart(p.offsetNode, p.offset);
+      }
+    }
+    if (range) {
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+    document.execCommand("insertText", false, text);
+    setBody(readVisual());
   }
 
   // --- Saving -------------------------------------------------------------
@@ -478,18 +534,38 @@ export function Editor({
     }
   }
 
-  function restoreDraft(d: Draft) {
-    setTitle(d.title || title);
-    if (d.baseRevision === base.revision) setBody(d.body);
-    else {
-      // The page moved on since the draft: merge like a crossed save.
-      const m = merge3(base.body, d.body, page.body);
-      setBody(m.text);
-      if (!m.clean)
-        setMerged({ conflicts: m.conflicts, by: page.updatedByName });
+  async function restoreDraft(d: Draft) {
+    let text = d.body;
+    let conflicts = 0;
+    if (d.baseRevision !== base.revision) {
+      // The page moved on since the draft began: merge the draft with the
+      // saved page, the version the draft began from as their common
+      // ancestor, so others' saves since are kept.
+      let ancestor: string;
+      try {
+        const v = await api<Version>(
+          `/docs/pages/${page.id}/versions/${d.baseRevision}`,
+        );
+        ancestor = v.body ?? "";
+      } catch (e) {
+        setError(
+          "The draft could not be merged with the saved page: " + message(e),
+        );
+        return;
+      }
+      const m = mergeDraft(ancestor, d.body, base.body);
+      text = m.text;
+      conflicts = m.clean ? 0 : m.conflicts;
+      setMerged({ conflicts, by: page.updatedByName });
     }
-    if (mode === "visual") drawVisual(d.body);
+    setTitle(d.title || title);
+    setBody(text);
     setDraft(null);
+    // Conflict markers are edited in Write; otherwise Visual shows the
+    // merged text.
+    if (conflicts && mode === "visual") {
+      setMode("write");
+    } else if (mode === "visual") drawVisual(text);
   }
 
   function onKeyDown(e: KeyboardEvent) {
@@ -526,7 +602,7 @@ export function Editor({
             <Ago at={draft.savedAt} />.
           </p>
           <div className="docs-actions">
-            <button type="button" onClick={() => restoreDraft(draft)}>
+            <button type="button" onClick={() => void restoreDraft(draft)}>
               Restore Draft
             </button>
             <button type="button" onClick={() => void discardDraft()}>
@@ -641,6 +717,14 @@ export function Editor({
             onInput={() => setBody(readVisual())}
             onPaste={onPaste}
             onDrop={onDrop}
+            onClick={(e) => {
+              const b = (e.target as HTMLElement).closest<HTMLElement>(
+                "[data-edit-block]",
+              );
+              if (!b) return;
+              e.preventDefault();
+              editInWrite(Number(b.dataset.editBlock));
+            }}
           />
         )}
       </div>

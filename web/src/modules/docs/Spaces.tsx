@@ -29,6 +29,7 @@ import RowMenu, { type RowAction } from "../../components/RowMenu";
 import { Empty, ErrorBox, SectionTitle } from "../../components/ui";
 import { Ago, Breadcrumbs } from "../../components/workspace";
 import {
+  ancestors,
   childrenOf,
   docsHash,
   dropFor,
@@ -888,11 +889,7 @@ function Tree({
   const dragging = useRef("");
   // The current page's ancestors stay open.
   const open = useMemo(() => {
-    const byId = new Map(nodes.map((n) => [n.id, n]));
-    const out = new Set<string>();
-    for (let n = byId.get(current ?? ""); n; n = byId.get(n.parentId ?? ""))
-      out.add(n.id);
-    return out;
+    return new Set(ancestors(nodes, current ?? ""));
   }, [nodes, current]);
   function whereOf(e: DragEvent<HTMLElement>): Where {
     const r = e.currentTarget.getBoundingClientRect();
