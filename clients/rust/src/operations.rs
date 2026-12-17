@@ -16758,6 +16758,226 @@ impl Client {
         self.call("POST", "/api/backup-gate/check", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read recovery readiness.
+    ///
+    /// The readiness score of the services the caller may see that need their data back, every point lost by finding (the losses add up to what the score lost), counts by state, the ten least ready services and when the facts were collected. score is null with nothing to judge. stale is true when the facts are more than three intervals old: every service then reads as unknown. Administrators and holders of recovery.view or recovery.manage; services follow the caller's read permissions, also for counts.
+    ///
+    /// `GET /api/recovery/overview` · requires administrator.
+    pub async fn read_recovery_readiness(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/overview", query, None).await
+    }
+
+    /// List services and their recovery coverage.
+    ///
+    /// Every service the caller may see (Servers, stacks, databases, Proxmox guests, Kubernetes namespaces in scope), judged against its objectives: protection (protected, partial, none, unknown, stateless, excluded), data age against the RPO, restore evidence (only passed restore tests, Proxmox verifications or restores and Kubernetes drills or restores count), copies, sites and findings with the points each took. Policies the caller may not open are listed without a name (hidden). Least ready first.
+    ///
+    /// `GET /api/recovery/services` · requires administrator.
+    pub async fn list_services_and_their_recovery_coverage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/services", query, None).await
+    }
+
+    /// Change recovery objectives.
+    ///
+    /// Up to 500 services at once, all or none. version is each objective's current version (0 to create); a changed version answers 409. rtoMinutes and rpoMinutes are 0 (not set) to 525600; excluded takes a service out of scope. A service the caller may not see answers 404 like one that does not exist. Administrators and holders of recovery.manage. Audited as recovery.objectives.update.
+    ///
+    /// `PUT /api/recovery/objectives` · requires administrator.
+    ///
+    /// Body schema: `RecoveryObjectivesInput` in the OpenAPI contract.
+    pub async fn change_recovery_objectives<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/objectives", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Evaluate recovery coverage now.
+    ///
+    /// Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.
+    ///
+    /// `POST /api/recovery/evaluate` · requires administrator.
+    pub async fn evaluate_recovery_coverage_now(&self) -> Result<Value> {
+        self.call("POST", "/api/recovery/evaluate", &[], None).await
+    }
+
+    /// Read recovery settings.
+    ///
+    /// Kinds of service in scope, the collection interval, how recent restore evidence must be, the alert switches and the site of each place copies are kept, with those places. Administrators only.
+    ///
+    /// `GET /api/recovery/settings` · requires administrator.
+    pub async fn read_recovery_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/settings", query, None).await
+    }
+
+    /// Change recovery settings.
+    ///
+    /// Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included.
+    ///
+    /// `PUT /api/recovery/settings` · requires administrator.
+    ///
+    /// Body schema: `RecoverySettings` in the OpenAPI contract.
+    pub async fn change_recovery_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List recovery plans.
+    ///
+    /// Plans that refer only to services, Servers, policies, Actions, Procedures, Flows, Runbooks and Credentials the caller may see; others are left out, also from counts. A plan naming a service that is no longer in the coverage facts is shown to administrators only. archived=true lists archived plans. Pages by name: limit (1 to 500, default 100) and after, the next value of the page before; next is empty on the last page. Administrators and holders of recovery.view or recovery.manage.
+    ///
+    /// `GET /api/recovery/plans` · requires administrator.
+    pub async fn list_recovery_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/plans", query, None).await
+    }
+
+    /// Create a recovery plan.
+    ///
+    /// From a definition, or drafted from services (one stage per level of the service map, a restore step per service where a backup policy the caller may use protects it). Every reference must exist and be the caller's to use (run an Action, Procedure or Flow; use a Credential; see a Runbook, policy, Server or service); otherwise 400 reads the same whether it is missing or hidden. Values that look like secrets are refused, also when a name says what they are (password=...): steps hold Credential IDs, never values. A definition is at most 512 KiB, and the number of plans is capped by maxPlans in Recovery settings. Administrators and holders of recovery.manage. Audited.
+    ///
+    /// `POST /api/recovery/plans` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPlanInput` in the OpenAPI contract.
+    pub async fn create_recovery_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a recovery plan from YAML.
+    ///
+    /// One YAML document of kind wemanageit.recovery-plan/v1: at most 512 KiB, 12 levels and 50000 nodes, no anchors or aliases, only known fields and step types. References are checked as on create. Audited as recovery.plan.import.
+    ///
+    /// `POST /api/recovery/plans/import` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPlanImport` in the OpenAPI contract.
+    pub async fn import_recovery_plan_from_y_a_m_l<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/plans/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a recovery plan from a runbook.
+    ///
+    /// A stage per section of the Runbook's published version; Action, Procedure and Flow steps the caller may run stay runnable, every other step becomes a manual step with the runbook's text. Text that looks like a secret is masked. 404 for a Runbook the caller may not see. Audited as recovery.plan.import.
+    ///
+    /// `POST /api/recovery/plans/import-runbook` · requires administrator.
+    ///
+    /// Body schema: `RecoveryRunbookImport` in the OpenAPI contract.
+    pub async fn import_recovery_plan_from_runbook<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/plans/import-runbook", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a recovery plan.
+    ///
+    /// The draft, the published version number, a publish waiting for approval (canApprove says whether the caller may answer it), and refs: the name of each thing the plan refers to, whether it is missing and whether the caller may use it. 404 for a plan that refers to anything the caller may not see, like one that does not exist.
+    ///
+    /// `GET /api/recovery/plans/{id}` · requires administrator.
+    pub async fn read_recovery_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a recovery plan's draft.
+    ///
+    /// version is the plan's current version; a changed version answers 409, an archived plan 409, and a plan whose publish waits for approval 409 until the publish is withdrawn or answered. Each step added or changed must refer only to what the caller may use. A step counts as changed when a variable or environment value it uses, its stage, its order or what it waits for changes, so moving a reference to another step needs the right to use it. Audited with the changes.
+    ///
+    /// `PUT /api/recovery/plans/{id}` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPlanUpdate` in the OpenAPI contract.
+    pub async fn change_recovery_plan_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/recovery/plans/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a recovery plan.
+    ///
+    /// Withdraws a publish waiting for approval. Plans are never deleted; restore brings one back. Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/archive` · requires administrator.
+    ///
+    /// Body schema: `RecoveryVersion` in the OpenAPI contract.
+    pub async fn archive_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/archive", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore an archived recovery plan.
+    ///
+    /// Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/restore` · requires administrator.
+    ///
+    /// Body schema: `RecoveryVersion` in the OpenAPI contract.
+    pub async fn restore_archived_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Dry-run a recovery plan.
+    ///
+    /// Runs nothing. Checks the draft (or version: a number or pending) in an environment: references exist and the caller may use them, Runbooks are published, restore steps' backups have a copy and restore evidence, target Servers are known, every variable used has a value, and the service map's order is kept. Errors block publishing; warnings do not. With missing or old coverage facts backups are not checked, and it says so.
+    ///
+    /// `POST /api/recovery/plans/{id}/validate` · requires administrator.
+    ///
+    /// Body schema: `RecoveryValidateInput` in the OpenAPI contract.
+    pub async fn dry_run_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/validate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Suggest step dependencies.
+    ///
+    /// From the service map: a step for a service should wait for the steps of the services it depends on (its database, its Server, a stack it calls). Only services the caller may see.
+    ///
+    /// `GET /api/recovery/plans/{id}/suggestions` · requires administrator.
+    pub async fn suggest_step_dependencies(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/suggestions", &[("id", id)]), query, None).await
+    }
+
+    /// Publish a recovery plan.
+    ///
+    /// Publishes the draft as the next version when the dry run finds no errors in any environment; 400 otherwise or when nothing changed; 403 when the caller may not use everything the plan refers to. When the settings ask for an Approval it answers 202 with state pending: the plan keeps the definition it asked to publish, with a hash of it, and the draft is locked until the publish is answered or withdrawn. It is published once approved by an administrator or a holder of recovery.approve who may see the whole plan, never by whoever asked or last changed the draft unless self-approval is on; the approval is refused while a reference is missing or the dry run of the waiting version finds errors, and a waiting version that no longer matches its hash is dropped, not published. Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/publish` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPublishInput` in the OpenAPI contract.
+    pub async fn publish_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Withdraw a publish waiting for approval.
+    ///
+    /// Cancels the Approval. Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/withdraw` · requires administrator.
+    ///
+    /// Body schema: `RecoveryVersion` in the OpenAPI contract.
+    pub async fn withdraw_publish_waiting_for_approval<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/withdraw", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a recovery plan's versions.
+    ///
+    /// Published versions, newest first, with change note, publisher and approver. Versions are never changed or deleted.
+    ///
+    /// `GET /api/recovery/plans/{id}/versions` · requires administrator.
+    pub async fn list_recovery_plan_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a version of a recovery plan.
+    ///
+    /// version is a number, draft or pending. 404 when it refers to anything the caller may not see.
+    ///
+    /// `GET /api/recovery/plans/{id}/versions/{version}` · requires administrator.
+    pub async fn read_version_of_recovery_plan(&self, id: &str, version: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/versions/{version}", &[("id", id), ("version", version)]), query, None).await
+    }
+
+    /// Compare two versions of a recovery plan.
+    ///
+    /// from and to are version numbers, draft or pending (from empty compares with nothing; to defaults to draft). Each change names what changed, which fields and their values before and after (values that look like secrets are masked). Only for callers who may see the plan.
+    ///
+    /// `GET /api/recovery/plans/{id}/diff` · requires administrator.
+    pub async fn compare_two_versions_of_recovery_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/diff", &[("id", id)]), query, None).await
+    }
+
+    /// List what plan steps may refer to.
+    ///
+    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.
+    ///
+    /// `GET /api/recovery/catalog` · requires administrator.
+    pub async fn list_what_plan_steps_may_refer_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/catalog", query, None).await
+    }
+
     /// Read backup coverage.
     ///
     /// For each agent server: the server, its Docker volumes and containers (through their volume and bind mounts), the enabled policies covering each, the latest successful copy and passed restore test, and a status: protected, unverified (no passed restore test within verifyDays, default 30), stale (no copy within staleHours, default 48), unprotected, or stateless. totals counts them.

@@ -128,6 +128,8 @@ export const alertTypes: [string, string][] = [
   ["firewall_ids", "Firewall intrusion detection alert"],
   ["firewall_response", "Firewall active response problem"],
   ["database", "Database alert rule"],
+  ["recovery_rpo_breach", "Recovery RPO missed"],
+  ["recovery_untested", "Recovery not restore-tested"],
   ["change_freeze", "Change freeze started or overridden"],
   ["cost_budget", "Cost budget or cost source"],
   ["ai_usage", "AI usage limit"],
