@@ -213,6 +213,87 @@ func TestAsyncAgentSlowPoll(t *testing.T) {
 	}
 }
 
+// latePolls holds the first poll after each check-in, as a busy server
+// starts it late, and tracks the polls under way.
+type latePolls struct {
+	next    http.RoundTripper
+	delay   time.Duration
+	mu      sync.Mutex
+	checked bool
+	// open counts polls under way (held ones too); quiet counts the
+	// check-ins since the last poll ended.
+	open, quiet int
+}
+
+func (l *latePolls) RoundTrip(r *http.Request) (*http.Response, error) {
+	poll := strings.HasSuffix(r.URL.Path, "/poll")
+	l.mu.Lock()
+	hold := false
+	switch {
+	case strings.HasSuffix(r.URL.Path, "/checkin"):
+		l.checked = true
+		l.quiet++
+	case poll:
+		hold, l.checked = l.checked, false
+		l.open++
+	}
+	l.mu.Unlock()
+	if hold {
+		time.Sleep(l.delay)
+	}
+	res, err := l.next.RoundTrip(r)
+	if poll {
+		l.mu.Lock()
+		l.open--
+		l.quiet = 0
+		l.mu.Unlock()
+	}
+	return res, err
+}
+
+// settled reports that the agent only checks in: no poll under way, and
+// two check-ins since the last one ended that did not wake it.
+func (l *latePolls) settled() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.open == 0 && l.quiet >= 2
+}
+
+// TestAsyncAgentLateWake: an asynchronous agent that starts polling late
+// after the check-in that woke it still gets Core's full idle time, rather
+// than being sent straight back to sleep.
+func TestAsyncAgentLateWake(t *testing.T) {
+	var late *latePolls
+	ctx, core, client, _ := startAgent(t, func(c *Client, core *agents.Module) {
+		async(c, core)
+		core.IdleSleep = 2 * time.Second
+		late = &latePolls{next: c.http.Transport, delay: 3 * core.IdleSleep}
+		c.http.Transport = late
+	})
+	id := client.identity.ID
+	// Asleep with no poll under way when Core wakes it: the next poll
+	// starts after the check-in that wakes it.
+	eventually(t, "the agent to sleep", func() bool { return late.settled() && core.Asleep(ctx, id) })
+	if err := core.Wake(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	waitFor := func(what string, ok func() bool, limit time.Duration) {
+		t.Helper()
+		for deadline := time.Now().Add(limit); !ok(); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("timed out waiting for %s", what)
+			}
+		}
+	}
+	waitFor("the agent to wake", func() bool { return !core.Asleep(ctx, id) }, 30*time.Second)
+	// Awake for longer than the grace after a poll: the poll stays open.
+	for until := time.Now().Add(core.IdleSleep / 2); time.Now().Before(until); time.Sleep(20 * time.Millisecond) {
+		if core.Asleep(ctx, id) {
+			t.Fatal("the agent was sent back to sleep as soon as it polled")
+		}
+	}
+}
+
 // TestKubernetesAgent runs the agent in Kubernetes mode against a fake API
 // server with a service account token: enrollment creates a Kubernetes
 // environment, reads are proxied read-only, and async snapshots answer while

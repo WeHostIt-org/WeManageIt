@@ -75,12 +75,6 @@ func (m *Module) asleep(c connection, id string) bool {
 	return open == 0 && time.Since(last) > m.awakeGrace()
 }
 
-func (m *Module) touch(id string) {
-	m.mu.Lock()
-	m.polls[id] = time.Now()
-	m.mu.Unlock()
-}
-
 func (m *Module) busy(id string) {
 	m.mu.Lock()
 	m.activity[id] = time.Now()

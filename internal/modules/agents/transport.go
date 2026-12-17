@@ -386,8 +386,14 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	if mode != "async" {
 		_, _ = m.DB.Exec(r.Context(), `UPDATE agents SET mode='standard',checkin_seconds=0 WHERE id=$1 AND mode<>'standard'`, id)
 	}
-	m.touch(id)
 	m.mu.Lock()
+	// The first poll of an asynchronous agent that was asleep: it has just
+	// woken for work, and gets the full idle time from now, however long
+	// it took to start polling after its check-in.
+	if m.open[id] == 0 && time.Since(m.polls[id]) > m.awakeGrace() {
+		m.activity[id] = time.Now()
+	}
+	m.polls[id] = time.Now()
 	m.open[id]++
 	m.mu.Unlock()
 	// slept is set when Core lets the agent sleep: it is asleep from then
