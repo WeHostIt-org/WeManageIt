@@ -230,10 +230,6 @@ func (l *Login) Dial(ctx context.Context, dialer func(timeout time.Duration) *ne
 	if err := l.Allows(host, port); err != nil {
 		return nil, err
 	}
-	check, algorithms, err := l.HostKeyCheck(host, port)
-	if err != nil {
-		return nil, err
-	}
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 	if timeout <= 0 || timeout > 30*time.Second {
 		timeout = 30 * time.Second
@@ -242,7 +238,31 @@ func (l *Login) Dial(ctx context.Context, dialer func(timeout time.Duration) *ne
 	if err != nil {
 		return nil, fmt.Errorf("could not reach %s: %w", address, err)
 	}
+	return l.Over(ctx, conn, host, port, timeout)
+}
+
+// Over logs in to host:port over conn, a connection something else opened
+// (Remote Access reaches the host through an agent). It checks the allowed
+// hosts and pinned keys as Dial does, and closes conn when it fails.
+func (l *Login) Over(ctx context.Context, conn net.Conn, host string, port int, timeout time.Duration) (*ssh.Client, error) {
+	if err := l.Allows(host, port); err != nil {
+		conn.Close()
+		return nil, err
+	}
+	check, algorithms, err := l.HostKeyCheck(host, port)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	address := net.JoinHostPort(host, strconv.Itoa(port))
+	if timeout <= 0 || timeout > 30*time.Second {
+		timeout = 30 * time.Second
+	}
+	// A tunnel through an agent has no deadlines: the context bounds the
+	// handshake instead.
 	_ = conn.SetDeadline(time.Now().Add(timeout))
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 	config := &ssh.ClientConfig{User: l.User, Auth: l.Auth, HostKeyCallback: check, HostKeyAlgorithms: algorithms, Timeout: timeout}
 	sc, chans, reqs, err := ssh.NewClientConn(conn, address, config)
 	if err != nil {

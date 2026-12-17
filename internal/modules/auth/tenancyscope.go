@@ -65,9 +65,14 @@ var rightScopes = map[string]Scope{
 	// Cloud is installation-wide until it is tenant-aware: one kill switch,
 	// settings and installation ID, every connection listed to readers,
 	// and provision and destroy acting on any connection's servers.
-	"cloud.read":          PlatformOnly,
-	"cloud.provision":     PlatformOnly,
-	"cloud.destroy":       PlatformOnly,
+	"cloud.read":      PlatformOnly,
+	"cloud.provision": PlatformOnly,
+	"cloud.destroy":   PlatformOnly,
+	// The AI workspace keeps its rows per tenant, but stays closed inside
+	// tenants until its provider calls are reviewed for tenants (AI5).
+	"ai.use":              PlatformOnly,
+	"ai.manage":           PlatformOnly,
+	"ai.act":              PlatformOnly,
 	"restore.destructive": TenantSafe,
 	"backup.delete":       TenantSafe,
 	"recovery.export":     PlatformOnly, // database backups hold every tenant

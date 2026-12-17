@@ -104,7 +104,14 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Connections: "connresources",
   Storage: "storage",
   "Data tables": "datatables",
-  "AI usage": "flows",
+  // Artificial Intelligence (docs/AI.md).
+  "AI overview": "ai",
+  "My AI": "ai",
+  "AI providers": "ai",
+  "AI policy": "ai",
+  "AI permissions": "ai",
+  "AI usage": "ai",
+  "AI evaluations": "flows",
   Pipelines: "pipelines",
   Dependencies: "actions",
   Schedules: "schedules",
@@ -161,6 +168,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Protocols: "fileshare",
   "File Connections": "fileshare",
   Boards: "webviews",
+  Spaces: "docs",
+  "Docs trash": "docs",
+  "Docs settings": "docs",
   "Web apps": "webviews",
   "Embed policy": "webviews",
   "Status overview": "uptime",
@@ -210,6 +220,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Correlations: "observability",
   Snapshots: "observability",
   "Grafana migration": "observability",
+  "Remote connections": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

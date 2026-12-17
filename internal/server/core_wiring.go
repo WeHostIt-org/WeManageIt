@@ -406,14 +406,21 @@ func findingLevel(severity string) string {
 	return "info"
 }
 
-// workspaceItem reports whether an inventory asset is a workspace item
-// that folders can restrict, keyed "<kind>:<id>" as Search's item keys.
-func workspaceItem(kind, key string) bool {
+// workspaceItem is Search's item key ("<kind>/<id>") of an inventory
+// asset that is a workspace item, which folders can restrict, or "".
+// Connection resources are "resource" items.
+func workspaceItem(kind, key string) string {
+	id, ok := strings.CutPrefix(key, kind+":")
+	if !ok {
+		return ""
+	}
 	switch kind {
 	case "action", "flow", "app", "procedure", "schedule", "pipeline":
-		return strings.HasPrefix(key, kind+":")
+		return kind + "/" + id
+	case "connection-resource":
+		return "resource/" + id
 	}
-	return false
+	return ""
 }
 
 // inventoryDocs reads inventory assets as search documents: every one
@@ -445,10 +452,10 @@ func inventoryDocs(ctx context.Context, inv *inventory.Module, ids []string) ([]
 			case a.PermKind == "server" || a.PermKind == "stack" || a.PermKind == "swarm":
 				d.ACLAny = []string{a.PermKind + "/" + a.PermID}
 				d.Refs = []string{a.PermKind + "/" + a.PermID}
-			case a.WorkspaceID != "" && workspaceItem(a.Kind, a.Key):
+			case a.WorkspaceID != "" && workspaceItem(a.Kind, a.Key) != "":
 				// A workspace item (an Action, a Flow) as its own document is
 				// read: a restricted folder hides it from members.
-				d.ACLAny = []string{"item/" + strings.Replace(a.Key, ":", "/", 1)}
+				d.ACLAny = []string{"item/" + workspaceItem(a.Kind, a.Key)}
 			case a.WorkspaceID != "":
 				d.ACLAny = []string{"workspace/" + a.WorkspaceID}
 			}

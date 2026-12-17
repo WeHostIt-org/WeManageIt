@@ -209,6 +209,11 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "REMOTE-ACCESS.md",
+          "label": "Remote Access",
+          "pages": ["Remote connections"]
+        },
+        {
           "file": "HOSTS.md",
           "label": "Hosts",
           "pages": ["Hosts"]
@@ -362,12 +367,12 @@
         },
         {
           "file": "FLOWS-AI.md",
-          "label": "AI in Flows",
-          "pages": ["AI usage"]
+          "label": "AI in Flows"
         },
         {
           "file": "FLOW-EVALUATIONS.md",
-          "label": "Flow evaluations"
+          "label": "Flow evaluations",
+          "pages": ["AI evaluations"]
         },
         {
           "file": "FLOW-INSIGHTS.md",
@@ -724,6 +729,33 @@
             "Correlations",
             "Snapshots",
             "Grafana migration"
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Docs",
+      "entries": [
+        {
+          "file": "DOCS-WORKSPACE.md",
+          "label": "Docs workspace",
+          "pages": ["Spaces", "Docs trash", "Docs settings"]
+        }
+      ]
+    },
+    {
+      "title": "Artificial intelligence",
+      "entries": [
+        {
+          "file": "AI.md",
+          "label": "Artificial Intelligence",
+          "pages": [
+            "AI overview",
+            "My AI",
+            "AI providers",
+            "AI policy",
+            "AI permissions",
+            "AI usage"
           ]
         }
       ]

@@ -61,6 +61,8 @@ type aiEmbedder struct {
 	embedder llm.Embedder
 	provider string
 	name     string
+	user     string
+	endpoint string
 }
 
 // embedModel opens the node's embedding model with its Credential.
@@ -74,12 +76,12 @@ func (c *NodeCall) embedModel(ctx context.Context, p map[string]any) (*aiEmbedde
 		return nil, fmt.Errorf("the Credential %s is a %s, not a model provider's", info.Name, info.Type)
 	}
 	name := strings.TrimSpace(str(p["model"]))
-	doer := llm.DoerFunc(func(req *http.Request) (*http.Response, error) { return c.HTTP(req.Context(), "credential", req) })
+	doer := llm.DoerFunc(func(req *http.Request) (*http.Response, error) { return c.modelHTTP(req.Context(), "credential", req) })
 	e, err := llm.NewEmbedder(prov, info.BaseURL, name, doer)
 	if err != nil {
 		return nil, err
 	}
-	return &aiEmbedder{embedder: e, provider: prov.Name, name: name}, nil
+	return &aiEmbedder{embedder: e, provider: prov.Name, name: name, user: c.r.actor.ID, endpoint: endpointOf(prov, info.BaseURL)}, nil
 }
 
 // embed embeds texts in batches within the workspace's AI usage limits,
@@ -89,13 +91,23 @@ func (c *NodeCall) embed(ctx context.Context, ae *aiEmbedder, texts []string, pu
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += llm.EmbedBatch {
 		batch := texts[start:min(start+llm.EmbedBatch, len(texts))]
-		if err := m.checkAILimit(ctx, c.r.p.WorkspaceID, ae.provider); err != nil {
-			return nil, err
-		}
 		var res llm.EmbedResponse
 		var err error
+		release := func() {}
 		for attempt := 1; attempt <= 3; attempt++ {
-			res, err = ae.embedder.Embed(ctx, llm.EmbedRequest{Texts: batch, Purpose: purpose, Dimensions: dims})
+			// Asked before every attempt, retries included.
+			release()
+			release = func() {}
+			callCtx, rel, aerr := m.aiAllowed(ctx, ae.user, ae.provider, ae.endpoint, ae.name)
+			if aerr != nil {
+				return nil, aerr
+			}
+			release = rel
+			if lerr := m.checkAILimit(ctx, c.r.p.WorkspaceID, ae.provider); lerr != nil {
+				release()
+				return nil, lerr
+			}
+			res, err = ae.embedder.Embed(callCtx, llm.EmbedRequest{Texts: batch, Purpose: purpose, Dimensions: dims})
 			if err == nil || !llm.Retryable(err) || attempt == 3 {
 				break
 			}
@@ -103,14 +115,20 @@ func (c *NodeCall) embed(ctx context.Context, ae *aiEmbedder, texts []string, pu
 			c.Logf("%v; trying again in %s.", err, wait)
 			select {
 			case <-ctx.Done():
+				release()
 				return nil, ctx.Err()
 			case <-time.After(wait):
 			}
 		}
 		if err != nil {
+			release()
 			return nil, err
 		}
 		micros, priced := m.recordAIUsage(ctx, c.r.p.WorkspaceID, c.r.p.FlowID, ae.provider, ae.name, res.Usage)
+		if m.AIGate != nil {
+			m.AIGate.Record(ctx, ae.user, ae.provider, ae.name, res.Usage, micros, priced)
+		}
+		release()
 		tally.add(res.Usage, micros, priced)
 		if dims > 0 && len(res.Vectors) > 0 && len(res.Vectors[0]) != dims {
 			return nil, fmt.Errorf("%s gave %d dimensions, not the %d asked for; it may not shorten its vectors", ae.name, len(res.Vectors[0]), dims)

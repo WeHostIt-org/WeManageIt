@@ -176,7 +176,7 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{17}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,6 +211,7 @@ func TestRemediationKernelUpgrade(t *testing.T) {
 	srv := httptest.NewTLSServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 50 * time.Millisecond
+	startLeader(t, app)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()

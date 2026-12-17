@@ -2,6 +2,8 @@
 
 An evaluation is a dataset of test cases for a graph Flow: each case an input and the output expected. A run sends every case through the Flow, or through one of its AI Agent or LLM Call nodes, scores the outputs with checks, and keeps the scores with the Flow version it ran, so you can see whether a change helped. Evaluations are on a Builder Flow's **Evaluations** tab, after Executions; **New Evaluation** starts one, with its target, checks, pass mark, judge and **Allowed To Run** nodes.
 
+**Artificial Intelligence → Evaluations** lists every evaluation of the workspace's Flows you may read, with its cases and how its last run went; **Open Flow** opens the Flow's builder.
+
 ## Targets
 
 - **Whole Flow**: each case's input is the trigger's input, as when you test the Flow, and the output is the run's result.

@@ -675,3 +675,13 @@ func TestMiddleware(t *testing.T) {
 		t.Fatalf("in-process tenant replaced: %d", got)
 	}
 }
+
+// Remote Access stays closed inside tenants: no tenant route may launch a
+// connection or list the catalogue until it is opened on purpose.
+func TestRemoteAccessClosedInTenants(t *testing.T) {
+	for _, r := range OpenRoutes() {
+		if strings.Contains(r, "/api/remote") {
+			t.Errorf("tenant route %q opens Remote Access", r)
+		}
+	}
+}

@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
 	"wemanageit/internal/modules/agents"
+	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/approvals"
@@ -47,6 +48,7 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fail2ban"
@@ -79,6 +81,7 @@ import (
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
@@ -174,6 +177,9 @@ type App struct {
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
+	// AI is the Artificial Intelligence workspace: the AI policy, keys,
+	// permission engine and per-person usage.
+	AI *ai.Module
 	// Pipelines builds data models into workspaces' data tables.
 	Pipelines *pipelines.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
@@ -1531,6 +1537,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	fileshareModule.RegisterLinks(route("fileshare", public))
 	fileshareModule.RegisterDAV(route("fileshare", public))
 	filesModule.Register(route("files", private))
+	// Remote Access: the connection catalogue launches through Terminals,
+	// so every terminal rule applies; it adds Connect access and audits
+	// every launch (docs/REMOTE-ACCESS.md).
+	remoteModule, err := remote.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
+	remoteModule.Resources, remoteModule.Service = connModule, connModule
+	remoteModule.Register(route("remote", private))
+	if has("remote") {
+		terminalModule.Remote = remoteModule
+		if has("search") {
+			searchModule.Register(remoteModule.SearchType())
+		}
+	}
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
 	storageModule, err := storage.New(migrationCtx, db, connModule)
@@ -1583,6 +1605,41 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind("flow", approvals.Kind{Permit: flowModule.PermitApproval})
 	// A webhook trigger node's new secret is shown once, after step-up.
 	flowModule.StepUp = a.Recent
+	// Artificial Intelligence (docs/AI.md): the AI policy, people's own
+	// provider keys, the permission engine and per-person usage. Every
+	// Flow model call asks the policy first, and its kill switch also
+	// stops AI MCP access.
+	aiModule, err := ai.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	aiModule.HasRight, aiModule.StepUp = a.HasRight, a.Recent
+	// A deleted account's own sealed AI keys go with it.
+	a.OnDelete = append(a.OnDelete, aiModule.DeleteUserKeys)
+	// The pending Flows notice warns administrators through instance health.
+	aiModule.Alert = func(ctx context.Context, raise bool, title, message string) error {
+		if !raise {
+			return alertModule.Resolve(ctx, "ai.flows.notice", "The Flows notice was answered, or no Flow uses an AI Credential")
+		}
+		return alertModule.Raise(ctx, alerts.Event{Key: "ai.flows.notice", Type: alerts.InstanceHealth, Level: "warning", Title: title, Message: message,
+			ResourceKind: "ai", ResourceID: "policy", ResourceName: "AI policy"})
+	}
+	aiModule.FlowUses = func(ctx context.Context, ids []string) ([]ai.FlowUse, error) {
+		uses, err := flowModule.CredentialUses(ctx, ids)
+		out := make([]ai.FlowUse, 0, len(uses))
+		for _, u := range uses {
+			out = append(out, ai.FlowUse{ID: u.FlowID, Name: u.Name, SavedBy: u.SavedBy, NodeTypes: u.NodeTypes})
+		}
+		return out, err
+	}
+	lead("ai", func(ctx context.Context) error {
+		go aiModule.WatchFlowsNotice(ctx)
+		return nil
+	})
+	aiModule.Register(route("ai", private))
+	if has("ai") {
+		flowModule.AIGate = ai.FlowGate{M: aiModule}
+	}
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	approvalModule.Separated = a.Separated
@@ -1735,6 +1792,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		approvals: approvalModule, canRead: a.CanRead, canRun: incidentModule.CanRun}.wire(runbookModule)
 	runbookModule.Register(route("runbooks", private))
 	lead("runbooks", func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
+	// Docs workspace (docs/DOCS-WORKSPACE.md): spaces of Markdown pages,
+	// apart from the built-in Wiki.
+	docsModule, err := docs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	docsModule.Register(route("docs", private))
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
@@ -1917,7 +1981,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall")}).Register(route("mcp", private))
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule)}).Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
@@ -2768,7 +2832,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
@@ -2916,4 +2980,13 @@ func Security(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// aiStopped is the AI kill switch as MCP asks it: nil in editions without
+// the AI workspace.
+func aiStopped(on bool, m *ai.Module) func(ctx context.Context) error {
+	if !on {
+		return nil
+	}
+	return m.Stopped
 }

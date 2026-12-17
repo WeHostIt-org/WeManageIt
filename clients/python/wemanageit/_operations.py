@@ -5868,6 +5868,262 @@ class Operations:
         """
         return self.call("POST", self._path("/api/cloud/pools/{id}/archive", {"id": id}), None, None)
 
+    def read_a_i_kill_switch_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI kill switch state.
+
+        Whether the kill switch is on, with its reason, who turned it on and when, and whether the caller holds Use AI. The kill switch details are returned only to people who hold Use AI and to administrators. Every page reads it for the kill switch banner.
+
+        ``GET /api/ai/status`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/status", query, None)
+
+    def read_a_i_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI overview.
+
+        The kill switch, the providers with whether the caller may use each (and why not), the caller's use this month and, for administrators and Manage AI holders, everyone's use, the number of permission rules and whether the one-time notice about Flows is due.
+
+        ``GET /api/ai/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/overview", query, None)
+
+    def read_a_i_policy(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI policy.
+
+        Needs Manage AI (ai.manage) or administrator. The kill switch, how Flows' AI calls are decided (flowsMode policy or credentials), redaction defaults, the act tier, retention, and each provider's cloud use, groups, key mode, address, redaction and allowed models. Never a key.
+
+        ``GET /api/ai/policy`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/policy", query, None)
+
+    def change_a_i_policy(self, body: Any) -> Any:
+        """Change the AI policy.
+
+        Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).
+
+        ``PUT /api/ai/policy`` · requires administrator.
+        Body schema: ``AIPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/policy", None, body)
+
+    def change_provider_s_a_i_policy(self, provider: str, body: Any) -> Any:
+        """Change a provider's AI policy.
+
+        provider is its type (ai_anthropic, ai_ollama...). cloudMode none (the default: local only), all or groups (with groups, their IDs); keyMode per_user, group, global or disabled; models (an allow-list, empty is any) and defaultModel. Local-capable providers (ai_ollama, ai_openai_compatible) take an address: it is local only when every address it resolves to is private, and metadata addresses are refused (400). Cloud providers' addresses are fixed. Keys saved for another address stop working (keysStopped) until they are entered again. Enabling cloud use or a key mode needs a recent sign-in. Current version required. Audited.
+
+        ``PUT /api/ai/policy/providers/{provider}`` · requires administrator.
+        Body schema: ``AIProviderPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/policy/providers/{provider}", {"provider": provider}), None, body)
+
+    def choose_how_flows_a_i_calls_are_decided(self, body: Any) -> Any:
+        """Choose how Flows' AI calls are decided.
+
+        mode policy (Flows' model calls follow the AI policy, the default) or credentials (calls through workspaces' AI Credentials keep working as before the AI policy; needs a recent sign-in). Answers the one-time notice either way. Audited (ai.policy.update).
+
+        ``POST /api/ai/policy/flows`` · requires administrator.
+        Body schema: ``AIFlowsModeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/policy/flows", None, body)
+
+    def turn_a_i_kill_switch_on_or_off(self, body: Any) -> Any:
+        """Turn the AI kill switch on or off.
+
+        On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).
+
+        ``POST /api/ai/kill-switch`` · requires administrator.
+        Body schema: ``AIKillSwitchInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/kill-switch", None, body)
+
+    def list_a_i_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI providers.
+
+        Every provider with its adapter, whether it is local or cloud, its address, whether the caller may use it now (and why not) and the caller's own key's dates and last test. Administrators and Manage AI holders also see each provider's policy, its global and group keys' dates and tests, and how many people saved their own key. Never a key.
+
+        ``GET /api/ai/providers`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/providers", query, None)
+
+    def test_a_i_provider_s_key(self, provider: str, body: Any) -> Any:
+        """Test an AI provider's key.
+
+        source mine (the caller's own key; needs Use AI and the policy to allow the provider), global or group (administrators and Manage AI holders; refused while the kill switch is on) or none (a local provider without a key). Lists the provider's models with the stored key through the outbound guard (a local provider reaches only private addresses, a cloud provider only public ones, never metadata addresses, no redirects) and records the outcome on the key. A key saved for another address of the provider is not sent.
+
+        ``POST /api/ai/providers/{provider}/test`` · requires any role.
+        Body schema: ``AIProviderTestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ai/providers/{provider}/test", {"provider": provider}), None, body)
+
+    def list_a_i_provider_s_models(self, provider: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an AI provider's models.
+
+        source and groupId as for the test. 502 with the provider's answer (never a key) when it refuses or cannot be reached.
+
+        ``GET /api/ai/providers/{provider}/models`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ai/providers/{provider}/models", {"provider": provider}), query, None)
+
+    def save_global_or_group_a_i_key(self, provider: str, body: Any) -> Any:
+        """Save a global or group AI key.
+
+        scope global or group (with groupId). Sealed, bound to the provider's current address and never returned. Replacing a key rotates it. Needs a recent sign-in. Audited (ai.key.create or ai.key.rotate) without the key.
+
+        ``PUT /api/ai/keys/{provider}`` · requires administrator.
+        Body schema: ``AIKeyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/keys/{provider}", {"provider": provider}), None, body)
+
+    def remove_global_or_group_a_i_key(self, id: str) -> Any:
+        """Remove a global or group AI key.
+
+        The key's value is destroyed and its record kept. People's own keys cannot be removed here (404). Audited (ai.key.remove).
+
+        ``POST /api/ai/keys/{id}/remove`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/ai/keys/{id}/remove", {"id": id}), None, None)
+
+    def read_my_a_i(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read My AI.
+
+        The caller's providers and own keys (dates and last test, never a key), default models, use this month and the limits that apply to them.
+
+        ``GET /api/ai/me`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/me", query, None)
+
+    def save_my_a_i_key(self, provider: str, body: Any) -> Any:
+        """Save my AI key.
+
+        Needs Use AI and the provider's key mode Per User. Sealed, bound to the caller and the provider's current address, never returned, and never usable by anyone else, administrators included. Replacing it rotates it. Audited without the key.
+
+        ``PUT /api/ai/me/keys/{provider}`` · requires any role.
+        Body schema: ``AIKeyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/me/keys/{provider}", {"provider": provider}), None, body)
+
+    def remove_my_a_i_key(self, provider: str) -> Any:
+        """Remove my AI key.
+
+        The key's value is destroyed and its record kept. Audited (ai.key.remove).
+
+        ``POST /api/ai/me/keys/{provider}/remove`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/me/keys/{provider}/remove", {"provider": provider}), None, None)
+
+    def test_my_a_i_key(self, provider: str) -> Any:
+        """Test my AI key.
+
+        As testing with source mine.
+
+        ``POST /api/ai/me/keys/{provider}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/me/keys/{provider}/test", {"provider": provider}), None, None)
+
+    def change_my_a_i_settings(self, body: Any) -> Any:
+        """Change my AI settings.
+
+        Needs Use AI. defaultModels maps a provider to the model the caller prefers.
+
+        ``PUT /api/ai/me/settings`` · requires any role.
+        Body schema: ``AISettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/me/settings", None, body)
+
+    def read_a_i_permission_tree(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI permission tree.
+
+        Categories (workspaces) and their pages, the capabilities, the presets, and the layers the caller may change: their own; groups for administrators and Manage AI holders; the instance for administrators.
+
+        ``GET /api/ai/permissions/tree`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/permissions/tree", query, None)
+
+    def list_a_i_permission_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI permission rules.
+
+        layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed. version is the tenant's rules version, which every change, preset and import names.
+
+        ``GET /api/ai/permissions/rules`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/permissions/rules", query, None)
+
+    def change_a_i_permission_rules(self, body: Any) -> Any:
+        """Change AI permission rules.
+
+        Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction against the rules version named (409 when someone changed the rules since). A non-administrator may not allow, or remove a deny, for a group they belong to (403). Audited (ai.permissions.update) with each change's old and new value.
+
+        ``PUT /api/ai/permissions/rules`` · requires any role.
+        Body schema: ``AIRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/permissions/rules", None, body)
+
+    def preview_a_i_permission_changes(self, body: Any) -> Any:
+        """Preview AI permission changes.
+
+        What a change would do before it is applied: each rule's old and new value and the nodes below that keep rules of their own. Changes nothing.
+
+        ``POST /api/ai/permissions/preview`` · requires any role.
+        Body schema: ``AIRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/permissions/preview", None, body)
+
+    def apply_a_i_permission_preset(self, body: Any) -> Any:
+        """Apply an AI permission preset.
+
+        preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Applying names the rules version (409 when stale); a non-administrator may not widen a group they belong to (403). Audited as a rules change.
+
+        ``POST /api/ai/permissions/preset`` · requires any role.
+        Body schema: ``AIPresetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/permissions/preset", None, body)
+
+    def read_what_a_i_may_do_here(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what AI may do here.
+
+        node (workspace or workspace/page), optional capability, itemKind and itemId, tier and userId (another person: administrators and Manage AI holders only, to test as them). Each capability's decision and the layer and rule that decided. Unknown pages and capabilities are denied; nothing is allowed by default.
+
+        ``GET /api/ai/permissions/effective`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/permissions/effective", query, None)
+
+    def export_a_i_permission_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export the AI permission rules.
+
+        The instance's and groups' rules as a definition (kind AIPermissions, version 1) with groups' names, to keep in Git or import elsewhere.
+
+        ``GET /api/ai/permissions/export`` · requires administrator.
+        """
+        return self.call("GET", "/api/ai/permissions/export", query, None)
+
+    def import_a_i_permission_rules(self, body: Any) -> Any:
+        """Import AI permission rules.
+
+        Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. One transaction against the rules version named (409 when stale). Audited as rules changes.
+
+        ``POST /api/ai/permissions/import`` · requires administrator.
+        Body schema: ``AIPermissionsImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/permissions/import", None, body)
+
+    def read_everyone_s_a_i_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read everyone's AI usage.
+
+        Needs Manage AI or administrator. month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost per person, provider, model and feature, and the personal limits.
+
+        ``GET /api/ai/usage/users`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/usage/users", query, None)
+
+    def set_personal_a_i_limit(self, body: Any) -> Any:
+        """Set a personal AI limit.
+
+        A monthly cap (capUsd) and token budget (tokens) for one person (userId; empty is everyone) and provider (empty is all); both null removes it. The lowest that applies wins, beside the workspace's limits. Audited (ai.limits.update).
+
+        ``PUT /api/ai/limits/users`` · requires administrator.
+        Body schema: ``AIUserLimitInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/limits/users", None, body)
+
     def list_pool_s_decisions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a pool's decisions.
 
@@ -7015,7 +7271,7 @@ class Operations:
     def write_command_that_changes_server_s_agent_options(self, id: str, body: Any) -> Any:
         """Write the command that changes a server's agent options.
 
-        Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+        Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
 
         ``POST /api/agents/{id}/options-command`` · requires administrator.
         Body schema: ``AgentOptionsCommandInput`` in the OpenAPI contract.
@@ -12815,6 +13071,308 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/runbooks/{id}/links", {"id": id}), None, body)
 
+    def read_docs_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Docs settings.
+
+        Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+
+        ``GET /api/docs/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/settings", query, None)
+
+    def change_docs_settings(self, body: Any) -> Any:
+        """Change Docs settings.
+
+        Administrators. Current version required; 409 when it changed. Audited.
+
+        ``PUT /api/docs/settings`` · requires administrator.
+        Body schema: ``DocsSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/docs/settings", None, body)
+
+    def list_who_rights_can_apply_to(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who rights can apply to.
+
+        Groups and active people, for administrators of a space or page (403 for anyone else).
+
+        ``GET /api/docs/principals`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/principals", query, None)
+
+    def search_docs_pages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Search Docs pages.
+
+        q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.
+
+        ``GET /api/docs/search`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/search", query, None)
+
+    def list_docs_trash(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the Docs trash.
+
+        Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
+
+        ``GET /api/docs/trash`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/trash", query, None)
+
+    def list_docs_spaces(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Docs spaces.
+
+        Spaces the caller may read, or holds a page in; deleted=true lists deleted spaces they may restore. access is view, edit, admin or pages (only some pages are shared with them).
+
+        ``GET /api/docs/spaces`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/spaces", query, None)
+
+    def create_docs_space(self, body: Any) -> Any:
+        """Create a Docs space.
+
+        Roles from the settings' createRole up. name, key (from the name when empty; unique), description, icon (one of the offered icons) and visibility: restricted (the default unless settings say otherwise), internal or public. The creator owns it. Public marks the space for publishing; nothing is published. Audited.
+
+        ``POST /api/docs/spaces`` · requires any role.
+        Body schema: ``DocsSpaceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/docs/spaces", None, body)
+
+    def read_docs_space(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Docs space.
+
+        space is the ID or key.
+
+        ``GET /api/docs/spaces/{space}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}", {"space": space}), query, None)
+
+    def change_docs_space(self, space: str, body: Any) -> Any:
+        """Change a Docs space.
+
+        Space administrators. Changing ownerId needs the owner or an administrator. homePageId is a page of the space. Current version required. Audited.
+
+        ``PUT /api/docs/spaces/{space}`` · requires any role.
+        Body schema: ``DocsSpaceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/spaces/{space}", {"space": space}), None, body)
+
+    def move_docs_space_to_trash(self, space: str, body: Any) -> Any:
+        """Move a Docs space to the trash.
+
+        The owner or an administrator. The space and its pages are kept and can be restored. Current version required. Audited.
+
+        ``DELETE /api/docs/spaces/{space}`` · requires any role.
+        Body schema: ``Version`` in the OpenAPI contract.
+        """
+        return self.call("DELETE", self._path("/api/docs/spaces/{space}", {"space": space}), None, body)
+
+    def restore_docs_space_from_trash(self, space: str, body: Any) -> Any:
+        """Restore a Docs space from the trash.
+
+        The owner or an administrator. Current version required. Audited.
+
+        ``POST /api/docs/spaces/{space}/restore`` · requires any role.
+        Body schema: ``Version`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/spaces/{space}/restore", {"space": space}), None, body)
+
+    def read_space_s_page_tree(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a space's page tree.
+
+        Live pages the caller may read, with their path and position. A page whose parent the caller may not read has the nearest readable page above it as its parent.
+
+        ``GET /api/docs/spaces/{space}/tree`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/tree", {"space": space}), query, None)
+
+    def find_page_by_its_path(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find a page by its path.
+
+        path is the page's slugs joined by /. An old path kept after a rename or move answers the page with redirected=true. 404 for pages the caller may not read.
+
+        ``GET /api/docs/spaces/{space}/resolve`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/resolve", {"space": space}), query, None)
+
+    def read_space_s_rights(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a space's rights.
+
+        Space administrators. The rules on the whole space, with the fingerprint to send when changing them.
+
+        ``GET /api/docs/spaces/{space}/permissions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/permissions", {"space": space}), query, None)
+
+    def set_space_s_rights(self, space: str, body: Any) -> Any:
+        """Set a space's rights.
+
+        Space administrators. Replaces the rules on the whole space: principalKind everyone, group or user (Applies To), access view, edit, admin or deny. Deny wins over every allow except for the owner, administrators and space administrators. 409 when the fingerprint is not current. Audited with the rules before and after.
+
+        ``PUT /api/docs/spaces/{space}/permissions`` · requires any role.
+        Body schema: ``DocsRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/spaces/{space}/permissions", {"space": space}), None, body)
+
+    def create_docs_page(self, body: Any) -> Any:
+        """Create a Docs page.
+
+        Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited.
+
+        ``POST /api/docs/pages`` · requires any role.
+        Body schema: ``DocsPageInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/docs/pages", None, body)
+
+    def read_docs_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Docs page.
+
+        With its Markdown, path, breadcrumbs (readable pages above it only), revision and the caller's access. A page in the trash needs edit access.
+
+        ``GET /api/docs/pages/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}", {"id": id}), query, None)
+
+    def save_docs_page(self, id: str, body: Any) -> Any:
+        """Save a Docs page.
+
+        Edit access. baseRevision is the revision the change was made from: when the page has moved on, nothing is saved and 409 answers code conflict with the current page. A new slug keeps the old paths of the page and the pages under it as redirects. Saving removes the caller's draft. Audited.
+
+        ``PUT /api/docs/pages/{id}`` · requires any role.
+        Body schema: ``DocsPageSave`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/pages/{id}", {"id": id}), None, body)
+
+    def move_docs_page_to_trash(self, id: str) -> Any:
+        """Move a Docs page to the trash.
+
+        Edit access to the page and every page under it, which go with it. Nothing is removed. Audited.
+
+        ``DELETE /api/docs/pages/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/docs/pages/{id}", {"id": id}), None, None)
+
+    def restore_docs_page_from_trash(self, id: str, body: Any) -> Any:
+        """Restore a Docs page from the trash.
+
+        Edit access on every page deleted with it. Without a body it returns where it was; while the page above it is in the trash that is refused (409, code parent_in_trash): withParents brings the pages above it back too, or parentId names a new place, which follows the rules of a move. A free slug is given when its own is taken. Audited.
+
+        ``POST /api/docs/pages/{id}/restore`` · requires any role.
+        Body schema: ``DocsPageRestore`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/restore", {"id": id}), None, body)
+
+    def move_or_reorder_docs_page(self, id: str, body: Any) -> Any:
+        """Move or reorder a Docs page.
+
+        Edit access to the page and to the new parent (or the space for the top). A move that changes the rights anyone inherits needs Admin on the page and on the new place, and never raises the caller's own access. Pages nest at most 20 deep. position is its place among the new siblings. Old paths are kept as redirects. Audited.
+
+        ``POST /api/docs/pages/{id}/move`` · requires any role.
+        Body schema: ``DocsMove`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/move", {"id": id}), None, body)
+
+    def download_docs_page_as_markdown(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a Docs page as Markdown.
+
+        An attachment (text/markdown, nosniff, sandboxed) with the title as a heading.
+
+        ``GET /api/docs/pages/{id}/export`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/export", {"id": id}), query, None)
+
+    def list_page_s_versions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a page's versions.
+
+        Newest first, without text: revision, kind (create, edit, restore), title, note, author and size.
+
+        ``GET /api/docs/pages/{id}/versions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/versions", {"id": id}), query, None)
+
+    def read_page_version(self, id: str, revision: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a page version.
+
+        With its Markdown, for comparing.
+
+        ``GET /api/docs/pages/{id}/versions/{revision}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/versions/{revision}", {"id": id, "revision": revision}), query, None)
+
+    def restore_page_version(self, id: str, revision: str, body: Any) -> Any:
+        """Restore a page version.
+
+        Edit access. The version's title and text become a new version; nothing in between is lost. baseRevision must be current (409 otherwise). Audited.
+
+        ``POST /api/docs/pages/{id}/versions/{revision}/restore`` · requires any role.
+        Body schema: ``DocsRestore`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/versions/{revision}/restore", {"id": id, "revision": revision}), None, body)
+
+    def read_your_draft_of_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your draft of a page.
+
+        Edit access. The caller's own autosaved draft; 404 when there is none.
+
+        ``GET /api/docs/pages/{id}/draft`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/draft", {"id": id}), query, None)
+
+    def autosave_your_draft_of_page(self, id: str, body: Any) -> Any:
+        """Autosave your draft of a page.
+
+        Edit access. Kept for the caller only until they save or discard it.
+
+        ``PUT /api/docs/pages/{id}/draft`` · requires any role.
+        Body schema: ``DocsDraftInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/pages/{id}/draft", {"id": id}), None, body)
+
+    def discard_your_draft_of_page(self, id: str) -> Any:
+        """Discard your draft of a page.
+
+        Edit access. The page and its versions are untouched.
+
+        ``DELETE /api/docs/pages/{id}/draft`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/docs/pages/{id}/draft", {"id": id}), None, None)
+
+    def read_page_s_rights(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a page's rights.
+
+        Administrators of the page. The rules set on it and those it inherits from the space and the pages above.
+
+        ``GET /api/docs/pages/{id}/permissions`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/permissions", {"id": id}), query, None)
+
+    def set_page_s_rights(self, id: str, body: Any) -> Any:
+        """Set a page's rights.
+
+        Administrators of the page. Replaces the rules on the page, which apply to every page under it. 409 when the fingerprint is not current. Audited.
+
+        ``PUT /api/docs/pages/{id}/permissions`` · requires any role.
+        Body schema: ``DocsRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/pages/{id}/permissions", {"id": id}), None, body)
+
+    def add_image_to_page(self, id: str, body: Any) -> Any:
+        """Add an image to a page.
+
+        Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.
+
+        ``POST /api/docs/pages/{id}/attachments`` · requires any role.
+        Body schema: ``WebsiteImage`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/attachments", {"id": id}), None, body)
+
+    def read_page_image(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a page image.
+
+        Read access to its page. Served as its stored image type with nosniff and a sandbox policy.
+
+        ``GET /api/docs/attachments/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/attachments/{id}", {"id": id}), query, None)
+
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.
 
@@ -13340,6 +13898,15 @@ class Operations:
         ``POST /api/flows/{id}/nodes/{node}/chat-token`` · requires administrator.
         """
         return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/chat-token", {"id": id, "node": node}), None, None)
+
+    def list_workspace_s_a_i_evaluations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a workspace's AI evaluations.
+
+        workspaceId (required). The Evaluations of every Flow in the workspace the caller may read, with their Flow's name and last run, for Artificial Intelligence → Evaluations. Members of the workspace only.
+
+        ``GET /api/flows/ai/evaluations`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/evaluations", query, None)
 
     def read_workspace_s_a_i_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a workspace's AI usage.
@@ -19237,3 +19804,119 @@ class Operations:
         ``GET /api/openapi.json`` · requires any role.
         """
         return self.call("GET", "/api/openapi.json", query, None)
+
+    def list_remote_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List remote connections.
+
+        Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.
+
+        ``GET /api/remote/connections`` · requires any role.
+        """
+        return self.call("GET", "/api/remote/connections", query, None)
+
+    def save_remote_connection(self, body: Any) -> Any:
+        """Save a remote connection.
+
+        environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.
+
+        ``POST /api/remote/connections`` · requires administrator.
+        Body schema: ``RemoteConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/connections", None, body)
+
+    def read_remote_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a remote connection.
+
+        404 for a connection the caller may not launch.
+
+        ``GET /api/remote/connections/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/remote/connections/{id}", {"id": id}), query, None)
+
+    def update_remote_connection(self, id: str, body: Any) -> Any:
+        """Update a remote connection.
+
+        A server's automatic connection (server:<id>) cannot be changed.
+
+        ``PUT /api/remote/connections/{id}`` · requires administrator.
+        Body schema: ``RemoteConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/remote/connections/{id}", {"id": id}), None, body)
+
+    def remove_remote_connection(self, id: str) -> Any:
+        """Remove a remote connection.
+
+        Removes the catalogue entry with its Connect access and favourites; nothing changes on the host.
+
+        ``DELETE /api/remote/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/connections/{id}", {"id": id}), None, None)
+
+    def add_remote_connection_to_your_favourites(self, id: str) -> Any:
+        """Add a remote connection to your favourites.
+
+        ``PUT /api/remote/connections/{id}/favourite`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/remote/connections/{id}/favourite", {"id": id}), None, None)
+
+    def remove_remote_connection_from_your_favourites(self, id: str) -> Any:
+        """Remove a remote connection from your favourites.
+
+        ``DELETE /api/remote/connections/{id}/favourite`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/remote/connections/{id}/favourite", {"id": id}), None, None)
+
+    def create_remote_connection_folder(self, body: Any) -> Any:
+        """Create a remote connection folder.
+
+        Folders nest up to 8 levels; Servers is the automatic folder.
+
+        ``POST /api/remote/folders`` · requires administrator.
+        Body schema: ``RemoteFolderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/folders", None, body)
+
+    def update_remote_connection_folder(self, id: str, body: Any) -> Any:
+        """Update a remote connection folder.
+
+        ``PUT /api/remote/folders/{id}`` · requires administrator.
+        Body schema: ``RemoteFolderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/remote/folders/{id}", {"id": id}), None, body)
+
+    def remove_remote_connection_folder(self, id: str) -> Any:
+        """Remove a remote connection folder.
+
+        409 while the folder holds connections or folders. Removes the Connect access granted on it.
+
+        ``DELETE /api/remote/folders/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/folders/{id}", {"id": id}), None, None)
+
+    def list_connect_access(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Connect access.
+
+        Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server.
+
+        ``GET /api/remote/access`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/access", query, None)
+
+    def grant_connect_access(self, body: Any) -> Any:
+        """Grant Connect access.
+
+        scope connection or folder (servers is the Servers folder); principal user:<id> or group:<id>, the Everyone group included.
+
+        ``POST /api/remote/access`` · requires administrator.
+        Body schema: ``RemoteAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/access", None, body)
+
+    def revoke_connect_access(self, id: str) -> Any:
+        """Revoke Connect access.
+
+        Open terminals launched with it close.
+
+        ``DELETE /api/remote/access/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/access/{id}", {"id": id}), None, None)
