@@ -50,6 +50,23 @@ func (m *Module) Resource(ctx context.Context, use credentials.Use, kinds ...str
 	return credentials.Resource{ID: use.Credential, Name: name, Type: kind, Values: v, AdminSaved: adminSaved}, nil
 }
 
+// MayUse reports whether a person may use a resource (use access)
+// without reading it, for checks of live sessions that use it.
+func (m *Module) MayUse(ctx context.Context, userID, workspace, id string) error {
+	u, err := m.user(ctx, userID)
+	if err != nil {
+		return errors.New("The account is no longer active")
+	}
+	var one int
+	if m.DB.QueryRow(ctx, `SELECT 1 FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`, id, workspace).Scan(&one) != nil {
+		return errors.New("The Credential is gone")
+	}
+	if m.level(ctx, u, id) < 2 {
+		return errors.New("You may no longer use the connection's Credential")
+	}
+	return nil
+}
+
 // Connect opens a database resource (credentials.Resources).
 func (m *Module) Connect(ctx context.Context, use credentials.Use, r credentials.Resource) (string, string, error) {
 	if _, ok := dialects[r.Type]; !ok {

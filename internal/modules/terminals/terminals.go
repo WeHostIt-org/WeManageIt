@@ -141,6 +141,9 @@ type RemoteTarget struct {
 	Login string
 	// User is the user a login to Host used (its Credential's), once known.
 	User string
+	// Workspace and Credential name the SSH Credential a login to Host
+	// uses, for the live check; never sent to a browser.
+	Workspace, Credential string
 }
 
 // RemoteError is a launch the catalogue refused, with its HTTP status.
@@ -159,6 +162,9 @@ type RemoteConnections interface {
 	// Open logs in to a connection's host through the server's agent.
 	// It sets t.User to the user it logged in as.
 	Open(ctx context.Context, user platform.User, t *RemoteTarget, agentID, terminalID string, cols, rows int) (terminal.Session, error)
+	// MayUse checks, for a live session, that the person may still use
+	// the connection's Credential, without reading it.
+	MayUse(ctx context.Context, user platform.User, t RemoteTarget) error
 	// Launched audits a launch (outcome success or failure).
 	Launched(r *http.Request, t RemoteTarget, terminalID, outcome, reason string)
 }
@@ -669,10 +675,20 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	allowed := m.stillAllowed(env.ID, in.Target, via)
 	if remote != nil {
-		// A launched connection also ends when its Connect access goes.
-		serverCheck, connection, who := allowed, remote.ID, person(r)
+		// A launched connection also ends when its Connect access goes,
+		// when it is deleted or now reaches another host, server, login or
+		// Credential, or when its owner may no longer use the Credential.
+		serverCheck, launched, who := allowed, *remote, person(r)
 		allowed = func(ctx context.Context) error {
-			if _, err := m.Remote.Resolve(ctx, who, connection); err != nil {
+			now, err := m.Remote.Resolve(ctx, who, launched.ID)
+			if err != nil {
+				return err
+			}
+			if now.EnvironmentID != launched.EnvironmentID || now.Host != launched.Host || now.Port != launched.Port || now.Login != launched.Login ||
+				now.Workspace != launched.Workspace || now.Credential != launched.Credential {
+				return errors.New("The connection changed; open it again")
+			}
+			if err := m.Remote.MayUse(ctx, who, now); err != nil {
 				return err
 			}
 			return serverCheck(ctx)

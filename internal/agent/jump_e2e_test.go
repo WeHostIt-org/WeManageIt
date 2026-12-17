@@ -439,21 +439,66 @@ func TestJumpEndToEnd(t *testing.T) {
 		t.Fatalf("audited user %q: %v", used, err)
 	}
 
-	j.call(admin, "DELETE", "/api/remote/access/"+grant, nil, 200)
 	live := app.Terminals.Live
 	if live == nil {
 		live = platform.Live
 	}
-	live.Revalidate(ctx)
-	rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
-	defer rcancel()
-	for {
-		if _, _, err := conn.Read(rctx); err != nil {
-			if websocket.CloseStatus(err) == -1 && rctx.Err() != nil {
-				t.Fatal("the attachment stayed open after Connect access was revoked")
+	// endsAfter makes a change, runs the live check and expects the shell
+	// and its attachment to end.
+	endsAfter := func(what string, conn *websocket.Conn, id string, change func()) {
+		t.Helper()
+		change()
+		live.Revalidate(ctx)
+		rctx, rcancel := context.WithTimeout(ctx, 10*time.Second)
+		defer rcancel()
+		for {
+			if _, _, err := conn.Read(rctx); err != nil {
+				if rctx.Err() != nil {
+					t.Fatalf("the attachment stayed open after %s", what)
+				}
+				break
 			}
-			break
+		}
+		j.call(admin, "GET", "/api/terminals/"+id, nil, 404)
+	}
+	open := func(c *http.Client, connection string) (*websocket.Conn, string) {
+		t.Helper()
+		id := launch(c, connection, 201)["id"].(string)
+		conn, status := j.attach(c, id)
+		if status != 101 {
+			t.Fatalf("attach: %d", status)
+		}
+		readUntil(t, conn, "jump-ok")
+		return conn, id
+	}
+	endsAfter("Connect access was revoked", conn, term["id"].(string), func() {
+		j.call(admin, "DELETE", "/api/remote/access/"+grant, nil, 200)
+	})
+	// Use of the Credential taken away.
+	j.call(admin, "POST", "/api/remote/access", map[string]any{"scope": "folder", "scopeId": folder, "principal": "user:" + user}, 201)
+	conn, id = open(person, inside)
+	endsAfter("use of the Credential was taken away", conn, id, func() {
+		exec(`DELETE FROM workspace_members WHERE workspace_id=$1::uuid AND user_id=$2::uuid`, ws, user)
+	})
+	// The connection now reaches another host, logs in with another
+	// Credential, or is deleted.
+	edit := func(id string, change map[string]any) func() {
+		return func() {
+			c := j.object(admin, "GET", "/api/remote/connections/"+id, nil, 200)
+			in := map[string]any{"name": c["name"], "environmentId": c["environmentId"], "folderId": c["folderId"], "host": c["host"], "port": c["port"],
+				"workspace": c["workspace"], "credential": c["credential"]}
+			for k, v := range change {
+				in[k] = v
+			}
+			j.call(admin, "PUT", "/api/remote/connections/"+id, in, 200)
 		}
 	}
-	j.call(admin, "GET", "/api/terminals/"+term["id"].(string), nil, 404)
+	conn, id = open(admin, inside)
+	endsAfter("its host changed", conn, id, edit(inside, map[string]any{"host": "10.99.0.6"}))
+	j.call(admin, "PUT", "/api/remote/connections/"+inside, map[string]any{"name": "Inside Host", "environmentId": bastion, "folderId": folder, "host": "10.99.0.5", "port": 22, "workspace": ws, "credential": good}, 200)
+	conn, id = open(admin, inside)
+	endsAfter("its Credential changed", conn, id, edit(inside, map[string]any{"credential": wrong}))
+	j.call(admin, "PUT", "/api/remote/connections/"+inside, map[string]any{"name": "Inside Host", "environmentId": bastion, "folderId": folder, "host": "10.99.0.5", "port": 22, "workspace": ws, "credential": good}, 200)
+	conn, id = open(admin, inside)
+	endsAfter("it was deleted", conn, id, func() { j.call(admin, "DELETE", "/api/remote/connections/"+inside, nil, 200) })
 }

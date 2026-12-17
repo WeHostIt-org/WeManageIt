@@ -11,6 +11,7 @@ import (
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/sshdial"
 	"wemanageit/internal/terminal"
 )
@@ -34,7 +35,8 @@ func (m *Module) Resolve(ctx context.Context, u platform.User, id string) (termi
 			return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
 		}
 	}
-	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login}
+	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login,
+		Workspace: c.Workspace, Credential: c.Credential}
 	if !Launchable(c.Protocol) {
 		return t, &terminals.RemoteError{Status: 400, Message: strings.ToUpper(c.Protocol) + " connections cannot be launched yet"}
 	}
@@ -62,6 +64,9 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 	c, err := m.one(ctx, t.ID)
 	if err != nil {
 		return nil, errors.New("The connection is gone")
+	}
+	if err := m.credentialHere(ctx, c.Workspace, c.Credential); err != nil {
+		return nil, err
 	}
 	use := credentials.Use{Workspace: c.Workspace, UserID: personOf(ctx).ID, Flow: "Remote connection " + c.Name, Node: "Remote Access", Credential: c.Credential}
 	if use.UserID == "" {
@@ -102,6 +107,34 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 	s, err := terminal.SSHShell(client, cols, rows)
 	done(err)
 	return s, err
+}
+
+// credentialHere checks that a connection's Credential still exists in
+// the caller's tenant, before anything reads it.
+func (m *Module) credentialHere(ctx context.Context, workspace, credential string) error {
+	var one int
+	if m.DB.QueryRow(ctx, `SELECT 1 FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`+m.ownedBy(ctx, "connection_resources", "", 3),
+		credential, workspace, int64(tenant.Of(ctx))).Scan(&one) != nil {
+		return errors.New("The connection's Credential is gone")
+	}
+	return nil
+}
+
+// MayUse checks, for a live session, that the person may still use the
+// connection's Credential (use access), without reading it.
+func (m *Module) MayUse(ctx context.Context, u platform.User, t terminals.RemoteTarget) error {
+	if t.Host == "" || t.Credential == "" {
+		return nil
+	}
+	if err := m.credentialHere(ctx, t.Workspace, t.Credential); err != nil {
+		return err
+	}
+	if c, ok := m.Resources.(interface {
+		MayUse(ctx context.Context, userID, workspace, id string) error
+	}); ok {
+		return c.MayUse(ctx, u.ID, t.Workspace, t.Credential)
+	}
+	return nil
 }
 
 // Launched audits a launch. The details name the connection, its server,
