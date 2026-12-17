@@ -21,12 +21,16 @@ The workspace has these pages:
 | Right | What it allows |
 |---|---|
 | Use AI | Use local providers, cloud providers the policy enables for you, your own keys, and the AI calls of Flows you run |
-| Manage AI | Read the policy and everyone's usage, save and test global and group keys, and set group permission rules |
+| Manage AI | Read the policy and everyone's usage, save group keys, test shared keys, and set group permission rules (only narrowing for groups you belong to) |
 | Act with AI | Let AI run operations for you, always through an Approval, where the policy and the rules allow acting |
 
-Administrators hold all three. The policy itself, the rules for everyone and the kill switch stay with administrators. Nobody, administrators included, can read or use someone else's own key.
+Administrators hold all three. The policy itself, the rules for everyone, the key for everyone and the kill switch stay with administrators. Nobody, administrators included, can read or use someone else's own key.
 
-The Artificial Intelligence workspace is part of the main instance; it is not opened inside tenants yet.
+A Manage AI holder who is not an administrator cannot widen what AI may do for a group they belong to: allowing a capability there, or removing a deny, by rule, preset or preview, is refused with the reason. Adding denies is always allowed.
+
+### Tenants
+
+The Artificial Intelligence workspace is part of the main instance; it is not opened inside tenants yet. Tenants' work, such as their Flows' AI nodes, follows the main instance's policy: its kill switch stops them, and they may only use a provider whose policy has **Allow In Tenants** on (off by default). Cloud use for chosen groups does not reach tenants. Usage is still counted per tenant.
 
 ## Providers
 
@@ -48,9 +52,11 @@ Managers also see the provider's policy, its global and group keys (state only, 
 
 ### Local And Cloud
 
-A provider is local only when it is Ollama or an OpenAI-compatible server and its address is on your private network: a private, loopback or link-local IP, or a name that resolves only to those. Any other address is cloud, and follows the provider's cloud use setting. Cloud addresses must use HTTPS.
+A provider is local only when it is Ollama or an OpenAI-compatible server and its address is on your private network: a private or loopback IP, or a name that resolves only to those. Link-local addresses (169.254.0.0/16 and fe80::/10, where cloud metadata services live) are never a provider's. Any other address is cloud, and follows the provider's cloud use setting. Cloud addresses must use HTTPS.
 
-The address is checked again on every connection, against the IP actually dialled: a local provider may only reach private addresses, a cloud provider only public ones, and cloud metadata addresses are never reached. Redirects are not followed.
+The address is checked again on every connection, against the IP actually dialled: a local provider may only reach private addresses, a cloud provider only public ones, and metadata and link-local addresses are never reached. A Flow's call allowed because its Credential's address is local may also only dial private addresses, so a name that resolves elsewhere by the time of the call is refused. Redirects are not followed.
+
+People without Manage AI see "On your network" instead of a local provider's address.
 
 ### Provider Policy
 
@@ -61,6 +67,9 @@ An administrator opens Edit Policy on a provider to set:
 - **Address**: for Ollama and OpenAI-compatible servers.
 - **Allowed Models**: one per line. Empty allows any model; otherwise a call naming another model is refused.
 - **Default Model**: used when a caller names none.
+- **Allow In Tenants**: tenants' work may use the provider, see [Tenants](#tenants).
+
+Changes that loosen the policy ask an administrator to sign in again if they have not recently, and an API token can never make them: enabling cloud use or adding groups, enabling a disabled provider, turning off or removing a redaction setting, clearing the allowed models or adding one, turning on Allow In Tenants, keeping Flows' own Credentials, and turning the kill switch off.
 
 Changing a provider's address stops every key stored for it. Keys are never sent to a new address; their owners enter them again, and the Providers and My AI pages say so.
 
@@ -71,19 +80,19 @@ A key is sealed when saved and never shown again, in the interface, the API, log
 | Key mode | Who supplies the key |
 |---|---|
 | Each person's own key | Each person saves their own on My AI (the default) |
-| Group key | A manager saves one key per group |
-| One key for everyone | A manager saves one global key |
-| Disabled | The provider is not used |
+| Group key | An administrator or Manage AI holder saves one key per group |
+| One key for everyone | An administrator saves one global key |
+| Disabled | The provider is not used, by anyone or any Flow, whatever else is set |
 
 When a call needs a key, WeManageIt looks in this order: your own key, then a key of a group you are in, then the global key. If none applies the call is refused, with the reason. A local provider with no key is called without one.
 
 Your own key is used only for your calls. It is never used for anyone else, and administrators see only that it exists and when it was tested.
 
-To replace a key, add a new one; the old one is archived. Removing a key stops it at once.
+To replace a key, add a new one; the old one is archived. Removing a key stops it at once. When an account is deleted, that person's own keys, archived ones included, are deleted with it.
 
 ## Kill Switch
 
-The kill switch on the Policy page stops every AI call at once: AI features, the AI nodes of every Flow, and all AI access over MCP. Turning it on asks for a reason, which everyone sees on the AI pages. Turning it off asks an administrator to sign in again if they have not recently.
+The kill switch on the Policy page stops every AI call at once: AI features, the AI nodes of every Flow, and all AI access over MCP. Turning it on asks for a reason. While it is on, a banner at the top of every page says so, with the reason and who turned it on, to everyone who holds Use AI and to administrators. Turning it off asks an administrator to sign in again if they have not recently.
 
 ## Flows
 
@@ -92,7 +101,13 @@ Flows' AI nodes ([AI Agent](flow-nodes/ai-agent.md), [LLM Call](flow-nodes/llm-c
 - **Following the policy** (the default): a call to a cloud provider through a workspace Credential is refused until that provider's cloud use allows the person running the Flow. The refusal names the policy that blocked it, for example "Refused by the AI policy (cloud use): ...".
 - **Keeping their own Credentials**: Flows call with their workspace Credentials as before. Choose this with Keep Flow Credentials Working on the Overview or Policy page.
 
-After an upgrade, if workspaces already hold AI Credentials, administrators see a one-time notice on the Overview and Policy pages with both choices. Either way, the kill switch still stops Flows, and every call still needs the Use AI right of the person running the Flow.
+After an upgrade, if workspaces already hold AI Credentials, administrators see a one-time notice on the Overview and Policy pages with both choices. The Policy page lists the Flows that use AI Credentials and links the people whose Flows need the Use AI right. Until it is answered, an instance health warning names those Flows, so scheduled and webhook Flows do not stop unnoticed. Either way, the kill switch and a disabled provider still stop Flows, and every call still needs the Use AI right (ai.use) of the person running the Flow.
+
+Every attempt asks the policy again: a retry after an outage is refused if the kill switch went on or a limit was reached meanwhile.
+
+### AI Credentials
+
+AI Credentials (the AI provider types) are only for AI nodes, whose calls follow the policy. The HTTP Request node, plugin nodes, Actions and scripts cannot use them: the request is refused with "Refused by the AI policy (AI Credentials)". To call a model from a Flow, use an AI node.
 
 ## Redaction
 
@@ -133,7 +148,17 @@ How rules combine:
 - A deny for anyone the rule reaches wins over every allow. A deny on one item wins over an allow on its page or workspace.
 - Your own rules can only deny: they narrow what AI does for you and never widen what an administrator or group allowed.
 
-Press a cell to move it between inherit, allow and deny. Changes are listed before saving, with the pages below that keep their own rule. A reason is recorded in the audit log.
+Press a cell to move it between inherit, allow and deny. Changes are listed before saving, with the pages below that keep their own rule. A reason is recorded in the audit log. If someone else changed the rules since you opened the page, saving is refused; reload and try again.
+
+When you test what AI may do for yourself, you see each decision and why, but not who wrote the rule or their reason.
+
+### Overrides
+
+An override is a rule finer than a page: for one tab of a page, or for one item such as a server, a container or a Flow. Under **Overrides**, pick the page, then a tab or an item found by search, the capability and the effect, and choose **Add To Changes**. Overrides are listed with their state in words, can be removed, and are saved with the other changes after review.
+
+An item's override wins over its page's rule for that item; a deny for anyone the rule reaches still wins over every allow. Item kinds are the search result types in lower case with hyphens.
+
+Pages with tabs that rules may name: Infrastructure, Cloud (each of its tabs) and Artificial Intelligence, Usage (Workspace and People).
 
 ### Presets
 
@@ -145,13 +170,17 @@ Pick a workspace or page to see each capability's decision and the rule that mad
 
 ### Export And Import
 
-Administrators export the rules as a JSON definition and import one on another instance. Import adds and changes rules; it does not remove others.
+Administrators export the rules as a JSON definition and import one on another instance. Import adds and changes rules; it does not remove others. An import is applied whole or not at all.
 
 ## Usage
 
 The Usage page moved here from Automation. Its Workspace tab is the workspace's AI use, limits and prices, as described in [AI in Flows](FLOWS-AI.md#the-ai-usage-page). Its People tab, for administrators and Manage AI holders, shows each person's calls, tokens and cost this month.
 
-Administrators set personal limits there: a monthly cap in US dollars and a token budget, for one person or for everyone, for one provider or all. A call that would pass a personal limit is refused like one that would pass a workspace limit.
+Administrators set personal limits there: a monthly cap in US dollars and a token budget, for one person or for everyone, for one provider or all. A call that would pass a personal limit is refused like one that would pass a workspace limit. A limit for all providers counts the use of every provider together.
+
+- While a personal limit applies, a person's AI calls run one at a time, so calls made together cannot pass the limit between them.
+- With a dollar cap, a model without a price is refused, since its cost could not be counted: set its price on the Workspace tab, or use a priced model.
+- If the limits or the use cannot be read, the call is refused.
 
 ## Evaluations
 
@@ -165,6 +194,7 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 
 | Method | Path | Who |
 |---|---|---|
+| GET | `/api/ai/status` | Everyone: the kill switch state for the banner |
 | GET | `/api/ai/overview` | Everyone |
 | GET, PUT | `/api/ai/policy` | Managers read, administrators change |
 | PUT | `/api/ai/policy/providers/{provider}` | Administrators |
@@ -172,7 +202,7 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | POST | `/api/ai/kill-switch` | Administrators |
 | GET | `/api/ai/providers` | Everyone |
 | POST | `/api/ai/providers/{provider}/test`, GET `/api/ai/providers/{provider}/models` | Managers |
-| PUT | `/api/ai/keys/{provider}`, POST `/api/ai/keys/{id}/remove` | Managers |
+| PUT | `/api/ai/keys/{provider}`, POST `/api/ai/keys/{id}/remove` | Managers; the key for everyone (scope global) administrators only |
 | GET | `/api/ai/me` | Everyone |
 | PUT | `/api/ai/me/keys/{provider}`, POST `.../remove`, POST `.../test` | Use AI |
 | PUT | `/api/ai/me/settings` | Use AI |
@@ -182,10 +212,11 @@ Saving, replacing, testing and removing keys, policy and provider policy changes
 | GET | `/api/ai/usage/users` | Managers |
 | PUT | `/api/ai/limits/users` | Administrators |
 
+Rule changes, presets and imports name the rules version from `/api/ai/permissions/rules`; a stale one answers 409.
+
 The full schemas are in the [OpenAPI document](openapi.json).
 
 ## Not Included Yet
 
 - The AI assistant panel on each page, connectors and AI over MCP tools come in later phases.
 - The desktop client does not show the Artificial Intelligence workspace yet.
-- Permission rules for single items and page tabs are supported by the engine but not yet offered on the page.

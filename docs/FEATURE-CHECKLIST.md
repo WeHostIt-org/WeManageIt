@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
-| Artificial intelligence | 10 | 40 |
-| **Total** | **1182** | **493** |
+| Artificial intelligence | 12 | 38 |
+| **Total** | **1184** | **491** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1812,6 +1812,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1781 — Provider model list and connection test, with each provider marked Local or Cloud in text.
 - [x] WMI-1782 — Existing Flow cloud calls gated by the policy after upgrade, with a one-time notice and a migration prompt.
 - [x] WMI-1783 — Permission engine: a rule tree from the page registry (category, page, tab, item) with available, read by data class, logs, explain, error help, propose and act, off by default; secrets are never readable.
+- [x] WMI-1909 — Kill switch banner on every page while it is on.
+- [x] WMI-1910 — Item and page-tab overrides offered on the Permissions page.
 - [x] WMI-1784 — Layered evaluation where the most restrictive layer wins and deny beats allow, with presets, bulk edit, item overrides, an effective permissions viewer with test as user, export and import, and audit.
 
 ## Remaining
@@ -2635,8 +2637,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Artificial Intelligence: AI1**
 
 - [ ] WMI-1907 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
-- [ ] WMI-1909 — Kill switch banner on every page while it is on.
-- [ ] WMI-1910 — Item and page-tab overrides offered on the Permissions page.
 
 **Artificial Intelligence: AI2**
 

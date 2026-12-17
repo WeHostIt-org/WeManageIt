@@ -29,7 +29,7 @@ import {
   type TestResult,
   type Tree,
 } from "./model";
-import { KeyDialog, KillSwitchNotice } from "./shared";
+import { KeyDialog } from "./shared";
 
 const adapterLabels: Record<string, string> = {
   anthropic: "Anthropic Messages",
@@ -106,13 +106,6 @@ export default function AIProviders({ admin }: { admin: boolean }) {
         description="The model providers WeManageIt can talk to, where each runs, and who may use it."
       />
       <ErrorBox error={error} />
-      {policy && (
-        <KillSwitchNotice
-          on={policy.killSwitch}
-          by={policy.killBy}
-          reason={policy.killReason}
-        />
-      )}
       <HelpTip doc="ai" section="Providers">
         Local providers (Ollama and OpenAI-compatible servers on your own
         network) are allowed for everyone with Use AI. Cloud providers are off
@@ -150,7 +143,10 @@ export default function AIProviders({ admin }: { admin: boolean }) {
                 <div>
                   <dt>Address</dt>
                   <dd className="mono ai-endpoint">
-                    {p.endpoint || "Not set"}
+                    {p.endpoint ||
+                      (p.locality === "local" && !p.policy
+                        ? "On your network"
+                        : "Not set")}
                   </dd>
                 </div>
                 {p.policy && (
@@ -305,6 +301,7 @@ export default function AIProviders({ admin }: { admin: boolean }) {
         <SharedKey
           provider={keyFor}
           groups={groups}
+          admin={admin}
           onClose={() => setKeyFor(null)}
           onSaved={() => void load()}
         />
@@ -316,15 +313,20 @@ export default function AIProviders({ admin }: { admin: boolean }) {
 function SharedKey({
   provider,
   groups,
+  admin,
   onClose,
   onSaved,
 }: {
   provider: Provider;
   groups: Tree["groups"];
+  // Only administrators set the key for everyone.
+  admin: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [scope, setScope] = useState<"global" | "group">("global");
+  const [scope, setScope] = useState<"global" | "group">(
+    admin ? "global" : "group",
+  );
   const [groupId, setGroupId] = useState(groups[0]?.id ?? "");
   return (
     <KeyDialog
@@ -345,7 +347,7 @@ function SharedKey({
           value={scope}
           onChange={(e) => setScope(e.target.value as "global" | "group")}
         >
-          <option value="global">Everyone (Global Key)</option>
+          {admin && <option value="global">Everyone (Global Key)</option>}
           <option value="group" disabled={groups.length === 0}>
             One Group
           </option>
@@ -385,6 +387,7 @@ function PolicyDialog({
   const [endpoint, setEndpoint] = useState(policy.endpoint);
   const [models, setModels] = useState(policy.models.join("\n"));
   const [defaultModel, setDefaultModel] = useState(policy.defaultModel);
+  const [allowTenants, setAllowTenants] = useState(policy.allowTenants);
   const [error, setError] = useState("");
   const [stopped, setStopped] = useState<number | null>(null);
   async function submit(e: FormEvent) {
@@ -403,6 +406,9 @@ function PolicyDialog({
             .map((m) => m.trim())
             .filter(Boolean),
           defaultModel: defaultModel.trim(),
+          // Kept as it is: this dialog does not change the redaction.
+          redaction: policy.redaction,
+          allowTenants,
           version: policy.version,
         },
       );
@@ -512,6 +518,19 @@ function PolicyDialog({
             onChange={(e) => setDefaultModel(e.target.value)}
           />
         </Field>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={allowTenants}
+            onChange={(e) => setAllowTenants(e.target.checked)}
+          />
+          Allow In Tenants
+        </label>
+        <p className="help-text small">
+          With tenancy, tenants' Flows may use this provider as this policy
+          allows it. Off by default; turning it on asks you to confirm who you
+          are. Without tenants it changes nothing.
+        </p>
         <ErrorBox error={error} />
         <div className="form-actions">
           <button type="button" onClick={onClose}>

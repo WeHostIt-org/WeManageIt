@@ -186,6 +186,7 @@ import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
+import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -2549,6 +2550,12 @@ export default function App() {
             <HealthBanner onAlerts={() => go("Alerts")} />
           )}
           {serves(edition, "changes") && <FreezeBanner />}
+          {serves(edition, "ai") && (
+            <KillSwitchBanner
+              admin={user.role === "admin"}
+              policyHash={pageHash("AI policy")}
+            />
+          )}
           {!hiddenByAdmin &&
             !detail &&
             !wiki &&

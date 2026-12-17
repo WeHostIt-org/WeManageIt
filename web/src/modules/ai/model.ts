@@ -21,6 +21,8 @@ export type ProviderPolicy = {
   redaction: Redaction | null;
   models: string[];
   defaultModel: string;
+  // Tenants' work may use the provider (off by default).
+  allowTenants: boolean;
   version: number;
 };
 
@@ -96,7 +98,14 @@ export type Policy = {
   providers: Provider[];
   flowCredentials: number;
   noticeDue: boolean;
+  notice?: FlowsNoticeInfo;
   canEdit: boolean;
+};
+
+// What the pending Flows choice affects.
+export type FlowsNoticeInfo = {
+  flows: { id: string; name: string; savedBy: string; httpRequest: boolean }[];
+  people: { id: string; username: string }[];
 };
 
 export type UsageRow = {
@@ -140,7 +149,7 @@ export type TestResult = {
 
 export type TreeNode = { key: string; title: string };
 export type Tree = {
-  categories: (TreeNode & { pages: TreeNode[] })[];
+  categories: (TreeNode & { pages: (TreeNode & { tabs: TreeNode[] })[] })[];
   capabilities: { id: string; title: string }[];
   presets: { id: string; title: string; capabilities: string[] }[];
   groups: { id: string; name: string }[];
@@ -162,6 +171,8 @@ export type Rule = {
   reason?: string;
   updatedBy?: string;
 };
+// One layer's rules and the version every change must name.
+export type RuleList = { rules: Rule[]; version: number };
 export type Decision = {
   allowed: boolean;
   layer: string;
@@ -291,4 +302,31 @@ export function badPattern(patterns: string[]) {
     }
   }
   return "";
+}
+
+/** itemKindOf turns a search result's type into an override's item kind:
+ * lower case letters, digits and hyphens, as the engine accepts. */
+export const itemKindOf = (type: string) =>
+  type
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/^[^a-z]+/, "")
+    .slice(0, 40);
+
+/** isOverride says a rule is finer than a page: one item, or a page's tab. */
+export const isOverride = (r: { node: string; itemKind?: string }) =>
+  !!r.itemKind || r.node.split("/").length > 2;
+
+/** nodeTitle names a node of the tree in words ("Infrastructure, Cloud,
+ * Servers"), or returns its key when the tree does not know it. */
+export function nodeTitle(tree: Tree, key: string) {
+  for (const c of tree.categories) {
+    if (c.key === key) return c.title;
+    for (const p of c.pages) {
+      if (p.key === key) return c.title + ", " + p.title;
+      for (const t of p.tabs ?? [])
+        if (t.key === key) return c.title + ", " + p.title + ", " + t.title;
+    }
+  }
+  return key;
 }

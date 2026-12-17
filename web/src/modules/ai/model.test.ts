@@ -1,8 +1,13 @@
 import { assert, test } from "../observe/lib/testing";
 import { runState } from "./AIEvaluations";
+import { killSwitchText } from "./KillSwitchBanner";
 import {
   badPattern,
   compact,
+  isOverride,
+  itemKindOf,
+  nodeTitle,
+  type Tree,
   effectsFor,
   keyState,
   nextEffect,
@@ -109,6 +114,7 @@ test("provider state says why in words", () => {
           redaction: null,
           models: [],
           defaultModel: "",
+          allowTenants: false,
           version: 1,
         },
       }),
@@ -155,4 +161,43 @@ test("evaluation runs read in words", () => {
   assert.equal(runState({ ...run, passed: 3 }).tone, "warn");
   assert.equal(runState({ ...run, state: "failed" }).tone, "bad");
   assert.equal(runState({ ...run, state: "cancelled" }).text, "Cancelled");
+});
+
+test("overrides name a tab or an item", () => {
+  assert.equal(itemKindOf("cloud_server"), "cloud-server");
+  assert.equal(itemKindOf("Flow"), "flow");
+  assert.equal(itemKindOf("1x"), "x");
+  assert.ok(isOverride({ node: "infrastructure/cloud/servers" }));
+  assert.ok(isOverride({ node: "infrastructure/hosts", itemKind: "host" }));
+  assert.ok(!isOverride({ node: "infrastructure/hosts" }));
+  const tree = {
+    categories: [
+      {
+        key: "infrastructure",
+        title: "Infrastructure",
+        pages: [
+          {
+            key: "infrastructure/cloud",
+            title: "Cloud",
+            tabs: [{ key: "infrastructure/cloud/servers", title: "Servers" }],
+          },
+        ],
+      },
+    ],
+  } as unknown as Tree;
+  assert.equal(
+    nodeTitle(tree, "infrastructure/cloud/servers"),
+    "Infrastructure, Cloud, Servers",
+  );
+  assert.equal(nodeTitle(tree, "unknown"), "unknown");
+});
+
+test("the kill switch banner says who and why", () => {
+  assert.equal(
+    killSwitchText({ killBy: "admin", killReason: "Key leak" }),
+    "All AI calls, Flows' AI nodes included, and AI access over MCP are stopped by admin: Key leak",
+  );
+  assert.ok(
+    killSwitchText({ killBy: "", killReason: "" }).endsWith("stopped."),
+  );
 });

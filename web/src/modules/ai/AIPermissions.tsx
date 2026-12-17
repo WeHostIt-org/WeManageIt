@@ -18,14 +18,17 @@ import { HelpTip } from "../../components/HelpTip";
 import {
   effectLabels,
   nextEffect,
+  nodeTitle,
   ruleKey,
   type Effect,
   type Effective,
   type Layer,
   type Rule,
   type RuleDiff,
+  type RuleList,
   type Tree,
 } from "./model";
+import { Overrides, type Change } from "./AIOverrides";
 import "./ai.css";
 
 const layerLabels: Record<Layer, string> = {
@@ -34,13 +37,14 @@ const layerLabels: Record<Layer, string> = {
   user: "Only Me",
 };
 
-type Change = { node: string; capability: string; effect: Effect };
-
 export default function AIPermissions({ admin }: { admin: boolean }) {
   const [tree, setTree] = useState<Tree | null>(null);
   const [layer, setLayer] = useState<Layer>("user");
   const [group, setGroup] = useState("");
   const [rules, setRules] = useState<Rule[]>([]);
+  // The rules version every change names, so a stale page cannot overwrite
+  // someone else's change.
+  const [version, setVersion] = useState(0);
   const [pending, setPending] = useState<Record<string, Change>>({});
   const [open, setOpen] = useState<string[]>([]);
   const [reason, setReason] = useState("");
@@ -48,6 +52,8 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
   const [preset, setPreset] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  // Names of items picked for overrides, for the list and the review.
+  const [names, setNames] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -66,11 +72,11 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
       return;
     }
     try {
-      setRules(
-        await api<Rule[]>(
-          `/ai/permissions/rules?layer=${layer}&subject=${encodeURIComponent(subject)}`,
-        ),
+      const list = await api<RuleList>(
+        `/ai/permissions/rules?layer=${layer}&subject=${encodeURIComponent(subject)}`,
       );
+      setRules(list.rules);
+      setVersion(list.version);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -107,6 +113,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
     subject,
     changes: list,
     reason: reason.trim(),
+    version,
   });
 
   async function showPreview() {
@@ -139,7 +146,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
       const r = await api<{ changes?: RuleDiff[]; changed?: number }>(
         "/ai/permissions/preset",
         "POST",
-        { layer, subject, preset, apply, reason },
+        { layer, subject, preset, apply, reason, version },
       );
       if (!apply) setPreview(r.changes ?? []);
       else {
@@ -173,7 +180,7 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
       const r = await api<{ changed: number }>(
         "/ai/permissions/import",
         "POST",
-        { definition, replace: false },
+        { definition, replace: false, version },
       );
       setNote(`Imported: ${r.changed} rules changed.`);
       void load();
@@ -372,6 +379,28 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
               </button>
             </div>
           )}
+          <Overrides
+            tree={tree}
+            layer={layer}
+            rules={rules}
+            pending={pending}
+            names={names}
+            onStage={(c, name) => {
+              if (name && c.itemKind)
+                setNames((n) => ({
+                  ...n,
+                  [c.itemKind + ":" + c.itemId]: name,
+                }));
+              setPending((p) => ({ ...p, [ruleKey(c)]: c }));
+            }}
+            onUnstage={(k) =>
+              setPending((p) => {
+                const out = { ...p };
+                delete out[k];
+                return out;
+              })
+            }
+          />
           <EffectiveView tree={tree} admin={admin} />
         </>
       )}
@@ -383,7 +412,14 @@ export default function AIPermissions({ admin }: { admin: boolean }) {
             <ul className="ai-diff">
               {preview.map((d) => (
                 <li key={ruleKey(d)}>
-                  <strong>{d.node}</strong>,{" "}
+                  <strong>
+                    {nodeTitle(tree!, d.node)}
+                    {d.itemKind &&
+                      ": " +
+                        (names[d.itemKind + ":" + d.itemId] ??
+                          d.itemKind + " " + d.itemId)}
+                  </strong>
+                  ,{" "}
                   {caps.find((c) => c.id === d.capability)?.title ??
                     d.capability}
                   : {effectLabels[d.before]} → {effectLabels[d.effect]}

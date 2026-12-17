@@ -9,7 +9,7 @@ import { MetricStrip, Panel, Status } from "../../components/workspace";
 import { HelpTip } from "../../components/HelpTip";
 import type { Page } from "../../lib/workspaces";
 import { compact, providerState, usd, type Overview } from "./model";
-import { FlowsNotice, KillSwitchNotice } from "./shared";
+import { FlowsNotice } from "./shared";
 import "./ai.css";
 
 export default function AIOverview({ onOpen }: { onOpen: (p: Page) => void }) {
@@ -37,11 +37,6 @@ export default function AIOverview({ onOpen }: { onOpen: (p: Page) => void }) {
       <ErrorBox error={error} />
       {o && (
         <>
-          <KillSwitchNotice
-            on={o.killSwitch}
-            by={o.killBy}
-            reason={o.killReason}
-          />
           {o.admin && o.noticeDue && <FlowsNotice onDone={load} />}
           {!o.canUse && (
             <p className="notice" role="note">

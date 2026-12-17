@@ -14,7 +14,8 @@ import {
   type Policy,
   type Redaction,
 } from "./model";
-import { FlowsNotice, KillSwitchNotice } from "./shared";
+import { FlowsNotice } from "./shared";
+import { aiStatusChanged } from "./KillSwitchBanner";
 
 const redactionLabels: [keyof Omit<Redaction, "patterns">, string][] = [
   ["secrets", "Secrets and passwords"],
@@ -66,6 +67,7 @@ export default function AIPolicy() {
           reason: on ? reason.trim() : "",
         }),
       );
+      aiStatusChanged();
       setReason("");
       setError("");
     } catch (e) {
@@ -115,12 +117,9 @@ export default function AIPolicy() {
       <ErrorBox error={error} />
       {p && (
         <>
-          <KillSwitchNotice
-            on={p.killSwitch}
-            by={p.killBy}
-            reason={p.killReason}
-          />
-          {edit && p.noticeDue && <FlowsNotice onDone={load} />}
+          {edit && p.noticeDue && (
+            <FlowsNotice onDone={load} notice={p.notice} />
+          )}
           <Panel title="Kill Switch">
             <p>
               <Status tone={p.killSwitch ? "bad" : "good"}>
