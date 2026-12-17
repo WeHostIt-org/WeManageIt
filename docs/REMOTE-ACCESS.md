@@ -8,7 +8,7 @@ Remote Access is part of the full app. It is not offered inside [tenants](TENANC
 
 - **Servers** is an automatic folder: each agent-managed Server appears in it with its SSH connection, and leaves it when the Server is removed. These entries cannot be edited or removed.
 - **Saved connections** are entries administrators add, in folders of their own (up to 8 levels deep). A saved connection either opens on a Server itself, optionally as an [SSH Login](ADDONS.md#step-ca), or reaches **a host through a Server**: the Server's agent opens the TCP connection, so Core never dials the host itself.
-- **Tags** and the **search** box filter by name, Server, host, login, protocol and tag. Saved connections are also found by the global search.
+- **Tags** and the **search** box filter by name, Server, host, login, protocol and tag. Saved connections are also found by the global search, by the people a grant on the connection, a folder above it or one of their groups lets open them.
 - **Favourites:** the star on a row adds the connection to your **Favourites**. Favourites are your own.
 
 SSH connections can be opened today. SFTP, RDP, VNC and Telnet entries can be catalogued so the list is complete, and show why they cannot be opened yet.
@@ -34,7 +34,11 @@ Opening a connection never gives more than you already have. A launch is a Serve
 3. **Server rules:** the Server's terminal settings, security restrictions and step-up still apply.
 4. **Credential use:** a connection to a host also needs use access to its Credential, whose allowed hosts and pinned host keys apply.
 
-You only see the connections you could open: anything else is hidden, and opening it directly answers as if it did not exist. Removing Connect access or the Terminal permission takes effect at once, also for sessions that reconnect.
+You only see the connections you could open: anything else is hidden, and opening it directly answers as if it did not exist. People who are not administrators do not see which Credential a connection uses. A connection opens with its own login only; a launch that asks for another is refused.
+
+An open session ends, within the live check's interval, when you lose Connect access, the Terminal permission or use of the Credential, or when an administrator deletes the connection or changes its Server, host, port, login or Credential.
+
+A terminal that reaches a host through a Server belongs to the person who opened it: only they and administrators (by their own role, not one a permission raised) can see it, attach to it, type into it or close it. The **attach** permission on the Server does not reach the hosts behind it.
 
 Administrators manage Connect access with **Connect Access** on the page, or `GET/POST /api/remote/access` and `DELETE /api/remote/access/{id}`. Grants name a person or a group.
 
@@ -51,7 +55,7 @@ The agent never reaches the server itself (loopback, its interface addresses and
 
 ## Audit
 
-Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
+Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
 
 ## API
 
