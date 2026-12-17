@@ -164,7 +164,10 @@ function OverviewBody({ o }: { o: Overview }) {
             </p>
           ) : (
             <div className="table-scroll">
-              <table aria-label="Points lost by finding">
+              <table
+                className="recovery-losses"
+                aria-label="Points lost by finding"
+              >
                 <thead>
                   <tr>
                     <th>FINDING</th>
