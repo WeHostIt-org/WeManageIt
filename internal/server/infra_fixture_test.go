@@ -161,7 +161,9 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	if raw == "" {
 		t.Skip("TEST_DATABASE_URL required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	// A bound for the whole test, setup included, which takes minutes on a
+	// busy runner; go test's -timeout is the real limit.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	t.Cleanup(cancel)
 	rootDB, err := platform.OpenDatabase(ctx, raw)
 	if err != nil {
