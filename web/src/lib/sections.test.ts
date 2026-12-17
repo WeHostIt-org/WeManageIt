@@ -131,6 +131,8 @@ test("Recovery pages hide like any other", () => {
   assert.ok(pages.includes("backup-recovery/recovery-objectives"));
   assert.equal(pageSection("Recovery plans"), "backup-recovery/recovery-plans");
   assert.ok(pages.includes("backup-recovery/recovery-plans"));
+  assert.equal(pageSection("Recovery runs"), "backup-recovery/recovery-runs");
+  assert.ok(pages.includes("backup-recovery/recovery-runs"));
   const base = { sidebarCollapsed: false, locks: {} };
   assert.equal(
     visible(

@@ -115,6 +115,9 @@ export type Settings = {
   approvalGroups: string[];
   selfApproval: boolean;
   maxPlans: number;
+  runApproval: boolean;
+  maxActiveRuns: number;
+  notifyRuns: boolean;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -334,6 +337,12 @@ export function settingsProblems(s: Settings): string[] {
   if (s.kinds.length === 0) out.push("Choose at least one kind of service.");
   if (!Number.isInteger(s.maxPlans) || s.maxPlans < 1 || s.maxPlans > 10000)
     out.push("Keep 1 to 10000 plans.");
+  if (
+    !Number.isInteger(s.maxActiveRuns) ||
+    s.maxActiveRuns < 1 ||
+    s.maxActiveRuns > 200
+  )
+    out.push("Allow 1 to 200 active runs.");
   return out;
 }
 

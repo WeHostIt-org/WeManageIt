@@ -149,11 +149,14 @@ test("settings problems", () => {
     approvalGroups: [],
     selfApproval: false,
     maxPlans: 0,
+    runApproval: false,
+    maxActiveRuns: 0,
+    notifyRuns: true,
     version: 0,
     updatedBy: "",
     updatedAt: "",
   };
-  assert.equal(settingsProblems(s).length, 4);
+  assert.equal(settingsProblems(s).length, 5);
   assert.equal(
     settingsProblems({
       ...s,
@@ -161,6 +164,7 @@ test("settings problems", () => {
       intervalMinutes: 30,
       testDays: 90,
       maxPlans: 500,
+      maxActiveRuns: 20,
     }).length,
     0,
   );
