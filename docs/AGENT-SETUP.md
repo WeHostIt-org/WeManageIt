@@ -254,11 +254,11 @@ SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reachi
 [Remote Access](REMOTE-ACCESS.md#reaching-a-host-through-a-server) connections to a host behind a server go through that server's agent. They need -jump (`WMI_JUMP=true`), which is off by default:
 
 - `-jump-ports 22,2222` (`WMI_JUMP_PORTS`) lists the ports a jump may reach. The default is 22 only.
-- `-jump-networks 10.20.0.0/16` (`WMI_JUMP_NETWORKS`) limits jumps to these networks. Without it, any address the server can reach is allowed except the ones below.
+- `-jump-networks 10.20.0.0/16` (`WMI_JUMP_NETWORKS`) limits jumps to these networks. Without it, only private addresses are allowed (10/8, 172.16/12, 192.168/16, 100.64/10 and fc00::/7); a public address needs a network here that names it.
 
 Turn them on in **Change Agent Options** (**Jump Connections**, with **Jump Ports** and **Jump Networks**), which writes the command to run on the server, or with the installer: `install.sh --update-options --jump --jump-ports 22,2222 --jump-networks 10.20.0.0/16` (and the server's other options). In a container, add `-jump`, `-jump-ports=...` and `-jump-networks=...` to `compose.yaml`. The agent does not report its jump ports and networks, so enter them again whenever you change its options.
 
-A jump never reaches the server's own loopback addresses, link-local or cloud metadata addresses, or multicast, and every address a host name resolves to is checked before the agent connects. The SSH login runs in Core with an SSH Credential, so the agent never sees the password or key. Older agents answer that they predate jumps.
+A jump never reaches the server itself (loopback, every address of its network interfaces, read when the jump opens, and the gateways of its Docker networks), link-local or cloud metadata addresses (including Azure's 168.63.129.16), multicast, or the IPv4-compatible (`::/96`) and IPv4-translated (`::ffff:0:0:0/96`) IPv6 forms, and every address a host name resolves to is checked before the agent connects. The SSH login runs in Core with an SSH Credential, so the agent never sees the password or key. Older agents answer that they predate jumps.
 
 ## Host Scripts
 

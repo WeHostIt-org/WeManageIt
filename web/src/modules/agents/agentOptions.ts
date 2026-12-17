@@ -162,7 +162,7 @@ export const agentOptions: AgentOption[] = [
     id: "jump",
     name: "Jump Connections",
     about:
-      "Remote Access connections reach hosts on this Server's network through the agent, on the jump ports and networks below. Never this Server itself or cloud metadata addresses.",
+      "Remote Access connections reach hosts on this Server's network through the agent, on the jump ports and networks below (private addresses only unless the networks name others). Never this Server itself or cloud metadata addresses.",
     risk: "Reaches Your Network",
     plural: true,
   },

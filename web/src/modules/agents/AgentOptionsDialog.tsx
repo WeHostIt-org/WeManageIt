@@ -209,7 +209,7 @@ export default function AgentOptionsDialog({
                 </Field>
                 <Field
                   label="Jump Networks"
-                  hint="Networks or addresses jumps may reach, such as 10.20.0.0/16, separated by commas. Empty allows any address except this Server itself, link-local and cloud metadata addresses."
+                  hint="Networks or addresses jumps may reach, such as 10.20.0.0/16, separated by commas. Empty allows private addresses only; name a network to reach public addresses. This Server itself, link-local and cloud metadata addresses are always refused."
                 >
                   <input
                     value={jumpNetworks}

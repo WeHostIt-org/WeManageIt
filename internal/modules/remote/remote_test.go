@@ -20,7 +20,7 @@ func TestCheckHost(t *testing.T) {
 	}
 	for _, bad := range []string{
 		"", "localhost", "a.localhost", "127.0.0.1", "::1", "0.0.0.0", "169.254.169.254", "fd00:ec2::254", "100.100.100.200",
-		"fe80::1", "fe80::1%eth0", "224.0.0.5", "::ffff:127.0.0.1", "64:ff9b::a9fe:a9fe",
+		"fe80::1", "fe80::1%eth0", "224.0.0.5", "::ffff:127.0.0.1", "64:ff9b::a9fe:a9fe", "::10.0.0.5", "::7f00:1", "::ffff:0:a00:5", "168.63.129.16",
 		"-oProxyCommand=sh", "host;reboot", "host name", "user@host", "host:22", "ssh://host", "host/path", "$(id)", "`id`",
 		"host\nrm", "ho'st", strings.Repeat("a", 254), "-host", "host-",
 	} {

@@ -44,9 +44,9 @@ A connection to a host needs the Server's agent to allow jumps:
 - Turn on **Jump Connections** in **Change Agent Options** for the server, or start the agent with `-jump` (`WMI_JUMP=true`). See [Agent setup](AGENT-SETUP.md#jump-connections).
 - The **New Connection** dialog says whether the chosen server's agent allows jumps, and the catalogue notes connections whose server does not (or whose agent is too old to say).
 - `-jump-ports` (`WMI_JUMP_PORTS`) lists the ports it may reach, by default only 22.
-- `-jump-networks` (`WMI_JUMP_NETWORKS`) limits the addresses it may reach, for example `10.20.0.0/16,192.168.10.0/24`.
+- `-jump-networks` (`WMI_JUMP_NETWORKS`) limits the addresses it may reach, for example `10.20.0.0/16,192.168.10.0/24`. Without it, jumps reach private addresses only; a public host needs a network here that names it.
 
-The agent never reaches its own loopback addresses, link-local and cloud metadata addresses or multicast through a jump, and it checks every address a host name resolves to. Core refuses the same addresses when a connection is saved: `localhost`, loopback, link-local, metadata and multicast addresses, and anything that is not a plain host name or IP address. Names, logins and tags may not hold control characters, and logins must be plain Unix user names, so nothing typed into the catalogue can become a command, an option or part of a URL.
+The agent never reaches the server itself (loopback, its interface addresses and its Docker gateways), link-local and cloud metadata addresses or multicast through a jump, and it checks every address a host name resolves to. Core refuses the same addresses when a connection is saved: `localhost`, loopback, link-local, metadata and multicast addresses, IPv4-compatible and IPv4-translated IPv6 forms, and anything that is not a plain host name or IP address. Names, logins and tags may not hold control characters, and logins must be plain Unix user names, so nothing typed into the catalogue can become a command, an option or part of a URL.
 
 ## Audit
 

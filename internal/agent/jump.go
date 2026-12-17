@@ -56,20 +56,73 @@ func ParseJumpNetworks(s string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// jumpSelf lists this server's own addresses, read when a jump is opened:
+// every interface address and the gateways of its Docker bridge networks.
+// Tests replace it.
+var jumpSelf = func(ctx context.Context, c *Client) []netip.Addr {
+	var out []netip.Addr
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if ipnet, ok := a.(*net.IPNet); ok {
+			if ip, ok := netip.AddrFromSlice(ipnet.IP); ok {
+				out = append(out, ip.Unmap())
+			}
+		}
+	}
+	return append(out, c.dockerGateways(ctx)...)
+}
+
+// dockerGateways are the gateway addresses of this server's Docker
+// networks, which are this server as seen from a container.
+func (c *Client) dockerGateways(ctx context.Context) []netip.Addr {
+	if c.docker == nil || c.config.Kubernetes {
+		return nil
+	}
+	var list []struct {
+		IPAM struct{ Config []struct{ Gateway string } }
+	}
+	if c.dockerJSON(ctx, "GET", "/networks", nil, &list) != nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, n := range list {
+		for _, cfg := range n.IPAM.Config {
+			if ip, err := netip.ParseAddr(cfg.Gateway); err == nil {
+				out = append(out, ip.Unmap())
+			}
+		}
+	}
+	return out
+}
+
+// v4InV6 are the IPv6 forms that carry an IPv4 address in their last 32
+// bits and are refused whole: IPv4-compatible (::/96) and IPv4-translated
+// (::ffff:0:0:0/96).
+var v4InV6 = []netip.Prefix{netip.MustParsePrefix("::/96"), netip.MustParsePrefix("::ffff:0:0:0/96")}
+
+// cgnat is carrier-grade NAT space, private like RFC 1918 networks.
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
 // jumpAllowed checks one resolved address against the agent's own rules:
-// never this machine (loopback, unspecified, "this network"), link-local,
-// multicast or a cloud metadata endpoint, and only -jump-networks when set.
-func (c *Client) jumpAllowed(ip netip.Addr) error {
-	ip = ip.Unmap()
+// never this machine (loopback, unspecified, "this network", its own
+// addresses), link-local, multicast or a cloud metadata endpoint; only
+// -jump-networks when set, and only private addresses when not.
+func (c *Client) jumpAllowed(ip netip.Addr, self []netip.Addr) error {
+	ip = ip.WithZone("").Unmap()
 	switch {
-	case probe.IsLocal(ip) || probe.IsLoopback(ip):
+	case probe.IsLocal(ip) || probe.IsLoopback(ip) || slices.Contains(self, ip):
 		return errors.New("A jump never reaches this server itself or a link-local address; open a Server terminal instead")
 	case probe.IsMetadata(ip):
 		return errors.New("A jump never reaches a cloud metadata address")
 	case ip.IsMulticast():
 		return errors.New("A jump never reaches a multicast address")
+	case ip.Is6() && (v4InV6[0].Contains(ip) || v4InV6[1].Contains(ip)):
+		return errors.New("A jump never reaches an IPv4-compatible or IPv4-translated IPv6 address; use the IPv4 address")
 	}
 	if len(c.config.JumpNetworks) == 0 {
+		if !ip.IsPrivate() && !cgnat.Contains(ip) {
+			return errors.New("This server's agent allows jumps only to private addresses unless its -jump-networks names others")
+		}
 		return nil
 	}
 	for _, p := range c.config.JumpNetworks {
@@ -108,9 +161,10 @@ func (c *Client) openJump(ctx context.Context, spec terminal.Spec) (terminal.Ses
 			return nil, errors.New("Could not resolve " + host + " from this server")
 		}
 	}
+	self := jumpSelf(ctx, c)
 	var refused, last error
 	for _, ip := range addrs {
-		if err := c.jumpAllowed(ip); err != nil {
+		if err := c.jumpAllowed(ip, self); err != nil {
 			refused = err
 			continue
 		}

@@ -123,6 +123,10 @@ func cleanText(s string, max int) (string, bool) {
 	return s, true
 }
 
+// v4Compatible and v4Translated are IPv6 forms that carry an IPv4
+// address; the IPv4 address is checked instead.
+var v4Compatible, v4Translated = netip.MustParsePrefix("::/96"), netip.MustParsePrefix("::ffff:0:0:0/96")
+
 // CheckHost checks a host a person typed: a DNS name or an IP address,
 // never a URL, port, user, option or shell syntax, and never an address
 // that reaches Core or the bastion itself, a link-local network or a cloud
@@ -146,6 +150,8 @@ func CheckHost(host string) (string, error) {
 			return "", errors.New("Use the server's own connection to reach the server itself; loopback and link-local addresses are refused")
 		case ip.IsMulticast():
 			return "", errors.New("Multicast addresses are refused")
+		case ip.Is6() && (v4Compatible.Contains(ip) || v4Translated.Contains(ip)):
+			return "", errors.New("Enter the IPv4 address instead of an IPv4-compatible or IPv4-translated IPv6 form")
 		}
 		return ip.String(), nil
 	}

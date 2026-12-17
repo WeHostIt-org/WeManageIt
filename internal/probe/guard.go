@@ -13,11 +13,12 @@ import (
 
 // metadataAddrs are the cloud instance metadata endpoints (AWS, GCP, Azure,
 // OpenStack and DigitalOcean share 169.254.169.254; AWS's IPv6 one; Alibaba
-// Cloud's). A check reaches them only when its monitor allows it.
+// Cloud's; Azure's wire server). A check reaches them only when its monitor allows it.
 var metadataAddrs = []netip.Addr{
 	netip.MustParseAddr("169.254.169.254"),
 	netip.MustParseAddr("fd00:ec2::254"),
 	netip.MustParseAddr("100.100.100.200"),
+	netip.MustParseAddr("168.63.129.16"),
 }
 
 // sharedAddrs is carrier-grade NAT space (RFC 6598), private in practice.
