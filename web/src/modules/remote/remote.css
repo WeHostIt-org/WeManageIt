@@ -1,0 +1,147 @@
+/* Remote Access: the connection catalogue, its folders and the split view. */
+.remote-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  gap: var(--space-20);
+  align-items: start;
+}
+.remote-folders > button {
+  width: 100%;
+}
+.remote-main {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.remote-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.remote-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.remote-search > svg {
+  position: absolute;
+  inset-inline-start: var(--space-10);
+  color: var(--muted);
+  pointer-events: none;
+}
+.remote-search input {
+  width: 100%;
+  padding-inline-start: calc(var(--space-10) * 2 + 16px);
+}
+.remote-filters select {
+  width: auto;
+  min-width: 160px;
+}
+.remote-table td {
+  vertical-align: top;
+}
+.remote-table tr.highlight td {
+  background: var(--surface-eef6ee);
+}
+.remote-name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.remote-sub {
+  display: block;
+  color: var(--muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.remote-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.remote-target {
+  overflow-wrap: anywhere;
+}
+.remote-actions {
+  white-space: nowrap;
+  text-align: end;
+}
+.remote-actions > * + * {
+  margin-inline-start: var(--space-6);
+}
+.remote-actions > small {
+  display: inline-block;
+  max-width: 220px;
+  white-space: normal;
+  text-align: start;
+}
+.remote-star[aria-pressed="true"] {
+  color: var(--cyan);
+}
+.remote-split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  gap: var(--space-16);
+  margin-top: var(--space-24);
+}
+.remote-split > .terminal-hint {
+  grid-column: 1 / -1;
+}
+.remote-pane .terminal-host {
+  height: 380px;
+}
+.remote-grant {
+  margin-top: var(--space-16);
+}
+.remote-grant h3 {
+  margin: 0 0 var(--space-8);
+}
+@media (max-width: 800px) {
+  .remote-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .remote-folders {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(160px, max-content);
+    overflow-x: auto;
+    padding-bottom: var(--space-4);
+  }
+  .remote-folders > button {
+    padding-inline-start: 14px !important;
+  }
+  .remote-pane .terminal-host {
+    height: 320px;
+  }
+}
+@media (max-width: 560px) {
+  .remote-table thead {
+    display: none;
+  }
+  .remote-table,
+  .remote-table tbody,
+  .remote-table tr,
+  .remote-table td {
+    display: block;
+    width: 100%;
+  }
+  .remote-table tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-4) var(--space-8);
+    padding: var(--space-12) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .remote-table td {
+    padding: 0;
+    border: 0;
+  }
+  .remote-table td:first-child {
+    grid-row: span 4;
+  }
+  .remote-actions {
+    text-align: start;
+  }
+}

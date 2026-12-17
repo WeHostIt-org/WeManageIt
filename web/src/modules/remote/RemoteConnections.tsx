@@ -1,0 +1,1171 @@
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
+import {
+  ExternalLink,
+  FolderPlus,
+  Play,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  Star,
+  X,
+} from "lucide-react";
+import { api, message, type TerminalRequest } from "../../lib/api";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+  TableWrap,
+} from "../../components/ui";
+import RowMenu from "../../components/RowMenu";
+import { confirmAction } from "../../components/ConfirmDialog";
+import { usePrincipals } from "../kubernetes/Namespaces";
+import type { ConnectionState } from "../terminals/TerminalView";
+import {
+  allTags,
+  filterConnections,
+  folderTree,
+  grantAccess,
+  launchHash,
+  launchRequest,
+  linkedConnection,
+  loadAccess,
+  loadCatalogue,
+  parseTags,
+  protocolLabel,
+  protocols,
+  removeConnection,
+  removeFolder,
+  revokeAccess,
+  saveConnection,
+  saveFolder,
+  serversFolder,
+  setFavourite,
+  targetText,
+  type Catalogue,
+  type ConnectAccess,
+  type Protocol,
+  type RemoteConnection,
+  type RemoteFolder,
+  type View,
+} from "./api";
+import "./remote.css";
+
+const TerminalView = lazy(() => import("../terminals/TerminalView"));
+
+// The most terminals the split view shows at once.
+const maxPanes = 4;
+
+type Pane = {
+  terminal: string;
+  name: string;
+  target: string;
+  attempt: number;
+  state: ConnectionState;
+  detail?: string;
+};
+
+/** RemoteConnections is Remote Access's catalogue and launcher: every
+ * agent-managed Server's SSH connection and the saved connections, in
+ * folders, with tags and favourites. A launch is a Server terminal on the
+ * connection's server, so Core applies the person's Terminal permission,
+ * the server's restrictions, step-up and Connect access. */
+export default function RemoteConnections({
+  admin,
+  onOpenInTerminals,
+}: {
+  admin: boolean;
+  onOpenInTerminals: (request: TerminalRequest) => void;
+}) {
+  const [cat, setCat] = useState<Catalogue | null>(null),
+    [error, setError] = useState(""),
+    [view, setView] = useState<View>("all"),
+    [query, setQuery] = useState(""),
+    [tag, setTag] = useState(""),
+    [panes, setPanes] = useState<Pane[]>([]),
+    [editing, setEditing] = useState<RemoteConnection | "new" | null>(null),
+    [folderEdit, setFolderEdit] = useState<RemoteFolder | "new" | null>(null),
+    [access, setAccess] = useState(false),
+    [highlight, setHighlight] = useState("");
+  async function load() {
+    try {
+      const c = await loadCatalogue();
+      setCat(c);
+      setError("");
+      return c;
+    } catch (e) {
+      setError(message(e));
+      return null;
+    }
+  }
+  useEffect(() => {
+    void load().then((c) => {
+      const link = linkedConnection(location.hash);
+      if (!c || !link.id) return;
+      const found = c.connections.find((x) => x.id === link.id);
+      if (!found) {
+        setError("That connection is not in your catalogue.");
+        return;
+      }
+      setHighlight(found.id);
+      if (link.open) void launch(found);
+    });
+  }, []);
+  const manage = !!cat?.manage;
+  const shown = useMemo(
+    () => (cat ? filterConnections(cat, view, query, tag) : []),
+    [cat, view, query, tag],
+  );
+  const tags = useMemo(() => (cat ? allTags(cat) : []), [cat]);
+  const tree = useMemo(() => (cat ? folderTree(cat.folders) : []), [cat]);
+  const servers = useMemo(
+    () =>
+      (cat?.connections ?? [])
+        .filter((c) => c.source === "inventory")
+        .map((c) => ({ id: c.environmentId, name: c.environment })),
+    [cat],
+  );
+
+  async function launch(c: RemoteConnection) {
+    if (panes.length >= maxPanes) {
+      setError(
+        `The split view shows up to ${maxPanes} terminals. Close one first.`,
+      );
+      return;
+    }
+    try {
+      const t = await api<{ id: string; name: string }>(
+        "/terminals",
+        "POST",
+        launchRequest(c),
+      );
+      setPanes((list) => [
+        ...list,
+        {
+          terminal: t.id,
+          name: t.name,
+          target: targetText(c),
+          attempt: 0,
+          state: "connecting",
+        },
+      ]);
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function star(c: RemoteConnection) {
+    try {
+      await setFavourite(c.id, !c.favourite);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function endSession(p: Pane) {
+    const ok = await confirmAction({
+      title: "End " + p.name,
+      body: "This hangs up the shell for everyone attached. Programs started from it receive a hangup signal.",
+      confirmLabel: "End Session",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api("/terminals/" + encodeURIComponent(p.terminal), "DELETE");
+      setPanes((list) => list.filter((x) => x.terminal !== p.terminal));
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function remove(c: RemoteConnection) {
+    const ok = await confirmAction({
+      title: "Remove " + c.name,
+      body: "This removes the connection from the catalogue, with its Connect access and favourites. Nothing changes on the host.",
+      confirmLabel: "Remove Connection",
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await removeConnection(c.id);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  const folderName = (id?: string) =>
+    cat?.folders.find((f) => f.id === id)?.name ?? "";
+  const currentFolder =
+    view !== "all" && view !== "favourites"
+      ? cat?.folders.find((f) => f.id === view)
+      : undefined;
+
+  return (
+    <section className="remote-page">
+      <SectionTitle
+        helpDoc="remote-access"
+        eyebrow="REMOTE ACCESS"
+        title="Remote Connections"
+        description="Your Servers and the hosts you reach through them. A connection opens as a terminal with your own access, and every launch is recorded in the audit trail."
+        action={
+          manage ? (
+            <div className="toolbar">
+              <button onClick={() => setAccess(true)}>
+                <ShieldCheck size={16} />
+                Connect Access
+              </button>
+              <button onClick={() => setFolderEdit("new")}>
+                <FolderPlus size={16} />
+                New Folder
+              </button>
+              <button className="primary" onClick={() => setEditing("new")}>
+                <Plus size={18} />
+                New Connection
+              </button>
+            </div>
+          ) : undefined
+        }
+      />
+      <ErrorBox error={error} />
+      {cat === null ? (
+        !error && <p className="muted">Loading connections…</p>
+      ) : (
+        <div className="remote-layout">
+          <nav className="actions-list remote-folders" aria-label="Folders">
+            {(
+              [
+                ["all", "All Connections", cat.connections.length],
+                [
+                  "favourites",
+                  "Favourites",
+                  cat.connections.filter((c) => c.favourite).length,
+                ],
+              ] as [View, string, number][]
+            ).map(([id, label, n]) => (
+              <button
+                key={id}
+                className={view === id ? "active" : ""}
+                aria-current={view === id ? "true" : undefined}
+                onClick={() => setView(id)}
+              >
+                <strong>{label}</strong>
+                <small>
+                  {n} {n === 1 ? "connection" : "connections"}
+                </small>
+              </button>
+            ))}
+            {tree.map(({ folder, depth }) => (
+              <button
+                key={folder.id}
+                className={view === folder.id ? "active" : ""}
+                aria-current={view === folder.id ? "true" : undefined}
+                style={{ paddingInlineStart: 14 + depth * 16 }}
+                onClick={() => setView(folder.id)}
+              >
+                <strong>{folder.name}</strong>
+                <small>
+                  {folder.automatic
+                    ? "Every agent-managed Server"
+                    : (() => {
+                        const n = cat.connections.filter(
+                          (c) => c.folderId === folder.id,
+                        ).length;
+                        return `${n} ${n === 1 ? "connection" : "connections"}`;
+                      })()}
+                </small>
+              </button>
+            ))}
+          </nav>
+          <div className="remote-main">
+            <div className="remote-filters" role="search">
+              <label className="remote-search">
+                <Search size={16} aria-hidden="true" />
+                <span className="sr-only">Search Connections</span>
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search by name, Server, host or tag"
+                />
+              </label>
+              {tags.length > 0 && (
+                <label>
+                  <span className="sr-only">Tag</span>
+                  <select value={tag} onChange={(e) => setTag(e.target.value)}>
+                    <option value="">All Tags</option>
+                    {tags.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {manage && currentFolder && !currentFolder.automatic && (
+                <button onClick={() => setFolderEdit(currentFolder)}>
+                  Edit Folder
+                </button>
+              )}
+            </div>
+            {shown.length === 0 ? (
+              <Empty
+                title={
+                  cat.connections.length === 0
+                    ? "No Connections Yet"
+                    : "No Matching Connections"
+                }
+                action={
+                  query || tag ? (
+                    <button
+                      onClick={() => {
+                        setQuery("");
+                        setTag("");
+                      }}
+                    >
+                      Clear Filters
+                    </button>
+                  ) : manage && cat.connections.length === 0 ? (
+                    <button
+                      className="primary"
+                      onClick={() => setEditing("new")}
+                    >
+                      <Plus size={16} />
+                      New Connection
+                    </button>
+                  ) : undefined
+                }
+              >
+                {cat.connections.length > 0
+                  ? "Nothing here matches the folder, search or tag."
+                  : manage
+                    ? "Enrol a Server with an agent to get its SSH connection, or save a connection to a host a Server can reach."
+                    : "An administrator gives you Connect access to connections on Servers you can already open terminals on."}
+              </Empty>
+            ) : (
+              <TableWrap label="Connections">
+                <table className="remote-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <span className="sr-only">Favourite</span>
+                      </th>
+                      <th scope="col">Name</th>
+                      <th scope="col">Protocol</th>
+                      <th scope="col">Target</th>
+                      <th scope="col">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((c) => (
+                      <tr
+                        key={c.id}
+                        className={c.id === highlight ? "highlight" : ""}
+                      >
+                        <td>
+                          <button
+                            className="icon-button remote-star"
+                            aria-pressed={c.favourite}
+                            aria-label={
+                              c.favourite
+                                ? `Remove ${c.name} from Favourites`
+                                : `Add ${c.name} to Favourites`
+                            }
+                            title={
+                              c.favourite
+                                ? "Remove from Favourites"
+                                : "Add to Favourites"
+                            }
+                            onClick={() => void star(c)}
+                          >
+                            <Star
+                              size={18}
+                              fill={c.favourite ? "currentColor" : "none"}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        </td>
+                        <td>
+                          <strong className="remote-name">{c.name}</strong>
+                          <small className="remote-sub">
+                            {c.source === "inventory"
+                              ? "Automatic"
+                              : folderName(c.folderId) || "No folder"}
+                            {c.description ? " · " + c.description : ""}
+                          </small>
+                          {c.tags.length > 0 && (
+                            <span className="remote-tags">
+                              {c.tags.map((t) => (
+                                <Badge key={t} tone="neutral">
+                                  {t}
+                                </Badge>
+                              ))}
+                            </span>
+                          )}
+                        </td>
+                        <td>
+                          <Badge tone="neutral">
+                            {protocolLabel(c.protocol)}
+                          </Badge>
+                        </td>
+                        <td className="remote-target">
+                          <span>{targetText(c)}</span>
+                          {c.credentialName && (
+                            <small className="remote-sub">
+                              Credential {c.credentialName}
+                            </small>
+                          )}
+                        </td>
+                        <td className="remote-actions">
+                          {c.launchable ? (
+                            <button
+                              onClick={() => void launch(c)}
+                              aria-label={"Open " + c.name}
+                            >
+                              <Play size={16} aria-hidden="true" />
+                              Open
+                            </button>
+                          ) : (
+                            <small className="remote-sub">{c.reason}</small>
+                          )}
+                          <RowMenu
+                            label={"More actions for " + c.name}
+                            actions={[
+                              {
+                                label: "Open In New Tab",
+                                disabled: !c.launchable,
+                                reason: c.reason,
+                                onSelect: () =>
+                                  window.open(
+                                    launchHash(c.id),
+                                    "_blank",
+                                    "noopener",
+                                  ),
+                              },
+                              ...(admin
+                                ? [
+                                    {
+                                      label: "Open In Terminals",
+                                      disabled: !c.launchable,
+                                      reason: c.reason,
+                                      onSelect: () =>
+                                        onOpenInTerminals(launchRequest(c)),
+                                    },
+                                  ]
+                                : []),
+                              ...(manage && c.source === "saved"
+                                ? [
+                                    {
+                                      label: "Edit Connection",
+                                      onSelect: () => setEditing(c),
+                                    },
+                                    {
+                                      label: "Remove Connection",
+                                      danger: true,
+                                      onSelect: () => void remove(c),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </TableWrap>
+            )}
+          </div>
+        </div>
+      )}
+      {panes.length > 0 && (
+        <section className="remote-split" aria-label="Split view">
+          {panes.map((p) => (
+            <div className="panel terminal-panel remote-pane" key={p.terminal}>
+              <div className="terminal-toolbar">
+                <div>
+                  <strong>{p.name}</strong>
+                  <small>{p.target}</small>
+                </div>
+                <span className="terminal-status" role="status">
+                  {p.state === "connected" && "Connected"}
+                  {p.state === "connecting" && "Connecting…"}
+                  {p.state === "ended" && "Session ended"}
+                  {p.state === "closed" && (p.detail || "Disconnected")}
+                </span>
+                {p.state === "closed" && (
+                  <button
+                    onClick={() =>
+                      setPanes((list) =>
+                        list.map((x) =>
+                          x.terminal === p.terminal
+                            ? { ...x, attempt: x.attempt + 1 }
+                            : x,
+                        ),
+                      )
+                    }
+                  >
+                    <RotateCcw size={16} />
+                    Reconnect
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    setPanes((list) =>
+                      list.filter((x) => x.terminal !== p.terminal),
+                    )
+                  }
+                  aria-label={"Detach from " + p.name}
+                >
+                  <ExternalLink size={16} aria-hidden="true" />
+                  Detach
+                </button>
+                <button className="danger" onClick={() => void endSession(p)}>
+                  <X size={16} />
+                  End Session
+                </button>
+              </div>
+              <Suspense
+                fallback={
+                  <div className="terminal-host loading">Loading terminal…</div>
+                }
+              >
+                <TerminalView
+                  id={p.terminal}
+                  attempt={p.attempt}
+                  onState={(state, detail) =>
+                    setPanes((list) =>
+                      list.map((x) =>
+                        x.terminal === p.terminal ? { ...x, state, detail } : x,
+                      ),
+                    )
+                  }
+                />
+              </Suspense>
+            </div>
+          ))}
+          <p className="help-text terminal-hint">
+            Detach leaves the session running: administrators find it under
+            Terminals. It ends after the idle timeout with nobody attached, or
+            when Core restarts.
+          </p>
+        </section>
+      )}
+      {editing && cat && (
+        <ConnectionDialog
+          connection={editing === "new" ? null : editing}
+          folders={cat.folders.filter((f) => !f.automatic)}
+          servers={servers}
+          defaultFolder={
+            currentFolder?.automatic ? "" : (currentFolder?.id ?? "")
+          }
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void load();
+          }}
+        />
+      )}
+      {folderEdit && cat && (
+        <FolderDialog
+          folder={folderEdit === "new" ? null : folderEdit}
+          folders={cat.folders.filter((f) => !f.automatic)}
+          onClose={() => setFolderEdit(null)}
+          onSaved={() => {
+            setFolderEdit(null);
+            void load();
+          }}
+          onRemoved={() => {
+            setFolderEdit(null);
+            setView("all");
+            void load();
+          }}
+        />
+      )}
+      {access && cat && (
+        <AccessDialog cat={cat} onClose={() => setAccess(false)} />
+      )}
+    </section>
+  );
+}
+
+type Workspace = { id: string; name: string; default?: boolean };
+type Credential = { id: string; name: string; type: string };
+
+function ConnectionDialog({
+  connection,
+  folders,
+  servers,
+  defaultFolder,
+  onClose,
+  onSaved,
+}: {
+  connection: RemoteConnection | null;
+  folders: RemoteFolder[];
+  servers: { id: string; name: string }[];
+  defaultFolder: string;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [through, setThrough] = useState<"server" | "host">(
+      connection?.host ? "host" : "server",
+    ),
+    [protocol, setProtocol] = useState<Protocol>(connection?.protocol ?? "ssh"),
+    [workspaces, setWorkspaces] = useState<Workspace[]>([]),
+    [workspace, setWorkspace] = useState(connection?.workspace ?? ""),
+    [credentials, setCredentials] = useState<Credential[] | null>(null),
+    [credential, setCredential] = useState(connection?.credential ?? ""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const needsCredential =
+    through === "host" && (protocol === "ssh" || protocol === "sftp");
+  useEffect(() => {
+    if (!needsCredential || workspaces.length) return;
+    api<Workspace[]>("/workspaces")
+      .then((list) => {
+        setWorkspaces(list);
+        setWorkspace(
+          (w) => w || list.find((x) => x.default)?.id || list[0]?.id || "",
+        );
+      })
+      .catch((e) => setError(message(e)));
+  }, [needsCredential]);
+  useEffect(() => {
+    if (!needsCredential || !workspace) return;
+    let live = true;
+    setCredentials(null);
+    api<Credential[]>(
+      "/connection-resources?workspaceId=" + encodeURIComponent(workspace),
+    )
+      .then((list) => {
+        if (!live) return;
+        const ssh = list.filter((c) => c.type === "ssh");
+        setCredentials(ssh);
+        setCredential((c) =>
+          ssh.some((x) => x.id === c) ? c : (ssh[0]?.id ?? ""),
+        );
+      })
+      .catch((e) => live && (setCredentials([]), setError(message(e))));
+    return () => {
+      live = false;
+    };
+  }, [workspace, needsCredential]);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    const host = through === "host";
+    try {
+      await saveConnection(
+        {
+          name: String(f.get("name") || "").trim(),
+          folderId: String(f.get("folder") || ""),
+          protocol: host ? protocol : "ssh",
+          environmentId: String(f.get("server") || ""),
+          host: host ? String(f.get("host") || "").trim() : "",
+          port: host ? Number(f.get("port") || 0) : 0,
+          login: host ? "" : String(f.get("login") || "").trim(),
+          workspace: needsCredential ? workspace : "",
+          credential: needsCredential ? credential : "",
+          tags: parseTags(String(f.get("tags") || "")),
+          description: String(f.get("description") || "").trim(),
+        },
+        connection?.id,
+      );
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={connection ? "Edit Connection" : "New Connection"}
+      onClose={() => !busy && onClose()}
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="Name">
+          <input
+            name="name"
+            required
+            maxLength={80}
+            defaultValue={connection?.name}
+            placeholder="Orders database"
+          />
+        </Field>
+        <Field label="Folder">
+          <select
+            name="folder"
+            defaultValue={connection?.folderId ?? defaultFolder}
+          >
+            <option value="">No Folder</option>
+            {folders.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Server"
+          hint={
+            servers.length === 0
+              ? "No agent-managed Servers yet."
+              : "The agent-managed Server the connection opens on, or reaches the host through."
+          }
+          keepHint={servers.length === 0}
+        >
+          <select
+            name="server"
+            required
+            defaultValue={connection?.environmentId ?? servers[0]?.id}
+          >
+            {servers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <fieldset className="terminal-choice">
+          <legend>Connect To</legend>
+          <label>
+            <input
+              type="radio"
+              name="through"
+              checked={through === "server"}
+              onChange={() => setThrough("server")}
+            />
+            The Server Itself
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="through"
+              checked={through === "host"}
+              onChange={() => setThrough("host")}
+            />
+            A Host Through the Server
+          </label>
+        </fieldset>
+        {through === "server" ? (
+          <Field
+            label="SSH Login"
+            hint="Optional. A Unix user to log in as with the step-ca add-on; leave empty for the agent's own shell."
+          >
+            <input
+              name="login"
+              maxLength={32}
+              defaultValue={connection?.login}
+              placeholder="deploy"
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </Field>
+        ) : (
+          <>
+            <Field label="Protocol">
+              <select
+                value={protocol}
+                onChange={(e) => setProtocol(e.target.value as Protocol)}
+              >
+                {protocols.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                    {p.id !== "ssh" ? " (Catalogue Only)" : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Host"
+              hint="A host name or address the Server can reach, without a user or port. The Server's agent needs -jump."
+              helpDoc="remote-access"
+            >
+              <input
+                name="host"
+                required
+                maxLength={253}
+                defaultValue={connection?.host}
+                placeholder="db-01.internal"
+                spellCheck={false}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Port">
+              <input
+                key={protocol}
+                name="port"
+                type="number"
+                min={1}
+                max={65535}
+                required
+                defaultValue={
+                  connection?.host && connection.protocol === protocol
+                    ? connection.port
+                    : protocols.find((p) => p.id === protocol)?.port
+                }
+              />
+            </Field>
+            {needsCredential && (
+              <>
+                <Field
+                  label="Workspace"
+                  hint="The workspace whose SSH Credential logs in."
+                >
+                  <select
+                    value={workspace}
+                    onChange={(e) => setWorkspace(e.target.value)}
+                    required
+                  >
+                    {!workspace && <option value="">Choose a Workspace</option>}
+                    {workspaces.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field
+                  label="SSH Credential"
+                  keepHint={credentials?.length === 0}
+                  hint={
+                    credentials && credentials.length === 0
+                      ? "No SSH Credentials in this workspace yet. Add one under Connections, Credentials."
+                      : "Logs in as its user. Its allowed hosts and pinned host keys apply, and each person launching needs use access to it."
+                  }
+                >
+                  <select
+                    value={credential}
+                    onChange={(e) => setCredential(e.target.value)}
+                    required
+                    disabled={!credentials?.length}
+                  >
+                    {credentials === null ? (
+                      <option value="">Loading…</option>
+                    ) : credentials.length === 0 ? (
+                      <option value="">No SSH Credentials</option>
+                    ) : (
+                      credentials.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </Field>
+              </>
+            )}
+          </>
+        )}
+        <Field label="Tags" hint="Separate tags with commas.">
+          <input
+            name="tags"
+            defaultValue={connection?.tags.join(", ")}
+            placeholder="prod, eu"
+          />
+        </Field>
+        <Field label="Description">
+          <input
+            name="description"
+            maxLength={500}
+            defaultValue={connection?.description}
+          />
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {connection ? "Save Connection" : "Create Connection"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function FolderDialog({
+  folder,
+  folders,
+  onClose,
+  onSaved,
+  onRemoved,
+}: {
+  folder: RemoteFolder | null;
+  folders: RemoteFolder[];
+  onClose: () => void;
+  onSaved: () => void;
+  onRemoved: () => void;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await saveFolder(
+        {
+          name: String(f.get("name") || "").trim(),
+          parentId: String(f.get("parent") || ""),
+        },
+        folder?.id,
+      );
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!folder) return;
+    setBusy(true);
+    setError("");
+    try {
+      await removeFolder(folder.id);
+      onRemoved();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal
+      title={folder ? "Edit Folder" : "New Folder"}
+      onClose={() => !busy && onClose()}
+    >
+      <form onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="Name">
+          <input
+            name="name"
+            required
+            maxLength={80}
+            defaultValue={folder?.name}
+            placeholder="Production"
+          />
+        </Field>
+        <Field label="Inside">
+          <select name="parent" defaultValue={folder?.parentId ?? ""}>
+            <option value="">Top Level</option>
+            {folders
+              .filter((f) => f.id !== folder?.id)
+              .map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+          </select>
+        </Field>
+        <div className="form-actions">
+          {folder && (
+            <button
+              type="button"
+              className="danger"
+              onClick={() => void remove()}
+              disabled={busy}
+            >
+              Remove Folder
+            </button>
+          )}
+          <button type="button" onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button className="primary" disabled={busy}>
+            {folder ? "Save Folder" : "Create Folder"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function AccessDialog({
+  cat,
+  onClose,
+}: {
+  cat: Catalogue;
+  onClose: () => void;
+}) {
+  const principals = usePrincipals();
+  const [list, setList] = useState<ConnectAccess[] | null>(null),
+    [scope, setScope] = useState<"folder" | "connection">("folder"),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setList(await loadAccess());
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+  }, []);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError("");
+    try {
+      await grantAccess({
+        scope,
+        scopeId: String(f.get("target") || ""),
+        principal: String(f.get("principal") || ""),
+      });
+      await load();
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function revoke(a: ConnectAccess) {
+    setError("");
+    try {
+      await revokeAccess(a.id);
+      await load();
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  return (
+    <Modal title="Connect Access" onClose={onClose} wide>
+      <p className="help-text">
+        Connect access lets people launch connections. It never grants more than
+        they have: they also need the Terminal permission on the connection's
+        Server. Administrators launch every connection.
+      </p>
+      <ErrorBox error={error} />
+      {list === null ? (
+        <p className="muted">Loading…</p>
+      ) : list.length === 0 ? (
+        <p className="muted">Nobody else has Connect access yet.</p>
+      ) : (
+        <TableWrap label="Connect access">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Applies To</th>
+                <th scope="col">Connections</th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((a) => (
+                <tr key={a.id}>
+                  <td>{a.name || a.principal}</td>
+                  <td>
+                    {a.scope === "folder" ? "Folder " : ""}
+                    {a.scopeName || a.scopeId}
+                  </td>
+                  <td>
+                    <button
+                      className="danger"
+                      onClick={() => void revoke(a)}
+                      aria-label={`Revoke ${a.name || a.principal}'s access to ${a.scopeName}`}
+                    >
+                      Revoke
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+      <form onSubmit={submit} className="remote-grant">
+        <h3>Grant Access</h3>
+        <Field label="Applies To">
+          <select name="principal" required>
+            {principals.groups.length > 0 && (
+              <optgroup label="Groups">
+                {principals.groups.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="People">
+              {principals.people.map((p) => (
+                <option key={p.value} value={p.value}>
+                  {p.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </Field>
+        <fieldset className="terminal-choice">
+          <legend>Grant On</legend>
+          <label>
+            <input
+              type="radio"
+              checked={scope === "folder"}
+              onChange={() => setScope("folder")}
+            />
+            A Folder
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={scope === "connection"}
+              onChange={() => setScope("connection")}
+            />
+            One Connection
+          </label>
+        </fieldset>
+        <Field
+          label={scope === "folder" ? "Folder" : "Connection"}
+          hint={
+            scope === "folder"
+              ? "Covers the folder's connections and the folders below it."
+              : undefined
+          }
+        >
+          <select name="target" key={scope} required>
+            {scope === "folder"
+              ? cat.folders.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                    {f.id === serversFolder ? " (Every Server)" : ""}
+                  </option>
+                ))
+              : cat.connections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+          </select>
+        </Field>
+        <div className="form-actions">
+          <button type="button" onClick={onClose}>
+            Done
+          </button>
+          <button className="primary" disabled={busy}>
+            Grant Access
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

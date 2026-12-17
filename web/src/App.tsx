@@ -465,6 +465,9 @@ const HTTPRoutes = lazy(() => import("./modules/routes/Routes"));
 const APIExplorer = lazy(() => import("./modules/api/APIExplorer"));
 const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
+const RemoteConnections = lazy(
+  () => import("./modules/remote/RemoteConnections"),
+);
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
@@ -2134,6 +2137,8 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
+    // Remote Access: everyone sees the connections they may launch.
+    ["Remote connections", MonitorSmartphone],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2861,6 +2866,12 @@ export default function App() {
                 )}
                 {page === "Registries" && admin && (
                   <Registries environments={docker} />
+                )}
+                {page === "Remote connections" && (
+                  <RemoteConnections
+                    admin={admin}
+                    onOpenInTerminals={openTerminal}
+                  />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals
