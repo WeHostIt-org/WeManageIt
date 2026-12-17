@@ -104,6 +104,9 @@ type facts struct {
 }
 
 // knownNode says a node is in the tree.
+// KnownNode says a node is a category or page of the permission tree.
+func KnownNode(node string) bool { return knownNode(node) }
+
 func knownNode(node string) bool {
 	_, ok := nodeIndex[node]
 	return ok

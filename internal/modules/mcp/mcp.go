@@ -473,7 +473,7 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 		if e.Error == "" {
 			e.Error = http.StatusText(rec.Code)
 		}
-		return errors.New(e.Error)
+		return apiError{rec.Code, e.Error}
 	}
 	if out != nil && rec.Body.Len() > 0 {
 		return json.Unmarshal(rec.Body.Bytes(), out)
@@ -578,6 +578,11 @@ func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 			ID, Name, Description, WorkspaceID, Access string
 		}
 		if err := m.api(r, "GET", "/api/"+kind+"s?workspace="+url.QueryEscape(ws), nil, &list); err != nil {
+			// Someone who may not list Actions (a Viewer) has none to run.
+			var ae apiError
+			if errors.As(err, &ae) && (ae.code == http.StatusForbidden || ae.code == http.StatusNotFound) {
+				continue
+			}
 			return nil, err
 		}
 		for _, it := range list {
@@ -903,3 +908,11 @@ func (m *Module) run(r *http.Request, id string) (map[string]any, error) {
 	}
 	return out, nil
 }
+
+// apiError is an API call's refusal, with its status.
+type apiError struct {
+	code int
+	msg  string
+}
+
+func (e apiError) Error() string { return e.msg }

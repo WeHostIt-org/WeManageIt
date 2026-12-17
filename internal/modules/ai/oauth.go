@@ -162,8 +162,8 @@ func (m *Module) resourceMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"resource": m.Resource(ctx), "scopes_supported": oauthScopes, "bearer_methods_supported": []string{"header"},
-		"resource_name": "WeManageIt", "resource_documentation": m.Issuer(ctx) + "/#/wiki/MCP.md", "authorization_servers": []string{}}
-	if m.oauthOn(ctx) {
+		"resource_name": "WeManageIt", "resource_documentation": m.Issuer(ctx) + "/#wiki/mcp", "authorization_servers": []string{}}
+	if m.oauthOn(ctx) && m.Issuer(ctx) != "" {
 		out["authorization_servers"] = []string{m.Issuer(ctx)}
 	}
 	platform.JSON(w, 200, out)
@@ -181,12 +181,16 @@ func (m *Module) serverMetadata(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i := m.Issuer(ctx)
+	if i == "" {
+		platform.Error(w, 404, "OAuth for AI clients needs the instance's public address (Settings)")
+		return
+	}
 	out := map[string]any{"issuer": i, "authorization_endpoint": i + "/oauth/authorize", "token_endpoint": i + "/oauth/token", "revocation_endpoint": i + "/oauth/revoke",
 		"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"},
 		"revocation_endpoint_auth_methods_supported": []string{"none"}, "scopes_supported": oauthScopes,
 		"authorization_response_iss_parameter_supported": true, "client_id_metadata_document_supported": s.MetadataClients,
-		"service_documentation": i + "/#/wiki/MCP.md"}
+		"service_documentation": i + "/#wiki/mcp"}
 	if s.Registration {
 		out["registration_endpoint"] = i + "/oauth/register"
 	}
@@ -718,12 +722,19 @@ func (m *Module) token(w http.ResponseWriter, r *http.Request) {
 			oauthError(w, 400, "invalid_grant", "The code was already used")
 			return
 		}
+		// A code that fails a check is spent: it cannot be tried again.
+		burn := func(desc string) {
+			if _, err := tx.Exec(ctx, `UPDATE ai_oauth_codes SET used_at=now(),expires_at=now() WHERE digest=$1`, digestOf(r.PostForm.Get("code"))); err == nil {
+				_ = tx.Commit(ctx)
+			}
+			oauthError(w, 400, "invalid_grant", desc)
+		}
 		if !codeExpires.After(m.now()) || client != clientID || redirect != r.PostForm.Get("redirect_uri") {
-			oauthError(w, 400, "invalid_grant", "The code is expired, or was issued to another client or redirect URI")
+			burn("The code is expired, or was issued to another client or redirect URI")
 			return
 		}
 		if !pkceOK(r.PostForm.Get("code_verifier"), challenge) {
-			oauthError(w, 400, "invalid_grant", "The code verifier does not match")
+			burn("The code verifier does not match")
 			return
 		}
 		if asked := r.PostForm.Get("resource"); asked != "" && !sameResource(asked, resource) && !sameResource(asked, m.Issuer(ctx)) {

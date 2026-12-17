@@ -2950,7 +2950,9 @@ func Security(next http.Handler) http.Handler {
 			// kubectl cannot send the header; with an API key in the
 			// Authorization header, other sites cannot forge its requests.
 			kubectl := strings.Contains(r.URL.Path, "/kubernetes/proxy/") && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && !kubectl {
+			// Nor can MCP clients (docs/MCP.md), for the same reason.
+			mcpClient := r.URL.Path == "/api/mcp" && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && !kubectl && !mcpClient {
 				if r.Header.Get("X-WMI-Request") != "1" {
 					platform.Error(w, 403, "Missing request protection header")
 					return

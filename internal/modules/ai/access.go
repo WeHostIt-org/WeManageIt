@@ -332,8 +332,9 @@ func (m *Module) AllowCall(ctx context.Context, p *platform.AIPrincipal, userID 
 func (m *Module) AuditCall(r *http.Request, p platform.AIPrincipal, tool, outcome, reason string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
 	defer cancel()
+	// The tool is the resource: details redact values that start "wmi_".
 	_ = platform.AuditTx(ctx, m.DB, r, "ai.mcp.call", "ai/mcp/"+tool, outcome, nil,
-		map[string]any{"tool": tool, "client": p.Client, "clientKind": p.Kind, "clientId": p.ID, "tier": p.Tier, "reason": clip(reason, 300)})
+		map[string]any{"client": p.Client, "clientKind": p.Kind, "clientId": p.ID, "tier": p.Tier, "reason": clip(reason, 300)})
 }
 
 // --- HTTP: keys, grants and settings ---
