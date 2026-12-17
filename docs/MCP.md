@@ -92,7 +92,7 @@ A client's tool list is computed for its person on every `tools/list`. A tool is
 3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
 4. The **kill switch** is off. While it is on, every MCP request is refused.
 
-Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave.
+Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave. AI clients never open an interactive session: no terminal, container or pod exec, `kubectl` or plugin console, so a Server whose sessions must be [recorded](REMOTE-ACCESS.md#recording) is never reached through MCP without a recording.
 
 Each call is checked again, and refused calls say why (`Refused: …`) so the rule can be fixed. **AI Tools and Access** shows the same answer for each tool at each tier.
 

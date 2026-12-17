@@ -478,6 +478,12 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 			return errors.New("a read tool cannot change anything")
 		}
 	}
+	// AI clients never open an interactive session: no container or pod
+	// exec, kubectl, plugin console or terminal. Such sessions may have to
+	// be recorded, and an AI client could not be.
+	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && sessionPath(path) {
+		return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
 	ctx := personalCtx(r)
@@ -998,3 +1004,10 @@ type apiError struct {
 }
 
 func (e apiError) Error() string { return e.msg }
+
+// sessionPath says whether an API path opens an interactive session.
+func sessionPath(path string) bool {
+	p, _, _ := strings.Cut(path, "?")
+	return strings.HasPrefix(p, "/api/terminals") || strings.HasSuffix(p, "/exec") || strings.Contains(p, "/kubernetes/exec/") ||
+		strings.HasSuffix(p, "/kubernetes/kubectl") || (strings.HasPrefix(p, "/api/plugins/") && strings.Contains(p, "/consoles/"))
+}

@@ -390,3 +390,36 @@ func TestDocsAndRemoteTools(t *testing.T) {
 		}
 	}
 }
+
+// Required recording on Servers: AI clients never reach a route that
+// opens an interactive session, so no unrecorded session can start
+// through MCP, and no tool tries to.
+func TestAIClientsOpenNoSessions(t *testing.T) {
+	var hit []string
+	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sessionPath(r.URL.Path) {
+			hit = append(hit, r.Method+" "+r.URL.Path)
+		}
+		w.Write([]byte(`{}`))
+	})}
+	req := aiRequest(reviewKey, nil)
+	for _, path := range []string{"/api/environments/e1/containers/c1/exec", "/api/environments/e1/kubernetes/namespaces/n/pods/p/exec",
+		"/api/environments/e1/kubernetes/kubectl", "/api/plugins/p1/consoles/c/tickets", "/api/terminals"} {
+		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "cannot open") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	args := map[string]any{"server": "e1", "container": "c1", "environment": "e1", "page": "p1", "request": "r1"}
+	for _, s := range m.catalog() {
+		for _, f := range []func(*Module, *http.Request, map[string]any) (any, error){s.read} {
+			if f != nil {
+				if _, err := f(m, req, args); err != nil && strings.Contains(err.Error(), "cannot open") {
+					hit = append(hit, s.Name)
+				}
+			}
+		}
+	}
+	if len(hit) > 0 {
+		t.Fatalf("tools reached session routes: %v", hit)
+	}
+}
