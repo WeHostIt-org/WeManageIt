@@ -72,6 +72,37 @@ type Info struct {
 	Attached     int       `json:"attached"`
 	CreatedAt    time.Time `json:"createdAt"`
 	LastActivity time.Time `json:"lastActivity"`
+	// elsewhere marks a Remote Access launch that logs in to another host
+	// through the server (a jump): see reaches.
+	elsewhere bool
+}
+
+// reaches reports whether r may list or use the terminal i. A terminal
+// that reaches another host through its server is its owner's and real
+// administrators' only (their own role, not one a permission raised): the
+// attach right on the server does not reach the hosts behind it.
+func reaches(r *http.Request, i Info) bool {
+	if !i.elsewhere {
+		return true
+	}
+	u := platform.CurrentUser(r)
+	_, raised := platform.DelegationFrom(r.Context())
+	return i.OwnerID == u.ID || u.Role == "admin" && !raised
+}
+
+// findFor is find for a request: a terminal r may not reach is not found.
+func (m *Module) findFor(r *http.Request, id string) *session {
+	s := m.find(id)
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	ok := reaches(r, s.info)
+	s.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	return s
 }
 
 type Input struct {
@@ -370,7 +401,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	me := platform.CurrentUser(r).ID
 	out := []Info{}
 	for _, i := range m.snapshot() {
-		if i.OwnerID == me || attach("server", i.EnvironmentID) {
+		if i.OwnerID == me || attach("server", i.EnvironmentID) && reaches(r, i) {
 			out = append(out, i)
 		}
 	}
@@ -399,7 +430,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	s := m.find(r.PathValue("id"))
+	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return
@@ -559,7 +590,8 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	u := platform.CurrentUser(r)
-	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, ConnectionID: in.ConnectionID, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, ConnectionID: in.ConnectionID, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now,
+		elsewhere: remote != nil && remote.Host != ""}, subs: map[chan []byte]bool{}}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -791,6 +823,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if m.findFor(r, id) == nil {
+		platform.Error(w, 404, "Terminal not found")
+		return
+	}
 	m.mu.Lock()
 	s := m.sessions[id]
 	delete(m.sessions, id)
