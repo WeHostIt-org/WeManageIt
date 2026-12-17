@@ -1,0 +1,391 @@
+package remote
+
+import (
+	"context"
+	"errors"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+
+	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/probe"
+)
+
+// Connection is a catalogue entry. It names its Credential by ID and name
+// only: Core never returns a secret here.
+type Connection struct {
+	ID string `json:"id"`
+	// Source is inventory (a server's automatic SSH connection) or saved.
+	Source   string `json:"source"`
+	Name     string `json:"name"`
+	FolderID string `json:"folderId,omitempty"`
+	Protocol string `json:"protocol"`
+	// EnvironmentID is the server the connection opens on: the server
+	// itself when Host is empty, otherwise its bastion for Host.
+	EnvironmentID string `json:"environmentId"`
+	Environment   string `json:"environment"`
+	Host          string `json:"host,omitempty"`
+	Port          int    `json:"port"`
+	// Login is an SSH Login (step-ca add-on) on the server itself.
+	Login          string   `json:"login,omitempty"`
+	Workspace      string   `json:"workspace,omitempty"`
+	Credential     string   `json:"credential,omitempty"`
+	CredentialName string   `json:"credentialName,omitempty"`
+	Tags           []string `json:"tags"`
+	Description    string   `json:"description,omitempty"`
+	Favourite      bool     `json:"favourite"`
+	// Launchable says this version can launch the protocol; Reason says
+	// why not.
+	Launchable bool       `json:"launchable"`
+	Reason     string     `json:"reason,omitempty"`
+	CreatedBy  string     `json:"createdBy,omitempty"`
+	CreatedAt  *time.Time `json:"createdAt,omitempty"`
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+}
+
+// Folder is a catalogue folder. The Servers folder is automatic.
+type Folder struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	ParentID  string `json:"parentId,omitempty"`
+	Automatic bool   `json:"automatic,omitempty"`
+}
+
+// Catalogue is what a person sees: the connections they may launch (every
+// one for administrators) and the folders that hold them.
+type Catalogue struct {
+	Folders     []Folder     `json:"folders"`
+	Connections []Connection `json:"connections"`
+	// Manage says the person may change the catalogue and its access.
+	Manage bool `json:"manage"`
+}
+
+// ConnectionInput saves a connection.
+type ConnectionInput struct {
+	Name          string   `json:"name"`
+	FolderID      string   `json:"folderId"`
+	Protocol      string   `json:"protocol"`
+	EnvironmentID string   `json:"environmentId"`
+	Host          string   `json:"host"`
+	Port          int      `json:"port"`
+	Login         string   `json:"login"`
+	Workspace     string   `json:"workspace"`
+	Credential    string   `json:"credential"`
+	Tags          []string `json:"tags"`
+	Description   string   `json:"description"`
+}
+
+// FolderInput saves a folder.
+type FolderInput struct {
+	Name     string `json:"name"`
+	ParentID string `json:"parentId"`
+}
+
+// Limits.
+const (
+	maxName        = 80
+	maxDescription = 500
+	maxTags        = 20
+	maxTag         = 40
+	maxDepth       = 8
+)
+
+var (
+	hostName   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+	unixLogin  = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
+	anyUUID    = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	errInvalid = errors.New("invalid")
+)
+
+// cleanText trims s and reports whether it is plain text of at most max
+// characters: no control or format characters (which could hide or
+// reorder what a person reads).
+func cleanText(s string, max int) (string, bool) {
+	s = strings.TrimSpace(s)
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {
+		return s, false
+	}
+	for _, r := range s {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) {
+			return s, false
+		}
+	}
+	return s, true
+}
+
+// CheckHost checks a host a person typed: a DNS name or an IP address,
+// never a URL, port, user, option or shell syntax, and never an address
+// that reaches Core or the bastion itself, a link-local network or a cloud
+// metadata endpoint. Private networks are allowed (only administrators
+// save connections, as with SSH Servers); the bastion's agent checks every
+// address the name resolves to again before it connects.
+func CheckHost(host string) (string, error) {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	if host == "" || len(host) > 253 {
+		return "", errors.New("Enter a host name or IP address")
+	}
+	if ip, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		if ip.Zone() != "" {
+			return "", errors.New("Enter an IP address without a zone")
+		}
+		ip = ip.Unmap()
+		switch {
+		case probe.IsMetadata(ip):
+			return "", errors.New("Cloud metadata addresses are never reachable")
+		case probe.IsLocal(ip) || probe.IsLoopback(ip):
+			return "", errors.New("Use the server's own connection to reach the server itself; loopback and link-local addresses are refused")
+		case ip.IsMulticast():
+			return "", errors.New("Multicast addresses are refused")
+		}
+		return ip.String(), nil
+	}
+	if !hostName.MatchString(host) || strings.Count(host, ".") == 0 && host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return "", errors.New("Enter a host name (letters, digits, hyphens and dots) or an IP address, without a user, port or path")
+	}
+	return host, nil
+}
+
+// cleanTags trims tags, drops empty and repeated ones, and checks them.
+func cleanTags(in []string) ([]string, error) {
+	out := []string{}
+	for _, t := range in {
+		t, ok := cleanText(t, maxTag)
+		if !ok || strings.ContainsAny(t, ",") {
+			return nil, errors.New("Use tags of up to 40 characters, without commas")
+		}
+		if t != "" && !slices.Contains(out, t) {
+			out = append(out, t)
+		}
+	}
+	if len(out) > maxTags {
+		return nil, errors.New("Use at most 20 tags")
+	}
+	return out, nil
+}
+
+// validate checks and normalizes a connection. Saved connections either
+// open on their server (Host empty, optionally as an SSH Login) or reach
+// Host through it with a Credential.
+func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
+	var ok bool
+	if in.Name, ok = cleanText(in.Name, maxName); !ok || in.Name == "" {
+		return errors.New("Enter a name of up to 80 characters")
+	}
+	if in.Description, ok = cleanText(in.Description, maxDescription); !ok {
+		return errors.New("Use a description of up to 500 characters")
+	}
+	in.Protocol = strings.ToLower(strings.TrimSpace(in.Protocol))
+	if in.Protocol == "" {
+		in.Protocol = "ssh"
+	}
+	def, known := protocols[in.Protocol]
+	if !known {
+		return errors.New("Choose SSH, SFTP, RDP, VNC or Telnet")
+	}
+	if in.Port == 0 {
+		in.Port = def
+	}
+	if in.Port < 1 || in.Port > 65535 {
+		return errors.New("Use a port from 1 to 65535")
+	}
+	tags, err := cleanTags(in.Tags)
+	if err != nil {
+		return err
+	}
+	in.Tags = tags
+	in.Login, in.Workspace, in.Credential = strings.TrimSpace(in.Login), strings.TrimSpace(in.Workspace), strings.TrimSpace(in.Credential)
+	if in.Login != "" && !unixLogin.MatchString(in.Login) {
+		return errors.New("Use a Unix login: lowercase letters, digits, hyphens and underscores, starting with a letter or underscore")
+	}
+	in.FolderID = strings.TrimSpace(in.FolderID)
+	if in.FolderID != "" {
+		if !anyUUID.MatchString(in.FolderID) || !m.folderExists(ctx, in.FolderID) {
+			return errors.New("Choose a folder that exists")
+		}
+	}
+	in.EnvironmentID = strings.TrimSpace(in.EnvironmentID)
+	if _, ok := m.agentServer(ctx, in.EnvironmentID); !ok {
+		return errors.New("Choose an agent-managed server")
+	}
+	in.Host = strings.TrimSpace(in.Host)
+	if in.Host == "" {
+		// The server itself: its agent shell, or an SSH Login.
+		if in.Protocol != "ssh" {
+			return errors.New("Connections to the server itself use SSH; enter a host to reach another protocol through it")
+		}
+		if in.Credential != "" || in.Workspace != "" {
+			return errors.New("Connections to the server itself use its agent or an SSH Login, not a Credential")
+		}
+		if in.Port != def {
+			return errors.New("Connections to the server itself do not take a port")
+		}
+		return nil
+	}
+	if in.Host, err = CheckHost(in.Host); err != nil {
+		return err
+	}
+	if in.Login != "" {
+		return errors.New("A connection through a bastion logs in with its Credential's user; leave the login empty")
+	}
+	if in.Protocol == "ssh" || in.Protocol == "sftp" {
+		if in.Credential == "" || in.Workspace == "" {
+			return errors.New("Choose an SSH Credential for this host")
+		}
+		var kind string
+		if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`+m.ownedBy(ctx, "connection_resources", "", 3), in.Credential, in.Workspace, int64(tenant.Of(ctx))).Scan(&kind) != nil {
+			return errors.New("Choose an SSH Credential from the workspace")
+		}
+		if kind != "ssh" {
+			return errors.New("The Credential must be an SSH Credential")
+		}
+	} else if in.Credential != "" || in.Workspace != "" {
+		// RDP, VNC and Telnet Credentials arrive with their launchers.
+		return errors.New("Credentials for this protocol are not supported yet; leave the Credential empty")
+	}
+	return nil
+}
+
+func (m *Module) folderExists(ctx context.Context, id string) bool {
+	var ok bool
+	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM remote_connection_folders WHERE id::text=$1 AND tenant_id=$2)`, id, int64(tenant.Of(ctx))).Scan(&ok)
+	return ok
+}
+
+// server is an agent-managed server of the tenant.
+type server struct {
+	ID, Name string
+	Tags     []string
+}
+
+// agentServer finds an agent-managed server by ID.
+func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
+	var s server
+	if id == "" {
+		return s, false
+	}
+	err := m.DB.QueryRow(ctx, `SELECT id::text,name,COALESCE(tags,'{}') FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
+		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags)
+	return s, err == nil
+}
+
+// agentServers are the tenant's agent-managed servers by ID.
+func (m *Module) agentServers(ctx context.Context) (map[string]server, []string, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,COALESCE(tags,'{}') FROM environments WHERE endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 1)+` ORDER BY lower(name)`, int64(tenant.Of(ctx)))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	out, order := map[string]server{}, []string{}
+	for rows.Next() {
+		var s server
+		if err = rows.Scan(&s.ID, &s.Name, &s.Tags); err != nil {
+			return nil, nil, err
+		}
+		out[s.ID] = s
+		order = append(order, s.ID)
+	}
+	return out, order, rows.Err()
+}
+
+// folders are the tenant's folders, by ID.
+func (m *Module) folders(ctx context.Context) (map[string]Folder, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,COALESCE(parent_id::text,'') FROM remote_connection_folders WHERE tenant_id=$1 ORDER BY lower(name)`, int64(tenant.Of(ctx)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]Folder{}
+	for rows.Next() {
+		var f Folder
+		if err = rows.Scan(&f.ID, &f.Name, &f.ParentID); err != nil {
+			return nil, err
+		}
+		out[f.ID] = f
+	}
+	return out, rows.Err()
+}
+
+// ancestors are a folder and the folders above it, nearest first.
+func ancestors(folders map[string]Folder, id string) []string {
+	out := []string{}
+	for id != "" && len(out) <= maxDepth*2 && !slices.Contains(out, id) {
+		out = append(out, id)
+		id = folders[id].ParentID
+	}
+	return out
+}
+
+const connectionColumns = `c.id::text,c.name,COALESCE(c.folder_id::text,''),c.protocol,c.environment_id,c.host,c.port,c.login,c.workspace_id,c.credential_id,
+ COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id),''),c.tags,c.description,c.created_by,c.created_at,c.updated_at`
+
+func scanConnection(row pgx.Row) (Connection, error) {
+	var c Connection
+	var created, updated time.Time
+	err := row.Scan(&c.ID, &c.Name, &c.FolderID, &c.Protocol, &c.EnvironmentID, &c.Host, &c.Port, &c.Login, &c.Workspace, &c.Credential,
+		&c.CredentialName, &c.Tags, &c.Description, &c.CreatedBy, &created, &updated)
+	c.Source, c.CreatedAt, c.UpdatedAt = "saved", &created, &updated
+	return c, err
+}
+
+// saved reads the tenant's saved connections.
+func (m *Module) saved(ctx context.Context) ([]Connection, error) {
+	rows, err := m.DB.Query(ctx, `SELECT `+connectionColumns+` FROM remote_connections c WHERE c.tenant_id=$1 ORDER BY lower(c.name)`, int64(tenant.Of(ctx)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Connection{}
+	for rows.Next() {
+		c, err := scanConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// one reads a connection by ID: a saved one, or a server's automatic one.
+func (m *Module) one(ctx context.Context, id string) (Connection, error) {
+	if envID, ok := strings.CutPrefix(id, inventoryPrefix); ok {
+		s, found := m.agentServer(ctx, envID)
+		if !found {
+			return Connection{}, pgx.ErrNoRows
+		}
+		return inventory(s), nil
+	}
+	if !anyUUID.MatchString(id) {
+		return Connection{}, pgx.ErrNoRows
+	}
+	return scanConnection(m.DB.QueryRow(ctx, `SELECT `+connectionColumns+` FROM remote_connections c WHERE c.id::text=$1 AND c.tenant_id=$2`, id, int64(tenant.Of(ctx))))
+}
+
+// inventory is a server's automatic SSH connection.
+func inventory(s server) Connection {
+	tags := s.Tags
+	if tags == nil {
+		tags = []string{}
+	}
+	return Connection{ID: inventoryPrefix + s.ID, Source: "inventory", Name: s.Name, FolderID: ServersFolder, Protocol: "ssh",
+		EnvironmentID: s.ID, Environment: s.Name, Port: 22, Tags: tags}
+}
+
+// finish fills in what a listing shows.
+func finish(c *Connection, servers map[string]server) {
+	if s, ok := servers[c.EnvironmentID]; ok {
+		c.Environment = s.Name
+	}
+	c.Launchable = Launchable(c.Protocol)
+	if !c.Launchable {
+		c.Reason = strings.ToUpper(c.Protocol) + " connections launch in a later version; they are catalogued now"
+	}
+	if c.Tags == nil {
+		c.Tags = []string{}
+	}
+}

@@ -14,6 +14,7 @@ import {
   Siren,
   BellRing,
   Telescope,
+  MonitorSmartphone,
   ChevronDown,
   Check,
   type LucideIcon,
@@ -43,6 +44,7 @@ export const areaIcons: Record<WorkspaceArea, LucideIcon> = {
   Incidents: Siren,
   Notifications: BellRing,
   Observe: Telescope,
+  "Remote access": MonitorSmartphone,
 };
 const descriptions: Record<WorkspaceArea, string> = {
   Dashboard: "Your dashboards, arranged your way",
@@ -59,6 +61,7 @@ const descriptions: Record<WorkspaceArea, string> = {
   Incidents: "Incidents, on-call schedules and escalation",
   Notifications: "Events, routing, channels and deliveries",
   Observe: "Explore metrics, logs and traces; alert rules and data sources",
+  "Remote access": "Connections to your Servers and the hosts behind them",
 };
 export default function WorkspaceSwitcher({
   area,

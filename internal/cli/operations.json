@@ -27052,5 +27052,177 @@
     "Output": "OpenAPI",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "listRemoteConnections",
+    "Method": "GET",
+    "Path": "/api/remote/connections",
+    "Title": "List remote connections",
+    "Note": "Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteCatalogue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveRemoteConnection",
+    "Method": "POST",
+    "Path": "/api/remote/connections",
+    "Title": "Save a remote connection",
+    "Note": "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.",
+    "Access": "admin",
+    "Input": "RemoteConnectionInput",
+    "Output": "RemoteConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRemoteConnection",
+    "Method": "GET",
+    "Path": "/api/remote/connections/{id}",
+    "Title": "Read a remote connection",
+    "Note": "404 for a connection the caller may not launch.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateRemoteConnection",
+    "Method": "PUT",
+    "Path": "/api/remote/connections/{id}",
+    "Title": "Update a remote connection",
+    "Note": "A server's automatic connection (server:\u003cid\u003e) cannot be changed.",
+    "Access": "admin",
+    "Input": "RemoteConnectionInput",
+    "Output": "RemoteConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRemoteConnection",
+    "Method": "DELETE",
+    "Path": "/api/remote/connections/{id}",
+    "Title": "Remove a remote connection",
+    "Note": "Removes the catalogue entry with its Connect access and favourites; nothing changes on the host.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addRemoteConnectionToYourFavourites",
+    "Method": "PUT",
+    "Path": "/api/remote/connections/{id}/favourite",
+    "Title": "Add a remote connection to your favourites",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRemoteConnectionFromYourFavourites",
+    "Method": "DELETE",
+    "Path": "/api/remote/connections/{id}/favourite",
+    "Title": "Remove a remote connection from your favourites",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createRemoteConnectionFolder",
+    "Method": "POST",
+    "Path": "/api/remote/folders",
+    "Title": "Create a remote connection folder",
+    "Note": "Folders nest up to 8 levels; Servers is the automatic folder.",
+    "Access": "admin",
+    "Input": "RemoteFolderInput",
+    "Output": "RemoteFolder",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateRemoteConnectionFolder",
+    "Method": "PUT",
+    "Path": "/api/remote/folders/{id}",
+    "Title": "Update a remote connection folder",
+    "Note": "",
+    "Access": "admin",
+    "Input": "RemoteFolderInput",
+    "Output": "RemoteFolder",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRemoteConnectionFolder",
+    "Method": "DELETE",
+    "Path": "/api/remote/folders/{id}",
+    "Title": "Remove a remote connection folder",
+    "Note": "409 while the folder holds connections or folders. Removes the Connect access granted on it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConnectAccess",
+    "Method": "GET",
+    "Path": "/api/remote/access",
+    "Title": "List Connect access",
+    "Note": "Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteAccess[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "grantConnectAccess",
+    "Method": "POST",
+    "Path": "/api/remote/access",
+    "Title": "Grant Connect access",
+    "Note": "scope connection or folder (servers is the Servers folder); principal user:\u003cid\u003e or group:\u003cid\u003e, the Everyone group included.",
+    "Access": "admin",
+    "Input": "RemoteAccessInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeConnectAccess",
+    "Method": "DELETE",
+    "Path": "/api/remote/access/{id}",
+    "Title": "Revoke Connect access",
+    "Note": "Open terminals launched with it close.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
   }
 ]

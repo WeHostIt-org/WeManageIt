@@ -78,6 +78,7 @@ import (
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
@@ -1525,6 +1526,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	fileshareModule.RegisterLinks(route("fileshare", public))
 	fileshareModule.RegisterDAV(route("fileshare", public))
 	filesModule.Register(route("files", private))
+	// Remote Access: the connection catalogue launches through Terminals,
+	// so every terminal rule applies; it adds Connect access and audits
+	// every launch (docs/REMOTE-ACCESS.md).
+	remoteModule, err := remote.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
+	remoteModule.Resources, remoteModule.Service = connModule, connModule
+	remoteModule.Register(route("remote", private))
+	if has("remote") {
+		terminalModule.Remote = remoteModule
+		if has("search") {
+			searchModule.Register(remoteModule.SearchType())
+		}
+	}
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
 	storageModule, err := storage.New(migrationCtx, db, connModule)

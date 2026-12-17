@@ -13,6 +13,7 @@ export const workspaceAreas = [
   "Incidents",
   "Notifications",
   "Observe",
+  "Remote access",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -33,6 +34,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Incidents: "incidents",
   Notifications: "notifications",
   Observe: "observe",
+  "Remote access": "remote-access",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -213,6 +215,7 @@ export const pageAreas = {
   Correlations: "Observe",
   Snapshots: "Observe",
   "Grafana migration": "Observe",
+  "Remote connections": "Remote access",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -385,6 +388,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Containers: ["docker", "running"],
   "Compose stacks": ["stacks", "compose", "deploy"],
   Terminals: ["shell", "ssh", "console"],
+  "Remote connections": [
+    "remote access",
+    "ssh",
+    "bastion",
+    "jump host",
+    "connect",
+    "launcher",
+  ],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
   Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],

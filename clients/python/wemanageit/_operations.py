@@ -19028,3 +19028,119 @@ class Operations:
         ``GET /api/openapi.json`` · requires any role.
         """
         return self.call("GET", "/api/openapi.json", query, None)
+
+    def list_remote_connections(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List remote connections.
+
+        Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.
+
+        ``GET /api/remote/connections`` · requires any role.
+        """
+        return self.call("GET", "/api/remote/connections", query, None)
+
+    def save_remote_connection(self, body: Any) -> Any:
+        """Save a remote connection.
+
+        environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.
+
+        ``POST /api/remote/connections`` · requires administrator.
+        Body schema: ``RemoteConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/connections", None, body)
+
+    def read_remote_connection(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a remote connection.
+
+        404 for a connection the caller may not launch.
+
+        ``GET /api/remote/connections/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/remote/connections/{id}", {"id": id}), query, None)
+
+    def update_remote_connection(self, id: str, body: Any) -> Any:
+        """Update a remote connection.
+
+        A server's automatic connection (server:<id>) cannot be changed.
+
+        ``PUT /api/remote/connections/{id}`` · requires administrator.
+        Body schema: ``RemoteConnectionInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/remote/connections/{id}", {"id": id}), None, body)
+
+    def remove_remote_connection(self, id: str) -> Any:
+        """Remove a remote connection.
+
+        Removes the catalogue entry with its Connect access and favourites; nothing changes on the host.
+
+        ``DELETE /api/remote/connections/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/connections/{id}", {"id": id}), None, None)
+
+    def add_remote_connection_to_your_favourites(self, id: str) -> Any:
+        """Add a remote connection to your favourites.
+
+        ``PUT /api/remote/connections/{id}/favourite`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/remote/connections/{id}/favourite", {"id": id}), None, None)
+
+    def remove_remote_connection_from_your_favourites(self, id: str) -> Any:
+        """Remove a remote connection from your favourites.
+
+        ``DELETE /api/remote/connections/{id}/favourite`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/remote/connections/{id}/favourite", {"id": id}), None, None)
+
+    def create_remote_connection_folder(self, body: Any) -> Any:
+        """Create a remote connection folder.
+
+        Folders nest up to 8 levels; Servers is the automatic folder.
+
+        ``POST /api/remote/folders`` · requires administrator.
+        Body schema: ``RemoteFolderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/folders", None, body)
+
+    def update_remote_connection_folder(self, id: str, body: Any) -> Any:
+        """Update a remote connection folder.
+
+        ``PUT /api/remote/folders/{id}`` · requires administrator.
+        Body schema: ``RemoteFolderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/remote/folders/{id}", {"id": id}), None, body)
+
+    def remove_remote_connection_folder(self, id: str) -> Any:
+        """Remove a remote connection folder.
+
+        409 while the folder holds connections or folders. Removes the Connect access granted on it.
+
+        ``DELETE /api/remote/folders/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/folders/{id}", {"id": id}), None, None)
+
+    def list_connect_access(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List Connect access.
+
+        Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server.
+
+        ``GET /api/remote/access`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/access", query, None)
+
+    def grant_connect_access(self, body: Any) -> Any:
+        """Grant Connect access.
+
+        scope connection or folder (servers is the Servers folder); principal user:<id> or group:<id>, the Everyone group included.
+
+        ``POST /api/remote/access`` · requires administrator.
+        Body schema: ``RemoteAccessInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/access", None, body)
+
+    def revoke_connect_access(self, id: str) -> Any:
+        """Revoke Connect access.
+
+        Open terminals launched with it close.
+
+        ``DELETE /api/remote/access/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/access/{id}", {"id": id}), None, None)

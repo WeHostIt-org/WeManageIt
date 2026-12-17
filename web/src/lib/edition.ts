@@ -207,6 +207,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Correlations: "observability",
   Snapshots: "observability",
   "Grafana migration": "observability",
+  "Remote connections": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

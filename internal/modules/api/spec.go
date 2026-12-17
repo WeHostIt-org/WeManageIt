@@ -68,6 +68,7 @@ import (
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
@@ -2491,6 +2492,19 @@ var catalog = []route{
 	{"GET", "/api/attention", "Read what needs attention", "", "Attention", "user", 200, "The dashboard's attention queue: open warning and critical alerts, approvals the caller may answer, and the caller's actionable vulnerabilities (P1 and P2, known exploited, overdue); administrators also get failed executions in the last 24 hours and server certificates expiring within 14 days. Critical items first, then newest. Each item names the page and resource where it is handled. unavailable lists sources that could not be read. Items about a section the caller hid (or an administrator hid for them) are left out, except critical ones."},
 	{"GET", "/api/openapi.json", "Download the OpenAPI specification", "", "OpenAPI", "user", 200, "OpenAPI 3.1.0 contract for this checkout's management HTTP API. Agent transport and signed provider webhooks are separate protocols documented in AGENT-SETUP.md, GIT.md and PROCEDURES.md."},
 	{"GET", "/api/ws", "Open the WebSocket API", "", "", "user", 101, "Requires wmi.v1 subprotocol. JSON request/response and job snapshot subscriptions; same role checks as HTTP. Cookie clients must send matching Origin. Machine clients use Authorization: Bearer. Query-string credentials are rejected. One subscription per connection; four connections per user, 64 per server; 15-minute lifetime, 2 MiB frames. Reconnect and read current state; never automatically retry mutations."},
+	{"GET", "/api/remote/connections", "List remote connections", "", "RemoteCatalogue", "user", 200, "Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown."},
+	{"POST", "/api/remote/connections", "Save a remote connection", "RemoteConnectionInput", "RemoteConnection", "admin", 201, "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases."},
+	{"GET", "/api/remote/connections/{id}", "Read a remote connection", "", "RemoteConnection", "user", 200, "404 for a connection the caller may not launch."},
+	{"PUT", "/api/remote/connections/{id}", "Update a remote connection", "RemoteConnectionInput", "RemoteConnection", "admin", 200, "A server's automatic connection (server:<id>) cannot be changed."},
+	{"DELETE", "/api/remote/connections/{id}", "Remove a remote connection", "", "OK", "admin", 200, "Removes the catalogue entry with its Connect access and favourites; nothing changes on the host."},
+	{"PUT", "/api/remote/connections/{id}/favourite", "Add a remote connection to your favourites", "", "OK", "user", 200, ""},
+	{"DELETE", "/api/remote/connections/{id}/favourite", "Remove a remote connection from your favourites", "", "OK", "user", 200, ""},
+	{"POST", "/api/remote/folders", "Create a remote connection folder", "RemoteFolderInput", "RemoteFolder", "admin", 201, "Folders nest up to 8 levels; Servers is the automatic folder."},
+	{"PUT", "/api/remote/folders/{id}", "Update a remote connection folder", "RemoteFolderInput", "RemoteFolder", "admin", 200, ""},
+	{"DELETE", "/api/remote/folders/{id}", "Remove a remote connection folder", "", "OK", "admin", 200, "409 while the folder holds connections or folders. Removes the Connect access granted on it."},
+	{"GET", "/api/remote/access", "List Connect access", "", "RemoteAccess[]", "admin", 200, "Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server."},
+	{"POST", "/api/remote/access", "Grant Connect access", "RemoteAccessInput", "ID", "admin", 201, "scope connection or folder (servers is the Servers folder); principal user:<id> or group:<id>, the Everyone group included."},
+	{"DELETE", "/api/remote/access/{id}", "Revoke Connect access", "", "OK", "admin", 200, "Open terminals launched with it close."},
 }
 
 func Specification() schema { return specification(catalog) }
@@ -3178,6 +3192,15 @@ func schemas() schema {
 	set("ScheduleInput", "runAt", schema{"type": "string", "format": "date-time"})
 	set("WebSocketMessage", "type", schema{"type": "string", "enum": []string{"request", "subscribe", "unsubscribe"}})
 	set("WebSocketMessage", "body", schema{})
+	s["RemoteConnection"] = typed(remote.Connection{})
+	s["RemoteCatalogue"] = typed(remote.Catalogue{})
+	s["RemoteFolder"] = typed(remote.Folder{})
+	s["RemoteAccess"] = typed(remote.Access{})
+	s["RemoteConnectionInput"] = required(typed(remote.ConnectionInput{}), "name", "environmentId")
+	s["RemoteFolderInput"] = required(typed(remote.FolderInput{}), "name")
+	s["RemoteAccessInput"] = required(typed(remote.AccessInput{}), "scope", "scopeId", "principal")
+	set("RemoteConnectionInput", "protocol", schema{"type": "string", "enum": []string{"ssh", "sftp", "rdp", "vnc", "telnet"}})
+	set("RemoteAccessInput", "scope", schema{"type": "string", "enum": []string{"connection", "folder"}})
 	set("WebSocketReply", "body", schema{})
 	return s
 }

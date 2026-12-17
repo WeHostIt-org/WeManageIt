@@ -188,6 +188,7 @@ var moduleRules = map[string]string{
 	"/api/push":                                   "uptime",
 	"/api/queue":                                  "workers",
 	"/api/registries":                             "registries",
+	"/api/remote":                                 "remote",
 	"/api/remote-instances":                       "delivery",
 	"/api/resources":                              "resources",
 	"/api/resource-types":                         "connresources",

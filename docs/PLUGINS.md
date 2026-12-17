@@ -290,7 +290,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
-| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications` or `observe`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
+| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications`, `observe` or `remote-access`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
 

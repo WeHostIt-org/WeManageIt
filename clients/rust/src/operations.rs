@@ -19839,4 +19839,125 @@ impl Client {
     pub async fn download_open_a_p_i_specification(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/openapi.json", query, None).await
     }
+
+    /// List remote connections.
+    ///
+    /// Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.
+    ///
+    /// `GET /api/remote/connections` · requires any role.
+    pub async fn list_remote_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/connections", query, None).await
+    }
+
+    /// Save a remote connection.
+    ///
+    /// environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.
+    ///
+    /// `POST /api/remote/connections` · requires administrator.
+    ///
+    /// Body schema: `RemoteConnectionInput` in the OpenAPI contract.
+    pub async fn save_remote_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote/connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a remote connection.
+    ///
+    /// 404 for a connection the caller may not launch.
+    ///
+    /// `GET /api/remote/connections/{id}` · requires any role.
+    pub async fn read_remote_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/connections/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a remote connection.
+    ///
+    /// A server's automatic connection (server:<id>) cannot be changed.
+    ///
+    /// `PUT /api/remote/connections/{id}` · requires administrator.
+    ///
+    /// Body schema: `RemoteConnectionInput` in the OpenAPI contract.
+    pub async fn update_remote_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a remote connection.
+    ///
+    /// Removes the catalogue entry with its Connect access and favourites; nothing changes on the host.
+    ///
+    /// `DELETE /api/remote/connections/{id}` · requires administrator.
+    pub async fn remove_remote_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Add a remote connection to your favourites.
+    ///
+    /// `PUT /api/remote/connections/{id}/favourite` · requires any role.
+    pub async fn add_remote_connection_to_your_favourites(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/connections/{id}/favourite", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a remote connection from your favourites.
+    ///
+    /// `DELETE /api/remote/connections/{id}/favourite` · requires any role.
+    pub async fn remove_remote_connection_from_your_favourites(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/connections/{id}/favourite", &[("id", id)]), &[], None).await
+    }
+
+    /// Create a remote connection folder.
+    ///
+    /// Folders nest up to 8 levels; Servers is the automatic folder.
+    ///
+    /// `POST /api/remote/folders` · requires administrator.
+    ///
+    /// Body schema: `RemoteFolderInput` in the OpenAPI contract.
+    pub async fn create_remote_connection_folder<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote/folders", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a remote connection folder.
+    ///
+    /// `PUT /api/remote/folders/{id}` · requires administrator.
+    ///
+    /// Body schema: `RemoteFolderInput` in the OpenAPI contract.
+    pub async fn update_remote_connection_folder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/folders/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a remote connection folder.
+    ///
+    /// 409 while the folder holds connections or folders. Removes the Connect access granted on it.
+    ///
+    /// `DELETE /api/remote/folders/{id}` · requires administrator.
+    pub async fn remove_remote_connection_folder(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/folders/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List Connect access.
+    ///
+    /// Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server.
+    ///
+    /// `GET /api/remote/access` · requires administrator.
+    pub async fn list_connect_access(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/access", query, None).await
+    }
+
+    /// Grant Connect access.
+    ///
+    /// scope connection or folder (servers is the Servers folder); principal user:<id> or group:<id>, the Everyone group included.
+    ///
+    /// `POST /api/remote/access` · requires administrator.
+    ///
+    /// Body schema: `RemoteAccessInput` in the OpenAPI contract.
+    pub async fn grant_connect_access<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote/access", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke Connect access.
+    ///
+    /// Open terminals launched with it close.
+    ///
+    /// `DELETE /api/remote/access/{id}` · requires administrator.
+    pub async fn revoke_connect_access(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/access/{id}", &[("id", id)]), &[], None).await
+    }
 }

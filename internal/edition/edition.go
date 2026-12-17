@@ -58,7 +58,7 @@ var Modules = []string{
 	"hosts",
 	"imports", "incidents", "instanceconfig", "inventory", "jobs", "kubernetes", "live", "mcp", "metrics",
 	"monitoring", "moves", "notify", "observability", "opentelemetry", "pipelines", "plugins", "procedures",
-	"proxmox", "registries", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
+	"proxmox", "registries", "remote", "replicas", "resources", "routes", "runbooks", "schedules", "search", "secanalytics", "servicelogs",
 	"settings", "software", "stacks", "stepca", "storage", "swarm", "teleport", "templates", "tenancy", "terminals",
 	"triggers", "updates", "uptime", "versions", "vulnerabilities", "webhooks", "websites", "webviews",
 	"workers", "workspaces",

@@ -60,7 +60,10 @@ type Info struct {
 	// TeleportSession is Teleport's session ID once its audit log names
 	// it, for the recording in Teleport.
 	TeleportSession string `json:"teleportSession,omitempty"`
-	Owner           string `json:"owner"`
+	// ConnectionID is the Remote Access connection the terminal was
+	// launched from, if any.
+	ConnectionID string `json:"connectionId,omitempty"`
+	Owner        string `json:"owner"`
 	// OwnerID is the owner's user ID, which permissions compare (a
 	// username can be renamed and reused).
 	OwnerID      string    `json:"ownerId"`
@@ -86,6 +89,43 @@ type Input struct {
 	As    string `json:"as"`
 	Cols  int    `json:"cols"`
 	Rows  int    `json:"rows"`
+	// ConnectionID launches a Remote Access connection: environmentId must
+	// be the connection's server (its bastion for a host on the server's
+	// network) and target server. The person needs Connect access to the
+	// connection on top of everything a Server terminal there needs.
+	ConnectionID string `json:"connectionId"`
+}
+
+// RemoteTarget is a Remote Access connection resolved for a launch. Host
+// is empty for the server itself; otherwise the terminal is an SSH login
+// to Host:Port through the server's agent, with the connection's
+// Credential.
+type RemoteTarget struct {
+	ID, Name, EnvironmentID string
+	Protocol                string
+	Host                    string
+	Port                    int
+	// Login is an SSH Login (step-ca add-on) on the server itself.
+	Login string
+}
+
+// RemoteError is a launch the catalogue refused, with its HTTP status.
+type RemoteError struct {
+	Status  int
+	Message string
+}
+
+func (e *RemoteError) Error() string { return e.Message }
+
+// RemoteConnections is the Remote Access catalogue (remote.Module).
+type RemoteConnections interface {
+	// Resolve finds a connection the person may launch (Connect access),
+	// or returns a *RemoteError.
+	Resolve(ctx context.Context, user platform.User, id string) (RemoteTarget, error)
+	// Open logs in to a connection's host through the server's agent.
+	Open(ctx context.Context, user platform.User, t RemoteTarget, agentID, terminalID string, cols, rows int) (terminal.Session, error)
+	// Launched audits a launch (outcome success or failure).
+	Launched(r *http.Request, t RemoteTarget, terminalID, outcome, reason string)
 }
 
 type Command struct {
@@ -117,6 +157,8 @@ type Module struct {
 	// Teleport opens Server terminals through Teleport (teleport module);
 	// nil without it.
 	Teleport TeleportTerminals
+	// Remote is the Remote Access catalogue; nil without it.
+	Remote   RemoteConnections
 	mu       sync.Mutex
 	sessions map[string]*session
 	attached int
@@ -411,7 +453,31 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if in.Via == "teleport" && in.As == "" {
 		in.As = "user"
 	}
+	// A Remote Access launch is a Server terminal on the connection's
+	// server: the authorization middleware checked the Terminal permission
+	// there (environmentId), so the connection must name the same server.
+	var remote *RemoteTarget
+	if in.ConnectionID = strings.TrimSpace(in.ConnectionID); in.ConnectionID != "" {
+		t, ok := m.resolveRemote(w, r, &in)
+		if !ok {
+			return
+		}
+		remote = &t
+		// Every launch is audited: a refusal from here on as a failure.
+		rec := &statusWriter{ResponseWriter: w}
+		w = rec
+		defer func() {
+			if rec.status >= 400 {
+				m.Remote.Launched(r, t, "", "failure", http.StatusText(rec.status))
+			}
+		}()
+	}
 	via := serverVia(in.Via, in.Login)
+	if remote != nil && remote.Host != "" {
+		// An SSH login to another host through the server: the server's
+		// restrictions treat it as SSH, not as the agent's own shell.
+		via = "ssh"
+	}
 	settings, err := m.settings(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not load terminal settings")
@@ -443,7 +509,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "This Server allows only SSH Login terminals")
 		return
 	}
-	if via == "ssh" && m.SSH.NeedsStepUp(r.Context(), platform.CurrentUser(r), env.ID, in.Login) && (m.StepUp == nil || !m.StepUp(w, r)) {
+	if in.Via == "" && in.Login != "" && m.SSH.NeedsStepUp(r.Context(), platform.CurrentUser(r), env.ID, in.Login) && (m.StepUp == nil || !m.StepUp(w, r)) {
 		if m.StepUp == nil {
 			platform.Error(w, 403, "This SSH Login needs a recent sign-in")
 		}
@@ -457,6 +523,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	spec.Cols, spec.Rows = terminal.Size(in.Cols, in.Rows)
 	if in.Target == "server" {
 		spec.Mode = "shell"
+	}
+	if in.Name == "" && remote != nil {
+		in.Name = remote.Name
 	}
 	if in.Name == "" {
 		in.Name = env.Name
@@ -490,7 +559,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	u := platform.CurrentUser(r)
-	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, ConnectionID: in.ConnectionID, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
@@ -499,7 +568,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	var backend terminal.Session
-	if in.Via == "teleport" {
+	if remote != nil && remote.Host != "" {
+		backend, err = m.Remote.Open(ctx, u, *remote, agentID, s.info.ID, spec.Cols, spec.Rows)
+	} else if in.Via == "teleport" {
 		backend, err = m.Teleport.Open(ctx, u, env.ID, in.Login, in.As, s.info.ID, spec.Cols, spec.Rows)
 	} else if in.Login != "" {
 		backend, err = m.SSH.Open(ctx, u, env.ID, agentID, in.Login, s.info.ID, spec.Cols, spec.Rows)
@@ -536,8 +607,19 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if agent && in.Via == "" {
 		server = env.ID
 	}
+	allowed := m.stillAllowed(env.ID, in.Target, via)
+	if remote != nil {
+		// A launched connection also ends when its Connect access goes.
+		serverCheck, connection, who := allowed, remote.ID, person(r)
+		allowed = func(ctx context.Context) error {
+			if _, err := m.Remote.Resolve(ctx, who, connection); err != nil {
+				return err
+			}
+			return serverCheck(ctx)
+		}
+	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env.ID, in.Target, via),
+		Check: allowed,
 		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
 	s.mu.Lock()
 	s.backend = backend
@@ -547,7 +629,76 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	go m.pump(s)
 	platform.Audit(m.DB, r, "terminal.create", info.ID, "success")
+	if remote != nil {
+		m.Remote.Launched(r, *remote, info.ID, "success", "")
+	}
 	platform.JSON(w, 201, info)
+}
+
+// resolveRemote checks a Remote Access launch and fills in from the
+// connection what the terminal needs. It answers the request when it
+// refuses (and audits the refusal).
+func (m *Module) resolveRemote(w http.ResponseWriter, r *http.Request, in *Input) (RemoteTarget, bool) {
+	refuse := func(t RemoteTarget, status int, msg string) (RemoteTarget, bool) {
+		if m.Remote != nil {
+			m.Remote.Launched(r, t, "", "failure", msg)
+		}
+		platform.Error(w, status, msg)
+		return RemoteTarget{}, false
+	}
+	if m.Remote == nil {
+		return refuse(RemoteTarget{ID: in.ConnectionID}, 400, "Remote Access is not available")
+	}
+	t, err := m.Remote.Resolve(r.Context(), person(r), in.ConnectionID)
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) {
+			return refuse(RemoteTarget{ID: in.ConnectionID}, re.Status, re.Message)
+		}
+		return refuse(RemoteTarget{ID: in.ConnectionID}, 500, "Could not load the connection")
+	}
+	switch {
+	case in.Target != "server" || in.Via != "" || in.Container != "" || in.EnvironmentID != t.EnvironmentID:
+		return refuse(t, 400, "Open a connection as a Server terminal on its own server: send its environmentId")
+	case t.Host != "" && in.Login != "":
+		return refuse(t, 400, "This connection logs in with its Credential; do not send a login")
+	case t.Host == "" && in.Login == "" && t.Login != "":
+		in.Login = t.Login
+	}
+	if in.Login != "" && m.SSH == nil {
+		return refuse(t, 400, "SSH Logins need the step-ca add-on")
+	}
+	return t, true
+}
+
+// person is the person making r with their own role: a request the
+// Terminal permission raised to administrator still needs Connect access.
+func person(r *http.Request) platform.User {
+	u := platform.CurrentUser(r)
+	if d, ok := platform.DelegationFrom(r.Context()); ok {
+		u.Role = d.Role
+	}
+	return u
+}
+
+// statusWriter remembers the status a handler answered with.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (s *statusWriter) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(p []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	return s.ResponseWriter.Write(p)
 }
 
 // pump copies output into the scrollback and to every attached viewer. A
