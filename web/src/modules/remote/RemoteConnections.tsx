@@ -424,60 +424,63 @@ export default function RemoteConnections({
                             <small className="remote-sub">
                               Credential {c.credentialName}
                             </small>
+                          )}{" "}
+                          {!c.launchable && c.reason && (
+                            <small className="remote-sub">{c.reason}</small>
                           )}
                         </td>
                         <td className="remote-actions">
-                          {c.launchable ? (
-                            <button
-                              onClick={() => void launch(c)}
-                              aria-label={"Open " + c.name}
-                            >
-                              <Play size={16} aria-hidden="true" />
-                              Open
-                            </button>
-                          ) : (
-                            <small className="remote-sub">{c.reason}</small>
-                          )}
-                          <RowMenu
-                            label={"More actions for " + c.name}
-                            actions={[
-                              {
-                                label: "Open In New Tab",
-                                disabled: !c.launchable,
-                                reason: c.reason,
-                                onSelect: () =>
-                                  window.open(
-                                    launchHash(c.id),
-                                    "_blank",
-                                    "noopener",
-                                  ),
-                              },
-                              ...(admin
-                                ? [
-                                    {
-                                      label: "Open In Terminals",
-                                      disabled: !c.launchable,
-                                      reason: c.reason,
-                                      onSelect: () =>
-                                        onOpenInTerminals(launchRequest(c)),
-                                    },
-                                  ]
-                                : []),
-                              ...(manage && c.source === "saved"
-                                ? [
-                                    {
-                                      label: "Edit Connection",
-                                      onSelect: () => setEditing(c),
-                                    },
-                                    {
-                                      label: "Remove Connection",
-                                      danger: true,
-                                      onSelect: () => void remove(c),
-                                    },
-                                  ]
-                                : []),
-                            ]}
-                          />
+                          <div className="remote-actions-row">
+                            {c.launchable && (
+                              <button
+                                onClick={() => void launch(c)}
+                                aria-label={"Open " + c.name}
+                              >
+                                <Play size={16} aria-hidden="true" />
+                                Open
+                              </button>
+                            )}
+                            <RowMenu
+                              label={"More actions for " + c.name}
+                              actions={[
+                                {
+                                  label: "Open In New Tab",
+                                  disabled: !c.launchable,
+                                  reason: c.reason,
+                                  onSelect: () =>
+                                    window.open(
+                                      launchHash(c.id),
+                                      "_blank",
+                                      "noopener",
+                                    ),
+                                },
+                                ...(admin
+                                  ? [
+                                      {
+                                        label: "Open In Terminals",
+                                        disabled: !c.launchable,
+                                        reason: c.reason,
+                                        onSelect: () =>
+                                          onOpenInTerminals(launchRequest(c)),
+                                      },
+                                    ]
+                                  : []),
+                                ...(manage && c.source === "saved"
+                                  ? [
+                                      {
+                                        label: "Edit Connection",
+                                        onSelect: () => setEditing(c),
+                                      },
+                                      {
+                                        label: "Remove Connection",
+                                        danger: true,
+                                        onSelect: () => void remove(c),
+                                      },
+                                    ]
+                                  : []),
+                              ]}
+                            />
+                          </div>
                         </td>
                       </tr>
                     ))}

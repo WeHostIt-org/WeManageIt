@@ -43,18 +43,21 @@
 .remote-table td {
   vertical-align: top;
 }
+.remote-table td:nth-child(2) {
+  min-width: 10rem;
+}
 .remote-table tr.highlight td {
   background: var(--surface-eef6ee);
 }
 .remote-name {
   display: block;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .remote-sub {
   display: block;
   color: var(--muted);
   font-size: 0.875rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .remote-tags {
   display: flex;
@@ -63,21 +66,18 @@
   margin-top: var(--space-4);
 }
 .remote-target {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .remote-actions {
-  white-space: nowrap;
-  text-align: end;
+  width: 1%;
 }
-.remote-actions > * + * {
-  margin-inline-start: var(--space-6);
+.remote-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-6);
 }
-.remote-actions > small {
-  display: inline-block;
-  max-width: 220px;
-  white-space: normal;
-  text-align: start;
-}
+
 .remote-star[aria-pressed="true"] {
   color: var(--cyan);
 }
@@ -103,45 +103,29 @@
   .remote-layout {
     grid-template-columns: minmax(0, 1fr);
   }
-  .remote-folders {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(160px, max-content);
+  .remote-layout > .remote-folders {
+    display: flex;
+    flex-flow: row nowrap;
     overflow-x: auto;
     padding-bottom: var(--space-4);
   }
-  .remote-folders > button {
+  .remote-layout > .remote-folders > button {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
     padding-inline-start: 14px !important;
   }
   .remote-pane .terminal-host {
     height: 320px;
   }
 }
-@media (max-width: 560px) {
-  .remote-table thead {
-    display: none;
+/* On phones the table is cards (evolution.css): the actions take the
+   card's width. */
+@media (max-width: 600px) {
+  .remote-table td.remote-actions {
+    width: auto;
   }
-  .remote-table,
-  .remote-table tbody,
-  .remote-table tr,
-  .remote-table td {
-    display: block;
-    width: 100%;
-  }
-  .remote-table tr {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: var(--space-4) var(--space-8);
-    padding: var(--space-12) 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .remote-table td {
-    padding: 0;
-    border: 0;
-  }
-  .remote-table td:first-child {
-    grid-row: span 4;
-  }
-  .remote-actions {
-    text-align: start;
+  .remote-actions-row {
+    justify-content: flex-start;
   }
 }
