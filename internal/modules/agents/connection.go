@@ -63,21 +63,16 @@ func (m *Module) idleSleep() time.Duration {
 }
 
 // asleep reports whether an asynchronous agent is between check-ins: awake
-// agents long-poll, so a recent poll means it can answer now.
+// agents long-poll, so a poll waiting now, or a recent one, means it can
+// answer now.
 func (m *Module) asleep(c connection, id string) bool {
 	if c.mode != "async" {
 		return false
 	}
 	m.mu.Lock()
-	last := m.polls[id]
+	last, open := m.polls[id], m.open[id]
 	m.mu.Unlock()
-	return time.Since(last) > m.awakeGrace()
-}
-
-func (m *Module) touch(id string) {
-	m.mu.Lock()
-	m.polls[id] = time.Now()
-	m.mu.Unlock()
+	return open == 0 && time.Since(last) > m.awakeGrace()
 }
 
 func (m *Module) busy(id string) {
@@ -124,6 +119,22 @@ func (m *Module) Await(ctx context.Context, id string) error {
 	if err != nil || !m.asleep(c, id) {
 		return nil
 	}
+	// While the execution waits, Core has work for the agent (working): it
+	// is not sent to sleep, even when its poll starts after the idle time,
+	// as on a busy server. Counted before asking it to wake, so the wake
+	// is never spent on a check-in that is sent back to sleep at once.
+	m.mu.Lock()
+	m.waiting[id]++
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		if m.waiting[id]--; m.waiting[id] <= 0 {
+			delete(m.waiting, id)
+		}
+		// The execution's requests follow; idle time counts from here.
+		m.activity[id] = time.Now()
+		m.mu.Unlock()
+	}()
 	if err = m.Wake(ctx, id); err != nil {
 		return err
 	}

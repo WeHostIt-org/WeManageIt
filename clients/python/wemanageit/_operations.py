@@ -13074,7 +13074,7 @@ class Operations:
     def read_docs_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Docs settings.
 
-        Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+        Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the attachments a page and a space may hold in all, the autosave interval, the search language, when pages show On This Page (tocMinHeadings), the file types and largest file pages hold, SVG pictures, image optimisation (maxImageWidth), the installation's malware scanner (scannerInstalled, the largest file it checks as scannerMaxMb; its clamd host:port only for administrators of the whole installation), whether uploads must be scanned (scannerRequired) and who may download files it did not check (unscannedDownload), with what the caller may do (canCreateSpaces, canManage, canSetScanner) and, for administrators, the background work still to do (jobs).
 
         ``GET /api/docs/settings`` · requires any role.
         """
@@ -13083,12 +13083,22 @@ class Operations:
     def change_docs_settings(self, body: Any) -> Any:
         """Change Docs settings.
 
-        Administrators. Current version required; 409 when it changed. Audited.
+        Administrators. Current version required; 409 when it changed. A new search language reads every page again in the background (jobs.search counts what is left). scannerAddress and scannerMaxMb are for administrators of the whole installation only (403 for anyone else who sends them); the address is empty or host:port, never a metadata, link-local or multicast address. unscannedDownload is restricted or readers (empty keeps it). Audited.
 
         ``PUT /api/docs/settings`` · requires administrator.
         Body schema: ``DocsSettingsInput`` in the OpenAPI contract.
         """
         return self.call("PUT", "/api/docs/settings", None, body)
+
+    def rescan_unchecked_docs_files(self) -> Any:
+        """Rescan unchecked Docs files.
+
+        Administrators. Sends the tenant's files the malware scanner has not checked to it again, in the background; 409 when the installation has no scanner. Answers the work still to do. Audited.
+
+        ``POST /api/docs/attachments/rescan`` · requires administrator.
+        Returns the queued execution; see ``Client.wait_for_job``.
+        """
+        return self.call("POST", "/api/docs/attachments/rescan", None, None)
 
     def list_who_rights_can_apply_to(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List who rights can apply to.
@@ -13102,11 +13112,29 @@ class Operations:
     def search_docs_pages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Search Docs pages.
 
-        q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.
+        Full-text search, ranked: q (2 to 200 characters; quotes, or and -word as on the web) in titles (weighted highest), tags and text, in the settings' search language; words also match the start of longer ones. space (ID or key) narrows to one space; tags (comma-separated) to pages with all of them, and alone lists those pages. Only pages the caller may read (decided in the query, so hidden pages never crowd out readable ones), at most 50, in a stable order. snippet marks matched words between U+0002 and U+0003. record=1 keeps the search in the caller's recent searches.
 
         ``GET /api/docs/search`` · requires any role.
         """
         return self.call("GET", "/api/docs/search", query, None)
+
+    def list_your_recent_docs_searches(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your recent Docs searches.
+
+        The caller's own newest 10, kept only when searched with record=1.
+
+        ``GET /api/docs/recent-searches`` · requires any role.
+        """
+        return self.call("GET", "/api/docs/recent-searches", query, None)
+
+    def clear_your_recent_docs_searches(self) -> Any:
+        """Clear your recent Docs searches.
+
+        The caller's own.
+
+        ``DELETE /api/docs/recent-searches`` · requires any role.
+        """
+        return self.call("DELETE", "/api/docs/recent-searches", None, None)
 
     def list_docs_trash(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List the Docs trash.
@@ -13354,24 +13382,98 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/docs/pages/{id}/permissions", {"id": id}), None, body)
 
-    def add_image_to_page(self, id: str, body: Any) -> Any:
-        """Add an image to a page.
+    def add_image_or_file_to_page(self, id: str, body: Any) -> Any:
+        """Add an image or a file to a page.
 
-        Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.
+        Edit access. The body is the bytes; name is a query parameter. Images (PNG, JPEG, GIF or WebP) are judged by their bytes, up to the settings' image limit and 20,000 pixels a side; every PNG and JPEG image is shown from a copy without its metadata (smaller too when large and settings optimise images; the image is never opened past a server-wide memory budget). SVG pictures (when settings allow) are cleaned of scripts, event handlers, foreignObject and outside links. Files are the settings' file types, by extension, with bytes that match it, up to the file limit. With a malware scanner set, 422 when it finds something; 503 while it cannot be reached, and 413 when the file is larger than it checks, if scanning is required (otherwise the file is kept as unscanned). 503 while too many uploads are held at once. The page's and space's totals are capped by settings. Audited.
 
         ``POST /api/docs/pages/{id}/attachments`` · requires any role.
         Body schema: ``WebsiteImage`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/docs/pages/{id}/attachments", {"id": id}), None, body)
 
-    def read_page_image(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
-        """Read a page image.
+    def list_page_s_attachments(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a page's attachments.
 
-        Read access to its page. Served as its stored image type with nosniff and a sandbox policy.
+        Read access. Images and files, oldest first.
+
+        ``GET /api/docs/pages/{id}/attachments`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/attachments", {"id": id}), query, None)
+
+    def read_page_attachment(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a page attachment.
+
+        Read access to its page. Images are served as their stored type (the copy when there is one; original=1 for the upload, which may hold where a photo was taken, only with Edit access), files always as a download; nosniff and a sandbox policy. Files the scanner did not check go to the uploader and the page's administrators only, unless settings say readers (403); files a rescan found something in are not served.
 
         ``GET /api/docs/attachments/{id}`` · requires any role.
         """
         return self.call("GET", self._path("/api/docs/attachments/{id}", {"id": id}), query, None)
+
+    def set_page_s_properties(self, id: str, body: Any) -> Any:
+        """Set a page's properties.
+
+        Edit access. tags (up to 20, lowercase letters, digits and hyphens) replace the page's tags; ownerId (a person of the tenant, empty for none; people who do not administer the page may choose only themselves or keep the owner, 403 otherwise); reviewBy (YYYY-MM-DD, empty for none). Audited.
+
+        ``PUT /api/docs/pages/{id}/properties`` · requires any role.
+        Body schema: ``DocsProperties`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/docs/pages/{id}/properties", {"id": id}), None, body)
+
+    def list_pages_that_link_to_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the pages that link to a page.
+
+        Read access. Pages the caller may read whose text links to this page, through its path, an old path or an alias, from any space.
+
+        ``GET /api/docs/pages/{id}/backlinks`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/backlinks", {"id": id}), query, None)
+
+    def list_page_s_aliases(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a page's aliases.
+
+        Read access. clash names a page the caller may read that lives at the alias's address or holds an alias there; for editors, entries with of are other pages' aliases at this page's own address.
+
+        ``GET /api/docs/pages/{id}/aliases`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/pages/{id}/aliases", {"id": id}), query, None)
+
+    def add_alias_to_page(self, id: str, body: Any) -> Any:
+        """Add an alias to a page.
+
+        Edit access. path is slugs joined by /, at most 10 parts, that does not already lead to a page the caller may read (409). Pages the caller cannot see never decide the answer: readers who may not read the page living at an alias's address follow the alias. At most 20 per page. Audited.
+
+        ``POST /api/docs/pages/{id}/aliases`` · requires any role.
+        Body schema: ``DocsAlias`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/docs/pages/{id}/aliases", {"id": id}), None, body)
+
+    def remove_alias_from_page(self, id: str) -> Any:
+        """Remove an alias from a page.
+
+        Edit access. path is a query parameter. Audited.
+
+        ``DELETE /api/docs/pages/{id}/aliases`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/docs/pages/{id}/aliases", {"id": id}), None, None)
+
+    def check_space_s_links(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a space's links.
+
+        Links on the pages of the space the caller may read that lead to no page they may open (a page hidden from them reads the same as a missing one). At most 1000.
+
+        ``GET /api/docs/spaces/{space}/links`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/links", {"space": space}), query, None)
+
+    def list_space_s_tags(self, space: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a space's tags.
+
+        Tags of the pages the caller may read, with how many carry each, most used first.
+
+        ``GET /api/docs/spaces/{space}/tags`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/docs/spaces/{space}/tags", {"space": space}), query, None)
 
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.

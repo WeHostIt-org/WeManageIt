@@ -1813,6 +1813,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	docsModule.Register(route("docs", private))
+	// Work on existing pages and files (links, search language, stored
+	// bytes, image metadata, rescans) runs in small batches after start.
+	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).

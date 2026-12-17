@@ -193,6 +193,7 @@ var pages = []Node{
 	{"remote-access/remote-sessions", "Remote sessions"},
 	{"remote-access/session-recordings", "Session recordings"},
 	{"docs/spaces", "Spaces"},
+	{"docs/docs-search", "Docs search"},
 	{"docs/docs-trash", "Docs trash"},
 	{"docs/docs-settings", "Docs settings"},
 	{"ai/ai-overview", "AI overview"},

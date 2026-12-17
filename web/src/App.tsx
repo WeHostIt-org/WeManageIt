@@ -399,6 +399,7 @@ const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
 const DocsTrash = lazy(() =>
   import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
 );
@@ -2116,6 +2117,7 @@ export default function App() {
       : []),
     // Docs: everyone may read the spaces shared with them.
     ["Spaces", BookText],
+    ["Docs search", SearchIcon],
     ["Docs trash", Trash2],
     ["Docs settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
@@ -3218,6 +3220,7 @@ export default function App() {
                 )}
                 {page === "Shares" && <Shares user={user} />}
                 {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs search" && <DocsSearchPage />}
                 {page === "Docs trash" && <DocsTrash />}
                 {page === "Docs settings" && <DocsSettings />}
                 {page === "Share Users" && <ShareUsers />}

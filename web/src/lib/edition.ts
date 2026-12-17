@@ -169,6 +169,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "File Connections": "fileshare",
   Boards: "webviews",
   Spaces: "docs",
+  "Docs search": "docs",
   "Docs trash": "docs",
   "Docs settings": "docs",
   "Web apps": "webviews",

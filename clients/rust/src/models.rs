@@ -19605,20 +19605,96 @@ pub struct DockerVolumeContainersItem {
     pub target: ::std::string::String,
 }
 
+/// `DocsAlias` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsAlias {
+    #[serde(rename = "clash", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clash: ::std::option::Option<DocsAliasClash>,
+    #[serde(rename = "of", skip_serializing_if = "::std::option::Option::is_none")]
+    pub of: ::std::option::Option<DocsAliasOf>,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsAliasClash {
+    #[serde(rename = "pageId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "spaceKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub space_key: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "spaceName", skip_serializing_if = "::std::option::Option::is_none")]
+    pub space_name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsAliasOf {
+    #[serde(rename = "pageId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "spaceKey", skip_serializing_if = "::std::option::Option::is_none")]
+    pub space_key: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "spaceName", skip_serializing_if = "::std::option::Option::is_none")]
+    pub space_name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
 /// `DocsAttachment` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct DocsAttachment {
     #[serde(rename = "contentType")]
     pub content_type: ::std::string::String,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdByName")]
+    pub created_by_name: ::std::string::String,
+    #[serde(rename = "downloadable")]
+    pub downloadable: bool,
+    #[serde(rename = "height")]
+    pub height: i64,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "optimised")]
+    pub optimised: bool,
+    #[serde(rename = "scan")]
+    pub scan: ::std::string::String,
     #[serde(rename = "size")]
     pub size: i64,
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+    #[serde(rename = "width")]
+    pub width: i64,
+}
+
+/// `DocsBrokenLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsBrokenLink {
+    #[serde(rename = "href")]
+    pub href: ::std::string::String,
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "spaceKey")]
+    pub space_key: ::std::string::String,
+    #[serde(rename = "spaceName")]
+    pub space_name: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 /// `DocsDeleted` in the OpenAPI contract.
@@ -19657,6 +19733,36 @@ pub struct DocsDraftInput {
     pub title: ::std::option::Option<::std::string::String>,
 }
 
+/// `DocsJobProgress` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsJobProgress {
+    #[serde(rename = "files")]
+    pub files: i64,
+    #[serde(rename = "links")]
+    pub links: i64,
+    #[serde(rename = "search")]
+    pub search: i64,
+    #[serde(rename = "unscanned")]
+    pub unscanned: i64,
+}
+
+/// `DocsLinkedPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsLinkedPage {
+    #[serde(rename = "pageId")]
+    pub page_id: ::std::string::String,
+    #[serde(rename = "path")]
+    pub path: ::std::string::String,
+    #[serde(rename = "spaceKey")]
+    pub space_key: ::std::string::String,
+    #[serde(rename = "spaceName")]
+    pub space_name: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
 pub type DocsMarkdown = ::std::string::String;
 
 /// `DocsMove` in the OpenAPI contract.
@@ -19689,12 +19795,18 @@ pub struct DocsPage {
     pub has_draft: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: ::std::string::String,
     #[serde(rename = "parentId")]
     pub parent_id: ::std::string::String,
     #[serde(rename = "path")]
     pub path: ::std::string::String,
     #[serde(rename = "position")]
     pub position: i64,
+    #[serde(rename = "reviewBy")]
+    pub review_by: ::std::string::String,
     #[serde(rename = "revision")]
     pub revision: i64,
     #[serde(rename = "slug")]
@@ -19705,6 +19817,8 @@ pub struct DocsPage {
     pub space_key: ::std::string::String,
     #[serde(rename = "spaceName")]
     pub space_name: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "updatedAt")]
@@ -19792,6 +19906,32 @@ pub struct DocsPrincipalsPeopleItem {
     pub id: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+/// `DocsProperties` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsProperties {
+    #[serde(rename = "ownerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "reviewBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub review_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `DocsRecentSearch` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsRecentSearch {
+    #[serde(rename = "query")]
+    pub query: ::std::string::String,
+    #[serde(rename = "searchedAt")]
+    pub searched_at: ::std::string::String,
+    #[serde(rename = "space")]
+    pub space: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
 }
 
 /// `DocsResolved` in the OpenAPI contract.
@@ -19913,6 +20053,8 @@ pub struct DocsSearchResult {
     pub space_key: ::std::string::String,
     #[serde(rename = "spaceName")]
     pub space_name: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
 }
@@ -19927,18 +20069,46 @@ pub struct DocsSettings {
     pub can_create_spaces: bool,
     #[serde(rename = "canManage")]
     pub can_manage: bool,
+    #[serde(rename = "canSetScanner")]
+    pub can_set_scanner: bool,
     #[serde(rename = "createRole")]
     pub create_role: ::std::string::String,
     #[serde(rename = "defaultVisibility")]
     pub default_visibility: ::std::string::String,
+    #[serde(rename = "fileTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub file_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "jobs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jobs: ::std::option::Option<DocsSettingsJobs>,
+    #[serde(rename = "maxFileMb")]
+    pub max_file_mb: i64,
     #[serde(rename = "maxImageMb")]
     pub max_image_mb: i64,
+    #[serde(rename = "maxImageWidth")]
+    pub max_image_width: i64,
     #[serde(rename = "maxPageImagesMb")]
     pub max_page_images_mb: i64,
     #[serde(rename = "maxPageKb")]
     pub max_page_kb: i64,
     #[serde(rename = "maxSpaceImagesMb")]
     pub max_space_images_mb: i64,
+    #[serde(rename = "optimiseImages")]
+    pub optimise_images: bool,
+    #[serde(rename = "scannerAddress")]
+    pub scanner_address: ::std::string::String,
+    #[serde(rename = "scannerInstalled")]
+    pub scanner_installed: bool,
+    #[serde(rename = "scannerMaxMb")]
+    pub scanner_max_mb: i64,
+    #[serde(rename = "scannerRequired")]
+    pub scanner_required: bool,
+    #[serde(rename = "searchLanguage")]
+    pub search_language: ::std::string::String,
+    #[serde(rename = "svgImages")]
+    pub svg_images: bool,
+    #[serde(rename = "tocMinHeadings")]
+    pub toc_min_headings: i64,
+    #[serde(rename = "unscannedDownload")]
+    pub unscanned_download: ::std::string::String,
     #[serde(rename = "updatedAt")]
     pub updated_at: ::std::string::String,
     #[serde(rename = "updatedBy")]
@@ -19957,16 +20127,51 @@ pub struct DocsSettingsInput {
     pub create_role: ::std::string::String,
     #[serde(rename = "defaultVisibility")]
     pub default_visibility: ::std::string::String,
+    #[serde(rename = "fileTypes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub file_types: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "maxFileMb")]
+    pub max_file_mb: i64,
     #[serde(rename = "maxImageMb")]
     pub max_image_mb: i64,
+    #[serde(rename = "maxImageWidth")]
+    pub max_image_width: i64,
     #[serde(rename = "maxPageImagesMb")]
     pub max_page_images_mb: i64,
     #[serde(rename = "maxPageKb")]
     pub max_page_kb: i64,
     #[serde(rename = "maxSpaceImagesMb")]
     pub max_space_images_mb: i64,
+    #[serde(rename = "optimiseImages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub optimise_images: ::std::option::Option<bool>,
+    #[serde(rename = "scannerAddress", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scanner_address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scannerMaxMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scanner_max_mb: ::std::option::Option<i64>,
+    #[serde(rename = "scannerRequired", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scanner_required: ::std::option::Option<bool>,
+    #[serde(rename = "searchLanguage")]
+    pub search_language: ::std::string::String,
+    #[serde(rename = "svgImages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub svg_images: ::std::option::Option<bool>,
+    #[serde(rename = "tocMinHeadings")]
+    pub toc_min_headings: i64,
+    #[serde(rename = "unscannedDownload", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unscanned_download: ::std::option::Option<::std::string::String>,
     #[serde(rename = "version")]
     pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsSettingsJobs {
+    #[serde(rename = "files")]
+    pub files: i64,
+    #[serde(rename = "links")]
+    pub links: i64,
+    #[serde(rename = "search")]
+    pub search: i64,
+    #[serde(rename = "unscanned")]
+    pub unscanned: i64,
 }
 
 /// `DocsSpace` in the OpenAPI contract.
@@ -20029,6 +20234,16 @@ pub struct DocsSpaceInput {
     pub version: ::std::option::Option<i64>,
     #[serde(rename = "visibility", skip_serializing_if = "::std::option::Option::is_none")]
     pub visibility: ::std::option::Option<::std::string::String>,
+}
+
+/// `DocsTagCount` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsTagCount {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "tag")]
+    pub tag: ::std::string::String,
 }
 
 /// `DocsTrash` in the OpenAPI contract.

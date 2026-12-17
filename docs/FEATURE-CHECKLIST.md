@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 61 | 135 |
+| Platform | 65 | 132 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1210** | **467** |
+| **Total** | **1214** | **464** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1822,6 +1822,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
 - [x] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
 - [x] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
+- [x] WMI-1756 — Full-text search with PostgreSQL FTS weighted by title, tags and text in a chosen language, tag and space filters, highlighted matches and private recent searches, on a Docs Search page.
+- [x] WMI-1757 — Attachments with a size and type policy (file types checked against their bytes, always downloaded), a ClamAV malware-scan hook through the outbound guard, per-tenant deduplication and image optimisation that keeps the original.
+- [x] WMI-1758 — Diagrams as plain SVG pictures, cleaned of scripts, event handlers, foreign content and outside links, served sandboxed.
+- [x] WMI-1759 — Backlinks (Linked From), a Check Links report, page aliases, an On This Page list from a set number of headings, and page properties (owner, review-by date, tags), none of which show pages the reader may not open.
 
 #### Tenancy
 
@@ -2509,10 +2513,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW2**
 
-- [ ] WMI-1756 — Full-text search with PostgreSQL FTS, tags, space filters and recent searches, plus optional semantic search through the AI Knowledge store.
-- [ ] WMI-1757 — Attachments with a size and type policy, malware-scan hook, deduplication and image optimisation.
-- [ ] WMI-1758 — Diagram embeds (draw.io, Excalidraw or plain SVG).
-- [ ] WMI-1759 — Backlinks, a broken-link checker, page aliases, a table of contents and page properties (owner, review-by date, tags).
+- [ ] WMI-1960 — Optional semantic search over Docs pages with pgvector through the AI Knowledge store, with the same per-page rights as full-text search.
 
 **Docs: DW3**
 

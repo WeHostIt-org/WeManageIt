@@ -20,6 +20,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  Unlink,
 } from "lucide-react";
 import { api, message, type User } from "../../lib/api";
 import { leave } from "../../lib/leave-guard";
@@ -41,6 +42,14 @@ import {
   type TreeNode,
 } from "./model";
 import { DocsMarkdown, headingsOf } from "./render";
+import {
+  AliasesDialog,
+  BrokenLinksDialog,
+  PageExtras,
+  PageFacts,
+  PropertiesDialog,
+} from "./Linking";
+import { ResultList } from "./Search";
 import { Editor } from "./Editor";
 import {
   History,
@@ -261,19 +270,7 @@ function DocsSearch({
           {results.length === 0 ? (
             <p className="docs-muted">No pages match “{q.trim()}”.</p>
           ) : (
-            <ul className="docs-results">
-              {results.map((r) => (
-                <li key={r.pageId}>
-                  <a href={docsHash(r.spaceKey, r.path)}>
-                    <strong>{r.title}</strong>
-                    <span className="docs-result-where">
-                      {r.spaceName} / {r.path}
-                    </span>
-                    {r.snippet && <span>{r.snippet}</span>}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            <ResultList results={results} />
           )}
         </div>
       )}
@@ -290,7 +287,10 @@ type Dialog =
   | { kind: "new-page"; parentId: string }
   | { kind: "page-rights" }
   | { kind: "history" }
-  | { kind: "move" };
+  | { kind: "move" }
+  | { kind: "properties" }
+  | { kind: "aliases" }
+  | { kind: "links" };
 
 function SpaceView({
   spaceKey,
@@ -518,6 +518,18 @@ function SpaceView({
               },
             ]
           : []),
+        ...(canEdit(page.access)
+          ? [
+              {
+                label: "Page Properties",
+                onSelect: () => setDialog({ kind: "properties" }),
+              },
+            ]
+          : []),
+        {
+          label: "Page Aliases",
+          onSelect: () => setDialog({ kind: "aliases" }),
+        },
         ...(page.access === "admin"
           ? [
               {
@@ -583,6 +595,15 @@ function SpaceView({
                 <Plus size={16} aria-hidden="true" /> New Page
               </button>
             )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Check Links"
+              title="Check Links"
+              onClick={() => setDialog({ kind: "links" })}
+            >
+              <Unlink size={16} aria-hidden="true" />
+            </button>
             {spaceAdmin && (
               <>
                 <button
@@ -658,6 +679,7 @@ function SpaceView({
           ) : page ? (
             <PageView
               page={page}
+              settings={settings}
               actions={pageActions}
               onEdit={() => setEditing(true)}
               onHistory={() => setDialog({ kind: "history" })}
@@ -738,6 +760,23 @@ function SpaceView({
           }}
         />
       )}
+      {dialog?.kind === "properties" && page && (
+        <PropertiesDialog
+          page={page}
+          user={user}
+          onClose={() => setDialog(null)}
+          onSaved={(p) => {
+            setDialog(null);
+            setPage(p);
+          }}
+        />
+      )}
+      {dialog?.kind === "aliases" && page && (
+        <AliasesDialog page={page} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "links" && (
+        <BrokenLinksDialog space={space} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === "move" && page && (
         <MovePage
           page={page}
@@ -796,12 +835,14 @@ function Overview({
 
 function PageView({
   page,
+  settings,
   actions,
   onEdit,
   onHistory,
   go,
 }: {
   page: Page;
+  settings: DocsSettings;
   actions: RowAction[];
   onEdit: () => void;
   onHistory: () => void;
@@ -838,18 +879,22 @@ function PageView({
         · Version {page.revision}
         {page.hasDraft && canEdit(page.access) && " · You have a draft"}
       </p>
-      {outline.length > 2 && (
-        <details className="docs-outline">
-          <summary>On This Page</summary>
-          <ul>
-            {outline.map((h) => (
-              <li key={h.id} className={"level-" + h.level}>
-                <a href={docsHash(page.spaceKey, page.path, h.id)}>{h.text}</a>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <PageFacts page={page} />
+      {settings.tocMinHeadings > 0 &&
+        outline.length >= settings.tocMinHeadings && (
+          <details className="docs-outline">
+            <summary>On This Page</summary>
+            <ul>
+              {outline.map((h) => (
+                <li key={h.id} className={"level-" + h.level}>
+                  <a href={docsHash(page.spaceKey, page.path, h.id)}>
+                    {h.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       {page.body.trim() ? (
         <DocsMarkdown
           source={page.body}
@@ -861,6 +906,7 @@ function PageView({
           {canEdit(page.access) ? " Choose Edit to write it." : ""}
         </p>
       )}
+      <PageExtras page={page} />
     </article>
   );
 }

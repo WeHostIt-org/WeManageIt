@@ -743,7 +743,7 @@
         {
           "file": "DOCS-WORKSPACE.md",
           "label": "Docs workspace",
-          "pages": ["Spaces", "Docs trash", "Docs settings"]
+          "pages": ["Spaces", "Docs search", "Docs trash", "Docs settings"]
         }
       ]
     },
