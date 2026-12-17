@@ -24,6 +24,9 @@ import {
   type TestResult,
 } from "./model";
 import { KeyDialog } from "./shared";
+import { AIClients } from "./AIClients";
+import type { AccessView } from "./access";
+import { pageHash } from "../../lib/workspaces";
 import "./ai.css";
 
 export default function MyAI() {
@@ -33,9 +36,17 @@ export default function MyAI() {
   const [tested, setTested] = useState<Record<string, TestResult>>({});
   const [busy, setBusy] = useState("");
   const [models, setModels] = useState<Record<string, string>>({});
+  const [clients, setClients] = useState<AccessView | null>(null);
+  const [myID, setMyID] = useState("");
   const load = useCallback(async () => {
     try {
-      const m = await api<Me>("/ai/me");
+      const [m, c, u] = await Promise.all([
+        api<Me>("/ai/me"),
+        api<AccessView>("/ai/access"),
+        api<{ id: string }>("/me"),
+      ]);
+      setClients(c);
+      setMyID(u.id);
       setMe(m);
       setModels(m.defaultModels);
       setError("");
@@ -91,7 +102,7 @@ export default function MyAI() {
         helpDoc="ai"
         eyebrow="Artificial Intelligence"
         title="My AI"
-        description="Your own provider keys, your default models and what you used this month."
+        description="Your own provider keys, the AI clients you connected, your default models and what you used this month."
       />
       <ErrorBox error={error} />
       {me && !me.canUse && (
@@ -199,6 +210,15 @@ export default function MyAI() {
               </table>
             </TableWrap>
           </Panel>
+          {clients && (
+            <>
+              <AIClients view={clients} onChange={load} me={myID} />
+              <p className="help-text">
+                Connect another client on{" "}
+                <a href={pageHash("Connect a client")}>Connect a Client</a>.
+              </p>
+            </>
+          )}
           <Panel title="Default Models">
             {own && own.length > 0 ? (
               <form

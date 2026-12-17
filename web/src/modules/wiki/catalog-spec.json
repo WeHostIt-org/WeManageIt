@@ -770,7 +770,8 @@
         },
         {
           "file": "MCP.md",
-          "label": "MCP for AI tools"
+          "label": "MCP for AI tools",
+          "pages": ["Connect a client", "AI tools and access"]
         }
       ]
     }

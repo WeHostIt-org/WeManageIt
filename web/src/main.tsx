@@ -49,6 +49,7 @@ const ChatPage = lazy(() =>
   import("./modules/routes/ChatPage").then((m) => ({ default: m.ChatPage })),
 );
 const AppHost = lazy(() => import("./modules/apps/AppHost"));
+const OAuthConsent = lazy(() => import("./modules/ai/OAuthConsent"));
 applyAppearance();
 // Uncaught errors are reported to Core while someone is signed in.
 installErrorReporting();
@@ -77,6 +78,8 @@ createRoot(document.getElementById("root")!).render(
           <ChatPage />
         ) : location.pathname.startsWith("/apps/") ? (
           <AppHost />
+        ) : location.pathname === "/oauth/consent" ? (
+          <OAuthConsent />
         ) : (
           <App />
         )}
