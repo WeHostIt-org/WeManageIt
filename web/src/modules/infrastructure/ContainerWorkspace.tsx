@@ -557,7 +557,7 @@ export default function ContainerWorkspace({
                   node="infrastructure/containers"
                   title={name}
                   item={{ kind: "container", id: name, name }}
-                  logs={{ server: environment.id, container: name }}
+                  logs={{ server: environment.id, container: cid }}
                 />
                 <a
                   className="button ox-explore-link"

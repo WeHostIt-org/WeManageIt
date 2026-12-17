@@ -285,7 +285,11 @@ func (m *Module) helpPreview(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, status, err.Error())
 			return
 		}
-		parts = append(parts, helpPart{ID: "logs", Title: "Logs of " + in.Logs.Container + " " + window, Text: text})
+		name := in.Logs.Container
+		if in.Item != nil && in.Item.Name != "" {
+			name = in.Item.Name
+		}
+		parts = append(parts, helpPart{ID: "logs", Title: "Logs of " + name + " " + window, Text: text})
 	}
 
 	shareID := newID()

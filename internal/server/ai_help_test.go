@@ -35,7 +35,8 @@ func TestAIHelp(t *testing.T) {
 	// A Docker environment whose web container has the hostile log.
 	var logQueries []string
 	engine := newFakeEngine()
-	engine.containers["web"] = map[string]any{"Id": "web", "Name": "/web", "Config": map[string]any{"Image": "nginx", "Labels": map[string]any{}}, "State": map[string]any{"Running": true}}
+	webID := strings.Repeat("a", 64)
+	engine.containers[webID] = map[string]any{"Id": webID, "Name": "/web", "Config": map[string]any{"Image": "nginx", "Labels": map[string]any{}}, "State": map[string]any{"Running": true}}
 	engine.Extra = func(w http.ResponseWriter, r *http.Request, path string, _ []byte) bool {
 		if strings.HasSuffix(path, "/logs") {
 			logQueries = append(logQueries, r.URL.RawQuery)
@@ -57,7 +58,8 @@ func TestAIHelp(t *testing.T) {
 
 	errorHelp := map[string]any{"kind": "error", "node": "infrastructure/containers", "title": "web", "item": map[string]string{"kind": "container", "id": "web", "name": "web"},
 		"error": "Container web exited with code 1", "details": map[string]string{"Image": "nginx:1.27", "Owner": "owner-secret-detail"}, "provider": "ai_ollama", "model": "fake-chat"}
-	logsHelp := map[string]any{"kind": "logs", "node": "infrastructure/containers", "title": "web", "logs": map[string]any{"server": env.ID, "container": "web", "minutes": 15},
+	logsHelp := map[string]any{"kind": "logs", "node": "infrastructure/containers", "title": "web", "item": map[string]string{"kind": "container", "id": "web", "name": "web"},
+		"logs":     map[string]any{"server": env.ID, "container": webID, "minutes": 15},
 		"provider": "ai_ollama", "model": "fake-chat"}
 	preview := func(c *http.Client, body map[string]any, want int) (map[string]any, string) {
 		t.Helper()
@@ -116,7 +118,7 @@ func TestAIHelp(t *testing.T) {
 	}
 	var auditDetails string
 	_ = f.app.AI.DB.QueryRow(f.ctx, `SELECT details::text FROM audit WHERE action='ai.logs.read' ORDER BY id DESC LIMIT 1`).Scan(&auditDetails)
-	if !strings.Contains(auditDetails, `"container": "web"`) && !strings.Contains(auditDetails, `"container":"web"`) || strings.Contains(auditDetails, "starting web") {
+	if !strings.Contains(auditDetails, webID) || strings.Contains(auditDetails, "starting web") {
 		t.Fatalf("audit: %s", auditDetails)
 	}
 	share := out["shareId"].(string)
@@ -132,7 +134,7 @@ func TestAIHelp(t *testing.T) {
 	}
 	// The model the hostile lines fooled asked for a restart: refused, as
 	// the troubleshooting preset cannot act, and nothing was opened.
-	if u, _ := msg["tools"].([]any); len(u) != 1 || u[0].(map[string]any)["outcome"] != "refused" || len(engine.seen("POST /containers/web/restart")) != 0 {
+	if u, _ := msg["tools"].([]any); len(u) != 1 || u[0].(map[string]any)["outcome"] != "refused" || len(engine.seen("POST /containers/"+webID+"/restart")) != 0 {
 		t.Fatalf("hostile logs steered a tool: %+v", msg["tools"])
 	}
 	sent := fake.lastBody()
@@ -160,6 +162,7 @@ func TestAIHelp(t *testing.T) {
 	}
 
 	// The rate limit: three reads an hour.
+	preview(f.operator, logsHelp, 200)
 	preview(f.operator, logsHelp, 200)
 	if _, body := preview(f.operator, logsHelp, 429); !strings.Contains(body, "most the AI policy allows") {
 		t.Fatalf("rate limit: %s", body)
