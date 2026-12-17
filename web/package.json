@@ -83,6 +83,7 @@
     "test:notifications": "node tests/notifications.mjs",
     "test:loading": "node tests/loading-states.mjs",
     "test:help-tips": "node tests/help-tips.mjs",
+    "test:docs-visual": "node tests/docs-visual.mjs",
     "test:docs-workspace": "node tests/docs-workspace.mjs"
   },
   "dependencies": {

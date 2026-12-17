@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { ExternalLink, Info, Lightbulb, Link2 } from "lucide-react";
 import { AlertTriangle, OctagonAlert, ShieldAlert } from "lucide-react";
 import {
@@ -357,6 +358,27 @@ export function DocsMarkdown({ source, view }: { source: string; view: View }) {
     >
       {blocks.map((b, n) => render(b, ctx, view, "b" + n, false))}
     </div>
+  );
+}
+
+/** DocsBlocks draws a source's blocks without the prose wrapper, for the
+ * Visual editor, which wraps each top-level block on its own. */
+export function DocsBlocks({ source, view }: { source: string; view: View }) {
+  const ctx = docsCtx(view);
+  return (
+    <>
+      {parse(source, slugger()).map((b, n) =>
+        render(b, ctx, view, "b" + n, false),
+      )}
+    </>
+  );
+}
+
+/** visualMarkup is one block of the Visual editor as HTML, built by the
+ * safe renderer (React escapes every text). */
+export function visualMarkup(source: string, view: View) {
+  return renderToStaticMarkup(
+    <DocsBlocks source={source} view={{ ...view, visual: true }} />,
   );
 }
 

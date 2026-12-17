@@ -1,10 +1,19 @@
 // The Visual mode of the Docs editor edits the rendered page directly
-// (contentEditable) and turns it back into Markdown, which stays the page's
-// only source. Only the structure Markdown can hold survives: headings,
+// (contentEditable), one top-level block at a time, and turns the blocks a
+// person changed back into Markdown, which stays the page's only source.
+// Blocks nobody touched keep their exact text. A block the converter below
+// cannot carry over unchanged (it would read differently afterwards) is
+// shown read-only, with Edit In Write.
+//
+// The converter keeps the structure Markdown can hold: headings,
 // paragraphs, emphasis, code, links, images, lists and task items, quotes,
 // callouts, tables, code blocks and rules. Anything else becomes its text.
 
-const esc = (s: string) => s.replace(/([\\`*_[\]<>]|^#|^\d+\.)/g, "\\$1");
+const esc = (s: string) =>
+  s
+    .replace(/([\\`*_[\]<>~|]|^#)/g, "\\$1")
+    .replace(/^(\d+)([.)])/, "$1\\$2")
+    .replace(/^([-+=])/, "\\$1");
 
 function inlineMd(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE)
@@ -39,11 +48,26 @@ function inlineMd(node: Node): string {
     }
     case "A": {
       const href = node.dataset.href ?? node.getAttribute("href") ?? "";
+      const text = node.textContent ?? "";
+      // A link showing its own address was an autolink, and stays one.
+      if (
+        /^(https?:\/\/|mailto:)[^\s<>]+$/.test(href) &&
+        (text === href || "mailto:" + text === href)
+      )
+        return `<${href}>`;
       return `[${inner()}](${href.replace(/[()\s]/g, encodeURIComponent)})`;
     }
     case "IMG": {
       const src = node.dataset.src ?? node.getAttribute("src") ?? "";
-      return `![${(node.getAttribute("alt") ?? "").replace(/[[\]]/g, "")}](${src})`;
+      let alt = node.getAttribute("alt") ?? "";
+      // Balanced brackets read back as they were; others are dropped.
+      let depth = 0;
+      for (const ch of alt) {
+        depth += ch === "[" ? 1 : ch === "]" ? -1 : 0;
+        if (depth < 0) break;
+      }
+      if (depth !== 0) alt = alt.replace(/[[\]]/g, "");
+      return `![${alt}](${src})`;
     }
     case "INPUT":
       return "";
@@ -167,9 +191,19 @@ function blockMd(el: Node): string {
       const rows = Array.from(el.querySelectorAll("tr"));
       if (!rows.length) return "";
       const head = Array.from(rows[0].children).map(cellMd);
+      const align = Array.from(rows[0].children).map((c) => {
+        const a = (c as HTMLElement).style.textAlign;
+        return a === "center"
+          ? ":---:"
+          : a === "right"
+            ? "---:"
+            : a === "left"
+              ? ":---"
+              : "---";
+      });
       const lines = [
         "| " + head.join(" | ") + " |",
-        "| " + head.map(() => "---").join(" | ") + " |",
+        "| " + align.join(" | ") + " |",
       ];
       for (const r of rows.slice(1))
         lines.push(
@@ -210,4 +244,156 @@ export function markdownFromDom(root: HTMLElement): string {
       .replace(/\n{3,}/g, "\n\n")
       .trim() + "\n"
   );
+}
+
+// --- Blocks -----------------------------------------------------------------
+
+/** A top-level block of the page as Visual mode shows it. */
+export type VisualBlock = {
+  // from and to are where the block's text is in the source.
+  from: number;
+  to: number;
+  source: string;
+  // html is the block's markup as the browser holds it when drawn: while
+  // it is unchanged, the block reads back as its source.
+  html: string;
+  // fixed blocks cannot be converted back unchanged, so they are shown
+  // read-only and always read back as their source.
+  fixed: boolean;
+};
+
+export type VisualModel = { source: string; blocks: VisualBlock[] };
+
+/** splitBlocks finds the source text of each top-level block. */
+export function splitBlocks(
+  source: string,
+  ranges: [number, number][],
+): { from: number; to: number }[] {
+  // A lone carriage return counts as a line break for the reader but not
+  // here: such a page is one block.
+  if (/\r(?!\n)/.test(source))
+    return source.trim() ? [{ from: 0, to: source.length }] : [];
+  const lines = source.split("\n");
+  const starts: number[] = [];
+  let at = 0;
+  for (const l of lines) {
+    starts.push(at);
+    at += l.length + 1;
+  }
+  const out: { from: number; to: number }[] = [];
+  for (const [a, b] of ranges) {
+    const last = Math.min(b, lines.length) - 1;
+    if (last < a) continue;
+    out.push({
+      from: starts[a],
+      to: starts[last] + lines[last].replace(/\r$/, "").length,
+    });
+  }
+  return out;
+}
+
+const editLabel = "Edit In Write";
+
+/** drawVisual fills root with the page's blocks, each in its own wrapper,
+ * and works out which of them can be converted back. markup draws one
+ * block's Markdown as HTML. */
+export function drawVisual(
+  root: HTMLElement,
+  source: string,
+  ranges: [number, number][],
+  markup: (md: string) => string,
+): VisualModel {
+  const spans = splitBlocks(source, ranges);
+  root.innerHTML = spans
+    .map(
+      (s, k) =>
+        `<div class="docs-vblock" data-block="${k}">${markup(source.slice(s.from, s.to))}</div>`,
+    )
+    .join("");
+  const probe = document.createElement("div");
+  const blocks: VisualBlock[] = [];
+  root.querySelectorAll<HTMLElement>(":scope > .docs-vblock").forEach((el) => {
+    const k = Number(el.dataset.block);
+    const span = spans[k];
+    const html = el.innerHTML;
+    probe.innerHTML = markup(markdownFromDom(el));
+    // A code block alone is not editable here either (its text is kept
+    // whole), so it offers Edit In Write too.
+    const codeOnly =
+      el.children.length === 1 && el.firstElementChild?.tagName === "PRE";
+    const fixed = codeOnly || probe.innerHTML !== html;
+    if (fixed) {
+      el.contentEditable = "false";
+      el.classList.add("docs-vblock-fixed");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "docs-vblock-edit";
+      button.dataset.editBlock = String(k);
+      button.textContent = editLabel;
+      el.appendChild(button);
+    }
+    blocks.push({
+      ...span,
+      source: source.slice(span.from, span.to),
+      html,
+      fixed,
+    });
+  });
+  return { source, blocks };
+}
+
+/** readVisual reads the Visual editor back as Markdown: untouched and
+ * read-only blocks as their exact source (with the space between them as
+ * it was), changed blocks and new text through the converter. */
+export function readVisual(root: HTMLElement, model: VisualModel): string {
+  type Part = { md: string; k?: number };
+  const parts: Part[] = [];
+  let loose: Node[] = [];
+  const convert = (nodes: Node[]) => {
+    const holder = document.createElement("div");
+    for (const n of nodes) holder.appendChild(n.cloneNode(true));
+    holder.querySelectorAll(".docs-vblock-edit").forEach((b) => b.remove());
+    return markdownFromDom(holder).trim();
+  };
+  const flush = () => {
+    if (!loose.length) return;
+    const md = convert(loose);
+    if (md) parts.push({ md });
+    loose = [];
+  };
+  for (const n of Array.from(root.childNodes)) {
+    const k =
+      n instanceof HTMLElement && n.dataset.block !== undefined
+        ? Number(n.dataset.block)
+        : NaN;
+    const b = model.blocks[k];
+    if (!b) {
+      loose.push(n);
+      continue;
+    }
+    flush();
+    if (b.fixed || (n as HTMLElement).innerHTML === b.html)
+      parts.push({ md: b.source, k });
+    else {
+      const md = convert(Array.from(n.childNodes));
+      if (md) parts.push({ md });
+    }
+  }
+  flush();
+  if (!parts.length) return "";
+  const { source, blocks } = model;
+  let out = parts[0].k === 0 ? source.slice(0, blocks[0].from) : "";
+  parts.forEach((p, x) => {
+    if (x > 0) {
+      const a = parts[x - 1].k;
+      out +=
+        a !== undefined && p.k === a + 1
+          ? source.slice(blocks[a].to, blocks[p.k].from)
+          : "\n\n";
+    }
+    out += p.md;
+  });
+  const last = parts[parts.length - 1].k;
+  out += last === blocks.length - 1 ? source.slice(blocks[last].to) : "\n";
+  return out;
 }

@@ -116,28 +116,48 @@ function startsBlock(lines: string[], i: number, depth = 0) {
   );
 }
 
-export function parse(source: string, id = slugger()): Block[] {
-  const lines = source
+const linesOf = (source: string) =>
+  source
     .replace(/\r\n?/g, "\n")
     .split("\n")
     .map((l) => l.replace(/^\t+/, (t) => "    ".repeat(t.length)));
-  return blocks(lines, id);
+
+export function parse(source: string, id = slugger()): Block[] {
+  return blocks(linesOf(source), id);
+}
+
+/** blockRanges is where each top-level block of a source starts and ends,
+ * as [first line, line after the last], so an editor can keep a block's
+ * exact text. */
+export function blockRanges(source: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  blocks(linesOf(source), slugger(), 0, ranges);
+  return ranges;
 }
 
 function blocks(
   lines: string[],
   id: (text: string) => string,
   depth = 0,
+  ranges?: [number, number][],
 ): Block[] {
   const out: Block[] = [];
   const nests = depth < maxNesting;
   let i = 0;
+  let from = 0;
+  // Each block found is recorded when the next round starts (or at the
+  // end): every branch below pushes one block and continues.
+  const mark = () => {
+    if (ranges && out.length > ranges.length) ranges.push([from, i]);
+  };
   while (i < lines.length) {
+    mark();
     const l = lines[i];
     if (blank(l)) {
       i++;
       continue;
     }
+    from = i;
     const fence = l.match(fenceRe);
     if (fence) {
       const [, pad, mark] = fence;
@@ -269,6 +289,7 @@ function blocks(
     }
     out.push({ t: "para", text: para.join("\n") });
   }
+  mark();
   return out;
 }
 
