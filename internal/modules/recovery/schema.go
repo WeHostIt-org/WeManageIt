@@ -51,11 +51,57 @@ CREATE TABLE recovery_facts(
  facts jsonb NOT NULL);
 INSERT INTO module_migrations VALUES('recovery',1);`
 
+// schemaV2 is phase RO2: recovery plans. A plan's draft and each published
+// version hold the whole definition (stages, steps, variables and
+// environments) as JSON, so a run (RO3) copies one version and is never
+// changed by a later edit. Published versions are never changed or
+// deleted; plans are archived and restored, never deleted. A plan waiting
+// for an Approval keeps the definition it asked to publish. Names may
+// repeat: a unique name would tell someone that a plan they may not see
+// exists.
+const schemaV2 = `
+ALTER TABLE recovery_settings ADD COLUMN publish_approval boolean NOT NULL DEFAULT false,
+ ADD COLUMN approval_groups text[] NOT NULL DEFAULT '{}',
+ ADD COLUMN self_approval boolean NOT NULL DEFAULT false;
+CREATE TABLE recovery_plans(
+ id uuid PRIMARY KEY,
+ ` + tenantColumn + `,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 120),
+ description text NOT NULL DEFAULT '' CHECK(length(description)<=2000),
+ draft jsonb NOT NULL,
+ published_version integer NOT NULL DEFAULT 0,
+ pending_definition jsonb,
+ pending_note text NOT NULL DEFAULT '',
+ pending_by text NOT NULL DEFAULT '',
+ pending_by_id text NOT NULL DEFAULT '',
+ pending_approval uuid,
+ archived_at timestamptz,
+ archived_by text NOT NULL DEFAULT '',
+ version integer NOT NULL DEFAULT 1,
+ created_by text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id));
+CREATE INDEX recovery_plans_name ON recovery_plans(tenant_id,lower(name));
+CREATE TABLE recovery_plan_versions(
+ ` + tenantColumn + `,
+ plan_id uuid NOT NULL,
+ version integer NOT NULL CHECK(version>0),
+ definition jsonb NOT NULL,
+ change_note text NOT NULL DEFAULT '' CHECK(length(change_note)<=1000),
+ published_by text NOT NULL DEFAULT '',
+ approved_by text NOT NULL DEFAULT '',
+ published_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(tenant_id,plan_id,version),
+ FOREIGN KEY(tenant_id,plan_id) REFERENCES recovery_plans(tenant_id,id));
+INSERT INTO module_migrations VALUES('recovery',2);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
-var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts"}
+var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1}
+var migrations = []string{schemaV1, schemaV2}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

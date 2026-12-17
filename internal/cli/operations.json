@@ -22131,10 +22131,225 @@
     "Method": "PUT",
     "Path": "/api/recovery/settings",
     "Title": "Change recovery settings",
-    "Note": "Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update.",
+    "Note": "Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked answer it.",
     "Access": "admin",
     "Input": "RecoverySettings",
     "Output": "RecoverySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listRecoveryPlans",
+    "Method": "GET",
+    "Path": "/api/recovery/plans",
+    "Title": "List recovery plans",
+    "Note": "Plans that refer only to services, Servers, policies, Actions, Procedures, Flows, Runbooks and Credentials the caller may see; others are left out, also from counts. archived=true lists archived plans. Administrators and holders of recovery.view or recovery.manage.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryPlanList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans",
+    "Title": "Create a recovery plan",
+    "Note": "From a definition, or drafted from services (one stage per level of the service map, a restore step per service where a backup policy the caller may use protects it). Every reference must exist and be the caller's to use (run an Action, Procedure or Flow; use a Credential; see a Runbook, policy, Server or service); otherwise 400 reads the same whether it is missing or hidden. Values that look like secrets are refused: steps hold Credential IDs, never values. Administrators and holders of recovery.manage. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryPlanInput",
+    "Output": "RecoveryPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "importRecoveryPlanFromYAML",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/import",
+    "Title": "Import a recovery plan from YAML",
+    "Note": "One YAML document of kind wemanageit.recovery-plan/v1: at most 512 KiB, 12 levels and 50000 nodes, no anchors or aliases, only known fields and step types. References are checked as on create. Audited as recovery.plan.import.",
+    "Access": "admin",
+    "Input": "RecoveryPlanImport",
+    "Output": "RecoveryPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "importRecoveryPlanFromRunbook",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/import-runbook",
+    "Title": "Import a recovery plan from a runbook",
+    "Note": "A stage per section of the Runbook's published version; Action, Procedure and Flow steps the caller may run stay runnable, every other step becomes a manual step with the runbook's text. Text that looks like a secret is masked. 404 for a Runbook the caller may not see. Audited as recovery.plan.import.",
+    "Access": "admin",
+    "Input": "RecoveryRunbookImport",
+    "Output": "RecoveryPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRecoveryPlan",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}",
+    "Title": "Read a recovery plan",
+    "Note": "The draft, the published version number, a publish waiting for approval, and refs: the name of each thing the plan refers to, whether it is missing and whether the caller may use it. 404 for a plan that refers to anything the caller may not see, like one that does not exist.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeRecoveryPlanSDraft",
+    "Method": "PUT",
+    "Path": "/api/recovery/plans/{id}",
+    "Title": "Change a recovery plan's draft",
+    "Note": "version is the plan's current version; a changed version answers 409, an archived plan 409. Each step added or changed must refer only to what the caller may use; an unchanged step keeps its references, so moving a reference to another step needs the right to use it. Audited with the changes.",
+    "Access": "admin",
+    "Input": "RecoveryPlanUpdate",
+    "Output": "RecoveryPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/archive",
+    "Title": "Archive a recovery plan",
+    "Note": "Withdraws a publish waiting for approval. Plans are never deleted; restore brings one back. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryVersion",
+    "Output": "RecoveryArchived",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreArchivedRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/restore",
+    "Title": "Restore an archived recovery plan",
+    "Note": "Audited.",
+    "Access": "admin",
+    "Input": "RecoveryVersion",
+    "Output": "RecoveryArchived",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dryRunRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/validate",
+    "Title": "Dry-run a recovery plan",
+    "Note": "Runs nothing. Checks the draft (or version: a number or pending) in an environment: references exist and the caller may use them, Runbooks are published, restore steps' backups have a copy and restore evidence, target Servers are known, every variable used has a value, and the service map's order is kept. Errors block publishing; warnings do not. With missing or old coverage facts backups are not checked, and it says so.",
+    "Access": "admin",
+    "Input": "RecoveryValidateInput",
+    "Output": "RecoveryValidation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suggestStepDependencies",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/suggestions",
+    "Title": "Suggest step dependencies",
+    "Note": "From the service map: a step for a service should wait for the steps of the services it depends on (its database, its Server, a stack it calls). Only services the caller may see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoverySuggestions",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/publish",
+    "Title": "Publish a recovery plan",
+    "Note": "Publishes the draft as the next version when the dry run finds no errors in any environment; 400 otherwise or when nothing changed. When the settings ask for an Approval it answers 202 with state pending: the plan keeps the definition it asked to publish, and it is published once approved by an administrator or a holder of recovery.approve who may see the whole plan, never by its author unless self-approval is on. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryPublishInput",
+    "Output": "RecoveryPublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "withdrawPublishWaitingForApproval",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/withdraw",
+    "Title": "Withdraw a publish waiting for approval",
+    "Note": "Cancels the Approval. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryVersion",
+    "Output": "RecoveryPublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRecoveryPlanSVersions",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/versions",
+    "Title": "List a recovery plan's versions",
+    "Note": "Published versions, newest first, with change note, publisher and approver. Versions are never changed or deleted.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryVersions",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readVersionOfRecoveryPlan",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/versions/{version}",
+    "Title": "Read a version of a recovery plan",
+    "Note": "version is a number, draft or pending. 404 when it refers to anything the caller may not see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryPlanVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareTwoVersionsOfRecoveryPlan",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/diff",
+    "Title": "Compare two versions of a recovery plan",
+    "Note": "from and to are version numbers, draft or pending (from empty compares with nothing; to defaults to draft). Each change names what changed and which fields, never the values.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryDiff",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatPlanStepsMayReferTo",
+    "Method": "GET",
+    "Path": "/api/recovery/catalog",
+    "Title": "List what plan steps may refer to",
+    "Note": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryCatalog",
     "Params": [],
     "Status": 200
   },

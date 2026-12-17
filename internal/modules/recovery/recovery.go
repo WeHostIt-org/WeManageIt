@@ -51,6 +51,21 @@ type Module struct {
 	// Publish tells open pages that Recovery changed.
 	Publish func(ctx context.Context, path string)
 
+	// Items looks up what a plan step refers to (an Action, Procedure,
+	// Flow, Runbook, Credential, backup policy or Server) as one person,
+	// with their own role; ok is false when it does not exist.
+	Items func(ctx context.Context, u platform.User, kind, id string) (Item, bool)
+	// Catalog lists what one person may put in a step.
+	Catalog func(ctx context.Context, u platform.User) (Catalog, error)
+	// Runbook reads a Runbook's published steps, when the person may see
+	// it.
+	Runbook func(ctx context.Context, u platform.User, id string) (RunbookSource, bool, error)
+	// OpenApproval, ApprovalState and CancelApproval reach Approvals, for
+	// publishing plans; nil where Approvals are not served.
+	OpenApproval   func(ctx context.Context, q PublishRequest) (string, error)
+	ApprovalState  func(ctx context.Context, id string) (state, responder string, err error)
+	CancelApproval func(ctx context.Context, planID string)
+
 	now        func() time.Time
 	collecting sync.Mutex
 	wake       chan struct{}
@@ -79,6 +94,23 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/recovery/evaluate", m.evaluate)
 	mux.HandleFunc("GET /api/recovery/settings", m.getSettings)
 	mux.HandleFunc("PUT /api/recovery/settings", m.putSettings)
+	mux.HandleFunc("GET /api/recovery/plans", m.listPlans)
+	mux.HandleFunc("POST /api/recovery/plans", m.createPlan)
+	mux.HandleFunc("POST /api/recovery/plans/import", m.importPlan)
+	mux.HandleFunc("POST /api/recovery/plans/import-runbook", m.importRunbook)
+	mux.HandleFunc("GET /api/recovery/plans/{id}", m.getPlan)
+	mux.HandleFunc("PUT /api/recovery/plans/{id}", m.updatePlan)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/archive", m.archivePlan)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/restore", m.restorePlan)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/validate", m.validatePlan)
+	mux.HandleFunc("GET /api/recovery/plans/{id}/suggestions", m.suggestions)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/publish", m.publishPlan)
+	mux.HandleFunc("POST /api/recovery/plans/{id}/withdraw", m.withdrawPlan)
+	mux.HandleFunc("GET /api/recovery/plans/{id}/versions", m.listVersions)
+	mux.HandleFunc("GET /api/recovery/plans/{id}/versions/{version}", m.getVersion)
+	mux.HandleFunc("GET /api/recovery/plans/{id}/diff", m.diffPlan)
+	mux.HandleFunc("GET /api/recovery/plans/{id}/export", m.exportPlan)
+	mux.HandleFunc("GET /api/recovery/catalog", m.catalog)
 }
 
 // Settings say what Recovery judges and how strictly.
@@ -94,14 +126,20 @@ type Settings struct {
 	AlertUntested bool `json:"alertUntested"`
 	// LocationSites maps the places copies are kept to their sites.
 	LocationSites map[string]string `json:"locationSites"`
-	Version       int               `json:"version"`
-	UpdatedBy     string            `json:"updatedBy"`
-	UpdatedAt     time.Time         `json:"updatedAt"`
+	// PublishApproval asks for an Approval before a plan is published, by
+	// a member of ApprovalGroups (any approver when empty); SelfApproval
+	// lets whoever asked approve it.
+	PublishApproval bool      `json:"publishApproval"`
+	ApprovalGroups  []string  `json:"approvalGroups"`
+	SelfApproval    bool      `json:"selfApproval"`
+	Version         int       `json:"version"`
+	UpdatedBy       string    `json:"updatedBy"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 }
 
 func defaultSettings() Settings {
 	return Settings{Kinds: slices.Clone(Kinds), IntervalMinutes: 30, TestDays: 90, AlertRPO: true, AlertUntested: true,
-		LocationSites: map[string]string{}}
+		LocationSites: map[string]string{}, ApprovalGroups: []string{}}
 }
 
 // settings reads a tenant's settings, or the defaults.
@@ -110,9 +148,9 @@ func (m *Module) settings(ctx context.Context, q interface {
 }, tenantID int64) (Settings, error) {
 	s := defaultSettings()
 	var sites []byte
-	err := q.QueryRow(ctx, `SELECT kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,version,updated_by,updated_at
- FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
-		&s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := q.QueryRow(ctx, `SELECT kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,publish_approval,approval_groups,self_approval,
+ version,updated_by,updated_at FROM recovery_settings WHERE tenant_id=$1`, tenantID).Scan(&s.Kinds, &s.IntervalMinutes, &s.TestDays, &s.AlertRPO, &s.AlertUntested, &sites,
+		&s.PublishApproval, &s.ApprovalGroups, &s.SelfApproval, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultSettings(), nil
 	}
@@ -734,7 +772,7 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 	if f.Locations == nil {
 		f.Locations = []Location{}
 	}
-	platform.JSON(w, 200, map[string]any{"settings": s, "locations": f.Locations, "kinds": Kinds})
+	platform.JSON(w, 200, map[string]any{"settings": s, "locations": f.Locations, "kinds": Kinds, "approvals": m.OpenApproval != nil})
 }
 
 func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
@@ -776,6 +814,16 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 			sites[k] = v
 		}
 	}
+	groups, err := approvalGroupsValid(in.ApprovalGroups)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	in.ApprovalGroups = groups
+	if in.PublishApproval && m.OpenApproval == nil {
+		platform.Error(w, 400, "Approvals are not available in this edition")
+		return
+	}
 	raw, _ := json.Marshal(sites)
 	ctx := r.Context()
 	t := int64(tenant.Of(ctx))
@@ -796,13 +844,16 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var version int
-	err = tx.QueryRow(ctx, `INSERT INTO recovery_settings(tenant_id,kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,version,updated_by,updated_at)
- VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9)
+	err = tx.QueryRow(ctx, `INSERT INTO recovery_settings(tenant_id,kinds,interval_minutes,test_days,alert_rpo,alert_untested,location_sites,
+ publish_approval,approval_groups,self_approval,version,updated_by,updated_at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$11,$12,$13,1,$8,$9)
  ON CONFLICT (tenant_id) DO UPDATE SET kinds=EXCLUDED.kinds,interval_minutes=EXCLUDED.interval_minutes,test_days=EXCLUDED.test_days,alert_rpo=EXCLUDED.alert_rpo,
- alert_untested=EXCLUDED.alert_untested,location_sites=EXCLUDED.location_sites,
+ alert_untested=EXCLUDED.alert_untested,location_sites=EXCLUDED.location_sites,publish_approval=EXCLUDED.publish_approval,
+ approval_groups=EXCLUDED.approval_groups,self_approval=EXCLUDED.self_approval,
  version=recovery_settings.version+1,updated_by=EXCLUDED.updated_by,updated_at=EXCLUDED.updated_at
  WHERE recovery_settings.version=$10 RETURNING version`,
-		t, in.Kinds, in.IntervalMinutes, in.TestDays, in.AlertRPO, in.AlertUntested, raw, u.Username, m.now(), in.Version).Scan(&version)
+		t, in.Kinds, in.IntervalMinutes, in.TestDays, in.AlertRPO, in.AlertUntested, raw, u.Username, m.now(), in.Version,
+		in.PublishApproval, in.ApprovalGroups, in.SelfApproval).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "Someone else changed the settings; reload and try again")
 		return

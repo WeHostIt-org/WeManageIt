@@ -515,6 +515,7 @@ var pageSections = map[string]string{
 	"Intrusion protection": "security-access/intrusion-protection",
 	"Recovery":             "backup-recovery/recovery",
 	"Recovery objectives":  "backup-recovery/recovery-objectives",
+	"Recovery plans":       "backup-recovery/recovery-plans",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

@@ -2579,6 +2579,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
+	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
 	recoveryModule.Register(route("recovery", private))
 	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)

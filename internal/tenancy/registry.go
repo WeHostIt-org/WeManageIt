@@ -127,7 +127,7 @@ webhook_triggers website_draft_assets website_drafts website_extractions website
 website_reports website_sites webview_addresses webview_boards workflow_outputs workflow_runs workflow_tasks workspace_datatables
 workspace_error_handlers workspace_error_runs workspace_folders workspace_forks workspace_groups workspace_invitations
 workspace_keys workspace_members workspace_permissions workspace_storage workspace_trash workspaces
-recovery_settings recovery_objectives recovery_facts
+recovery_settings recovery_objectives recovery_facts recovery_plans recovery_plan_versions
 `
 
 // pendingTables are tenant-owned tables other branches add (Quick Access

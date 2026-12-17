@@ -113,8 +113,8 @@ func newFixture(t *testing.T) *fixture {
 		}
 		tested := now.Add(-24 * time.Hour)
 		return []HostData{
-			{ServerID: srvA, Files: []PartFacts{{Name: "etc", Streams: []StreamFacts{{Source: "policy", ID: "p1", Name: "Nightly", PermKind: "backup-policy", PermID: "p1", LastVerified: &tested, Copies: copyAt(time.Hour)}}}}},
-			{ServerID: srvB, Files: []PartFacts{{Name: "etc", Streams: []StreamFacts{{Source: "policy", ID: "p2", Name: "Secret policy", PermKind: "backup-policy", PermID: "p2", Copies: copyAt(10 * time.Hour)}}}}},
+			{ServerID: srvA, Files: []PartFacts{{Name: "etc", Streams: []StreamFacts{{Source: "policy", ID: "00000000-0000-0000-0000-0000000000a1", Name: "Nightly", PermKind: "backup-policy", PermID: "00000000-0000-0000-0000-0000000000a1", LastVerified: &tested, Copies: copyAt(time.Hour)}}}}},
+			{ServerID: srvB, Files: []PartFacts{{Name: "etc", Streams: []StreamFacts{{Source: "policy", ID: "00000000-0000-0000-0000-0000000000b2", Name: "Secret policy", PermKind: "backup-policy", PermID: "00000000-0000-0000-0000-0000000000b2", Copies: copyAt(10 * time.Hour)}}}}},
 		}, nil
 	}
 	m.Hosts = func(context.Context, int) ([]HostData, error) { f.hosts++; return f.hostFn() }

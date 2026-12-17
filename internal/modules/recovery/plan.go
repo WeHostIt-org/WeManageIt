@@ -1,0 +1,802 @@
+package recovery
+
+import (
+	"errors"
+	"fmt"
+	"reflect"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+
+	"wemanageit/internal/secretscan"
+)
+
+// Definition is a recovery plan: stages run in order; the steps of a stage
+// may run side by side (RO3) unless one waits for another. Variables are
+// plain values steps use as {{vars.name}}; environments override them.
+// Secrets never go in a plan: steps pick a Credential by its ID.
+type Definition struct {
+	Variables    []Variable    `json:"variables" yaml:"variables"`
+	Environments []Environment `json:"environments" yaml:"environments"`
+	Stages       []Stage       `json:"stages" yaml:"stages"`
+}
+
+// Variable is one plan variable and its default value.
+type Variable struct {
+	Name        string `json:"name" yaml:"name"`
+	Value       string `json:"value" yaml:"value"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+}
+
+// Environment overrides variables, for running the plan in another place
+// (a drill target, a second site).
+type Environment struct {
+	Name   string            `json:"name" yaml:"name"`
+	Values map[string]string `json:"values" yaml:"values"`
+}
+
+// Stage is a group of steps.
+type Stage struct {
+	ID    string `json:"id" yaml:"id"`
+	Name  string `json:"name" yaml:"name"`
+	Steps []Step `json:"steps" yaml:"steps"`
+}
+
+// Step is one step of a plan. Which fields it uses depends on its type
+// (StepTypes); the others stay empty.
+type Step struct {
+	// ID is stable across versions, so diffs and runs line up.
+	ID    string `json:"id" yaml:"id"`
+	Type  string `json:"type" yaml:"type"`
+	Title string `json:"title" yaml:"title"`
+	// Service is the service the step recovers or checks (a Recovery
+	// service key).
+	Service string `json:"service,omitempty" yaml:"service,omitempty"`
+	// Target is the Server the step acts on.
+	Target string `json:"target,omitempty" yaml:"target,omitempty"`
+	// Item is the Action, Procedure, Flow or Runbook the step runs.
+	Item string `json:"item,omitempty" yaml:"item,omitempty"`
+	// Backup is the backup policy a restore step restores from.
+	Backup string `json:"backup,omitempty" yaml:"backup,omitempty"`
+	// Credential is the Credential the step uses, by ID: never its value.
+	Credential string `json:"credential,omitempty" yaml:"credential,omitempty"`
+	// Arguments are the inputs of the Action, Procedure or Flow; they may
+	// use {{vars.name}}.
+	Arguments map[string]string `json:"arguments,omitempty" yaml:"arguments,omitempty"`
+	// Instructions are for the person working through the step
+	// (Markdown); they may use {{vars.name}}.
+	Instructions string `json:"instructions,omitempty" yaml:"instructions,omitempty"`
+	// Minutes is how long a wait step waits.
+	Minutes int `json:"minutes,omitempty" yaml:"minutes,omitempty"`
+	// TimeoutMinutes is how long the step may take when the plan runs.
+	TimeoutMinutes int `json:"timeoutMinutes,omitempty" yaml:"timeoutMinutes,omitempty"`
+	// DependsOn are the steps this one waits for.
+	DependsOn []string `json:"dependsOn,omitempty" yaml:"dependsOn,omitempty"`
+	Optional  bool     `json:"optional,omitempty" yaml:"optional,omitempty"`
+}
+
+// Step types.
+const (
+	StepManual    = "manual"
+	StepAction    = "action"
+	StepProcedure = "procedure"
+	StepFlow      = "flow"
+	StepRunbook   = "runbook"
+	StepRestore   = "restore"
+	StepCheck     = "check"
+	StepWait      = "wait"
+)
+
+// StepTypes are the step types a plan may use; any other is refused.
+var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait}
+
+// fields says which reference fields each step type takes: a field not
+// listed must be empty.
+var fields = map[string][]string{
+	StepManual:    {"service", "target"},
+	StepAction:    {"service", "target", "item", "credential", "arguments"},
+	StepProcedure: {"service", "target", "item", "credential", "arguments"},
+	StepFlow:      {"service", "target", "item", "credential", "arguments"},
+	StepRunbook:   {"service", "target", "item"},
+	StepRestore:   {"service", "target", "backup", "credential"},
+	StepCheck:     {"service", "target"},
+	StepWait:      {},
+}
+
+// Limits of one plan.
+const (
+	maxStages       = 50
+	maxSteps        = 300
+	maxVariables    = 100
+	maxEnvironments = 20
+	maxArguments    = 50
+	maxDepends      = 50
+)
+
+var (
+	idPattern  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	varPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,39}$`)
+	varUse     = regexp.MustCompile(`\{\{\s*vars\.([A-Za-z0-9_]+)\s*\}\}`)
+	uuidLike   = regexp.MustCompile(`^[0-9a-fA-F-]{1,64}$`)
+)
+
+// Ref is a reference a plan holds to something outside it.
+type Ref struct {
+	Kind string `json:"kind"`
+	ID   string `json:"id"`
+}
+
+func (r Ref) key() string { return r.Kind + ":" + r.ID }
+
+// refsOf lists a step's references.
+func refsOf(s Step) []Ref {
+	out := []Ref{}
+	if s.Service != "" {
+		out = append(out, Ref{"service", s.Service})
+	}
+	if s.Target != "" {
+		out = append(out, Ref{"server", s.Target})
+	}
+	if s.Item != "" {
+		kind := s.Type
+		if kind == StepRunbook {
+			kind = "runbook"
+		}
+		out = append(out, Ref{kind, s.Item})
+	}
+	if s.Backup != "" {
+		out = append(out, Ref{"backup-policy", s.Backup})
+	}
+	if s.Credential != "" {
+		out = append(out, Ref{"credential", s.Credential})
+	}
+	return out
+}
+
+// refs lists every reference of a definition, each once.
+func (d Definition) refs() []Ref {
+	seen := map[string]bool{}
+	out := []Ref{}
+	for _, st := range d.Stages {
+		for _, s := range st.Steps {
+			for _, r := range refsOf(s) {
+				if !seen[r.key()] {
+					seen[r.key()] = true
+					out = append(out, r)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// steps lists every step with its stage index, in order.
+func (d Definition) steps() []placed {
+	out := []placed{}
+	for i, st := range d.Stages {
+		for j, s := range st.Steps {
+			out = append(out, placed{Stage: i, Index: j, Step: s})
+		}
+	}
+	return out
+}
+
+type placed struct {
+	Stage, Index int
+	Step         Step
+}
+
+// errPlan is a definition that breaks a rule; its text says which.
+type errPlan struct{ msg string }
+
+func (e errPlan) Error() string { return e.msg }
+
+func planErr(format string, args ...any) error { return errPlan{fmt.Sprintf(format, args...)} }
+
+// secretLike reports a value that looks like a secret.
+func secretLike(v string) bool { return v != "" && len(secretscan.Find(v)) > 0 }
+
+// normalize trims a definition and checks its shape: types, fields, sizes,
+// IDs, dependencies and that no value looks like a secret. It never looks
+// anything up; references are checked against what exists and what the
+// person may use elsewhere.
+func normalize(d *Definition) error {
+	if d.Variables == nil {
+		d.Variables = []Variable{}
+	}
+	if d.Environments == nil {
+		d.Environments = []Environment{}
+	}
+	if d.Stages == nil {
+		d.Stages = []Stage{}
+	}
+	if len(d.Stages) > maxStages {
+		return planErr("A plan has at most %d stages", maxStages)
+	}
+	if len(d.Variables) > maxVariables {
+		return planErr("A plan has at most %d variables", maxVariables)
+	}
+	if len(d.Environments) > maxEnvironments {
+		return planErr("A plan has at most %d environments", maxEnvironments)
+	}
+	vars := map[string]bool{}
+	for i := range d.Variables {
+		v := &d.Variables[i]
+		v.Name, v.Description = strings.TrimSpace(v.Name), strings.TrimSpace(v.Description)
+		switch {
+		case !varPattern.MatchString(v.Name):
+			return planErr("Variable names start with a letter or _ and use letters, digits and _, up to 40 characters")
+		case vars[strings.ToLower(v.Name)]:
+			return planErr("Variable %s is listed twice", v.Name)
+		case len(v.Value) > 2000 || len(v.Description) > 500:
+			return planErr("A variable's value is up to 2000 characters and its description up to 500")
+		case secretLike(v.Value):
+			return planErr("Variable %s looks like a secret: keep secrets in a Credential and pick it in the step", v.Name)
+		}
+		vars[strings.ToLower(v.Name)] = true
+	}
+	envs := map[string]bool{}
+	for i := range d.Environments {
+		e := &d.Environments[i]
+		e.Name = strings.TrimSpace(e.Name)
+		if e.Values == nil {
+			e.Values = map[string]string{}
+		}
+		switch {
+		case e.Name == "" || len(e.Name) > 60:
+			return planErr("An environment needs a name of up to 60 characters")
+		case envs[strings.ToLower(e.Name)]:
+			return planErr("Environment %s is listed twice", e.Name)
+		case len(e.Values) > maxVariables:
+			return planErr("Environment %s overrides too many variables", e.Name)
+		}
+		envs[strings.ToLower(e.Name)] = true
+		for k, v := range e.Values {
+			if !vars[strings.ToLower(k)] {
+				return planErr("Environment %s overrides %s, which is not a variable of the plan", e.Name, k)
+			}
+			if len(v) > 2000 {
+				return planErr("A variable's value is up to 2000 characters")
+			}
+			if secretLike(v) {
+				return planErr("Environment %s gives %s a value that looks like a secret: keep secrets in a Credential", e.Name, k)
+			}
+		}
+	}
+	ids := map[string]bool{}
+	stageOf := map[string]int{}
+	total := 0
+	for i := range d.Stages {
+		st := &d.Stages[i]
+		st.ID, st.Name = strings.TrimSpace(st.ID), strings.TrimSpace(st.Name)
+		if st.Steps == nil {
+			st.Steps = []Step{}
+		}
+		switch {
+		case !idPattern.MatchString(st.ID):
+			return planErr("Stage IDs use lower-case letters, digits and -, up to 40 characters")
+		case ids[st.ID]:
+			return planErr("ID %s is used twice", st.ID)
+		case st.Name == "" || len(st.Name) > 120:
+			return planErr("Each stage needs a name of up to 120 characters")
+		}
+		ids[st.ID] = true
+		total += len(st.Steps)
+		if total > maxSteps {
+			return planErr("A plan has at most %d steps", maxSteps)
+		}
+		for j := range st.Steps {
+			s := &st.Steps[j]
+			if err := normalizeStep(s); err != nil {
+				return err
+			}
+			if ids[s.ID] {
+				return planErr("ID %s is used twice", s.ID)
+			}
+			ids[s.ID] = true
+			stageOf[s.ID] = i
+		}
+	}
+	// Dependencies: known steps, never later stages, no cycles.
+	for i, st := range d.Stages {
+		for _, s := range st.Steps {
+			for _, dep := range s.DependsOn {
+				at, ok := stageOf[dep]
+				switch {
+				case dep == s.ID:
+					return planErr("Step %s waits for itself", s.Title)
+				case !ok:
+					return planErr("Step %s waits for a step that is not in the plan", s.Title)
+				case at > i:
+					return planErr("Step %s waits for a step in a later stage", s.Title)
+				}
+			}
+		}
+	}
+	if cycle := cycleOf(*d); cycle != "" {
+		return planErr("Steps wait for each other in a circle, starting at %s", cycle)
+	}
+	return nil
+}
+
+func normalizeStep(s *Step) error {
+	s.ID, s.Title = strings.TrimSpace(s.ID), strings.TrimSpace(s.Title)
+	s.Service, s.Target, s.Item = strings.TrimSpace(s.Service), strings.TrimSpace(s.Target), strings.TrimSpace(s.Item)
+	s.Backup, s.Credential = strings.TrimSpace(s.Backup), strings.TrimSpace(s.Credential)
+	allowed, ok := fields[s.Type]
+	switch {
+	case !ok:
+		return planErr("Unknown step type %q", s.Type)
+	case !idPattern.MatchString(s.ID):
+		return planErr("Step IDs use lower-case letters, digits and -, up to 40 characters")
+	case s.Title == "" || len(s.Title) > 200:
+		return planErr("Each step needs a title of up to 200 characters")
+	case len(s.Instructions) > 10000:
+		return planErr("Step %s: instructions are up to 10000 characters", s.Title)
+	case s.TimeoutMinutes < 0 || s.TimeoutMinutes > 10080:
+		return planErr("Step %s: the timeout is 0 (none) to 10080 minutes", s.Title)
+	case len(s.DependsOn) > maxDepends:
+		return planErr("Step %s waits for too many steps", s.Title)
+	case len(s.Arguments) > maxArguments:
+		return planErr("Step %s has too many arguments", s.Title)
+	case secretLike(s.Instructions):
+		return planErr("Step %s: the instructions hold what looks like a secret; keep secrets in a Credential", s.Title)
+	}
+	set := map[string]bool{"service": s.Service != "", "target": s.Target != "", "item": s.Item != "", "backup": s.Backup != "",
+		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0}
+	for f, used := range set {
+		if used && !slices.Contains(allowed, f) {
+			return planErr("Step %s: a %s step takes no %s", s.Title, s.Type, f)
+		}
+	}
+	for _, v := range []string{s.Target, s.Item, s.Backup, s.Credential} {
+		if v != "" && !uuidLike.MatchString(v) {
+			return planErr("Step %s refers to something by a malformed ID", s.Title)
+		}
+	}
+	if s.Service != "" && (len(s.Service) > 300 || !strings.Contains(s.Service, ":")) {
+		return planErr("Step %s refers to a service by a malformed key", s.Title)
+	}
+	for k, v := range s.Arguments {
+		switch {
+		case k == "" || len(k) > 100:
+			return planErr("Step %s: argument names are 1 to 100 characters", s.Title)
+		case len(v) > 2000:
+			return planErr("Step %s: an argument is up to 2000 characters", s.Title)
+		case secretLike(v):
+			return planErr("Step %s: argument %s looks like a secret; keep secrets in a Credential and pick it in the step", s.Title, k)
+		}
+	}
+	switch s.Type {
+	case StepManual:
+		if strings.TrimSpace(s.Instructions) == "" {
+			return planErr("Step %s: a manual step needs instructions", s.Title)
+		}
+	case StepAction, StepProcedure, StepFlow, StepRunbook:
+		if s.Item == "" {
+			return planErr("Step %s: pick what the step runs", s.Title)
+		}
+	case StepRestore:
+		if s.Backup == "" || s.Target == "" {
+			return planErr("Step %s: a restore step needs a backup policy and a target Server", s.Title)
+		}
+	case StepCheck:
+		if s.Service == "" && s.Target == "" {
+			return planErr("Step %s: a check step needs a service or a Server", s.Title)
+		}
+	case StepWait:
+		if s.Minutes < 1 || s.Minutes > 1440 {
+			return planErr("Step %s: a wait step waits 1 to 1440 minutes", s.Title)
+		}
+	}
+	if s.Type != StepWait && s.Minutes != 0 {
+		return planErr("Step %s: only wait steps take minutes", s.Title)
+	}
+	slices.Sort(s.DependsOn)
+	s.DependsOn = slices.Compact(s.DependsOn)
+	if len(s.DependsOn) == 0 {
+		s.DependsOn = nil
+	}
+	if len(s.Arguments) == 0 {
+		s.Arguments = nil
+	}
+	return nil
+}
+
+// cycleOf names a step that is part of a circle of waits, or "".
+func cycleOf(d Definition) string {
+	deps := map[string][]string{}
+	title := map[string]string{}
+	order := []string{}
+	for _, p := range d.steps() {
+		deps[p.Step.ID] = p.Step.DependsOn
+		title[p.Step.ID] = p.Step.Title
+		order = append(order, p.Step.ID)
+	}
+	state := map[string]int{} // 1 visiting, 2 done
+	var visit func(id string) bool
+	visit = func(id string) bool {
+		switch state[id] {
+		case 1:
+			return true
+		case 2:
+			return false
+		}
+		state[id] = 1
+		for _, d := range deps[id] {
+			if visit(d) {
+				return true
+			}
+		}
+		state[id] = 2
+		return false
+	}
+	for _, id := range order {
+		if visit(id) {
+			return title[id]
+		}
+	}
+	return ""
+}
+
+// variablesUsed lists the variables a step uses.
+func variablesUsed(s Step) []string {
+	out := []string{}
+	texts := []string{s.Instructions}
+	for _, v := range s.Arguments {
+		texts = append(texts, v)
+	}
+	for _, t := range texts {
+		for _, m := range varUse.FindAllStringSubmatch(t, -1) {
+			out = append(out, m[1])
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// values are a definition's variables with an environment's overrides.
+func (d Definition) values(env string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, v := range d.Variables {
+		out[strings.ToLower(v.Name)] = v.Value
+	}
+	if env == "" {
+		return out, nil
+	}
+	for _, e := range d.Environments {
+		if strings.EqualFold(e.Name, env) {
+			for k, v := range e.Values {
+				out[strings.ToLower(k)] = v
+			}
+			return out, nil
+		}
+	}
+	return nil, errors.New("Environment not found")
+}
+
+// Change is one difference between two versions of a plan. It names what
+// changed and which fields, never the values, so a diff shows no more than
+// the plan does.
+type Change struct {
+	// Kind is added, removed, changed or moved.
+	Kind string `json:"kind"`
+	// Of is stage, step, variable or environment.
+	Of     string   `json:"of"`
+	ID     string   `json:"id"`
+	Name   string   `json:"name"`
+	Fields []string `json:"fields,omitempty"`
+}
+
+// Diff lists what changed from a to b.
+func Diff(a, b Definition) []Change {
+	out := []Change{}
+	// Variables and environments by name.
+	av, bv := map[string]Variable{}, map[string]Variable{}
+	for _, v := range a.Variables {
+		av[v.Name] = v
+	}
+	for _, v := range b.Variables {
+		bv[v.Name] = v
+	}
+	for _, v := range a.Variables {
+		if _, ok := bv[v.Name]; !ok {
+			out = append(out, Change{Kind: "removed", Of: "variable", ID: v.Name, Name: v.Name})
+		}
+	}
+	for _, v := range b.Variables {
+		old, ok := av[v.Name]
+		switch {
+		case !ok:
+			out = append(out, Change{Kind: "added", Of: "variable", ID: v.Name, Name: v.Name})
+		case old != v:
+			f := []string{}
+			if old.Value != v.Value {
+				f = append(f, "value")
+			}
+			if old.Description != v.Description {
+				f = append(f, "description")
+			}
+			out = append(out, Change{Kind: "changed", Of: "variable", ID: v.Name, Name: v.Name, Fields: f})
+		}
+	}
+	ae, be := map[string]Environment{}, map[string]Environment{}
+	for _, e := range a.Environments {
+		ae[e.Name] = e
+	}
+	for _, e := range b.Environments {
+		be[e.Name] = e
+	}
+	for _, e := range a.Environments {
+		if _, ok := be[e.Name]; !ok {
+			out = append(out, Change{Kind: "removed", Of: "environment", ID: e.Name, Name: e.Name})
+		}
+	}
+	for _, e := range b.Environments {
+		old, ok := ae[e.Name]
+		switch {
+		case !ok:
+			out = append(out, Change{Kind: "added", Of: "environment", ID: e.Name, Name: e.Name})
+		case !reflect.DeepEqual(old.Values, e.Values):
+			f := []string{}
+			for k, v := range e.Values {
+				if ov, ok := old.Values[k]; !ok || ov != v {
+					f = append(f, k)
+				}
+			}
+			for k := range old.Values {
+				if _, ok := e.Values[k]; !ok {
+					f = append(f, k)
+				}
+			}
+			sort.Strings(f)
+			out = append(out, Change{Kind: "changed", Of: "environment", ID: e.Name, Name: e.Name, Fields: f})
+		}
+	}
+	// Stages and steps by ID.
+	as, bs := map[string]int{}, map[string]int{}
+	for i, s := range a.Stages {
+		as[s.ID] = i
+	}
+	for i, s := range b.Stages {
+		bs[s.ID] = i
+	}
+	for _, s := range a.Stages {
+		if _, ok := bs[s.ID]; !ok {
+			out = append(out, Change{Kind: "removed", Of: "stage", ID: s.ID, Name: s.Name})
+		}
+	}
+	for i, s := range b.Stages {
+		j, ok := as[s.ID]
+		switch {
+		case !ok:
+			out = append(out, Change{Kind: "added", Of: "stage", ID: s.ID, Name: s.Name})
+		case a.Stages[j].Name != s.Name:
+			out = append(out, Change{Kind: "changed", Of: "stage", ID: s.ID, Name: s.Name, Fields: []string{"name"}})
+		case j != i:
+			out = append(out, Change{Kind: "moved", Of: "stage", ID: s.ID, Name: s.Name})
+		}
+	}
+	type at struct {
+		stage string
+		index int
+		step  Step
+	}
+	aSteps, bSteps := map[string]at{}, map[string]at{}
+	for _, st := range a.Stages {
+		for i, s := range st.Steps {
+			aSteps[s.ID] = at{st.ID, i, s}
+		}
+	}
+	for _, st := range b.Stages {
+		for i, s := range st.Steps {
+			bSteps[s.ID] = at{st.ID, i, s}
+		}
+	}
+	for _, p := range a.steps() {
+		if _, ok := bSteps[p.Step.ID]; !ok {
+			out = append(out, Change{Kind: "removed", Of: "step", ID: p.Step.ID, Name: p.Step.Title})
+		}
+	}
+	for _, p := range b.steps() {
+		s := p.Step
+		old, ok := aSteps[s.ID]
+		if !ok {
+			out = append(out, Change{Kind: "added", Of: "step", ID: s.ID, Name: s.Title})
+			continue
+		}
+		if f := stepFields(old.step, s); len(f) > 0 {
+			out = append(out, Change{Kind: "changed", Of: "step", ID: s.ID, Name: s.Title, Fields: f})
+		} else if old.stage != bSteps[s.ID].stage || old.index != bSteps[s.ID].index {
+			out = append(out, Change{Kind: "moved", Of: "step", ID: s.ID, Name: s.Title})
+		}
+	}
+	return out
+}
+
+// stepFields names the fields that differ between two versions of a step.
+func stepFields(a, b Step) []string {
+	f := []string{}
+	add := func(name string, differs bool) {
+		if differs {
+			f = append(f, name)
+		}
+	}
+	add("type", a.Type != b.Type)
+	add("title", a.Title != b.Title)
+	add("service", a.Service != b.Service)
+	add("target", a.Target != b.Target)
+	add("item", a.Item != b.Item)
+	add("backup", a.Backup != b.Backup)
+	add("credential", a.Credential != b.Credential)
+	add("arguments", !reflect.DeepEqual(a.Arguments, b.Arguments))
+	add("instructions", a.Instructions != b.Instructions)
+	add("minutes", a.Minutes != b.Minutes)
+	add("timeout", a.TimeoutMinutes != b.TimeoutMinutes)
+	add("dependencies", !slices.Equal(a.DependsOn, b.DependsOn))
+	add("optional", a.Optional != b.Optional)
+	return f
+}
+
+// Suggestion says a step should wait for another, because the service map
+// says its service depends on the other's.
+type Suggestion struct {
+	Step   string `json:"step"`
+	After  string `json:"after"`
+	Reason string `json:"reason"`
+}
+
+// Suggest lists the dependencies the service map implies and the plan
+// lacks: a step for a service waits for the steps of the services it
+// depends on (its database, its Server, another stack it calls). A
+// suggestion that would point at a later stage says to move the step. One
+// pass over steps and their dependencies.
+func Suggest(d Definition, services map[string]ServiceFacts) []Suggestion {
+	out := []Suggestion{}
+	first := map[string]placed{}
+	for _, p := range d.steps() {
+		if p.Step.Service == "" {
+			continue
+		}
+		if _, ok := first[p.Step.Service]; !ok {
+			first[p.Step.Service] = p
+		}
+	}
+	waits := waitsFor(d)
+	for _, p := range d.steps() {
+		s, ok := services[p.Step.Service]
+		if !ok {
+			continue
+		}
+		for _, dep := range s.DependsOn {
+			q, ok := first[dep]
+			if !ok || q.Step.ID == p.Step.ID || waits(p.Step.ID, q.Step.ID) {
+				continue
+			}
+			ds := services[dep]
+			reason := fmt.Sprintf("%s depends on %s", nameOr(s), nameOr(ds))
+			if q.Stage > p.Stage || (q.Stage == p.Stage && waits(q.Step.ID, p.Step.ID)) {
+				reason += ", whose step comes later: move it to an earlier stage first"
+			}
+			out = append(out, Suggestion{Step: p.Step.ID, After: q.Step.ID, Reason: reason})
+		}
+	}
+	return out
+}
+
+func nameOr(s ServiceFacts) string {
+	if s.Name != "" {
+		return s.Name
+	}
+	return "another service"
+}
+
+// waitsFor reports whether step a already waits for step b, directly or
+// through others, or b is in an earlier stage (stages run in order).
+func waitsFor(d Definition) func(a, b string) bool {
+	deps := map[string][]string{}
+	stage := map[string]int{}
+	for _, p := range d.steps() {
+		deps[p.Step.ID] = p.Step.DependsOn
+		stage[p.Step.ID] = p.Stage
+	}
+	return func(a, b string) bool {
+		if sa, ok := stage[a]; ok {
+			if sb, ok := stage[b]; ok && sb < sa {
+				return true
+			}
+		}
+		seen := map[string]bool{}
+		stack := slices.Clone(deps[a])
+		for len(stack) > 0 {
+			n := stack[len(stack)-1]
+			stack = stack[:len(stack)-1]
+			if n == b {
+				return true
+			}
+			if seen[n] {
+				continue
+			}
+			seen[n] = true
+			stack = append(stack, deps[n]...)
+		}
+		return false
+	}
+}
+
+// FromServices drafts a plan for services: one stage per level of the
+// service map (what others depend on first), one step per service: a
+// restore from its backup policy where one protects it and the person may
+// use it, else a manual step. Stages run in order, so each step comes
+// after the steps of what its service depends on.
+func FromServices(list []ServiceFacts, usablePolicy func(id string) bool) Definition {
+	byKey := map[string]ServiceFacts{}
+	for _, s := range list {
+		byKey[s.Key] = s
+	}
+	level := map[string]int{}
+	visiting := map[string]bool{}
+	var depth func(k string) int
+	depth = func(k string) int {
+		if l, ok := level[k]; ok {
+			return l
+		}
+		if visiting[k] {
+			return 0 // a circle in the service map: break it here
+		}
+		visiting[k] = true
+		l := 0
+		for _, dep := range byKey[k].DependsOn {
+			if _, ok := byKey[dep]; ok {
+				l = max(l, depth(dep)+1)
+			}
+		}
+		visiting[k] = false
+		level[k] = l
+		return l
+	}
+	top := 0
+	for _, s := range list {
+		top = max(top, depth(s.Key))
+	}
+	d := Definition{Variables: []Variable{}, Environments: []Environment{}, Stages: []Stage{}}
+	stepID := map[string]string{}
+	for l := 0; l <= top && l < maxStages; l++ {
+		st := Stage{ID: fmt.Sprintf("stage-%d", l+1), Name: fmt.Sprintf("Stage %d", l+1), Steps: []Step{}}
+		for _, s := range list {
+			if level[s.Key] != l {
+				continue
+			}
+			id := fmt.Sprintf("step-%d", len(stepID)+1)
+			stepID[s.Key] = id
+			step := Step{ID: id, Service: s.Key, Title: "Restore " + nameOr(s)}
+			if s.ServerID != "" {
+				step.Target = s.ServerID
+			}
+			if p := policyOf(s, usablePolicy); p != "" && step.Target != "" {
+				step.Type, step.Backup = StepRestore, p
+			} else {
+				step.Type, step.Instructions = StepManual, "Restore "+nameOr(s)+" and confirm it answers."
+			}
+			st.Steps = append(st.Steps, step)
+		}
+		if len(st.Steps) > 0 {
+			d.Stages = append(d.Stages, st)
+		}
+	}
+	return d
+}
+
+// policyOf is the first backup policy protecting a service that the person
+// may use.
+func policyOf(s ServiceFacts, usable func(id string) bool) string {
+	for _, p := range s.Parts {
+		for _, st := range p.Streams {
+			if st.PermKind == "backup-policy" && st.PermID != "" && usable(st.PermID) {
+				return st.PermID
+			}
+		}
+	}
+	return ""
+}
