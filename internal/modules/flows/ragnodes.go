@@ -61,6 +61,8 @@ type aiEmbedder struct {
 	embedder llm.Embedder
 	provider string
 	name     string
+	user     string
+	endpoint string
 }
 
 // embedModel opens the node's embedding model with its Credential.
@@ -79,7 +81,7 @@ func (c *NodeCall) embedModel(ctx context.Context, p map[string]any) (*aiEmbedde
 	if err != nil {
 		return nil, err
 	}
-	return &aiEmbedder{embedder: e, provider: prov.Name, name: name}, nil
+	return &aiEmbedder{embedder: e, provider: prov.Name, name: name, user: c.r.actor.ID, endpoint: endpointOf(prov, info.BaseURL)}, nil
 }
 
 // embed embeds texts in batches within the workspace's AI usage limits,
@@ -89,6 +91,9 @@ func (c *NodeCall) embed(ctx context.Context, ae *aiEmbedder, texts []string, pu
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += llm.EmbedBatch {
 		batch := texts[start:min(start+llm.EmbedBatch, len(texts))]
+		if err := m.aiAllowed(ctx, ae.user, ae.provider, ae.endpoint, ae.name); err != nil {
+			return nil, err
+		}
 		if err := m.checkAILimit(ctx, c.r.p.WorkspaceID, ae.provider); err != nil {
 			return nil, err
 		}
@@ -111,6 +116,9 @@ func (c *NodeCall) embed(ctx context.Context, ae *aiEmbedder, texts []string, pu
 			return nil, err
 		}
 		micros, priced := m.recordAIUsage(ctx, c.r.p.WorkspaceID, c.r.p.FlowID, ae.provider, ae.name, res.Usage)
+		if m.AIGate != nil {
+			m.AIGate.Record(ctx, ae.user, ae.provider, ae.name, res.Usage, micros, priced)
+		}
 		tally.add(res.Usage, micros, priced)
 		if dims > 0 && len(res.Vectors) > 0 && len(res.Vectors[0]) != dims {
 			return nil, fmt.Errorf("%s gave %d dimensions, not the %d asked for; it may not shorten its vectors", ae.name, len(res.Vectors[0]), dims)

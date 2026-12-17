@@ -21,6 +21,7 @@ import (
 	"wemanageit/internal/modules/actions"
 	"wemanageit/internal/modules/addons"
 	"wemanageit/internal/modules/agents"
+	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/alerts"
 	apimodule "wemanageit/internal/modules/api"
 	"wemanageit/internal/modules/approvals"
@@ -173,6 +174,9 @@ type App struct {
 	Plugins    *plugins.Module
 	Workspaces *workspaces.Module
 	Flows      *flows.Module
+	// AI is the Artificial Intelligence workspace: the AI policy, keys,
+	// permission engine and per-person usage.
+	AI *ai.Module
 	// Pipelines builds data models into workspaces' data tables.
 	Pipelines *pipelines.Module
 	// ServiceLogs keeps Core's and workers' logs; Workers supervises
@@ -1577,6 +1581,19 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	approvalModule.RegisterKind("flow", approvals.Kind{Permit: flowModule.PermitApproval})
 	// A webhook trigger node's new secret is shown once, after step-up.
 	flowModule.StepUp = a.Recent
+	// Artificial Intelligence (docs/AI.md): the AI policy, people's own
+	// provider keys, the permission engine and per-person usage. Every
+	// Flow model call asks the policy first, and its kill switch also
+	// stops AI MCP access.
+	aiModule, err := ai.New(migrationCtx, db, vault)
+	if err != nil {
+		return nil, err
+	}
+	aiModule.HasRight, aiModule.StepUp = a.HasRight, a.Recent
+	aiModule.Register(route("ai", private))
+	if has("ai") {
+		flowModule.AIGate = ai.FlowGate{M: aiModule}
+	}
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
 	approvalModule.Separated = a.Separated
@@ -1911,7 +1928,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall")}).Register(route("mcp", private))
+	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule)}).Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
@@ -2753,7 +2770,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).
@@ -2901,4 +2918,13 @@ func Security(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// aiStopped is the AI kill switch as MCP asks it: nil in editions without
+// the AI workspace.
+func aiStopped(on bool, m *ai.Module) func(ctx context.Context) error {
+	if !on {
+		return nil
+	}
+	return m.Stopped
 }

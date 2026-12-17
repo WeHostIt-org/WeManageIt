@@ -55,6 +55,32 @@ CREATE TABLE IF NOT EXISTS flow_agent_state (
 );
 `
 
+// AIGate is the Artificial Intelligence workspace's policy (docs/AI.md):
+// every model call of a Flow, a RAG node, an evaluation or the Flow
+// builder asks it first, and is counted against the person it is made for.
+// Without one (a Core built without the AI module) calls go as before.
+type AIGate interface {
+	// Allow decides a call by userID to provider at endpoint with model,
+	// through a workspace Credential. Its error names the policy that
+	// refused.
+	Allow(ctx context.Context, userID, provider, endpoint, model string) error
+	// Charge refuses a call once the person used up a limit.
+	Charge(ctx context.Context, userID, provider string) error
+	// Record counts a call against the person, never its content.
+	Record(ctx context.Context, userID, provider, model string, u llm.Usage, micros int64, priced bool)
+}
+
+// aiAllowed asks the AI policy whether a call may go.
+func (m *Module) aiAllowed(ctx context.Context, userID, provider, endpoint, model string) error {
+	if m.AIGate == nil {
+		return nil
+	}
+	if err := m.AIGate.Allow(ctx, userID, provider, endpoint, model); err != nil {
+		return err
+	}
+	return m.AIGate.Charge(ctx, userID, provider)
+}
+
 // AILimit is a workspace's monthly limit for a provider: nil is none.
 type AILimit struct {
 	Provider string `json:"provider"`
@@ -120,10 +146,10 @@ func (m *Module) checkAILimit(ctx context.Context, workspace, provider string) e
 	s := m.spend(ctx, workspace, provider, time.Now())
 	title := providerTitle(provider)
 	if micros != nil && s.micros >= *micros {
-		return fmt.Errorf("%w: this workspace has spent its $%.2f for %s this month; an administrator can raise the cap in Settings → Flows → AI Usage", errAILimit, float64(*micros)/1e6, title)
+		return fmt.Errorf("%w: this workspace has spent its $%.2f for %s this month; an administrator can raise the cap in Artificial Intelligence → AI Usage", errAILimit, float64(*micros)/1e6, title)
 	}
 	if tokens != nil && s.tokens >= *tokens {
-		return fmt.Errorf("%w: this workspace has used its %d tokens for %s this month; an administrator can raise the budget in Settings → Flows → AI Usage", errAILimit, *tokens, title)
+		return fmt.Errorf("%w: this workspace has used its %d tokens for %s this month; an administrator can raise the budget in Artificial Intelligence → AI Usage", errAILimit, *tokens, title)
 	}
 	return nil
 }

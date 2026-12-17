@@ -294,5 +294,5 @@ func (m *Module) useModel(ctx context.Context, use credentials.Use, model string
 	if err != nil {
 		return nil, err
 	}
-	return &aiModel{model: am, provider: prov.Name, name: model, api: prov.API}, nil
+	return &aiModel{model: am, provider: prov.Name, name: model, api: prov.API, user: use.UserID, endpoint: endpointOf(prov, info.BaseURL)}, nil
 }

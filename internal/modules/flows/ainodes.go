@@ -66,6 +66,10 @@ type aiModel struct {
 	provider string // the Credential type, such as ai_anthropic
 	name     string
 	api      string
+	// user is the person the call is made for (the run's actor), and
+	// endpoint the address the Credential sends to, for the AI policy.
+	user     string
+	endpoint string
 }
 
 // chatModel opens the node's model with its Credential: requests go
@@ -85,7 +89,15 @@ func (c *NodeCall) chatModel(ctx context.Context, p map[string]any) (*aiModel, e
 	if err != nil {
 		return nil, err
 	}
-	return &aiModel{model: model, provider: prov.Name, name: name, api: prov.API}, nil
+	return &aiModel{model: model, provider: prov.Name, name: name, api: prov.API, user: c.r.actor.ID, endpoint: endpointOf(prov, info.BaseURL)}, nil
+}
+
+// endpointOf is the address a Credential's calls go to.
+func endpointOf(prov llm.Provider, base string) string {
+	if base = strings.TrimSpace(base); base != "" {
+		return base
+	}
+	return prov.BaseURL
 }
 
 // aiTally is what one node run's model calls used.
@@ -129,6 +141,9 @@ func (c *NodeCall) aiCall(ctx context.Context, am *aiModel, req llm.Request, tal
 // one) within its AI usage limits, retrying rate limits and outages, and
 // counts what it used, in tally when given.
 func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *aiModel, req llm.Request, tally *aiTally, logf func(string, ...any)) (llm.Response, error) {
+	if err := m.aiAllowed(ctx, am.user, am.provider, am.endpoint, am.name); err != nil {
+		return llm.Response{}, err
+	}
 	if err := m.checkAILimit(ctx, workspace, am.provider); err != nil {
 		return llm.Response{}, err
 	}
@@ -158,6 +173,9 @@ func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *ai
 		return res, err
 	}
 	micros, priced := m.recordAIUsage(ctx, workspace, flowID, am.provider, am.name, res.Usage)
+	if m.AIGate != nil {
+		m.AIGate.Record(ctx, am.user, am.provider, am.name, res.Usage, micros, priced)
+	}
 	if tally != nil {
 		tally.add(res.Usage, micros, priced)
 	}

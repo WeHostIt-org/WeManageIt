@@ -26,6 +26,7 @@ var moduleRules = map[string]string{
 	"/api/agent-keys":                             "agents",
 	"/api/agents":                                 "agents",
 	"/api/alert-deliveries":                       "alerts",
+	"/api/ai":                                     "ai",
 	"/api/alerters":                               "alerts",
 	"/api/alerts":                                 "alerts",
 	"/api/approvals":                              "approvals",
