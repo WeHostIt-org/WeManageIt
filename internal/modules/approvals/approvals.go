@@ -457,7 +457,9 @@ func (m *Module) permit(ctx context.Context, a Approval, u platform.User) (bool,
 		}
 		return true, ""
 	}
-	if workspaces.Role(ctx, m.DB, a.WorkspaceID, u) == "" {
+	// An AI client's request belongs to its person, whatever their
+	// workspaces; its kind decides (see the ai module).
+	if workspaces.Role(ctx, m.DB, a.WorkspaceID, u) == "" && !(a.Kind == "ai" && u.ID == a.startedID) {
 		return false, "You are not a member of this workspace"
 	}
 	if len(a.Roles) > 0 && !slices.Contains(a.Roles, u.Role) {

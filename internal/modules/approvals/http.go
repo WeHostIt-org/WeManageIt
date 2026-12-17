@@ -90,7 +90,7 @@ func (m *Module) load(w http.ResponseWriter, r *http.Request) (Approval, bool) {
 	// whatever their workspaces (their roles are on the approval).
 	// An AI client's request is answered by the person it acts for (or an
 	// administrator), whatever their workspaces.
-	if err == nil && u.Role != "admin" && !(a.Kind == "incident" && u.Role == "operator") && !(a.Kind == "ai" && a.StartedBy == u.ID) {
+	if err == nil && u.Role != "admin" && !(a.Kind == "incident" && u.Role == "operator") && !(a.Kind == "ai" && a.startedID == u.ID) {
 		var member bool
 		_ = m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM workspace_members WHERE workspace_id::text=$1 AND user_id::text=$2)`, a.WorkspaceID, u.ID).Scan(&member)
 		if !member || m.hidden(r.Context(), a, u) {
