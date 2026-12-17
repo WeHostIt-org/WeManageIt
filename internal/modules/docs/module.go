@@ -146,6 +146,12 @@ CREATE UNIQUE INDEX docs_pages_slug ON docs_pages(tenant_id,space_id,COALESCE(pa
 CREATE UNIQUE INDEX docs_permissions_rule ON docs_permissions(tenant_id,space_id,COALESCE(page_id,'00000000-0000-0000-0000-000000000000'::uuid),principal_kind,principal_id);
 INSERT INTO module_migrations VALUES('docs',1);`
 
+// schemaV2 caps the images a page and a space hold in all.
+const schemaV2 = `
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS max_page_images_mb integer NOT NULL DEFAULT 50 CHECK(max_page_images_mb BETWEEN 1 AND 1024);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS max_space_images_mb integer NOT NULL DEFAULT 1024 CHECK(max_space_images_mb BETWEEN 10 AND 102400);
+INSERT INTO module_migrations VALUES('docs',2) ON CONFLICT DO NOTHING;`
+
 // Module serves the Docs workspace API.
 type Module struct {
 	DB *pgxpool.Pool
@@ -184,6 +190,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !applied {
 		if _, err = tx.Exec(ctx, indexesV1); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=2)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV2); err != nil {
 			return nil, err
 		}
 	}

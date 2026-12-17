@@ -122,8 +122,9 @@ func newHarness(t *testing.T) *harness {
 	for _, sql := range []string{
 		// Core's base tables (users, audit) exist; the auth module adds these.
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
-		`CREATE TABLE IF NOT EXISTS iam_groups(id uuid PRIMARY KEY,name text NOT NULL)`,
-		`CREATE TABLE IF NOT EXISTS iam_group_members(group_id uuid NOT NULL,user_id uuid NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS iam_groups(id uuid PRIMARY KEY,name text NOT NULL,tenant_id bigint NOT NULL DEFAULT 1)`,
+		`CREATE TABLE IF NOT EXISTS iam_group_members(group_id uuid NOT NULL,user_id uuid NOT NULL,tenant_id bigint NOT NULL DEFAULT 1)`,
+		`CREATE TABLE IF NOT EXISTS tenant_members(tenant_id bigint NOT NULL,user_id uuid NOT NULL,removed_at timestamptz)`,
 	} {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)

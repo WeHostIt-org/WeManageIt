@@ -36924,6 +36924,25 @@
         ],
         "type": "object"
       },
+      "DocsPageRestore": {
+        "additionalProperties": false,
+        "properties": {
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "withParents": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "DocsPageSave": {
         "additionalProperties": false,
         "properties": {
@@ -37214,7 +37233,13 @@
           "maxImageMb": {
             "type": "integer"
           },
+          "maxPageImagesMb": {
+            "type": "integer"
+          },
           "maxPageKb": {
+            "type": "integer"
+          },
+          "maxSpaceImagesMb": {
             "type": "integer"
           },
           "updatedAt": {
@@ -37245,7 +37270,13 @@
           "maxImageMb": {
             "type": "integer"
           },
+          "maxPageImagesMb": {
+            "type": "integer"
+          },
           "maxPageKb": {
+            "type": "integer"
+          },
+          "maxSpaceImagesMb": {
             "type": "integer"
           },
           "version": {
@@ -37257,6 +37288,8 @@
           "defaultVisibility",
           "maxPageKb",
           "maxImageMb",
+          "maxPageImagesMb",
+          "maxSpaceImagesMb",
           "autosaveSeconds",
           "version"
         ],
@@ -37383,6 +37416,9 @@
                     },
                     "pages": {
                       "type": "integer"
+                    },
+                    "parentInTrash": {
+                      "type": "boolean"
                     },
                     "path": {
                       "type": "string"
@@ -233632,7 +233668,7 @@
     },
     "/api/docs/pages/{id}/move": {
       "post": {
-        "description": "Edit access to the page and to the new parent (or the space for the top). position is its place among the new siblings. Old paths are kept as redirects. Audited.",
+        "description": "Edit access to the page and to the new parent (or the space for the top). A move that changes the rights anyone inherits needs Admin on the page and on the new place, and never raises the caller's own access. Pages nest at most 20 deep. position is its place among the new siblings. Old paths are kept as redirects. Audited.",
         "operationId": "post_api_docs_pages_id_move",
         "parameters": [
           {
@@ -234066,7 +234102,7 @@
     },
     "/api/docs/pages/{id}/restore": {
       "post": {
-        "description": "Edit access. Restores the pages deleted with it; under the top of the space when its parent is gone, with a free slug when its own is taken. Audited.",
+        "description": "Edit access on every page deleted with it. Without a body it returns where it was; while the page above it is in the trash that is refused (409, code parent_in_trash): withParents brings the pages above it back too, or parentId names a new place, which follows the rules of a move. A free slug is given when its own is taken. Audited.",
         "operationId": "post_api_docs_pages_id_restore",
         "parameters": [
           {
@@ -234089,6 +234125,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocsPageRestore"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -234892,7 +234938,7 @@
     },
     "/api/docs/settings": {
       "get": {
-        "description": "Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits and the autosave interval, with what the caller may do (canCreateSpaces, canManage).",
+        "description": "Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).",
         "operationId": "get_api_docs_settings",
         "parameters": [],
         "responses": {
@@ -236554,7 +236600,7 @@
     },
     "/api/docs/trash": {
       "get": {
-        "description": "Deleted pages the caller may edit (each with the pages deleted with it) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.",
+        "description": "Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.",
         "operationId": "get_api_docs_trash",
         "parameters": [],
         "responses": {

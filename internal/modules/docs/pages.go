@@ -1,9 +1,12 @@
 package docs
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -139,13 +142,13 @@ func (m *Module) pageWorld(ctx context.Context, v Viewer, id string, need Level)
 // and the caller's access.
 func (w *world) fill(p *Page) {
 	p.SpaceKey, p.SpaceName = w.space.Key, w.space.Name
-	p.Path = w.path(p.ID)
+	p.Path = w.shownPath(p.ID)
 	p.Access = w.level(p.ID).String()
 	p.Breadcrumbs = []Crumb{}
 	chain := w.chain(p.ID)
 	for _, id := range chain[:max(len(chain)-1, 0)] {
 		if w.level(id) >= View {
-			p.Breadcrumbs = append(p.Breadcrumbs, Crumb{ID: id, Title: w.nodes[id].Title, Path: w.path(id)})
+			p.Breadcrumbs = append(p.Breadcrumbs, Crumb{ID: id, Title: w.nodes[id].Title, Path: w.shownPath(id)})
 		}
 	}
 }
@@ -153,7 +156,7 @@ func (w *world) fill(p *Page) {
 func (m *Module) settingsOrDefault(ctx context.Context) Settings {
 	s, err := m.settings(ctx)
 	if err != nil {
-		return Settings{MaxPageKB: 1024, MaxImageMB: 5, AutosaveSeconds: 5}
+		return Settings{MaxPageKB: 1024, MaxImageMB: 5, MaxPageImagesMB: 50, MaxSpaceImagesMB: 1024, AutosaveSeconds: 5}
 	}
 	return s
 }
@@ -182,19 +185,30 @@ func (m *Module) tree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []TreeNode{}
+	shown := func(id string) bool {
+		n := wd.nodes[id]
+		return n != nil && !n.Deleted && wd.level(id) >= View
+	}
+	// hang is the nearest page above a page that the caller sees, worked
+	// out once per page.
+	hang := map[string]string{}
 	for id, n := range wd.nodes {
-		if n.Deleted || wd.level(id) < View {
+		if !shown(id) {
 			continue
 		}
+		ids, stop := wd.up(n.ParentID, func(c string) bool { _, ok := hang[c]; return ok || shown(c) })
 		parent := ""
-		chain := wd.chain(id)
-		for i := len(chain) - 2; i >= 0; i-- {
-			if wd.level(chain[i]) >= View && !wd.nodes[chain[i]].Deleted {
-				parent = chain[i]
-				break
+		if stop != "" {
+			if shown(stop) {
+				parent = stop
+			} else {
+				parent = hang[stop]
 			}
 		}
-		out = append(out, TreeNode{ID: id, ParentID: parent, Title: n.Title, Slug: n.Slug, Path: wd.path(id), Position: n.Position, Access: wd.level(id).String()})
+		for _, x := range ids {
+			hang[x] = parent
+		}
+		out = append(out, TreeNode{ID: id, ParentID: parent, Title: n.Title, Slug: n.Slug, Path: wd.shownPath(id), Position: n.Position, Access: wd.level(id).String()})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Position != out[j].Position {
@@ -233,10 +247,11 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 	}
 	parent := ""
 	found := ""
+	children := wd.children()
 	for _, seg := range strings.Split(path, "/") {
 		found = ""
-		for id, n := range wd.nodes {
-			if !n.Deleted && n.ParentID == parent && n.Slug == seg {
+		for _, id := range children[parent] {
+			if n := wd.nodes[id]; !n.Deleted && n.Slug == seg {
 				found = id
 				break
 			}
@@ -246,14 +261,18 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 		}
 		parent = found
 	}
+	// A page below one the caller may not read is addressed by its ID.
+	if n := wd.nodes[path]; found == "" && n != nil && !n.Deleted {
+		found = path
+	}
 	if found != "" && wd.level(found) >= View {
-		platform.JSON(w, 200, Resolved{PageID: found, Path: wd.path(found)})
+		platform.JSON(w, 200, Resolved{PageID: found, Path: wd.shownPath(found)})
 		return
 	}
 	var to string
 	if err := m.DB.QueryRow(ctx, `SELECT page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2 AND path=$3`, tenantOf(ctx), wd.space.ID, path).Scan(&to); err == nil {
 		if n := wd.nodes[to]; n != nil && !n.Deleted && wd.level(to) >= View {
-			platform.JSON(w, 200, Resolved{PageID: to, Path: wd.path(to), Redirected: true})
+			platform.JSON(w, 200, Resolved{PageID: to, Path: wd.shownPath(to), Redirected: true})
 			return
 		}
 	}
@@ -302,7 +321,7 @@ func (w *world) slugTaken(parent, slug, except string) bool {
 func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var in PageInput
-	if !platform.Decode(w, r, &in) {
+	if !m.decodePage(w, r, &in) {
 		return
 	}
 	v := m.viewer(r)
@@ -325,6 +344,10 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 403, "You may not add pages under this page")
 			return
 		}
+		if wd.depth(in.ParentID)+1 > maxDepth {
+			platform.Error(w, 400, fmt.Sprintf("Pages nest at most %d deep; put this page higher up", maxDepth))
+			return
+		}
 	} else if wd.spaceLevel() < Edit {
 		platform.Error(w, 403, "You may not add pages at the top of this space")
 		return
@@ -340,7 +363,7 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "The slug is lowercase letters, digits and hyphens, at most 80")
 		return
 	} else if wd.slugTaken(in.ParentID, in.Slug, "") {
-		platform.Error(w, 409, "Another page here already has the slug "+in.Slug)
+		platform.Error(w, 409, slugTaken)
 		return
 	}
 	u := platform.CurrentUser(r)
@@ -351,6 +374,21 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		parent = in.ParentID
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		if err := lockSpace(ctx, tx, wd.space.ID); err != nil {
+			return err
+		}
+		if in.ParentID != "" {
+			up, live, err := ancestry(ctx, tx, in.ParentID)
+			if err != nil {
+				return err
+			}
+			if !live {
+				return refuse(409, "The page above was moved to the trash meanwhile; reload and try again")
+			}
+			if len(up)+1 > maxDepth {
+				return refuse(400, fmt.Sprintf("Pages nest at most %d deep; put this page higher up", maxDepth))
+			}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,position,slug,title,body,created_by,created_by_name,updated_by,updated_by_name)
  VALUES($1,$2,$3,$4,(SELECT COALESCE(max(position)+1,0) FROM docs_pages WHERE tenant_id=$2 AND space_id=$3 AND parent_id IS NOT DISTINCT FROM $4::uuid AND deleted_at IS NULL),$5,$6,$7,$8,$9,$8,$9)`,
 			id, t, wd.space.ID, parent, in.Slug, in.Title, in.Body, u.ID, u.Username); err != nil {
@@ -360,7 +398,7 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if uniqueViolation(err) {
-		platform.Error(w, 409, "Another page here already has the slug "+in.Slug)
+		platform.Error(w, 409, slugTaken)
 		return
 	}
 	if err != nil {
@@ -404,7 +442,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in SaveInput
-	if !platform.Decode(w, r, &in) {
+	if !m.decodePage(w, r, &in) {
 		return
 	}
 	in.Title = strings.TrimSpace(in.Title)
@@ -424,7 +462,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Slug != p.Slug && wd.slugTaken(p.ParentID, in.Slug, p.ID) {
-		platform.Error(w, 409, "Another page here already has the slug "+in.Slug)
+		platform.Error(w, 409, slugTaken)
 		return
 	}
 	u := platform.CurrentUser(r)
@@ -460,7 +498,7 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if uniqueViolation(err) {
-		platform.Error(w, 409, "Another page here already has the slug "+in.Slug)
+		platform.Error(w, 409, slugTaken)
 		return
 	}
 	if err != nil {
@@ -497,35 +535,29 @@ func (m *Module) movePage(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if in.ParentID != "" {
-		n := wd.nodes[in.ParentID]
-		if n == nil || n.Deleted || wd.level(in.ParentID) < View {
-			platform.Error(w, 404, "Parent page not found")
-			return
-		}
-		if wd.level(in.ParentID) < Edit {
-			platform.Error(w, 403, "You may not add pages under that page")
-			return
-		}
-		for _, id := range wd.subtree(p.ID) {
-			if id == in.ParentID {
-				platform.Error(w, 400, "A page cannot move under itself")
-				return
-			}
-		}
-	} else if wd.spaceLevel() < Edit {
-		platform.Error(w, 403, "You may not add pages at the top of this space")
+	if err := wd.checkTarget(p.ID, in.ParentID); err != nil {
+		fail(w, err, "Parent page")
 		return
 	}
 	moved := in.ParentID != p.ParentID
-	if moved && wd.slugTaken(in.ParentID, p.Slug, p.ID) {
-		platform.Error(w, 409, "A page there already has the slug "+p.Slug+"; rename one of them first")
-		return
+	if moved {
+		if err := wd.checkPlace(p.ID, p.ParentID, in.ParentID); err != nil {
+			fail(w, err, "Page")
+			return
+		}
+		if wd.depth(in.ParentID)+wd.height(p.ID) > maxDepth {
+			platform.Error(w, 400, fmt.Sprintf("Pages nest at most %d deep; choose a place higher up", maxDepth))
+			return
+		}
+		if wd.slugTaken(in.ParentID, p.Slug, p.ID) {
+			platform.Error(w, 409, slugTakenThere)
+			return
+		}
 	}
 	// The new order of the destination's live pages.
 	var siblings []*node
-	for id, n := range wd.nodes {
-		if !n.Deleted && n.ParentID == in.ParentID && id != p.ID {
+	for _, id := range wd.children()[in.ParentID] {
+		if n := wd.nodes[id]; !n.Deleted && id != p.ID {
 			siblings = append(siblings, n)
 		}
 	}
@@ -552,7 +584,44 @@ func (m *Module) movePage(w http.ResponseWriter, r *http.Request) {
 		parent = in.ParentID
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
+		// Moves, new pages, deletes and restores of a space take turns, and
+		// check again here what they decided on before: two moves at once
+		// could otherwise hang two pages under each other.
+		if err := lockSpace(ctx, tx, wd.space.ID); err != nil {
+			return err
+		}
+		var curParent string
+		var live bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(parent_id::text,''),deleted_at IS NULL FROM docs_pages WHERE tenant_id=$1 AND id=$2`, t, p.ID).Scan(&curParent, &live); err != nil {
+			return err
+		}
+		if !live || curParent != p.ParentID {
+			return refuse(409, "The page was moved or deleted meanwhile; reload and try again")
+		}
 		if moved {
+			height, _, err := liveSubtree(ctx, tx, p.ID)
+			if err != nil {
+				return err
+			}
+			above := 0
+			if in.ParentID != "" {
+				up, live, err := ancestry(ctx, tx, in.ParentID)
+				if err != nil {
+					return err
+				}
+				if !live {
+					return refuse(409, "The new place was moved to the trash meanwhile; reload and try again")
+				}
+				for _, id := range up {
+					if id == p.ID {
+						return refuse(400, "A page cannot move under itself")
+					}
+				}
+				above = len(up)
+			}
+			if above+height > maxDepth {
+				return refuse(400, fmt.Sprintf("Pages nest at most %d deep; choose a place higher up", maxDepth))
+			}
 			if err := recordRedirects(ctx, tx, wd, wd.subtree(p.ID)); err != nil {
 				return err
 			}
@@ -568,7 +637,7 @@ func (m *Module) movePage(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if uniqueViolation(err) {
-		platform.Error(w, 409, "A page there already has the slug "+p.Slug+"; rename one of them first")
+		platform.Error(w, 409, slugTakenThere)
 		return
 	}
 	if err != nil {
@@ -582,6 +651,30 @@ func (m *Module) movePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, p)
+}
+
+// checkTarget decides whether the caller may put pages under parent ("" for
+// the top of the space), and that page id is not parent or above it.
+func (w *world) checkTarget(id, parent string) error {
+	if parent == "" {
+		if w.spaceLevel() < Edit {
+			return refuse(403, "You may not add pages at the top of this space")
+		}
+		return nil
+	}
+	n := w.nodes[parent]
+	if n == nil || n.Deleted || w.level(parent) < View {
+		return errNotFound
+	}
+	if w.level(parent) < Edit {
+		return refuse(403, "You may not add pages under that page")
+	}
+	for _, c := range w.chain(parent) {
+		if c == id {
+			return refuse(400, "A page cannot move under itself")
+		}
+	}
+	return nil
 }
 
 // deletePage moves a page and every page under it to the trash. Nothing is
@@ -602,7 +695,7 @@ func (m *Module) deletePage(w http.ResponseWriter, r *http.Request) {
 	for _, id := range wd.subtree(p.ID) {
 		if n := wd.nodes[id]; n != nil && !n.Deleted {
 			if wd.level(id) < Edit {
-				platform.Error(w, 403, "A page under this one is not yours to delete; ask its administrators")
+				platform.Error(w, 403, "You may not delete this page with everything under it; ask the space's administrators")
 				return
 			}
 			ids = append(ids, id)
@@ -612,7 +705,18 @@ func (m *Module) deletePage(w http.ResponseWriter, r *http.Request) {
 	t := tenantOf(ctx)
 	u := platform.CurrentUser(r)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE docs_pages SET deleted_at=now(),deleted_by=$3,deleted_batch=$4,deleted_root=(id=$5::uuid) WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND deleted_at IS NULL`, t, ids, u.Username, batch, p.ID)
+		if err := lockSpace(ctx, tx, wd.space.ID); err != nil {
+			return err
+		}
+		// A page added or moved under it meanwhile was not checked above.
+		_, live, err := liveSubtree(ctx, tx, p.ID)
+		if err != nil {
+			return err
+		}
+		if !sameIDs(live, ids) {
+			return refuse(409, "The pages under this one changed meanwhile; reload and try again")
+		}
+		_, err = tx.Exec(ctx, `UPDATE docs_pages SET deleted_at=now(),deleted_by=$3,deleted_batch=$4,deleted_root=(id=$5::uuid) WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND deleted_at IS NULL`, t, ids, u.Username, batch, p.ID)
 		return err
 	})
 	if err != nil {
@@ -623,9 +727,58 @@ func (m *Module) deletePage(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]any{"pageId": p.ID, "pages": len(ids)})
 }
 
+func sameIDs(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	set := map[string]bool{}
+	for _, x := range a {
+		set[x] = true
+	}
+	for _, x := range b {
+		if !set[x] {
+			return false
+		}
+	}
+	return true
+}
+
+// PageRestoreInput says where a page comes back from the trash. Empty, it
+// returns where it was; that is refused while the page above it is in the
+// trash too, since the page would leave that page's rights.
+type PageRestoreInput struct {
+	// WithParents brings back the pages above it from the trash as well.
+	WithParents bool `json:"withParents"`
+	// ParentID, when given, is a new place for it ("" for the top of the
+	// space). Moving it out from under its old page follows the rules of a
+	// move.
+	ParentID *string `json:"parentId"`
+}
+
+// batchOf is the pages deleted together with a deleted page, as the trash
+// keeps them.
+func (m *Module) batchOf(ctx context.Context, q querier, batch string) ([]string, error) {
+	rows, err := q.Query(ctx, `SELECT id::text FROM docs_pages WHERE tenant_id=$1 AND deleted_batch::text=$2`, tenantOf(ctx), batch)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+// mayRestore is the right to bring a batch back: Edit on every page of it,
+// as deleting it needed. The trash lists exactly what this allows.
+func (w *world) mayRestore(ids []string) bool {
+	for _, id := range ids {
+		if w.level(id) < Edit {
+			return false
+		}
+	}
+	return len(ids) > 0
+}
+
 // restorePage brings a page back from the trash with the pages deleted
-// with it. Its parent may be gone: then it returns to the top of the
-// space; its slug may be taken: then it gets a free one.
+// with it, where it was, or with the pages above it, or at a new place.
+// Its slug may be taken: then it gets a free one.
 func (m *Module) restorePage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
@@ -649,22 +802,133 @@ func (m *Module) restorePage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This page was deleted with the page above it; restore that one")
 		return
 	}
-	parent := p.ParentID
-	if parent != "" {
-		if n := wd.nodes[parent]; n == nil || n.Deleted {
-			parent = ""
+	own, err := m.batchOf(ctx, m.DB, batch)
+	if err != nil {
+		fail(w, err, "Page")
+		return
+	}
+	if !wd.mayRestore(own) {
+		platform.Error(w, 403, "You may not restore this page with everything deleted with it; ask the space's administrators")
+		return
+	}
+	var in PageRestoreInput
+	if !decodeOptional(w, r, &in) {
+		return
+	}
+	parentGone := false
+	if p.ParentID != "" {
+		n := wd.nodes[p.ParentID]
+		parentGone = n == nil || n.Deleted
+	}
+	// place is the page that returns under target: this one, or with its
+	// parents the highest page above it that was in the trash.
+	place, target := p.ID, p.ParentID
+	batches := []string{batch}
+	restored := own
+	switch {
+	case in.ParentID != nil:
+		target = *in.ParentID
+		if err := wd.checkTarget(p.ID, target); err != nil {
+			fail(w, err, "Parent page")
+			return
+		}
+		if target != p.ParentID {
+			if err := wd.checkPlace(p.ID, p.ParentID, target); err != nil {
+				fail(w, err, "Page")
+				return
+			}
+		}
+		after := wd.moved(p.ID, target)
+		for _, id := range own {
+			if after.depth(id) > maxDepth {
+				platform.Error(w, 400, fmt.Sprintf("Pages nest at most %d deep; choose a place higher up", maxDepth))
+				return
+			}
+		}
+	case parentGone && in.WithParents:
+		var above []string
+		for cur := p.ParentID; cur != ""; {
+			n := wd.nodes[cur]
+			if n == nil || !n.Deleted {
+				break
+			}
+			above = append(above, cur)
+			place, target = cur, n.ParentID
+			cur = n.ParentID
+		}
+		if len(above) == 0 {
+			platform.Error(w, 409, "The page above it cannot be restored; choose a new place for this page")
+			return
+		}
+		rows, err := m.DB.Query(ctx, `SELECT DISTINCT deleted_batch::text FROM docs_pages WHERE tenant_id=$1 AND id=ANY($2::uuid[]) AND deleted_batch IS NOT NULL`, t, above)
+		if err != nil {
+			fail(w, err, "Page")
+			return
+		}
+		more, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			fail(w, err, "Page")
+			return
+		}
+		for _, b := range more {
+			ids, err := m.batchOf(ctx, m.DB, b)
+			if err != nil {
+				fail(w, err, "Page")
+				return
+			}
+			if !wd.mayRestore(ids) {
+				platform.Error(w, 403, "You may not restore the pages above it; ask the space's administrators")
+				return
+			}
+			batches = append(batches, b)
+			restored = append(restored, ids...)
+		}
+		if target != "" && wd.nodes[target] == nil {
+			target = ""
+		}
+	case parentGone:
+		platform.JSON(w, 409, map[string]string{"error": "The page above it is in the trash too. Restore it with the pages above it, or choose a new place for it.", "code": "parent_in_trash"})
+		return
+	}
+	if in.ParentID == nil {
+		for _, id := range restored {
+			if wd.depth(id) > maxDepth {
+				platform.Error(w, 400, fmt.Sprintf("Pages nest at most %d deep; choose a place higher up for this page", maxDepth))
+				return
+			}
 		}
 	}
-	slug := wd.freeSlug(parent, p.Slug, p.ID)
+	slug := wd.freeSlug(target, wd.nodes[place].Slug, place)
 	var parentArg any
-	if parent != "" {
-		parentArg = parent
+	if target != "" {
+		parentArg = target
 	}
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET parent_id=$3,slug=$4,position=(SELECT COALESCE(max(position)+1,0) FROM docs_pages WHERE tenant_id=$1 AND space_id=$5 AND parent_id IS NOT DISTINCT FROM $3::uuid AND deleted_at IS NULL) WHERE tenant_id=$1 AND id=$2`, t, p.ID, parentArg, slug, wd.space.ID); err != nil {
+		if err := lockSpace(ctx, tx, wd.space.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE docs_pages SET deleted_at=NULL,deleted_by='',deleted_batch=NULL,deleted_root=false WHERE tenant_id=$1 AND deleted_batch::text=$2`, t, batch)
+		var still bool
+		if err := tx.QueryRow(ctx, `SELECT deleted_batch::text=$3 AND deleted_root FROM docs_pages WHERE tenant_id=$1 AND id=$2`, t, p.ID, batch).Scan(&still); err != nil || !still {
+			return refuse(409, "The page was restored or changed meanwhile; reload and try again")
+		}
+		if target != "" {
+			up, live, err := ancestry(ctx, tx, target)
+			if err != nil {
+				return err
+			}
+			if !live {
+				return refuse(409, "The place it returns to was moved to the trash meanwhile; reload and try again")
+			}
+			for _, id := range up {
+				if id == p.ID {
+					return refuse(400, "A page cannot move under itself")
+				}
+			}
+		}
+		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET parent_id=$3,slug=$4,position=(SELECT COALESCE(max(position)+1,0) FROM docs_pages WHERE tenant_id=$1 AND space_id=$5 AND parent_id IS NOT DISTINCT FROM $3::uuid AND deleted_at IS NULL) WHERE tenant_id=$1 AND id=$2`, t, place, parentArg, slug, wd.space.ID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE docs_pages SET deleted_at=NULL,deleted_by='',deleted_batch=NULL,deleted_root=false WHERE tenant_id=$1 AND deleted_batch::text=ANY($2)`, t, batches)
 		return err
 	})
 	if uniqueViolation(err) {
@@ -682,6 +946,109 @@ func (m *Module) restorePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, p)
+}
+
+// lockSpace makes the space's tree changes take turns until the
+// transaction ends.
+func lockSpace(ctx context.Context, tx pgx.Tx, space string) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('wmi.docs.space:'||$1::text,0))`, space)
+	return err
+}
+
+// ancestry reads a page and the pages above it, nearest first, and whether
+// all of them are live, as the transaction sees them.
+func ancestry(ctx context.Context, tx pgx.Tx, id string) ([]string, bool, error) {
+	rows, err := tx.Query(ctx, `WITH RECURSIVE up(id,parent_id,live,n) AS (
+ SELECT id,parent_id,deleted_at IS NULL,1 FROM docs_pages WHERE tenant_id=$1 AND id=$2
+ UNION ALL SELECT p.id,p.parent_id,p.deleted_at IS NULL,up.n+1 FROM docs_pages p JOIN up ON p.id=up.parent_id WHERE p.tenant_id=$1 AND up.n<100)
+ SELECT id::text,live FROM up ORDER BY n`, tenantOf(ctx), id)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	var ids []string
+	all := true
+	for rows.Next() {
+		var x string
+		var live bool
+		if err := rows.Scan(&x, &live); err != nil {
+			return nil, false, err
+		}
+		ids = append(ids, x)
+		all = all && live
+	}
+	return ids, all && len(ids) > 0, rows.Err()
+}
+
+// liveSubtree reads a live page and the live pages under it, and how many
+// levels they are, as the transaction sees them.
+func liveSubtree(ctx context.Context, tx pgx.Tx, id string) (int, []string, error) {
+	rows, err := tx.Query(ctx, `WITH RECURSIVE down(id,n) AS (
+ SELECT id,1 FROM docs_pages WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL
+ UNION ALL SELECT p.id,down.n+1 FROM docs_pages p JOIN down ON p.parent_id=down.id WHERE p.tenant_id=$1 AND p.deleted_at IS NULL AND down.n<100)
+ SELECT id::text,n FROM down`, tenantOf(ctx), id)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	height := 0
+	var ids []string
+	for rows.Next() {
+		var x string
+		var n int
+		if err := rows.Scan(&x, &n); err != nil {
+			return 0, nil, err
+		}
+		ids = append(ids, x)
+		height = max(height, n)
+	}
+	return height, ids, rows.Err()
+}
+
+const (
+	slugTaken      = "That slug is not available here; choose another"
+	slugTakenThere = "The page's slug is not available there; rename the page first"
+)
+
+// decodePage reads a body that carries a page, which may be as large as
+// the page limit allows even after JSON escaping, with the same rules as
+// platform.Decode.
+func (m *Module) decodePage(w http.ResponseWriter, r *http.Request, v any) bool {
+	kb := m.settingsOrDefault(r.Context()).MaxPageKB
+	buf, err := io.ReadAll(http.MaxBytesReader(w, r.Body, int64(kb)*1024*6+64<<10))
+	if err != nil {
+		platform.Error(w, 413, fmt.Sprintf("The page is larger than %d KB, the limit set in Docs settings", kb))
+		return false
+	}
+	if platform.DuplicateKeys(buf) {
+		platform.Error(w, 400, "Request body names a field more than once")
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(buf))
+	d.DisallowUnknownFields()
+	if err := d.Decode(v); err != nil {
+		platform.Error(w, 400, "Invalid request body")
+		return false
+	}
+	if err := d.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		platform.Error(w, 400, "Expected one JSON object")
+		return false
+	}
+	return true
+}
+
+// decodeOptional reads a small JSON body that may be left out.
+func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
+	buf, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		platform.Error(w, 400, "Invalid request body")
+		return false
+	}
+	if len(bytes.TrimSpace(buf)) == 0 {
+		return true
+	}
+	r.Body = io.NopCloser(bytes.NewReader(buf))
+	return platform.Decode(w, r, v)
 }
 
 // exportPage downloads a page as a Markdown file.

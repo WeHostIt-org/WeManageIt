@@ -204,7 +204,7 @@ func (m *Module) putDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in DraftInput
-	if !platform.Decode(w, r, &in) {
+	if !m.decodePage(w, r, &in) {
 		return
 	}
 	title := strings.TrimSpace(in.Title)

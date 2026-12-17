@@ -59,13 +59,7 @@ func fingerprint(rules []Rule) string {
 
 // rulesOn are the rules set exactly on a page ("" for the space).
 func (w *world) rulesOn(page string) []Rule {
-	out := []Rule{}
-	for _, r := range w.rules {
-		if r.PageID == page {
-			out = append(out, r)
-		}
-	}
-	return out
+	return append([]Rule{}, w.byPage[page]...)
 }
 
 func (w *world) describe(page string) Rules {
@@ -87,7 +81,7 @@ func (w *world) describe(page string) Rules {
 			from := "a page above"
 			path := ""
 			if w.level(id) >= View {
-				from, path = w.nodes[id].Title, w.path(id)
+				from, path = w.nodes[id].Title, w.shownPath(id)
 			}
 			out.Inherited = append(out.Inherited, RuleView{Rule: r, From: from, FromPath: path, Inherited: true})
 		}
@@ -165,14 +159,14 @@ func (m *Module) principalName(ctx context.Context, kind, id string) (string, er
 		if !uuidPattern.MatchString(id) {
 			return "", refuse(400, "Choose a group")
 		}
-		if err := m.DB.QueryRow(ctx, `SELECT name FROM iam_groups WHERE id::text=$1`, id).Scan(&name); err != nil {
+		if err := m.DB.QueryRow(ctx, `SELECT name FROM iam_groups WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id).Scan(&name); err != nil {
 			return "", refuse(400, "No such group")
 		}
 	case "user":
 		if !uuidPattern.MatchString(id) {
 			return "", refuse(400, "Choose a person")
 		}
-		if err := m.DB.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`, id).Scan(&name); err != nil {
+		if err := m.DB.QueryRow(ctx, `SELECT username FROM users u WHERE id::text=$2 AND `+memberOf, tenantOf(ctx), id).Scan(&name); err != nil {
 			return "", refuse(400, "No such person")
 		}
 	default:

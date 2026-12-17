@@ -13365,7 +13365,7 @@ impl Client {
 
     /// Read Docs settings.
     ///
-    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
     ///
     /// `GET /api/docs/settings` · requires any role.
     pub async fn read_docs_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13403,7 +13403,7 @@ impl Client {
 
     /// List the Docs trash.
     ///
-    /// Deleted pages the caller may edit (each with the pages deleted with it) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
+    /// Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
     ///
     /// `GET /api/docs/trash` · requires any role.
     pub async fn list_docs_trash(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13552,16 +13552,18 @@ impl Client {
 
     /// Restore a Docs page from the trash.
     ///
-    /// Edit access. Restores the pages deleted with it; under the top of the space when its parent is gone, with a free slug when its own is taken. Audited.
+    /// Edit access on every page deleted with it. Without a body it returns where it was; while the page above it is in the trash that is refused (409, code parent_in_trash): withParents brings the pages above it back too, or parentId names a new place, which follows the rules of a move. A free slug is given when its own is taken. Audited.
     ///
     /// `POST /api/docs/pages/{id}/restore` · requires any role.
-    pub async fn restore_docs_page_from_trash(&self, id: &str) -> Result<Value> {
-        self.call("POST", &crate::path("/api/docs/pages/{id}/restore", &[("id", id)]), &[], None).await
+    ///
+    /// Body schema: `DocsPageRestore` in the OpenAPI contract.
+    pub async fn restore_docs_page_from_trash<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Move or reorder a Docs page.
     ///
-    /// Edit access to the page and to the new parent (or the space for the top). position is its place among the new siblings. Old paths are kept as redirects. Audited.
+    /// Edit access to the page and to the new parent (or the space for the top). A move that changes the rights anyone inherits needs Admin on the page and on the new place, and never raises the caller's own access. Pages nest at most 20 deep. position is its place among the new siblings. Old paths are kept as redirects. Audited.
     ///
     /// `POST /api/docs/pages/{id}/move` · requires any role.
     ///

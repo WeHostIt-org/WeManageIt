@@ -410,6 +410,7 @@ export type DocsMarkdown = string;
 export type DocsMove = { parentId?: string; position?: number; };
 export type DocsPage = { access: string; body: string; breadcrumbs: ({ id: string; path: string; title: string; })[] | null; createdAt: string; createdByName: string; deletedAt: string | null; hasDraft: boolean; id: string; parentId: string; path: string; position: number; revision: number; slug: string; spaceId: string; spaceKey: string; spaceName: string; title: string; updatedAt: string; updatedByName: string; };
 export type DocsPageInput = { body?: string; parentId?: string; slug?: string; spaceId: string; title: string; };
+export type DocsPageRestore = { parentId?: string | null; withParents?: boolean; };
 export type DocsPageSave = { baseRevision: number; body: string; note?: string; slug?: string; title: string; };
 export type DocsPrincipals = { groups: ({ id: string; name: string; })[] | null; people: ({ id: string; name: string; })[] | null; };
 export type DocsResolved = { pageId: string; path: string; redirected: boolean; };
@@ -417,11 +418,11 @@ export type DocsRestore = { baseRevision: number; };
 export type DocsRules = { fingerprint: string; inherited: ({ access: string; from: string; fromPath: string; id: string; inherited: boolean; pageId: string; principalId: string; principalKind: string; principalName: string; })[] | null; ownerName: string; rules: ({ access: string; from: string; fromPath: string; id: string; inherited: boolean; pageId: string; principalId: string; principalKind: string; principalName: string; })[] | null; visibility: string; };
 export type DocsRulesInput = { fingerprint: string; rules: ({ access?: string; principalId?: string; principalKind?: string; })[] | null; };
 export type DocsSearchResult = { pageId: string; path: string; snippet: string; spaceId: string; spaceKey: string; spaceName: string; title: string; };
-export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; createRole: string; defaultVisibility: string; maxImageMb: number; maxPageKb: number; updatedAt: string; updatedBy: string; version: number; };
-export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; maxImageMb: number; maxPageKb: number; version: number; };
+export type DocsSettings = { autosaveSeconds: number; canCreateSpaces: boolean; canManage: boolean; createRole: string; defaultVisibility: string; maxImageMb: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; updatedAt: string; updatedBy: string; version: number; };
+export type DocsSettingsInput = { autosaveSeconds: number; createRole: string; defaultVisibility: string; maxImageMb: number; maxPageImagesMb: number; maxPageKb: number; maxSpaceImagesMb: number; version: number; };
 export type DocsSpace = { access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; };
 export type DocsSpaceInput = { description?: string; homePageId?: string; icon?: string; key?: string; name: string; ownerId?: string; version?: number; visibility?: string; };
-export type DocsTrash = { pages: ({ deletedAt: string; deletedBy: string; pageId: string; pages: number; path: string; spaceId: string; spaceName: string; title: string; })[] | null; spaces: ({ access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; })[] | null; };
+export type DocsTrash = { pages: ({ deletedAt: string; deletedBy: string; pageId: string; pages: number; parentInTrash: boolean; path: string; spaceId: string; spaceName: string; title: string; })[] | null; spaces: ({ access: string; createdAt: string; createdBy: string; deletedAt: string | null; deletedBy: string; description: string; homePageId: string; icon: string; id: string; key: string; name: string; ownerId: string; ownerName: string; pages: number; updatedAt: string; version: number; visibility: string; })[] | null; };
 export type DocsTreeNode = { access: string; id: string; parentId: string; path: string; position: number; slug: string; title: string; };
 export type DocsVersion = { authorName: string; body: string; createdAt: string; kind: string; note: string; revision: number; size: number; slug: string; title: string; };
 export type DraftRequest = { kind: string; subject?: string; };
@@ -9831,7 +9832,7 @@ export interface Operations {
   replaceRunbookSLinks(id: string, body: RunbookLinks): Promise<Runbook>;
   /**
    * Read Docs settings.
-   * Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+   * Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
    * `GET /api/docs/settings` · requires any role.
    */
   readDocsSettings(query?: Query): Promise<DocsSettings>;
@@ -9855,7 +9856,7 @@ export interface Operations {
   searchDocsPages(query?: Query): Promise<DocsSearchResult[]>;
   /**
    * List the Docs trash.
-   * Deleted pages the caller may edit (each with the pages deleted with it) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
+   * Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
    * `GET /api/docs/trash` · requires any role.
    */
   listDocsTrash(query?: Query): Promise<DocsTrash>;
@@ -9945,13 +9946,13 @@ export interface Operations {
   moveDocsPageToTrash(id: string): Promise<DocsDeleted>;
   /**
    * Restore a Docs page from the trash.
-   * Edit access. Restores the pages deleted with it; under the top of the space when its parent is gone, with a free slug when its own is taken. Audited.
+   * Edit access on every page deleted with it. Without a body it returns where it was; while the page above it is in the trash that is refused (409, code parent_in_trash): withParents brings the pages above it back too, or parentId names a new place, which follows the rules of a move. A free slug is given when its own is taken. Audited.
    * `POST /api/docs/pages/{id}/restore` · requires any role.
    */
-  restoreDocsPageFromTrash(id: string): Promise<DocsPage>;
+  restoreDocsPageFromTrash(id: string, body: DocsPageRestore): Promise<DocsPage>;
   /**
    * Move or reorder a Docs page.
-   * Edit access to the page and to the new parent (or the space for the top). position is its place among the new siblings. Old paths are kept as redirects. Audited.
+   * Edit access to the page and to the new parent (or the space for the top). A move that changes the rights anyone inherits needs Admin on the page and on the new place, and never raises the caller's own access. Pages nest at most 20 deep. position is its place among the new siblings. Old paths are kept as redirects. Audited.
    * `POST /api/docs/pages/{id}/move` · requires any role.
    */
   moveOrReorderDocsPage(id: string, body: DocsMove): Promise<DocsPage>;
@@ -15621,7 +15622,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   restoreArchivedRemediationPlans: ["POST","/api/vulnerabilities/plans/restore",[],true],
   restoreDashboardVersion: ["POST","/api/dashboards/{id}/versions/{version}/restore",["id","version"],false],
   restoreDeletedItem: ["POST","/api/workspaces/{id}/trash/{entry}/restore",["id","entry"],false],
-  restoreDocsPageFromTrash: ["POST","/api/docs/pages/{id}/restore",["id"],false],
+  restoreDocsPageFromTrash: ["POST","/api/docs/pages/{id}/restore",["id"],true],
   restoreDocsSpaceFromTrash: ["POST","/api/docs/spaces/{space}/restore",["space"],true],
   restoreExternalSubscriberFromTrash: ["POST","/api/notify/subscribers/{id}/restore",["id"],false],
   restoreFileShare: ["POST","/api/file-shares/{id}/restore",["id"],false],

@@ -19,13 +19,17 @@ type Settings struct {
 	CreateRole string `json:"createRole"`
 	// DefaultVisibility is what a new space starts as: restricted or
 	// internal. Public is always a choice made on the space.
-	DefaultVisibility string    `json:"defaultVisibility"`
-	MaxPageKB         int       `json:"maxPageKb"`
-	MaxImageMB        int       `json:"maxImageMb"`
-	AutosaveSeconds   int       `json:"autosaveSeconds"`
-	Version           int       `json:"version"`
-	UpdatedBy         string    `json:"updatedBy"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	DefaultVisibility string `json:"defaultVisibility"`
+	MaxPageKB         int    `json:"maxPageKb"`
+	MaxImageMB        int    `json:"maxImageMb"`
+	// MaxPageImagesMB and MaxSpaceImagesMB cap the images one page and one
+	// space hold in all.
+	MaxPageImagesMB  int       `json:"maxPageImagesMb"`
+	MaxSpaceImagesMB int       `json:"maxSpaceImagesMb"`
+	AutosaveSeconds  int       `json:"autosaveSeconds"`
+	Version          int       `json:"version"`
+	UpdatedBy        string    `json:"updatedBy"`
+	UpdatedAt        time.Time `json:"updatedAt"`
 	// CanCreateSpaces and CanManage describe the caller.
 	CanCreateSpaces bool `json:"canCreateSpaces"`
 	CanManage       bool `json:"canManage"`
@@ -37,6 +41,8 @@ type SettingsInput struct {
 	DefaultVisibility string `json:"defaultVisibility"`
 	MaxPageKB         int    `json:"maxPageKb"`
 	MaxImageMB        int    `json:"maxImageMb"`
+	MaxPageImagesMB   int    `json:"maxPageImagesMb"`
+	MaxSpaceImagesMB  int    `json:"maxSpaceImagesMb"`
 	AutosaveSeconds   int    `json:"autosaveSeconds"`
 	Version           int    `json:"version"`
 }
@@ -51,8 +57,8 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,default_visibility,max_page_kb,max_image_mb,autosave_seconds,version,updated_by,updated_at FROM docs_settings WHERE tenant_id=$1`, t).
-		Scan(&s.CreateRole, &s.DefaultVisibility, &s.MaxPageKB, &s.MaxImageMB, &s.AutosaveSeconds, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT create_role,default_visibility,max_page_kb,max_image_mb,max_page_images_mb,max_space_images_mb,autosave_seconds,version,updated_by,updated_at FROM docs_settings WHERE tenant_id=$1`, t).
+		Scan(&s.CreateRole, &s.DefaultVisibility, &s.MaxPageKB, &s.MaxImageMB, &s.MaxPageImagesMB, &s.MaxSpaceImagesMB, &s.AutosaveSeconds, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
 	return s, err
 }
 
@@ -90,6 +96,15 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	case in.MaxImageMB < 1 || in.MaxImageMB > 20:
 		platform.Error(w, 400, "maxImageMb is between 1 and 20")
 		return
+	case in.MaxPageImagesMB < 1 || in.MaxPageImagesMB > 1024:
+		platform.Error(w, 400, "maxPageImagesMb is between 1 and 1024")
+		return
+	case in.MaxSpaceImagesMB < 10 || in.MaxSpaceImagesMB > 102400:
+		platform.Error(w, 400, "maxSpaceImagesMb is between 10 and 102400")
+		return
+	case in.MaxPageImagesMB > in.MaxSpaceImagesMB:
+		platform.Error(w, 400, "The images per page cannot pass the images per space")
+		return
 	case in.AutosaveSeconds < 2 || in.AutosaveSeconds > 120:
 		platform.Error(w, 400, "autosaveSeconds is between 2 and 120")
 		return
@@ -98,8 +113,8 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Settings")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE docs_settings SET create_role=$2,default_visibility=$3,max_page_kb=$4,max_image_mb=$5,autosave_seconds=$6,version=version+1,updated_by=$7,updated_at=now()
- WHERE tenant_id=$1 AND version=$8`, tenantOf(r.Context()), in.CreateRole, in.DefaultVisibility, in.MaxPageKB, in.MaxImageMB, in.AutosaveSeconds, platform.CurrentUser(r).Username, in.Version)
+	tag, err := m.DB.Exec(r.Context(), `UPDATE docs_settings SET create_role=$2,default_visibility=$3,max_page_kb=$4,max_image_mb=$5,autosave_seconds=$6,version=version+1,updated_by=$7,updated_at=now(),max_page_images_mb=$9,max_space_images_mb=$10
+ WHERE tenant_id=$1 AND version=$8`, tenantOf(r.Context()), in.CreateRole, in.DefaultVisibility, in.MaxPageKB, in.MaxImageMB, in.AutosaveSeconds, platform.CurrentUser(r).Username, in.Version, in.MaxPageImagesMB, in.MaxSpaceImagesMB)
 	if err != nil {
 		fail(w, err, "Settings")
 		return
@@ -167,13 +182,17 @@ func scanSpace(row pgx.Row) (spaceRow, error) {
 
 // spaceByRef finds a space of the caller's tenant by ID or key.
 func (m *Module) spaceByRef(ctx context.Context, ref string) (spaceRow, error) {
+	return m.spaceByRefWith(ctx, m.DB, ref)
+}
+
+func (m *Module) spaceByRefWith(ctx context.Context, q querier, ref string) (spaceRow, error) {
 	col := "key"
 	if uuidPattern.MatchString(ref) {
 		col = "id::text"
 	} else if !keyPattern.MatchString(ref) {
 		return spaceRow{}, errNotFound
 	}
-	s, err := scanSpace(m.DB.QueryRow(ctx, `SELECT `+spaceColumns+` FROM docs_spaces WHERE tenant_id=$1 AND `+col+`=$2`, tenantOf(ctx), ref))
+	s, err := scanSpace(q.QueryRow(ctx, `SELECT `+spaceColumns+` FROM docs_spaces WHERE tenant_id=$1 AND `+col+`=$2`, tenantOf(ctx), ref))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, errNotFound
 	}
@@ -320,7 +339,7 @@ func (m *Module) createSpace(w http.ResponseWriter, r *http.Request) {
 	_, err = m.DB.Exec(ctx, `INSERT INTO docs_spaces(id,tenant_id,key,name,description,icon,visibility,owner_id,owner_name,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)`,
 		id, tenantOf(ctx), in.Key, in.Name, in.Description, in.Icon, in.Visibility, u.ID, u.Username)
 	if uniqueViolation(err) {
-		platform.Error(w, 409, "Another space already has the key "+in.Key)
+		platform.Error(w, 409, "That key is not available; choose another")
 		return
 	}
 	if err != nil {
@@ -377,7 +396,7 @@ func (m *Module) updateSpace(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 403, "Only the owner or an administrator changes the owner")
 			return
 		}
-		if err := m.DB.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1 AND status='active'`, in.OwnerID).Scan(&ownerName); err != nil {
+		if err := m.DB.QueryRow(ctx, `SELECT username FROM users u WHERE id::text=$2 AND status='active' AND `+memberOf, tenantOf(ctx), in.OwnerID).Scan(&ownerName); err != nil {
 			platform.Error(w, 400, "The new owner must be an active person")
 			return
 		}
@@ -395,7 +414,7 @@ func (m *Module) updateSpace(w http.ResponseWriter, r *http.Request) {
 	tag, err := m.DB.Exec(ctx, `UPDATE docs_spaces SET key=$3,name=$4,description=$5,icon=$6,visibility=$7,owner_id=$8,owner_name=$9,home_page_id=$10,version=version+1,updated_at=now()
  WHERE tenant_id=$1 AND id=$2 AND version=$11 AND deleted_at IS NULL`, tenantOf(ctx), wd.space.ID, in.Key, in.Name, in.Description, in.Icon, in.Visibility, owner, ownerName, home, in.Version)
 	if uniqueViolation(err) {
-		platform.Error(w, 409, "Another space already has the key "+in.Key)
+		platform.Error(w, 409, "That key is not available; choose another")
 		return
 	}
 	if err != nil {
@@ -428,21 +447,18 @@ func (m *Module) spaceTrash(w http.ResponseWriter, r *http.Request, remove bool)
 		fail(w, err, "Space")
 		return
 	}
-	if wd.space.deleted == remove {
-		if _, err := wd.view(); err != nil && !wd.space.deleted {
-			fail(w, err, "Space")
-			return
-		}
-		platform.Error(w, 409, map[bool]string{true: "The space is already in the trash", false: "The space is not in the trash"}[remove])
-		return
-	}
-	// Only the owner and instance administrators move a whole space.
+	// Rights first, then state: a space in the trash, or one the caller may
+	// not see, is not found for anyone but its owner and administrators.
 	if !wd.v.Admin && wd.v.UserID != wd.space.OwnerID {
-		if _, err := wd.view(); err != nil {
-			fail(w, err, "Space")
+		if _, err := wd.view(); err != nil || wd.space.deleted {
+			fail(w, errNotFound, "Space")
 			return
 		}
 		platform.Error(w, 403, "Only the space's owner or an administrator deletes or restores it")
+		return
+	}
+	if wd.space.deleted == remove {
+		platform.Error(w, 409, map[bool]string{true: "The space is already in the trash", false: "The space is not in the trash"}[remove])
 		return
 	}
 	var in Version
@@ -519,10 +535,10 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := Principals{Groups: []Principal{}, People: []Principal{}}
-	if rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM iam_groups ORDER BY lower(name)`); err == nil {
+	if rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM iam_groups WHERE tenant_id=$1 ORDER BY lower(name)`, tenantOf(ctx)); err == nil {
 		out.Groups, _ = pgx.CollectRows(rows, pgx.RowToStructByPos[Principal])
 	}
-	if rows, err := m.DB.Query(ctx, `SELECT id::text,username FROM users WHERE status='active' AND COALESCE(to_jsonb(users)->>'kind','person')='person' ORDER BY lower(username)`); err == nil {
+	if rows, err := m.DB.Query(ctx, `SELECT id::text,username FROM users u WHERE status='active' AND COALESCE(to_jsonb(u)->>'kind','person')='person' AND `+memberOf+` ORDER BY lower(username)`, tenantOf(ctx)); err == nil {
 		out.People, _ = pgx.CollectRows(rows, pgx.RowToStructByPos[Principal])
 	}
 	if out.Groups == nil {
@@ -534,6 +550,12 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+// memberOf limits a query of users u to the people of tenant $1: members
+// of a tenant, or for the platform, people who are not only members of
+// other tenants.
+const memberOf = `(CASE WHEN $1::bigint=1 THEN NOT EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.removed_at IS NULL AND x.tenant_id<>1) OR EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.removed_at IS NULL AND x.tenant_id=1)
+ ELSE EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.removed_at IS NULL AND x.tenant_id=$1) END)`
+
 // TrashItem is a page in the trash with the pages deleted with it.
 type TrashItem struct {
 	PageID    string    `json:"pageId"`
@@ -544,6 +566,9 @@ type TrashItem struct {
 	Pages     int       `json:"pages"`
 	DeletedAt time.Time `json:"deletedAt"`
 	DeletedBy string    `json:"deletedBy"`
+	// ParentInTrash says the page above it is in the trash too, so it
+	// returns with it or at a new place.
+	ParentInTrash bool `json:"parentInTrash"`
 }
 
 // Trash lists deleted spaces and deleted pages.
@@ -599,12 +624,21 @@ func (m *Module) trash(w http.ResponseWriter, r *http.Request) {
 		}
 		prows.Close()
 		for _, x := range roots {
+			// Listed exactly when the caller may restore it.
 			if wd.level(x.id) < Edit {
 				continue
 			}
-			var n int
-			_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM docs_pages WHERE tenant_id=$1 AND deleted_batch::text=$2`, t, x.batch).Scan(&n)
-			out.Pages = append(out.Pages, TrashItem{PageID: x.id, SpaceID: wd.space.ID, SpaceName: wd.space.Name, Title: x.title, Path: wd.path(x.id), Pages: n, DeletedAt: x.at, DeletedBy: x.by})
+			ids, err := m.batchOf(ctx, m.DB, x.batch)
+			if err != nil || !wd.mayRestore(ids) {
+				continue
+			}
+			item := TrashItem{PageID: x.id, SpaceID: wd.space.ID, SpaceName: wd.space.Name, Title: x.title, Path: wd.shownPath(x.id), Pages: len(ids), DeletedAt: x.at, DeletedBy: x.by}
+			if n := wd.nodes[x.id]; n != nil && n.ParentID != "" {
+				if pn := wd.nodes[n.ParentID]; pn == nil || pn.Deleted {
+					item.ParentInTrash = true
+				}
+			}
+			out.Pages = append(out.Pages, item)
 		}
 	}
 	sort.SliceStable(out.Pages, func(i, j int) bool { return out.Pages[i].DeletedAt.After(out.Pages[j].DeletedAt) })

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
 )
 
@@ -50,8 +51,10 @@ func snippet(body, q string) string {
 }
 
 // search finds pages by title and text in the spaces the caller may read
-// (space filters to one). Every match is checked against the page's
-// rights before it is listed; full-text ranking comes with DW2.
+// (space filters to one). Only spaces where the caller may read something
+// are searched, only a snippet of each page is read, and matches are read
+// a batch at a time until enough of them pass the page's rights; full-text
+// ranking comes with DW2.
 func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -59,48 +62,71 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Search for 2 to 200 characters")
 		return
 	}
-	space := r.URL.Query().Get("space")
-	args := []any{tenantOf(ctx), likePattern(q)}
-	filter := ""
-	if space != "" {
+	t := tenantOf(ctx)
+	var ids []string
+	if space := r.URL.Query().Get("space"); space != "" {
 		s, err := m.spaceByRef(ctx, space)
-		if err != nil {
+		if err != nil || s.deleted {
 			platform.JSON(w, 200, []SearchResult{})
 			return
 		}
-		args = append(args, s.ID)
-		filter = " AND p.space_id::text=$3"
-	}
-	rows, err := m.DB.Query(ctx, `SELECT p.id::text,p.space_id::text,p.title,p.body FROM docs_pages p JOIN docs_spaces s ON s.id=p.space_id AND s.tenant_id=p.tenant_id
- WHERE p.tenant_id=$1 AND p.deleted_at IS NULL AND s.deleted_at IS NULL AND (p.title ILIKE $2 OR p.body ILIKE $2)`+filter+`
- ORDER BY (p.title ILIKE $2) DESC,p.updated_at DESC LIMIT 500`, args...)
-	if err != nil {
-		fail(w, err, "Search")
-		return
-	}
-	type hit struct{ id, space, title, body string }
-	var hits []hit
-	for rows.Next() {
-		var h hit
-		if rows.Scan(&h.id, &h.space, &h.title, &h.body) == nil {
-			hits = append(hits, h)
+		ids = []string{s.ID}
+	} else {
+		rows, err := m.DB.Query(ctx, `SELECT id::text FROM docs_spaces WHERE tenant_id=$1 AND deleted_at IS NULL`, t)
+		if err != nil {
+			fail(w, err, "Search")
+			return
+		}
+		if ids, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil {
+			fail(w, err, "Search")
+			return
 		}
 	}
-	rows.Close()
 	v := m.viewer(r)
 	worlds := map[string]*world{}
-	out := []SearchResult{}
-	for _, h := range hits {
-		wd, ok := worlds[h.space]
-		if !ok {
-			wd, _ = m.loadWorld(ctx, v, h.space, false)
-			worlds[h.space] = wd
-		}
-		if wd == nil || wd.level(h.id) < View {
+	readable := []string{}
+	for _, id := range ids {
+		wd, err := m.loadWorld(ctx, v, id, false)
+		if err != nil || !wd.reach {
 			continue
 		}
-		out = append(out, SearchResult{PageID: h.id, SpaceID: wd.space.ID, SpaceKey: wd.space.Key, SpaceName: wd.space.Name, Title: h.title, Path: wd.path(h.id), Snippet: snippet(h.body, q)})
-		if len(out) == 50 {
+		worlds[wd.space.ID] = wd
+		readable = append(readable, wd.space.ID)
+	}
+	out := []SearchResult{}
+	if len(readable) == 0 {
+		platform.JSON(w, 200, out)
+		return
+	}
+	const batch, enough, most = 200, 50, 10000
+	for offset := 0; offset < most && len(out) < enough; offset += batch {
+		rows, err := m.DB.Query(ctx, `SELECT p.id::text,p.space_id::text,p.title,
+ substr(p.body,greatest(strpos(lower(p.body),lower($3))-200,1),600)
+ FROM docs_pages p WHERE p.tenant_id=$1 AND p.space_id::text=ANY($4) AND p.deleted_at IS NULL AND (p.title ILIKE $2 OR p.body ILIKE $2)
+ ORDER BY (p.title ILIKE $2) DESC,p.updated_at DESC,p.id LIMIT $5 OFFSET $6`, t, likePattern(q), q, readable, batch, offset)
+		if err != nil {
+			fail(w, err, "Search")
+			return
+		}
+		n := 0
+		for rows.Next() {
+			n++
+			var id, space, title, text string
+			if rows.Scan(&id, &space, &title, &text) != nil {
+				continue
+			}
+			wd := worlds[space]
+			if wd == nil || wd.level(id) < View || len(out) >= enough {
+				continue
+			}
+			out = append(out, SearchResult{PageID: id, SpaceID: wd.space.ID, SpaceKey: wd.space.Key, SpaceName: wd.space.Name, Title: title, Path: wd.shownPath(id), Snippet: snippet(text, q)})
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			fail(w, err, "Search")
+			return
+		}
+		if n < batch {
 			break
 		}
 	}

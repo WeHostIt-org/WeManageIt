@@ -18186,6 +18186,16 @@ pub struct DocsPageInput {
     pub title: ::std::string::String,
 }
 
+/// `DocsPageRestore` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct DocsPageRestore {
+    #[serde(rename = "parentId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parent_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "withParents", skip_serializing_if = "::std::option::Option::is_none")]
+    pub with_parents: ::std::option::Option<bool>,
+}
+
 /// `DocsPageSave` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -18369,8 +18379,12 @@ pub struct DocsSettings {
     pub default_visibility: ::std::string::String,
     #[serde(rename = "maxImageMb")]
     pub max_image_mb: i64,
+    #[serde(rename = "maxPageImagesMb")]
+    pub max_page_images_mb: i64,
     #[serde(rename = "maxPageKb")]
     pub max_page_kb: i64,
+    #[serde(rename = "maxSpaceImagesMb")]
+    pub max_space_images_mb: i64,
     #[serde(rename = "updatedAt")]
     pub updated_at: ::std::string::String,
     #[serde(rename = "updatedBy")]
@@ -18391,8 +18405,12 @@ pub struct DocsSettingsInput {
     pub default_visibility: ::std::string::String,
     #[serde(rename = "maxImageMb")]
     pub max_image_mb: i64,
+    #[serde(rename = "maxPageImagesMb")]
+    pub max_page_images_mb: i64,
     #[serde(rename = "maxPageKb")]
     pub max_page_kb: i64,
+    #[serde(rename = "maxSpaceImagesMb")]
+    pub max_space_images_mb: i64,
     #[serde(rename = "version")]
     pub version: i64,
 }
@@ -18480,6 +18498,8 @@ pub struct DocsTrashPagesItem {
     pub page_id: ::std::string::String,
     #[serde(rename = "pages")]
     pub pages: i64,
+    #[serde(rename = "parentInTrash")]
+    pub parent_in_trash: bool,
     #[serde(rename = "path")]
     pub path: ::std::string::String,
     #[serde(rename = "spaceId")]
