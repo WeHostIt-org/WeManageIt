@@ -2,6 +2,7 @@ package docs
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -14,26 +15,94 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strings"
+	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
 )
 
-// Attachment is an image pasted or dropped into a page.
+// Attachment is an image or a file stored with a page.
 type Attachment struct {
 	ID          string `json:"id"`
 	URL         string `json:"url"`
 	Name        string `json:"name"`
 	ContentType string `json:"contentType"`
-	Size        int    `json:"size"`
+	// Kind is image (shown on the page) or file (downloaded).
+	Kind   string `json:"kind"`
+	Size   int    `json:"size"`
+	Width  int    `json:"width,omitempty"`
+	Height int    `json:"height,omitempty"`
+	// Optimised says the page shows a smaller copy; ?original=1 serves the
+	// file as uploaded.
+	Optimised bool `json:"optimised"`
+	// Scan is clean (checked by the malware scanner), unscanned (the
+	// scanner could not be reached and uploads were allowed anyway) or
+	// none (no scanner is set).
+	Scan          string    `json:"scan"`
+	CreatedByName string    `json:"createdByName"`
+	CreatedAt     time.Time `json:"createdAt"`
 }
 
 // imageTypes are the images a page may hold, by the type their bytes show
-// (never by the name or the type the browser sent). SVG is not one: it can
-// carry script.
-var imageTypes = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp"}
+// (never by the name or the type the browser sent). SVG is one only when
+// the settings allow it, and only once cleaned (cleanSVG).
+var imageTypes = map[string]string{"image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg"}
+
+// fileKinds are the files pages may hold besides images, by extension,
+// each with the check its bytes must pass. Files are only ever downloaded,
+// never shown in the browser, so what they hold cannot run in the app.
+var fileKinds = map[string]func([]byte) bool{
+	"pdf":        func(b []byte) bool { return bytes.HasPrefix(b, []byte("%PDF-")) },
+	"zip":        isZip,
+	"docx":       isZip,
+	"xlsx":       isZip,
+	"pptx":       isZip,
+	"odt":        isZip,
+	"ods":        isZip,
+	"odp":        isZip,
+	"gz":         func(b []byte) bool { return bytes.HasPrefix(b, []byte{0x1f, 0x8b}) },
+	"7z":         func(b []byte) bool { return bytes.HasPrefix(b, []byte{'7', 'z', 0xbc, 0xaf, 0x27, 0x1c}) },
+	"tar":        func(b []byte) bool { return len(b) > 262 && string(b[257:262]) == "ustar" },
+	"txt":        isText,
+	"md":         isText,
+	"csv":        isText,
+	"json":       isText,
+	"log":        isText,
+	"yaml":       isText,
+	"xml":        isText,
+	"drawio":     isText,
+	"excalidraw": isText,
+}
+
+// defaultFileTypes are the file types a new workspace accepts.
+var defaultFileTypes = []string{"csv", "docx", "json", "log", "md", "ods", "odt", "pdf", "pptx", "txt", "xlsx", "zip"}
+
+func isZip(b []byte) bool { return bytes.HasPrefix(b, []byte("PK\x03\x04")) }
+
+// isText is UTF-8 text without NUL characters.
+func isText(b []byte) bool { return utf8.Valid(b) && !bytes.ContainsRune(b, 0) }
+
+// cleanFileTypes checks and sorts the file types settings name.
+func cleanFileTypes(in []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, t := range in {
+		t = strings.ToLower(strings.TrimPrefix(strings.TrimSpace(t), "."))
+		if _, ok := fileKinds[t]; !ok {
+			return nil, fmt.Errorf("pages cannot hold .%s files", t)
+		}
+		if !seen[t] {
+			seen[t] = true
+			out = append(out, t)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
 
 // cleanName keeps a file name's last part, without control characters,
 // quotes or slashes, at most 200 characters.
@@ -55,8 +124,14 @@ func cleanName(name string) string {
 	return name
 }
 
-// upload stores an image for a page the caller may edit. The body is the
-// image's bytes; name is a query parameter.
+func extOf(name string) string {
+	return strings.ToLower(strings.TrimPrefix(path.Ext(name), "."))
+}
+
+// upload stores an image or a file for a page the caller may edit. The body
+// is the bytes; name is a query parameter. What it is comes from its bytes
+// (images) or its extension and bytes together (files), never from the
+// type the browser sent.
 func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	wd, p, err := m.pageWorld(ctx, m.viewer(r), r.PathValue("id"), Edit)
@@ -68,112 +143,253 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The page is in the trash; restore it first")
 		return
 	}
-	limit := int64(m.settingsOrDefault(ctx).MaxImageMB) << 20
+	st := m.settingsOrDefault(ctx)
+	name := cleanName(r.URL.Query().Get("name"))
+	limit := int64(max(st.MaxImageMB, st.MaxFileMB)) << 20
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit+1))
 	if err != nil || int64(len(data)) > limit {
-		platform.Error(w, 413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", limit>>20))
+		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
 		return
 	}
 	if len(data) == 0 {
-		platform.Error(w, 400, "The image is empty")
+		platform.Error(w, 400, "The file is empty")
 		return
 	}
-	kind := http.DetectContentType(data)
-	if _, ok := imageTypes[kind]; !ok {
-		platform.Error(w, 415, "Pages take PNG, JPEG, GIF and WebP images")
-		return
-	}
-	// The size an image opens to, read from its header: a small file can
-	// open to an image too large for any browser.
-	width, height, err := imageSize(kind, data)
-	if err != nil || width <= 0 || height <= 0 {
-		platform.Error(w, 415, "The image could not be read")
-		return
-	}
-	if width > maxImageSide || height > maxImageSide || width*height > maxImagePixels {
-		platform.Error(w, 413, fmt.Sprintf("Images are at most %d by %d pixels and %d megapixels", maxImageSide, maxImageSide, maxImagePixels/1000000))
-		return
-	}
-	st := m.settingsOrDefault(ctx)
-	sum := sha256.Sum256(data)
-	u := platform.CurrentUser(r)
-	a := Attachment{ID: platform.ID(), Name: cleanName(r.URL.Query().Get("name")), ContentType: kind, Size: len(data)}
+	a := Attachment{ID: platform.ID(), Name: name, Scan: "none"}
 	a.URL = "/api/docs/attachments/" + a.ID
+	var display []byte
+	kind := http.DetectContentType(data)
+	switch {
+	case imageTypes[kind] != "" && kind != "image/svg+xml":
+		if len(data) > st.MaxImageMB<<20 {
+			platform.Error(w, 413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", st.MaxImageMB))
+			return
+		}
+		// The size an image opens to, read from its header: a small file
+		// can open to an image too large for any browser.
+		width, height, err := imageSize(kind, data)
+		if err != nil || width <= 0 || height <= 0 {
+			platform.Error(w, 415, "The image could not be read")
+			return
+		}
+		if width > maxImageSide || height > maxImageSide || width*height > maxImagePixels {
+			platform.Error(w, 413, fmt.Sprintf("Images are at most %d by %d pixels and %d megapixels", maxImageSide, maxImageSide, maxImagePixels/1000000))
+			return
+		}
+		a.Kind, a.ContentType, a.Width, a.Height = "image", kind, width, height
+		if st.OptimiseImages {
+			display = optimise(kind, data, width, height, st.MaxImageWidth)
+		}
+	case extOf(name) == "svg":
+		if !st.SvgImages {
+			platform.Error(w, 415, "SVG pictures are turned off in Docs settings")
+			return
+		}
+		if len(data) > st.MaxImageMB<<20 {
+			platform.Error(w, 413, fmt.Sprintf("Images are at most %d MB, the limit set in Docs settings", st.MaxImageMB))
+			return
+		}
+		clean, err := cleanSVG(data)
+		if err != nil {
+			platform.Error(w, 415, "The SVG picture could not be read: "+err.Error())
+			return
+		}
+		a.Kind, a.ContentType, data = "image", "image/svg+xml", clean
+	default:
+		ext := extOf(name)
+		check := fileKinds[ext]
+		allowed := false
+		for _, t := range st.FileTypes {
+			allowed = allowed || t == ext
+		}
+		if check == nil || !allowed {
+			platform.Error(w, 415, "Pages take PNG, JPEG, GIF and WebP images"+svgNote(st)+" and these files: "+strings.Join(st.FileTypes, ", "))
+			return
+		}
+		if !check(data) {
+			platform.Error(w, 415, fmt.Sprintf("The file's contents are not a .%s file", ext))
+			return
+		}
+		if len(data) > st.MaxFileMB<<20 {
+			platform.Error(w, 413, fmt.Sprintf("Files are at most %d MB, the limit set in Docs settings", st.MaxFileMB))
+			return
+		}
+		a.Kind, a.ContentType = "file", "application/octet-stream"
+	}
+	a.Size = len(data)
+	if st.ScannerAddress != "" {
+		found, err := scanBytes(ctx, st.ScannerAddress, data)
+		switch {
+		case err != nil && st.ScannerRequired:
+			platform.Audit(m.DB, r, "docs.attachment.scan", p.ID, "failure")
+			platform.Error(w, 503, "The malware scanner could not be reached, and Docs settings require it; try again later")
+			return
+		case err != nil:
+			a.Scan = "unscanned"
+		case found != "":
+			platform.Audit(m.DB, r, "docs.attachment.refuse", p.ID, "failure")
+			platform.Error(w, 422, "The malware scanner refused this file")
+			return
+		default:
+			a.Scan = "clean"
+		}
+	}
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	displaySha := ""
+	if display != nil {
+		d := sha256.Sum256(display)
+		displaySha = hex.EncodeToString(d[:])
+		a.Optimised = true
+	}
+	u := platform.CurrentUser(r)
 	t := tenantOf(ctx)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if err := lockSpace(ctx, tx, wd.space.ID); err != nil {
 			return err
 		}
+		var live bool
+		if err := tx.QueryRow(ctx, `SELECT deleted_at IS NULL FROM docs_pages WHERE tenant_id=$1 AND id=$2`, t, p.ID).Scan(&live); err != nil {
+			return err
+		}
+		if !live {
+			return refuse(409, "The page was moved to the trash meanwhile")
+		}
 		var onPage, inSpace int64
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(size) FILTER (WHERE page_id=$3),0),COALESCE(sum(size),0) FROM docs_attachments WHERE tenant_id=$1 AND space_id=$2`, t, wd.space.ID, p.ID).Scan(&onPage, &inSpace); err != nil {
 			return err
 		}
-		if onPage+int64(len(data)) > int64(st.MaxPageImagesMB)<<20 {
-			return refuse(413, fmt.Sprintf("This page's images would pass %d MB, the limit per page set in Docs settings", st.MaxPageImagesMB))
+		if onPage+int64(a.Size) > int64(st.MaxPageImagesMB)<<20 {
+			return refuse(413, fmt.Sprintf("This page's attachments would pass %d MB, the limit per page set in Docs settings", st.MaxPageImagesMB))
 		}
-		if inSpace+int64(len(data)) > int64(st.MaxSpaceImagesMB)<<20 {
-			return refuse(413, fmt.Sprintf("This space's images would pass %d MB, the limit per space set in Docs settings", st.MaxSpaceImagesMB))
+		if inSpace+int64(a.Size) > int64(st.MaxSpaceImagesMB)<<20 {
+			return refuse(413, fmt.Sprintf("This space's attachments would pass %d MB, the limit per space set in Docs settings", st.MaxSpaceImagesMB))
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO docs_attachments(id,tenant_id,space_id,page_id,name,content_type,size,sha256,data,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-			a.ID, t, wd.space.ID, p.ID, a.Name, a.ContentType, a.Size, hex.EncodeToString(sum[:]), data, u.ID, u.Username)
+		// The same bytes are stored once per tenant, however many pages
+		// hold them; each attachment still counts in full towards limits.
+		if err := putBlob(ctx, tx, t, sha, data); err != nil {
+			return err
+		}
+		if display != nil {
+			if err := putBlob(ctx, tx, t, displaySha, display); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO docs_attachments(id,tenant_id,space_id,page_id,name,content_type,size,sha256,kind,display_sha256,width,height,scan,created_by,created_by_name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+			a.ID, t, wd.space.ID, p.ID, a.Name, a.ContentType, a.Size, sha, a.Kind, displaySha, a.Width, a.Height, a.Scan, u.ID, u.Username)
 		return err
 	})
 	if err != nil {
-		fail(w, err, "Image")
+		fail(w, err, "Attachment")
 		return
 	}
+	a.CreatedByName, a.CreatedAt = u.Username, m.now()
 	platform.Audit(m.DB, r, "docs.attachment.create", p.ID, "success")
 	platform.JSON(w, 201, a)
 }
 
-// attachment serves an image to people who may read its page. It is
-// served as the image type its bytes showed when stored, never sniffed,
-// and sandboxed, so even a browser opening it directly runs nothing.
+func svgNote(st Settings) string {
+	if st.SvgImages {
+		return ", SVG pictures"
+	}
+	return ""
+}
+
+func putBlob(ctx context.Context, tx pgx.Tx, t int64, sha string, data []byte) error {
+	_, err := tx.Exec(ctx, `INSERT INTO docs_blobs(tenant_id,sha256,size,data) VALUES($1,$2,$3,$4) ON CONFLICT(tenant_id,sha256) DO NOTHING`, t, sha, len(data), data)
+	return err
+}
+
+// attachments lists a page's images and files for people who may read it.
+func (m *Module) attachments(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	_, p, err := m.pageWorld(ctx, m.viewer(r), r.PathValue("id"), View)
+	if err != nil {
+		fail(w, err, "Page")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,content_type,kind,size,width,height,display_sha256<>'',scan,created_by_name,created_at FROM docs_attachments WHERE tenant_id=$1 AND page_id=$2 ORDER BY created_at,id LIMIT 1000`, tenantOf(ctx), p.ID)
+	if err != nil {
+		fail(w, err, "Attachments")
+		return
+	}
+	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Attachment, error) {
+		var a Attachment
+		err := row.Scan(&a.ID, &a.Name, &a.ContentType, &a.Kind, &a.Size, &a.Width, &a.Height, &a.Optimised, &a.Scan, &a.CreatedByName, &a.CreatedAt)
+		a.URL = "/api/docs/attachments/" + a.ID
+		return a, err
+	})
+	if err != nil {
+		fail(w, err, "Attachments")
+		return
+	}
+	platform.JSON(w, 200, out)
+}
+
+// attachment serves an attachment to people who may read its page. Images
+// are served as the type their bytes showed when stored, never sniffed, and
+// sandboxed, so even a browser opening one directly runs nothing; files
+// are always downloads.
 func (m *Module) attachment(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := r.PathValue("id")
 	if !uuidPattern.MatchString(id) {
-		platform.Error(w, 404, "Image not found")
+		platform.Error(w, 404, "Attachment not found")
 		return
 	}
-	// Rights first: the image's bytes are read only for people who may
-	// read its page.
-	var page string
-	err := m.DB.QueryRow(ctx, `SELECT page_id::text FROM docs_attachments WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id).Scan(&page)
+	// Rights first: the bytes are read only for people who may read the
+	// page.
+	var page, name, kind, contentType, sha, displaySha string
+	err := m.DB.QueryRow(ctx, `SELECT page_id::text,name,kind,content_type,sha256,display_sha256 FROM docs_attachments WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id).Scan(&page, &name, &kind, &contentType, &sha, &displaySha)
 	if errors.Is(err, pgx.ErrNoRows) {
-		platform.Error(w, 404, "Image not found")
+		platform.Error(w, 404, "Attachment not found")
 		return
 	}
 	if err != nil {
-		fail(w, err, "Image")
+		fail(w, err, "Attachment")
 		return
 	}
 	if _, _, err := m.pageWorld(ctx, m.viewer(r), page, View); err != nil {
-		platform.Error(w, 404, "Image not found")
+		platform.Error(w, 404, "Attachment not found")
 		return
 	}
-	var name, kind string
+	want := sha
+	if displaySha != "" && r.URL.Query().Get("original") != "1" {
+		want = displaySha
+	}
 	var data []byte
-	if err := m.DB.QueryRow(ctx, `SELECT name,content_type,data FROM docs_attachments WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id).Scan(&name, &kind, &data); err != nil {
-		fail(w, err, "Image")
-		return
+	err = m.DB.QueryRow(ctx, `SELECT data FROM docs_blobs WHERE tenant_id=$1 AND sha256=$2`, tenantOf(ctx), want).Scan(&data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Stored before DW2, with the attachment itself.
+		err = m.DB.QueryRow(ctx, `SELECT data FROM docs_attachments WHERE tenant_id=$1 AND id=$2 AND data IS NOT NULL`, tenantOf(ctx), id).Scan(&data)
 	}
-	if _, ok := imageTypes[kind]; !ok {
-		platform.Error(w, 404, "Image not found")
+	if err != nil {
+		fail(w, err, "Attachment")
 		return
 	}
 	h := w.Header()
-	h.Set("Content-Type", kind)
 	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
 	h.Set("Cache-Control", "private, max-age=300")
-	h.Set("Content-Disposition", "inline; filename=\"image."+imageTypes[kind]+"\"; filename*=UTF-8''"+url.PathEscape(name))
+	if kind == "file" || imageTypes[contentType] == "" {
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Disposition", "attachment; filename=\"download\"; filename*=UTF-8''"+url.PathEscape(name))
+	} else {
+		if want == displaySha && displaySha != "" {
+			contentType = http.DetectContentType(data)
+		}
+		h.Set("Content-Type", contentType)
+		h.Set("Content-Disposition", "inline; filename=\"image."+imageTypes[contentType]+"\"; filename*=UTF-8''"+url.PathEscape(name))
+	}
 	_, _ = w.Write(data)
 }
 
 const (
 	maxImageSide   = 20000
 	maxImagePixels = 40000000
+	// maxOptimisePixels is the largest image a smaller copy is made of:
+	// decoding takes four bytes a pixel.
+	maxOptimisePixels = 16000000
 )
 
 // imageSize reads an image's width and height from its header, without

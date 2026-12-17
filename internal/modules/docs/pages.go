@@ -45,6 +45,12 @@ type Page struct {
 	Breadcrumbs []Crumb `json:"breadcrumbs"`
 	// HasDraft says the caller has an autosaved draft of it.
 	HasDraft bool `json:"hasDraft"`
+	// Tags, the owner and the review-by date (YYYY-MM-DD) are the page's
+	// properties.
+	Tags      []string `json:"tags"`
+	OwnerID   string   `json:"ownerId,omitempty"`
+	OwnerName string   `json:"ownerName,omitempty"`
+	ReviewBy  string   `json:"reviewBy,omitempty"`
 }
 
 // Crumb is a page above another.
@@ -100,11 +106,11 @@ type Conflict struct {
 	Current Page   `json:"current"`
 }
 
-const pageColumns = `id::text,space_id::text,COALESCE(parent_id::text,''),slug,title,body,revision,position,created_by_name,created_at,updated_by_name,updated_at,deleted_at`
+const pageColumns = `id::text,space_id::text,COALESCE(parent_id::text,''),slug,title,body,revision,position,created_by_name,created_at,updated_by_name,updated_at,deleted_at,tags,owner_id,owner_name,COALESCE(to_char(review_by,'YYYY-MM-DD'),'')`
 
 func scanPage(row pgx.Row) (Page, error) {
 	var p Page
-	err := row.Scan(&p.ID, &p.SpaceID, &p.ParentID, &p.Slug, &p.Title, &p.Body, &p.Revision, &p.Position, &p.CreatedByName, &p.CreatedAt, &p.UpdatedByName, &p.UpdatedAt, &p.DeletedAt)
+	err := row.Scan(&p.ID, &p.SpaceID, &p.ParentID, &p.Slug, &p.Title, &p.Body, &p.Revision, &p.Position, &p.CreatedByName, &p.CreatedAt, &p.UpdatedByName, &p.UpdatedAt, &p.DeletedAt, &p.Tags, &p.OwnerID, &p.OwnerName, &p.ReviewBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, errNotFound
 	}
@@ -156,7 +162,7 @@ func (w *world) fill(p *Page) {
 func (m *Module) settingsOrDefault(ctx context.Context) Settings {
 	s, err := m.settings(ctx)
 	if err != nil {
-		return Settings{MaxPageKB: 1024, MaxImageMB: 5, MaxPageImagesMB: 50, MaxSpaceImagesMB: 1024, AutosaveSeconds: 5}
+		return Settings{MaxPageKB: 1024, MaxImageMB: 5, MaxPageImagesMB: 50, MaxSpaceImagesMB: 1024, AutosaveSeconds: 5, SearchLanguage: "simple", TocMinHeadings: 3, FileTypes: defaultFileTypes, MaxFileMB: 25, SvgImages: true, OptimiseImages: true, MaxImageWidth: 2400, ScannerRequired: true}
 	}
 	return s
 }
@@ -394,8 +400,10 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 			id, t, wd.space.ID, parent, in.Slug, in.Title, in.Body, u.ID, u.Username); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7)`, id, t, in.Title, in.Slug, in.Body, u.ID, u.Username)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7)`, id, t, in.Title, in.Slug, in.Body, u.ID, u.Username); err != nil {
+			return err
+		}
+		return refreshLinks(ctx, tx, t, wd.space.ID, id, in.Body)
 	})
 	if uniqueViolation(err) {
 		platform.Error(w, 409, slugTaken)
@@ -421,7 +429,7 @@ func recordRedirects(ctx context.Context, tx pgx.Tx, wd *world, ids []string) er
 		if n := wd.nodes[id]; n == nil || n.Deleted {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO docs_redirects(space_id,tenant_id,path,page_id) VALUES($1,$2,$3,$4) ON CONFLICT(space_id,path) DO UPDATE SET page_id=EXCLUDED.page_id,created_at=now()`,
+		if _, err := tx.Exec(ctx, `INSERT INTO docs_redirects(space_id,tenant_id,path,page_id) VALUES($1,$2,$3,$4) ON CONFLICT(space_id,path) DO UPDATE SET page_id=EXCLUDED.page_id,created_at=now() WHERE NOT docs_redirects.alias`,
 			wd.space.ID, tenantOf(ctx), wd.path(id), id); err != nil {
 			return err
 		}
@@ -494,8 +502,10 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 			p.ID, t, cur.Revision+1, in.Title, in.Slug, in.Body, strings.TrimSpace(in.Note), u.ID, u.Username); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM docs_drafts WHERE tenant_id=$1 AND page_id=$2 AND user_id=$3`, t, p.ID, u.ID)
-		return err
+		if _, err = tx.Exec(ctx, `DELETE FROM docs_drafts WHERE tenant_id=$1 AND page_id=$2 AND user_id=$3`, t, p.ID, u.ID); err != nil {
+			return err
+		}
+		return refreshLinks(ctx, tx, t, wd.space.ID, p.ID, in.Body)
 	})
 	if uniqueViolation(err) {
 		platform.Error(w, 409, slugTaken)

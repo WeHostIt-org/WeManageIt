@@ -24,12 +24,34 @@ type Settings struct {
 	MaxImageMB        int    `json:"maxImageMb"`
 	// MaxPageImagesMB and MaxSpaceImagesMB cap the images one page and one
 	// space hold in all.
-	MaxPageImagesMB  int       `json:"maxPageImagesMb"`
-	MaxSpaceImagesMB int       `json:"maxSpaceImagesMb"`
-	AutosaveSeconds  int       `json:"autosaveSeconds"`
-	Version          int       `json:"version"`
-	UpdatedBy        string    `json:"updatedBy"`
-	UpdatedAt        time.Time `json:"updatedAt"`
+	MaxPageImagesMB  int `json:"maxPageImagesMb"`
+	MaxSpaceImagesMB int `json:"maxSpaceImagesMb"`
+	AutosaveSeconds  int `json:"autosaveSeconds"`
+	// SearchLanguage is the language search reads words in (stemming and
+	// stop words); simple reads every word as written.
+	SearchLanguage string `json:"searchLanguage"`
+	// TocMinHeadings is how many headings a page needs before it shows
+	// On This Page (0: never).
+	TocMinHeadings int `json:"tocMinHeadings"`
+	// FileTypes are the kinds of file (by extension) pages may hold besides
+	// images; MaxFileMB is the largest.
+	FileTypes []string `json:"fileTypes"`
+	MaxFileMB int      `json:"maxFileMb"`
+	// SvgImages lets pages hold SVG pictures, cleaned of anything active.
+	SvgImages bool `json:"svgImages"`
+	// OptimiseImages stores a smaller copy of large PNG and JPEG images,
+	// at most MaxImageWidth wide and without their metadata, to show on
+	// the page; the original stays available.
+	OptimiseImages bool `json:"optimiseImages"`
+	MaxImageWidth  int  `json:"maxImageWidth"`
+	// ScannerAddress is a malware scanner (clamd, host:port) every upload
+	// is checked with; empty for none. ScannerRequired refuses uploads
+	// while the scanner cannot be reached.
+	ScannerAddress  string    `json:"scannerAddress"`
+	ScannerRequired bool      `json:"scannerRequired"`
+	Version         int       `json:"version"`
+	UpdatedBy       string    `json:"updatedBy"`
+	UpdatedAt       time.Time `json:"updatedAt"`
 	// CanCreateSpaces and CanManage describe the caller.
 	CanCreateSpaces bool `json:"canCreateSpaces"`
 	CanManage       bool `json:"canManage"`
@@ -37,15 +59,27 @@ type Settings struct {
 
 // SettingsInput changes the settings.
 type SettingsInput struct {
-	CreateRole        string `json:"createRole"`
-	DefaultVisibility string `json:"defaultVisibility"`
-	MaxPageKB         int    `json:"maxPageKb"`
-	MaxImageMB        int    `json:"maxImageMb"`
-	MaxPageImagesMB   int    `json:"maxPageImagesMb"`
-	MaxSpaceImagesMB  int    `json:"maxSpaceImagesMb"`
-	AutosaveSeconds   int    `json:"autosaveSeconds"`
-	Version           int    `json:"version"`
+	CreateRole        string   `json:"createRole"`
+	DefaultVisibility string   `json:"defaultVisibility"`
+	MaxPageKB         int      `json:"maxPageKb"`
+	MaxImageMB        int      `json:"maxImageMb"`
+	MaxPageImagesMB   int      `json:"maxPageImagesMb"`
+	MaxSpaceImagesMB  int      `json:"maxSpaceImagesMb"`
+	AutosaveSeconds   int      `json:"autosaveSeconds"`
+	SearchLanguage    string   `json:"searchLanguage"`
+	TocMinHeadings    int      `json:"tocMinHeadings"`
+	FileTypes         []string `json:"fileTypes"`
+	MaxFileMB         int      `json:"maxFileMb"`
+	SvgImages         bool     `json:"svgImages"`
+	OptimiseImages    bool     `json:"optimiseImages"`
+	MaxImageWidth     int      `json:"maxImageWidth"`
+	ScannerAddress    string   `json:"scannerAddress"`
+	ScannerRequired   bool     `json:"scannerRequired"`
+	Version           int      `json:"version"`
 }
+
+// searchLanguages are the languages search may read words in.
+var searchLanguages = map[string]bool{"simple": true, "english": true, "danish": true, "dutch": true, "finnish": true, "french": true, "german": true, "italian": true, "norwegian": true, "portuguese": true, "spanish": true, "swedish": true}
 
 func roleRank(role string) int {
 	return map[string]int{"viewer": 1, "operator": 2, "admin": 3}[role]
@@ -57,8 +91,10 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return Settings{}, err
 	}
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT create_role,default_visibility,max_page_kb,max_image_mb,max_page_images_mb,max_space_images_mb,autosave_seconds,version,updated_by,updated_at FROM docs_settings WHERE tenant_id=$1`, t).
-		Scan(&s.CreateRole, &s.DefaultVisibility, &s.MaxPageKB, &s.MaxImageMB, &s.MaxPageImagesMB, &s.MaxSpaceImagesMB, &s.AutosaveSeconds, &s.Version, &s.UpdatedBy, &s.UpdatedAt)
+	err := m.DB.QueryRow(ctx, `SELECT create_role,default_visibility,max_page_kb,max_image_mb,max_page_images_mb,max_space_images_mb,autosave_seconds,version,updated_by,updated_at,
+ search_language,toc_min_headings,file_types,max_file_mb,svg_images,optimise_images,max_image_width,scanner_address,scanner_required FROM docs_settings WHERE tenant_id=$1`, t).
+		Scan(&s.CreateRole, &s.DefaultVisibility, &s.MaxPageKB, &s.MaxImageMB, &s.MaxPageImagesMB, &s.MaxSpaceImagesMB, &s.AutosaveSeconds, &s.Version, &s.UpdatedBy, &s.UpdatedAt,
+			&s.SearchLanguage, &s.TocMinHeadings, &s.FileTypes, &s.MaxFileMB, &s.SvgImages, &s.OptimiseImages, &s.MaxImageWidth, &s.ScannerAddress, &s.ScannerRequired)
 	return s, err
 }
 
@@ -108,19 +144,55 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	case in.AutosaveSeconds < 2 || in.AutosaveSeconds > 120:
 		platform.Error(w, 400, "autosaveSeconds is between 2 and 120")
 		return
-	}
-	if _, err := m.settings(r.Context()); err != nil {
-		fail(w, err, "Settings")
+	case !searchLanguages[in.SearchLanguage]:
+		platform.Error(w, 400, "searchLanguage is not one search can read")
+		return
+	case in.TocMinHeadings < 0 || in.TocMinHeadings > 20:
+		platform.Error(w, 400, "tocMinHeadings is between 0 and 20")
+		return
+	case in.MaxFileMB < 1 || in.MaxFileMB > 100:
+		platform.Error(w, 400, "maxFileMb is between 1 and 100")
+		return
+	case in.MaxImageWidth < 640 || in.MaxImageWidth > 8000:
+		platform.Error(w, 400, "maxImageWidth is between 640 and 8000")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE docs_settings SET create_role=$2,default_visibility=$3,max_page_kb=$4,max_image_mb=$5,autosave_seconds=$6,version=version+1,updated_by=$7,updated_at=now(),max_page_images_mb=$9,max_space_images_mb=$10
- WHERE tenant_id=$1 AND version=$8`, tenantOf(r.Context()), in.CreateRole, in.DefaultVisibility, in.MaxPageKB, in.MaxImageMB, in.AutosaveSeconds, platform.CurrentUser(r).Username, in.Version, in.MaxPageImagesMB, in.MaxSpaceImagesMB)
+	types, err := cleanFileTypes(in.FileTypes)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	scanner := strings.TrimSpace(in.ScannerAddress)
+	if err := checkScannerAddress(scanner); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	before, err := m.settings(r.Context())
 	if err != nil {
 		fail(w, err, "Settings")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		platform.Error(w, 409, "Someone else changed the Docs settings; reload and try again")
+	t := tenantOf(r.Context())
+	err = pgx.BeginFunc(r.Context(), m.DB, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(r.Context(), `UPDATE docs_settings SET create_role=$2,default_visibility=$3,max_page_kb=$4,max_image_mb=$5,autosave_seconds=$6,version=version+1,updated_by=$7,updated_at=now(),max_page_images_mb=$9,max_space_images_mb=$10,
+ search_language=$11,toc_min_headings=$12,file_types=$13,max_file_mb=$14,svg_images=$15,optimise_images=$16,max_image_width=$17,scanner_address=$18,scanner_required=$19
+ WHERE tenant_id=$1 AND version=$8`, t, in.CreateRole, in.DefaultVisibility, in.MaxPageKB, in.MaxImageMB, in.AutosaveSeconds, platform.CurrentUser(r).Username, in.Version, in.MaxPageImagesMB, in.MaxSpaceImagesMB,
+			in.SearchLanguage, in.TocMinHeadings, types, in.MaxFileMB, in.SvgImages, in.OptimiseImages, in.MaxImageWidth, scanner, in.ScannerRequired)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return refuse(409, "Someone else changed the Docs settings; reload and try again")
+		}
+		// A new search language reads every page again (the trigger runs
+		// when the title is set, even to itself).
+		if before.SearchLanguage != in.SearchLanguage {
+			_, err = tx.Exec(r.Context(), `UPDATE docs_pages SET title=title WHERE tenant_id=$1`, t)
+		}
+		return err
+	})
+	if err != nil {
+		fail(w, err, "Settings")
 		return
 	}
 	platform.Audit(m.DB, r, "docs.settings.update", "docs", "success")
