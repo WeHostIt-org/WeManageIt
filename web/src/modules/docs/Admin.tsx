@@ -6,17 +6,24 @@ import {
   Empty,
   ErrorBox,
   Field,
+  Modal,
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
 import { Ago, Facts, Panel } from "../../components/workspace";
 import {
+  accessLabels,
   visibilityLabels,
   type DocsSettings,
+  type Rule,
+  type Rules,
   type Space,
   type Trash as TrashList,
+  type TrashItem,
+  type TreeNode,
 } from "./model";
-import { docsSettings, Notice, SpaceIcon } from "./ui";
+import { flatten } from "./Panels";
+import { canEdit, docsSettings, errorOf, Notice, SpaceIcon } from "./ui";
 import "./docs.css";
 
 /** DocsTrash lists deleted spaces and pages the person may restore.
@@ -46,14 +53,23 @@ export function DocsTrash() {
       setError(message(e));
     }
   }
-  async function restorePage(id: string, title: string) {
+  const [placing, setPlacing] = useState<TrashItem | null>(null);
+  async function restorePage(
+    id: string,
+    title: string,
+    how?: { withParents?: boolean; parentId?: string },
+  ) {
     setError("");
     try {
-      await api(`/docs/pages/${id}/restore`, "POST");
+      await api(`/docs/pages/${id}/restore`, "POST", how);
       setRestored(`Restored “${title}”.`);
+      setPlacing(null);
       await load();
     } catch (e) {
       setError(message(e));
+      // The page above it went to the trash meanwhile: show the choices.
+      if ((errorOf(e).body as { code?: string })?.code === "parent_in_trash")
+        await load();
     }
   }
   return (
@@ -147,11 +163,36 @@ export function DocsTrash() {
                           {p.deletedBy ? ` by ${p.deletedBy}` : ""}
                         </td>
                         <td className="docs-cell-actions">
-                          <Button
-                            onClick={() => restorePage(p.pageId, p.title)}
-                          >
-                            Restore
-                          </Button>
+                          {p.parentInTrash ? (
+                            <div>
+                              <small className="docs-cell-sub">
+                                The page above it is in the trash too.
+                              </small>
+                              <div className="docs-actions">
+                                <Button
+                                  onClick={() =>
+                                    restorePage(p.pageId, p.title, {
+                                      withParents: true,
+                                    })
+                                  }
+                                >
+                                  Restore With Its Parents
+                                </Button>
+                                <button
+                                  type="button"
+                                  onClick={() => setPlacing(p)}
+                                >
+                                  Choose a Place
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <Button
+                              onClick={() => restorePage(p.pageId, p.title)}
+                            >
+                              Restore
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -165,7 +206,119 @@ export function DocsTrash() {
       <p className="help-text">
         <a href="#docs/">Back to Spaces</a>
       </p>
+      {placing && (
+        <RestorePlace
+          item={placing}
+          onClose={() => setPlacing(null)}
+          onRestore={(parentId) =>
+            restorePage(placing.pageId, placing.title, { parentId })
+          }
+        />
+      )}
     </div>
+  );
+}
+
+const ruleWords = (r: Rule) =>
+  (r.principalKind === "everyone"
+    ? "Everyone"
+    : `${r.principalKind === "group" ? "Group" : "Person"} ${r.principalName || r.principalId}`) +
+  ": " +
+  accessLabels[r.access];
+
+/** RestorePlace restores a page whose parent is in the trash at a place
+ * chosen for it, showing the rights it inherits now and would inherit
+ * there, since that is what such a restore changes. */
+function RestorePlace({
+  item,
+  onClose,
+  onRestore,
+}: {
+  item: TrashItem;
+  onClose: () => void;
+  onRestore: (parentId: string) => Promise<void>;
+}) {
+  const [tree, setTree] = useState<TreeNode[] | null>(null);
+  const [parent, setParent] = useState("");
+  const [now, setNow] = useState<Rule[] | null | "hidden">(null);
+  const [there, setThere] = useState<Rule[] | null | "hidden">(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<TreeNode[]>(`/docs/spaces/${item.spaceId}/tree`)
+      .then(setTree)
+      .catch((e) => setError(message(e)));
+    api<Rules>(`/docs/pages/${item.pageId}/permissions`)
+      .then((r) => setNow(r.inherited))
+      .catch(() => setNow("hidden"));
+  }, [item.spaceId, item.pageId]);
+  useEffect(() => {
+    setThere(null);
+    const url = parent
+      ? `/docs/pages/${parent}/permissions`
+      : `/docs/spaces/${item.spaceId}/permissions`;
+    api<Rules>(url)
+      .then((r) => setThere(parent ? [...r.inherited, ...r.rules] : r.rules))
+      .catch(() => setThere("hidden"));
+  }, [parent, item.spaceId]);
+  const list = (rules: Rule[] | null | "hidden", label: string) =>
+    rules === null ? (
+      <LoadingPlaceholder label={`Loading ${label}`} kind="list" />
+    ) : rules === "hidden" ? (
+      <p className="docs-muted">
+        Only administrators of the page and of that place see these rights.
+      </p>
+    ) : rules.length === 0 ? (
+      <p className="docs-muted">None: the space's visibility decides.</p>
+    ) : (
+      <ul className="docs-rule-list">
+        {rules.map((r, i) => (
+          <li key={i}>{ruleWords(r)}</li>
+        ))}
+      </ul>
+    );
+  async function restore() {
+    setBusy(true);
+    setError("");
+    try {
+      await onRestore(parent);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title={`Restore “${item.title}” Elsewhere`} onClose={onClose}>
+      <ErrorBox error={error} />
+      <p className="docs-muted">
+        The page above it is in the trash. Restoring it elsewhere means it no
+        longer inherits that page's rights, so it needs Admin on the page and on
+        the new place.
+      </p>
+      <Field label="Under">
+        <select value={parent} onChange={(e) => setParent(e.target.value)}>
+          <option value="">Top of {item.spaceName}</option>
+          {(tree ? flatten(tree) : [])
+            .filter(({ node }) => canEdit(node.access))
+            .map(({ node, depth }) => (
+              <option key={node.id} value={node.id}>
+                {"\u2003".repeat(depth + 1) + node.title}
+              </option>
+            ))}
+        </select>
+      </Field>
+      <h3 className="docs-subhead">Rights It Inherits Now</h3>
+      {list(now, "the rights it inherits now")}
+      <h3 className="docs-subhead">Rights It Would Inherit There</h3>
+      {list(there, "the rights of that place")}
+      <div className="form-actions">
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+        <Button className="primary" busy={busy} onClick={() => void restore()}>
+          Restore Here
+        </Button>
+      </div>
+    </Modal>
   );
 }
 
@@ -201,6 +354,8 @@ export function DocsSettingsPage() {
         defaultVisibility: form.defaultVisibility,
         maxPageKb: form.maxPageKb,
         maxImageMb: form.maxImageMb,
+        maxPageImagesMb: form.maxPageImagesMb,
+        maxSpaceImagesMb: form.maxSpaceImagesMb,
         autosaveSeconds: form.autosaveSeconds,
         version: form.version,
       });
@@ -214,8 +369,15 @@ export function DocsSettingsPage() {
       setBusy(false);
     }
   }
-  const num = (k: "maxPageKb" | "maxImageMb" | "autosaveSeconds", v: string) =>
-    form && setForm({ ...form, [k]: Number(v) });
+  const num = (
+    k:
+      | "maxPageKb"
+      | "maxImageMb"
+      | "maxPageImagesMb"
+      | "maxSpaceImagesMb"
+      | "autosaveSeconds",
+    v: string,
+  ) => form && setForm({ ...form, [k]: Number(v) });
   return (
     <div className="docs-page">
       <SectionTitle
@@ -236,6 +398,8 @@ export function DocsSettingsPage() {
               ["New Spaces Start As", visibilityLabels[s.defaultVisibility]],
               ["Largest Page", `${s.maxPageKb} KB of text`],
               ["Largest Image", `${s.maxImageMb} MB`],
+              ["Images per Page", `${s.maxPageImagesMb} MB in all`],
+              ["Images per Space", `${s.maxSpaceImagesMb} MB in all`],
               ["Draft Autosave", `Every ${s.autosaveSeconds} seconds`],
             ]}
           />
@@ -293,6 +457,30 @@ export function DocsSettingsPage() {
                 max={20}
                 value={form.maxImageMb}
                 onChange={(e) => num("maxImageMb", e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Images per Page (MB in All)"
+              hint="1 to 1024. Uploads that would pass it are refused."
+            >
+              <input
+                type="number"
+                min={1}
+                max={1024}
+                value={form.maxPageImagesMb}
+                onChange={(e) => num("maxPageImagesMb", e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Images per Space (MB in All)"
+              hint="10 to 102400, and at least the images per page."
+            >
+              <input
+                type="number"
+                min={10}
+                max={102400}
+                value={form.maxSpaceImagesMb}
+                onChange={(e) => num("maxSpaceImagesMb", e.target.value)}
               />
             </Field>
             <Field label="Draft Autosave (Seconds)" hint="2 to 120.">

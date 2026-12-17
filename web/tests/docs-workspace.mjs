@@ -126,6 +126,118 @@ try {
     page.getByRole("heading", { name: "Restarts", level: 1 }),
   ).toBeVisible();
 
+  // A stale draft restored later keeps what others saved since: the
+  // version it began from is the common ancestor.
+  {
+    // (Saving drops the saver's own draft, so the draft is written after
+    // the save, from the revision before it.)
+    const cur = await request(`/docs/pages/${resolved.pageId}`);
+    await request(`/docs/pages/${resolved.pageId}`, "PUT", {
+      title: cur.title,
+      slug: cur.slug,
+      body: "Saved by someone else.\n\n" + cur.body,
+      baseRevision: cur.revision,
+    });
+    await request(`/docs/pages/${resolved.pageId}/draft`, "PUT", {
+      title: cur.title,
+      body: cur.body + "\n\nDraft line.",
+      baseRevision: cur.revision,
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Restore Draft" }).click();
+    const text = await area.inputValue();
+    assert.match(text, /Saved by someone else/);
+    assert.match(text, /Draft line/);
+    await page.getByRole("button", { name: "Save Page" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Restarts", level: 1 }),
+    ).toBeVisible();
+  }
+
+  // Visual mode changes only the block edited; a block it cannot carry
+  // over unchanged is read-only, with Edit In Write.
+  {
+    const tricky = [
+      "Intro paragraph.",
+      "",
+      "| Left | Right |",
+      "| :--- | ---: |",
+      "| a | b |",
+      "",
+      "- one",
+      "",
+      "  ```bash",
+      "  echo hi",
+      "  ```",
+      "- two",
+      "",
+      "\\- not a list",
+      "",
+      "<https://example.com/docs>",
+      "",
+    ].join("\n");
+    const cur = await request(`/docs/pages/${resolved.pageId}`);
+    await request(`/docs/pages/${resolved.pageId}`, "PUT", {
+      title: cur.title,
+      slug: cur.slug,
+      body: tricky,
+      baseRevision: cur.revision,
+    });
+    await page.reload();
+    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("radio", { name: "Visual" }).click();
+    await expect(page.locator(".docs-vblock-fixed")).toHaveCount(1);
+    await page.locator('.docs-visual [data-block="0"] p').click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" Edited.");
+    await page.getByRole("radio", { name: "Write" }).click();
+    assert.equal(
+      await area.inputValue(),
+      tricky.replace("Intro paragraph.", "Intro paragraph. Edited."),
+    );
+    await page.getByRole("radio", { name: "Visual" }).click();
+    await page.getByRole("button", { name: "Edit In Write" }).click();
+    await expect(page.getByRole("radio", { name: "Write" })).toBeChecked();
+    await page.getByRole("button", { name: "Save Page" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Restarts", level: 1 }),
+    ).toBeVisible();
+    const saved = await request(`/docs/pages/${resolved.pageId}`);
+    assert.equal(
+      saved.body,
+      tricky.replace("Intro paragraph.", "Intro paragraph. Edited."),
+    );
+  }
+
+  // A page whose parent is in the trash comes back with its parents.
+  {
+    const parent = await request("/docs/pages", "POST", {
+      spaceId: space.id,
+      title: "Hardware",
+    });
+    const child = await request("/docs/pages", "POST", {
+      spaceId: space.id,
+      parentId: parent.id,
+      title: "Disks",
+    });
+    await request(`/docs/pages/${child.id}`, "DELETE");
+    await request(`/docs/pages/${parent.id}`, "DELETE");
+    await page.goto(base + "/#Docs%20trash");
+    const row = page.getByRole("row", { name: /Disks/ });
+    await expect(
+      row.getByText("The page above it is in the trash too."),
+    ).toBeVisible();
+    await row.getByRole("button", { name: "Restore With Its Parents" }).click();
+    await expect(page.getByText("Restored “Disks”.")).toBeVisible();
+    const back = await request(`/docs/pages/${parent.id}`);
+    assert.ok(!back.deletedAt, "the parent came back too");
+    await page.goto(base + "/#docs/runbook-notes/restarts");
+    await expect(
+      page.getByRole("heading", { name: "Restarts", level: 1 }),
+    ).toBeVisible();
+  }
+
   // Trash keeps the page for restore.
   await page.getByRole("button", { name: /Actions for Restarts/ }).click();
   await page.getByText("Move to Trash", { exact: true }).click();
