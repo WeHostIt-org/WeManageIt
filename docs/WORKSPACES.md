@@ -1,6 +1,6 @@
 # Automation workspaces
 
-Automation workspaces organize Actions (shown as **Scripts** in the sidebar), [Flows](FLOWS.md), [Apps](APPS.md), Procedures, Schedules, [HTTP routes](HTTP-ROUTES.md), [Triggers](TRIGGERS.md), [connection resources](AUTOMATION-RESOURCES.md) and [pipelines](AUTOMATION-PIPELINES.md). Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar.
+Automation workspaces organize Actions (shown as **Scripts** in the sidebar), [Flows](FLOWS.md), [Apps](APPS.md), Procedures, Schedules, [HTTP routes](HTTP-ROUTES.md), [Triggers](TRIGGERS.md), [connection resources](AUTOMATION-RESOURCES.md) and [pipelines](AUTOMATION-PIPELINES.md). Each workspace has its own members, folders, trash and settings. They are separate from the product areas in the header (Overview, Infrastructure, Automation and so on): a workspace is a namespace inside **Automation**, chosen with **Automation workspace** at the top of the Automation sidebar. The **AI Usage** and **AI Evaluations** pages of a workspace are in the [Artificial Intelligence](AI.md) area and show the workspace last chosen in Automation.
 
 The design follows [the Automation workspace design plan](AUTOMATION-DESIGN-PLAN.md). Versions, Git sync, forks and promotion from a development workspace to its production one are described in [Delivery](DELIVERY.md).
 

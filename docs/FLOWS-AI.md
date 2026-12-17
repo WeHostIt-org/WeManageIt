@@ -1,6 +1,6 @@
 # AI in Flows
 
-Graph Flows can use language models: the [AI Agent](flow-nodes/ai-agent.md) node runs a model with tools and memory, [LLM Call](flow-nodes/llm-call.md) asks a model once per item, [MCP Client](flow-nodes/mcp-client.md) gives an agent an MCP server's tools, and the [Chat](flow-nodes/chat-trigger.md) trigger serves a chat page and an embeddable widget. The RAG nodes search your own documents in workspace vector stores, as an agent's retriever too: see [Retrieval in Flows](FLOWS-RAG.md). You bring your own provider key; Core counts every call against the workspace's monthly limits.
+Graph Flows can use language models: the [AI Agent](flow-nodes/ai-agent.md) node runs a model with tools and memory, [LLM Call](flow-nodes/llm-call.md) asks a model once per item, [MCP Client](flow-nodes/mcp-client.md) gives an agent an MCP server's tools, and the [Chat](flow-nodes/chat-trigger.md) trigger serves a chat page and an embeddable widget. The RAG nodes search your own documents in workspace vector stores, as an agent's retriever too: see [Retrieval in Flows](FLOWS-RAG.md). You bring your own provider key; Core counts every call against the workspace's monthly limits. Every call also follows the [AI policy](AI.md): the kill switch, cloud use per provider, the Use AI right and model allow-lists.
 
 ## Providers
 
@@ -43,7 +43,7 @@ Claude models' list prices are built in. Instance administrators can price any m
 
 ### The AI Usage Page
 
-**Automation → AI usage** opens the **AI Usage** page for the workspace chosen in the sidebar. Pick a **Month** to see each provider's spend and tokens against its limits (**Limit reached** once a limit is used up), and the **By Model** and **By Flow** tables. The page updates as calls are made.
+**Artificial Intelligence → Usage** opens the **AI Usage** page (it was under Automation; old links still open it) for the workspace chosen in the sidebar. Pick a **Month** to see each provider's spend and tokens against its limits (**Limit reached** once a limit is used up), and the **By Model** and **By Flow** tables. The page updates as calls are made.
 
 | Who | Can |
 |---|---|
@@ -80,6 +80,7 @@ An AI Agent with memory keeps each session's exchanges in `flow_ai_messages`, en
 - The model can call only the tools connected to its agent, and every tool acts as the run's owner. WeManageIt nodes that make changes always ask for an approval.
 - Tool and MCP results go back to the model as data. A tool result is cut to the agent's limit, 64 KiB by default.
 - Public chats need their token, accept only their allowed origins, are rate-limited per route, address and session, and show tool names but never tool inputs, outputs or errors.
+- A call the [AI policy](AI.md#flows) refuses fails its node with a message that names the policy, for example the kill switch or cloud use.
 - Each node run writes one `ai.call` audit entry with the provider, model, tokens and cost, never the content.
 
 ## API
