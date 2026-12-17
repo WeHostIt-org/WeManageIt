@@ -27,6 +27,8 @@ interface Scoped {
   tier: Tier;
   workspaces: string[];
   domains: string[];
+  /** With workspaces set: whether the tools outside workspaces are allowed. */
+  otherAreas: boolean;
   expiresAt: string;
   createdAt: string;
   lastUsedAt: string | null;
@@ -43,10 +45,28 @@ export interface AccessKey extends Scoped {
 }
 export interface Grant extends Scoped {
   clientId: string;
+  clientKind: "registered" | "metadata";
+  /** The client chose its own name: no one checked it. */
+  clientNamed: boolean;
+}
+/** A registered or metadata OAuth client (administrators). */
+export interface OAuthClient {
+  id: string;
+  kind: "registered" | "metadata";
+  name: string;
+  uri: string;
+  redirectUris: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  grants: number;
 }
 export interface AccessView {
   keys: AccessKey[];
   grants: Grant[];
+  clients: OAuthClient[];
+  /** The caller lacks Use AI or Connect AI Clients: their clients are
+   * paused, not deleted. */
+  paused: boolean;
   all: boolean;
   canConnect: boolean;
   canAct: boolean;
@@ -147,6 +167,21 @@ export function scopeText(list: string[], all: string, titles?: Domain[]) {
   return list
     .map((n) => titles?.find((d) => d.Name === n)?.Title ?? n)
     .join(", ");
+}
+
+/** How an OAuth client is described: a registered client named itself. */
+export function grantSource(g: Pick<Grant, "clientNamed">): string {
+  return g.clientNamed ? "OAuth · name chosen by the client" : "OAuth";
+}
+
+/** A client's workspace scope in words, with the Other Areas switch. */
+export function workspaceScope(
+  s: Pick<Scoped, "workspaces" | "otherAreas">,
+  names?: Map<string, string>,
+): string {
+  if (s.workspaces.length === 0) return "All";
+  const list = s.workspaces.map((id) => names?.get(id) ?? id).join(", ");
+  return s.otherAreas ? `${list}, and other areas` : `${list} only`;
 }
 
 /** Splits an allow-list typed one per line or comma-separated. */
