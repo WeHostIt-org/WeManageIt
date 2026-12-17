@@ -389,6 +389,15 @@ func TestJumpEndToEnd(t *testing.T) {
 	j.call(admin, "POST", "/api/iam/permissions", map[string]any{"principal": "user:" + user, "kind": "server", "target": bastion, "level": "execute", "specific": []string{"terminal"}}, 200)
 	exec(`INSERT INTO workspace_members(workspace_id,user_id,role,added_by) VALUES($1::uuid,$2::uuid,'operator','test') ON CONFLICT DO NOTHING`, ws, user)
 	grant := j.object(admin, "POST", "/api/remote/access", map[string]any{"scope": "folder", "scopeId": folder, "principal": "user:" + user}, 201)["id"].(string)
+	// Which Credential a connection uses, and its workspace, are for
+	// administrators only.
+	if body := j.call(person, "GET", "/api/remote/connections", nil, 200); !bytes.Contains(body, []byte(inside)) ||
+		bytes.Contains(body, []byte(good)) || bytes.Contains(body, []byte(ws)) || bytes.Contains(body, []byte("jump-login")) {
+		t.Fatalf("catalogue for a non-administrator: %s", body)
+	}
+	if body := j.call(person, "GET", "/api/remote/connections/"+inside, nil, 200); bytes.Contains(body, []byte(good)) || bytes.Contains(body, []byte("credential")) {
+		t.Fatalf("connection for a non-administrator: %s", body)
+	}
 	term = launch(person, inside, 201)
 	conn, status = j.attach(person, term["id"].(string))
 	if status != 101 {

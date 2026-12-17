@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
 )
@@ -126,6 +127,14 @@ func cleanText(s string, max int) (string, bool) {
 // v4Compatible and v4Translated are IPv6 forms that carry an IPv4
 // address; the IPv4 address is checked instead.
 var v4Compatible, v4Translated = netip.MustParsePrefix("::/96"), netip.MustParsePrefix("::ffff:0:0:0/96")
+
+// forViewer drops what only administrators see: which Credential a
+// connection logs in with and its workspace.
+func forViewer(c *Connection, u platform.User) {
+	if u.Role != "admin" {
+		c.Workspace, c.Credential, c.CredentialName = "", "", ""
+	}
+}
 
 // CheckHost checks a host a person typed: a DNS name or an IP address,
 // never a URL, port, user, option or shell syntax, and never an address

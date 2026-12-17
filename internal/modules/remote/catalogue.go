@@ -69,6 +69,7 @@ func (m *Module) catalogue(ctx context.Context, u platform.User) (Catalogue, err
 		}
 		finish(&c, servers)
 		c.Favourite = stars[c.ID]
+		forViewer(&c, u)
 		out.Connections = append(out.Connections, c)
 		for _, f := range ancestors(folders, c.FolderID) {
 			shown[f] = true
@@ -142,6 +143,7 @@ func (m *Module) visible(w http.ResponseWriter, r *http.Request) (Connection, bo
 	servers, _, _ := m.agentServers(ctx)
 	finish(&c, servers)
 	c.Favourite = m.favourites(ctx, u.ID)[c.ID]
+	forViewer(&c, u)
 	return c, true
 }
 
