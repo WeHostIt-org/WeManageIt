@@ -57,6 +57,10 @@ The agent never reaches the server itself (loopback, its interface addresses and
 
 Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
 
+## AI Clients
+
+An [AI client](MCP.md#read-tools) with the **Remote Access** domain may list the connections the person may see (`read.config` on Remote connections in the [AI permission rules](AI.md#permissions)), never a credential. AI clients cannot open, change or share connections.
+
 ## API
 
 | Operation | Route |

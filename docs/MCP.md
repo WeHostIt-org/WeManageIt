@@ -120,6 +120,8 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
+| Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
+| Remote Access | `wmi_remote_list_connections`: the remote connections you may see, with the stored credential's name, never the credential |
 | Plans | `wmi_requests_status`: the state of a propose or act request the client made |
 
 The Automation, Cloud, Firewall and Security analytics read tools described below are listed for AI clients too, in their own domains.

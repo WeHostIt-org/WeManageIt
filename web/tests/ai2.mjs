@@ -218,6 +218,20 @@ try {
   });
   assert.equal(after.status(), 401);
 
+  await expect(row).toContainText("name chosen by the client");
+
+  // An administrator deletes the registered client, with a reason.
+  await go(page, "AI tools and access");
+  const client = page.getByRole("row", {
+    name: /Browser Connector.*Registered/,
+  });
+  await expect(client).toContainText("name chosen by the client");
+  await client.getByRole("button", { name: "Delete" }).click();
+  const del = page.getByRole("dialog", { name: "Delete This OAuth Client?" });
+  await del.getByLabel("Reason").fill("Test client");
+  await del.getByRole("button", { name: "Delete" }).click();
+  await expect(del).toBeHidden();
+  await expect(client).toBeHidden();
   // Every page at 390 px, without sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [name, shot, ready] of [

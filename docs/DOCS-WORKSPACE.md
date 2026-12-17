@@ -104,6 +104,10 @@ The search box on **Spaces** searches every space you can read; the one beside a
 - **Images per Space**: 10 to 102400 MB in all (1024 by default), at least the images per page;
 - **Draft Autosave**: every 2 to 120 seconds (5 by default).
 
+## AI Clients
+
+An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text). Secrets in pages are masked. AI clients cannot write, move or delete pages. Keeping restricted spaces from cloud models altogether is not built yet.
+
 ## Tenants
 
 Spaces and pages belong to their tenant and are never visible from another. The Docs workspace is not yet opened to tenants; see [Tenancy](TENANCY.md).

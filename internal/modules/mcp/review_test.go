@@ -350,3 +350,43 @@ func TestRunOutputMasked(t *testing.T) {
 		t.Fatalf("runs list not masked: %s %v", b, err)
 	}
 }
+
+// Docs and Remote access: their read tools go through the Docs and Remote
+// API as the person (whose space, page and connection rules decide), on
+// the areas' own permission nodes, and are masked.
+func TestDocsAndRemoteTools(t *testing.T) {
+	var seen []string
+	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u := platform.ContextUser(r.Context())
+		seen = append(seen, u.ID+" "+r.URL.Path)
+		w.Write([]byte(`{"id":"p1","title":"Runbook","content":"login with password=hunter2abc"}`))
+	})}
+	want := map[string]string{
+		"wmi_docs_list_spaces": "docs/spaces", "wmi_docs_search_pages": "docs/spaces", "wmi_docs_get_page": "docs/spaces",
+		"wmi_remote_list_connections": "remote-access/remote-connections",
+	}
+	req := aiRequest(reviewKey, nil)
+	for _, s := range m.catalog() {
+		node, ok := want[s.Name]
+		if !ok {
+			continue
+		}
+		delete(want, s.Name)
+		if s.Node != node || s.Tier != "read" || s.Cap == "available" {
+			t.Errorf("%s: node %s tier %s cap %s", s.Name, s.Node, s.Tier, s.Cap)
+		}
+		out, err := s.read(m, req, map[string]any{"page": "p1", "q": "runbook"})
+		b, _ := json.Marshal(out)
+		if err != nil || strings.Contains(string(b), "hunter2abc") {
+			t.Errorf("%s: %s %v", s.Name, b, err)
+		}
+	}
+	if len(want) > 0 {
+		t.Fatalf("missing tools: %v", want)
+	}
+	for _, s := range seen {
+		if !strings.HasPrefix(s, "u1 /api/docs/") && !strings.HasPrefix(s, "u1 /api/remote/") {
+			t.Errorf("not read as the person through the area's API: %s", s)
+		}
+	}
+}
