@@ -56,6 +56,7 @@ import {
   takeHandoff,
   targetText,
   type Catalogue,
+  type AccessRight,
   type ConnectAccess,
   type JumpState,
   type Protocol,
@@ -77,6 +78,8 @@ type Pane = {
   attempt: number;
   state: ConnectionState;
   detail?: string;
+  // recorded: the session is recorded; the pane says so.
+  recorded?: boolean;
 };
 
 /** RemoteConnections is Remote Access's catalogue and launcher: every
@@ -171,7 +174,7 @@ export default function RemoteConnections({
       return;
     }
     try {
-      const t = await api<{ id: string; name: string }>(
+      const t = await api<{ id: string; name: string; recorded?: boolean }>(
         "/terminals",
         "POST",
         launchRequest(c),
@@ -184,6 +187,7 @@ export default function RemoteConnections({
           target: targetText(c),
           attempt: 0,
           state: "connecting",
+          recorded: t.recorded,
         },
       ]);
       setError("");
@@ -532,6 +536,7 @@ export default function RemoteConnections({
                   <strong>{p.name}</strong>
                   <small>{p.target}</small>
                 </div>
+                {p.recorded && <Badge tone="warn">Recorded</Badge>}
                 <span className="terminal-status" role="status">
                   {p.state === "connected" && "Connected"}
                   {p.state === "connecting" && "Connecting…"}
@@ -719,6 +724,7 @@ function ConnectionDialog({
           credential: needsCredential ? credential : "",
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
+          recording: f.get("recording") === "required" ? "required" : "",
         },
         connection?.id,
       );
@@ -935,6 +941,15 @@ function ConnectionDialog({
             defaultValue={connection?.description}
           />
         </Field>
+        <Field
+          label="Recording"
+          hint="Always Record records every session of this connection, even when recording is off, and people cannot skip it. A session that cannot be recorded does not start."
+        >
+          <select name="recording" defaultValue={connection?.recording ?? ""}>
+            <option value="">Follow Recording Settings</option>
+            <option value="required">Always Record</option>
+          </select>
+        </Field>
         <div className="form-actions">
           <button type="button" onClick={onClose} disabled={busy}>
             Cancel
@@ -1057,6 +1072,7 @@ function AccessDialog({
   const principals = usePrincipals();
   const [list, setList] = useState<ConnectAccess[] | null>(null),
     [scope, setScope] = useState<"folder" | "connection">("folder"),
+    [right, setRight] = useState<AccessRight>("connect"),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function load() {
@@ -1079,6 +1095,7 @@ function AccessDialog({
         scope,
         scopeId: String(f.get("target") || ""),
         principal: String(f.get("principal") || ""),
+        right,
       });
       await load();
     } catch (err) {
@@ -1103,6 +1120,11 @@ function AccessDialog({
         they have: they also need the Terminal permission on the connection's
         Server. Administrators launch every connection.
       </p>
+      <p className="help-text">
+        Watch access is separate: it lets people watch live sessions of the
+        connections and replay their recordings, read only. Connect access does
+        not include it, and Watch access does not let anyone launch.
+      </p>
       <ErrorBox error={error} />
       {list === null ? (
         <p className="muted">Loading…</p>
@@ -1115,6 +1137,7 @@ function AccessDialog({
               <tr>
                 <th scope="col">Applies To</th>
                 <th scope="col">Connections</th>
+                <th scope="col">Access</th>
                 <th scope="col">
                   <span className="sr-only">Actions</span>
                 </th>
@@ -1128,11 +1151,12 @@ function AccessDialog({
                     {a.scope === "folder" ? "Folder " : ""}
                     {a.scopeName || a.scopeId}
                   </td>
+                  <td>{a.right === "watch" ? "Watch" : "Connect"}</td>
                   <td>
                     <button
                       className="danger"
                       onClick={() => void revoke(a)}
-                      aria-label={`Revoke ${a.name || a.principal}'s access to ${a.scopeName}`}
+                      aria-label={`Revoke ${a.name || a.principal}'s ${a.right === "watch" ? "Watch" : "Connect"} access to ${a.scopeName}`}
                     >
                       Revoke
                     </button>
@@ -1165,6 +1189,25 @@ function AccessDialog({
             </optgroup>
           </select>
         </Field>
+        <fieldset className="terminal-choice">
+          <legend>Access</legend>
+          <label>
+            <input
+              type="radio"
+              checked={right === "connect"}
+              onChange={() => setRight("connect")}
+            />
+            Connect
+          </label>
+          <label>
+            <input
+              type="radio"
+              checked={right === "watch"}
+              onChange={() => setRight("watch")}
+            />
+            Watch Sessions and Recordings
+          </label>
+        </fieldset>
         <fieldset className="terminal-choice">
           <legend>Grant On</legend>
           <label>

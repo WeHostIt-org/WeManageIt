@@ -187,12 +187,16 @@ func TestEditing(t *testing.T) {
 	set := decode[Settings](t, h.call(ann, "GET", "/api/docs/settings", nil, 200))
 	h.call(ann, "PUT", "/api/docs/settings", map[string]any{"createRole": "viewer"}, 403)
 	root := h.person("root", "admin", "1")
-	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "admin", "defaultVisibility": "internal", "maxPageKb": 16, "maxImageMb": 1, "maxPageImagesMb": 50, "maxSpaceImagesMb": 1024, "autosaveSeconds": 10, "version": set.Version}, 200)
-	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "admin", "defaultVisibility": "internal", "maxPageKb": 16, "maxImageMb": 1, "maxPageImagesMb": 50, "maxSpaceImagesMb": 1024, "autosaveSeconds": 10, "version": set.Version}, 409)
+	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "admin", "defaultVisibility": "internal", "maxPageKb": 16, "maxImageMb": 1, "maxPageImagesMb": 50, "maxSpaceImagesMb": 1024, "autosaveSeconds": 10, "version": set.Version, "searchLanguage": "simple", "tocMinHeadings": 3, "fileTypes": []string{"pdf", "txt"}, "maxFileMb": 25, "svgImages": true, "optimiseImages": true, "maxImageWidth": 2400, "scannerRequired": true}, 200)
+	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "admin", "defaultVisibility": "internal", "maxPageKb": 16, "maxImageMb": 1, "maxPageImagesMb": 50, "maxSpaceImagesMb": 1024, "autosaveSeconds": 10, "version": set.Version, "searchLanguage": "simple", "tocMinHeadings": 3, "fileTypes": []string{"pdf", "txt"}, "maxFileMb": 25, "svgImages": true, "optimiseImages": true, "maxImageWidth": 2400, "scannerRequired": true}, 409)
 	h.call(ann, "PUT", "/api/docs/pages/"+dup.ID, map[string]any{"title": "Big", "body": strings.Repeat("x", 17*1024), "baseRevision": 1}, 413)
 	h.call(ann, "POST", "/api/docs/spaces", map[string]any{"name": "Later"}, 403)
-	// Images: real image bytes only, never SVG or HTML, served sandboxed.
-	h.call(ann, "POST", "/api/docs/pages/"+dup.ID+"/attachments?name=x.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), 415)
+	// Images: real image bytes only, never HTML; SVG only cleaned of
+	// scripts, served sandboxed.
+	svg := decode[Attachment](t, h.call(ann, "POST", "/api/docs/pages/"+dup.ID+"/attachments?name=x.svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`), 201))
+	if got := rawCall(h, ann, "GET", svg.URL, nil).Body.String(); strings.Contains(got, "script") {
+		t.Fatalf("SVG kept its script: %s", got)
+	}
 	h.call(ann, "POST", "/api/docs/pages/"+dup.ID+"/attachments?name=x.png", []byte(`<html><script>alert(1)</script></html>`), 415)
 	// The space goes to the trash whole and comes back; only its owner or
 	// an administrator moves it.

@@ -18755,7 +18755,7 @@
     "Method": "GET",
     "Path": "/api/docs/settings",
     "Title": "Read Docs settings",
-    "Note": "Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).",
+    "Note": "Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the attachments a page and a space may hold in all, the autosave interval, the search language, when pages show On This Page (tocMinHeadings), the file types and largest file pages hold, SVG pictures, image optimisation (maxImageWidth), the installation's malware scanner (scannerInstalled, the largest file it checks as scannerMaxMb; its clamd host:port only for administrators of the whole installation), whether uploads must be scanned (scannerRequired) and who may download files it did not check (unscannedDownload), with what the caller may do (canCreateSpaces, canManage, canSetScanner) and, for administrators, the background work still to do (jobs).",
     "Access": "user",
     "Input": "",
     "Output": "DocsSettings",
@@ -18767,12 +18767,24 @@
     "Method": "PUT",
     "Path": "/api/docs/settings",
     "Title": "Change Docs settings",
-    "Note": "Administrators. Current version required; 409 when it changed. Audited.",
+    "Note": "Administrators. Current version required; 409 when it changed. A new search language reads every page again in the background (jobs.search counts what is left). scannerAddress and scannerMaxMb are for administrators of the whole installation only (403 for anyone else who sends them); the address is empty or host:port, never a metadata, link-local or multicast address. unscannedDownload is restricted or readers (empty keeps it). Audited.",
     "Access": "admin",
     "Input": "DocsSettingsInput",
     "Output": "DocsSettings",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "rescanUncheckedDocsFiles",
+    "Method": "POST",
+    "Path": "/api/docs/attachments/rescan",
+    "Title": "Rescan unchecked Docs files",
+    "Note": "Administrators. Sends the tenant's files the malware scanner has not checked to it again, in the background; 409 when the installation has no scanner. Answers the work still to do. Audited.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "DocsJobProgress",
+    "Params": [],
+    "Status": 202
   },
   {
     "Name": "listWhoRightsCanApplyTo",
@@ -18791,12 +18803,36 @@
     "Method": "GET",
     "Path": "/api/docs/search",
     "Title": "Search Docs pages",
-    "Note": "q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.",
+    "Note": "Full-text search, ranked: q (2 to 200 characters; quotes, or and -word as on the web) in titles (weighted highest), tags and text, in the settings' search language; words also match the start of longer ones. space (ID or key) narrows to one space; tags (comma-separated) to pages with all of them, and alone lists those pages. Only pages the caller may read (decided in the query, so hidden pages never crowd out readable ones), at most 50, in a stable order. snippet marks matched words between U+0002 and U+0003. record=1 keeps the search in the caller's recent searches.",
     "Access": "user",
     "Input": "",
     "Output": "DocsSearchResult[]",
     "Params": [],
     "Status": 200
+  },
+  {
+    "Name": "listYourRecentDocsSearches",
+    "Method": "GET",
+    "Path": "/api/docs/recent-searches",
+    "Title": "List your recent Docs searches",
+    "Note": "The caller's own newest 10, kept only when searched with record=1.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsRecentSearch[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "clearYourRecentDocsSearches",
+    "Method": "DELETE",
+    "Path": "/api/docs/recent-searches",
+    "Title": "Clear your recent Docs searches",
+    "Note": "The caller's own.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [],
+    "Status": 204
   },
   {
     "Name": "listDocsTrash",
@@ -19157,11 +19193,11 @@
     "Status": 200
   },
   {
-    "Name": "addImageToPage",
+    "Name": "addImageOrFileToPage",
     "Method": "POST",
     "Path": "/api/docs/pages/{id}/attachments",
-    "Title": "Add an image to a page",
-    "Note": "Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.",
+    "Title": "Add an image or a file to a page",
+    "Note": "Edit access. The body is the bytes; name is a query parameter. Images (PNG, JPEG, GIF or WebP) are judged by their bytes, up to the settings' image limit and 20,000 pixels a side; every PNG and JPEG image is shown from a copy without its metadata (smaller too when large and settings optimise images; the image is never opened past a server-wide memory budget). SVG pictures (when settings allow) are cleaned of scripts, event handlers, foreignObject and outside links. Files are the settings' file types, by extension, with bytes that match it, up to the file limit. With a malware scanner set, 422 when it finds something; 503 while it cannot be reached, and 413 when the file is larger than it checks, if scanning is required (otherwise the file is kept as unscanned). 503 while too many uploads are held at once. The page's and space's totals are capped by settings. Audited.",
     "Access": "user",
     "Input": "WebsiteImage",
     "Output": "DocsAttachment",
@@ -19171,16 +19207,128 @@
     "Status": 201
   },
   {
-    "Name": "readPageImage",
+    "Name": "listPageSAttachments",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/attachments",
+    "Title": "List a page's attachments",
+    "Note": "Read access. Images and files, oldest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsAttachment[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPageAttachment",
     "Method": "GET",
     "Path": "/api/docs/attachments/{id}",
-    "Title": "Read a page image",
-    "Note": "Read access to its page. Served as its stored image type with nosniff and a sandbox policy.",
+    "Title": "Read a page attachment",
+    "Note": "Read access to its page. Images are served as their stored type (the copy when there is one; original=1 for the upload, which may hold where a photo was taken, only with Edit access), files always as a download; nosniff and a sandbox policy. Files the scanner did not check go to the uploader and the page's administrators only, unless settings say readers (403); files a rescan found something in are not served.",
     "Access": "user",
     "Input": "",
     "Output": "WebsiteImageFile",
     "Params": [
       "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setPageSProperties",
+    "Method": "PUT",
+    "Path": "/api/docs/pages/{id}/properties",
+    "Title": "Set a page's properties",
+    "Note": "Edit access. tags (up to 20, lowercase letters, digits and hyphens) replace the page's tags; ownerId (a person of the tenant, empty for none; people who do not administer the page may choose only themselves or keep the owner, 403 otherwise); reviewBy (YYYY-MM-DD, empty for none). Audited.",
+    "Access": "user",
+    "Input": "DocsProperties",
+    "Output": "DocsPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPagesThatLinkToPage",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/backlinks",
+    "Title": "List the pages that link to a page",
+    "Note": "Read access. Pages the caller may read whose text links to this page, through its path, an old path or an alias, from any space.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsLinkedPage[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPageSAliases",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/aliases",
+    "Title": "List a page's aliases",
+    "Note": "Read access. clash names a page the caller may read that lives at the alias's address or holds an alias there; for editors, entries with of are other pages' aliases at this page's own address.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsAlias[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addAliasToPage",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/aliases",
+    "Title": "Add an alias to a page",
+    "Note": "Edit access. path is slugs joined by /, at most 10 parts, that does not already lead to a page the caller may read (409). Pages the caller cannot see never decide the answer: readers who may not read the page living at an alias's address follow the alias. At most 20 per page. Audited.",
+    "Access": "user",
+    "Input": "DocsAlias",
+    "Output": "DocsAlias",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "removeAliasFromPage",
+    "Method": "DELETE",
+    "Path": "/api/docs/pages/{id}/aliases",
+    "Title": "Remove an alias from a page",
+    "Note": "Edit access. path is a query parameter. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "",
+    "Params": [
+      "id"
+    ],
+    "Status": 204
+  },
+  {
+    "Name": "checkSpaceSLinks",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/links",
+    "Title": "Check a space's links",
+    "Note": "Links on the pages of the space the caller may read that lead to no page they may open (a page hidden from them reads the same as a missing one). At most 1000.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsBrokenLink[]",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSpaceSTags",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/tags",
+    "Title": "List a space's tags",
+    "Note": "Tags of the pages the caller may read, with how many carry each, most used first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsTagCount[]",
+    "Params": [
+      "space"
     ],
     "Status": 200
   },
@@ -22993,6 +23141,293 @@
     "Access": "admin",
     "Input": "BackupGateInput",
     "Output": "BackupGateResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRecoveryReadiness",
+    "Method": "GET",
+    "Path": "/api/recovery/overview",
+    "Title": "Read recovery readiness",
+    "Note": "The readiness score of the services the caller may see that need their data back, every point lost by finding (the losses add up to what the score lost), counts by state, the ten least ready services and when the facts were collected. score is null with nothing to judge. stale is true when the facts are more than three intervals old: every service then reads as unknown. Administrators and holders of recovery.view or recovery.manage; services follow the caller's read permissions, also for counts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listServicesAndTheirRecoveryCoverage",
+    "Method": "GET",
+    "Path": "/api/recovery/services",
+    "Title": "List services and their recovery coverage",
+    "Note": "Every service the caller may see (Servers, stacks, databases, Proxmox guests, Kubernetes namespaces in scope), judged against its objectives: protection (protected, partial, none, unknown, stateless, excluded), data age against the RPO, restore evidence (only passed restore tests, Proxmox verifications or restores and Kubernetes drills or restores count), copies, sites and findings with the points each took. Policies the caller may not open are listed without a name (hidden). Least ready first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryServiceList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeRecoveryObjectives",
+    "Method": "PUT",
+    "Path": "/api/recovery/objectives",
+    "Title": "Change recovery objectives",
+    "Note": "Up to 500 services at once, all or none. version is each objective's current version (0 to create); a changed version answers 409. rtoMinutes and rpoMinutes are 0 (not set) to 525600; excluded takes a service out of scope. A service the caller may not see answers 404 like one that does not exist. Administrators and holders of recovery.manage. Audited as recovery.objectives.update.",
+    "Access": "admin",
+    "Input": "RecoveryObjectivesInput",
+    "Output": "RecoveryObjectivesSaved",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "evaluateRecoveryCoverageNow",
+    "Method": "POST",
+    "Path": "/api/recovery/evaluate",
+    "Title": "Evaluate recovery coverage now",
+    "Note": "Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryEvaluated",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRecoverySettings",
+    "Method": "GET",
+    "Path": "/api/recovery/settings",
+    "Title": "Read recovery settings",
+    "Note": "Kinds of service in scope, the collection interval, how recent restore evidence must be, the alert switches and the site of each place copies are kept, with those places. Administrators only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoverySettingsView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeRecoverySettings",
+    "Method": "PUT",
+    "Path": "/api/recovery/settings",
+    "Title": "Change recovery settings",
+    "Note": "Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included.",
+    "Access": "admin",
+    "Input": "RecoverySettings",
+    "Output": "RecoverySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listRecoveryPlans",
+    "Method": "GET",
+    "Path": "/api/recovery/plans",
+    "Title": "List recovery plans",
+    "Note": "Plans that refer only to services, Servers, policies, Actions, Procedures, Flows, Runbooks and Credentials the caller may see; others are left out, also from counts. A plan naming a service that is no longer in the coverage facts is shown to administrators only. archived=true lists archived plans. Pages by name: limit (1 to 500, default 100) and after, the next value of the page before; next is empty on the last page. Administrators and holders of recovery.view or recovery.manage.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryPlanList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans",
+    "Title": "Create a recovery plan",
+    "Note": "From a definition, or drafted from services (one stage per level of the service map, a restore step per service where a backup policy the caller may use protects it). Every reference must exist and be the caller's to use (run an Action, Procedure or Flow; use a Credential; see a Runbook, policy, Server or service); otherwise 400 reads the same whether it is missing or hidden. Values that look like secrets are refused, also when a name says what they are (password=...): steps hold Credential IDs, never values. A definition is at most 512 KiB, and the number of plans is capped by maxPlans in Recovery settings. Administrators and holders of recovery.manage. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryPlanInput",
+    "Output": "RecoveryPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "importRecoveryPlanFromYAML",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/import",
+    "Title": "Import a recovery plan from YAML",
+    "Note": "One YAML document of kind wemanageit.recovery-plan/v1: at most 512 KiB, 12 levels and 50000 nodes, no anchors or aliases, only known fields and step types. References are checked as on create. Audited as recovery.plan.import.",
+    "Access": "admin",
+    "Input": "RecoveryPlanImport",
+    "Output": "RecoveryPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "importRecoveryPlanFromRunbook",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/import-runbook",
+    "Title": "Import a recovery plan from a runbook",
+    "Note": "A stage per section of the Runbook's published version; Action, Procedure and Flow steps the caller may run stay runnable, every other step becomes a manual step with the runbook's text. Text that looks like a secret is masked. 404 for a Runbook the caller may not see. Audited as recovery.plan.import.",
+    "Access": "admin",
+    "Input": "RecoveryRunbookImport",
+    "Output": "RecoveryPlan",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRecoveryPlan",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}",
+    "Title": "Read a recovery plan",
+    "Note": "The draft, the published version number, a publish waiting for approval (canApprove says whether the caller may answer it), and refs: the name of each thing the plan refers to, whether it is missing and whether the caller may use it. 404 for a plan that refers to anything the caller may not see, like one that does not exist.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeRecoveryPlanSDraft",
+    "Method": "PUT",
+    "Path": "/api/recovery/plans/{id}",
+    "Title": "Change a recovery plan's draft",
+    "Note": "version is the plan's current version; a changed version answers 409, an archived plan 409, and a plan whose publish waits for approval 409 until the publish is withdrawn or answered. Each step added or changed must refer only to what the caller may use. A step counts as changed when a variable or environment value it uses, its stage, its order or what it waits for changes, so moving a reference to another step needs the right to use it. Audited with the changes.",
+    "Access": "admin",
+    "Input": "RecoveryPlanUpdate",
+    "Output": "RecoveryPlan",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/archive",
+    "Title": "Archive a recovery plan",
+    "Note": "Withdraws a publish waiting for approval. Plans are never deleted; restore brings one back. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryVersion",
+    "Output": "RecoveryArchived",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreArchivedRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/restore",
+    "Title": "Restore an archived recovery plan",
+    "Note": "Audited.",
+    "Access": "admin",
+    "Input": "RecoveryVersion",
+    "Output": "RecoveryArchived",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "dryRunRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/validate",
+    "Title": "Dry-run a recovery plan",
+    "Note": "Runs nothing. Checks the draft (or version: a number or pending) in an environment: references exist and the caller may use them, Runbooks are published, restore steps' backups have a copy and restore evidence, target Servers are known, every variable used has a value, and the service map's order is kept. Errors block publishing; warnings do not. With missing or old coverage facts backups are not checked, and it says so.",
+    "Access": "admin",
+    "Input": "RecoveryValidateInput",
+    "Output": "RecoveryValidation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "suggestStepDependencies",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/suggestions",
+    "Title": "Suggest step dependencies",
+    "Note": "From the service map: a step for a service should wait for the steps of the services it depends on (its database, its Server, a stack it calls). Only services the caller may see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoverySuggestions",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishRecoveryPlan",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/publish",
+    "Title": "Publish a recovery plan",
+    "Note": "Publishes the draft as the next version when the dry run finds no errors in any environment; 400 otherwise or when nothing changed; 403 when the caller may not use everything the plan refers to. When the settings ask for an Approval it answers 202 with state pending: the plan keeps the definition it asked to publish, with a hash of it, and the draft is locked until the publish is answered or withdrawn. It is published once approved by an administrator or a holder of recovery.approve who may see the whole plan, never by whoever asked or last changed the draft unless self-approval is on; the approval is refused while a reference is missing or the dry run of the waiting version finds errors, and a waiting version that no longer matches its hash is dropped, not published. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryPublishInput",
+    "Output": "RecoveryPublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "withdrawPublishWaitingForApproval",
+    "Method": "POST",
+    "Path": "/api/recovery/plans/{id}/withdraw",
+    "Title": "Withdraw a publish waiting for approval",
+    "Note": "Cancels the Approval. Audited.",
+    "Access": "admin",
+    "Input": "RecoveryVersion",
+    "Output": "RecoveryPublished",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listRecoveryPlanSVersions",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/versions",
+    "Title": "List a recovery plan's versions",
+    "Note": "Published versions, newest first, with change note, publisher and approver. Versions are never changed or deleted.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryVersions",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readVersionOfRecoveryPlan",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/versions/{version}",
+    "Title": "Read a version of a recovery plan",
+    "Note": "version is a number, draft or pending. 404 when it refers to anything the caller may not see.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryPlanVersion",
+    "Params": [
+      "id",
+      "version"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "compareTwoVersionsOfRecoveryPlan",
+    "Method": "GET",
+    "Path": "/api/recovery/plans/{id}/diff",
+    "Title": "Compare two versions of a recovery plan",
+    "Note": "from and to are version numbers, draft or pending (from empty compares with nothing; to defaults to draft). Each change names what changed, which fields and their values before and after (values that look like secrets are masked). Only for callers who may see the plan.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryDiff",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatPlanStepsMayReferTo",
+    "Method": "GET",
+    "Path": "/api/recovery/catalog",
+    "Title": "List what plan steps may refer to",
+    "Note": "Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryCatalog",
     "Params": [],
     "Status": 200
   },
@@ -28153,6 +28588,167 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "listRemoteSessions",
+    "Method": "GET",
+    "Path": "/api/remote/sessions",
+    "Title": "List remote sessions",
+    "Note": "Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it. Lists the open sessions of every Core sharing the database; one another Core runs has elsewhere set, its replica and a note, and cannot be watched or ended here.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteSession[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "endRemoteSession",
+    "Method": "POST",
+    "Path": "/api/remote/sessions/{id}/terminate",
+    "Title": "End a remote session",
+    "Note": "Administrators by their own role. Ends the live session now, with the reason in its record and audit (remote.session.terminate). 409 once it has ended.",
+    "Access": "admin",
+    "Input": "RemoteTerminateInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSessionRecordings",
+    "Method": "GET",
+    "Path": "/api/remote/recordings",
+    "Title": "List session recordings",
+    "Note": "The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteRecording[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSessionRecordingSDetails",
+    "Method": "GET",
+    "Path": "/api/remote/recordings/{id}",
+    "Title": "Read a session recording's details",
+    "Note": "404, as for one that does not exist, to anyone who may not watch it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteRecording",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSessionRecording",
+    "Method": "DELETE",
+    "Path": "/api/remote/recordings/{id}",
+    "Title": "Remove a session recording",
+    "Note": "Administrators by their own role. 409 while it is recording or on legal hold. Audited as remote.recording.delete with the chain's last MAC.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkSessionRecordingSIntegrity",
+    "Method": "GET",
+    "Path": "/api/remote/recordings/{id}/verify",
+    "Title": "Check a session recording's integrity",
+    "Note": "Opens and reads every chunk and walks the hash chain, which also binds the session's person, connection, target and start time, then compares the audit trail's start and end entries. status is verified, unverified (still open, or left open by a stopped Core) or mismatch.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteRecordingIntegrity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "placeOrClearLegalHold",
+    "Method": "PUT",
+    "Path": "/api/remote/recordings/{id}/hold",
+    "Title": "Place or clear a legal hold",
+    "Note": "A held recording outlives retention and cannot be removed. A reason is required to place one. Audited as remote.recording.hold.",
+    "Access": "admin",
+    "Input": "RemoteHoldInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSessionRecordingSShares",
+    "Method": "GET",
+    "Path": "/api/remote/recordings/{id}/shares",
+    "Title": "List a session recording's shares",
+    "Note": "Active shares only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteRecordingShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "shareSessionRecording",
+    "Method": "POST",
+    "Path": "/api/remote/recordings/{id}/shares",
+    "Title": "Share a session recording",
+    "Note": "Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share.",
+    "Access": "admin",
+    "Input": "RemoteShareInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "stopSharingSessionRecording",
+    "Method": "DELETE",
+    "Path": "/api/remote/recordings/{id}/shares/{share}",
+    "Title": "Stop sharing a session recording",
+    "Note": "Audited as remote.recording.unshare.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "share"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRecordingSettings",
+    "Method": "GET",
+    "Path": "/api/remote/recording-settings",
+    "Title": "Read the recording settings",
+    "Note": "Administrators by their own role.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteRecordingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveRecordingSettings",
+    "Method": "PUT",
+    "Path": "/api/remote/recording-settings",
+    "Title": "Save the recording settings",
+    "Note": "mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings.",
+    "Access": "admin",
+    "Input": "RemoteRecordingSettings",
+    "Output": "RemoteRecordingSettings",
+    "Params": [],
     "Status": 200
   }
 ]

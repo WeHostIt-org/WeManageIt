@@ -16,24 +16,40 @@ import (
 )
 
 // server is a fake Server: what it reports, how long it takes and how
-// often it was asked.
+// often it was asked. A load answers with the state and delay set when it
+// started, but fails as soon as the Server does, even mid-way: a slow
+// Server that goes offline fails the read it was answering.
 type server struct {
-	mu    sync.Mutex
-	state string
-	delay time.Duration
-	fail  error
-	loads atomic.Int32
+	mu      sync.Mutex
+	state   string
+	delay   time.Duration
+	fail    error
+	changed chan struct{}
+	loads   atomic.Int32
 }
 
 func (s *server) load(ctx context.Context, _ string) ([]byte, error) {
 	s.loads.Add(1)
 	s.mu.Lock()
-	state, delay, fail := s.state, s.delay, s.fail
+	state, fail := s.state, s.fail
+	deadline := time.Now().Add(s.delay)
 	s.mu.Unlock()
-	select {
-	case <-time.After(delay):
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	for fail == nil && time.Now().Before(deadline) {
+		s.mu.Lock()
+		if s.changed == nil {
+			s.changed = make(chan struct{})
+		}
+		changed := s.changed
+		s.mu.Unlock()
+		select {
+		case <-time.After(time.Until(deadline)):
+		case <-changed:
+			s.mu.Lock()
+			fail = s.fail
+			s.mu.Unlock()
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 	if fail != nil {
 		return nil, fail
@@ -44,6 +60,10 @@ func (s *server) load(ctx context.Context, _ string) ([]byte, error) {
 func (s *server) set(state string, delay time.Duration, fail error) {
 	s.mu.Lock()
 	s.state, s.delay, s.fail = state, delay, fail
+	if s.changed != nil {
+		close(s.changed)
+		s.changed = nil
+	}
 	s.mu.Unlock()
 }
 
@@ -161,6 +181,8 @@ func TestSlowServer(t *testing.T) {
 		t.Fatalf("slow server held the read: %s %+v %v", time.Since(start), r, err)
 	}
 	// Offline: the refresh fails and the error is kept with the old state.
+	// The slow load the read started is under way, and fails too.
+	eventually(t, "the slow load to start", func() bool { return s.loads.Load() == 2 })
 	s.set("b", 0, errors.New("Server is offline or revoked"))
 	c.Invalidate(ctx, "other") // unrelated
 	c.Refresh("srv1")

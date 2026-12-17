@@ -47,9 +47,13 @@ const (
 
 // Module installs, configures and runs plugins.
 type Module struct {
-	DB    *pgxpool.Pool
-	Vault *platform.Vault
-	Jobs  *jobs.Module
+	// RecordingRequired says whether everything on a Server must be
+	// recorded (remote.Module.RequiredOn): commands and consoles that cannot
+	// be recorded are refused then. Nil means never.
+	RecordingRequired func(ctx context.Context, environmentID string) (bool, error)
+	DB                *pgxpool.Pool
+	Vault             *platform.Vault
+	Jobs              *jobs.Module
 	// Deno returns the Deno executable handlers run with.
 	Deno func() string
 	// DenoDir is Deno's cache directory for handler runs; BundleDir keeps

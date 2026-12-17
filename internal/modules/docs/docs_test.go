@@ -74,8 +74,8 @@ func TestHelpers(t *testing.T) {
 	if s := snippet(strings.Repeat("word ", 100)+"needle"+strings.Repeat(" word", 100), "NEEDLE"); !strings.Contains(s, "needle") || !strings.HasPrefix(s, "…") {
 		t.Errorf("snippet %q", s)
 	}
-	if likePattern(`50%_off\`) != `%50\%\_off\\%` {
-		t.Errorf("likePattern %q", likePattern(`50%_off\`))
+	if got := prefixQuery(`back up! 50%_off\ ')' & | :*`); got != "back:* & up:* & 50:* & off:*" {
+		t.Errorf("prefixQuery %q", got)
 	}
 	a := []Rule{{PrincipalKind: "user", PrincipalID: "1", Access: "view"}, {PrincipalKind: "everyone", Access: "deny"}}
 	b := []Rule{a[1], a[0]}

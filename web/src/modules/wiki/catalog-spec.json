@@ -211,7 +211,11 @@
         {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
-          "pages": ["Remote connections"]
+          "pages": [
+            "Remote connections",
+            "Remote sessions",
+            "Session recordings"
+          ]
         },
         {
           "file": "HOSTS.md",
@@ -452,6 +456,11 @@
         {
           "file": "DISASTER-RECOVERY.md",
           "label": "Disaster recovery"
+        },
+        {
+          "file": "RECOVERY.md",
+          "label": "Recovery orchestration",
+          "pages": ["Recovery", "Recovery objectives", "Recovery plans"]
         },
         {
           "file": "PBS.md",
@@ -734,7 +743,7 @@
         {
           "file": "DOCS-WORKSPACE.md",
           "label": "Docs workspace",
-          "pages": ["Spaces", "Docs trash", "Docs settings"]
+          "pages": ["Spaces", "Docs search", "Docs trash", "Docs settings"]
         }
       ]
     },

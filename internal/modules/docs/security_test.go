@@ -365,7 +365,7 @@ func TestImageLimits(t *testing.T) {
 	if set.MaxPageImagesMB != 50 || set.MaxSpaceImagesMB != 1024 {
 		t.Fatalf("defaults %+v", set)
 	}
-	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "operator", "defaultVisibility": "restricted", "maxPageKb": 1024, "maxImageMb": 1, "maxPageImagesMb": 1, "maxSpaceImagesMb": 10, "autosaveSeconds": 5, "version": set.Version}, 200)
+	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "operator", "defaultVisibility": "restricted", "maxPageKb": 1024, "maxImageMb": 1, "maxPageImagesMb": 1, "maxSpaceImagesMb": 10, "autosaveSeconds": 5, "version": set.Version, "searchLanguage": "simple", "tocMinHeadings": 3, "fileTypes": []string{"pdf", "txt"}, "maxFileMb": 25, "svgImages": true, "optimiseImages": true, "maxImageWidth": 2400, "scannerRequired": true}, 200)
 	img := pngOf(10, 10, 600<<10)
 	h.call(root, "POST", "/api/docs/pages/"+p.ID+"/attachments?name=a.png", img, 201)
 	h.call(root, "POST", "/api/docs/pages/"+p.ID+"/attachments?name=b.png", img, 413)
@@ -378,7 +378,7 @@ func TestLargePagesFitTheBody(t *testing.T) {
 	h := newHarness(t)
 	root := h.person("root", "admin", "1")
 	set := decode[Settings](t, h.call(root, "GET", "/api/docs/settings", nil, 200))
-	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "operator", "defaultVisibility": "restricted", "maxPageKb": 1536, "maxImageMb": 5, "maxPageImagesMb": 50, "maxSpaceImagesMb": 1024, "autosaveSeconds": 5, "version": set.Version}, 200)
+	h.call(root, "PUT", "/api/docs/settings", map[string]any{"createRole": "operator", "defaultVisibility": "restricted", "maxPageKb": 1536, "maxImageMb": 5, "maxPageImagesMb": 50, "maxSpaceImagesMb": 1024, "autosaveSeconds": 5, "version": set.Version, "searchLanguage": "simple", "tocMinHeadings": 3, "fileTypes": []string{"pdf", "txt"}, "maxFileMb": 25, "svgImages": true, "optimiseImages": true, "maxImageWidth": 2400, "scannerRequired": true}, 200)
 	s := decode[Space](t, h.call(root, "POST", "/api/docs/spaces", map[string]any{"name": "Big"}, 201))
 	body := strings.Repeat(`"\`, 700<<10)
 	p := decode[Page](t, h.call(root, "POST", "/api/docs/pages", map[string]any{"spaceId": s.ID, "title": "Quotes", "body": body}, 201))

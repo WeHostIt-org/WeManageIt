@@ -1057,7 +1057,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		c.taskMu.Unlock()
 	}()
 	// No replay after reconnect. Losing the Core lease cancels the local client;
-	// an engine mutation already accepted by Docker may still finish.
+	// an engine mutation already accepted by Docker may still finish. The
+	// lease goroutine keeps its own copy of the ID: task is replaced below
+	// once the tenant policy has checked it.
+	id := task.ID
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
@@ -1067,7 +1070,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				return
 			case <-ticker.C:
 				leaseCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-				_, err := c.post(leaseCtx, "lease", struct{ ID string }{task.ID}, nil, true)
+				_, err := c.post(leaseCtx, "lease", struct{ ID string }{id}, nil, true)
 				stop()
 				if err != nil {
 					cancel()

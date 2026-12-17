@@ -68,8 +68,11 @@ func TestBackupPolicies(t *testing.T) {
 	if err != nil {
 		t.Skip("restic required (set WMI_TEST_RESTIC)")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	// No fixed budget: the waits below fail when nothing moves for
+	// stall, and go test's own timeout bounds the rest.
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	const stall = 2 * time.Minute
 	dir := t.TempDir()
 	for name, content := range map[string]string{"app/config.yml": "setting: 1", "app/cache.tmp": "temporary", "volumes/db/_data/table": "rows", "volumes/new/_data/file": "new"} {
 		os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0700)
@@ -175,7 +178,7 @@ func TestBackupPolicies(t *testing.T) {
 	go func() { agentDone <- worker.Run(agentCtx) }()
 	defer func() { stopAgent(); <-agentDone }()
 	var server string
-	for deadline := time.Now().Add(15 * time.Second); server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+	for deadline := time.Now().Add(stall); server == "" && time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		var servers []struct {
 			ID     string
 			Online bool
@@ -294,17 +297,27 @@ func TestBackupPolicies(t *testing.T) {
 		t.Fatalf("targets %s", body)
 	}
 
+	// wait waits for an execution while it makes progress: a new state or
+	// more output. It fails, with the output so far, only when nothing
+	// moved for stall, so a slow runner is not a failure but a stuck
+	// execution says where it stopped.
 	wait := func(b []byte) (string, string) {
 		t.Helper()
 		job := id(b)
-		for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		var last struct{ State, Output string }
+		moved := time.Now()
+		for time.Since(moved) < stall {
 			var j struct{ State, Output string }
 			json.Unmarshal(call(admin, "GET", "/api/jobs/"+job, nil, 200), &j)
 			if j.State == "succeeded" || j.State == "failed" || j.State == "cancelled" {
 				return j.State, j.Output
 			}
+			if j != last {
+				last, moved = j, time.Now()
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
-		t.Fatal("job did not finish")
+		t.Fatalf("job %s made no progress for %s; %s with output:\n%s", job, stall, last.State, last.Output)
 		return "", ""
 	}
 	// The offsite repository rejects the password and a path is missing,
@@ -338,7 +351,20 @@ func TestBackupPolicies(t *testing.T) {
 	if err = app.Schedules.Tick(ctx, p.NextRun.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(90 * time.Second); len(p.Runs) < 3 || p.Runs[0].Status == "running"; time.Sleep(200 * time.Millisecond) {
+	// The scheduled run goes through its Procedure's execution; wait on
+	// that execution's progress once it exists.
+	for deadline := time.Now().Add(stall); len(p.Runs) < 3; time.Sleep(100 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("scheduled run did not start: %+v", p.Runs)
+		}
+		p = get()
+	}
+	var scheduled string
+	app.Audit.DB.QueryRow(ctx, `SELECT job_id::text FROM backup_runs WHERE policy_id=$1 ORDER BY started_at DESC LIMIT 1`, policy).Scan(&scheduled)
+	if scheduled != "" {
+		wait([]byte(`{"id":"` + scheduled + `"}`))
+	}
+	for deadline := time.Now().Add(stall); p.Runs[0].Status == "running"; time.Sleep(100 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("scheduled run did not finish: %+v", p.Runs)
 		}

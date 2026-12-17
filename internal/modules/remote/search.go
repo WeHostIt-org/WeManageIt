@@ -30,7 +30,7 @@ const searchPrincipals = `WITH RECURSIVE up(conn,folder,depth) AS (
  SELECT c.id,c.folder_id,0 FROM remote_connections c WHERE c.folder_id IS NOT NULL AND ($1::text[] IS NULL OR c.id::text=ANY($1))
  UNION ALL SELECT up.conn,f.parent_id,up.depth+1 FROM up JOIN remote_connection_folders f ON f.id=up.folder WHERE f.parent_id IS NOT NULL AND up.depth<64)
 SELECT c.id::text,c.name,c.protocol,c.environment_id,c.host,c.tags,c.description,c.tenant_id,
- COALESCE((SELECT array_agg(DISTINCT a.principal) FROM remote_connection_access a WHERE a.tenant_id=c.tenant_id
+ COALESCE((SELECT array_agg(DISTINCT a.principal) FROM remote_connection_access a WHERE a.tenant_id=c.tenant_id AND a.access='connect'
   AND (a.scope='connection' AND a.scope_id=c.id::text OR a.scope='folder' AND a.scope_id IN (SELECT up.folder::text FROM up WHERE up.conn=c.id))),'{}')
  FROM remote_connections c WHERE $1::text[] IS NULL OR c.id::text=ANY($1)`
 

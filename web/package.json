@@ -50,6 +50,7 @@
     "test:moves": "node tests/moves.mjs",
     "test:backup-policies": "node tests/backup-policies.mjs",
     "test:recovery": "node tests/recovery.mjs",
+    "test:recovery-plans": "node tests/recovery-plans.mjs",
     "test:vulnerabilities": "node tests/vulnerabilities.mjs",
     "test:live-updates": "node tests/live-updates.mjs",
     "test:observe-live": "node tests/observe-live.mjs",
@@ -86,6 +87,7 @@
     "test:loading": "node tests/loading-states.mjs",
     "test:help-tips": "node tests/help-tips.mjs",
     "test:remote-access": "node tests/remote-access.mjs",
+    "test:remote-recordings": "node tests/remote-recordings.mjs",
     "test:docs-visual": "node tests/docs-visual.mjs",
     "test:docs-workspace": "node tests/docs-workspace.mjs"
   },

@@ -79,6 +79,7 @@ import (
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
+	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
@@ -141,11 +142,13 @@ type App struct {
 	// egress; the graph engine calls it (docs/CREDENTIALS.md).
 	Credentials credentials.Service
 	Terminals   *terminals.Module
-	Automation  *automation.Module
-	Updates     *updates.Module
-	Builds      *builds.Module
-	Backups     *backups.Module
-	Alerts      *alerts.Module
+	// Remote is Remote Access (docs/REMOTE-ACCESS.md).
+	Remote     *remote.Module
+	Automation *automation.Module
+	Updates    *updates.Module
+	Builds     *builds.Module
+	Backups    *backups.Module
+	Alerts     *alerts.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
@@ -1546,8 +1549,20 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
 	remoteModule.Register(route("remote", private))
+	// Recordings are sealed with keys derived from the master key; the
+	// module reaches live terminals to watch and end them (RA2).
+	if err := remoteModule.UseVault(vault); err != nil {
+		return nil, err
+	}
+	remoteModule.Running, remoteModule.Terminate, remoteModule.Watch = terminalModule.Running, terminalModule.Terminate, terminalModule.Watch
 	if has("remote") {
 		terminalModule.Remote = remoteModule
+		terminalModule.Recorder = remoteModule
+		// Ways in that cannot be recorded are refused where every session
+		// on a Server must be.
+		containerModule.RecordingRequired = remoteModule.RequiredOn
+		kubernetesModule.RecordingRequired = remoteModule.RequiredOn
+		pluginModule.RecordingRequired = remoteModule.RequiredOn
 		if has("search") {
 			searchModule.Register(remoteModule.SearchType())
 		}
@@ -1809,6 +1824,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	docsModule.Register(route("docs", private))
+	// Work on existing pages and files (links, search language, stored
+	// bytes, image metadata, rescans) runs in small batches after start.
+	lead("docs", func(ctx context.Context) error { go docsModule.Run(ctx); return nil })
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
@@ -2589,6 +2607,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	addonModule.CoreID = func() string { return replicaModule.ID }
+	remoteModule.CoreID = func() string { return replicaModule.ID }
 	// Standbys forward protocol connections (SFTP) to the active Core.
 	fileshareModule.Standby = func() bool { return replicaModule.Role() == platform.RoleStandby }
 	fileshareModule.Tunnel, fileshareModule.Forwarded = replicaModule.Tunnel, replicas.Forwarded
@@ -2659,6 +2678,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
+	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
+	recoveryModule, err := recovery.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
+	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
+	recoveryModule.Register(route("recovery", private))
+	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.
@@ -2845,7 +2873,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

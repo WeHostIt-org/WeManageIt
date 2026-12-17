@@ -13736,7 +13736,7 @@ impl Client {
 
     /// Read Docs settings.
     ///
-    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the attachments a page and a space may hold in all, the autosave interval, the search language, when pages show On This Page (tocMinHeadings), the file types and largest file pages hold, SVG pictures, image optimisation (maxImageWidth), the installation's malware scanner (scannerInstalled, the largest file it checks as scannerMaxMb; its clamd host:port only for administrators of the whole installation), whether uploads must be scanned (scannerRequired) and who may download files it did not check (unscannedDownload), with what the caller may do (canCreateSpaces, canManage, canSetScanner) and, for administrators, the background work still to do (jobs).
     ///
     /// `GET /api/docs/settings` · requires any role.
     pub async fn read_docs_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -13745,13 +13745,23 @@ impl Client {
 
     /// Change Docs settings.
     ///
-    /// Administrators. Current version required; 409 when it changed. Audited.
+    /// Administrators. Current version required; 409 when it changed. A new search language reads every page again in the background (jobs.search counts what is left). scannerAddress and scannerMaxMb are for administrators of the whole installation only (403 for anyone else who sends them); the address is empty or host:port, never a metadata, link-local or multicast address. unscannedDownload is restricted or readers (empty keeps it). Audited.
     ///
     /// `PUT /api/docs/settings` · requires administrator.
     ///
     /// Body schema: `DocsSettingsInput` in the OpenAPI contract.
     pub async fn change_docs_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/docs/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Rescan unchecked Docs files.
+    ///
+    /// Administrators. Sends the tenant's files the malware scanner has not checked to it again, in the background; 409 when the installation has no scanner. Answers the work still to do. Audited.
+    ///
+    /// `POST /api/docs/attachments/rescan` · requires administrator.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn rescan_unchecked_docs_files(&self) -> Result<Value> {
+        self.call("POST", "/api/docs/attachments/rescan", &[], None).await
     }
 
     /// List who rights can apply to.
@@ -13765,11 +13775,29 @@ impl Client {
 
     /// Search Docs pages.
     ///
-    /// q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.
+    /// Full-text search, ranked: q (2 to 200 characters; quotes, or and -word as on the web) in titles (weighted highest), tags and text, in the settings' search language; words also match the start of longer ones. space (ID or key) narrows to one space; tags (comma-separated) to pages with all of them, and alone lists those pages. Only pages the caller may read (decided in the query, so hidden pages never crowd out readable ones), at most 50, in a stable order. snippet marks matched words between U+0002 and U+0003. record=1 keeps the search in the caller's recent searches.
     ///
     /// `GET /api/docs/search` · requires any role.
     pub async fn search_docs_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/docs/search", query, None).await
+    }
+
+    /// List your recent Docs searches.
+    ///
+    /// The caller's own newest 10, kept only when searched with record=1.
+    ///
+    /// `GET /api/docs/recent-searches` · requires any role.
+    pub async fn list_your_recent_docs_searches(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/recent-searches", query, None).await
+    }
+
+    /// Clear your recent Docs searches.
+    ///
+    /// The caller's own.
+    ///
+    /// `DELETE /api/docs/recent-searches` · requires any role.
+    pub async fn clear_your_recent_docs_searches(&self) -> Result<Value> {
+        self.call("DELETE", "/api/docs/recent-searches", &[], None).await
     }
 
     /// List the Docs trash.
@@ -14030,24 +14058,100 @@ impl Client {
         self.call("PUT", &crate::path("/api/docs/pages/{id}/permissions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Add an image to a page.
+    /// Add an image or a file to a page.
     ///
-    /// Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.
+    /// Edit access. The body is the bytes; name is a query parameter. Images (PNG, JPEG, GIF or WebP) are judged by their bytes, up to the settings' image limit and 20,000 pixels a side; every PNG and JPEG image is shown from a copy without its metadata (smaller too when large and settings optimise images; the image is never opened past a server-wide memory budget). SVG pictures (when settings allow) are cleaned of scripts, event handlers, foreignObject and outside links. Files are the settings' file types, by extension, with bytes that match it, up to the file limit. With a malware scanner set, 422 when it finds something; 503 while it cannot be reached, and 413 when the file is larger than it checks, if scanning is required (otherwise the file is kept as unscanned). 503 while too many uploads are held at once. The page's and space's totals are capped by settings. Audited.
     ///
     /// `POST /api/docs/pages/{id}/attachments` · requires any role.
     ///
     /// Body schema: `WebsiteImage` in the OpenAPI contract.
-    pub async fn add_image_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+    pub async fn add_image_or_file_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/docs/pages/{id}/attachments", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
-    /// Read a page image.
+    /// List a page's attachments.
     ///
-    /// Read access to its page. Served as its stored image type with nosniff and a sandbox policy.
+    /// Read access. Images and files, oldest first.
+    ///
+    /// `GET /api/docs/pages/{id}/attachments` · requires any role.
+    pub async fn list_page_s_attachments(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/attachments", &[("id", id)]), query, None).await
+    }
+
+    /// Read a page attachment.
+    ///
+    /// Read access to its page. Images are served as their stored type (the copy when there is one; original=1 for the upload, which may hold where a photo was taken, only with Edit access), files always as a download; nosniff and a sandbox policy. Files the scanner did not check go to the uploader and the page's administrators only, unless settings say readers (403); files a rescan found something in are not served.
     ///
     /// `GET /api/docs/attachments/{id}` · requires any role.
-    pub async fn read_page_image(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_page_attachment(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/docs/attachments/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Set a page's properties.
+    ///
+    /// Edit access. tags (up to 20, lowercase letters, digits and hyphens) replace the page's tags; ownerId (a person of the tenant, empty for none; people who do not administer the page may choose only themselves or keep the owner, 403 otherwise); reviewBy (YYYY-MM-DD, empty for none). Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}/properties` · requires any role.
+    ///
+    /// Body schema: `DocsProperties` in the OpenAPI contract.
+    pub async fn set_page_s_properties<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/properties", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List the pages that link to a page.
+    ///
+    /// Read access. Pages the caller may read whose text links to this page, through its path, an old path or an alias, from any space.
+    ///
+    /// `GET /api/docs/pages/{id}/backlinks` · requires any role.
+    pub async fn list_pages_that_link_to_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/backlinks", &[("id", id)]), query, None).await
+    }
+
+    /// List a page's aliases.
+    ///
+    /// Read access. clash names a page the caller may read that lives at the alias's address or holds an alias there; for editors, entries with of are other pages' aliases at this page's own address.
+    ///
+    /// `GET /api/docs/pages/{id}/aliases` · requires any role.
+    pub async fn list_page_s_aliases(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/aliases", &[("id", id)]), query, None).await
+    }
+
+    /// Add an alias to a page.
+    ///
+    /// Edit access. path is slugs joined by /, at most 10 parts, that does not already lead to a page the caller may read (409). Pages the caller cannot see never decide the answer: readers who may not read the page living at an alias's address follow the alias. At most 20 per page. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/aliases` · requires any role.
+    ///
+    /// Body schema: `DocsAlias` in the OpenAPI contract.
+    pub async fn add_alias_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/aliases", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an alias from a page.
+    ///
+    /// Edit access. path is a query parameter. Audited.
+    ///
+    /// `DELETE /api/docs/pages/{id}/aliases` · requires any role.
+    pub async fn remove_alias_from_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}/aliases", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a space's links.
+    ///
+    /// Links on the pages of the space the caller may read that lead to no page they may open (a page hidden from them reads the same as a missing one). At most 1000.
+    ///
+    /// `GET /api/docs/spaces/{space}/links` · requires any role.
+    pub async fn check_space_s_links(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/links", &[("space", space)]), query, None).await
+    }
+
+    /// List a space's tags.
+    ///
+    /// Tags of the pages the caller may read, with how many carry each, most used first.
+    ///
+    /// `GET /api/docs/spaces/{space}/tags` · requires any role.
+    pub async fn list_space_s_tags(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/tags", &[("space", space)]), query, None).await
     }
 
     /// Start a Runbook run.
@@ -16867,6 +16971,226 @@ impl Client {
     /// Body schema: `BackupGateInput` in the OpenAPI contract.
     pub async fn check_backup_gate<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/backup-gate/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read recovery readiness.
+    ///
+    /// The readiness score of the services the caller may see that need their data back, every point lost by finding (the losses add up to what the score lost), counts by state, the ten least ready services and when the facts were collected. score is null with nothing to judge. stale is true when the facts are more than three intervals old: every service then reads as unknown. Administrators and holders of recovery.view or recovery.manage; services follow the caller's read permissions, also for counts.
+    ///
+    /// `GET /api/recovery/overview` · requires administrator.
+    pub async fn read_recovery_readiness(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/overview", query, None).await
+    }
+
+    /// List services and their recovery coverage.
+    ///
+    /// Every service the caller may see (Servers, stacks, databases, Proxmox guests, Kubernetes namespaces in scope), judged against its objectives: protection (protected, partial, none, unknown, stateless, excluded), data age against the RPO, restore evidence (only passed restore tests, Proxmox verifications or restores and Kubernetes drills or restores count), copies, sites and findings with the points each took. Policies the caller may not open are listed without a name (hidden). Least ready first.
+    ///
+    /// `GET /api/recovery/services` · requires administrator.
+    pub async fn list_services_and_their_recovery_coverage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/services", query, None).await
+    }
+
+    /// Change recovery objectives.
+    ///
+    /// Up to 500 services at once, all or none. version is each objective's current version (0 to create); a changed version answers 409. rtoMinutes and rpoMinutes are 0 (not set) to 525600; excluded takes a service out of scope. A service the caller may not see answers 404 like one that does not exist. Administrators and holders of recovery.manage. Audited as recovery.objectives.update.
+    ///
+    /// `PUT /api/recovery/objectives` · requires administrator.
+    ///
+    /// Body schema: `RecoveryObjectivesInput` in the OpenAPI contract.
+    pub async fn change_recovery_objectives<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/objectives", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Evaluate recovery coverage now.
+    ///
+    /// Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.
+    ///
+    /// `POST /api/recovery/evaluate` · requires administrator.
+    pub async fn evaluate_recovery_coverage_now(&self) -> Result<Value> {
+        self.call("POST", "/api/recovery/evaluate", &[], None).await
+    }
+
+    /// Read recovery settings.
+    ///
+    /// Kinds of service in scope, the collection interval, how recent restore evidence must be, the alert switches and the site of each place copies are kept, with those places. Administrators only.
+    ///
+    /// `GET /api/recovery/settings` · requires administrator.
+    pub async fn read_recovery_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/settings", query, None).await
+    }
+
+    /// Change recovery settings.
+    ///
+    /// Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update. publishApproval asks for an Approval before a plan is published, answered by a member of approvalGroups (any approver when empty); selfApproval lets whoever asked, or whoever last changed the draft, answer it. kinds must name at least one kind (empty or null answers 400); approvalGroups must exist in the default workspace; maxPlans (1 to 10000, default 500) caps the plans kept, archived ones included.
+    ///
+    /// `PUT /api/recovery/settings` · requires administrator.
+    ///
+    /// Body schema: `RecoverySettings` in the OpenAPI contract.
+    pub async fn change_recovery_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/recovery/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List recovery plans.
+    ///
+    /// Plans that refer only to services, Servers, policies, Actions, Procedures, Flows, Runbooks and Credentials the caller may see; others are left out, also from counts. A plan naming a service that is no longer in the coverage facts is shown to administrators only. archived=true lists archived plans. Pages by name: limit (1 to 500, default 100) and after, the next value of the page before; next is empty on the last page. Administrators and holders of recovery.view or recovery.manage.
+    ///
+    /// `GET /api/recovery/plans` · requires administrator.
+    pub async fn list_recovery_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/plans", query, None).await
+    }
+
+    /// Create a recovery plan.
+    ///
+    /// From a definition, or drafted from services (one stage per level of the service map, a restore step per service where a backup policy the caller may use protects it). Every reference must exist and be the caller's to use (run an Action, Procedure or Flow; use a Credential; see a Runbook, policy, Server or service); otherwise 400 reads the same whether it is missing or hidden. Values that look like secrets are refused, also when a name says what they are (password=...): steps hold Credential IDs, never values. A definition is at most 512 KiB, and the number of plans is capped by maxPlans in Recovery settings. Administrators and holders of recovery.manage. Audited.
+    ///
+    /// `POST /api/recovery/plans` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPlanInput` in the OpenAPI contract.
+    pub async fn create_recovery_plan<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/plans", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a recovery plan from YAML.
+    ///
+    /// One YAML document of kind wemanageit.recovery-plan/v1: at most 512 KiB, 12 levels and 50000 nodes, no anchors or aliases, only known fields and step types. References are checked as on create. Audited as recovery.plan.import.
+    ///
+    /// `POST /api/recovery/plans/import` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPlanImport` in the OpenAPI contract.
+    pub async fn import_recovery_plan_from_y_a_m_l<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/plans/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import a recovery plan from a runbook.
+    ///
+    /// A stage per section of the Runbook's published version; Action, Procedure and Flow steps the caller may run stay runnable, every other step becomes a manual step with the runbook's text. Text that looks like a secret is masked. 404 for a Runbook the caller may not see. Audited as recovery.plan.import.
+    ///
+    /// `POST /api/recovery/plans/import-runbook` · requires administrator.
+    ///
+    /// Body schema: `RecoveryRunbookImport` in the OpenAPI contract.
+    pub async fn import_recovery_plan_from_runbook<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/recovery/plans/import-runbook", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a recovery plan.
+    ///
+    /// The draft, the published version number, a publish waiting for approval (canApprove says whether the caller may answer it), and refs: the name of each thing the plan refers to, whether it is missing and whether the caller may use it. 404 for a plan that refers to anything the caller may not see, like one that does not exist.
+    ///
+    /// `GET /api/recovery/plans/{id}` · requires administrator.
+    pub async fn read_recovery_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a recovery plan's draft.
+    ///
+    /// version is the plan's current version; a changed version answers 409, an archived plan 409, and a plan whose publish waits for approval 409 until the publish is withdrawn or answered. Each step added or changed must refer only to what the caller may use. A step counts as changed when a variable or environment value it uses, its stage, its order or what it waits for changes, so moving a reference to another step needs the right to use it. Audited with the changes.
+    ///
+    /// `PUT /api/recovery/plans/{id}` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPlanUpdate` in the OpenAPI contract.
+    pub async fn change_recovery_plan_s_draft<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/recovery/plans/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a recovery plan.
+    ///
+    /// Withdraws a publish waiting for approval. Plans are never deleted; restore brings one back. Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/archive` · requires administrator.
+    ///
+    /// Body schema: `RecoveryVersion` in the OpenAPI contract.
+    pub async fn archive_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/archive", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore an archived recovery plan.
+    ///
+    /// Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/restore` · requires administrator.
+    ///
+    /// Body schema: `RecoveryVersion` in the OpenAPI contract.
+    pub async fn restore_archived_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Dry-run a recovery plan.
+    ///
+    /// Runs nothing. Checks the draft (or version: a number or pending) in an environment: references exist and the caller may use them, Runbooks are published, restore steps' backups have a copy and restore evidence, target Servers are known, every variable used has a value, and the service map's order is kept. Errors block publishing; warnings do not. With missing or old coverage facts backups are not checked, and it says so.
+    ///
+    /// `POST /api/recovery/plans/{id}/validate` · requires administrator.
+    ///
+    /// Body schema: `RecoveryValidateInput` in the OpenAPI contract.
+    pub async fn dry_run_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/validate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Suggest step dependencies.
+    ///
+    /// From the service map: a step for a service should wait for the steps of the services it depends on (its database, its Server, a stack it calls). Only services the caller may see.
+    ///
+    /// `GET /api/recovery/plans/{id}/suggestions` · requires administrator.
+    pub async fn suggest_step_dependencies(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/suggestions", &[("id", id)]), query, None).await
+    }
+
+    /// Publish a recovery plan.
+    ///
+    /// Publishes the draft as the next version when the dry run finds no errors in any environment; 400 otherwise or when nothing changed; 403 when the caller may not use everything the plan refers to. When the settings ask for an Approval it answers 202 with state pending: the plan keeps the definition it asked to publish, with a hash of it, and the draft is locked until the publish is answered or withdrawn. It is published once approved by an administrator or a holder of recovery.approve who may see the whole plan, never by whoever asked or last changed the draft unless self-approval is on; the approval is refused while a reference is missing or the dry run of the waiting version finds errors, and a waiting version that no longer matches its hash is dropped, not published. Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/publish` · requires administrator.
+    ///
+    /// Body schema: `RecoveryPublishInput` in the OpenAPI contract.
+    pub async fn publish_recovery_plan<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/publish", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Withdraw a publish waiting for approval.
+    ///
+    /// Cancels the Approval. Audited.
+    ///
+    /// `POST /api/recovery/plans/{id}/withdraw` · requires administrator.
+    ///
+    /// Body schema: `RecoveryVersion` in the OpenAPI contract.
+    pub async fn withdraw_publish_waiting_for_approval<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/recovery/plans/{id}/withdraw", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a recovery plan's versions.
+    ///
+    /// Published versions, newest first, with change note, publisher and approver. Versions are never changed or deleted.
+    ///
+    /// `GET /api/recovery/plans/{id}/versions` · requires administrator.
+    pub async fn list_recovery_plan_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a version of a recovery plan.
+    ///
+    /// version is a number, draft or pending. 404 when it refers to anything the caller may not see.
+    ///
+    /// `GET /api/recovery/plans/{id}/versions/{version}` · requires administrator.
+    pub async fn read_version_of_recovery_plan(&self, id: &str, version: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/versions/{version}", &[("id", id), ("version", version)]), query, None).await
+    }
+
+    /// Compare two versions of a recovery plan.
+    ///
+    /// from and to are version numbers, draft or pending (from empty compares with nothing; to defaults to draft). Each change names what changed, which fields and their values before and after (values that look like secrets are masked). Only for callers who may see the plan.
+    ///
+    /// `GET /api/recovery/plans/{id}/diff` · requires administrator.
+    pub async fn compare_two_versions_of_recovery_plan(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/recovery/plans/{id}/diff", &[("id", id)]), query, None).await
+    }
+
+    /// List what plan steps may refer to.
+    ///
+    /// Only what the caller may use: services and Servers they may see, backup policies, Actions, Procedures and Flows they may run, published Runbooks they may see and Credentials they may use, with the step types.
+    ///
+    /// `GET /api/recovery/catalog` · requires administrator.
+    pub async fn list_what_plan_steps_may_refer_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/recovery/catalog", query, None).await
     }
 
     /// Read backup coverage.
@@ -20664,5 +20988,121 @@ impl Client {
     /// `DELETE /api/remote/access/{id}` · requires administrator.
     pub async fn revoke_connect_access(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/remote/access/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List remote sessions.
+    ///
+    /// Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it. Lists the open sessions of every Core sharing the database; one another Core runs has elsewhere set, its replica and a note, and cannot be watched or ended here.
+    ///
+    /// `GET /api/remote/sessions` · requires any role.
+    pub async fn list_remote_sessions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/sessions", query, None).await
+    }
+
+    /// End a remote session.
+    ///
+    /// Administrators by their own role. Ends the live session now, with the reason in its record and audit (remote.session.terminate). 409 once it has ended.
+    ///
+    /// `POST /api/remote/sessions/{id}/terminate` · requires administrator.
+    ///
+    /// Body schema: `RemoteTerminateInput` in the OpenAPI contract.
+    pub async fn end_remote_session<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/sessions/{id}/terminate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List session recordings.
+    ///
+    /// The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
+    ///
+    /// `GET /api/remote/recordings` · requires any role.
+    pub async fn list_session_recordings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/recordings", query, None).await
+    }
+
+    /// Read a session recording's details.
+    ///
+    /// 404, as for one that does not exist, to anyone who may not watch it.
+    ///
+    /// `GET /api/remote/recordings/{id}` · requires any role.
+    pub async fn read_session_recording_s_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/recordings/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Remove a session recording.
+    ///
+    /// Administrators by their own role. 409 while it is recording or on legal hold. Audited as remote.recording.delete with the chain's last MAC.
+    ///
+    /// `DELETE /api/remote/recordings/{id}` · requires administrator.
+    pub async fn remove_session_recording(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/recordings/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a session recording's integrity.
+    ///
+    /// Opens and reads every chunk and walks the hash chain, which also binds the session's person, connection, target and start time, then compares the audit trail's start and end entries. status is verified, unverified (still open, or left open by a stopped Core) or mismatch.
+    ///
+    /// `GET /api/remote/recordings/{id}/verify` · requires any role.
+    pub async fn check_session_recording_s_integrity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/recordings/{id}/verify", &[("id", id)]), query, None).await
+    }
+
+    /// Place or clear a legal hold.
+    ///
+    /// A held recording outlives retention and cannot be removed. A reason is required to place one. Audited as remote.recording.hold.
+    ///
+    /// `PUT /api/remote/recordings/{id}/hold` · requires administrator.
+    ///
+    /// Body schema: `RemoteHoldInput` in the OpenAPI contract.
+    pub async fn place_or_clear_legal_hold<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/recordings/{id}/hold", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a session recording's shares.
+    ///
+    /// Active shares only.
+    ///
+    /// `GET /api/remote/recordings/{id}/shares` · requires administrator.
+    pub async fn list_session_recording_s_shares(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/recordings/{id}/shares", &[("id", id)]), query, None).await
+    }
+
+    /// Share a session recording.
+    ///
+    /// Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share.
+    ///
+    /// `POST /api/remote/recordings/{id}/shares` · requires administrator.
+    ///
+    /// Body schema: `RemoteShareInput` in the OpenAPI contract.
+    pub async fn share_session_recording<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/recordings/{id}/shares", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop sharing a session recording.
+    ///
+    /// Audited as remote.recording.unshare.
+    ///
+    /// `DELETE /api/remote/recordings/{id}/shares/{share}` · requires administrator.
+    pub async fn stop_sharing_session_recording(&self, id: &str, share: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/recordings/{id}/shares/{share}", &[("id", id), ("share", share)]), &[], None).await
+    }
+
+    /// Read the recording settings.
+    ///
+    /// Administrators by their own role.
+    ///
+    /// `GET /api/remote/recording-settings` · requires administrator.
+    pub async fn read_recording_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/recording-settings", query, None).await
+    }
+
+    /// Save the recording settings.
+    ///
+    /// mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings.
+    ///
+    /// `PUT /api/remote/recording-settings` · requires administrator.
+    ///
+    /// Body schema: `RemoteRecordingSettings` in the OpenAPI contract.
+    pub async fn save_recording_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/remote/recording-settings", &[], Some(serde_json::to_value(body)?)).await
     }
 }
