@@ -2903,6 +2903,26 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
+	// Applies of IaC plans wait for Approvals and ask the Change Calendar
+	// when they start.
+	iacModule.ApprovalOpen, iacModule.ApprovalClose, iacModule.ApprovalByID = approvalModule.Open, approvalModule.Close, approvalModule.ByID
+	approvalModule.RegisterKind(iac.ApprovalKind, approvals.Kind{StepUp: true, Permit: iacModule.ApprovalPermit, Resolved: iacModule.ApprovalResolved})
+	if has("changes") {
+		iacModule.ChangeGate = func(ctx context.Context, u platform.User, kind, label string, automatic bool) error {
+			origin := platform.OriginManual
+			if automatic {
+				origin = platform.OriginAutomation
+			}
+			d, err := changeModule.Check(ctx, changes.Request{Kind: kind, Resource: label, Label: label, Actor: u, Origin: origin})
+			if err != nil {
+				return err
+			}
+			if !d.Allowed() {
+				return errors.New(d.Reason)
+			}
+			return nil
+		}
+	}
 	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule, IaC: iacModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full

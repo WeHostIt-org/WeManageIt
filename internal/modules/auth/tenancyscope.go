@@ -80,6 +80,9 @@ var rightScopes = map[string]Scope{
 	"iac.plan":            PlatformOnly,
 	"iac.manage":          PlatformOnly,
 	"iac.plan_files":      PlatformOnly,
+	"iac.apply":           PlatformOnly,
+	"iac.state":           PlatformOnly,
+	"iac.outputs":         PlatformOnly,
 	"restore.destructive": TenantSafe,
 	"backup.delete":       TenantSafe,
 	"recovery.export":     PlatformOnly, // database backups hold every tenant

@@ -60,7 +60,9 @@ type Project struct {
 	PushPlans         bool          `json:"pushPlans"`
 	MergeRequestPlans bool          `json:"mergeRequestPlans"`
 	ForkPlans         bool          `json:"forkPlans"`
-	Version           int           `json:"version"`
+	// RequestComments posts each merge request plan's summary as a comment.
+	RequestComments bool `json:"requestComments"`
+	Version         int  `json:"version"`
 	CreatedAt         time.Time     `json:"createdAt"`
 	UpdatedAt         time.Time     `json:"updatedAt"`
 	Environments      []Environment `json:"environments"`
@@ -82,6 +84,7 @@ type ProjectInput struct {
 	PushPlans         bool     `json:"pushPlans"`
 	MergeRequestPlans bool     `json:"mergeRequestPlans"`
 	ForkPlans         bool     `json:"forkPlans"`
+	RequestComments   bool     `json:"requestComments"`
 	Version           int      `json:"version"`
 }
 
@@ -106,7 +109,15 @@ type Environment struct {
 	Backend        string  `json:"backend"`
 	WorkspaceName  string  `json:"workspaceName"`
 	CredentialID   string  `json:"credentialId"`
-	Version        int     `json:"version"`
+	// Approvals is how many people approve an apply (1 or 2), from
+	// ApproverGroups when set; Safe lets the person who asked for an apply
+	// approve it themselves when one approval is needed. ApplyOnMerge asks
+	// for an apply (never runs one) when a plan of the branch has changes.
+	Approvals      int      `json:"approvals"`
+	ApproverGroups []string `json:"approverGroups"`
+	Safe           bool     `json:"safe"`
+	ApplyOnMerge   bool     `json:"applyOnMerge"`
+	Version        int      `json:"version"`
 }
 
 // EnvironmentInput creates or changes an environment.
@@ -124,8 +135,12 @@ type EnvironmentInput struct {
 	DiskQuota      bool    `json:"diskQuota"`
 	Backend        string  `json:"backend"`
 	WorkspaceName  string  `json:"workspaceName"`
-	CredentialID   string  `json:"credentialId"`
-	Version        int     `json:"version"`
+	CredentialID   string   `json:"credentialId"`
+	Approvals      int      `json:"approvals"`
+	ApproverGroups []string `json:"approverGroups"`
+	Safe           bool     `json:"safe"`
+	ApplyOnMerge   bool     `json:"applyOnMerge"`
+	Version        int      `json:"version"`
 }
 
 // Variable is a Terraform input variable (TF_VAR_<name>) or an environment
@@ -185,9 +200,12 @@ func (s Settings) check() error {
 	return nil
 }
 
-// Run is one plan run.
+// Run is one plan or apply run.
 type Run struct {
-	ID               string  `json:"id"`
+	ID string `json:"id"`
+	// Kind is plan or apply; PlanRunID is the plan an apply runs.
+	Kind             string  `json:"kind"`
+	PlanRunID        string  `json:"planRunId,omitempty"`
 	ProjectID        string  `json:"projectId"`
 	Project          string  `json:"project"`
 	EnvironmentID    string  `json:"environmentId"`
@@ -212,6 +230,17 @@ type Run struct {
 	// PlanFile says a sealed plan file is kept, until PlanExpires.
 	PlanFile    bool       `json:"planFile"`
 	PlanExpires *time.Time `json:"planExpires,omitempty"`
+	// StateSerial is the built-in state's serial a plan was made from (-1
+	// when the state is kept elsewhere). Approvers are who approved an
+	// apply so far, of ApprovalsNeeded.
+	StateSerial     int64    `json:"stateSerial"`
+	ApprovalsNeeded int      `json:"approvalsNeeded,omitempty"`
+	Approvers       []string `json:"approvers,omitempty"`
+	ApprovalID      string   `json:"approvalId,omitempty"`
+	// Fingerprint, image and StateVersion seal what a plan was made from.
+	Fingerprint  string `json:"-"`
+	StateVersion string `json:"-"`
+	image        string
 }
 
 // RunDetail is a run with its output and resource changes.
@@ -222,6 +251,8 @@ type RunDetail struct {
 	Outputs []OutputChange   `json:"outputs"`
 	// Truncated says the plan had more changes than are kept.
 	Truncated bool `json:"truncated"`
+	// Applies are the apply runs of a plan.
+	Applies []Run `json:"applies"`
 }
 
 // Summary counts a plan's resource changes.
@@ -392,12 +423,38 @@ func (in *EnvironmentInput) check() error {
 	if in.Backend == "" {
 		in.Backend = "repository"
 	}
-	if in.Backend != "repository" && in.Backend != "none" {
-		return errors.New("Choose the repository's backend, or none")
+	if in.Backend != "repository" && in.Backend != "none" && in.Backend != "builtin" {
+		return errors.New("Choose the repository's backend, built-in state or none")
 	}
 	in.WorkspaceName = strings.TrimSpace(in.WorkspaceName)
 	if in.WorkspaceName != "" && !workspacePattern.MatchString(in.WorkspaceName) {
 		return errors.New("A workspace name is letters, digits, - and _")
+	}
+	if in.Backend == "builtin" && in.WorkspaceName != "" {
+		return errors.New("Built-in state keeps one state per environment: leave the workspace empty")
+	}
+	if in.Approvals == 0 {
+		in.Approvals = 1
+	}
+	if in.Approvals < 1 || in.Approvals > 2 {
+		return errors.New("An apply needs one or two approvals")
+	}
+	if len(in.ApproverGroups) > 10 {
+		return errors.New("Give at most 10 approver groups")
+	}
+	groups := []string{}
+	for _, g := range in.ApproverGroups {
+		g, ok := cleanText(g, 80, false)
+		if !ok || g == "" {
+			return errors.New("Give approver groups by name")
+		}
+		if !contains(groups, g) {
+			groups = append(groups, g)
+		}
+	}
+	in.ApproverGroups = groups
+	if in.Safe && in.Approvals > 1 {
+		return errors.New("An environment where people approve their own applies needs one approval")
 	}
 	in.CredentialID = strings.TrimSpace(in.CredentialID)
 	if in.CredentialID != "" && !uuidPattern.MatchString(in.CredentialID) {

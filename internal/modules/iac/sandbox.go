@@ -38,6 +38,10 @@ type containerSpec struct {
 	Files  []byte
 	// ReadPlan reads the plan's JSON as it streams out of the container.
 	ReadPlan func(io.Reader) error
+	// Apply runs the saved plan file; ReadBack are the files read back
+	// after it ends, applied or failed partway (missing ones are skipped).
+	Apply    bool
+	ReadBack []string
 }
 
 // runLabel marks a run's container with the run's ID, so containers are
@@ -45,10 +49,19 @@ type containerSpec struct {
 const runLabel = "wemanageit.iac-run"
 
 // containerResult is what a finished run left: the plan file (its JSON
-// went to ReadPlan).
+// went to ReadPlan), or an apply's files. Started says the container
+// started, Exited that its exit status was read: an apply that started and
+// was not seen to exit may have changed anything.
 type containerResult struct {
-	Plan []byte
+	Plan     []byte
+	Files    map[string][]byte
+	Started  bool
+	Exited   bool
+	ExitCode int
 }
+
+// maxStateFile bounds a state file read back or uploaded.
+const maxStateFile = 32 << 20
 
 // Bounds of what Core reads back from a run.
 const (
@@ -227,6 +240,9 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 		}
 		r.Body.Close()
 	}
+	// From here on an apply may change things: the start request may have
+	// reached the runner even when its answer did not.
+	res.Started = true
 	if _, err = e.Call(ctx, "POST", "/containers/"+c.ID+"/start", nil); err != nil {
 		return res, fmt.Errorf("Could not start the container: %w", err)
 	}
@@ -281,7 +297,24 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 		return res, errors.New("Could not read the exit status")
 	case waited.Error != nil && waited.Error.Message != "":
 		return res, errors.New("Docker: " + waited.Error.Message)
-	case waited.StatusCode != 0:
+	}
+	res.Exited, res.ExitCode = true, waited.StatusCode
+	if s.Apply {
+		if waited.StatusCode == 0 || waited.StatusCode == 14 {
+			res.Files = map[string][]byte{}
+			for _, name := range s.ReadBack {
+				b, err := readFile(ctx, e, &stream, c.ID, name, maxStateFile)
+				if err == nil {
+					res.Files[name] = b
+				}
+			}
+		}
+		if waited.StatusCode != 0 {
+			return res, exitError(waited.StatusCode)
+		}
+		return res, nil
+	}
+	if waited.StatusCode != 0 {
 		return res, exitError(waited.StatusCode)
 	}
 	if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {
@@ -353,6 +386,8 @@ func exitError(code int) error {
 		return errors.New("plan failed: see the output")
 	case 13:
 		return errors.New("Could not read the plan as JSON")
+	case 14:
+		return errors.New("The apply failed partway: see the output. What it changed is in the state it saved")
 	case 137:
 		return errors.New("The run was stopped: it ran out of memory or was killed")
 	}

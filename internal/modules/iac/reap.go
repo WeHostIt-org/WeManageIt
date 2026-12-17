@@ -22,6 +22,11 @@ func (m *Module) Reap(ctx context.Context) {
 	defer m.reapMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
+	// An apply whose container may have started is never "failed": what it
+	// changed is unknown, and it is not run again.
+	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs r SET state='outcome_unknown',
+ error='The apply ended while it ran (Core restarted or its execution stopped).'||$1,finished_at=COALESCE(r.finished_at,now())
+ FROM jobs j WHERE j.id::text=r.job_id AND r.kind='apply' AND r.applying AND r.state IN ('queued','running') AND j.state NOT IN ('pending','running')`, unknownHelp)
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs r SET state=CASE WHEN j.state='cancelled' THEN 'cancelled' ELSE 'failed' END,
  error=CASE WHEN j.state='cancelled' THEN 'Stopped' WHEN j.interrupted THEN 'Interrupted: Core restarted while the plan ran. Nothing was changed; start the plan again.' ELSE 'The run ended without a plan' END,
  finished_at=COALESCE(r.finished_at,now())
@@ -29,6 +34,10 @@ func (m *Module) Reap(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state='failed',error='The run was never queued',finished_at=now()
  WHERE state='queued' AND job_id='' AND created_at<now()-interval '10 minutes'`)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_plan_files WHERE expires_at<=now()`)
+	// Applies waiting for an Approval past their plan file's time end.
+	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs a SET state='failed',error='The plan file expired before the apply was approved; plan again',finished_at=now()
+ WHERE a.kind='apply' AND a.state='waiting' AND NOT EXISTS(SELECT 1 FROM iac_plan_files f WHERE f.run_id=a.plan_run_id)`)
+	m.syncApprovals(ctx)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_deliveries WHERE received_at<now()-interval '7 days'`)
 	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.runner_environment,r.container FROM iac_runs r
  WHERE NOT r.cleaned AND r.container<>'' AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running')) LIMIT 50`)

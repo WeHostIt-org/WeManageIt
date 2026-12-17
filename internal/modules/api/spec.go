@@ -2653,6 +2653,15 @@ var catalog = []route{
 	{"POST", "/api/iac/runs/{id}/approve", "Approve a merge request plan's commit", "IacApproveInput", "IacRun", "admin", 202, "Needs a recent sign-in, the right to plan the project, execute rights on the runner and use of the environment's Credential. commit must be the reviewed commit (409 otherwise). Queues a plan of that commit with Credentials, acting as the approver; a new commit needs a new approval. Audited as iac.plan.approve."},
 	{"POST", "/api/iac/runs/{id}/cancel", "Stop a plan run", "", "OK", "admin", 200, "409 when it has ended. A running plan's container is removed."},
 	{"GET", "/api/iac/runs/{id}/plan-file", "Download a plan file", "", "File", "admin", 200, "The sealed plan file while it is kept (Settings: 1–168 hours). It can hold secret values: needs Download plan files (iac.plan_files) and is audited as iac.plan_file.download."},
+	{"POST", "/api/iac/runs/{id}/apply", "Ask for an apply of a plan", "IacApplyInput", "IacRun", "admin", 202, "Needs Apply infrastructure changes (iac.apply), a recent sign-in and execute rights on the runner; AI clients are refused. The plan must be trusted, have changes and a kept plan file; a plan that destroys needs confirm set to the environment's name. The apply waits for the environment's Approvals (one or two people, never the asker alone unless an administrator marked it safe), then runs exactly the plan file: a different commit, variable, Credential, runner image or state version fails it and a new plan is needed. It checks the Change Calendar when it starts and holds the state lock. Each plan is applied once (409). An interrupted apply ends as outcome_unknown and is never run again by itself."},
+	{"GET", "/api/iac/environments/{id}/state", "Read an environment's state", "", "IacStateOverview", "admin", 200, "Built-in state versions (newest first, at most 50, without their contents), the lock and the state tokens (never the token)."},
+	{"GET", "/api/iac/environments/{id}/state/download", "Download a state version", "", "File", "admin", 200, "The newest version, or ?version=<id>. State holds secret values: needs Handle infrastructure state (iac.state) and is audited as iac.state.download."},
+	{"POST", "/api/iac/environments/{id}/state", "Import a state", "IacStateUpload", "IacStateSerial", "admin", 201, "Stores a version 4 state file (at most 32 MB) as the newest version: a migration from another backend or a correction. Needs iac.state and a recent sign-in; 409 while the state is locked, or for another lineage or an older serial unless replace is set."},
+	{"POST", "/api/iac/environments/{id}/state/versions/{version}/rollback", "Roll back the state", "", "IacStateSerial", "admin", 201, "Stores an earlier version again as the newest, with the next serial. Needs iac.state and a recent sign-in; 409 while the state is locked."},
+	{"POST", "/api/iac/environments/{id}/state/unlock", "Unlock the state", "", "OK", "admin", 200, "Removes the lock a client or an apply holds. Needs iac.state and a recent sign-in; 409 while the apply holding it still runs. Unlock after an outcome_unknown apply once the provider's resources are checked."},
+	{"POST", "/api/iac/environments/{id}/state-tokens", "Make a state token", "IacStateTokenInput", "IacStateToken", "admin", 201, "A token for the Terraform HTTP backend at path (any user name, the token as password), shown once. Needs iac.state and a recent sign-in; at most 10 per environment."},
+	{"DELETE", "/api/iac/state-tokens/{id}", "Remove a state token", "", "OK", "admin", 200, "Needs iac.state."},
+	{"GET", "/api/iac/environments/{id}/outputs", "Read an environment's outputs", "", "IacOutputs", "admin", 200, "The outputs of the newest apply; sensitive outputs are listed without a value. Needs Read infrastructure outputs (iac.outputs) and is audited."},
 	{"GET", "/api/iac/runner-images", "List runner images", "", "IacRunnerImage[]", "admin", 200, "Tool images pinned by digest, with their licence (OpenTofu MPL-2.0; Terraform BUSL-1.1, an image you supply)."},
 	{"POST", "/api/iac/runner-images", "Add a runner image", "IacRunnerImageInput", "ID", "admin", 201, "image must name its digest (…@sha256:<64 hex>). tool tofu or terraform."},
 	{"PUT", "/api/iac/runner-images/{id}", "Update a runner image", "IacRunnerImageInput", "OK", "admin", 200, "403 when a project the caller cannot see uses it. A changed image needs approving again before runs with Credentials or secrets use it."},
@@ -3399,7 +3408,14 @@ func schemas() schema {
 	s["IacEnvironment"] = typed(iac.Environment{})
 	s["IacEnvironmentInput"] = required(typed(iac.EnvironmentInput{}), "name", "runnerKind", "runnerId")
 	set("IacEnvironmentInput", "runnerKind", schema{"type": "string", "enum": []string{"server", "builder"}})
-	set("IacEnvironmentInput", "backend", schema{"type": "string", "enum": []string{"repository", "none"}})
+	set("IacEnvironmentInput", "backend", schema{"type": "string", "enum": []string{"repository", "builtin", "none"}})
+	s["IacApplyInput"] = fields("confirm")
+	s["IacStateOverview"] = typed(iac.StateOverview{})
+	s["IacStateUpload"] = required(fields("state:object replace:bool"), "state")
+	s["IacStateSerial"] = fields("ok:bool serial:int")
+	s["IacStateTokenInput"] = required(fields("name"), "name")
+	s["IacStateToken"] = fields("id token path")
+	s["IacOutputs"] = typed(iac.Outputs{})
 	s["IacVariableInput"] = required(typed(iac.VariableInput{}), "name", "kind", "source")
 	set("IacVariableInput", "kind", schema{"type": "string", "enum": []string{"terraform", "env"}})
 	set("IacVariableInput", "source", schema{"type": "string", "enum": []string{"value", "reference"}})

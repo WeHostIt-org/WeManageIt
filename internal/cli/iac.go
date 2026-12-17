@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/url"
@@ -11,7 +12,8 @@ import (
 )
 
 // iac lists infrastructure-as-code projects, runs and runner images,
-// starts plans and shows runs (docs/IAC.md). Plans never apply.
+// starts plans and shows runs, state and outputs (docs/IAC.md). Applies
+// are asked for and approved in the web app, after signing in again.
 func (c *CLI) iac(ctx context.Context, args []string) error {
 	if len(args) == 0 {
 		return usageError(iacUsage)
@@ -40,24 +42,32 @@ func (c *CLI) iac(ctx context.Context, args []string) error {
 		return c.iacReview(ctx, args[1:])
 	case "networks":
 		return c.iacNetworks(ctx, args[1:])
+	case "state":
+		return c.iacState(ctx, args[1:])
+	case "outputs":
+		return c.iacOutputs(ctx, args[1:])
 	}
 	return usageError(iacUsage)
 }
 
-const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|networks
+const iacUsage = `usage: wmi iac projects|runs|run|plan|cancel|images|review|networks|state|outputs
   projects [--json]                     Projects you may see, with their environments
-  runs [--project ID] [--json]          Plan runs, newest first
+  runs [--project ID] [--json]          Plan and apply runs, newest first
   run <run> [--json]                    A run's output and resource changes
   plan <environment> [--commit SHA] [--wait]
                                         Start a plan (never applies)
-  cancel <run>                          Stop a run
+  cancel <run>                          Stop a run, or cancel an apply waiting for approval
   images [--json]                       Runner images and their licences
   review <run> [--json]                 What a merge request plan's commit changes
                                         (approve it in the web app, after signing in again)
-  networks [--json]                     Networks administrators allowed for plans`
+  networks [--json]                     Networks administrators allowed for plans
+  state <environment> [--json]          Built-in state versions and the lock
+  outputs <environment> [--json]        Outputs of the newest apply (sensitive ones without a value)
+Applies are asked for and approved in the web app, after signing in again.`
 
 type iacRun struct {
 	ID          string `json:"id"`
+	Kind        string `json:"kind"`
 	Project     string `json:"project"`
 	Environment string `json:"environment"`
 	Trigger     string `json:"trigger"`
@@ -72,7 +82,7 @@ type iacRun struct {
 }
 
 func (r iacRun) plan() string {
-	if r.State != "planned" && r.State != "no_changes" {
+	if r.State != "planned" && r.State != "no_changes" && r.State != "applied" && r.State != "waiting" && r.State != "queued" {
 		return r.Error
 	}
 	s := fmt.Sprintf("+%d ~%d -%d", r.Summary.Add, r.Summary.Change, r.Summary.Destroy)
@@ -150,9 +160,13 @@ func (c *CLI) iacRuns(ctx context.Context, args []string) error {
 	}
 	rows := [][]string{}
 	for _, r := range list {
-		rows = append(rows, []string{r.Project + "/" + r.Environment, r.State, r.plan(), r.Trigger, shortCommit(r.Commit), r.CreatedAt.Local().Format("2006-01-02 15:04"), r.ID})
+		kind := r.Kind
+		if kind == "" {
+			kind = "plan"
+		}
+		rows = append(rows, []string{r.Project + "/" + r.Environment, kind, r.State, r.plan(), r.Trigger, shortCommit(r.Commit), r.CreatedAt.Local().Format("2006-01-02 15:04"), r.ID})
 	}
-	c.table("PROJECT/ENVIRONMENT\tSTATE\tPLAN\tTRIGGER\tCOMMIT\tQUEUED\tID", rows)
+	c.table("PROJECT/ENVIRONMENT\tKIND\tSTATE\tPLAN\tTRIGGER\tCOMMIT\tQUEUED\tID", rows)
 	return nil
 }
 
@@ -347,5 +361,85 @@ func (c *CLI) iacNetworks(ctx context.Context, args []string) error {
 		rows = append(rows, []string{n.Server, n.Name, untrusted, n.ID})
 	}
 	c.table("SERVER\tNETWORK\tUNTRUSTED PLANS\tID", rows)
+	return nil
+}
+
+func (c *CLI) iacState(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac state", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usageError("usage: wmi iac state <environment> [--json]")
+	}
+	var s struct {
+		Backend  string `json:"backend"`
+		Versions []struct {
+			ID        string    `json:"id"`
+			Serial    int64     `json:"serial"`
+			Bytes     int       `json:"bytes"`
+			Source    string    `json:"source"`
+			CreatedBy string    `json:"createdBy"`
+			CreatedAt time.Time `json:"createdAt"`
+		} `json:"versions"`
+		Lock *struct {
+			Holder    string    `json:"holder"`
+			CreatedAt time.Time `json:"createdAt"`
+		} `json:"lock"`
+	}
+	if err := c.api(ctx, "GET", "/api/iac/environments/"+url.PathEscape(rest[0])+"/state", nil, &s); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(s)
+	}
+	if s.Backend != "builtin" {
+		fmt.Fprintln(c.Stdout, "This environment keeps its state in its own backend, not in WeManageIt.")
+	}
+	if s.Lock != nil {
+		fmt.Fprintf(c.Stdout, "Locked by %s since %s\n", s.Lock.Holder, s.Lock.CreatedAt.Local().Format("2006-01-02 15:04"))
+	}
+	rows := [][]string{}
+	for _, v := range s.Versions {
+		rows = append(rows, []string{strconv.FormatInt(v.Serial, 10), v.Source, v.CreatedBy, strconv.Itoa(v.Bytes), v.CreatedAt.Local().Format("2006-01-02 15:04"), v.ID})
+	}
+	c.table("SERIAL\tSOURCE\tBY\tBYTES\tSTORED\tID", rows)
+	return nil
+}
+
+func (c *CLI) iacOutputs(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("iac outputs", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print JSON")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return usageError("usage: wmi iac outputs <environment> [--json]")
+	}
+	var o struct {
+		Values []struct {
+			Name      string          `json:"name"`
+			Sensitive bool            `json:"sensitive"`
+			Value     json.RawMessage `json:"value"`
+		} `json:"values"`
+	}
+	if err := c.api(ctx, "GET", "/api/iac/environments/"+url.PathEscape(rest[0])+"/outputs", nil, &o); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.printJSON(o)
+	}
+	rows := [][]string{}
+	for _, v := range o.Values {
+		value := string(v.Value)
+		if v.Sensitive {
+			value = "(sensitive)"
+		}
+		rows = append(rows, []string{v.Name, value})
+	}
+	c.table("NAME\tVALUE", rows)
 	return nil
 }

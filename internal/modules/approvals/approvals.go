@@ -236,6 +236,8 @@ func separatedRight(a Approval) (string, string) {
 		return "compliance.remediate", "the Compliance remediation right"
 	case a.Kind == "compliance":
 		return "compliance.approve", "the Compliance approval right"
+	case a.Kind == "iac.apply":
+		return "iac.apply", "the Apply Infrastructure Changes right"
 	}
 	return "", ""
 }
