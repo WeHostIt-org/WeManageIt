@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 
@@ -219,4 +220,23 @@ func TestRemoteAccess(t *testing.T) {
 		t.Fatalf("after revoking: %+v", cat.Connections)
 	}
 	f.call(f.viewer, "POST", "/api/terminals", launch, 404)
+
+	// Search: a grant to a group on a folder above a connection lets the
+	// group's members find it; group changes re-index the type.
+	st := f.app.Terminals.Remote.(*remote.Module).SearchType()
+	if !slices.Contains(st.Paths, "/api/iam/groups") {
+		t.Fatalf("search paths %v", st.Paths)
+	}
+	inner := map[string]any{}
+	f.decode(f.call(f.admin, "POST", "/api/remote/folders", map[string]any{"name": "Inner", "parentId": folder["id"]}, 201), &inner)
+	nested := map[string]any{}
+	f.decode(f.call(f.admin, "POST", "/api/remote/connections", map[string]any{"name": "Nested", "environmentId": agentEnv, "folderId": inner["id"]}, 201), &nested)
+	group := map[string]any{}
+	f.decode(f.call(f.admin, "POST", "/api/iam/groups", map[string]any{"name": "remote-team"}, 200), &group)
+	f.call(f.admin, "PUT", "/api/iam/groups/"+group["id"].(string)+"/members/"+f.ids["inc-viewer"], nil, 200)
+	f.call(f.admin, "POST", "/api/remote/access", map[string]any{"scope": "folder", "scopeId": folder["id"], "principal": "group:" + group["id"].(string)}, 201)
+	docs, err := st.Load(ctx, []string{nested["id"].(string)})
+	if err != nil || len(docs) != 1 || !slices.Contains(docs[0].ACLAny, "user/"+f.ids["inc-viewer"]) {
+		t.Fatalf("search document %+v: %v", docs, err)
+	}
 }
