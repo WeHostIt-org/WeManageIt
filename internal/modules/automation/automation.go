@@ -78,6 +78,9 @@ type Module struct {
 	Syncs *gitops.Module
 	// Now is replaced in tests.
 	Now func() time.Time
+	// Manual leaves every tick to the caller's Tick: tests that move Now
+	// tick by hand, and a background tick would take the lock under them.
+	Manual bool
 }
 
 const schema = `CREATE TABLE IF NOT EXISTS gitops_automations(id uuid PRIMARY KEY,
@@ -402,6 +405,10 @@ func (m *Module) enqueue(ctx context.Context, a Automation, actor platform.User,
 
 // Run evaluates automation every interval until ctx ends.
 func (m *Module) Run(ctx context.Context, interval time.Duration) {
+	if m.Manual {
+		<-ctx.Done()
+		return
+	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
