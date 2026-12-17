@@ -206,6 +206,19 @@ wmi recordings export <recording> -o session.cast
 
 - **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
 - **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
+## Infrastructure as code
+
+```sh
+wmi iac projects                    # projects you may see, with environment IDs
+wmi iac plan <environment> --wait   # plan the branch's newest commit and print it
+wmi iac plan <environment> --commit <sha>
+wmi iac runs --project <project>
+wmi iac run <run>                   # output and resource changes, secrets masked
+wmi iac cancel <run>
+wmi iac images                      # runner images and their licences
+```
+
+- **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

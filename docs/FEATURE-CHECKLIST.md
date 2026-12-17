@@ -13,7 +13,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | --- | ---: | ---: |
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
-| Git, GitOps and integrations | 156 | 59 |
+| Git, GitOps and integrations | 169 | 55 |
 | Backup & recovery | 99 | 16 |
 | Security & access | 181 | 43 |
 | Websites | 22 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1225** | **453** |
+| **Total** | **1238** | **449** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1218,6 +1218,23 @@ Lives in the plugins repository.
 - [x] WMI-1443 — Alerts: update available, admin page unreachable, sign-ups enabled against the expected setting, and a user deauthorized or deleted.
 - [x] WMI-1444 — Never reads or requests vault items, passwords or keys, with secret-leak tests and audited calls.
 
+#### Infrastructure-as-code runner
+
+[Infrastructure as code](IAC.md)
+
+- [x] WMI-1445 — Projects from Git repositories (fetched with the repository's saved account) with a folder, the branch and an OpenTofu or Terraform tool image pinned by digest.
+- [x] WMI-1446 — Environments with their own variables, state backend choice, runner, network, limits and Credential.
+- [x] WMI-1447 — Runners as disposable containers on a chosen Docker Server or Build Runner pool, never Core's host, with an image per tool version, a network choice and proxy, resource and time limits and nothing left behind; Terraform only as a user-supplied image.
+- [x] WMI-1448 — Plan runs from the UI, CLI or a webhook, with their output as they run.
+- [x] WMI-1449 — Plan output parsed into a resource diff with add, change, destroy and import counts and masked sensitive values.
+- [x] WMI-1450 — Plain and secret variables per project or environment, with secrets given to the run's container only and masked in output, errors and the diff.
+- [x] WMI-2102 — Hostile repositories contained: links out of the repository, hard links, devices, size and file limits, CLI configuration dropped, module sources that read local files or reach internal or metadata addresses refused, hooks never run, and a required lock file installed read-only.
+- [x] WMI-2103 — Plan files sealed, kept for a set number of hours, downloaded only with their own separated right, and every download audited.
+- [x] WMI-2104 — Authenticated webhooks; plans of merge requests from untrusted authors, forks or commits that are not the branch head run without Credentials or sensitive variables.
+- [x] WMI-2105 — Runs of a project run one at a time; a Core restart ends running plans as interrupted, removes their containers and deletes expired plan files.
+- [x] WMI-2106 — Project access lists with hidden projects answering as missing, four rights (read, plan, manage, plan files), and the area closed inside tenants with tenant-owned tables.
+- [x] WMI-2107 — Runner Environment Variables Credential type, used as the person who starts the plan and never sent in a request by Core.
+- [x] WMI-2108 — `wmi iac` commands for projects, runs, runner images, starting plans and stopping runs.
 ### Backup & recovery
 
 #### Core database backups
@@ -2165,12 +2182,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC1**
 
-- [ ] WMI-1445 — Projects from Git repositories (GitLab integration, deploy tokens in Credentials) with a path, tool (OpenTofu, Terraform, Ansible, Pulumi) and pinned version.
-- [ ] WMI-1446 — Environments with their own variables, state, runner, schedule and approval policy.
-- [ ] WMI-1447 — Runners as containers on a chosen agent host, with an image per tool version, egress policy, resource limits and a wiped workspace; Terraform only as a user-supplied binary.
-- [ ] WMI-1448 — Plan runs from the UI, CLI or a webhook, with live logs.
-- [ ] WMI-1449 — Plan output parsed into a resource diff with add, change and destroy counts and masked sensitive values.
-- [ ] WMI-1450 — Plain and secret variables per environment, with secrets injected into the runner only and masked in logs.
+- [ ] WMI-2100 — Pulumi projects, with an image per version.
 
 **IaC runner: IC2**
 
@@ -2190,6 +2202,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **IaC runner: IC4**
 
+- [ ] WMI-2101 — Plan schedules per environment.
 - [ ] WMI-1461 — Scheduled drift checks per environment with resource-level reports and `iac_drift_detected` alerts.
 - [ ] WMI-1462 — Reconcile or accept drift in one click.
 - [ ] WMI-1463 — Policy checks before apply with OPA/Conftest and optional tflint, checkov and Trivy configuration scans, policy sets per environment and waivers with expiry.
