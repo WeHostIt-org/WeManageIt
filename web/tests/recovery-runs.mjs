@@ -208,6 +208,9 @@ const step = (over) => ({
   evidence: [],
   instructions: "",
   canComplete: false,
+  skipBy: "",
+  snapshot: "",
+  stillRunning: false,
   ...over,
 });
 let started = null;
@@ -220,6 +223,7 @@ const runNow = () => {
     planName: plan.name,
     planVersion: 2,
     state: done ? "succeeded" : "running",
+    mode: "forward",
     environment: "",
     reason: started?.reason ?? "",
     breakGlass: false,
@@ -241,6 +245,7 @@ const runNow = () => {
         owner: "dba",
         destructive: true,
         replaces: "The orders data on db-01",
+        snapshot: "Nightly files, 16 December 02:00",
         message: "Restore over the original location finished",
         link: "#Executions?job=11111111-0000-4000-8000-000000000001",
         startedAt: iso(41),
@@ -434,6 +439,15 @@ async function recoveryAPI(route) {
       problems: [],
       activeRun: "",
       environments: [],
+      restores: [
+        {
+          stepId: "db",
+          title: "Restore orders",
+          snapshot: "22222222-0000-4000-8000-000000000001",
+          label: "Nightly files, 16 December 02:00",
+          problem: "",
+        },
+      ],
       canRun: true,
     });
   if (p === `/plans/${ids.plan}/runs` && m === "POST") {
@@ -441,6 +455,9 @@ async function recoveryAPI(route) {
     assert.equal(body.hash, "sha256:" + "a".repeat(64));
     assert.equal(body.confirm, plan.name);
     assert.equal(body.breakGlass, false);
+    assert.deepEqual(body.snapshots, {
+      db: "22222222-0000-4000-8000-000000000001",
+    });
     started = body;
     return json(route, runNow(), 201);
   }
@@ -498,6 +515,9 @@ try {
   await start
     .getByLabel(fieldLabel(`Type ${plan.name} to Confirm`))
     .fill(plan.name);
+  await expect(
+    start.getByRole("region", { name: "Backups to restore" }),
+  ).toContainText("Nightly files, 16 December 02:00");
   await shot("start-run-desktop");
   await go.click();
 
@@ -510,6 +530,9 @@ try {
   );
   await expect(page.getByText("within the RTO of 120 min")).toBeVisible();
   await expect(page.getByText("Safety backup finished")).toBeVisible();
+  await expect(
+    page.getByText("Restores Nightly files, 16 December 02:00"),
+  ).toBeVisible();
   await expect(
     page.getByRole("list", { name: "Run record" }).getByRole("listitem"),
   ).toHaveCount(3);
