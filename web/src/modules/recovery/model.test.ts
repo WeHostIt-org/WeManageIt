@@ -148,17 +148,19 @@ test("settings problems", () => {
     publishApproval: false,
     approvalGroups: [],
     selfApproval: false,
+    maxPlans: 0,
     version: 0,
     updatedBy: "",
     updatedAt: "",
   };
-  assert.equal(settingsProblems(s).length, 3);
+  assert.equal(settingsProblems(s).length, 4);
   assert.equal(
     settingsProblems({
       ...s,
       kinds: ["server"],
       intervalMinutes: 30,
       testDays: 90,
+      maxPlans: 500,
     }).length,
     0,
   );

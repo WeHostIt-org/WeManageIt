@@ -109,19 +109,39 @@ function PlanList({ onOpen }: { onOpen: (id: string) => void }) {
     [canManage, setCanManage] = useState(false),
     [archived, setArchived] = useState(false),
     [error, setError] = useState(""),
-    [dialog, setDialog] = useState<"" | "new" | "yaml" | "runbook">("");
+    [dialog, setDialog] = useState<"" | "new" | "yaml" | "runbook">(""),
+    [next, setNext] = useState("");
+  const page = useCallback(
+    (after: string) =>
+      api<{ plans: PlanSummary[]; next: string; canManage: boolean }>(
+        "/recovery/plans?" +
+          new URLSearchParams({
+            ...(archived ? { archived: "true" } : {}),
+            ...(after ? { after } : {}),
+          }).toString(),
+      ),
+    [archived],
+  );
   const load = useCallback(async () => {
     try {
-      const r = await api<{ plans: PlanSummary[]; canManage: boolean }>(
-        "/recovery/plans" + (archived ? "?archived=true" : ""),
-      );
+      const r = await page("");
       setPlans(r.plans);
+      setNext(r.next);
       setCanManage(r.canManage);
       setError("");
     } catch (e) {
       setError(message(e));
     }
-  }, [archived]);
+  }, [page]);
+  async function more() {
+    try {
+      const r = await page(next);
+      setPlans((list) => [...(list ?? []), ...r.plans]);
+      setNext(r.next);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   useEffect(() => {
     void load();
   }, [load]);
@@ -215,6 +235,13 @@ function PlanList({ onOpen }: { onOpen: (id: string) => void }) {
               </tbody>
             </table>
           </div>
+          {next && (
+            <div className="form-actions">
+              <button type="button" onClick={() => void more()}>
+                Show More
+              </button>
+            </div>
+          )}
         </Panel>
       )}
       {dialog === "new" && (
@@ -573,7 +600,8 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
     try {
       const p = await api<Plan>("/recovery/plans/" + encodeURIComponent(id));
       setPlan(p);
-      setDraft(p.draft);
+      // While a publish waits, the page shows exactly what waits.
+      setDraft(p.pending ? p.pending.definition : p.draft);
       setName(p.name);
       setDescription(p.description);
       setDirty(false);
@@ -608,7 +636,8 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
         },
       );
       setPlan(p);
-      setDraft(p.draft);
+      // While a publish waits, the page shows exactly what waits.
+      setDraft(p.pending ? p.pending.definition : p.draft);
       setDirty(false);
       setNotice("Draft saved.");
       setError("");
@@ -673,8 +702,11 @@ function PlanEditor({ id, onBack }: { id: string; onBack: () => void }) {
       {plan.pending && (
         <div className="notice warning" role="status">
           Version {plan.publishedVersion + 1} waits for approval, asked by{" "}
-          {plan.pending.by}.
-          {canEdit && (
+          {plan.pending.by}. This page shows the version that waits; the draft
+          is locked until it is approved, rejected or withdrawn.
+          {plan.canApprove &&
+            " Check it and its dry run here, then answer the Approval in My Approvals."}
+          {plan.canManage && (
             <>
               {" "}
               <button
@@ -1681,7 +1713,7 @@ function DryRun({
         await api<Validation>(
           `/recovery/plans/${encodeURIComponent(plan.id)}/validate`,
           "POST",
-          { environment: env },
+          { environment: env, version: plan.pending ? "pending" : "draft" },
         ),
       );
       setError("");
@@ -1899,7 +1931,26 @@ function Versions({ plan }: { plan: Plan }) {
             ) : (
               <ul className="plain-list recovery-issues">
                 {changes.map((c, i) => (
-                  <li key={i}>{changeText(c)}</li>
+                  <li key={i}>
+                    {changeText(c)}
+                    {c.values && c.values.length > 0 && (
+                      <dl className="recovery-values">
+                        {c.values.map((v) => (
+                          <div key={v.field}>
+                            <dt>{v.field}</dt>
+                            <dd>
+                              <span className="muted">Before:</span>{" "}
+                              {v.before || <span className="muted">None</span>}
+                            </dd>
+                            <dd>
+                              <span className="muted">After:</span>{" "}
+                              {v.after || <span className="muted">None</span>}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    )}
+                  </li>
                 ))}
               </ul>
             ))}

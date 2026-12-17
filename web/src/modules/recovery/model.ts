@@ -114,6 +114,7 @@ export type Settings = {
   publishApproval: boolean;
   approvalGroups: string[];
   selfApproval: boolean;
+  maxPlans: number;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -331,6 +332,8 @@ export function settingsProblems(s: Settings): string[] {
   if (!Number.isInteger(s.testDays) || s.testDays < 1 || s.testDays > 3650)
     out.push("Restore tests count as recent for 1 to 3650 days.");
   if (s.kinds.length === 0) out.push("Choose at least one kind of service.");
+  if (!Number.isInteger(s.maxPlans) || s.maxPlans < 1 || s.maxPlans > 10000)
+    out.push("Keep 1 to 10000 plans.");
   return out;
 }
 

@@ -105,6 +105,20 @@ export default function RecoverySettings({
                 }
               />
             </Field>
+            <Field
+              label="Most Plans Kept"
+              hint="Archived plans count too. 1 to 10000."
+            >
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                value={s.maxPlans}
+                onChange={(e) =>
+                  setS({ ...s, maxPlans: Number(e.target.value) })
+                }
+              />
+            </Field>
           </div>
           <fieldset className="recovery-fieldset">
             <legend>Alerts</legend>

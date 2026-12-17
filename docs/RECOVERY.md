@@ -83,7 +83,9 @@ and RTO for several services, select them and choose **Set Objectives**: their s
 Each edit carries the objective's version; if someone changed it in the meantime, saving answers "Someone else changed
 the objectives of a service; reload and try again" and nothing is saved. Changing several services is all or nothing.
 
-Objectives are never deleted. Clear the RPO and RTO to unset them, or mark the service **Out of Scope**.
+Objectives are never deleted. Clear the RPO and RTO to unset them, or mark the service **Out of Scope**. Marking a
+service out of scope and setting its site change how it is judged, so only administrators do either; others keep what
+an administrator set.
 
 ## Alerts
 
@@ -107,7 +109,8 @@ of each backup location. **Evaluate Now** collects the facts at once instead of 
 
 **Publishing Plans** asks for an Approval before a plan is published. **Approver Groups** limits who may answer to
 groups of the Default workspace (empty lets any approver answer), and **Let Whoever Asked Approve** allows the person who
-asked to answer too; it is off by default.
+asked, or who last changed the draft, to answer too; it is off by default. Approver groups must exist when the settings
+are saved. **Most Plans Kept** caps the number of plans, archived ones included (500 by default, up to 10000).
 
 ## Recovery plans
 
@@ -130,8 +133,12 @@ or **Import Runbook**.
 | Manual | A task for a person, with instructions | Optional service or Server |
 
 Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. Steps refer to Credentials
-by ID and never hold a secret: a value that looks like a secret (in a variable, an argument, instructions or a
-description) is refused, and secrets in an imported runbook are masked.
+by ID and never hold a secret. A value that looks like a secret is refused: in a variable or environment value, an
+argument, instructions, a title, a description or the name of a stage or environment, and also a plain value given under
+a name that says what it is (a variable `db_password`, an argument `api_key`, text such as `password=...`). Secrets in an
+imported runbook are masked. The check looks for known key and token shapes and for values named as secrets; it cannot
+recognise a password given under an ordinary name (a variable `x` set to a password), so keep every secret in a
+Credential. A plan is at most 512 KiB.
 
 To move a step, drag it, or use its **Move Up** and **Move Down** buttons or its stage list; stages have the same
 buttons. Every move works by keyboard.
@@ -165,10 +172,15 @@ checked and the dry run says so rather than passing them.
 ### Versions and publishing
 
 **Publish** turns the saved draft into the next version, with a change note, once the dry run finds no errors in any
-environment. Published versions never change and are never deleted; **Compare** lists what changed between a version and
-the draft (what changed and which fields, never the values). Where the settings ask for an Approval, the version waits:
-it is published when an administrator or a holder of `recovery.approve` who may see the whole plan approves it, and
-never by the person who asked unless the settings allow it. **Withdraw** cancels the request. Archiving a plan withdraws
+environment, and only by someone who may use everything the plan refers to. Published versions never change and are never
+deleted; **Compare** lists what changed between a version and the draft, with each changed value before and after
+(values that look like secrets masked). Where the settings ask for an Approval, the version waits and the draft is
+locked: the page shows the waiting version, and its dry run checks that version, so the approver reviews exactly what
+will be published. It is published when an administrator or a holder of `recovery.approve` who may see the whole plan
+approves it, never by the person who asked or who last changed the draft unless the settings allow it. The approval is
+refused while something the plan refers to is missing or the dry run of the waiting version finds errors, and a waiting
+version that changed after it was asked for is dropped rather than published. **Withdraw** cancels the request and
+unlocks the draft. Archiving a plan withdraws
 a waiting publish; **Restore** brings an archived plan back.
 
 ### YAML
@@ -193,7 +205,12 @@ A plan that refers to anything the person may not see (a service, Server, backup
 Runbook or Credential) is not shown to them at all: not listed, not counted, not exported, and answered as not found.
 Putting a reference in a step needs the right to use it (run an Action, Procedure or Flow, use a Credential, see the
 rest). A step left unchanged keeps what it refers to, so moving a reference into another step, importing or copying a
-plan never gains a right.
+plan never gains a right. A step counts as changed when a variable or environment value it uses, its stage, its order or
+what it waits for changes. A plan naming a service that is no longer in the coverage facts is shown only to
+administrators. The plan list shows 100 plans at a time; **Show More** loads the next.
+
+A plan holds references, never rights. When plans run (a later release), each step is checked again as the person who
+runs the plan, at run time, and refused if they may not use what it refers to.
 Inside tenants, Recovery is closed for now.
 
 ## API

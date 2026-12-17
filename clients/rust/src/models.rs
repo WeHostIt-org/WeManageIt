@@ -61676,6 +61676,19 @@ pub struct RecoveryDiffChangesItem {
     pub name: ::std::string::String,
     #[serde(rename = "of")]
     pub of: ::std::string::String,
+    #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
+    pub values: ::std::option::Option<::std::vec::Vec<RecoveryDiffChangesItemValuesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDiffChangesItemValuesItem {
+    #[serde(rename = "after")]
+    pub after: ::std::string::String,
+    #[serde(rename = "before")]
+    pub before: ::std::string::String,
+    #[serde(rename = "field")]
+    pub field: ::std::string::String,
 }
 
 /// `RecoveryDisk` in the OpenAPI contract.
@@ -61949,6 +61962,8 @@ pub struct RecoveryPlan {
     pub archived_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "archivedBy")]
     pub archived_by: ::std::string::String,
+    #[serde(rename = "canApprove")]
+    pub can_approve: bool,
     #[serde(rename = "canEdit")]
     pub can_edit: bool,
     #[serde(rename = "canManage")]
@@ -62161,6 +62176,8 @@ pub struct RecoveryPlanInputDefinitionVariablesItem {
 pub struct RecoveryPlanList {
     #[serde(rename = "canManage")]
     pub can_manage: bool,
+    #[serde(rename = "next")]
+    pub next: ::std::string::String,
     #[serde(rename = "plans")]
     pub plans: ::std::vec::Vec<RecoveryPlanListPlansItem>,
 }
@@ -62638,6 +62655,8 @@ pub struct RecoverySettings {
     pub kinds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locationSites", skip_serializing_if = "::std::option::Option::is_none")]
     pub location_sites: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "maxPlans", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_plans: ::std::option::Option<i64>,
     #[serde(rename = "publishApproval", skip_serializing_if = "::std::option::Option::is_none")]
     pub publish_approval: ::std::option::Option<bool>,
     #[serde(rename = "selfApproval", skip_serializing_if = "::std::option::Option::is_none")]
@@ -62692,6 +62711,8 @@ pub struct RecoverySettingsViewSettings {
     pub kinds: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "locationSites", skip_serializing_if = "::std::option::Option::is_none")]
     pub location_sites: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "maxPlans")]
+    pub max_plans: i64,
     #[serde(rename = "publishApproval")]
     pub publish_approval: bool,
     #[serde(rename = "selfApproval")]

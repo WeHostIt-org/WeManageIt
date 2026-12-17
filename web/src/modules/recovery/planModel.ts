@@ -65,6 +65,7 @@ export type Plan = {
   changed: boolean;
   canEdit: boolean;
   canManage: boolean;
+  canApprove?: boolean;
 };
 
 export type PlanSummary = {
@@ -115,6 +116,7 @@ export type Change = {
   id: string;
   name: string;
   fields?: string[];
+  values?: { field: string; before: string; after: string }[];
 };
 export type VersionInfo = {
   version: number;

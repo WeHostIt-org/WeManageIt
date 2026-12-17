@@ -225,3 +225,26 @@
     content: none;
   }
 }
+.recovery-values {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-8) 0 0;
+}
+.recovery-values > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr 1fr;
+  gap: var(--space-8);
+}
+.recovery-values dt {
+  font-weight: 600;
+}
+.recovery-values dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .recovery-values > div {
+    grid-template-columns: 1fr;
+  }
+}
