@@ -86,6 +86,16 @@ export function AssistantButton({
         e.preventDefault();
         if (open) close();
         else setOpen(true);
+      } else if (
+        e.key === "Escape" &&
+        open &&
+        !e.defaultPrevented &&
+        // Focus fell back to the page (a button inside the panel went
+        // away, as Stop does when the reply ends): Escape still closes.
+        (document.activeElement === document.body ||
+          document.activeElement === null)
+      ) {
+        close();
       }
     };
     window.addEventListener("keydown", onKey);

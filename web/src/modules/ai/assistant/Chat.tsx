@@ -96,7 +96,7 @@ function Message({ m, requests }: { m: ChatMessage; requests: AIRequest[] }) {
             m.state && m.state !== "done" ? stateLabel(m.state) : "",
           ]
             .filter(Boolean)
-            .join(" Â· ")}
+            .join(" · ")}
           {m.error && <span className="ai-chat-error"> {m.error}</span>}
         </p>
       )}
@@ -129,9 +129,21 @@ export function Chat({
   const chosen = state.providers.find((p) => p.name === provider);
   const [model, setModel] = useState(state.model || chosen?.defaultModel || "");
   const list = useRef<HTMLOListElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   const conv = live.conversation;
   const blocked = state.providers.filter((p) => !p.usable && p.why);
+
+  // A conversation opened on another page keeps the model it was using.
+  const lastModel = conv?.messages
+    .filter((m) => m.role === "assistant" && m.model)
+    .at(-1)?.model;
+  const inherited = useRef("");
+  useEffect(() => {
+    if (!conv || !lastModel || inherited.current === conv.id) return;
+    inherited.current = conv.id;
+    setModel((m) => m || lastModel);
+  }, [conv, lastModel]);
 
   useEffect(() => {
     list.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
@@ -251,7 +263,7 @@ export function Chat({
         {live.draft && (
           <li className="ai-chat-msg ai-chat-assistant" aria-busy="true">
             <span className="sr-only">Assistant, writing:</span>
-            <Markdown text={live.draft.text || "Thinkingâ€¦"} />
+            <Markdown text={live.draft.text || "Thinking…"} />
             {live.draft.tools.length > 0 && (
               <ul className="ai-chat-tools" aria-label="Tools used">
                 {live.draft.tools.map((t, i) => (
@@ -282,7 +294,7 @@ export function Chat({
                 live.draft.redacted ? "Redacted before sending" : "",
               ]
                 .filter(Boolean)
-                .join(" Â· ")}
+                .join(" · ")}
               {live.draft.notice && <> {live.draft.notice}</>}
             </p>
           </li>
@@ -298,7 +310,7 @@ export function Chat({
         </label>
         <textarea
           id={`${id}-text`}
-          ref={composerRef}
+          ref={composerRef ?? box}
           rows={compact ? 2 : 3}
           maxLength={8000}
           value={text}
@@ -321,7 +333,12 @@ export function Chat({
             <button
               type="button"
               className="danger"
-              onClick={() => void stop()}
+              onClick={() => {
+                // Stop goes away when the reply ends: keep focus in the
+                // conversation, on the message box.
+                (composerRef?.current ?? box.current)?.focus();
+                void stop();
+              }}
             >
               Stop
             </button>

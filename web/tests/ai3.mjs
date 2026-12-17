@@ -96,6 +96,8 @@ const shoot = async (page, name) => {
   if (!shots) return;
   const w = page.viewportSize()?.width ?? 0;
   await page.mouse.move(w - 10, 300);
+  // Let the panel's and the phone menu's transitions finish.
+  await page.waitForTimeout(600);
   await page.screenshot({ path: `${shots}/${name}-${w}.png`, fullPage: true });
 };
 const noSideways = async (page, what) => {
@@ -208,8 +210,10 @@ try {
   await panel.getByLabel("Message").fill("Answer slowly please");
   await panel.getByRole("button", { name: "Send" }).click();
   await expect(panel.getByRole("button", { name: "Stop" })).toBeVisible();
+  // The page changes inside the app, so the panel stays open.
   await go(page, "Images");
-  await page.keyboard.press("Alt+Shift+A");
+  await page.getByRole("heading", { name: /^Images/ }).waitFor();
+  if (!(await panel.isVisible())) await page.keyboard.press("Alt+Shift+A");
   await expect(panel).toContainText("part3");
   await panel.getByRole("button", { name: "Stop" }).click();
   await expect(panel.getByRole("button", { name: "Send" })).toBeVisible();
