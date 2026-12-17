@@ -16266,7 +16266,7 @@ class Operations:
     def preview_starting_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Preview starting a recovery run.
 
-        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the plan's active run, and problems: why it cannot start now (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+        What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
 
         ``GET /api/recovery/plans/{id}/run-preview`` · requires administrator.
         """
@@ -16275,7 +16275,7 @@ class Operations:
     def start_recovery_run(self, id: str, body: Any) -> Any:
         """Start a recovery run.
 
-        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of changes.override; when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+        Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
 
         ``POST /api/recovery/plans/{id}/runs`` · requires administrator.
         Body schema: ``RecoveryStartRun`` in the OpenAPI contract.
@@ -16294,7 +16294,7 @@ class Operations:
     def read_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a recovery run.
 
-        The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete. 404 for a run of a plan that refers to anything the caller may not see.
+        The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. 404 for a run of a plan that refers to anything the caller may not see.
 
         ``GET /api/recovery/runs/{id}`` · requires administrator.
         """
@@ -16303,7 +16303,7 @@ class Operations:
     def pause_recovery_run(self, id: str, body: Any) -> Any:
         """Pause a recovery run.
 
-        No new step starts; running steps finish. 409 unless the run is running, needs someone or is rolling back. Holders of recovery.run. Audited.
+        No new step starts; running steps finish. 409 unless the run is running or needs someone. Works the same in rollback mode. Holders of recovery.run. Audited.
 
         ``POST /api/recovery/runs/{id}/pause`` · requires administrator.
         Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
@@ -16313,7 +16313,7 @@ class Operations:
     def resume_recovery_run(self, id: str, body: Any) -> Any:
         """Resume a recovery run.
 
-        Goes on with the plan, or with the rollback when it had begun. Audited.
+        Goes on in the run's stored mode: the plan, or its rollback. Audited.
 
         ``POST /api/recovery/runs/{id}/resume`` · requires administrator.
         Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
@@ -16323,7 +16323,7 @@ class Operations:
     def cancel_recovery_run(self, id: str, body: Any) -> Any:
         """Cancel a recovery run.
 
-        reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running and asked to stop (it may have partly run), and what never started. Stops nothing it may not stop. Audited.
+        reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running or starting and asked to stop (it may have partly run or started), whether it could be stopped, and what never started. Stops the steps of both the plan and its rollback, through the delegation that started them. Audited.
 
         ``POST /api/recovery/runs/{id}/cancel`` · requires administrator.
         Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
@@ -16333,7 +16333,7 @@ class Operations:
     def roll_back_recovery_run(self, id: str, body: Any) -> Any:
         """Roll back a recovery run.
 
-        Runs the plan's rollback stages after a run failed, needs someone or was cancelled; steps not yet started are cancelled. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
+        Runs the plan's rollback stages after a run failed, needs someone, finished with skipped steps or was cancelled; steps not yet started are cancelled and the run's mode becomes rollback. 409 while a step still runs or started work that could not be stopped. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
 
         ``POST /api/recovery/runs/{id}/rollback`` · requires administrator.
         Body schema: ``RecoveryRunAction`` in the OpenAPI contract.
@@ -16353,7 +16353,7 @@ class Operations:
     def skip_recovery_step(self, id: str, step: str, body: Any) -> Any:
         """Skip a recovery step.
 
-        note is the reason, required. For a step that is pending, failed, cancelled or waits for a decision. Audited.
+        note is the reason, required. For a step of the run's mode that is pending, failed, cancelled or waits for a decision. An approval step is never skipped by the person who started the run: only an administrator or a holder of recovery.approve, with a recent sign-in. A manual step with a named owner is skipped only by that owner, an approver or an administrator. Steps the engine skipped because of a failure are looked at again. Audited.
 
         ``POST /api/recovery/runs/{id}/steps/{step}/skip`` · requires administrator.
         Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.
@@ -16363,7 +16363,7 @@ class Operations:
     def retry_recovery_step(self, id: str, step: str, body: Any) -> Any:
         """Retry a recovery step.
 
-        Runs a failed or cancelled step again. A destructive step needs its title in confirm and a recent sign-in. Audited.
+        Runs a failed or cancelled step again (an approval step asks for a new Approval); steps the engine skipped because of the failure are looked at again. 409 while work the run started could not be stopped. A destructive step needs its title in confirm and a recent sign-in. Audited.
 
         ``POST /api/recovery/runs/{id}/steps/{step}/retry`` · requires administrator.
         Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.
@@ -16373,7 +16373,7 @@ class Operations:
     def decide_about_interrupted_recovery_step(self, id: str, step: str, body: Any) -> Any:
         """Decide about an interrupted recovery step.
 
-        For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in). Audited.
+        For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in; done on an approval step follows the skip rules). Audited.
 
         ``POST /api/recovery/runs/{id}/steps/{step}/decide`` · requires administrator.
         Body schema: ``RecoveryStepChoice`` in the OpenAPI contract.

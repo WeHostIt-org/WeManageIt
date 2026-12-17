@@ -1266,15 +1266,15 @@ export type RecoveryPlanUpdate = { definition: { environments?: ({ name?: string
 export type RecoveryPlanVersion = { definition: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; parallelRuns: boolean; stages: ({ id: string; name: string; owner: string; rollback: boolean; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; destructive: boolean; id: string; instructions: string; item: string; minutes: number; optional: boolean; owner: string; replaces: string; restoreMode: string; retries: number; service: string; target: string; timeoutMinutes: number; title: string; type: string; when: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; refs: Record<string, { missing: boolean; name: string; usable: boolean; }>; };
 export type RecoveryPublishInput = { changeNote?: string; version: number; };
 export type RecoveryPublished = { approvalId: string; state: string; version: number; };
-export type RecoveryRun = { approvalId: string; breakGlass: boolean; canAct: boolean; createdAt: string; done: number; environment: string; events: ({ actor: string; at: string; id: number; kind: string; message: string; stepId: string; })[] | null; finishedAt: string | null; hasRollback: boolean; id: string; measured: { elapsedSeconds: number; rtoMinutes: number; services: ({ key: string; name: string; rtoMinutes: number; seconds: number | null; within: boolean | null; })[] | null; }; next: { kind: string; stepId: string; text: string; }; outcome: string; planId: string; planName: string; planVersion: number; reason: string; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; startedAt: string | null; startedBy: string; state: string; steps: ({ attempt: number; canComplete: boolean; deadline: string | null; dependsOn: string[] | null; destructive: boolean; doneBy: string; evidence: ({ at: string; kind: string; link: string; text: string; })[] | null; finishedAt: string | null; instructions: string; link: string; message: string; notBefore: string | null; optional: boolean; owner: string; replaces: string; rollback: boolean; stage: string; stageIndex: number; startedAt: string | null; state: string; stepId: string; title: string; tries: number; type: string; })[] | null; version: number; };
+export type RecoveryRun = { approvalId: string; breakGlass: boolean; canAct: boolean; createdAt: string; done: number; environment: string; events: ({ actor: string; at: string; id: number; kind: string; message: string; stepId: string; })[] | null; finishedAt: string | null; hasRollback: boolean; id: string; measured: { elapsedSeconds: number; rtoMinutes: number; services: ({ key: string; name: string; rtoMinutes: number; seconds: number | null; within: boolean | null; })[] | null; }; mode: string; next: { kind: string; stepId: string; text: string; }; outcome: string; planId: string; planName: string; planVersion: number; reason: string; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; startedAt: string | null; startedBy: string; state: string; steps: ({ attempt: number; canComplete: boolean; deadline: string | null; dependsOn: string[] | null; destructive: boolean; doneBy: string; evidence: ({ at: string; kind: string; link: string; text: string; })[] | null; finishedAt: string | null; instructions: string; link: string; message: string; notBefore: string | null; optional: boolean; owner: string; replaces: string; rollback: boolean; skipBy: string; snapshot: string; stage: string; stageIndex: number; startedAt: string | null; state: string; stepId: string; stillRunning: boolean; title: string; tries: number; type: string; })[] | null; version: number; };
 export type RecoveryRunAction = { confirm?: string; reason?: string; };
-export type RecoveryRunList = { canRun: boolean; next: string; runs: ({ breakGlass: boolean; createdAt: string; done: number; environment: string; finishedAt: string | null; id: string; planId: string; planName: string; planVersion: number; reason: string; startedAt: string | null; startedBy: string; state: string; steps: number; })[]; };
-export type RecoveryRunPreview = { activeRun: string; canBreakGlass: boolean; canRun: boolean; confirm: string; destructive: ({ replaces: string; rollback: boolean; stepId: string; title: string; })[] | null; environments: string[] | null; frozen: boolean; frozenReason: string; hash: string; needsApproval: boolean; problems: string[] | null; version: number; };
+export type RecoveryRunList = { canRun: boolean; next: string; runs: ({ breakGlass: boolean; createdAt: string; done: number; environment: string; finishedAt: string | null; id: string; mode: string; planId: string; planName: string; planVersion: number; reason: string; startedAt: string | null; startedBy: string; state: string; steps: number; })[]; };
+export type RecoveryRunPreview = { activeRun: string; canBreakGlass: boolean; canRun: boolean; confirm: string; destructive: ({ replaces: string; rollback: boolean; stepId: string; title: string; })[] | null; environments: string[] | null; frozen: boolean; frozenReason: string; hash: string; needsApproval: boolean; problems: string[] | null; restores: ({ label: string; problem: string; snapshot: string; stepId: string; title: string; })[] | null; version: number; };
 export type RecoveryRunbookImport = { name?: string; runbook: string; };
 export type RecoveryServiceList = { canManage: boolean; collectedAt: string | null; services: ({ copies: number; criticality: number; dataAgeMinutes: number | null; findings: ({ code: string; message: string; points: number; severity: string; })[] | null; key: string; kind: string; lastCopy: string | null; lastTested: string | null; name: string; objective: { excluded: boolean; id: string; notes: string; rpoMinutes: number; rtoMinutes: number; serviceKey: string; site: string; updatedAt: string; updatedBy: string; version: number; } | null; protection: string; protectors: ({ hidden: boolean; id: string; name: string; source: string; })[] | null; rpoStatus: string; rtoStatus: string; score: number; serverId: string; site: string; siteStatus: string; sites: string[] | null; testStatus: string; why: string; })[] | null; stale: boolean; };
 export type RecoverySettings = { alertRpo?: boolean; alertUntested?: boolean; approvalGroups?: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites?: Record<string, string> | null; maxActiveRuns?: number; maxPlans?: number; notifyRuns?: boolean; publishApproval?: boolean; runApproval?: boolean; selfApproval?: boolean; testDays: number; updatedAt?: string; updatedBy?: string; version: number; };
 export type RecoverySettingsView = { approvals: boolean; kinds: string[]; locations: ({ id: string; kind: string; name: string; })[]; settings: { alertRpo: boolean; alertUntested: boolean; approvalGroups: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites: Record<string, string> | null; maxActiveRuns: number; maxPlans: number; notifyRuns: boolean; publishApproval: boolean; runApproval: boolean; selfApproval: boolean; testDays: number; updatedAt: string; updatedBy: string; version: number; }; };
-export type RecoveryStartRun = { breakGlass?: boolean; confirm?: string; environment?: string; hash: string; reason: string; version: number; };
+export type RecoveryStartRun = { breakGlass?: boolean; confirm?: string; environment?: string; hash: string; reason: string; snapshots?: Record<string, string> | null; version: number; };
 export type RecoveryStepChoice = { confirm?: string; decision?: string; note?: string; outcome?: string; };
 export type RecoverySuggestions = { suggestions: ({ after: string; reason: string; step: string; })[]; };
 export type RecoveryValidateInput = { environment?: string; version?: string; };
@@ -12089,13 +12089,13 @@ export interface Operations {
   compareTwoVersionsOfRecoveryPlan(id: string, query?: Query): Promise<RecoveryDiff>;
   /**
    * Preview starting a recovery run.
-   * What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the plan's active run, and problems: why it cannot start now (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
+   * What starting the plan's published version involves: its version and hash (send both back to start it), the destructive steps and what each replaces, confirm (the plan's name to type when a step is destructive), whether an Approval or a Change Calendar freeze holds the run, the backup each restore step restores (restores: chosen now from the policy's snapshots, never one a safety backup made, and kept for every attempt; send them back as snapshots), the plan's active run, and problems: why it cannot start now (a published version changed in the database, (not published, dry-run errors in the environment, references the caller may not use, step types this edition cannot run). environment chooses the plan environment. Runs nothing.
    * `GET /api/recovery/plans/{id}/run-preview` · requires administrator.
    */
   previewStartingRecoveryRun(id: string, query?: Query): Promise<RecoveryRunPreview>;
   /**
    * Start a recovery run.
-   * Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of changes.override; when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
+   * Declares the disaster: runs the published version the caller reviewed (version and hash; a newer one answers 409, and so does a version changed in the database since Core signed it at publishing) in an environment, with a reason that opens the run's record. Needs a recent browser sign-in (403 otherwise; API keys cannot start runs), the plan's name in confirm when a step is destructive, and no other active run of the plan unless the plan allows parallel runs (409). A Change Calendar freeze answers 423 with code frozen unless breakGlass is set by an administrator or a holder of both changes.override and recovery.approve; snapshots must name the backups the preview chose (409 otherwise); when the Recovery settings ask for an Approval it answers 202 with state approval and runs once someone else approves (breakGlass skips it). The run copies the version and its hash and never changes with later versions or archiving. Each step starts as the caller, with their rights checked again as it starts and never with a higher role than they had when they started it. Administrators and holders of recovery.run. Audited as recovery.run.start.
    * `POST /api/recovery/plans/{id}/runs` · requires administrator.
    */
   startRecoveryRun(id: string, body: RecoveryStartRun): Promise<RecoveryRun>;
@@ -12107,31 +12107,31 @@ export interface Operations {
   listRecoveryRuns(query?: Query): Promise<RecoveryRunList>;
   /**
    * Read a recovery run.
-   * The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete. 404 for a run of a plan that refers to anything the caller may not see.
+   * The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. 404 for a run of a plan that refers to anything the caller may not see.
    * `GET /api/recovery/runs/{id}` · requires administrator.
    */
   readRecoveryRun(id: string, query?: Query): Promise<RecoveryRun>;
   /**
    * Pause a recovery run.
-   * No new step starts; running steps finish. 409 unless the run is running, needs someone or is rolling back. Holders of recovery.run. Audited.
+   * No new step starts; running steps finish. 409 unless the run is running or needs someone. Works the same in rollback mode. Holders of recovery.run. Audited.
    * `POST /api/recovery/runs/{id}/pause` · requires administrator.
    */
   pauseRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryRun>;
   /**
    * Resume a recovery run.
-   * Goes on with the plan, or with the rollback when it had begun. Audited.
+   * Goes on in the run's stored mode: the plan, or its rollback. Audited.
    * `POST /api/recovery/runs/{id}/resume` · requires administrator.
    */
   resumeRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryRun>;
   /**
    * Cancel a recovery run.
-   * reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running and asked to stop (it may have partly run), and what never started. Stops nothing it may not stop. Audited.
+   * reason is required. Says honestly what finished (cancelling undoes nothing; destructive steps are named as not undoable), what was running or starting and asked to stop (it may have partly run or started), whether it could be stopped, and what never started. Stops the steps of both the plan and its rollback, through the delegation that started them. Audited.
    * `POST /api/recovery/runs/{id}/cancel` · requires administrator.
    */
   cancelRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryCancelReport>;
   /**
    * Roll back a recovery run.
-   * Runs the plan's rollback stages after a run failed, needs someone or was cancelled; steps not yet started are cancelled. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
+   * Runs the plan's rollback stages after a run failed, needs someone, finished with skipped steps or was cancelled; steps not yet started are cancelled and the run's mode becomes rollback. 409 while a step still runs or started work that could not be stopped. Needs a recent sign-in, and the plan's name in confirm when a rollback step is destructive. 400 for a plan without rollback steps, 409 once the rollback began. Audited.
    * `POST /api/recovery/runs/{id}/rollback` · requires administrator.
    */
   rollBackRecoveryRun(id: string, body: RecoveryRunAction): Promise<RecoveryRun>;
@@ -12143,19 +12143,19 @@ export interface Operations {
   completeManualRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
   /**
    * Skip a recovery step.
-   * note is the reason, required. For a step that is pending, failed, cancelled or waits for a decision. Audited.
+   * note is the reason, required. For a step of the run's mode that is pending, failed, cancelled or waits for a decision. An approval step is never skipped by the person who started the run: only an administrator or a holder of recovery.approve, with a recent sign-in. A manual step with a named owner is skipped only by that owner, an approver or an administrator. Steps the engine skipped because of a failure are looked at again. Audited.
    * `POST /api/recovery/runs/{id}/steps/{step}/skip` · requires administrator.
    */
   skipRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
   /**
    * Retry a recovery step.
-   * Runs a failed or cancelled step again. A destructive step needs its title in confirm and a recent sign-in. Audited.
+   * Runs a failed or cancelled step again (an approval step asks for a new Approval); steps the engine skipped because of the failure are looked at again. 409 while work the run started could not be stopped. A destructive step needs its title in confirm and a recent sign-in. Audited.
    * `POST /api/recovery/runs/{id}/steps/{step}/retry` · requires administrator.
    */
   retryRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;
   /**
    * Decide about an interrupted recovery step.
-   * For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in). Audited.
+   * For a step Core stopped while starting, which may or may not have run: decision done, failed or again (again on a destructive step needs its title in confirm and a recent sign-in; done on an approval step follows the skip rules). Audited.
    * `POST /api/recovery/runs/{id}/steps/{step}/decide` · requires administrator.
    */
   decideAboutInterruptedRecoveryStep(id: string, step: string, body: RecoveryStepChoice): Promise<RecoveryRun>;

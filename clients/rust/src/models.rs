@@ -64913,6 +64913,8 @@ pub struct RecoveryRun {
     pub id: ::std::string::String,
     #[serde(rename = "measured")]
     pub measured: RecoveryRunMeasured,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
     #[serde(rename = "next")]
     pub next: RecoveryRunNext,
     #[serde(rename = "outcome")]
@@ -64993,6 +64995,8 @@ pub struct RecoveryRunListRunsItem {
     pub finished_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
     #[serde(rename = "planId")]
     pub plan_id: ::std::string::String,
     #[serde(rename = "planName")]
@@ -65074,6 +65078,8 @@ pub struct RecoveryRunPreview {
     pub needs_approval: bool,
     #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
     pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "restores", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restores: ::std::option::Option<::std::vec::Vec<RecoveryRunPreviewRestoresItem>>,
     #[serde(rename = "version")]
     pub version: i64,
 }
@@ -65085,6 +65091,21 @@ pub struct RecoveryRunPreviewDestructiveItem {
     pub replaces: ::std::string::String,
     #[serde(rename = "rollback")]
     pub rollback: bool,
+    #[serde(rename = "stepId")]
+    pub step_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryRunPreviewRestoresItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "snapshot")]
+    pub snapshot: ::std::string::String,
     #[serde(rename = "stepId")]
     pub step_id: ::std::string::String,
     #[serde(rename = "title")]
@@ -65137,6 +65158,10 @@ pub struct RecoveryRunStepsItem {
     pub replaces: ::std::string::String,
     #[serde(rename = "rollback")]
     pub rollback: bool,
+    #[serde(rename = "skipBy")]
+    pub skip_by: ::std::string::String,
+    #[serde(rename = "snapshot")]
+    pub snapshot: ::std::string::String,
     #[serde(rename = "stage")]
     pub stage: ::std::string::String,
     #[serde(rename = "stageIndex")]
@@ -65147,6 +65172,8 @@ pub struct RecoveryRunStepsItem {
     pub state: ::std::string::String,
     #[serde(rename = "stepId")]
     pub step_id: ::std::string::String,
+    #[serde(rename = "stillRunning")]
+    pub still_running: bool,
     #[serde(rename = "title")]
     pub title: ::std::string::String,
     #[serde(rename = "tries")]
@@ -65404,6 +65431,8 @@ pub struct RecoveryStartRun {
     pub hash: ::std::string::String,
     #[serde(rename = "reason")]
     pub reason: ::std::string::String,
+    #[serde(rename = "snapshots", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snapshots: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "version")]
     pub version: i64,
 }
