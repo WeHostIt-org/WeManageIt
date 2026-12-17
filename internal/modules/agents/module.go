@@ -42,9 +42,15 @@ type Module struct {
 	mu            sync.Mutex
 	controlMu     sync.Mutex // Serializes revocation with new request registration.
 	tasks         map[string]*pending
-	// queued is closed (and replaced) when a task is queued, so waiting
-	// polls hand it over at once instead of on their next check.
-	queued chan struct{}
+	// queued holds, by agent, a channel closed (and replaced) when a task
+	// is queued for it, so its waiting polls hand it over at once instead
+	// of on their next check.
+	queued map[string]chan struct{}
+	// doubts are operations Core gave up on with their outcome unknown, by
+	// doubtKey, until when the same operation waits; doubtOf their keys by
+	// task ID.
+	doubts  map[string]time.Time
+	doubtOf map[string]string
 	// handover overrides defaultHandover (tests).
 	handover handover
 	Vault    *platform.Vault
