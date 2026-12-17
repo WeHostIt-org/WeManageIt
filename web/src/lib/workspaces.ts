@@ -218,6 +218,7 @@ export const pageAreas = {
   // here from Automation; their old links still open them.
   "AI overview": "Artificial intelligence",
   "My AI": "Artificial intelligence",
+  "AI assistant": "Artificial intelligence",
   "Connect a client": "Artificial intelligence",
   "AI tools and access": "Artificial intelligence",
   "AI providers": "Artificial intelligence",
@@ -272,6 +273,7 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification settings": "Settings",
   "AI overview": "Overview",
   "AI tools and access": "Tools and Access",
+  "AI assistant": "Assistant",
   "AI providers": "Providers",
   "AI permissions": "Permissions",
   "AI policy": "Policy",
@@ -357,6 +359,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "oauth",
     "connector",
   ],
+  "AI assistant": ["chat", "ask ai", "conversation", "floating button"],
   "AI tools and access": [
     "mcp tools",
     "ai keys",

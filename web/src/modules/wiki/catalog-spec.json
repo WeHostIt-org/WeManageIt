@@ -737,6 +737,11 @@
             "AI permissions",
             "AI usage"
           ]
+        },
+        {
+          "file": "AI-ASSISTANT.md",
+          "label": "AI assistant",
+          "pages": ["AI assistant"]
         }
       ]
     },

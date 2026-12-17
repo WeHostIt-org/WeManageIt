@@ -11,6 +11,7 @@ import {
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
   Bot,
+  MessageSquare,
   FlaskConical,
   Building2,
   GitBranch,
@@ -189,6 +190,7 @@ import { setReportingSignedIn } from "./lib/report";
 import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
+import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -465,6 +467,9 @@ const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
 const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
 const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
+const AssistantPage = lazy(
+  () => import("./modules/ai/assistant/AssistantPage"),
+);
 const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
 const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
@@ -2169,6 +2174,7 @@ export default function App() {
     // them and keeps their own keys; administrators set the policy.
     ["AI overview", Sparkles],
     ["My AI", Bot],
+    ["AI assistant", MessageSquare],
     ["Connect a client", Cable],
     ["AI tools and access", Wrench],
     ["AI providers", KeyRound],
@@ -2819,6 +2825,7 @@ export default function App() {
                 )}
                 {page === "AI overview" && <AIOverview onOpen={go} />}
                 {page === "My AI" && <MyAI />}
+                {page === "AI assistant" && <AssistantPage />}
                 {page === "Connect a client" && <ConnectClient />}
                 {page === "AI tools and access" && (
                   <AIToolsAccess admin={admin} />
@@ -3393,6 +3400,13 @@ export default function App() {
             </div>
           </ErrorBoundary>
         </main>
+        {serves(edition, "ai") && (
+          <AssistantButton
+            node={pageSection(page)}
+            title={pageTitle(page)}
+            onAssistantPage={page === "AI assistant"}
+          />
+        )}
         <footer className="main-footer">
           {standalone ? (
             <span>
