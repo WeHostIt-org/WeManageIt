@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path"
@@ -51,9 +50,8 @@ func (c *Client) restoreTest(ctx context.Context, spec agentprotocol.Backup, raw
 	dir, err := os.MkdirTemp(filepath.Dir(c.config.StateFile), "restore-test-")
 	finish := func(failed string) error {
 		if dir != "" {
-			// Restored directories can be read-only.
-			_ = filepath.WalkDir(dir, func(p string, _ fs.DirEntry, _ error) error { _ = os.Chmod(p, 0700); return nil })
-			if err := os.RemoveAll(dir); err != nil {
+			// Restored directories can be read-only; links are never followed.
+			if err := removeRestored(dir); err != nil {
 				fmt.Fprintf(out, "Could not remove %s: %v\n", dir, err)
 			} else {
 				res.CleanedUp = true
