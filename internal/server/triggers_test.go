@@ -71,7 +71,7 @@ func TestEventTriggers(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{23}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +81,7 @@ func TestEventTriggers(t *testing.T) {
 	app.Actions.APIBase, app.Actions.Deno, app.Actions.DenoDir = srv.URL, deno, t.TempDir()
 	smtpAddr := freeAddr(t)
 	app.Triggers.SMTPAddr, app.Triggers.Interval, app.Triggers.Reconcile = smtpAddr, 300*time.Millisecond, 200*time.Millisecond
+	startLeader(t, app)
 	runCtx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); app.Triggers.Run(runCtx) }()

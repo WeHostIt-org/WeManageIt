@@ -72,6 +72,10 @@ type Module struct {
 	wake       chan struct{}
 	mu         sync.Mutex
 	gen        int
+	// indexing lets one writer at a time load and write the index: a full
+	// load that read its type before another writer added a document
+	// would otherwise delete that document as gone.
+	indexing   sync.Mutex
 	limits     limiter
 	tails      tailCounter
 	mismatches atomic.Int64

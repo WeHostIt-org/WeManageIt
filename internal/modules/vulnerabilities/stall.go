@@ -154,35 +154,40 @@ func stalledDetail(stall time.Duration, w watched, recorded string) string {
 
 type runFailuresKey struct{}
 
-// withRunFailures keeps, for a run, the images whose export or SBOM failed.
-func withRunFailures(ctx context.Context, failed map[string]string) context.Context {
-	return context.WithValue(ctx, runFailuresKey{}, &lockedFailures{m: failed})
+// withRunFailures keeps, for a run, the images whose export or SBOM failed,
+// per server: the same image may export on one server and not on another.
+func withRunFailures(ctx context.Context) context.Context {
+	return context.WithValue(ctx, runFailuresKey{}, &lockedFailures{m: map[string]map[string]string{}})
 }
 
-// lockedFailures guards a run's failures: a step left behind may still
-// write to them.
+// lockedFailures guards a run's failures (by server, then image ID): a
+// step left behind may still write to them.
 type lockedFailures struct {
 	mu sync.Mutex
-	m  map[string]string
+	m  map[string]map[string]string
 }
 
-// runFailures returns a copy of the run's failures to give to one rescan
-// (see verifyScope); recordFailures keeps what the rescan added.
-func runFailures(ctx context.Context) map[string]string {
+// runFailures returns a copy of the run's failures on a server to give to
+// one rescan (see verifyScope); recordFailures keeps what the rescan
+// added.
+func runFailures(ctx context.Context, env string) map[string]string {
 	out := map[string]string{}
 	if f, ok := ctx.Value(runFailuresKey{}).(*lockedFailures); ok {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		maps.Copy(out, f.m)
+		maps.Copy(out, f.m[env])
 	}
 	return out
 }
 
-func recordFailures(ctx context.Context, failed map[string]string) {
+func recordFailures(ctx context.Context, env string, failed map[string]string) {
 	if f, ok := ctx.Value(runFailuresKey{}).(*lockedFailures); ok {
 		f.mu.Lock()
 		defer f.mu.Unlock()
-		maps.Copy(f.m, failed)
+		if f.m[env] == nil {
+			f.m[env] = map[string]string{}
+		}
+		maps.Copy(f.m[env], failed)
 	}
 }
 
@@ -233,12 +238,38 @@ func unscanned(env string, host bool, after []ContainerState, o scanOutcome, err
 	return out
 }
 
-// runOutput keeps a run's output readable: image pulls' layer progress
-// (each layer's downloading, extracting and the like, by the hundred) is
-// left out and said once, with the pulled size, on the line that ends the
-// pull; durations and progress bars on their own lines are left out; and a
-// Compose warning that a file's version attribute is obsolete appears once
-// per file.
+// pullOutput is the writer for a Compose up's or an image pull's output in
+// a run: filtered by runOutput, while every write still counts as the
+// step's progress (a long pull writes little once filtered). done writes
+// what is left. A run's own lines and a Procedure's output are not
+// filtered.
+func pullOutput(ctx context.Context, out io.Writer) (w io.Writer, done func()) {
+	o := newRunOutput(out)
+	p, _ := ctx.Value(progressKey{}).(*progressWriter)
+	return notingWriter{o, p}, o.Flush
+}
+
+// notingWriter notes progress on every write, before what is written is
+// filtered.
+type notingWriter struct {
+	w io.Writer
+	p *progressWriter
+}
+
+func (n notingWriter) Write(b []byte) (int, error) {
+	if n.p != nil {
+		n.p.last.Store(time.Now().UnixNano())
+	}
+	return n.w.Write(b)
+}
+
+// runOutput keeps Compose and pull output readable: image pulls' layer
+// progress (each layer's downloading, extracting and the like, by the
+// hundred) is left out and said once, with the pulled size, on the line
+// that ends the pull; durations and progress bars on their own lines are
+// left out; and a Compose warning that a file's version attribute is
+// obsolete appears once per file. The image's digest line stays: it says
+// what was pulled.
 type runOutput struct {
 	mu      sync.Mutex
 	w       io.Writer
@@ -258,7 +289,8 @@ var (
 	layerSize    = regexp.MustCompile(`([0-9.]+)\s*([kKMG]?B)(?:/([0-9.]+)\s*([kKMG]?B))?`)
 	onlyDuration = regexp.MustCompile(`^[0-9.]+\s?m?s$`)
 	onlyProgress = regexp.MustCompile(`^\[[=>\- ]*\]`)
-	pullStart    = regexp.MustCompile(`^(?:[✔⠿✘ ]*\S+\s+Pulling|\S+\s+Pulling from \S+|Digest: \S+)\s*$`)
+	pullStart    = regexp.MustCompile(`^(?:[✔⠿✘ ]*\S+\s+Pulling|\S+\s+Pulling from \S+)\s*$`)
+	digestLine   = regexp.MustCompile(`^Digest: \S+$`)
 	pullEnd      = regexp.MustCompile(`(?:\bPulled\b|Downloaded newer image|Image is up to date)`)
 	obsolete     = regexp.MustCompile("attribute `version` is obsolete")
 )
@@ -355,12 +387,17 @@ func (o *runOutput) line(l string) {
 		}
 		o.shown[t] = true
 	}
-	if pullEnd.MatchString(t) {
+	switch {
+	case pullEnd.MatchString(t):
 		if s := o.pulled(); s != "" {
 			l += " (" + s + ")"
 		}
-	} else if s := o.pulled(); s != "" {
-		fmt.Fprintf(o.w, "  Pulled %s.\n", s)
+	case digestLine.MatchString(t):
+		// Part of the pull: its layers are said on the line that ends it.
+	default:
+		if s := o.pulled(); s != "" {
+			fmt.Fprintf(o.w, "  Pulled %s.\n", s)
+		}
 	}
 	fmt.Fprintln(o.w, l)
 }

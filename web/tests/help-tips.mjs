@@ -22,9 +22,11 @@ fs.writeFileSync(
   entry,
   `
 import { createRoot } from "react-dom/client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HelpTip } from ${src("components/HelpTip")};
-import { Field, SectionTitle } from ${src("components/ui")};
+import { Field, Modal, SectionTitle } from ${src("components/ui")};
+import WorkspaceSwitcher from ${src("components/WorkspaceSwitcher")};
+import { workspaceAreas } from ${src("lib/workspaces")};
 import { HelpButton } from ${src("components/AccessibilityPanel")};
 import { applyAppearance } from ${src("lib/theme")};
 applyAppearance();
@@ -56,7 +58,85 @@ function App() {
       <button id="after">After</button>
     </main>
     <Cases />
+    <Popups />
     </>
+  );
+}
+// A "?" inside the things that open over a page: the app's dialog and
+// workspace switcher, and a menu, a popover and a drawer built the way the
+// app's are (closing on a click outside, on focus leaving, on Escape).
+function useOutside(open, close) {
+  const host = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!host.current?.contains(e.target)) close(); };
+    const key = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return {
+    ref: host,
+    onBlur: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) close(); },
+  };
+}
+function Popups() {
+  const [area, setArea] = useState("Dashboard");
+  const [modal, setModal] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [picked, setPicked] = useState("");
+  const [filter, setFilter] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const menuHost = useOutside(menu, () => setMenu(false));
+  const filterHost = useOutside(filter, () => setFilter(false));
+  return (
+    <div id="popups">
+      <div id="ws">
+        <WorkspaceSwitcher area={area} available={workspaceAreas} onChange={setArea} />
+        <p id="area">{area}</p>
+      </div>
+      <button id="open-modal" type="button" onClick={() => setModal(true)}>Add Backend</button>
+      {modal && (
+        <Modal title="Add Backend" onClose={() => setModal(false)}>
+          <h3>Retention</h3>
+          <HelpTip>Keeps the last seven snapshots.</HelpTip>
+          <button id="modal-ok" type="button" onClick={() => setModal(false)}>Save</button>
+        </Modal>
+      )}
+      <div id="row-menu" {...menuHost}>
+        <button id="menu-trigger" type="button" aria-expanded={menu} onClick={() => setMenu(!menu)}>Actions</button>
+        {menu && (
+          <div role="menu" id="menu-list" className="row-menu-list" style={{ display: "flex", flexDirection: "column" }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") setPicked("by key"); }}>
+            <button role="menuitem" type="button" style={{ display: "flex", width: 240 }} onClick={() => { setPicked("Restart"); setMenu(false); }}>
+              <span><strong>Restart</strong><HelpTip as="small">Stops and starts the container.</HelpTip></span>
+            </button>
+          </div>
+        )}
+        <p id="picked">{picked}</p>
+      </div>
+      <div id="filter" {...filterHost} style={{ position: "relative" }}>
+        <button id="filter-trigger" type="button" aria-expanded={filter} onClick={() => setFilter(!filter)}>Filter</button>
+        {filter && (
+          <div id="filter-panel" className="panel" style={{ position: "absolute", top: "100%", left: 0, width: 220, maxHeight: 90, overflow: "hidden", transform: "translateY(4px)", zIndex: 70 }}>
+            <h3>Status</h3>
+            <HelpTip>Shows only the runs that failed.</HelpTip>
+            <label><input type="checkbox" /> Failed</label>
+          </div>
+        )}
+      </div>
+      <button id="open-drawer" type="button" onClick={() => setDrawer(true)}>Host Runs</button>
+      {drawer && (
+        <section id="drawer" aria-label="Host runs" style={{ position: "fixed", top: 0, right: 0, bottom: 0, width: "min(360px, 90vw)", overflow: "auto", transform: "translateX(0)", zIndex: 80, background: "var(--panel)" }}>
+          <h3>Output</h3>
+          <HelpTip>What the script printed, as it ran.</HelpTip>
+          <button id="drawer-close" type="button" onClick={() => setDrawer(false)}>Close</button>
+        </section>
+      )}
+    </div>
   );
 }
 // The placements fixed after the review of Settings > Appearance & Reading
@@ -728,6 +808,187 @@ await check(
   },
 );
 await page.close();
+
+// A "?" inside a dialog, a menu, a popover and a drawer: it opens over
+// them, a click in the help keeps them open, Escape closes only the help
+// and gives focus back to the "?", and the item beside it is not chosen.
+// WMI_HELP_SHOTS names a folder for a screenshot of each open help.
+const shots = process.env.WMI_HELP_SHOTS;
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const popups = [
+  {
+    name: "dialog",
+    open: (p) => p.locator("#open-modal").click(),
+    holder: (p) => p.locator("dialog.modal"),
+    tip: "Help: Retention",
+  },
+  {
+    name: "workspace switcher",
+    open: (p) => p.locator("#ws .workspace-trigger").click(),
+    holder: (p) => p.locator("#workspace-options"),
+    tip: "Help: Overview",
+    picked: async (p) =>
+      assert.equal(await p.locator("#area").innerText(), "Dashboard"),
+  },
+  {
+    name: "menu",
+    open: (p) => p.locator("#menu-trigger").click(),
+    holder: (p) => p.locator("#menu-list"),
+    tip: "Help: Restart",
+    picked: async (p) =>
+      assert.equal(await p.locator("#picked").innerText(), ""),
+  },
+  {
+    name: "popover",
+    open: (p) => p.locator("#filter-trigger").click(),
+    holder: (p) => p.locator("#filter-panel"),
+    tip: "Help: Status",
+  },
+  {
+    name: "drawer",
+    open: (p) => p.locator("#open-drawer").click(),
+    holder: (p) => p.locator("#drawer"),
+    tip: "Help: Output",
+    // A drawer stays open on Escape.
+    stays: true,
+  },
+];
+const helpOpen = (p) => p.locator(".help-tip-pop");
+// onTop: the help is what a click at its centre reaches, inside the screen.
+async function onTop(p, width) {
+  const r = await helpOpen(p).boundingBox();
+  assert.ok(
+    r && r.x >= 0 && r.x + r.width <= width,
+    "inside the screen " + JSON.stringify(r),
+  );
+  const top = await p.evaluate(
+    ([x, y]) => !!document.elementFromPoint(x, y)?.closest(".help-tip-pop"),
+    [r.x + r.width / 2, r.y + r.height / 2],
+  );
+  assert.ok(top, "covered by something");
+}
+for (const width of [1280, 390]) {
+  for (const c of popups) {
+    page = await open(width);
+    await check(
+      `${width}px ${c.name}: the "?" opens its help over it, by mouse`,
+      async () => {
+        await c.open(page);
+        await c.holder(page).waitFor();
+        const q = c.holder(page).getByRole("button", { name: c.tip });
+        assert.equal(await q.count(), 1, "a ? inside it");
+        assert.equal(await q.getAttribute("aria-expanded"), "false");
+        await q.click();
+        const help = page.getByRole("dialog", { name: c.tip.slice(6) });
+        await help.waitFor();
+        assert.equal(await q.getAttribute("aria-expanded"), "true");
+        assert.equal(await c.holder(page).isVisible(), true, "it stays open");
+        await onTop(page, width);
+        assert.equal(
+          await page.evaluate(
+            () => !!document.activeElement?.closest(".help-tip-pop"),
+          ),
+          true,
+          "focus in the help",
+        );
+        if (shots)
+          await page.screenshot({
+            path: path.join(
+              shots,
+              `help-${c.name.replace(/ /g, "-")}-${width}.png`,
+            ),
+          });
+        // A click in the help keeps both open.
+        await page.locator(".help-tip-pop .help-tip-title").click();
+        assert.equal(await helpOpen(page).count(), 1, "help still open");
+        assert.equal(
+          await c.holder(page).isVisible(),
+          true,
+          "still open after a click in the help",
+        );
+        // Escape closes the help only, and focus goes back to the "?".
+        await page.keyboard.press("Escape");
+        assert.equal(await helpOpen(page).count(), 0, "help closed");
+        assert.equal(
+          await c.holder(page).isVisible(),
+          true,
+          "Escape closed it too",
+        );
+        assert.equal(
+          await page.evaluate(() =>
+            document.activeElement?.getAttribute("aria-label"),
+          ),
+          c.tip,
+        );
+        if (c.picked) await c.picked(page);
+      },
+    );
+    await check(
+      `${width}px ${c.name}: by keyboard, Enter opens the help, not the item`,
+      async () => {
+        const q = c.holder(page).getByRole("button", { name: c.tip });
+        await q.focus();
+        await page.keyboard.press("Enter");
+        await helpOpen(page).waitFor();
+        await onTop(page, width);
+        await page.keyboard.press("Escape");
+        assert.equal(await helpOpen(page).count(), 0);
+        assert.equal(await c.holder(page).isVisible(), true);
+        if (c.picked) await c.picked(page);
+        // A second Escape is the menu's or dialog's own again.
+        await page.keyboard.press("Escape");
+        if (!c.stays)
+          assert.equal(
+            await c.holder(page).count(),
+            0,
+            "Escape no longer reaches it",
+          );
+      },
+    );
+    await page.close();
+  }
+}
+// Touch: a tap on the "?" in a menu opens the help and keeps the menu.
+{
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 800 },
+    hasTouch: true,
+  });
+  page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("http://wmi.test/**", async (route) => {
+    const p = new URL(route.request().url()).pathname;
+    if (p === "/")
+      return route.fulfill({ contentType: "text/html", body: html });
+    if (p === "/page.js")
+      return route.fulfill({
+        contentType: "text/javascript",
+        body: fs.readFileSync(path.join(dir, "page.js")),
+      });
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("http://wmi.test/");
+  await page.waitForSelector(".help-tip-button");
+  for (const c of [popups[1], popups[2], popups[0]]) {
+    await check(
+      `390px touch ${c.name}: a tap on the "?" opens its help`,
+      async () => {
+        await c.open(page);
+        await c.holder(page).waitFor();
+        await c.holder(page).getByRole("button", { name: c.tip }).tap();
+        await helpOpen(page).waitFor();
+        await onTop(page, 390);
+        assert.equal(await c.holder(page).isVisible(), true);
+        if (c.picked) await c.picked(page);
+        await page.locator(".help-tip-pop .help-tip-title").tap();
+        assert.equal(await helpOpen(page).count(), 1);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+      },
+    );
+  }
+  await context.close();
+}
 
 await check("no errors in the page", async () => {
   assert.deepEqual(errors, []);

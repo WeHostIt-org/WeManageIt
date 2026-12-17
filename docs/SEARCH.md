@@ -6,7 +6,7 @@ The design is [docs/design/search.md](design/search.md).
 
 ## What you see
 
-Search shows only what you can open. Your role, your workspaces and, in resource mode, your permissions decide it, at the moment you search. Revoking access takes effect on the next search.
+Search shows only what you can open. Your role, your workspaces and, in resource mode, your permissions decide it, at the moment you search. Revoking access takes effect on the next search. An Action, Flow or other workspace item in a restricted folder stays hidden from members who cannot open it, as an Inventory asset too.
 
 Nothing you cannot open appears anywhere in a search response:
 
