@@ -2,7 +2,7 @@
 
 The Docs workspace holds the pages your team writes: runbooks in prose, how-tos, onboarding notes, service documentation and customer-facing guides. Pages are grouped in **spaces**, each with its own owner, icon, visibility and rights. Every page is Markdown, keeps every version, and goes to a trash you can restore from; nothing is deleted for good.
 
-Open it from the workspace switcher: **Docs → Spaces**. **Docs → Trash** and **Docs → Settings** sit beside it.
+Open it from the workspace switcher: **Docs → Spaces**. **Docs → Search**, **Docs → Trash** and **Docs → Settings** sit beside it.
 
 The Docs workspace is separate from the built-in **WeManageIt Guide** (the Wiki, opened from the help menu), which is the product's own documentation and is read-only. The Spaces page links to it, and its pages never mix with yours.
 
@@ -37,6 +37,20 @@ When the page above it is in the trash too, the page does not come back on its o
 
 **Download Markdown** saves the page as a Markdown file.
 
+**Page properties.** **Page Properties** (in a page's actions menu, for people who may edit it) sets:
+
+- an **owner**, the person who keeps the page up to date (anyone in your organisation; administrators of a space can pick from everyone, others can pick themselves);
+- a **review-by date**. After that date the page says **Review Overdue**;
+- up to 20 **tags**: lowercase words with hyphens, such as `on-call`. Tags show under the page title and can be searched for.
+
+**Aliases.** **Page Aliases** (in the actions menu) lists a page's other addresses in its space, and people who may edit the page can add one, for example a short name to share. An alias cannot be the address of a page that exists, and is never taken over when a page is later renamed or moved; old addresses kept after a rename work the same way. A page has at most 20 aliases.
+
+**On This Page.** A page with enough headings (3 by default, see Settings) lists them at the top; choose one to jump to it.
+
+**Linked From.** Below a page, **Linked From** lists the pages that link to it, from any space, whether they use its current address, an old one or an alias. Only pages you may read are listed. **Attachments** lists the images and files stored with the page.
+
+**Check Links.** **Check Links** (beside **New Page** in a space) lists the links between pages of the space that lead to no page you can open. A page moved to the trash, or one you may not read, counts as missing, so the report never tells you a hidden page exists.
+
 ## Writing
 
 **Edit** opens the editor. Pages are Markdown, the only format a page is stored in, so they stay portable and comparable. The editor has four views:
@@ -55,7 +69,11 @@ What pages support:
 - **callouts**: a quote starting with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`;
 - **Mermaid diagrams** in a ` ```mermaid ` block, drawn as a picture;
 - **links** to web addresses (http, https and mailto, opened in a new tab) and to other pages of the space by their path: `backups` is a sibling page, `./steps` a page under this one, `../setup` a page beside the parent, `/start` a page at the top, and `#heading` a heading on this page;
-- **images**: paste or drop an image into the editor, or use the Image button, to store it with the page (PNG, JPEG, GIF or WebP, up to the size in Settings, and at most 20,000 pixels a side and 40 megapixels). The images of one page and of one space are also capped in all (see Settings). Images at other addresses show as links and are never loaded, so a page cannot track its readers.
+- **images**: paste or drop an image into the editor, or use the **Image or File** button, to store it with the page (PNG, JPEG, GIF or WebP, up to the size in Settings, and at most 20,000 pixels a side and 40 megapixels). Large PNG and JPEG images are shown as a smaller copy without their metadata (such as the place a photo was taken), turned the right way up; the original stays, and **Attachments** below the page offers it. Images at other addresses show as links and are never loaded, so a page cannot track its readers;
+- **diagrams** as SVG pictures, when Settings allow them. They are cleaned when stored: scripts, event handlers, embedded web content and links to other sites are taken out, and they are shown sandboxed. Draw a diagram in any tool that saves SVG and drop it in, or write it as a Mermaid block;
+- **files**: drop a file or use the **Image or File** button to store it with the page and link to it. Only the file types Settings allow are taken, and the file must really be of its type (a program renamed to `.pdf` is refused). Files always download; they never open in the browser.
+
+The images and files of one page and of one space are capped in all (see Settings). The same file stored twice is kept once, though it still counts toward each total. With a malware scanner set up, every upload is scanned first and anything it finds is refused.
 
 Pages are untrusted text: HTML in a page is shown as text, links with other schemes (such as `javascript:`) are shown as plain text, and diagrams are drawn as pictures that cannot run anything.
 
@@ -90,7 +108,11 @@ Rights changes are recorded in **Activity** with the rules before and after.
 
 ## Search
 
-The search box on **Spaces** searches every space you can read; the one beside a page searches its space. It matches titles and text and lists only pages you may read, up to 50 of them, newest changes first, with titles that match before text that matches.
+**Docs → Search** searches every space you can read, or one space, for words, and can narrow to pages with given tags; tags alone list every page carrying them. Matches in a title count most, then tags, then the text. Words are matched in the search language from Settings, so with English, `owners` also finds `owner`. Write `"a phrase"` for words together, `or` between words for either, and `-word` to leave a word out. Matched words are shown underlined and bold in the text around them.
+
+Pressing **Enter** or **Search** keeps the search in **Recent Searches**, your last 10, which only you see. **Clear Recent Searches** forgets them.
+
+The search box beside a page searches its space. Either way, search lists only pages you may read, up to 50 of them.
 
 ## Settings
 
@@ -100,9 +122,16 @@ The search box on **Spaces** searches every space you can read; the one beside a
 - **New Spaces Start As**: Restricted (the default) or Internal. Public is never the default;
 - **Largest Page**: 16 to 1536 KB of text (1024 by default);
 - **Largest Image**: 1 to 20 MB (5 by default);
-- **Images per Page**: 1 to 1024 MB in all (50 by default);
-- **Images per Space**: 10 to 102400 MB in all (1024 by default), at least the images per page;
-- **Draft Autosave**: every 2 to 120 seconds (5 by default).
+- **Attachments per Page**: images and files, 1 to 1024 MB in all (50 by default);
+- **Attachments per Space**: 10 to 102400 MB in all (1024 by default), at least the attachments per page;
+- **Draft Autosave**: every 2 to 120 seconds (5 by default);
+- **Search Language**: None (exact words, the default) or one of the languages offered. Changing it reads every page again;
+- **Show On This Page From**: the number of headings, 0 to 20, from which a page lists them (3 by default; 0 never does);
+- **Largest File**: 1 to 100 MB (25 by default);
+- **Optimised Image Width**: 640 to 8000 pixels (2400 by default), with **Optimise Large Images** (on by default);
+- **Allow SVG Pictures** (on by default);
+- **File Types Pages May Hold**: PDF, text, Markdown, CSV, JSON, logs, ZIP and office documents by default; also gz, 7z and tar;
+- **Malware Scanner**: a ClamAV daemon's `host:port` (empty, the default, turns scanning off). It may be on your private network but never a cloud metadata address. **Refuse Uploads While the Scanner Cannot Be Reached** (on by default) keeps uploads waiting rather than storing them unscanned; when off, such uploads are stored and marked **Not scanned**.
 
 ## Tenants
 
@@ -110,4 +139,4 @@ Spaces and pages belong to their tenant and are never visible from another. The 
 
 ## API
 
-Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, versions, drafts, rights, images, search and the trash.
+Everything here is in the API under `/api/docs` (see the [API reference](API.md)): spaces, the page tree, pages, versions, drafts, rights, attachments, properties, aliases, backlinks, link checks, tags, search, recent searches and the trash.
