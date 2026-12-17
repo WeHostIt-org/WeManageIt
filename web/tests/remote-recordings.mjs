@@ -256,8 +256,18 @@ async function fits(page) {
   await open(page, errors, "#Remote%20sessions", "Remote Sessions");
   const rows = page.locator("tbody tr");
   await rows.first().waitFor();
-  assert.equal(await rows.count(), 2);
+  assert.equal(await rows.count(), 3);
   assert.ok(await page.getByText("Live", { exact: true }).first().isVisible());
+  // A session another Core runs is listed, with why it cannot be reached.
+  assert.ok(
+    await page
+      .getByText(/Another Core \(core-b\) runs this session/)
+      .isVisible(),
+  );
+  assert.equal(
+    await page.getByRole("button", { name: "Watch edge-03 Live" }).count(),
+    0,
+  );
   assert.equal(await page.getByText("Recorded", { exact: true }).count(), 2);
   assert.ok(
     await page.getByRole("button", { name: /Watch/ }).first().isVisible(),
@@ -317,6 +327,8 @@ async function fits(page) {
 
   // 390px: nothing wider than the screen.
   await page.setViewportSize({ width: 390, height: 844 });
+  // A fresh load, so the menu starts closed as on a phone.
+  await page.reload();
   await open(page, errors, "#Remote%20sessions", "Remote Sessions");
   await page.locator("tbody tr").first().waitFor();
   assert.ok(await fits(page), "Remote Sessions fits a 390px screen");

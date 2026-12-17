@@ -142,7 +142,7 @@ export default function RemoteSessions({
                       <small className="remote-sub">{s.endReason}</small>
                     )}
                     {s.elsewhere && s.note && (
-                      <small className="remote-sub help-text">{s.note}</small>
+                      <small className="remote-sub">{s.note}</small>
                     )}
                   </td>
                   <td className="remote-actions">

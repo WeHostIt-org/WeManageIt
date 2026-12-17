@@ -358,7 +358,7 @@ function Player({
         </p>
       )}
       {integrity && integrity.status === "unverified" && (
-        <p className="help-text">
+        <p className="muted" role="status">
           {integrity.problem ||
             "The session is still open. The recording is verified once it ends."}
         </p>
