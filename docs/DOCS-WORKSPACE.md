@@ -135,6 +135,10 @@ The search box beside a page searches its space. Either way, search lists only p
 - **Who May Download Files Not Scanned**: their uploader and the page's administrators (the default), or everyone who may read the page;
 - **Background Work** (administrators): what Docs still does on existing pages and files (search language, links, moving stored files, taking metadata out of older images), and **Rescan Files** for files the scanner has not checked.
 
+## AI Clients
+
+An [AI client](MCP.md#read-tools) with the **Docs Spaces** domain may list spaces, search pages and read a page, only through the space and page rules as the person it acts for, and only where the [AI permission rules](AI.md#permissions) allow the Spaces page (`read.personal` for page text). Secrets in pages are masked. AI clients cannot write, move or delete pages. Keeping restricted spaces from cloud models altogether is not built yet.
+
 ## Tenants
 
 Spaces and pages belong to their tenant and are never visible from another. The Docs workspace is not yet opened to tenants; see [Tenancy](TENANCY.md).

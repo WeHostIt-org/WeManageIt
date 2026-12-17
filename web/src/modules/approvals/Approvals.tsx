@@ -117,7 +117,16 @@ export function Respond({
       role="form"
       aria-label={"Respond to " + approval.title}
     >
-      {approval.description && <Markdown source={approval.description} />}
+      {approval.description && (
+        <div
+          className="approval-description"
+          tabIndex={0}
+          role="region"
+          aria-label="What this approves"
+        >
+          <Markdown source={approval.description} />
+        </div>
+      )}
       <p className="muted">
         {approval.sourceName} · started by {approval.startedBy || "a Schedule"}{" "}
         · expires {formatDateTime(approval.expiresAt)} · {rules(approval)}
@@ -461,7 +470,16 @@ export function ApprovalPage() {
                 void answer(true);
               }}
             >
-              {info.description && <Markdown source={info.description} />}
+              {info.description && (
+                <div
+                  className="approval-description"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="What this approves"
+                >
+                  <Markdown source={info.description} />
+                </div>
+              )}
               <p className="muted">
                 {info.sourceName} · started by {info.startedBy} · expires{" "}
                 {formatDateTime(info.expiresAt)}

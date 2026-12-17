@@ -235,6 +235,10 @@ Access policies and requests write:
 
 A replay, download or watch that cannot be written to the audit trail is refused. A failed integrity check writes a `failure` entry.
 
+## AI Clients
+
+An [AI client](MCP.md#read-tools) with the **Remote Access** domain may list the connections the person may see (`read.config` on Remote connections in the [AI permission rules](AI.md#permissions)), never a credential. AI clients cannot open, change or share connections.
+
 ## API
 
 | Operation | Route |

@@ -117,6 +117,7 @@ import {
   Inbox,
   Link2,
   Camera,
+  Wrench,
   BookText,
 } from "lucide-react";
 import {
@@ -187,6 +188,7 @@ import GlobalSearch from "./modules/resources/GlobalSearch";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
+import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
@@ -481,6 +483,8 @@ const StoragePage = lazy(() => import("./modules/connections/Storage"));
 const DataTables = lazy(() => import("./modules/connections/DataTables"));
 const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
+const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
+const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
 const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
 const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
@@ -1210,6 +1214,12 @@ export default function App() {
   setCacheScope(user ? user.id + ":" + user.role : "", workspaceId);
   // Client errors are reported to Core only while someone is signed in.
   useEffect(() => setReportingSignedIn(!!user), [user]);
+  // An AI client's consent page sent the person here to sign in: back to it.
+  useEffect(() => {
+    if (!user) return;
+    const back = takeConsentReturn();
+    if (back) location.assign(back);
+  }, [user]);
   useEffect(() => {
     if (!user) return;
     void refresh();
@@ -2224,6 +2234,8 @@ export default function App() {
     // them and keeps their own keys; administrators set the policy.
     ["AI overview", Sparkles],
     ["My AI", Bot],
+    ["Connect a client", Cable],
+    ["AI tools and access", Wrench],
     ["AI providers", KeyRound],
     ["AI permissions", ShieldCheck],
     ...(admin
@@ -2880,6 +2892,10 @@ export default function App() {
                 )}
                 {page === "AI overview" && <AIOverview onOpen={go} />}
                 {page === "My AI" && <MyAI />}
+                {page === "Connect a client" && <ConnectClient />}
+                {page === "AI tools and access" && (
+                  <AIToolsAccess admin={admin} />
+                )}
                 {page === "AI providers" && <AIProviders admin={admin} />}
                 {page === "AI policy" && admin && <AIPolicy />}
                 {page === "AI permissions" && <AIPermissions admin={admin} />}

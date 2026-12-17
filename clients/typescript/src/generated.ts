@@ -1,10 +1,17 @@
 // Generated from the WeManageIt API catalog by `go run ./cmd/clients`. Do not edit.
 /* eslint-disable */
 
+export type AIAccessSettings = { accessMinutes?: number; clientRate?: number; grantDays?: number; keyMaxDays?: number; maxResults?: number; metadataClients?: boolean; oauthEnabled?: boolean; registration?: boolean; updatedBy?: string; userRate?: number; version: number; };
+export type AIAccessView = { actEnabled: boolean; all: boolean; canAct: boolean; canConnect: boolean; canEdit: boolean; clients: ({ createdAt: string; grants: number; id: string; kind: string; lastUsedAt: string | null; name: string; redirectUris: string[] | null; uri: string; })[] | null; endpoint: string; grants: ({ client: string; clientId: string; clientKind: string; clientNamed: boolean; createdAt: string; domains: string[] | null; expiresAt: string; id: string; lastIp: string; lastUsedAt: string | null; otherAreas: boolean; revokeReason: string; revokedBy: string; state: string; tier: string; userId: string; username: string; workspaces: string[] | null; })[] | null; issuer: string; keys: ({ client: string; createdAt: string; domains: string[] | null; expiresAt: string; hint: string; id: string; ipAllow: string[] | null; lastClient: string; lastIp: string; lastUsedAt: string | null; name: string; otherAreas: boolean; revokeReason: string; revokedBy: string; state: string; tier: string; userId: string; username: string; workspaces: string[] | null; })[] | null; killSwitch: boolean; paused: boolean; settings: { accessMinutes: number; clientRate: number; grantDays: number; keyMaxDays: number; maxResults: number; metadataClients: boolean; oauthEnabled: boolean; registration: boolean; updatedBy: string; userRate: number; version: number; }; };
+export type AIConsentInput = { domains?: string[] | null; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
+export type AIConsentRedirect = { redirect: string; };
+export type AIConsentRequest = { actEnabled: boolean; client: string; clientId: string; clientKind: string; clientUri: string; grantDays: number; maxTier: string; redirectHost: string; refusal: string; tier: string; username: string; };
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type AIEffective = { decisions: Record<string, { allowed: boolean; layer: string; reason: string; rule: { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; } | null; }> | null; node: string; summary: string; userId: string; username: string; };
 export type AIFlowsModeInput = { mode: string; };
 export type AIKey = { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; };
+export type AIKeyCreate = { client?: string; days?: number; domains?: string[] | null; ipAllow?: string[] | null; name: string; otherAreas?: boolean; tier: string; workspaces?: string[] | null; };
+export type AIKeyCreated = { endpoint: string; id: string; key: string; };
 export type AIKeyInput = { groupId?: string; key: string; scope?: string; };
 export type AIKillSwitchInput = { on: boolean; reason?: string; };
 export type AIMe = { canUse: boolean; defaultModels: Record<string, string> | null; limits: ({ capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; })[] | null; month: string; providers: ({ adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; })[] | null; totals: { calls: number; costUsd: number; tokens: number; }; usage: ({ calls: number; costUsd: number; feature: string; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; userId: string; username: string; })[] | null; };
@@ -21,6 +28,8 @@ export type AIProviderPolicyInput = { allowTenants?: boolean; cloudMode: string;
 export type AIProviderPolicySaved = { adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; keysStopped: number; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; };
 export type AIProviderTest = { adapter: string; locality: string; message: string; models: ({ id: string; title: string; })[] | null; ok: boolean; };
 export type AIProviderTestInput = { groupId?: string; source?: string; };
+export type AIRequest = { approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; };
+export type AIRevokeInput = { reason?: string; };
 export type AIRule = { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; };
 export type AIRuleDiff = { before: string; capability: string; effect: string; itemId: string; itemKind: string; node: string; overridden: string[] | null; };
 export type AIRuleList = { rules: ({ capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; })[] | null; version: number; };
@@ -60,7 +69,7 @@ export type ActionRun = { arguments?: Record<string, unknown> | null; source?: s
 export type ActionRunResult = { result: unknown; test: boolean; version: number; };
 export type ActionRunSummary = { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: "pending" | "running" | "succeeded" | "failed" | "cancelled"; test: boolean; version: number; };
 export type ActionRuntime = { declarations: string; denoVersion: string; dialects: string[] | null; ecosystems: ({ id: string; infers: boolean; label: string; runtimes: string[] | null; syntax: string; })[] | null; runtimes: ({ command: string[] | null; file: string; id: string; image: string; kind: string; label: string; language: string; template: string; })[] | null; workflow: string; };
-export type ActionSummary = { description: string; folderId: string | null; id: string; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: string; test: boolean; version: number; } | null; name: string; runtime: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type ActionSummary = { description: string; folderId: string | null; id: string; inputSchema: unknown; lastRun: { actor: string; cancelRequested: boolean; createdAt: string; finishedAt: string | null; hasResult: boolean; id: string; startedAt: string | null; state: string; test: boolean; version: number; } | null; name: string; runtime: string; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type ActionVersion = { arguments: Record<string, unknown> | null; codebase: string; deployedAt: string; deployedBy: string; description: string; message: string; name: string; runtime: string; schema: Record<string, unknown> | null; script: string; settings: { command: string; connection: string; debounceSeconds: number; dialect: string; env: Record<string, string> | null; environmentId: string; host: { allowStarterApproval: boolean; approvers: string[] | null; runAs: string; targets: { fleets: string[] | null; servers: string[] | null; tags: string[] | null; }; timeoutSeconds: number; } | null; image: string; inventory: string; placement: string; priority: number; sandbox: { cpus: number; hosts: string[] | null; memoryMb: number; mode: string; network: string; pids: number; readOnlyRoot: boolean; readPaths: string[] | null; runtime: string; user: string; writePaths: string[] | null; } | null; ssh: string; tag: string; volumes: ({ name: string; path: string; })[] | null; }; version: number; };
 export type ActionWindmillImport = { scripts: ({ description: string; dialect: string; folder: string; language: string; name: string; path: string; runtime: string; schema: Record<string, unknown> | null; script: string; warnings: string[] | null; })[] | null; skipped: ({ path: string; reason: string; })[] | null; };
 export type ActionWindmillImportInput = { files: ({ content?: string; path?: string; })[] | null; };
@@ -626,7 +635,7 @@ export type FleetReport = { compliant: number; drift: ({ deployment: string; dep
 export type FleetRulesTest = { kind?: "compose" | "kubernetes"; rules?: { docker?: { allowedBindPaths?: string[] | null; forbidBindMounts?: boolean; forbidCapabilities?: boolean; forbidDevices?: boolean; forbidHostNamespaces?: boolean; forbidPrivileged?: boolean; forbidSysctls?: boolean; requireMemoryLimit?: boolean; requireRestartPolicy?: boolean; requiredLabels?: string[] | null; }; kubernetes?: { allowedNamespaces?: string[] | null; allowedServiceTypes?: string[] | null; forbidDefaultNamespace?: boolean; forbidHostNamespaces?: boolean; forbidHostPath?: boolean; forbidPrivileged?: boolean; requireNonRoot?: boolean; requireResourceLimits?: boolean; requiredLabels?: string[] | null; }; registries?: { allowed?: string[] | null; forbidLatest?: boolean; requireDigest?: boolean; }; selfService?: { allowedCatalogs?: string[] | null; disabled?: boolean; maxPerUser?: number; namePrefix?: string; requireApproval?: boolean; }; }; text?: string; };
 export type FleetStarted = { commit: string; jobs: ({ commit: string; deployedAt: string | null; deployedBy: string; digest: string; environment: string; environmentId: string; jobId: string; state: string; })[] | null; skipped: ({ action: string; diff: string; digest: string; environment: string; environmentId: string; findings: ({ message: string; resource: string; rule: string; })[] | null; missing: string[] | null; problem: string; })[] | null; };
 export type FleetVariables = { variables?: Record<string, string>; };
-export type Flow = { access: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; description: string; folderId: string | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; id: string; kind: string; lastRun: { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; } | null; name: string; savedMinutes: number | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
+export type Flow = { access: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; description: string; folderId: string | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; id: string; inputSchema: Record<string, unknown> | null; kind: string; lastRun: { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; } | null; name: string; savedMinutes: number | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; };
 export type FlowAIClear = { nodeId: string; sessionId?: string; };
 export type FlowAICleared = { archived: number; };
 export type FlowAILimitInput = { monthlyTokens?: number | null; monthlyUsd?: number | null; provider: string; scope: string; workspaceId: string; };
@@ -644,7 +653,7 @@ export type FlowChatSettings = { enabled: boolean; hasToken: boolean; path: stri
 export type FlowChatToken = { token: string; };
 export type FlowCheck = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; flowId?: string; graph?: { description?: string; edges?: ({ id?: string; source?: string; sourceHandle?: string; target?: string; targetHandle?: string; })[] | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; nodes?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; pinData?: Record<string, ({ binary?: Record<string, { fileName?: string; id?: string; mimeType?: string; size?: number; }> | null; json?: Record<string, unknown> | null; pairedItem?: ({ input?: number; item?: number; })[] | null; })[] | null> | null; schema?: Record<string, unknown> | null; settings?: { concurrency?: number; errorFlow?: string; parallelism?: number; retry?: { attempts?: number; from?: string; minutes?: number; } | null; timezone?: string; }; summary?: string; } | null; kind?: string; workspaceId?: string; };
 export type FlowConvert = { definition?: { description?: string; schema?: Record<string, unknown> | null; summary?: string; value?: { early_return?: string; failure_module?: Record<string, unknown> | null; groups?: ({ collapsed?: boolean; color?: string; id?: string; modules?: string[] | null; summary?: string; })[] | null; modules?: (Record<string, unknown>)[] | null; notes?: ({ color?: string; id?: string; text?: string; width?: number; x?: number; y?: number; })[] | null; }; }; save?: boolean; version?: number; };
-export type FlowConverted = { flow: { access: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; description: string; folderId: string | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; id: string; kind: string; lastRun: { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; } | null; name: string; savedMinutes: number | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; } | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; }; problems: string[] | null; warnings: string[] | null; };
+export type FlowConverted = { flow: { access: string; definition: { description: string; schema: Record<string, unknown> | null; summary: string; value: { early_return: string; failure_module: Record<string, unknown> | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; modules: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; }; } | null; description: string; folderId: string | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; } | null; id: string; inputSchema: Record<string, unknown> | null; kind: string; lastRun: { actor: string; attempt: number; createdAt: string; errorFlowJob: string; errorOf: string; finishedAt: string | null; jobId: string; match: { node: string; path: string; side: string; snippet: string; } | null; number: number; retryAt: string | null; retryJob: string; retryOf: string; retryState: string; skipped: boolean; source: string; startedAt: string; state: string; test: boolean; version: number; } | null; name: string; savedMinutes: number | null; updatedAt: string; updatedBy: string; version: number; workspaceId: string; } | null; graph: { description: string; edges: ({ id: string; source: string; sourceHandle: string; target: string; targetHandle: string; })[] | null; groups: ({ collapsed: boolean; color: string; id: string; modules: string[] | null; summary: string; })[] | null; nodes: (Record<string, unknown>)[] | null; notes: ({ color: string; id: string; text: string; width: number; x: number; y: number; })[] | null; pinData: Record<string, ({ binary: Record<string, { fileName: string; id: string; mimeType: string; size: number; }> | null; json: Record<string, unknown> | null; pairedItem: ({ input: number; item: number; })[] | null; })[] | null> | null; schema: Record<string, unknown> | null; settings: { concurrency: number; errorFlow: string; parallelism: number; retry: { attempts: number; from: string; minutes: number; } | null; timezone: string; }; summary: string; }; problems: string[] | null; warnings: string[] | null; };
 export type FlowEvalCase = { expected: unknown; id: string; input: Record<string, unknown> | null; name: string; notes: string; position: number; updatedAt: string; updatedBy: string; };
 export type FlowEvalCaseFromRun = { jobId: string; name?: string; };
 export type FlowEvalCaseIDs = { ids: string[]; };
@@ -946,6 +955,7 @@ export type ListedUser = { displayName: string; email: string; id: string; mfa: 
 export type LocalImage = { containers: number; created: string; dangling: boolean; digests: string[] | null; id: string; size: number; tags: string[] | null; };
 export type Logs = { limited: boolean; lines: number; logs: string; matched: number; };
 export type MCPMessage = Record<string, unknown>;
+export type MCPToolPreview = Record<string, unknown>;
 export type MFAReset = { removed: number; username: string; };
 export type MFAResetInput = { reason: string; };
 export type MailServer = { configured: boolean; from: string; hasPassword: boolean; host: string; password: string; port: number; security: string; username: string; version: number; };
@@ -5654,6 +5664,66 @@ export interface Operations {
    * `PUT /api/ai/limits/users` · requires administrator.
    */
   setPersonalAILimit(body: AIUserLimitInput): Promise<AIUserLimit[]>;
+  /**
+   * Read AI clients.
+   * The caller's AI keys (never a key: its last four characters) and the OAuth clients they approved, used, expired or revoked in the last 30 days, with tier, workspace and domain scopes, IP allow-list, expiry, last use and client; whether the caller may connect clients (Use AI and Connect AI clients) and give the act tier (Act with AI); the AI access settings, the MCP endpoint and the OAuth issuer. all=1 lists everyone's (administrators). Closed inside tenants.
+   * `GET /api/ai/access` · requires any role.
+   */
+  readAIClients(query?: Query): Promise<AIAccessView>;
+  /**
+   * Change the AI access settings.
+   * Current version required (409). oauthEnabled, registration (dynamic client registration), metadataClients (client ID metadata documents), accessMinutes (5–60), grantDays (1–365), keyMaxDays (1–365), clientRate and userRate (MCP requests per minute, 1–6000) and maxResults (items per tool result, 10–500). Audited (ai.access.update).
+   * `PUT /api/ai/access/settings` · requires administrator.
+   */
+  changeAIAccessSettings(body: AIAccessSettings): Promise<AIAccessSettings>;
+  /**
+   * Make an AI key.
+   * Needs Use AI and Connect AI clients (and Act with AI for the act tier) and a recent sign-in (step-up). name, client, tier read, propose or act, workspaces and domains (empty: all the caller may use), otherAreas (with workspaces set: also the tools that cannot be limited to a workspace; off by default), ipAllow (addresses or CIDR ranges, at most 20) and days (up to the settings' keyMaxDays). The key (wmik_…) is returned this once and stored as a digest. It reaches POST /api/mcp only, as the caller. Session only: API keys cannot make AI keys. Audited (ai.access.key.create).
+   * `POST /api/me/ai/keys` · requires any role.
+   */
+  makeAIKey(body: AIKeyCreate): Promise<AIKeyCreated>;
+  /**
+   * Revoke an AI key.
+   * The key's owner, or an administrator with a reason (3 characters or more). It stops working at once. Audited (ai.access.key.revoke).
+   * `POST /api/ai/access/keys/{id}/revoke` · requires any role.
+   */
+  revokeAIKey(id: string, body: AIRevokeInput): Promise<OK>;
+  /**
+   * Revoke an OAuth client.
+   * The person who approved it, or an administrator with a reason. Its access and refresh tokens stop working at once. Audited (ai.access.grant.revoke).
+   * `POST /api/ai/access/grants/{id}/revoke` · requires any role.
+   */
+  revokeOAuthClient(id: string, body: AIRevokeInput): Promise<OK>;
+  /**
+   * Delete an OAuth client.
+   * Administrators, with a reason (3 characters or more). Removes a registered or metadata OAuth client: every grant people gave it is revoked and its tokens stop at once; its pending authorization requests and codes go with it. It may register or be named again later. The list is GET /api/ai/access?all=1 (clients). Audited (ai.access.client.delete).
+   * `POST /api/ai/access/clients/{id}/delete` · requires administrator.
+   */
+  deleteOAuthClient(id: string, body: AIRevokeInput): Promise<OK>;
+  /**
+   * List AI requests.
+   * Propose and act requests AI clients made for the caller (all=1: everyone's, administrators), newest first, with their Approval and state: waiting, running, done, failed, rejected, expired or cancelled. Results are left out.
+   * `GET /api/ai/access/requests` · requires any role.
+   */
+  listAIRequests(query?: Query): Promise<AIRequest[]>;
+  /**
+   * Read an OAuth consent request.
+   * What the consent page shows for a pending authorization: the client's name (its own claim when it registered itself), where the browser returns, the tier it asked for and the highest the caller may give. 404 when expired (10 minutes) or answered. Session only.
+   * `GET /api/me/ai/oauth/requests/{id}` · requires any role.
+   */
+  readOAuthConsentRequest(id: string, query?: Query): Promise<AIConsentRequest>;
+  /**
+   * Approve an OAuth client.
+   * Gives the client a tier no higher than it asked for or the caller holds, with optional workspace and domain scopes; needs a recent sign-in. Answers once. Returns where to send the browser, with a one-time code (2 minutes). Audited (ai.access.grant.create).
+   * `POST /api/me/ai/oauth/requests/{id}/approve` · requires any role.
+   */
+  approveOAuthClient(id: string, body: AIConsentInput): Promise<AIConsentRedirect>;
+  /**
+   * Decline an OAuth client.
+   * Returns where to send the browser, with error access_denied.
+   * `POST /api/me/ai/oauth/requests/{id}/deny` · requires any role.
+   */
+  declineOAuthClient(id: string): Promise<AIConsentRedirect>;
   /**
    * List a pool's decisions.
    * The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
@@ -11715,10 +11785,16 @@ export interface Operations {
   readCIResults(query?: Query): Promise<CIRun[]>;
   /**
    * Model Context Protocol.
-   * JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
+   * JSON-RPC 2.0, MCP revisions 2026-07-28 (stateless: server/discover, the version in _meta), 2025-11-25, 2025-06-18 and older (initialize). Administrator API keys and Flows keep the tools from before AI2: run deployed Actions and Flows as tools, list, read, validate, save and delete items, Cloud, Firewall and Security reads. AI clients (AI keys wmik_… and OAuth tokens) get the tools their person may use, decided one by one by the AI permission engine and narrowed by the client's tier and scopes: wmi_ read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs; propose and act tools that open an Approval only a signed-in person answers. 401 names the OAuth protected resource metadata; 429 when a client or person is over its rate. workspace limits the run tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
    * `POST /api/mcp` · requires administrator.
    */
   modelContextProtocol(body: MCPMessage): Promise<MCPMessage>;
+  /**
+   * Preview AI client tools.
+   * Every tool an AI client of the caller could get at tier (read by default) and domains (comma-separated), with whether it would and why not.
+   * `GET /api/mcp/tools` · requires any role.
+   */
+  previewAIClientTools(query?: Query): Promise<MCPToolPreview>;
   /**
    * MCP server stream.
    * Not offered: the server answers each POST.
@@ -14735,6 +14811,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveBaseline: ["POST","/api/compliance/baselines/{id}/approve",["id"],false],
+  approveOAuthClient: ["POST","/api/me/ai/oauth/requests/{id}/approve",["id"],true],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
   approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
@@ -14809,6 +14886,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   cancelScheduledPackageUpdate: ["POST","/api/host-update-runs/{id}/cancel",["id"],false],
   cancelScheduledRemediationRun: ["DELETE","/api/vulnerabilities/runs/{id}",["id"],false],
   cancelWorkflowRun: ["POST","/api/workflow-runs/{id}/cancel",["id"],false],
+  changeAIAccessSettings: ["PUT","/api/ai/access/settings",[],true],
   changeAIPermissionRules: ["PUT","/api/ai/permissions/rules",[],true],
   changeAIPolicy: ["PUT","/api/ai/policy",[],true],
   changeActionItem: ["PATCH","/api/incidents/{id}/action-items/{item}",["id","item"],true],
@@ -15073,6 +15151,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   decideAboutDataAfterRollback: ["POST","/api/image-updates/decisions/{id}",["id"],true],
   decideReviewItem: ["PUT","/api/authentication/reviews/{id}/items/{user}",["id","user"],true],
   declareServerSExpectedPorts: ["PUT","/api/environments/{id}/firewall/expected",["id"],true],
+  declineOAuthClient: ["POST","/api/me/ai/oauth/requests/{id}/deny",["id"],false],
   declineWorkspaceInvitation: ["POST","/api/invitations/{invitation}/decline",["invitation"],false],
   deleteAction: ["DELETE","/api/actions/{id}",["id"],true],
   deleteActionItem: ["DELETE","/api/incidents/{id}/action-items/{item}",["id","item"],false],
@@ -15128,6 +15207,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   deleteLibraryPanel: ["DELETE","/api/dashboard-library-panels/{uid}",["uid"],false],
   deleteMaintenanceWindow: ["DELETE","/api/uptime/maintenance/{id}",["id"],false],
   deleteNote: ["DELETE","/api/incidents/{id}/notes/{event}",["id","event"],false],
+  deleteOAuthClient: ["POST","/api/ai/access/clients/{id}/delete",["id"],true],
   deleteOnCallSchedule: ["DELETE","/api/oncall/schedules/{id}",["id"],false],
   deletePagingProvider: ["DELETE","/api/incident-providers/{id}",["id"],false],
   deletePipeline: ["DELETE","/api/pipelines/{id}",["id"],false],
@@ -15325,6 +15405,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listAIPermissionRules: ["GET","/api/ai/permissions/rules",[],false],
   listAIProviderSModels: ["GET","/api/ai/providers/{provider}/models",["provider"],false],
   listAIProviders: ["GET","/api/ai/providers",[],false],
+  listAIRequests: ["GET","/api/ai/access/requests",[],false],
   listAPIKeyScopes: ["GET","/api/auth/scopes",[],false],
   listAccessForReview: ["GET","/api/remote/reviews",[],false],
   listAccessPolicies: ["GET","/api/remote/policies",[],false],
@@ -15727,6 +15808,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   lookUpAddressInThreatIntel: ["GET","/api/firewall/threat-intel/lookup",[],false],
   lookUpAddressSReverseDNS: ["POST","/api/firewall/investigate/address/reverse-dns",[],true],
   mCPServerStream: ["GET","/api/mcp",[],false],
+  makeAIKey: ["POST","/api/me/ai/keys",[],true],
   makeCloudflareChange: ["POST","/api/firewall/cloudflare/changes",[],true],
   makeOrRotateSigningSecret: ["POST","/api/tenancy/billing/secret",[],false],
   makePluginWebhookSecret: ["POST","/api/plugins/{id}/sources/{source}/secret",["id","source"],true],
@@ -15792,6 +15874,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   planMovingWorkload: ["POST","/api/moves/plan",[],true],
   planProvisioningBundle: ["POST","/api/observe/provisioning/plan",[],true],
   postThroughKubernetesAPIProxy: ["POST","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
+  previewAIClientTools: ["GET","/api/mcp/tools",[],false],
   previewAIPermissionChanges: ["POST","/api/ai/permissions/preview",[],true],
   previewActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/preview",["id"],false],
   previewApp: ["POST","/api/apps/{id}/preview",["id"],true],
@@ -15866,6 +15949,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   queuePublicImagePull: ["POST","/api/environments/{id}/images/pull",["id"],true],
   queueResourceSyncPlan: ["POST","/api/gitops/syncs/{id}/refresh",["id"],false],
   rankServersByRisk: ["GET","/api/assessments/risk",[],false],
+  readAIClients: ["GET","/api/ai/access",[],false],
   readAIKillSwitchState: ["GET","/api/ai/status",[],false],
   readAIOverview: ["GET","/api/ai/overview",[],false],
   readAIPermissionTree: ["GET","/api/ai/permissions/tree",[],false],
@@ -16073,6 +16157,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readNotificationTemplate: ["GET","/api/notify/templates/{id}",["id"],false],
   readNotificationsOverview: ["GET","/api/notify/overview",[],false],
   readNotificationsSettings: ["GET","/api/notify/settings",[],false],
+  readOAuthConsentRequest: ["GET","/api/me/ai/oauth/requests/{id}",["id"],false],
   readObservabilitySettings: ["GET","/api/observe/settings",[],false],
   readOnCallSchedule: ["GET","/api/oncall/schedules/{id}",["id"],false],
   readOneWidgetSData: ["GET","/api/dashboards/data",[],false],
@@ -16408,6 +16493,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
   reviewWebsiteDraft: ["POST","/api/websites/sites/{id}/draft/review",["id"],true],
+  revokeAIKey: ["POST","/api/ai/access/keys/{id}/revoke",["id"],true],
   revokeAccessRequestGave: ["POST","/api/remote/requests/{id}/revoke",["id"],true],
   revokeCalendarSubscription: ["POST","/api/changes/ical-tokens/{id}/revoke",["id"],false],
   revokeConnectAccess: ["DELETE","/api/remote/access/{id}",["id"],false],
@@ -16417,6 +16503,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   revokeGrant: ["DELETE","/api/file-shares/{id}/grants/{grant}",["id","grant"],false],
   revokeIngestToken: ["DELETE","/api/observe/ingest-tokens/{id}",["id"],false],
   revokeInvitation: ["DELETE","/api/tenants/{id}/invitations/{invitation}",["id","invitation"],false],
+  revokeOAuthClient: ["POST","/api/ai/access/grants/{id}/revoke",["id"],true],
   revokeOnboardingKey: ["DELETE","/api/agent-keys/{id}",["id"],false],
   revokePublicDashboardLink: ["POST","/api/observe/public-dashboards/{id}/revoke",["id"],false],
   revokePublicLink: ["POST","/api/file-shares/{id}/links/{link}/revoke",["id","link"],false],

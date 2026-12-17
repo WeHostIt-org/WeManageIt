@@ -1657,11 +1657,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	lead("ai", func(ctx context.Context) error {
 		go aiModule.WatchFlowsNotice(ctx)
+		// Unused OAuth clients, spent codes and tokens, and old grants.
+		go aiModule.SweepOAuth(ctx)
 		return nil
 	})
 	aiModule.Register(route("ai", private))
+	// AI clients (AI2): scoped AI keys and OAuth reach the MCP endpoint as
+	// one person; propose and act tools wait for an Approval only a signed-in
+	// person can answer.
+	aiModule.Base = actionModule.PublicURL
+	aiModule.RegisterPublic(route("ai", public))
 	if has("ai") {
 		flowModule.AIGate = ai.FlowGate{M: aiModule}
+		a.AITokens = aiModule.VerifyToken
+		aiModule.Approvals = approvalModule
+		approvalModule.RegisterKind(ai.ApprovalKind, approvals.Kind{Permit: aiModule.PermitApproval, StepUp: true, Resolved: aiModule.ApprovalResolved})
+		ai.ValidDomain = mcp.ValidDomain
 	}
 	// Remediation plans can wait for an approval too.
 	vulnModule.OpenApproval, approvalModule.Resolved = approvalModule.Open, vulnModule.ApprovalResolved
@@ -2007,7 +2018,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule)}).Register(route("mcp", private))
+	mcpModule := &mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule),
+		Can: a.Can, ActiveUser: a.ActiveUser, Docs: docsSource(webDir)}
+	if has("ai") {
+		mcpModule.AI = aiModule
+		aiModule.Execute = mcpModule.Execute
+	}
+	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
 	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	queue.Register(private)
@@ -2587,7 +2604,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	obsModule.Register(route("observability", private), route("observability", public))
 	lead("observability", obsModule.Start)
-	public.Handle("/api/", a.Protect(recorded))
+	if has("ai") {
+		// An AI client without a valid token learns where to sign in
+		// (RFC 9728): a 401 from /api/mcp names the resource metadata.
+		public.Handle("/api/", aiModule.Challenge(a.Protect(recorded)))
+	} else {
+		public.Handle("/api/", a.Protect(recorded))
+	}
 	replicaModule, err := replicas.New(migrationCtx, db, vault, opts.HighAvailability)
 	if err != nil {
 		return nil, err
@@ -2991,7 +3014,9 @@ func Security(next http.Handler) http.Handler {
 			// kubectl cannot send the header; with an API key in the
 			// Authorization header, other sites cannot forge its requests.
 			kubectl := strings.Contains(r.URL.Path, "/kubernetes/proxy/") && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && !kubectl {
+			// Nor can MCP clients (docs/MCP.md), for the same reason.
+			mcpClient := r.URL.Path == "/api/mcp" && strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if r.Method != "GET" && r.Method != "HEAD" && r.Method != "OPTIONS" && !kubectl && !mcpClient {
 				if r.Header.Get("X-WMI-Request") != "1" {
 					platform.Error(w, 403, "Missing request protection header")
 					return
@@ -3011,6 +3036,18 @@ func Security(next http.Handler) http.Handler {
 
 // aiStopped is the AI kill switch as MCP asks it: nil in editions without
 // the AI workspace.
+// docsSource is the guides shipped beside the web app (/app/docs in the
+// image), or the repository's docs folder in development; nil without
+// either.
+func docsSource(webDir string) mcp.Docs {
+	for _, dir := range []string{filepath.Join(filepath.Dir(webDir), "docs"), filepath.Join(webDir, "..", "..", "docs")} {
+		if d := mcp.NewDirDocs(dir); d != nil {
+			return d
+		}
+	}
+	return nil
+}
+
 func aiStopped(on bool, m *ai.Module) func(ctx context.Context) error {
 	if !on {
 		return nil

@@ -31,6 +31,8 @@ import { pageModules } from "../../lib/edition";
 const aiPages: Page[] = [
   "AI overview",
   "My AI",
+  "Connect a client",
+  "AI tools and access",
   "AI providers",
   "AI policy",
   "AI permissions",

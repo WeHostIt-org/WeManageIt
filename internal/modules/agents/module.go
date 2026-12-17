@@ -45,7 +45,9 @@ type Module struct {
 	// queued is closed (and replaced) when a task is queued, so waiting
 	// polls hand it over at once instead of on their next check.
 	queued chan struct{}
-	Vault  *platform.Vault
+	// handover overrides defaultHandover (tests).
+	handover handover
+	Vault    *platform.Vault
 	// polls and activity track asynchronous agents: the last long poll and
 	// the last time Core had work for them (a task queued, handed over or
 	// ended); open counts the long polls waiting now, and waiting the

@@ -60,7 +60,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.runtime,a.name,a.description,a.version,a.updated_at,a.updated_by,
+	schemas := r.URL.Query().Get("schemas") == "1"
+	rows, err := m.DB.Query(r.Context(), `SELECT a.id,a.workspace_id,a.folder_id,a.runtime,a.name,a.description,a.version,a.updated_at,a.updated_by,a.schema,
  j.id,j.state,j.actor,j.cancel_requested,j.created_at,j.started_at,j.finished_at
 FROM actions a LEFT JOIN LATERAL (SELECT `+runColumns+` FROM jobs WHERE kind='action.run' AND resource='action:'||a.id ORDER BY sequence DESC LIMIT 1) j ON true
 WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("workspace"))
@@ -76,13 +77,17 @@ WHERE $1='' OR a.workspace_id::text=$1 ORDER BY a.name`, r.URL.Query().Get("work
 		var cancel *bool
 		var created *time.Time
 		var run Run
-		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Runtime, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
+		var schema json.RawMessage
+		if err = rows.Scan(&s.ID, &s.WorkspaceID, &s.FolderID, &s.Runtime, &s.Name, &s.Description, &s.Version, &s.UpdatedAt, &s.UpdatedBy, &schema, &id, &state, &actor, &cancel, &created, &run.StartedAt, &run.FinishedAt); err != nil {
 			platform.Error(w, 500, "Could not read Actions")
 			return
 		}
 		if id != nil {
 			run.ID, run.State, run.Actor, run.CancelRequested, run.CreatedAt = *id, *state, *actor, *cancel, *created
 			s.LastRun = &run
+		}
+		if schemas {
+			s.InputSchema = schema
 		}
 		out = append(out, s)
 	}
