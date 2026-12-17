@@ -36,13 +36,18 @@ type Attachment struct {
 	Size   int    `json:"size"`
 	Width  int    `json:"width,omitempty"`
 	Height int    `json:"height,omitempty"`
-	// Optimised says the page shows a smaller copy; ?original=1 serves the
-	// file as uploaded.
+	// Optimised says the page shows a copy (smaller, or without the
+	// image's metadata); ?original=1 serves the file as uploaded, which
+	// may hold where a photo was taken, to people who may edit the page.
 	Optimised bool `json:"optimised"`
 	// Scan is clean (checked by the malware scanner), unscanned (the
-	// scanner could not be reached and uploads were allowed anyway) or
-	// none (no scanner is set).
-	Scan          string    `json:"scan"`
+	// scanner could not be reached or the file is larger than it scans,
+	// and uploads were allowed anyway), found (a later scan found
+	// something; it is not served) or none (no scanner is set).
+	Scan string `json:"scan"`
+	// Downloadable says the caller may download it: unscanned files only
+	// go to the people Docs settings name.
+	Downloadable  bool      `json:"downloadable"`
 	CreatedByName string    `json:"createdByName"`
 	CreatedAt     time.Time `json:"createdAt"`
 }
@@ -146,6 +151,25 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 	st := m.settingsOrDefault(ctx)
 	name := cleanName(r.URL.Query().Get("name"))
 	limit := int64(max(st.MaxImageMB, st.MaxFileMB)) << 20
+	if r.ContentLength > limit {
+		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
+		return
+	}
+	// Uploads held in memory at once share a server-wide budget: the bytes
+	// the body may take, twice (the copy a page shows is made from them).
+	held := limit + 1
+	if r.ContentLength > 0 {
+		held = r.ContentLength
+	}
+	held *= 2
+	wait, cancel := context.WithTimeout(ctx, uploadWait)
+	ok := uploads.take(wait, held)
+	cancel()
+	if !ok {
+		platform.Error(w, 503, "Docs is receiving many uploads at once; try again shortly")
+		return
+	}
+	defer uploads.give(held)
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit+1))
 	if err != nil || int64(len(data)) > limit {
 		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
@@ -177,9 +201,9 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		a.Kind, a.ContentType, a.Width, a.Height = "image", kind, width, height
-		if st.OptimiseImages {
-			display = optimise(kind, data, width, height, st.MaxImageWidth)
-		}
+		// Every PNG and JPEG is shown from a copy without its metadata
+		// (scaled down too when large and optimising is on).
+		display = displayCopy(ctx, kind, data, st.OptimiseImages, st.MaxImageWidth)
 	case extOf(name) == "svg":
 		if !st.SvgImages {
 			platform.Error(w, 415, "SVG pictures are turned off in Docs settings")
@@ -217,9 +241,18 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		a.Kind, a.ContentType = "file", "application/octet-stream"
 	}
 	a.Size = len(data)
-	if st.ScannerAddress != "" {
-		found, err := scanBytes(ctx, st.ScannerAddress, data)
+	if addr, scanMax := m.scanner(ctx); addr != "" {
+		var found string
+		var err error
+		if len(data) > scanMax<<20 {
+			err = errScanTooLarge
+		} else {
+			found, err = scanBytes(ctx, addr, data)
+		}
 		switch {
+		case errors.Is(err, errScanTooLarge) && st.ScannerRequired:
+			platform.Error(w, 413, fmt.Sprintf("The malware scanner checks files of at most %d MB, and Docs settings require every file to be checked", scanMax))
+			return
 		case err != nil && st.ScannerRequired:
 			platform.Audit(m.DB, r, "docs.attachment.scan", p.ID, "failure")
 			platform.Error(w, 503, "The malware scanner could not be reached, and Docs settings require it; try again later")
@@ -303,20 +336,25 @@ func putBlob(ctx context.Context, tx pgx.Tx, t int64, sha string, data []byte) e
 // attachments lists a page's images and files for people who may read it.
 func (m *Module) attachments(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	_, p, err := m.pageWorld(ctx, m.viewer(r), r.PathValue("id"), View)
+	wd, p, err := m.pageWorld(ctx, m.viewer(r), r.PathValue("id"), View)
 	if err != nil {
 		fail(w, err, "Page")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,content_type,kind,size,width,height,display_sha256<>'',scan,created_by_name,created_at FROM docs_attachments WHERE tenant_id=$1 AND page_id=$2 ORDER BY created_at,id LIMIT 1000`, tenantOf(ctx), p.ID)
+	v := m.viewer(r)
+	level := wd.level(p.ID)
+	readers := m.settingsOrDefault(ctx).UnscannedDownload == "readers"
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,content_type,kind,size,width,height,display_sha256<>'',scan,created_by,created_by_name,created_at FROM docs_attachments WHERE tenant_id=$1 AND page_id=$2 ORDER BY created_at,id LIMIT 1000`, tenantOf(ctx), p.ID)
 	if err != nil {
 		fail(w, err, "Attachments")
 		return
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Attachment, error) {
 		var a Attachment
-		err := row.Scan(&a.ID, &a.Name, &a.ContentType, &a.Kind, &a.Size, &a.Width, &a.Height, &a.Optimised, &a.Scan, &a.CreatedByName, &a.CreatedAt)
+		var by string
+		err := row.Scan(&a.ID, &a.Name, &a.ContentType, &a.Kind, &a.Size, &a.Width, &a.Height, &a.Optimised, &a.Scan, &by, &a.CreatedByName, &a.CreatedAt)
 		a.URL = "/api/docs/attachments/" + a.ID
+		a.Downloadable = mayDownload(a.Scan, by, v.UserID, level, readers)
 		return a, err
 	})
 	if err != nil {
@@ -339,8 +377,8 @@ func (m *Module) attachment(w http.ResponseWriter, r *http.Request) {
 	}
 	// Rights first: the bytes are read only for people who may read the
 	// page.
-	var page, name, kind, contentType, sha, displaySha string
-	err := m.DB.QueryRow(ctx, `SELECT page_id::text,name,kind,content_type,sha256,display_sha256 FROM docs_attachments WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id).Scan(&page, &name, &kind, &contentType, &sha, &displaySha)
+	var page, name, kind, contentType, sha, displaySha, scan, by string
+	err := m.DB.QueryRow(ctx, `SELECT page_id::text,name,kind,content_type,sha256,display_sha256,scan,created_by FROM docs_attachments WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id).Scan(&page, &name, &kind, &contentType, &sha, &displaySha, &scan, &by)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 404, "Attachment not found")
 		return
@@ -349,13 +387,33 @@ func (m *Module) attachment(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Attachment")
 		return
 	}
-	if _, _, err := m.pageWorld(ctx, m.viewer(r), page, View); err != nil {
+	v := m.viewer(r)
+	wd, _, err := m.pageWorld(ctx, v, page, View)
+	if err != nil {
 		platform.Error(w, 404, "Attachment not found")
 		return
 	}
+	level := wd.level(page)
+	if !mayDownload(scan, by, v.UserID, level, m.settingsOrDefault(ctx).UnscannedDownload == "readers") {
+		if scan == "found" {
+			platform.Error(w, 403, "The malware scanner found something in this file, so it is not served")
+		} else {
+			platform.Error(w, 403, "The malware scanner has not checked this file; only the person who added it and the page's administrators may download it")
+		}
+		return
+	}
 	want := sha
-	if displaySha != "" && r.URL.Query().Get("original") != "1" {
+	if displaySha != "" {
 		want = displaySha
+		// The upload as it was may hold where a photo was taken: it goes to
+		// people who may edit the page only.
+		if r.URL.Query().Get("original") == "1" {
+			if level < Edit {
+				platform.Error(w, 403, "Only people who may edit the page download the original")
+				return
+			}
+			want = sha
+		}
 	}
 	var data []byte
 	err = m.DB.QueryRow(ctx, `SELECT data FROM docs_blobs WHERE tenant_id=$1 AND sha256=$2`, tenantOf(ctx), want).Scan(&data)
@@ -387,10 +445,28 @@ func (m *Module) attachment(w http.ResponseWriter, r *http.Request) {
 const (
 	maxImageSide   = 20000
 	maxImagePixels = 40000000
-	// maxOptimisePixels is the largest image a smaller copy is made of:
-	// decoding takes four bytes a pixel.
-	maxOptimisePixels = 16000000
+	// uploadBudget is the most upload bytes the server holds in memory at
+	// once; an upload waits at most uploadWait for room.
+	uploadBudget = 512 << 20
+	uploadWait   = 15 * time.Second
 )
+
+// uploads is the server's budget for uploads held in memory.
+var uploads = newBudget(uploadBudget, 0)
+
+// mayDownload decides who may download an attachment of a page they may
+// read: never one a scan found something in; an unscanned one only the
+// person who added it and the page's administrators, unless Docs settings
+// let every reader.
+func mayDownload(scan, by, user string, level Level, readers bool) bool {
+	switch scan {
+	case "found":
+		return false
+	case "unscanned":
+		return readers || (by != "" && by == user) || level >= Admin
+	}
+	return true
+}
 
 // imageSize reads an image's width and height from its header, without
 // decoding its pixels.

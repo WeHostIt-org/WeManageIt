@@ -53,7 +53,7 @@ func cleanTags(in []string) ([]string, error) {
 func (m *Module) putProperties(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	v := m.viewer(r)
-	_, p, err := m.pageWorld(ctx, v, r.PathValue("id"), Edit)
+	wd, p, err := m.pageWorld(ctx, v, r.PathValue("id"), Edit)
 	if err != nil {
 		fail(w, err, "Page")
 		return
@@ -64,6 +64,12 @@ func (m *Module) putProperties(w http.ResponseWriter, r *http.Request) {
 	}
 	var in PropertiesInput
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	// People who do not administer the page make only themselves its owner
+	// (or keep the owner it has).
+	if in.OwnerID != "" && in.OwnerID != v.UserID && in.OwnerID != p.OwnerID && wd.level(p.ID) < Admin {
+		platform.Error(w, 403, "Only administrators make someone else the owner; you may choose yourself")
 		return
 	}
 	tags, err := cleanTags(in.Tags)
@@ -155,8 +161,19 @@ func (m *Module) spaceTags(w http.ResponseWriter, r *http.Request) {
 
 // Alias is another address of a page, chosen by people, which leads to it
 // like an old address does.
+//
+// Whether an address may be an alias depends only on what its author can
+// see, so adding one tells nothing about pages they cannot: several pages
+// may hold an alias at the same address, and a page living there that the
+// author cannot see does not stop it. Readers who may read the page living
+// at the address reach that page; others follow the alias. People who can
+// see both are told of the clash: Clash, on a page's own alias, is the page
+// living at that address or another page's alias there; Of marks another
+// page's alias at this page's own address (listed to its editors).
 type Alias struct {
-	Path string `json:"path"`
+	Path  string      `json:"path"`
+	Clash *LinkedPage `json:"clash,omitempty"`
+	Of    *LinkedPage `json:"of,omitempty"`
 }
 
 // AliasInput names an alias.
@@ -183,12 +200,13 @@ func cleanAliasPath(p string) (string, error) {
 
 func (m *Module) aliases(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	_, p, err := m.pageWorld(ctx, m.viewer(r), r.PathValue("id"), View)
+	wd, p, err := m.pageWorld(ctx, m.viewer(r), r.PathValue("id"), View)
 	if err != nil {
 		fail(w, err, "Page")
 		return
 	}
-	rows, err := m.DB.Query(ctx, `SELECT path FROM docs_redirects WHERE tenant_id=$1 AND page_id=$2 AND alias ORDER BY path`, tenantOf(ctx), p.ID)
+	t := tenantOf(ctx)
+	rows, err := m.DB.Query(ctx, `SELECT path FROM docs_redirects WHERE tenant_id=$1 AND page_id=$2 AND alias ORDER BY path`, t, p.ID)
 	if err != nil {
 		fail(w, err, "Aliases")
 		return
@@ -201,7 +219,63 @@ func (m *Module) aliases(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Aliases")
 		return
 	}
+	// Clashes the caller can see: a page they may read living at one of
+	// this page's aliases, or another page's alias they may read there.
+	for i := range out {
+		if at := livePageAt(wd, out[i].Path); at != "" && at != p.ID && wd.level(at) >= View {
+			lp := linkedPage(wd, at)
+			out[i].Clash = &lp
+			continue
+		}
+		var others []string
+		if rows, err := m.DB.Query(ctx, `SELECT page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2 AND path=$3 AND alias AND page_id<>$4 ORDER BY page_id LIMIT 20`, t, wd.space.ID, out[i].Path, p.ID); err == nil {
+			others, _ = pgx.CollectRows(rows, pgx.RowTo[string])
+		}
+		for _, o := range others {
+			if n := wd.nodes[o]; n != nil && !n.Deleted && wd.level(o) >= View {
+				lp := linkedPage(wd, o)
+				out[i].Clash = &lp
+				break
+			}
+		}
+	}
+	// Other pages' aliases at this page's own address, for its editors.
+	if wd.level(p.ID) >= Edit {
+		if rows, err := m.DB.Query(ctx, `SELECT page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2 AND path=$3 AND alias AND page_id<>$4 ORDER BY page_id LIMIT 20`, t, wd.space.ID, wd.path(p.ID), p.ID); err == nil {
+			others, _ := pgx.CollectRows(rows, pgx.RowTo[string])
+			for _, o := range others {
+				if n := wd.nodes[o]; n != nil && !n.Deleted && wd.level(o) >= View {
+					lp := linkedPage(wd, o)
+					out = append(out, Alias{Path: wd.path(p.ID), Of: &lp})
+				}
+			}
+		}
+	}
 	platform.JSON(w, 200, out)
+}
+
+// livePageAt is the live page at a path of a space, whoever may read it.
+func livePageAt(wd *world, path string) string {
+	children := wd.children()
+	parent, found := "", ""
+	for _, seg := range strings.Split(path, "/") {
+		found = ""
+		for _, id := range children[parent] {
+			if n := wd.nodes[id]; !n.Deleted && n.Slug == seg {
+				found = id
+				break
+			}
+		}
+		if found == "" {
+			return ""
+		}
+		parent = found
+	}
+	return found
+}
+
+func linkedPage(wd *world, id string) LinkedPage {
+	return LinkedPage{PageID: id, SpaceKey: wd.space.Key, SpaceName: wd.space.Name, Title: wd.nodes[id].Title, Path: wd.shownPath(id)}
 }
 
 // aliasTaken is the one answer for every address that cannot be an alias,
@@ -234,14 +308,16 @@ func (m *Module) addAlias(w http.ResponseWriter, r *http.Request) {
 		if err := lockSpace(ctx, tx, wd.space.ID); err != nil {
 			return err
 		}
-		// Read the tree again under the lock: an alias may not be the
-		// address of a live page, whoever may see it.
-		fresh, err := m.loadWorldWith(ctx, tx, Viewer{UserID: v.UserID, Admin: true}, wd.space.ID, false)
+		// Read the tree again under the lock, with the caller's own rights:
+		// an alias may not be an address that already leads somewhere for
+		// them (a page they may read living there, or an alias or old
+		// address of one). What they cannot see does not count.
+		fresh, err := m.loadWorldWith(ctx, tx, v, wd.space.ID, false)
 		if err != nil {
 			return err
 		}
 		lw := m.newLinkWorlds(ctx, v)
-		if lw.find(fresh, path) != "" && lw.redirs[fresh.space.ID][path] != p.ID {
+		if lw.find(fresh, path) != "" {
 			return refuse(409, aliasTaken)
 		}
 		var n int
@@ -251,7 +327,7 @@ func (m *Module) addAlias(w http.ResponseWriter, r *http.Request) {
 		if n >= maxAliases {
 			return refuse(400, fmt.Sprintf("A page has at most %d aliases", maxAliases))
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO docs_redirects(space_id,tenant_id,path,page_id,alias) VALUES($1,$2,$3,$4,true) ON CONFLICT(space_id,path) DO NOTHING`, wd.space.ID, t, path, p.ID)
+		tag, err := tx.Exec(ctx, `INSERT INTO docs_redirects(space_id,tenant_id,path,page_id,alias) VALUES($1,$2,$3,$4,true) ON CONFLICT(space_id,path,page_id) DO UPDATE SET alias=true,created_at=now() WHERE NOT docs_redirects.alias`, wd.space.ID, t, path, p.ID)
 		if err != nil {
 			return err
 		}

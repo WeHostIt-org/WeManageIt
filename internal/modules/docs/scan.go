@@ -1,26 +1,38 @@
 package docs
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
 )
 
-// The malware-scan hook: when Docs settings name a scanner (clamd's TCP
-// address), every upload is sent to it with INSTREAM before it is stored.
-// The address is one an administrator typed, so it may be on the private
-// network; the connection goes through the outbound guard, which never
-// reaches cloud metadata addresses.
+// The malware-scan hook: when the installation names a scanner (clamd's
+// TCP address), every upload is sent to it with INSTREAM before it is
+// stored.
+//
+// The scanner belongs to the installation, not to a tenant: only an
+// administrator of the whole installation (the platform tenant, acting as
+// themselves) sets its address, which may then be on the private network.
+// Tenants use that scanner and cannot name one, so no tenant can make Core
+// connect anywhere. Whoever set it, the connection never reaches a cloud
+// metadata address, a link-local or a multicast address, checked against
+// the address actually dialled. The scanner's answer is read up to 1 KB.
 
-// checkScannerAddress accepts an empty address or host:port.
+// checkScannerAddress accepts an empty address or host:port, never a
+// metadata or link-local address written as such.
 func checkScannerAddress(addr string) error {
 	if addr == "" {
 		return nil
@@ -35,18 +47,77 @@ func checkScannerAddress(addr string) error {
 	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
 		return errors.New("the scanner port is between 1 and 65535")
 	}
+	if ip, err := netip.ParseAddr(host); err == nil && !scannerIP(ip) {
+		return errors.New("the scanner cannot be a metadata, link-local or multicast address")
+	}
 	return nil
+}
+
+// scannerIP says whether Core may connect to ip for the scanner.
+func scannerIP(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return !probe.IsMetadata(ip) && !ip.IsLinkLocalUnicast() && !ip.IsLinkLocalMulticast() && !ip.IsMulticast() && !ip.IsUnspecified()
+}
+
+// scannerDialer checks the address actually dialled, after name lookup.
+func scannerDialer(timeout time.Duration) *net.Dialer {
+	return &net.Dialer{Timeout: timeout, Control: func(_, address string, _ syscall.RawConn) error {
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		ip, err := netip.ParseAddr(host)
+		if err != nil {
+			return err
+		}
+		if !scannerIP(ip) {
+			return errors.New("the scanner address is blocked")
+		}
+		return nil
+	}}
+}
+
+// installAdmin reports whether the caller administers the whole
+// installation: an administrator of the platform tenant acting as
+// themselves.
+func installAdmin(ctx context.Context) bool {
+	if tenant.Of(ctx) != tenant.Platform {
+		return false
+	}
+	if _, delegated := platform.DelegationFrom(ctx); delegated {
+		return false
+	}
+	return platform.ContextUser(ctx).Role == "admin"
+}
+
+// scanner is the installation's scanner: its address ("" for none) and the
+// largest file it scans.
+func (m *Module) scanner(ctx context.Context) (string, int) {
+	var addr string
+	var maxMB int
+	if err := m.DB.QueryRow(ctx, `SELECT scanner_address,scanner_max_mb FROM docs_settings WHERE tenant_id=$1`, int64(tenant.Platform)).Scan(&addr, &maxMB); err != nil {
+		return "", 25
+	}
+	return addr, maxMB
 }
 
 // scanTimeout bounds a scan.
 var scanTimeout = 30 * time.Second
 
+// errScanTooLarge is a file larger than the scanner scans: it is not
+// scanned.
+var errScanTooLarge = errors.New("larger than the scanner scans")
+
+// maxScanReply is the most of the scanner's answer read.
+const maxScanReply = 1024
+
 // scanBytes sends data to clamd and answers the name of what it found
-// ("" when clean), or an error when the scanner could not be asked.
+// ("" when clean), errScanTooLarge when the scanner would not take it
+// whole, or another error when the scanner could not be asked.
 func scanBytes(ctx context.Context, addr string, data []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
-	conn, err := probe.GuardedDialer(true, 10*time.Second).DialContext(ctx, "tcp", addr)
+	conn, err := scannerDialer(10*time.Second).DialContext(ctx, "tcp", addr)
 	if err != nil {
 		return "", err
 	}
@@ -63,33 +134,63 @@ func scanBytes(ctx context.Context, addr string, data []byte) (string, error) {
 		part := data[off:min(off+chunk, len(data))]
 		binary.BigEndian.PutUint32(size, uint32(len(part)))
 		if _, err := conn.Write(size); err != nil {
-			return "", err
+			return "", scanWriteErr(conn, err)
 		}
 		if _, err := conn.Write(part); err != nil {
-			return "", err
+			return "", scanWriteErr(conn, err)
 		}
 	}
 	binary.BigEndian.PutUint32(size, 0)
 	if _, err := conn.Write(size); err != nil {
-		return "", err
+		return "", scanWriteErr(conn, err)
 	}
-	reply, err := bufio.NewReader(conn).ReadString(0)
-	if err != nil && reply == "" {
-		return "", err
+	return parseScanReply(readReply(conn))
+}
+
+// readReply reads the scanner's answer, at most maxScanReply bytes, up to
+// its NUL.
+func readReply(conn net.Conn) string {
+	r := io.LimitReader(conn, maxScanReply)
+	buf := make([]byte, 0, maxScanReply)
+	part := make([]byte, 256)
+	for len(buf) < maxScanReply {
+		n, err := r.Read(part)
+		buf = append(buf, part[:n]...)
+		if i := bytes.IndexByte(buf, 0); i >= 0 {
+			buf = buf[:i]
+			break
+		}
+		if err != nil {
+			break
+		}
 	}
-	reply = strings.TrimRight(reply, "\x00\r\n")
-	if len(reply) > 300 {
-		reply = reply[:300]
+	return strings.TrimRight(string(buf), "\r\n")
+}
+
+// scanWriteErr: clamd closes the stream when it passes its size limit,
+// after saying so; that answer is read when there is one.
+func scanWriteErr(conn net.Conn, err error) error {
+	if reply := readReply(conn); strings.Contains(reply, "size limit exceeded") {
+		return errScanTooLarge
 	}
+	return err
+}
+
+func parseScanReply(reply string) (string, error) {
 	switch {
+	case strings.Contains(reply, "size limit exceeded"):
+		return "", errScanTooLarge
 	case strings.HasSuffix(reply, " OK"):
 		return "", nil
 	case strings.HasSuffix(reply, " FOUND"):
 		name := strings.TrimSuffix(strings.TrimPrefix(reply, "stream: "), " FOUND")
-		if name == "" {
+		if name == "" || len(name) > 200 {
 			name = "malware"
 		}
 		return name, nil
+	}
+	if len(reply) > 100 {
+		reply = reply[:100]
 	}
 	return "", fmt.Errorf("the scanner answered %q", reply)
 }

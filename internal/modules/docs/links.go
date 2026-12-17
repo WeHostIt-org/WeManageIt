@@ -218,7 +218,9 @@ type linkWorlds struct {
 	ctx    context.Context
 	v      Viewer
 	worlds map[string]*world
-	redirs map[string]map[string]string
+	// redirs are each space's aliases and old addresses: the pages each
+	// path leads to, aliases first, then the newest.
+	redirs map[string]map[string][]string
 	// slugs indexes each space's live pages by parent and slug, so a link
 	// is resolved in time proportional to its length.
 	slugs map[string]map[string]string
@@ -235,7 +237,7 @@ const (
 )
 
 func (m *Module) newLinkWorlds(ctx context.Context, v Viewer) *linkWorlds {
-	return &linkWorlds{m: m, ctx: ctx, v: v, worlds: map[string]*world{}, redirs: map[string]map[string]string{}, slugs: map[string]map[string]string{}}
+	return &linkWorlds{m: m, ctx: ctx, v: v, worlds: map[string]*world{}, redirs: map[string]map[string][]string{}, slugs: map[string]map[string]string{}}
 }
 
 // world is a space the caller can see into (nil otherwise), by ID or key.
@@ -258,8 +260,10 @@ func (l *linkWorlds) world(ref string) *world {
 	return wd
 }
 
-// find is the live page at a path of a space, following old addresses and
-// aliases ("" when none).
+// find is the page a path of a space leads to for the caller: the live page
+// there when they may read it; otherwise the first page they may read that
+// an alias or old address there leads to (aliases first, then the newest).
+// "" when none. Pages they cannot see never change the answer.
 func (l *linkWorlds) find(wd *world, p string) string {
 	idx, ok := l.slugs[wd.space.ID]
 	if !ok {
@@ -279,25 +283,25 @@ func (l *linkWorlds) find(wd *world, p string) string {
 		}
 		parent = found
 	}
-	if found != "" {
+	if found != "" && wd.level(found) >= View {
 		return found
 	}
 	red, ok := l.redirs[wd.space.ID]
 	if !ok {
-		red = map[string]string{}
-		if rows, err := l.m.DB.Query(l.ctx, `SELECT path,page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2`, tenantOf(l.ctx), wd.space.ID); err == nil {
+		red = map[string][]string{}
+		if rows, err := l.m.DB.Query(l.ctx, `SELECT path,page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2 ORDER BY path,alias DESC,created_at DESC,page_id LIMIT $3`, tenantOf(l.ctx), wd.space.ID, maxLinkRows); err == nil {
 			for rows.Next() {
 				var k, v string
 				if rows.Scan(&k, &v) == nil {
-					red[k] = v
+					red[k] = append(red[k], v)
 				}
 			}
 			rows.Close()
 		}
 		l.redirs[wd.space.ID] = red
 	}
-	if to := red[p]; to != "" {
-		if n := wd.nodes[to]; n != nil && !n.Deleted {
+	for _, to := range red[p] {
+		if n := wd.nodes[to]; n != nil && !n.Deleted && wd.level(to) >= View {
 			return to
 		}
 	}
@@ -347,7 +351,7 @@ func (m *Module) backlinks(w http.ResponseWriter, r *http.Request) {
 	t := tenantOf(ctx)
 	// The names links to it may end in: its slug, and the last part of its
 	// old addresses and aliases.
-	names := []string{p.Slug, ""}
+	names := []string{p.Slug}
 	if rows, err := m.DB.Query(ctx, `SELECT path FROM docs_redirects WHERE tenant_id=$1 AND page_id=$2`, t, p.ID); err == nil {
 		for rows.Next() {
 			var old string
@@ -357,8 +361,30 @@ func (m *Module) backlinks(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	// Only links on pages the caller may read are candidates, decided in
+	// the query, so the limit counts those, in a stable order.
+	spaceRows, err := m.DB.Query(ctx, `SELECT DISTINCT l.space_id::text FROM docs_links l WHERE l.tenant_id=$1 AND l.last_seg=ANY($2) AND l.page_id<>$3 ORDER BY 1 LIMIT $4`, t, names, p.ID, maxLinkSpaces)
+	if err != nil {
+		fail(w, err, "Backlinks")
+		return
+	}
+	spaceIDs, err := pgx.CollectRows(spaceRows, pgx.RowTo[string])
+	if err != nil {
+		fail(w, err, "Backlinks")
+		return
+	}
+	rd := readable{worlds: map[string]*world{}, spaces: []string{}, pages: []string{}}
+	rd.add(wd)
+	for _, id := range spaceIDs {
+		if id != wd.space.ID {
+			if from, err := m.loadWorld(ctx, v, id, false); err == nil && from.reach {
+				rd.add(from)
+			}
+		}
+	}
 	rows, err := m.DB.Query(ctx, `SELECT l.page_id::text,l.space_id::text,l.href FROM docs_links l JOIN docs_pages s ON s.tenant_id=l.tenant_id AND s.id=l.page_id
- WHERE l.tenant_id=$1 AND l.last_seg=ANY($2) AND l.page_id<>$3 AND s.deleted_at IS NULL LIMIT $4`, t, names, p.ID, maxCandidates)
+ WHERE l.tenant_id=$1 AND l.last_seg=ANY($2) AND l.page_id<>$3 AND s.deleted_at IS NULL AND (l.space_id=ANY($5::uuid[]) OR l.page_id=ANY($6::uuid[]))
+ ORDER BY l.page_id,l.href LIMIT $4`, t, names, p.ID, maxCandidates, rd.spaces, rd.pages)
 	if err != nil {
 		fail(w, err, "Backlinks")
 		return
@@ -373,7 +399,9 @@ func (m *Module) backlinks(w http.ResponseWriter, r *http.Request) {
 	}
 	rows.Close()
 	lw := m.newLinkWorlds(ctx, v)
-	lw.worlds[wd.space.ID], lw.worlds[wd.space.Key] = wd, wd
+	for _, from := range rd.worlds {
+		lw.worlds[from.space.ID], lw.worlds[from.space.Key] = from, from
+	}
 	seen := map[string]bool{}
 	out := []LinkedPage{}
 	for _, c := range cands {
@@ -417,8 +445,13 @@ func (m *Module) brokenLinks(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Space")
 		return
 	}
+	// Only links on pages the caller may read, decided in the query, so the
+	// limit counts those, in a stable order.
+	rd := readable{worlds: map[string]*world{}, spaces: []string{}, pages: []string{}}
+	rd.add(wd)
 	rows, err := m.DB.Query(ctx, `SELECT l.page_id::text,l.href FROM docs_links l JOIN docs_pages s ON s.tenant_id=l.tenant_id AND s.id=l.page_id
- WHERE l.tenant_id=$1 AND l.space_id=$2 AND s.deleted_at IS NULL ORDER BY s.title,l.href LIMIT $3`, tenantOf(ctx), wd.space.ID, maxLinkRows)
+ WHERE l.tenant_id=$1 AND l.space_id=$2 AND s.deleted_at IS NULL AND (l.space_id=ANY($4::uuid[]) OR l.page_id=ANY($5::uuid[]))
+ ORDER BY s.title,s.id,l.href LIMIT $3`, tenantOf(ctx), wd.space.ID, maxLinkRows, rd.spaces, rd.pages)
 	if err != nil {
 		fail(w, err, "Links")
 		return

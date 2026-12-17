@@ -1,6 +1,7 @@
 package docs
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -39,11 +40,6 @@ const (
 	maxRecent = 10
 )
 
-func likePattern(q string) string {
-	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-	return "%" + r.Replace(q) + "%"
-}
-
 // snippet is about 160 characters of text around the first match, for
 // pages whose text full-text search could not mark.
 func snippet(body, q string) string {
@@ -73,11 +69,13 @@ func snippet(body, q string) string {
 // search finds pages by full-text search over their title (weighted
 // highest), tags and text, in the tenant's search language, ranked, in the
 // spaces the caller may read (space filters to one; tags, comma-separated,
-// to pages carrying all of them). Only spaces where the caller may read
-// something are searched, in SQL; matches are read a batch at a time until
-// enough of them pass the page's rights, and text around the matches is
-// worked out only for the pages returned. record=1 keeps the search in the
-// caller's recent searches.
+// to pages carrying all of them). Words also match as the start of longer
+// ones ("back" finds "backups"), through the same search index. Rights are
+// part of the query: the pages the caller may read are worked out first
+// (readableIn) and the database only ever returns those, so the limit
+// counts readable pages, in a stable order (rank, last change, ID). Text
+// around the matches is worked out only for the pages returned. record=1
+// keeps the search in the caller's recent searches.
 func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -101,7 +99,7 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 		}
 		ids = []string{s.ID}
 	} else {
-		rows, err := m.DB.Query(ctx, `SELECT id::text FROM docs_spaces WHERE tenant_id=$1 AND deleted_at IS NULL`, t)
+		rows, err := m.DB.Query(ctx, `SELECT id::text FROM docs_spaces WHERE tenant_id=$1 AND deleted_at IS NULL ORDER BY id`, t)
 		if err != nil {
 			fail(w, err, "Search")
 			return
@@ -115,62 +113,114 @@ func (m *Module) search(w http.ResponseWriter, r *http.Request) {
 	if q != "" && r.URL.Query().Get("record") == "1" && v.UserID != "" {
 		m.remember(r, v.UserID, q, spaceRef, tags)
 	}
-	worlds := map[string]*world{}
-	readable := []string{}
-	for _, id := range ids {
-		wd, err := m.loadWorld(ctx, v, id, false)
-		if err != nil || !wd.reach {
-			continue
-		}
-		worlds[wd.space.ID] = wd
-		readable = append(readable, wd.space.ID)
-	}
+	rd := m.readableIn(ctx, v, ids)
 	out := []SearchResult{}
-	if len(readable) == 0 {
+	if len(rd.spaces) == 0 && len(rd.pages) == 0 {
 		platform.JSON(w, 200, out)
 		return
 	}
 	lang := m.settingsOrDefault(ctx).SearchLanguage
-	const batch, enough, most = 200, 50, 10000
-	for offset := 0; offset < most && len(out) < enough; offset += batch {
-		rows, err := m.DB.Query(ctx, `WITH x AS (SELECT CASE WHEN $3='' THEN NULL ELSE websearch_to_tsquery($7::regconfig,$3) END AS tq)
+	rows, err := m.DB.Query(ctx, `WITH x AS (SELECT CASE WHEN $3='' THEN NULL ELSE websearch_to_tsquery($7::regconfig,$3) END AS tq,
+ CASE WHEN $2='' THEN NULL ELSE to_tsquery($7::regconfig,$2) END AS pq)
  SELECT p.id::text,p.space_id::text,p.title,p.tags FROM docs_pages p,x
- WHERE p.tenant_id=$1 AND p.space_id::text=ANY($4) AND p.deleted_at IS NULL
- AND ($3='' OR p.search @@ x.tq OR p.title ILIKE $2) AND (cardinality($8::text[])=0 OR p.tags @> $8::text[])
- ORDER BY (CASE WHEN $3='' THEN 0 ELSE ts_rank_cd(p.search,x.tq,32) END + CASE WHEN $3<>'' AND p.title ILIKE $2 THEN 1 ELSE 0 END) DESC,p.updated_at DESC,p.id
- LIMIT $5 OFFSET $6`, t, likePattern(q), q, readable, batch, offset, lang, tags)
-		if err != nil {
+ WHERE p.tenant_id=$1 AND (p.space_id=ANY($4::uuid[]) OR p.id=ANY($5::uuid[])) AND p.deleted_at IS NULL
+ AND ($3='' OR p.search @@ x.tq OR (x.pq IS NOT NULL AND p.search @@ x.pq)) AND (cardinality($8::text[])=0 OR p.tags @> $8::text[])
+ ORDER BY COALESCE(ts_rank_cd(p.search,x.tq,32),0)+COALESCE(ts_rank_cd(p.search,x.pq,32),0)/2 DESC,p.updated_at DESC,p.id
+ LIMIT $6`, t, prefixQuery(q), q, rd.spaces, rd.pages, maxResults, lang, tags)
+	if err != nil {
+		fail(w, err, "Search")
+		return
+	}
+	for rows.Next() {
+		var res SearchResult
+		if err := rows.Scan(&res.PageID, &res.SpaceID, &res.Title, &res.Tags); err != nil {
+			rows.Close()
 			fail(w, err, "Search")
 			return
 		}
-		n := 0
-		for rows.Next() {
-			n++
-			var res SearchResult
-			if rows.Scan(&res.PageID, &res.SpaceID, &res.Title, &res.Tags) != nil {
-				continue
-			}
-			wd := worlds[res.SpaceID]
-			if wd == nil || wd.level(res.PageID) < View || len(out) >= enough {
-				continue
-			}
-			res.SpaceKey, res.SpaceName, res.Path = wd.space.Key, wd.space.Name, wd.shownPath(res.PageID)
-			out = append(out, res)
+		wd := rd.worlds[res.SpaceID]
+		if wd == nil {
+			continue
 		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			fail(w, err, "Search")
-			return
-		}
-		if n < batch {
-			break
-		}
+		res.SpaceKey, res.SpaceName, res.Path = wd.space.Key, wd.space.Name, wd.shownPath(res.PageID)
+		out = append(out, res)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		fail(w, err, "Search")
+		return
 	}
 	if err := m.snippets(r, out, q, lang); err != nil {
 		fail(w, err, "Search")
 		return
 	}
 	platform.JSON(w, 200, out)
+}
+
+// maxResults is how many pages a search returns.
+const maxResults = 50
+
+var wordPattern = regexp.MustCompile(`[\p{L}\p{N}]+`)
+
+// prefixQuery is a tsquery matching the words of q as the start of longer
+// words ("back:* & up:*"), or "" for none. Only letters and digits reach
+// it, at most 8 words of 50 characters.
+func prefixQuery(q string) string {
+	words := wordPattern.FindAllString(strings.ToLower(q), 8)
+	parts := make([]string, 0, len(words))
+	for _, w := range words {
+		if r := []rune(w); len(r) > 50 {
+			w = string(r[:50])
+		}
+		parts = append(parts, w+":*")
+	}
+	return strings.Join(parts, " & ")
+}
+
+// readable is what a reader may read, in a form a query can filter on:
+// spaces where they may read every page, and in the other spaces the pages
+// they may read.
+type readable struct {
+	worlds map[string]*world
+	spaces []string
+	pages  []string
+}
+
+// readableIn works out what v may read in the spaces named.
+func (m *Module) readableIn(ctx context.Context, v Viewer, ids []string) readable {
+	rd := readable{worlds: map[string]*world{}, spaces: []string{}, pages: []string{}}
+	for _, id := range ids {
+		wd, err := m.loadWorld(ctx, v, id, false)
+		if err != nil || !wd.reach {
+			continue
+		}
+		rd.add(wd)
+	}
+	return rd
+}
+
+func (rd *readable) add(wd *world) {
+	if _, ok := rd.worlds[wd.space.ID]; ok {
+		return
+	}
+	rd.worlds[wd.space.ID] = wd
+	all := true
+	var some []string
+	for id, n := range wd.nodes {
+		if n.Deleted {
+			continue
+		}
+		if wd.level(id) >= View {
+			some = append(some, id)
+		} else {
+			all = false
+		}
+	}
+	if all {
+		rd.spaces = append(rd.spaces, wd.space.ID)
+	} else {
+		rd.pages = append(rd.pages, some...)
+	}
 }
 
 // snippets fills in the text around the matches, for the pages returned

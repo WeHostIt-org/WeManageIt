@@ -5,6 +5,7 @@ import {
   linkTarget,
   resolvePath,
   snippetParts,
+  tagSearchLink,
 } from "./model";
 import { reviewState } from "./Linking";
 
@@ -58,4 +59,12 @@ test("review dates and sizes read in words", () => {
   assert.equal(fileSize(512), "512 B");
   assert.equal(fileSize(2048), "2 KB");
   assert.equal(fileSize(3 * 1024 * 1024), "3.0 MB");
+});
+
+test("a tag links to Docs Search for its space", () => {
+  assert.equal(
+    tagSearchLink("on-call", "abc"),
+    "#Docs%20search?tags=on-call&space=abc",
+  );
+  assert.equal(tagSearchLink("a&b"), "#Docs%20search?tags=a%26b");
 });

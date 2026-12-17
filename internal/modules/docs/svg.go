@@ -22,6 +22,8 @@ const (
 	// maxSVGDepth and maxSVGElements bound the work a picture costs.
 	maxSVGDepth    = 64
 	maxSVGElements = 100000
+	// maxSVGStyle bounds one style element's text.
+	maxSVGStyle = 256 << 10
 )
 
 var svgElements = map[string]bool{}
@@ -51,26 +53,135 @@ func safeRef(v string) bool {
 	return false
 }
 
-// safeCSS says a style keeps to the picture: no imports, no scripts in
-// expressions or bindings, and every url() safe.
-func safeCSS(s string) bool {
-	l := strings.ToLower(s)
-	for _, bad := range []string{"@import", "expression(", "javascript:", "-moz-binding", "behavior:", "\\"} {
-		if strings.Contains(l, bad) {
-			return false
-		}
+// CSS in a picture (style elements and attributes, and attribute values
+// that take functions) is read with a small tokenizer and kept only when
+// everything in it is on a short list: the at-rules in cssAtRules, the
+// functions in cssFunctions, and url() only to a part of the same picture
+// or inline data (safeRef). Escapes (a backslash anywhere), unterminated
+// strings or comments, and any other at-rule or function (@import,
+// image-set(), expression() and the like) refuse the whole style, so
+// nothing can be spelt in a way the check does not read.
+
+var cssAtRules = map[string]bool{"media": true, "keyframes": true, "-webkit-keyframes": true, "font-face": true, "supports": true}
+
+var cssFunctions = map[string]bool{}
+
+func init() {
+	for _, f := range strings.Fields(`url rgb rgba hsl hsla calc var min max clamp translate translatex translatey scale scalex scaley
+ rotate skew skewx skewy matrix cubic-bezier steps`) {
+		cssFunctions[f] = true
 	}
-	for rest := l; ; {
-		i := strings.Index(rest, "url(")
+}
+
+// errCSS is any style the check refuses.
+var errCSS = errors.New("its styles load from elsewhere or use what pictures may not")
+
+func cssIdentByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c >= 0x80
+}
+
+// checkCSS reads a style sheet (atRules) or declarations and answers
+// errCSS unless everything in it is allowed.
+func checkCSS(s string, atRules bool) error {
+	// Comments are read as a space.
+	var b strings.Builder
+	for {
+		i := strings.Index(s, "/*")
 		if i < 0 {
-			return true
+			b.WriteString(s)
+			break
 		}
-		rest = rest[i+4:]
-		target := strings.Trim(strings.TrimSpace(rest), `'"`)
-		if !safeRef(target) {
-			return false
+		b.WriteString(s[:i])
+		j := strings.Index(s[i+2:], "*/")
+		if j < 0 {
+			return errCSS
+		}
+		b.WriteByte(' ')
+		s = s[i+2+j+2:]
+	}
+	t := b.String()
+	if strings.ContainsAny(t, "\\<\x00") {
+		return errCSS
+	}
+	for i := 0; i < len(t); {
+		c := t[i]
+		switch {
+		case c == '"' || c == '\'':
+			j := strings.IndexByte(t[i+1:], c)
+			if j < 0 || strings.ContainsAny(t[i+1:i+1+j], "\r\n\f") {
+				return errCSS
+			}
+			i += j + 2
+		case c == '@':
+			j := i + 1
+			for j < len(t) && cssIdentByte(t[j]) {
+				j++
+			}
+			if !atRules || !cssAtRules[strings.ToLower(t[i+1:j])] {
+				return errCSS
+			}
+			i = j
+		case cssIdentByte(c) && !(c >= '0' && c <= '9'):
+			j := i
+			for j < len(t) && cssIdentByte(t[j]) {
+				j++
+			}
+			if j < len(t) && t[j] == '(' {
+				name := strings.ToLower(t[i:j])
+				if !cssFunctions[name] {
+					return errCSS
+				}
+				if name == "url" {
+					end, ok := cssURL(t, j+1)
+					if !ok {
+						return errCSS
+					}
+					j = end
+				}
+			}
+			i = j
+		default:
+			i++
 		}
 	}
+	return nil
+}
+
+// cssURL reads the argument of url( starting at i and answers where it
+// ends (after the closing parenthesis), and whether its target is safe.
+func cssURL(t string, i int) (int, bool) {
+	for i < len(t) && strings.IndexByte(" \t\r\n\f", t[i]) >= 0 {
+		i++
+	}
+	if i >= len(t) {
+		return 0, false
+	}
+	var target string
+	if q := t[i]; q == '"' || q == '\'' {
+		j := strings.IndexByte(t[i+1:], q)
+		if j < 0 {
+			return 0, false
+		}
+		target = t[i+1 : i+1+j]
+		i += j + 2
+	} else {
+		j := strings.IndexByte(t[i:], ')')
+		if j < 0 {
+			return 0, false
+		}
+		target = strings.TrimRight(t[i:i+j], " \t\r\n\f")
+		if strings.ContainsAny(target, "\"'( \t\r\n\f") {
+			return 0, false
+		}
+		i += j
+	}
+	for i < len(t) && strings.IndexByte(" \t\r\n\f", t[i]) >= 0 {
+		i++
+	}
+	if i >= len(t) || t[i] != ')' || !safeRef(target) {
+		return 0, false
+	}
+	return i + 1, true
 }
 
 // cleanSVG reads an SVG picture and writes back only what is safe, or
@@ -81,7 +192,10 @@ func cleanSVG(data []byte) ([]byte, error) {
 	var out bytes.Buffer
 	// skip counts the levels of an element being left out with its content.
 	depth, skip, elements := 0, 0, 0
+	// A style element's text is collected whole (CDATA sections and all)
+	// and checked as one style sheet when it ends.
 	inStyle := false
+	var style strings.Builder
 	root := true
 	for {
 		tok, err := d.Token()
@@ -101,6 +215,9 @@ func cleanSVG(data []byte) ([]byte, error) {
 			if skip > 0 {
 				skip++
 				continue
+			}
+			if inStyle {
+				return nil, errors.New("its styles hold elements")
 			}
 			if root {
 				if t.Name.Local != "svg" || (t.Name.Space != "" && t.Name.Space != svgNS) {
@@ -127,20 +244,34 @@ func cleanSVG(data []byte) ([]byte, error) {
 			}
 			out.WriteString(">")
 			inStyle = t.Name.Local == "style"
+			style.Reset()
 		case xml.EndElement:
 			depth--
 			if skip > 0 {
 				skip--
 				continue
 			}
-			inStyle = false
+			if inStyle {
+				if style.Len() > maxSVGStyle {
+					return nil, errors.New("its styles are too long")
+				}
+				if err := checkCSS(style.String(), true); err != nil {
+					return nil, err
+				}
+				xml.EscapeText(&out, []byte(style.String()))
+				inStyle = false
+			}
 			out.WriteString("</" + t.Name.Local + ">")
 		case xml.CharData:
 			if skip > 0 || root {
 				continue
 			}
-			if inStyle && !safeCSS(string(t)) {
-				return nil, errors.New("its styles load from elsewhere")
+			if inStyle {
+				if style.Len()+len(t) > maxSVGStyle {
+					return nil, errors.New("its styles are too long")
+				}
+				style.Write(t)
+				continue
 			}
 			xml.EscapeText(&out, t)
 		case xml.Directive:
@@ -171,9 +302,11 @@ func svgAttr(a xml.Attr) (string, bool) {
 		// Other namespaces (editor data) are left out.
 		return "", false
 	case l == "style":
-		return local, safeCSS(a.Value)
+		return local, checkCSS(a.Value, false) == nil
 	}
-	if strings.Contains(strings.ToLower(a.Value), "url(") && !safeCSS(a.Value) {
+	// Any value that calls a function (fill="url(#g)", transform) is read
+	// as CSS.
+	if strings.ContainsAny(a.Value, "(\\") && checkCSS(a.Value, false) != nil {
 		return "", false
 	}
 	for _, r := range local {

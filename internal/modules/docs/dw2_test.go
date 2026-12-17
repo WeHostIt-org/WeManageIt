@@ -28,7 +28,7 @@ func setDocs(h *harness, p person, change func(map[string]any)) {
 		"maxPageImagesMb": s.MaxPageImagesMB, "maxSpaceImagesMb": s.MaxSpaceImagesMB, "autosaveSeconds": s.AutosaveSeconds,
 		"searchLanguage": s.SearchLanguage, "tocMinHeadings": s.TocMinHeadings, "fileTypes": s.FileTypes, "maxFileMb": s.MaxFileMB,
 		"svgImages": s.SvgImages, "optimiseImages": s.OptimiseImages, "maxImageWidth": s.MaxImageWidth,
-		"scannerAddress": s.ScannerAddress, "scannerRequired": s.ScannerRequired, "version": s.Version,
+		"scannerAddress": s.ScannerAddress, "scannerRequired": s.ScannerRequired, "unscannedDownload": s.UnscannedDownload, "version": s.Version,
 	}
 	change(in)
 	h.call(p, "PUT", "/api/docs/settings", in, 200)
@@ -243,9 +243,9 @@ func TestBacklinksAndBrokenLinks(t *testing.T) {
 	h.call(outsider, "GET", "/api/docs/spaces/"+s.ID+"/links", nil, 404)
 }
 
-// TestAliases: an alias leads to its page; it cannot take the address of
-// any live page, and the refusal reads the same whether or not the caller
-// may see that page; moves do not take an alias over.
+// TestAliases: an alias leads to its page; it cannot take an address that
+// already leads somewhere for its author; moves do not take an alias over.
+// (Hidden pages: TestAliasesIgnoreHiddenPages.)
 func TestAliases(t *testing.T) {
 	h := newHarness(t)
 	root := h.person("root", "admin", "1")
@@ -260,11 +260,8 @@ func TestAliases(t *testing.T) {
 	if r := decode[Resolved](t, h.call(editor, "GET", "/api/docs/spaces/"+s.ID+"/resolve?path=kb/run-book", nil, 200)); r.PageID != page.ID {
 		t.Fatalf("alias leads to %+v", r)
 	}
-	visible := h.call(editor, "POST", "/api/docs/pages/"+page.ID+"/aliases", map[string]any{"path": "runbook"}, 409)
-	hiddenAnswer := h.call(editor, "POST", "/api/docs/pages/"+page.ID+"/aliases", map[string]any{"path": "secret"}, 409)
-	if !bytes.Equal(visible, hiddenAnswer) {
-		t.Fatalf("answers differ: %s / %s", visible, hiddenAnswer)
-	}
+	h.call(editor, "POST", "/api/docs/pages/"+page.ID+"/aliases", map[string]any{"path": "runbook"}, 409)
+	_ = secret
 	other := newPage(h, root, s.ID, "", "Other", "")
 	h.call(editor, "POST", "/api/docs/pages/"+other.ID+"/aliases", map[string]any{"path": "kb/run-book"}, 409)
 	// Renaming a page away from a path keeps that path as an old address,
@@ -422,10 +419,8 @@ func TestFilesAndScanner(t *testing.T) {
 	if a := decode[Attachment](t, h.call(root, "POST", up+"clean.txt", []byte("all good"), 201)); a.Scan != "unscanned" {
 		t.Fatalf("scan %+v", a)
 	}
-	// The cloud metadata address is never reached, even when typed.
-	setDocs(h, root, func(m map[string]any) { m["scannerAddress"] = "169.254.169.254:3310"; m["scannerRequired"] = true })
-	h.call(root, "POST", up+"clean.txt", []byte("all good"), 503)
-	for _, bad := range []string{"http://scanner:3310", "scanner", "scanner:99999", "a b:1"} {
+	setDocs(h, root, func(m map[string]any) { m["scannerRequired"] = true })
+	for _, bad := range []string{"http://scanner:3310", "scanner", "scanner:99999", "a b:1", "169.254.169.254:3310", "[fd00:ec2::254]:3310", "[::ffff:169.254.169.254]:3310"} {
 		cur := decode[Settings](t, h.call(root, "GET", "/api/docs/settings", nil, 200))
 		in := map[string]any{"createRole": cur.CreateRole, "defaultVisibility": cur.DefaultVisibility, "maxPageKb": cur.MaxPageKB, "maxImageMb": cur.MaxImageMB, "maxPageImagesMb": cur.MaxPageImagesMB, "maxSpaceImagesMb": cur.MaxSpaceImagesMB, "autosaveSeconds": cur.AutosaveSeconds, "searchLanguage": "simple", "tocMinHeadings": 3, "fileTypes": []string{"pdf"}, "maxFileMb": 25, "maxImageWidth": 2400, "scannerAddress": bad, "version": cur.Version}
 		h.call(root, "PUT", "/api/docs/settings", in, 400)
@@ -501,9 +496,15 @@ func TestJPEGOrientation(t *testing.T) {
 	if o := jpegOrientation([]byte{0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff}); o != 1 {
 		t.Fatalf("truncated %d", o)
 	}
-	src := image.NewNRGBA(image.Rect(0, 0, 4, 2))
-	if b := upright(src, 6).Bounds(); b.Dx() != 2 || b.Dy() != 4 {
-		t.Fatalf("turned %v", b)
+	// A scaled copy keeps the orientation as its only metadata.
+	img := image.NewNRGBA(image.Rect(0, 0, 4, 2))
+	var enc bytes.Buffer
+	if err := png.Encode(&enc, img); err != nil {
+		t.Fatal(err)
+	}
+	turned := withOrientation("image/png", enc.Bytes(), 6)
+	if clean := stripMetadata("image/png", turned); !bytes.Equal(clean, turned) {
+		t.Fatal("orientation dropped from a PNG")
 	}
 }
 

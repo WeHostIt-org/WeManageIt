@@ -19,6 +19,7 @@ import {
   cleanTag,
   docsHash,
   fileSize,
+  tagSearchLink,
   type Alias,
   type Attachment,
   type BrokenLink,
@@ -38,14 +39,9 @@ export function reviewState(reviewBy: string | undefined, today = new Date()) {
   return "due";
 }
 
-/** PageFacts shows a page's owner, review-by date and tags under its title. */
-export function PageFacts({
-  page,
-  onTag,
-}: {
-  page: Page;
-  onTag?: (tag: string) => void;
-}) {
+/** PageFacts shows a page's owner, review-by date and tags under its title;
+ * each tag opens Docs Search for the pages of the space carrying it. */
+export function PageFacts({ page }: { page: Page }) {
   const tags = page.tags ?? [];
   const state = reviewState(page.reviewBy);
   if (!page.ownerName && !page.reviewBy && !tags.length) return null;
@@ -67,22 +63,14 @@ export function PageFacts({
         <ul className="docs-tags" aria-label="Tags">
           {tags.map((t) => (
             <li key={t}>
-              {onTag ? (
-                <button
-                  type="button"
-                  className="docs-tag"
-                  onClick={() => onTag(t)}
-                  aria-label={`Find pages tagged ${t}`}
-                >
-                  <Tag size={12} aria-hidden="true" />
-                  {t}
-                </button>
-              ) : (
-                <span className="docs-tag">
-                  <Tag size={12} aria-hidden="true" />
-                  {t}
-                </span>
-              )}
+              <a
+                className="docs-tag docs-tag-link"
+                href={tagSearchLink(t, page.spaceId)}
+                aria-label={`Find pages tagged ${t}`}
+              >
+                <Tag size={12} aria-hidden="true" />
+                {t}
+              </a>
             </li>
           ))}
         </ul>
@@ -93,6 +81,7 @@ export function PageFacts({
 
 /** PageExtras lists the pages that link to a page and its files. */
 export function PageExtras({ page }: { page: Page }) {
+  const editable = canEdit(page.access);
   const [back, setBack] = useState<LinkedPage[] | null>(null);
   const [files, setFiles] = useState<Attachment[] | null>(null);
   const [error, setError] = useState("");
@@ -142,27 +131,41 @@ export function PageExtras({ page }: { page: Page }) {
           <ul className="docs-files">
             {files.map((f) => (
               <li key={f.id}>
-                <a href={f.url} download={f.kind === "file" ? "" : undefined}>
-                  {f.kind === "image" ? (
-                    <ImageIcon size={14} aria-hidden="true" />
-                  ) : (
-                    <FileText size={14} aria-hidden="true" />
-                  )}
-                  {f.name}
-                </a>
+                {f.downloadable ? (
+                  <a href={f.url} download={f.kind === "file" ? "" : undefined}>
+                    {f.kind === "image" ? (
+                      <ImageIcon size={14} aria-hidden="true" />
+                    ) : (
+                      <FileText size={14} aria-hidden="true" />
+                    )}
+                    {f.name}
+                  </a>
+                ) : (
+                  <span>
+                    <FileText size={14} aria-hidden="true" /> {f.name}
+                  </span>
+                )}
                 <span className="docs-muted">
                   {" "}
                   {fileSize(f.size)}
                   {f.width ? ` · ${f.width}×${f.height}` : ""}
-                  {f.scan === "unscanned" ? " · Not scanned" : ""}
+                  {f.scan === "unscanned"
+                    ? f.downloadable
+                      ? " · Not scanned"
+                      : " · Not scanned, so only its uploader and the page's administrators may download it"
+                    : ""}
+                  {f.scan === "found"
+                    ? " · The malware scanner found something; not available"
+                    : ""}
                   {f.scan === "clean" ? " · Scanned" : ""}
                 </span>
-                {f.optimised && (
+                {f.optimised && f.downloadable && editable && (
                   <a
                     className="docs-original"
                     href={f.url + "?original=1"}
                     download
                     aria-label={`Download the original of ${f.name}`}
+                    title="The original may hold where and when a photo was taken."
                   >
                     <Download size={14} aria-hidden="true" /> Original
                   </a>
@@ -170,6 +173,13 @@ export function PageExtras({ page }: { page: Page }) {
               </li>
             ))}
           </ul>
+          {editable && files.some((f) => f.optimised) && (
+            <p className="help-text">
+              Pages show images without their metadata. An original may still
+              hold where and when a photo was taken; only people who may edit
+              this page can download it.
+            </p>
+          )}
         </section>
       )}
     </div>
@@ -371,11 +381,29 @@ export function AliasesDialog({
       ) : (
         <ul className="docs-aliases">
           {aliases.map((a) => (
-            <li key={a.path}>
-              <a href={docsHash(page.spaceKey, a.path)}>
-                <code>{a.path}</code>
-              </a>
-              {editable && (
+            <li key={a.path + (a.of?.pageId ?? "")}>
+              {a.of ? (
+                <span>
+                  <a href={docsHash(a.of.spaceKey, a.of.path)}>{a.of.title}</a>{" "}
+                  holds an alias at this page's address, <code>{a.path}</code>.
+                  People who cannot read this page reach {a.of.title} there.
+                </span>
+              ) : (
+                <a href={docsHash(page.spaceKey, a.path)}>
+                  <code>{a.path}</code>
+                </a>
+              )}
+              {a.clash && (
+                <span className="docs-muted">
+                  {" "}
+                  Also the address of{" "}
+                  <a href={docsHash(a.clash.spaceKey, a.clash.path)}>
+                    {a.clash.title}
+                  </a>
+                  ; people who may read that page reach it instead.
+                </span>
+              )}
+              {editable && !a.of && (
                 <button
                   type="button"
                   onClick={() => void remove(a.path)}

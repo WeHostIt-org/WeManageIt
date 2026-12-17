@@ -72,6 +72,26 @@ export default function DocsSearchPage() {
     void loadRecent();
   }, []);
 
+  // A tag on a page links here as #Docs%20search?tags=<tag>&space=<id>.
+  useEffect(() => {
+    function fromHash() {
+      const query = location.hash.split("?")[1];
+      if (!query) return;
+      const p = new URLSearchParams(query);
+      const linked = (p.get("tags") ?? "")
+        .split(",")
+        .map(cleanTag)
+        .filter(Boolean)
+        .slice(0, 20);
+      setQ(p.get("q") ?? "");
+      setSpace(p.get("space") ?? "");
+      setTags(linked);
+    }
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
+  }, []);
+
   useEffect(() => {
     if (!space) return setSpaceTags([]);
     api<TagCount[]>(`/docs/spaces/${encodeURIComponent(space)}/tags`)

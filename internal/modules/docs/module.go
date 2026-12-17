@@ -226,16 +226,55 @@ CREATE INDEX IF NOT EXISTS docs_links_seg ON docs_links(tenant_id,last_seg);
 CREATE UNIQUE INDEX IF NOT EXISTS docs_recent_key ON docs_recent_searches(tenant_id,user_id,key);
 CREATE INDEX IF NOT EXISTS docs_pages_search ON docs_pages USING gin(search);
 CREATE INDEX IF NOT EXISTS docs_pages_tags ON docs_pages USING gin(tags);
-INSERT INTO docs_blobs(tenant_id,sha256,size,data) SELECT DISTINCT ON (tenant_id,sha256) tenant_id,sha256,size,data FROM docs_attachments WHERE data IS NOT NULL ON CONFLICT DO NOTHING;
-UPDATE docs_attachments SET data=NULL WHERE data IS NOT NULL;
-UPDATE docs_pages SET title=title;
 INSERT INTO module_migrations VALUES('docs',3) ON CONFLICT DO NOTHING;`
+
+// schemaV4 makes the work on rows written before DW2 background work:
+// page links, search vectors in the tenant's language, moving stored bytes
+// to docs_blobs and taking metadata out of images happen in small batches
+// after start (jobs.go), resumable, with their progress in the settings.
+// Existing rows are marked pending (the column default is false when the
+// column is added); rows written from now on are done when written. It
+// also adds the installation scanner's size limit and who may download
+// unscanned files, lets several pages hold an alias at the same address
+// (so adding one never depends on pages its author cannot see).
+const schemaV4 = `
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS scanner_max_mb integer NOT NULL DEFAULT 25 CHECK(scanner_max_mb BETWEEN 1 AND 4096);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS unscanned_download text NOT NULL DEFAULT 'restricted' CHECK(unscanned_download IN ('restricted','readers'));
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS search_lang text NOT NULL DEFAULT '';
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS links_indexed boolean NOT NULL DEFAULT false;
+ALTER TABLE docs_pages ALTER COLUMN links_indexed SET DEFAULT true;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS meta_checked boolean NOT NULL DEFAULT false;
+ALTER TABLE docs_attachments ALTER COLUMN meta_checked SET DEFAULT true;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS scanned_at timestamptz;
+ALTER TABLE docs_attachments DROP CONSTRAINT IF EXISTS docs_attachments_scan_check;
+ALTER TABLE docs_attachments ADD CONSTRAINT docs_attachments_scan_check CHECK(scan IN ('none','clean','unscanned','found'));
+ALTER TABLE docs_redirects DROP CONSTRAINT IF EXISTS docs_redirects_pkey;
+ALTER TABLE docs_redirects ADD PRIMARY KEY(space_id,path,page_id);
+CREATE INDEX IF NOT EXISTS docs_redirects_path ON docs_redirects(tenant_id,space_id,path);
+CREATE INDEX IF NOT EXISTS docs_pages_lang ON docs_pages(tenant_id,search_lang);
+CREATE INDEX IF NOT EXISTS docs_pages_unlinked ON docs_pages(tenant_id,id) WHERE NOT links_indexed;
+CREATE INDEX IF NOT EXISTS docs_attachments_pending ON docs_attachments(tenant_id,id) WHERE data IS NOT NULL OR NOT meta_checked;
+CREATE INDEX IF NOT EXISTS docs_attachments_unscanned ON docs_attachments(tenant_id,created_at) WHERE scan='unscanned';
+CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE lang text;
+BEGIN
+ SELECT search_language INTO lang FROM docs_settings WHERE tenant_id=NEW.tenant_id;
+ IF lang IS NULL THEN lang := 'simple'; END IF;
+ NEW.search := setweight(to_tsvector(lang::regconfig,NEW.title),'A') || setweight(to_tsvector(lang::regconfig,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(lang::regconfig,left(NEW.body,200000)),'C');
+ NEW.search_lang := lang;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
+CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body,search_lang ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();
+INSERT INTO module_migrations VALUES('docs',4) ON CONFLICT DO NOTHING;`
 
 // Module serves the Docs workspace API.
 type Module struct {
 	DB *pgxpool.Pool
 	// Now is the clock, for tests.
 	Now func() time.Time
+	// wake starts the background work (jobs.go) at once.
+	wake chan struct{}
 }
 
 // New prepares the module's tables.
@@ -303,50 +342,19 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		if _, err = tx.Exec(ctx, indexesV3); err != nil {
 			return nil, err
 		}
-		if err = backfillLinks(ctx, tx); err != nil {
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV4); err != nil {
 			return nil, err
 		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Now: time.Now}, nil
-}
-
-// backfillLinks records the links of the pages written before DW2. Bodies
-// are read one at a time and only their links kept.
-func backfillLinks(ctx context.Context, tx pgx.Tx) error {
-	type row struct {
-		t                 int64
-		page, space, href string
-	}
-	var all []row
-	rows, err := tx.Query(ctx, `SELECT tenant_id,id::text,space_id::text,body FROM docs_pages WHERE deleted_at IS NULL`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var r row
-		var body string
-		if err := rows.Scan(&r.t, &r.page, &r.space, &body); err != nil {
-			rows.Close()
-			return err
-		}
-		for _, h := range pageLinks(body) {
-			r.href = h
-			all = append(all, r)
-		}
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for _, r := range all {
-		if _, err := tx.Exec(ctx, `INSERT INTO docs_links(tenant_id,page_id,space_id,href,last_seg) VALUES($1,$2,$3,$4,$5)`, r.t, r.page, r.space, r.href, lastSegment(r.href)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return &Module{DB: db, Now: time.Now, wake: make(chan struct{}, 1)}, nil
 }
 
 // Register adds the Docs API to the private mux.
@@ -393,6 +401,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/docs/spaces/{space}/tags", m.spaceTags)
 	mux.HandleFunc("GET /api/docs/recent-searches", m.recentSearches)
 	mux.HandleFunc("DELETE /api/docs/recent-searches", m.clearRecentSearches)
+	mux.HandleFunc("POST /api/docs/attachments/rescan", m.rescan)
 }
 
 // tenantOf is the caller's tenant, which every query names.

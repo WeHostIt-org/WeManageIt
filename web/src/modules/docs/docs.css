@@ -782,6 +782,14 @@
 button.docs-tag {
   cursor: pointer;
 }
+a.docs-tag-link {
+  min-height: 1.5rem;
+  text-decoration: none;
+}
+a.docs-tag-link:hover {
+  border-color: var(--cyan);
+  text-decoration: underline;
+}
 .docs-tag-remove {
   display: inline-grid;
   place-items: center;
@@ -917,4 +925,8 @@ button.docs-tag {
   .docs-search-form {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.docs-jobs {
+  margin-top: var(--space-12);
 }

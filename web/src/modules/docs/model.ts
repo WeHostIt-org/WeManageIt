@@ -20,13 +20,28 @@ export type DocsSettings = {
   svgImages: boolean;
   optimiseImages: boolean;
   maxImageWidth: number;
+  /** The installation's scanner: the address only for administrators of
+   * the whole installation (canSetScanner). */
   scannerAddress: string;
+  scannerInstalled: boolean;
+  scannerMaxMb: number;
   scannerRequired: boolean;
+  unscannedDownload: "restricted" | "readers";
   version: number;
   updatedBy: string;
   updatedAt: string;
   canCreateSpaces: boolean;
   canManage: boolean;
+  canSetScanner: boolean;
+  jobs?: JobProgress;
+};
+
+/** JobProgress is the background work still to do. */
+export type JobProgress = {
+  links: number;
+  search: number;
+  files: number;
+  unscanned: number;
 };
 
 export type Space = {
@@ -98,7 +113,9 @@ export type Attachment = {
   width?: number;
   height?: number;
   optimised?: boolean;
-  scan: "none" | "clean" | "unscanned";
+  scan: "none" | "clean" | "unscanned" | "found";
+  /** Whether the caller may download it (unscanned files go to fewer). */
+  downloadable: boolean;
   createdByName: string;
   createdAt: string;
 };
@@ -113,7 +130,17 @@ export type LinkedPage = {
 
 export type BrokenLink = LinkedPage & { href: string };
 
-export type Alias = { path: string; createdAt?: string };
+/** Alias is another address of a page. clash is a page the caller may read
+ * that lives at the address or holds an alias there; of marks another
+ * page's alias at this page's own address. */
+export type Alias = { path: string; clash?: LinkedPage; of?: LinkedPage };
+
+/** tagSearchLink opens Docs Search for pages carrying a tag. */
+export function tagSearchLink(tag: string, spaceKey?: string): string {
+  const q = new URLSearchParams({ tags: tag });
+  if (spaceKey) q.set("space", spaceKey);
+  return "#Docs%20search?" + q.toString();
+}
 
 export type TagCount = { tag: string; count: number };
 

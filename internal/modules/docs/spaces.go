@@ -44,17 +44,30 @@ type Settings struct {
 	// the page; the original stays available.
 	OptimiseImages bool `json:"optimiseImages"`
 	MaxImageWidth  int  `json:"maxImageWidth"`
-	// ScannerAddress is a malware scanner (clamd, host:port) every upload
-	// is checked with; empty for none. ScannerRequired refuses uploads
-	// while the scanner cannot be reached.
-	ScannerAddress  string    `json:"scannerAddress"`
-	ScannerRequired bool      `json:"scannerRequired"`
-	Version         int       `json:"version"`
-	UpdatedBy       string    `json:"updatedBy"`
-	UpdatedAt       time.Time `json:"updatedAt"`
-	// CanCreateSpaces and CanManage describe the caller.
+	// ScannerAddress is the installation's malware scanner (clamd,
+	// host:port) every upload is checked with; empty for none. Only an
+	// administrator of the whole installation sees and sets it; everyone
+	// else sees ScannerInstalled. ScannerMaxMB is the largest file it
+	// checks: larger files are not scanned. ScannerRequired (per tenant)
+	// refuses uploads the scanner did not check.
+	ScannerAddress   string `json:"scannerAddress"`
+	ScannerInstalled bool   `json:"scannerInstalled"`
+	ScannerMaxMB     int    `json:"scannerMaxMb"`
+	ScannerRequired  bool   `json:"scannerRequired"`
+	// UnscannedDownload is who may download files the scanner did not
+	// check: restricted (the person who added it and the page's
+	// administrators) or readers (everyone who may read the page).
+	UnscannedDownload string    `json:"unscannedDownload"`
+	Version           int       `json:"version"`
+	UpdatedBy         string    `json:"updatedBy"`
+	UpdatedAt         time.Time `json:"updatedAt"`
+	// CanCreateSpaces and CanManage describe the caller; CanSetScanner says
+	// they administer the whole installation.
 	CanCreateSpaces bool `json:"canCreateSpaces"`
 	CanManage       bool `json:"canManage"`
+	CanSetScanner   bool `json:"canSetScanner"`
+	// Jobs is the background work still to do, for administrators.
+	Jobs *JobProgress `json:"jobs,omitempty"`
 }
 
 // SettingsInput changes the settings.
@@ -73,9 +86,13 @@ type SettingsInput struct {
 	SvgImages         bool     `json:"svgImages"`
 	OptimiseImages    bool     `json:"optimiseImages"`
 	MaxImageWidth     int      `json:"maxImageWidth"`
-	ScannerAddress    string   `json:"scannerAddress"`
-	ScannerRequired   bool     `json:"scannerRequired"`
-	Version           int      `json:"version"`
+	// ScannerAddress and ScannerMaxMB are for administrators of the whole
+	// installation; others leave the address empty (0 keeps the size).
+	ScannerAddress    string `json:"scannerAddress"`
+	ScannerMaxMB      int    `json:"scannerMaxMb"`
+	ScannerRequired   bool   `json:"scannerRequired"`
+	UnscannedDownload string `json:"unscannedDownload"`
+	Version           int    `json:"version"`
 }
 
 // searchLanguages are the languages search may read words in.
@@ -92,10 +109,16 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 	}
 	var s Settings
 	err := m.DB.QueryRow(ctx, `SELECT create_role,default_visibility,max_page_kb,max_image_mb,max_page_images_mb,max_space_images_mb,autosave_seconds,version,updated_by,updated_at,
- search_language,toc_min_headings,file_types,max_file_mb,svg_images,optimise_images,max_image_width,scanner_address,scanner_required FROM docs_settings WHERE tenant_id=$1`, t).
+ search_language,toc_min_headings,file_types,max_file_mb,svg_images,optimise_images,max_image_width,scanner_required,unscanned_download FROM docs_settings WHERE tenant_id=$1`, t).
 		Scan(&s.CreateRole, &s.DefaultVisibility, &s.MaxPageKB, &s.MaxImageMB, &s.MaxPageImagesMB, &s.MaxSpaceImagesMB, &s.AutosaveSeconds, &s.Version, &s.UpdatedBy, &s.UpdatedAt,
-			&s.SearchLanguage, &s.TocMinHeadings, &s.FileTypes, &s.MaxFileMB, &s.SvgImages, &s.OptimiseImages, &s.MaxImageWidth, &s.ScannerAddress, &s.ScannerRequired)
-	return s, err
+			&s.SearchLanguage, &s.TocMinHeadings, &s.FileTypes, &s.MaxFileMB, &s.SvgImages, &s.OptimiseImages, &s.MaxImageWidth, &s.ScannerRequired, &s.UnscannedDownload)
+	if err != nil {
+		return s, err
+	}
+	// The scanner is the installation's.
+	addr, maxMB := m.scanner(ctx)
+	s.ScannerInstalled, s.ScannerMaxMB = addr != "", maxMB
+	return s, nil
 }
 
 func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +130,14 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 	u := platform.CurrentUser(r)
 	s.CanCreateSpaces = roleRank(u.Role) >= roleRank(s.CreateRole)
 	s.CanManage = u.Role == "admin"
+	if s.CanSetScanner = installAdmin(r.Context()); s.CanSetScanner {
+		s.ScannerAddress, _ = m.scanner(r.Context())
+	}
+	if s.CanManage {
+		if p, err := m.progress(r.Context()); err == nil {
+			s.Jobs = &p
+		}
+	}
 	platform.JSON(w, 200, s)
 }
 
@@ -156,13 +187,26 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	case in.MaxImageWidth < 640 || in.MaxImageWidth > 8000:
 		platform.Error(w, 400, "maxImageWidth is between 640 and 8000")
 		return
+	case in.UnscannedDownload != "" && in.UnscannedDownload != "restricted" && in.UnscannedDownload != "readers":
+		platform.Error(w, 400, "unscannedDownload is restricted or readers")
+		return
+	case in.ScannerMaxMB < 0 || in.ScannerMaxMB > 1024:
+		platform.Error(w, 400, "scannerMaxMb is between 1 and 1024")
+		return
 	}
 	types, err := cleanFileTypes(in.FileTypes)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	// The scanner is the installation's: only an administrator of the
+	// whole installation names it; tenants use it and cannot name one.
 	scanner := strings.TrimSpace(in.ScannerAddress)
+	setScanner := installAdmin(r.Context())
+	if !setScanner && (scanner != "" || in.ScannerMaxMB != 0) {
+		platform.Error(w, 403, "Only an administrator of the whole installation sets the malware scanner")
+		return
+	}
 	if err := checkScannerAddress(scanner); err != nil {
 		platform.Error(w, 400, err.Error())
 		return
@@ -172,28 +216,33 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Settings")
 		return
 	}
+	if in.UnscannedDownload == "" {
+		in.UnscannedDownload = before.UnscannedDownload
+	}
 	t := tenantOf(r.Context())
 	err = pgx.BeginFunc(r.Context(), m.DB, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(r.Context(), `UPDATE docs_settings SET create_role=$2,default_visibility=$3,max_page_kb=$4,max_image_mb=$5,autosave_seconds=$6,version=version+1,updated_by=$7,updated_at=now(),max_page_images_mb=$9,max_space_images_mb=$10,
- search_language=$11,toc_min_headings=$12,file_types=$13,max_file_mb=$14,svg_images=$15,optimise_images=$16,max_image_width=$17,scanner_address=$18,scanner_required=$19
+ search_language=$11,toc_min_headings=$12,file_types=$13,max_file_mb=$14,svg_images=$15,optimise_images=$16,max_image_width=$17,scanner_required=$19,unscanned_download=$22,
+ scanner_address=CASE WHEN $20 THEN $18 ELSE scanner_address END,scanner_max_mb=CASE WHEN $20 AND $21>0 THEN $21 ELSE scanner_max_mb END
  WHERE tenant_id=$1 AND version=$8`, t, in.CreateRole, in.DefaultVisibility, in.MaxPageKB, in.MaxImageMB, in.AutosaveSeconds, platform.CurrentUser(r).Username, in.Version, in.MaxPageImagesMB, in.MaxSpaceImagesMB,
-			in.SearchLanguage, in.TocMinHeadings, types, in.MaxFileMB, in.SvgImages, in.OptimiseImages, in.MaxImageWidth, scanner, in.ScannerRequired)
+			in.SearchLanguage, in.TocMinHeadings, types, in.MaxFileMB, in.SvgImages, in.OptimiseImages, in.MaxImageWidth, scanner, in.ScannerRequired, setScanner, in.ScannerMaxMB, in.UnscannedDownload)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
 			return refuse(409, "Someone else changed the Docs settings; reload and try again")
 		}
-		// A new search language reads every page again (the trigger runs
-		// when the title is set, even to itself).
-		if before.SearchLanguage != in.SearchLanguage {
-			_, err = tx.Exec(r.Context(), `UPDATE docs_pages SET title=title WHERE tenant_id=$1`, t)
-		}
-		return err
+		return nil
 	})
 	if err != nil {
 		fail(w, err, "Settings")
 		return
+	}
+	// A new search language reads every page again, in small batches after
+	// this commit (jobs.go); pages written meanwhile are read in the new
+	// language as they are written.
+	if before.SearchLanguage != in.SearchLanguage {
+		m.wakeUp()
 	}
 	platform.Audit(m.DB, r, "docs.settings.update", "docs", "success")
 	m.getSettings(w, r)
