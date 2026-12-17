@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/url"
 	"os"
 	"os/exec"
@@ -147,8 +146,9 @@ func (c *Client) containerRestore(ctx context.Context, spec agentprotocol.Backup
 	cr := &containerRestorer{c: c, r: r, d: d, out: out, res: res, volumes: map[string]string{}, binds: map[string]string{}}
 	finish := func(msg string) error {
 		if cr.tempDir != "" {
-			_ = filepath.WalkDir(cr.tempDir, func(p string, _ fs.DirEntry, _ error) error { _ = os.Chmod(p, 0o700); return nil })
-			_ = os.RemoveAll(cr.tempDir)
+			if err := removeRestored(cr.tempDir); err != nil {
+				fmt.Fprintf(out, "Could not remove %s: %v\n", cr.tempDir, err)
+			}
 		}
 		if msg != "" {
 			res.Status, res.Error = "failed", msg
