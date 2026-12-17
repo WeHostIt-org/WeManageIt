@@ -87,7 +87,7 @@ The act tier is off until an administrator turns it on in the AI policy (**AI Po
 
 A client's tool list is computed for its person on every `tools/list`. A tool is listed only when all of these allow it:
 
-1. The **AI permission rules** ([AI.md](AI.md#permissions)) allow its capability (for example `read.state`, `logs`, `propose` or `act`) on its page for you. They deny by default: with no rules, a client gets no tools.
+1. The **AI permission rules** ([AI.md](AI.md#permissions)) allow its capability (for example `read.state`, `logs`, `propose` or `act`) on its page for you. They deny by default: with no rules, a client gets no tools. `logs` also needs **Let AI read logs people can read** on in the AI policy ([AI.md](AI.md#error-help-and-logs)).
 2. **You** may use the page yourself: the tool's API route is checked as you.
 3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
 4. The **kill switch** is off. While it is on, every MCP request is refused.

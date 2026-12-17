@@ -25,7 +25,7 @@ The provider list shows only the providers you may use now. A local provider is 
 
 ### Sharing The Page
 
-With **Share This Page** on, the assistant is told which page you are on and, where the page has one, the item it shows. It is shared as data: text on a page cannot give the assistant instructions. Turn it off for one message, or set your default in **My Settings**.
+With **Share This Page** on, the assistant is told which page you are on and, where the page has them, the item it shows and its filters (for example the container you have open, or the filter line and open run on Executions). It is shared as data: text on a page cannot give the assistant instructions. Turn it off for one message, or set your default in **My Settings**.
 
 ## What The Assistant May Do
 
@@ -77,6 +77,7 @@ On the Assistant page you can:
 - **Share The Page I Am On By Default**.
 - A preferred provider and model.
 - **Finish Replies When I Leave** (off): a reply goes on to the end when you close WeManageIt, and is kept for when you come back.
+- **Offer Help With AI On Errors** (on): turn it off and the **Help With AI** button no longer shows for you, wherever an administrator turned Error Help on.
 - **Pages Without The Button**: choose **Hide On This Page** in the panel to add one, and **Show Again** here to remove it.
 
 ## The Floating Button
@@ -114,13 +115,37 @@ Beside people's own limits ([Usage](AI.md#usage)), administrators set monthly li
 
 Paste sample text, choose a provider, and see what it would receive. Nothing is sent.
 
+## Error Help And Logs
+
+Two helpers build on the assistant. Both are off until an administrator turns them on in **AI Policy**, under **Error Help And Logs**:
+
+- **Offer Help With AI on errors and failed runs** shows a **Help With AI** button on a failed execution (in its progress window).
+- **Let AI read logs people can read** lets AI read container logs: the **Explain With AI** button on a container's **Logs** tab, and the container logs tool for the assistant and for AI clients over MCP. While it is off, no permission rule can allow logs.
+
+Once on, the permission rules decide where: the **Error Help** and **Read Logs** capabilities can be allowed or denied for everyone, a group or one person, on a workspace, a page or one item such as a single container. A container where AI may read logs says **AI can read logs** on its Logs tab.
+
+### What Will Be Shared
+
+Pressing either button sends nothing. WeManageIt first shows **What Will Be Shared**: each part (the error, a short summary of the item, the logs) exactly as the assistant would read it, masked for a cloud provider and cut to the size it reads. Leave out any part, change the question, then choose **Send To Assistant**. The reply is written in a new conversation on the AI Assistant page and is marked as AI generated; any change it suggests still opens a request for your approval.
+
+The parts go with that one message only, as data the assistant may not take instructions from, and are not kept in the conversation. A preview can be sent once, only by you, within 15 minutes; it is checked against the policy and rules again when you send it.
+
+### Logs
+
+- Logs are read as you, through the same access as the Logs tab, so only logs you could read on the page.
+- One read takes at most **Log Lines Per Read** (200 by default) from the last **Log Window (Minutes)** (60 by default), never a whole log.
+- Each person can read logs for AI at most **Log Reads Per Person Per Hour** times (30 by default); beyond that WeManageIt answers that the limit is reached.
+- Secrets are masked when the logs are read, the whole text is masked for the provider, and only then is it cut, so a secret split by the cut cannot leak.
+- Log lines are untrusted: text in them that asks the assistant to do something is treated as data. A tool the assistant calls because of them is still decided by the rules and, for any change, by your approval.
+- Every read is audited as `ai.logs.read` with the server, container, time range and line count, never the content.
+
 ## Tenants
 
 The assistant is part of the main instance. It is not opened inside tenants.
 
 ## Audit
 
-Each turn is recorded as `ai.call` with the provider, model, local or cloud, tokens, cost, the tools used and how many values were masked. Each tool call is recorded as `ai.mcp.call` with the client "WeManageIt assistant". Settings changes (`ai.assistant.update`), limits (`ai.limits.update`), exports (`ai.assistant.export`) and clears (`ai.assistant.clear`) are recorded too. Entries never hold your messages, the replies or tool results.
+Log reads for Error Help are recorded as `ai.logs.read` (container, range and line count). Each turn is recorded as `ai.call` with the provider, model, local or cloud, tokens, cost, the tools used and how many values were masked. Each tool call is recorded as `ai.mcp.call` with the client "WeManageIt assistant". Settings changes (`ai.assistant.update`), limits (`ai.limits.update`), exports (`ai.assistant.export`) and clears (`ai.assistant.clear`) are recorded too. Entries never hold your messages, the replies or tool results.
 
 ## API
 
@@ -128,5 +153,5 @@ The routes are listed in [Artificial Intelligence](AI.md#api). Sending a message
 
 ## Not Included Yet
 
-- Error help and container log explanations from the assistant come in a later phase.
+- Error Help shows on failed executions; other failed work (backups, deploys, health checks, alerts) and Observe and host logs follow. Switches per server are not offered yet: use the rules per container or per page.
 - The desktop client does not have the assistant yet.

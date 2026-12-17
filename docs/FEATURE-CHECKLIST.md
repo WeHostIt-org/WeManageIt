@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
-| Artificial intelligence | 34 | 18 |
-| **Total** | **1236** | **444** |
+| Artificial intelligence | 38 | 17 |
+| **Total** | **1240** | **443** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1897,6 +1897,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
 - [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
 - [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
+- [x] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
+- [x] WMI-2005 — Help With AI on failed executions: a What Will Be Shared preview after masking where parts can be left out, nothing sent until the person sends it, its own AI policy switch (off by default), rules per page and item, and a personal opt-out.
+- [x] WMI-2006 — Logs for AI: an AI policy switch (off by default) that also gates AI clients' log tools, rules per page and per container, reads as the person within a window, line count and hourly limit, masked before cutting, audited without content, and an AI Can Read Logs note on the container's Logs tab.
+- [x] WMI-2007 — Tests with hostile log lines: lines that try to steer the model reach it only as data, and a tool they ask for is still decided by the rules.
 
 ## Remaining
 
@@ -2689,10 +2693,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Artificial Intelligence: AI1**
 
 - [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
-
-**Artificial Intelligence: AI3**
-
-- [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
 
 **Artificial Intelligence: AI4**
 
