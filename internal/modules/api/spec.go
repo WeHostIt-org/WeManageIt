@@ -39,6 +39,7 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fail2ban"
@@ -1801,6 +1802,41 @@ var catalog = []route{
 	{"GET", "/api/runbooks/{id}/versions", "List a Runbook's versions", "", "RunbookVersion[]", "user", 200, "Newest first, without definitions."},
 	{"GET", "/api/runbooks/{id}/versions/{version}", "Read a Runbook version", "", "RunbookVersion", "user", 200, ""},
 	{"PUT", "/api/runbooks/{id}/links", "Replace a Runbook's links", "RunbookLinks", "Runbook", "user", 200, "Workspace developers. links [{kind, ref}]: environment (a Server ID) and stack (IDs you can read), asset, tag, alert-type and alerter. At most 50. Links say where it is offered and what Alerter notifications link to."},
+	// Docs workspace (docs/DOCS-WORKSPACE.md). Rights are the module's own,
+	// per space and page tree; a page the caller may not read answers 404
+	// on every route, as if it did not exist.
+	{"GET", "/api/docs/settings", "Read Docs settings", "", "DocsSettings", "user", 200, "Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits and the autosave interval, with what the caller may do (canCreateSpaces, canManage)."},
+	{"PUT", "/api/docs/settings", "Change Docs settings", "DocsSettingsInput", "DocsSettings", "admin", 200, "Administrators. Current version required; 409 when it changed. Audited."},
+	{"GET", "/api/docs/principals", "List who rights can apply to", "", "DocsPrincipals", "user", 200, "Groups and active people, for administrators of a space or page (403 for anyone else)."},
+	{"GET", "/api/docs/search", "Search Docs pages", "", "DocsSearchResult[]", "user", 200, "q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first."},
+	{"GET", "/api/docs/trash", "List the Docs trash", "", "DocsTrash", "user", 200, "Deleted pages the caller may edit (each with the pages deleted with it) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed."},
+	{"GET", "/api/docs/spaces", "List Docs spaces", "", "DocsSpace[]", "user", 200, "Spaces the caller may read, or holds a page in; deleted=true lists deleted spaces they may restore. access is view, edit, admin or pages (only some pages are shared with them)."},
+	{"POST", "/api/docs/spaces", "Create a Docs space", "DocsSpaceInput", "DocsSpace", "user", 201, "Roles from the settings' createRole up. name, key (from the name when empty; unique), description, icon (one of the offered icons) and visibility: restricted (the default unless settings say otherwise), internal or public. The creator owns it. Public marks the space for publishing; nothing is published. Audited."},
+	{"GET", "/api/docs/spaces/{space}", "Read a Docs space", "", "DocsSpace", "user", 200, "space is the ID or key."},
+	{"PUT", "/api/docs/spaces/{space}", "Change a Docs space", "DocsSpaceInput", "DocsSpace", "user", 200, "Space administrators. Changing ownerId needs the owner or an administrator. homePageId is a page of the space. Current version required. Audited."},
+	{"DELETE", "/api/docs/spaces/{space}", "Move a Docs space to the trash", "Version", "DocsSpace", "user", 200, "The owner or an administrator. The space and its pages are kept and can be restored. Current version required. Audited."},
+	{"POST", "/api/docs/spaces/{space}/restore", "Restore a Docs space from the trash", "Version", "DocsSpace", "user", 200, "The owner or an administrator. Current version required. Audited."},
+	{"GET", "/api/docs/spaces/{space}/tree", "Read a space's page tree", "", "DocsTreeNode[]", "user", 200, "Live pages the caller may read, with their path and position. A page whose parent the caller may not read has the nearest readable page above it as its parent."},
+	{"GET", "/api/docs/spaces/{space}/resolve", "Find a page by its path", "", "DocsResolved", "user", 200, "path is the page's slugs joined by /. An old path kept after a rename or move answers the page with redirected=true. 404 for pages the caller may not read."},
+	{"GET", "/api/docs/spaces/{space}/permissions", "Read a space's rights", "", "DocsRules", "user", 200, "Space administrators. The rules on the whole space, with the fingerprint to send when changing them."},
+	{"PUT", "/api/docs/spaces/{space}/permissions", "Set a space's rights", "DocsRulesInput", "DocsRules", "user", 200, "Space administrators. Replaces the rules on the whole space: principalKind everyone, group or user (Applies To), access view, edit, admin or deny. Deny wins over every allow except for the owner, administrators and space administrators. 409 when the fingerprint is not current. Audited with the rules before and after."},
+	{"POST", "/api/docs/pages", "Create a Docs page", "DocsPageInput", "DocsPage", "user", 201, "Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited."},
+	{"GET", "/api/docs/pages/{id}", "Read a Docs page", "", "DocsPage", "user", 200, "With its Markdown, path, breadcrumbs (readable pages above it only), revision and the caller's access. A page in the trash needs edit access."},
+	{"PUT", "/api/docs/pages/{id}", "Save a Docs page", "DocsPageSave", "DocsPage", "user", 200, "Edit access. baseRevision is the revision the change was made from: when the page has moved on, nothing is saved and 409 answers code conflict with the current page. A new slug keeps the old paths of the page and the pages under it as redirects. Saving removes the caller's draft. Audited."},
+	{"DELETE", "/api/docs/pages/{id}", "Move a Docs page to the trash", "", "DocsDeleted", "user", 200, "Edit access to the page and every page under it, which go with it. Nothing is removed. Audited."},
+	{"POST", "/api/docs/pages/{id}/restore", "Restore a Docs page from the trash", "", "DocsPage", "user", 200, "Edit access. Restores the pages deleted with it; under the top of the space when its parent is gone, with a free slug when its own is taken. Audited."},
+	{"POST", "/api/docs/pages/{id}/move", "Move or reorder a Docs page", "DocsMove", "DocsPage", "user", 200, "Edit access to the page and to the new parent (or the space for the top). position is its place among the new siblings. Old paths are kept as redirects. Audited."},
+	{"GET", "/api/docs/pages/{id}/export", "Download a Docs page as Markdown", "", "DocsMarkdown", "user", 200, "An attachment (text/markdown, nosniff, sandboxed) with the title as a heading."},
+	{"GET", "/api/docs/pages/{id}/versions", "List a page's versions", "", "DocsVersion[]", "user", 200, "Newest first, without text: revision, kind (create, edit, restore), title, note, author and size."},
+	{"GET", "/api/docs/pages/{id}/versions/{revision}", "Read a page version", "", "DocsVersion", "user", 200, "With its Markdown, for comparing."},
+	{"POST", "/api/docs/pages/{id}/versions/{revision}/restore", "Restore a page version", "DocsRestore", "DocsPage", "user", 200, "Edit access. The version's title and text become a new version; nothing in between is lost. baseRevision must be current (409 otherwise). Audited."},
+	{"GET", "/api/docs/pages/{id}/draft", "Read your draft of a page", "", "DocsDraft", "user", 200, "Edit access. The caller's own autosaved draft; 404 when there is none."},
+	{"PUT", "/api/docs/pages/{id}/draft", "Autosave your draft of a page", "DocsDraftInput", "DocsDraft", "user", 200, "Edit access. Kept for the caller only until they save or discard it."},
+	{"DELETE", "/api/docs/pages/{id}/draft", "Discard your draft of a page", "", "OK", "user", 200, "Edit access. The page and its versions are untouched."},
+	{"GET", "/api/docs/pages/{id}/permissions", "Read a page's rights", "", "DocsRules", "user", 200, "Administrators of the page. The rules set on it and those it inherits from the space and the pages above."},
+	{"PUT", "/api/docs/pages/{id}/permissions", "Set a page's rights", "DocsRulesInput", "DocsRules", "user", 200, "Administrators of the page. Replaces the rules on the page, which apply to every page under it. 409 when the fingerprint is not current. Audited."},
+	{"POST", "/api/docs/pages/{id}/attachments", "Add an image to a page", "WebsiteImage", "DocsAttachment", "user", 201, "Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited."},
+	{"GET", "/api/docs/attachments/{id}", "Read a page image", "", "WebsiteImageFile", "user", 200, "Read access to its page. Served as its stored image type with nosniff and a sandbox policy."},
 	{"POST", "/api/runbooks/{id}/runs", "Start a Runbook run", "RunbookStart", "RunbookRun", "user", 201, "Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it."},
 	{"GET", "/api/runbook-runs", "List Runbook runs", "", "RunbookRunList", "user", 200, "runbook, incident, subjectKind and subjectId, state (running, completed, failed, abandoned), workspace, limit (1–200, default 50). Newest first; test runs only with runbook."},
 	{"GET", "/api/runbook-runs/{id}", "Read a Runbook run", "", "RunbookRun", "user", 200, "id is the UUID or the number (RUN-12 or 12). With the definition it runs, every step's state, attempts, participants and can (act, run)."},
@@ -2766,6 +2802,9 @@ func specification(routes []route) schema {
 			if r.output == "PluginIcon" {
 				success["content"] = schema{"image/svg+xml": schema{"schema": ref(r.output)}}
 			}
+			if r.output == "DocsMarkdown" {
+				success["content"] = schema{"text/markdown": schema{"schema": ref(r.output)}}
+			}
 			if r.output == "File" {
 				success["content"] = schema{"application/gzip": schema{"schema": schema{"type": "string", "contentMediaType": "application/gzip"}}}
 			}
@@ -2979,7 +3018,15 @@ func schemas() schema {
 		"DataTablesSchema": typed(datatables.Schema{}), "DataTablesRow": required(typed(datatables.RowInput{}), "schema", "table"),
 		"DataTablesChange": required(typed(datatables.ChangeInput{}), "action"), "DataTablesChanged": typed(datatables.ChangeResult{}),
 		"DataTablesAsset": typed(datatables.Asset{}),
-		"Pipeline":        typed(pipelines.Pipeline{}), "PipelineDetail": typed(pipelines.Detail{}), "PipelineInput": required(typed(pipelines.Input{}), "name", "folderId"),
+		"DocsSettings":    typed(docs.Settings{}), "DocsSettingsInput": required(typed(docs.SettingsInput{}), "createRole", "defaultVisibility", "maxPageKb", "maxImageMb", "autosaveSeconds", "version"),
+		"DocsPrincipals": typed(docs.Principals{}), "DocsSearchResult": typed(docs.SearchResult{}), "DocsTrash": typed(docs.Trash{}),
+		"DocsSpace": typed(docs.Space{}), "DocsSpaceInput": required(typed(docs.SpaceInput{}), "name"), "DocsTreeNode": typed(docs.TreeNode{}),
+		"DocsResolved": typed(docs.Resolved{}), "DocsRules": typed(docs.Rules{}), "DocsRulesInput": required(typed(docs.RulesInput{}), "rules", "fingerprint"),
+		"DocsPage": typed(docs.Page{}), "DocsPageInput": required(typed(docs.PageInput{}), "spaceId", "title"), "DocsPageSave": required(typed(docs.SaveInput{}), "title", "body", "baseRevision"),
+		"DocsMove": typed(docs.MoveInput{}), "DocsVersion": typed(docs.PageVersion{}), "DocsRestore": required(typed(docs.RestoreInput{}), "baseRevision"),
+		"DocsDraft": typed(docs.Draft{}), "DocsDraftInput": required(typed(docs.DraftInput{}), "body", "baseRevision"), "DocsAttachment": typed(docs.Attachment{}),
+		"DocsDeleted": fields("pageId pages:int"), "DocsMarkdown": schema{"type": "string", "contentMediaType": "text/markdown"},
+		"Pipeline": typed(pipelines.Pipeline{}), "PipelineDetail": typed(pipelines.Detail{}), "PipelineInput": required(typed(pipelines.Input{}), "name", "folderId"),
 		"PipelineRunInput": typed(pipelines.RunInput{}), "PipelineRun": typed(pipelines.Run{}), "PipelineBackfill": required(typed(pipelines.BackfillInput{}), "model", "from", "to"),
 		"PipelineSnapshot": typed(pipelines.Snapshot{}), "PipelineRollback": required(typed(pipelines.RollbackInput{}), "model", "version"),
 		"PipelineRolledBack": fields("version:int rows:int"), "PipelineMetrics": required(typed(pipelines.MetricsInput{}), "measures"),

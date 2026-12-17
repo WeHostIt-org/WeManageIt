@@ -47,6 +47,7 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fail2ban"
@@ -1729,6 +1730,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		approvals: approvalModule, canRead: a.CanRead, canRun: incidentModule.CanRun}.wire(runbookModule)
 	runbookModule.Register(route("runbooks", private))
 	lead("runbooks", func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
+	// Docs workspace (docs/DOCS-WORKSPACE.md): spaces of Markdown pages,
+	// apart from the built-in Wiki.
+	docsModule, err := docs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	docsModule.Register(route("docs", private))
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
