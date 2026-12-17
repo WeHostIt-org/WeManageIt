@@ -90,14 +90,22 @@ if [ "$status" != 0 ]; then
 	# Tests run one at a time, so a test's output lies between its RUN line
 	# and its result; a test that never ended (a panic or the timeout)
 	# leaves its output at the end of the log.
+	failed=$(mktemp)
 	awk '/^=== RUN   Test[^\/]*$/ { buf = ""; inside = 1 }
 		inside { buf = buf $0 "\n" }
 		/^--- FAIL: Test/ { printf "%s", buf; inside = 0; buf = "" }
 		/^--- (PASS|SKIP): Test/ { inside = 0; buf = "" }
-		END { if (inside) printf "%s", buf }' "$log" | tail -n 600
+		END { if (inside) printf "%s", buf }' "$log" >"$failed"
+	tail -n 600 "$failed"
 	echo
 	echo "==== What failed in shard $index of $total (go test exit $status) ===="
-	grep -E '^ *--- FAIL|_test\.go:[0-9]+: |WARNING: DATA RACE|^panic: |^fatal error: |panic: test timed out|^FAIL' "$log" | tail -n 80
+	# Only the failed tests' lines: with -v the log also holds the skips and
+	# t.Log lines of the tests that passed.
+	{
+		grep -E '^ *--- FAIL|_test\.go:[0-9]+: |WARNING: DATA RACE|^panic: |^fatal error: |panic: test timed out' "$failed"
+		grep -E '^FAIL' "$log"
+	} | tail -n 80
+	rm -f "$failed"
 fi
 [ -n "$dir" ] || rm -f "$log"
 rm -f "$result"
