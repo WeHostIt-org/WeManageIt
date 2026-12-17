@@ -1,0 +1,518 @@
+package iac
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+
+	"wemanageit/internal/modules/git"
+)
+
+// RunnerImage is a tool image runs start from, pinned by digest.
+type RunnerImage struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Tool    string `json:"tool"`
+	Version string `json:"version"`
+	Image   string `json:"image"`
+	// Licence is the tool's licence: MPL-2.0 for OpenTofu; Terraform's
+	// BUSL-1.1 image is one you supply, never bundled.
+	Licence  string    `json:"licence"`
+	Projects int       `json:"projects"`
+	Updated  time.Time `json:"updatedAt"`
+}
+
+// RunnerImageInput creates or changes a runner image.
+type RunnerImageInput struct {
+	Name    string `json:"name"`
+	Tool    string `json:"tool"`
+	Version string `json:"version"`
+	Image   string `json:"image"`
+}
+
+// Project is a Git repository, a path in it and the tool image its plans
+// run with.
+type Project struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Description  string   `json:"description"`
+	RepositoryID string   `json:"repositoryId"`
+	Repository   string   `json:"repository"`
+	Branch       string   `json:"branch"`
+	Path         string   `json:"path"`
+	ImageID      string   `json:"imageId"`
+	Image        string   `json:"image"`
+	Tool         string   `json:"tool"`
+	WorkspaceID  string   `json:"workspaceId"`
+	Access       []string `json:"access"`
+	// Webhook says a webhook secret is set (never shown again).
+	Webhook           bool          `json:"webhook"`
+	WebhookOwner      string        `json:"webhookOwner,omitempty"`
+	PushPlans         bool          `json:"pushPlans"`
+	MergeRequestPlans bool          `json:"mergeRequestPlans"`
+	ForkPlans         bool          `json:"forkPlans"`
+	TrustedAuthors    []string      `json:"trustedAuthors"`
+	Version           int           `json:"version"`
+	CreatedAt         time.Time     `json:"createdAt"`
+	UpdatedAt         time.Time     `json:"updatedAt"`
+	Environments      []Environment `json:"environments"`
+	Variables         []Variable    `json:"variables"`
+	// LastRun is the newest run, in lists.
+	LastRun *Run `json:"lastRun,omitempty"`
+}
+
+// ProjectInput creates or changes a project.
+type ProjectInput struct {
+	Name              string   `json:"name"`
+	Description       string   `json:"description"`
+	RepositoryID      string   `json:"repositoryId"`
+	Branch            string   `json:"branch"`
+	Path              string   `json:"path"`
+	ImageID           string   `json:"imageId"`
+	WorkspaceID       string   `json:"workspaceId"`
+	Access            []string `json:"access"`
+	PushPlans         bool     `json:"pushPlans"`
+	MergeRequestPlans bool     `json:"mergeRequestPlans"`
+	ForkPlans         bool     `json:"forkPlans"`
+	TrustedAuthors    []string `json:"trustedAuthors"`
+	Version           int      `json:"version"`
+}
+
+// Environment is where and how a project's plans run.
+type Environment struct {
+	ID         string `json:"id"`
+	ProjectID  string `json:"projectId"`
+	Name       string `json:"name"`
+	RunnerKind string `json:"runnerKind"`
+	RunnerID   string `json:"runnerId"`
+	RunnerName string `json:"runnerName"`
+	// Network is none, or the name of a Docker network on the runner that
+	// limits outside access.
+	Network        string  `json:"network"`
+	ProxyURL       string  `json:"proxyUrl"`
+	CPUs           float64 `json:"cpus"`
+	MemoryMB       int     `json:"memoryMb"`
+	DiskMB         int     `json:"diskMb"`
+	Pids           int     `json:"pids"`
+	TimeoutMinutes int     `json:"timeoutMinutes"`
+	DiskQuota      bool    `json:"diskQuota"`
+	Backend        string  `json:"backend"`
+	WorkspaceName  string  `json:"workspaceName"`
+	CredentialID   string  `json:"credentialId"`
+	Version        int     `json:"version"`
+}
+
+// EnvironmentInput creates or changes an environment.
+type EnvironmentInput struct {
+	Name           string  `json:"name"`
+	RunnerKind     string  `json:"runnerKind"`
+	RunnerID       string  `json:"runnerId"`
+	Network        string  `json:"network"`
+	ProxyURL       string  `json:"proxyUrl"`
+	CPUs           float64 `json:"cpus"`
+	MemoryMB       int     `json:"memoryMb"`
+	DiskMB         int     `json:"diskMb"`
+	Pids           int     `json:"pids"`
+	TimeoutMinutes int     `json:"timeoutMinutes"`
+	DiskQuota      bool    `json:"diskQuota"`
+	Backend        string  `json:"backend"`
+	WorkspaceName  string  `json:"workspaceName"`
+	CredentialID   string  `json:"credentialId"`
+	Version        int     `json:"version"`
+}
+
+// Variable is a Terraform input variable (TF_VAR_<name>) or an environment
+// variable for providers, for every environment of the project or one.
+type Variable struct {
+	ID            string `json:"id"`
+	ProjectID     string `json:"projectId"`
+	EnvironmentID string `json:"environmentId"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"`
+	Source        string `json:"source"`
+	Sensitive     bool   `json:"sensitive"`
+	// Value is shown only when not sensitive; HasValue says one is saved.
+	Value     string `json:"value"`
+	HasValue  bool   `json:"hasValue"`
+	Reference string `json:"reference"`
+}
+
+// VariableInput creates or changes a variable. An empty value on a
+// sensitive variable keeps the saved one.
+type VariableInput struct {
+	EnvironmentID string `json:"environmentId"`
+	Name          string `json:"name"`
+	Kind          string `json:"kind"`
+	Source        string `json:"source"`
+	Sensitive     bool   `json:"sensitive"`
+	Value         string `json:"value"`
+	Reference     string `json:"reference"`
+}
+
+// Settings are the area's limits.
+type Settings struct {
+	PlanFileHours int `json:"planFileHours"`
+	MaxSourceMB   int `json:"maxSourceMb"`
+	MaxFileMB     int `json:"maxFileMb"`
+	MaxFiles      int `json:"maxFiles"`
+}
+
+// DefaultSettings are the settings before anyone saves them.
+var DefaultSettings = Settings{PlanFileHours: 24, MaxSourceMB: 64, MaxFileMB: 16, MaxFiles: 20000}
+
+func (s Settings) check() error {
+	switch {
+	case s.PlanFileHours < 1 || s.PlanFileHours > 168:
+		return errors.New("Keep plan files 1 to 168 hours")
+	case s.MaxSourceMB < 1 || s.MaxSourceMB > 512:
+		return errors.New("Source size: 1 to 512 MB")
+	case s.MaxFileMB < 1 || s.MaxFileMB > 256:
+		return errors.New("File size: 1 to 256 MB")
+	case s.MaxFiles < 10 || s.MaxFiles > 200000:
+		return errors.New("Files: 10 to 200000")
+	}
+	return nil
+}
+
+// Run is one plan run.
+type Run struct {
+	ID               string     `json:"id"`
+	ProjectID        string     `json:"projectId"`
+	Project          string     `json:"project"`
+	EnvironmentID    string     `json:"environmentId"`
+	Environment      string     `json:"environment"`
+	JobID            string     `json:"jobId"`
+	Trigger          string     `json:"trigger"`
+	Commit           string     `json:"commit"`
+	MergeRequest     string     `json:"mergeRequest"`
+	Untrusted        bool       `json:"untrusted"`
+	CredentialsGiven bool       `json:"credentialsGiven"`
+	State            string     `json:"state"`
+	Summary          Summary    `json:"summary"`
+	Error            string     `json:"error"`
+	StartedBy        string     `json:"startedBy"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	StartedAt        *time.Time `json:"startedAt"`
+	FinishedAt       *time.Time `json:"finishedAt"`
+	// PlanFile says a sealed plan file is kept, until PlanExpires.
+	PlanFile    bool       `json:"planFile"`
+	PlanExpires *time.Time `json:"planExpires,omitempty"`
+}
+
+// RunDetail is a run with its output and resource changes.
+type RunDetail struct {
+	Run
+	Output  string           `json:"output"`
+	Changes []ResourceChange `json:"changes"`
+	Outputs []OutputChange   `json:"outputs"`
+	// Truncated says the plan had more changes than are kept.
+	Truncated bool `json:"truncated"`
+}
+
+// Summary counts a plan's resource changes.
+type Summary struct {
+	Add     int `json:"add"`
+	Change  int `json:"change"`
+	Destroy int `json:"destroy"`
+	Import  int `json:"import"`
+}
+
+var (
+	branchPattern    = regexp.MustCompile(`^[A-Za-z0-9._/-]{1,200}$`)
+	imagePattern     = regexp.MustCompile(`^[a-z0-9]([a-z0-9._/-]*[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9]([a-z0-9._-]*[a-z0-9])?)*(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$`)
+	versionPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$`)
+	networkPattern   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	workspacePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,90}$`)
+	variablePattern  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+	principalPattern = regexp.MustCompile(`^(user|group):[A-Za-z0-9-]{1,64}$`)
+	authorPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$`)
+	uuidPattern      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// cleanText trims a name or description and refuses control and format
+// characters, which could hide or reorder what a person reads.
+func cleanText(s string, max int, multiline bool) (string, bool) {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > max {
+		return "", false
+	}
+	for _, r := range s {
+		if multiline && r == '\n' {
+			continue
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
+			return "", false
+		}
+	}
+	return s, true
+}
+
+// Licence is a tool's licence.
+func Licence(tool string) string {
+	if tool == "terraform" {
+		return "BUSL-1.1 (image you supply; not bundled)"
+	}
+	return "MPL-2.0"
+}
+
+func (in *RunnerImageInput) check() error {
+	var ok bool
+	if in.Name, ok = cleanText(in.Name, 80, false); !ok || in.Name == "" {
+		return errors.New("Give a name of up to 80 characters")
+	}
+	if in.Tool != "tofu" && in.Tool != "terraform" {
+		return errors.New("Choose OpenTofu or Terraform")
+	}
+	in.Version = strings.TrimSpace(in.Version)
+	if in.Version != "" && !versionPattern.MatchString(in.Version) {
+		return errors.New("Give a version such as 1.9.0")
+	}
+	in.Image = strings.TrimSpace(in.Image)
+	if !imagePattern.MatchString(in.Image) || strings.Contains(in.Image, "..") {
+		return errors.New("Give the image pinned by its digest, such as registry.example.com/tools/opentofu:1.9.0@sha256:<64 hex digits>")
+	}
+	return nil
+}
+
+func (in *ProjectInput) check() error {
+	var ok bool
+	if in.Name, ok = cleanText(in.Name, 80, false); !ok || in.Name == "" {
+		return errors.New("Give a name of up to 80 characters")
+	}
+	if in.Description, ok = cleanText(in.Description, 500, true); !ok {
+		return errors.New("Keep the description to 500 characters, without control characters")
+	}
+	if !uuidPattern.MatchString(in.RepositoryID) {
+		return errors.New("Choose a Git repository")
+	}
+	if !uuidPattern.MatchString(in.ImageID) {
+		return errors.New("Choose a runner image")
+	}
+	in.Branch = strings.TrimSpace(in.Branch)
+	if in.Branch != "" && (!branchPattern.MatchString(in.Branch) || strings.HasPrefix(in.Branch, "-") || strings.Contains(in.Branch, "..") || strings.HasSuffix(in.Branch, "/")) {
+		return errors.New("Give a branch name, or leave it empty for the repository's branch")
+	}
+	in.Path = strings.Trim(strings.TrimSpace(in.Path), "/")
+	if in.Path == "" {
+		in.Path = "."
+	}
+	if in.Path != "." && !git.ValidPath(in.Path) {
+		return errors.New("Give a folder in the repository, without .. or a leading slash")
+	}
+	in.WorkspaceID = strings.TrimSpace(in.WorkspaceID)
+	if in.WorkspaceID != "" && !uuidPattern.MatchString(in.WorkspaceID) {
+		return errors.New("Choose an Automation workspace")
+	}
+	if len(in.Access) > 50 {
+		return errors.New("Give at most 50 people and groups")
+	}
+	access := []string{}
+	for _, p := range in.Access {
+		p = strings.TrimSpace(p)
+		if !principalPattern.MatchString(p) {
+			return fmt.Errorf("%q is not a person or group", p)
+		}
+		if !contains(access, p) {
+			access = append(access, p)
+		}
+	}
+	in.Access = access
+	if len(in.TrustedAuthors) > 100 {
+		return errors.New("Give at most 100 trusted authors")
+	}
+	authors := []string{}
+	for _, a := range in.TrustedAuthors {
+		a = strings.TrimSpace(a)
+		if a == "" {
+			continue
+		}
+		if !authorPattern.MatchString(a) {
+			return fmt.Errorf("%q is not a user name on the Git host", a)
+		}
+		if !contains(authors, strings.ToLower(a)) {
+			authors = append(authors, strings.ToLower(a))
+		}
+	}
+	in.TrustedAuthors = authors
+	return nil
+}
+
+func (in *EnvironmentInput) check() error {
+	var ok bool
+	if in.Name, ok = cleanText(in.Name, 60, false); !ok || in.Name == "" {
+		return errors.New("Give a name of up to 60 characters")
+	}
+	if in.RunnerKind != "server" && in.RunnerKind != "builder" {
+		return errors.New("Choose a Docker Server or a Build Runner to run plans on")
+	}
+	if !uuidPattern.MatchString(in.RunnerID) {
+		return errors.New("Choose where plans run")
+	}
+	in.Network = strings.TrimSpace(in.Network)
+	if in.Network == "" {
+		in.Network = "none"
+	}
+	if !networkPattern.MatchString(in.Network) || in.Network == "host" || in.Network == "default" {
+		return errors.New("Choose No Network, or a Docker network on the runner (not host)")
+	}
+	in.ProxyURL = strings.TrimSpace(in.ProxyURL)
+	if in.ProxyURL != "" {
+		u, err := url.Parse(in.ProxyURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("Give the proxy as http://host:port, without a user name or password")
+		}
+		if in.Network == "none" {
+			return errors.New("A proxy needs a network: choose the Docker network that reaches it")
+		}
+	}
+	if in.CPUs == 0 {
+		in.CPUs = 1
+	}
+	if in.MemoryMB == 0 {
+		in.MemoryMB = 1024
+	}
+	if in.DiskMB == 0 {
+		in.DiskMB = 2048
+	}
+	if in.Pids == 0 {
+		in.Pids = 512
+	}
+	if in.TimeoutMinutes == 0 {
+		in.TimeoutMinutes = 30
+	}
+	switch {
+	case in.CPUs < 0.25 || in.CPUs > 16:
+		return errors.New("CPUs: 0.25 to 16")
+	case in.MemoryMB < 256 || in.MemoryMB > 16384:
+		return errors.New("Memory: 256 to 16384 MB")
+	case in.DiskMB < 256 || in.DiskMB > 51200:
+		return errors.New("Disk: 256 to 51200 MB")
+	case in.Pids < 64 || in.Pids > 4096:
+		return errors.New("Processes: 64 to 4096")
+	case in.TimeoutMinutes < 1 || in.TimeoutMinutes > 240:
+		return errors.New("Time limit: 1 to 240 minutes")
+	}
+	if in.Backend == "" {
+		in.Backend = "repository"
+	}
+	if in.Backend != "repository" && in.Backend != "none" {
+		return errors.New("Choose the repository's backend, or none")
+	}
+	in.WorkspaceName = strings.TrimSpace(in.WorkspaceName)
+	if in.WorkspaceName != "" && !workspacePattern.MatchString(in.WorkspaceName) {
+		return errors.New("A workspace name is letters, digits, - and _")
+	}
+	in.CredentialID = strings.TrimSpace(in.CredentialID)
+	if in.CredentialID != "" && !uuidPattern.MatchString(in.CredentialID) {
+		return errors.New("Choose a Credential")
+	}
+	return nil
+}
+
+// reservedEnv are environment variables a variable may not set: they
+// change how the shell, the tool or its downloads behave, or point it at
+// other files and hosts.
+var reservedEnv = map[string]bool{
+	"PATH": true, "HOME": true, "SHELL": true, "ENV": true, "BASH_ENV": true, "IFS": true, "PS4": true, "CDPATH": true,
+	"HTTP_PROXY": true, "HTTPS_PROXY": true, "NO_PROXY": true, "ALL_PROXY": true, "SSL_CERT_FILE": true, "SSL_CERT_DIR": true,
+	"CHECKPOINT_DISABLE": true, "TMPDIR": true, "USER": true, "PWD": true, "HOSTNAME": true,
+}
+
+// checkEnvName refuses names that would change how the run behaves rather
+// than what a provider reads.
+func checkEnvName(name string) error {
+	if !variablePattern.MatchString(name) {
+		return errors.New("A name is letters, digits and _, not starting with a digit")
+	}
+	upper := strings.ToUpper(name)
+	for _, p := range []string{"TF_", "WMI_", "LD_", "DYLD_", "GIT_", "TOFU_", "OPENTOFU_"} {
+		if strings.HasPrefix(upper, p) {
+			return fmt.Errorf("Names starting %s are reserved; use a Terraform variable instead", p)
+		}
+	}
+	if reservedEnv[upper] {
+		return fmt.Errorf("%s is reserved", name)
+	}
+	return nil
+}
+
+func (in *VariableInput) check() error {
+	in.Name = strings.TrimSpace(in.Name)
+	switch in.Kind {
+	case "terraform":
+		if !variablePattern.MatchString(in.Name) {
+			return errors.New("A name is letters, digits and _, not starting with a digit")
+		}
+	case "env":
+		if err := checkEnvName(in.Name); err != nil {
+			return err
+		}
+	default:
+		return errors.New("Choose a Terraform variable or an environment variable")
+	}
+	if in.EnvironmentID != "" && !uuidPattern.MatchString(in.EnvironmentID) {
+		return errors.New("Choose an environment, or all of them")
+	}
+	switch in.Source {
+	case "value":
+		if len(in.Value) > 64<<10 || strings.ContainsRune(in.Value, 0) {
+			return errors.New("A value is up to 64 KB of text")
+		}
+		in.Reference = ""
+	case "reference":
+		in.Reference = strings.TrimSpace(in.Reference)
+		if in.Reference == "" {
+			return errors.New("Give a Shared Value's name or a bao:// reference")
+		}
+		in.Value, in.Sensitive = "", true
+	default:
+		return errors.New("Choose a value or a reference")
+	}
+	return nil
+}
+
+// blockedHost reports whether a module source's host is loopback, private,
+// link-local, a cloud metadata address or a name for one: plans must not
+// fetch from inside networks.
+func blockedHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = strings.Trim(h, "[]")
+	}
+	switch {
+	case host == "" || host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".internal") || strings.HasSuffix(host, ".local"):
+		return true
+	case host == "metadata" || host == "metadata.google.internal" || host == "instance-data":
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if v4 := ip.To4(); v4 != nil {
+		ip = v4
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() || ip.IsInterfaceLocalMulticast() {
+		return true
+	}
+	for _, cidr := range []string{"100.64.0.0/10", "168.63.129.16/32", "100.100.100.200/32", "192.0.0.0/24", "198.18.0.0/15", "64:ff9b::/96", "fd00:ec2::/32"} {
+		if _, n, _ := net.ParseCIDR(cidr); n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+func contains(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
