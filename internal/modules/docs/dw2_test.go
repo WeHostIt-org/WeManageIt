@@ -148,6 +148,9 @@ func TestSearchHidesWhatYouCannotRead(t *testing.T) {
 	if _, err := h.m.DB.Exec(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,slug,title,body) SELECT gen_random_uuid(),1,$1,$2,'h'||g,'Hidden '||g,'zebra hidden' FROM generate_series(1,3000) g`, s.ID, secret.ID); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := indexPages(h.ctx, h.m.DB, `q.search IS NULL`); err != nil {
+		t.Fatal(err)
+	}
 	open := newPage(h, root, s.ID, "", "Open", "zebra in the open")
 	start := time.Now()
 	got := decode[[]SearchResult](t, h.call(reader, "GET", "/api/docs/search?q=zebra", nil, 200))
