@@ -184,6 +184,8 @@ pub struct AIAssistantHere {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIAssistantPrefs {
+    #[serde(rename = "finishInBackground", skip_serializing_if = "::std::option::Option::is_none")]
+    pub finish_in_background: ::std::option::Option<bool>,
     #[serde(rename = "hiddenPages", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden_pages: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
@@ -206,6 +208,10 @@ pub struct AIAssistantSettings {
     pub button_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "buttonMode")]
     pub button_mode: ::std::string::String,
+    #[serde(rename = "maxRunningPerson")]
+    pub max_running_person: i64,
+    #[serde(rename = "maxRunningTotal")]
+    pub max_running_total: i64,
     #[serde(rename = "redactLocal")]
     pub redact_local: bool,
     #[serde(rename = "replyTokens")]
@@ -228,6 +234,10 @@ pub struct AIAssistantSettingsInput {
     pub button_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "buttonMode")]
     pub button_mode: ::std::string::String,
+    #[serde(rename = "maxRunningPerson", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_running_person: ::std::option::Option<i64>,
+    #[serde(rename = "maxRunningTotal", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_running_total: ::std::option::Option<i64>,
     #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
     pub reason: ::std::option::Option<::std::string::String>,
     #[serde(rename = "redactLocal", skip_serializing_if = "::std::option::Option::is_none")]
@@ -305,6 +315,8 @@ pub struct AIAssistantStateLimitsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIAssistantStatePrefs {
+    #[serde(rename = "finishInBackground")]
+    pub finish_in_background: bool,
     #[serde(rename = "hiddenPages", skip_serializing_if = "::std::option::Option::is_none")]
     pub hidden_pages: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "model")]
@@ -345,6 +357,10 @@ pub struct AIAssistantStateSettings {
     pub button_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "buttonMode")]
     pub button_mode: ::std::string::String,
+    #[serde(rename = "maxRunningPerson")]
+    pub max_running_person: i64,
+    #[serde(rename = "maxRunningTotal")]
+    pub max_running_total: i64,
     #[serde(rename = "redactLocal")]
     pub redact_local: bool,
     #[serde(rename = "replyTokens")]

@@ -6222,7 +6222,7 @@ class Operations:
     def change_assistant_settings(self, body: Any) -> Any:
         """Change the assistant settings.
 
-        buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000) and redactLocal. Current version required (409). Audited (ai.assistant.update).
+        buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000), redactLocal, maxRunningPerson (1–10, default 2) and maxRunningTotal (1–1,000, default 20): replies running at once. Current version required (409). Audited (ai.assistant.update).
 
         ``PUT /api/ai/assistant/settings`` · requires administrator.
         Body schema: ``AIAssistantSettingsInput`` in the OpenAPI contract.
@@ -6232,7 +6232,7 @@ class Operations:
     def change_your_assistant_preferences(self, body: Any) -> Any:
         """Change your assistant preferences.
 
-        Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, and a preferred provider and model.
+        Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, finishInBackground (a reply goes on and is stored when the page closes; off, it ends) and a preferred provider and model.
 
         ``PUT /api/ai/assistant/prefs`` · requires any role.
         Body schema: ``AIAssistantPrefs`` in the OpenAPI contract.

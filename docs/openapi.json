@@ -347,6 +347,9 @@
       "AIAssistantPrefs": {
         "additionalProperties": false,
         "properties": {
+          "finishInBackground": {
+            "type": "boolean"
+          },
           "hiddenPages": {
             "anyOf": [
               {
@@ -397,6 +400,12 @@
           "buttonMode": {
             "type": "string"
           },
+          "maxRunningPerson": {
+            "type": "integer"
+          },
+          "maxRunningTotal": {
+            "type": "integer"
+          },
           "redactLocal": {
             "type": "boolean"
           },
@@ -436,6 +445,12 @@
           },
           "buttonMode": {
             "type": "string"
+          },
+          "maxRunningPerson": {
+            "type": "integer"
+          },
+          "maxRunningTotal": {
+            "type": "integer"
           },
           "reason": {
             "type": "string"
@@ -556,6 +571,9 @@
           "prefs": {
             "additionalProperties": false,
             "properties": {
+              "finishInBackground": {
+                "type": "boolean"
+              },
               "hiddenPages": {
                 "anyOf": [
                   {
@@ -658,6 +676,12 @@
               },
               "buttonMode": {
                 "type": "string"
+              },
+              "maxRunningPerson": {
+                "type": "integer"
+              },
+              "maxRunningTotal": {
+                "type": "integer"
               },
               "redactLocal": {
                 "type": "boolean"
@@ -174710,7 +174734,7 @@
     },
     "/api/ai/assistant/conversations/{id}/messages": {
       "post": {
-        "description": "Streams the reply as server-sent events: turn (provider, model, local or cloud, redacted), text (pieces of the reply, placeholders restored), tool (a tool's state), request (a propose or act request waiting for an Approval), notice, error and done (the stored message and the conversation's requests). 403 when the assistant is not available on the page in context, or the AI policy refuses the provider (naming the policy); 409 while a reply is running. One turn at most per conversation; the kill switch and Stop end it. Audited (ai.call) with metadata only.",
+        "description": "Streams the reply as server-sent events: turn (provider, model, local or cloud, redacted), text (pieces of the reply, placeholders restored except inside links), tool (a tool's state), request (a propose or act request waiting for an Approval), notice, error and done (the stored message and the conversation's requests). 403 when the assistant is not available on the page in context, or the AI policy refuses the provider (naming the policy); 409 while a reply is running; 429 when the person or the installation has as many replies running as the settings allow. One turn at most per conversation; the kill switch, Stop, signing out, losing Use AI and (unless finishInBackground) closing the page end it. Audited (ai.call) with metadata only.",
         "operationId": "post_api_ai_assistant_conversations_id_messages",
         "parameters": [
           {
@@ -175126,7 +175150,7 @@
     },
     "/api/ai/assistant/prefs": {
       "put": {
-        "description": "Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, and a preferred provider and model.",
+        "description": "Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, finishInBackground (a reply goes on and is stored when the page closes; off, it ends) and a preferred provider and model.",
         "operationId": "put_api_ai_assistant_prefs",
         "parameters": [
           {
@@ -175269,7 +175293,7 @@
     },
     "/api/ai/assistant/settings": {
       "put": {
-        "description": "buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000) and redactLocal. Current version required (409). Audited (ai.assistant.update).",
+        "description": "buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000), redactLocal, maxRunningPerson (1–10, default 2) and maxRunningTotal (1–1,000, default 20): replies running at once. Current version required (409). Audited (ai.assistant.update).",
         "operationId": "put_api_ai_assistant_settings",
         "parameters": [
           {
