@@ -53,15 +53,21 @@ func newInstance(t *testing.T, ctx context.Context, raw, deno, name string, seed
 		t.Fatal(err)
 	}
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{seed}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	// The background work starts once the fields below are set: it reads
+	// them (the firewall's responses read Actions.APIBase).
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(app.Close)
 	srv := httptest.NewServer(app)
 	app.Actions.APIBase, app.Actions.Deno, app.Actions.DenoDir = srv.URL, deno, t.TempDir()
 	app.Jobs.PollInterval = 50 * time.Millisecond
 	app.Delivery.PushDelay = 200 * time.Millisecond
+	leaderCtx, stopLeader := context.WithCancel(context.Background())
+	t.Cleanup(stopLeader)
+	if err := app.StartLeader(leaderCtx); err != nil {
+		t.Fatal(err)
+	}
 	workerCtx, stop := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- app.Jobs.Run(workerCtx) }()

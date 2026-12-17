@@ -496,8 +496,11 @@ var hostScriptFlush = 300 * time.Millisecond
 
 func newHostScriptStream(out io.Writer, max int) *hostScriptStream {
 	s := &hostScriptStream{out: out, max: max, done: make(chan struct{})}
+	// Read here, not in the goroutine, which may start after the stream
+	// is done (and after a test has set the interval for the next one).
+	every := hostScriptFlush
 	go func() {
-		t := time.NewTicker(hostScriptFlush)
+		t := time.NewTicker(every)
 		defer t.Stop()
 		for {
 			select {
