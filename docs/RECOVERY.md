@@ -155,8 +155,9 @@ Each step may wait for steps in its stage or earlier ones, have a timeout and be
 
 A restore step restores **Next to the Original** by default: into a new directory on the target Server
 (`/var/lib/wemanageit/recovery/<run>/<step>-<attempt>`), overwriting nothing. **Replace the Original** first takes a
-safety backup with the step's backup policy, then restores the newest snapshot chosen when the step started (never the
-safety backup) over the original location; it is destructive.
+safety backup with the step's backup policy, then restores over the original location; it is destructive. The snapshot a
+restore step restores is chosen when the run starts: the policy's newest snapshot that no recovery safety backup made.
+Start Run shows it, the run keeps it on the step, and every attempt restores that same snapshot.
 
 A **Rollback Stage** runs only when someone rolls a run back; rollback stages come after the others and their steps
 wait only for other rollback steps. **Allow Parallel Runs** lets a plan have more than one active run. Steps refer to Credentials
@@ -216,8 +217,8 @@ a waiting publish; **Restore** brings an archived plan back.
 
 **Start Run** on a published plan opens what the run involves before anything happens: the version it runs, the steps
 that replace data and what each replaces, whether an Approval or a Change Calendar freeze holds it, and anything that
-stops it from starting (dry-run errors in the chosen environment, references you may not use, step types this edition
-cannot run, a run of the plan that is not over). Starting needs:
+stops it from starting (a published version changed in the database, dry-run errors in the chosen environment, references you may not use, step types this edition
+cannot run, a run of the plan that is not over), and the backup each restore step restores. Starting needs:
 
 - a **Reason**, the first entry of the run's record (no secrets);
 - the plan's name typed back when a step is destructive;
@@ -226,11 +227,14 @@ cannot run, a run of the plan that is not over). Starting needs:
 
 When the Recovery settings ask for an Approval, the run waits for someone else to approve it; whoever started it never
 approves it. A Change Calendar freeze that covers the plan's Servers holds the run. **Break-Glass**, for administrators
-and holders of `changes.override`, starts it at once without the Approval and during a freeze; it is recorded and
+and people who hold both `changes.override` and `recovery.approve`, starts it at once without the Approval and during a freeze; it is recorded and
 audited. Each execution a step starts still passes the Change Calendar on its own.
 
-A run copies the published version it runs, with its hash: publishing a newer version or archiving the plan never changes
-it, and a copy that no longer matches its hash is stopped. A plan has one run that is not over at a time unless it allows
+When a version is published, Core stores its hash, signed with a key Core holds; versions and run records cannot be
+changed or deleted in the database. A version whose stored definition no longer matches its signed hash cannot start, and
+a run whose version no longer matches is stopped. A run copies the published version it runs, with its hash: publishing a
+newer version or archiving the plan never changes it. Starting locks the plan until the run is recorded, so an archive or a
+new version cannot slip in between. A plan has one run that is not over at a time unless it allows
 parallel runs; two people starting at once get one run.
 
 ### How a run moves
@@ -244,14 +248,29 @@ step starts, never with a higher role than they had when they started the run: s
 their account or the use of what a step refers to stops the next step, which fails and says why. Steps that need an
 administrator's execution (most executions do) fail honestly when the person is not one.
 
-A step with a timeout that runs over it is asked to stop and marked failed, as it may have partly run. A manual step
+A step with a timeout that runs over it is asked to stop, through the delegation that started it, and marked failed, as it
+may have partly run. When it could not be stopped, the step says so and the run keeps an eye on it: no retry and no
+rollback starts until that work ends. A check step with nothing to check fails. A step whose start ends with an error that
+does not show the work did not begin waits for a person to decide, like an interrupted one.
+
+A step whose work comes in two parts (a restore over the original: the safety backup, then the restore) starts its second
+part as a new start: the run must still be running in the same mode, the claim is taken again, the person's rights are
+checked again, and a unique key makes sure the second part never starts twice; if it may already have started, a person
+decides.
+
+An approval step asks for an Approval that names nothing from the plan; the approver opens the run to see it. Only an
+Approval that was approved passes it: rejected, cancelled, expired or anything else fails the step, and **Retry** asks for
+a new Approval. The person who started the run never skips an approval step or marks it done; an administrator or a holder
+of `recovery.approve` may, with a reason and a recent sign-in, and it is audited. A manual step
 waits for its owner (or anyone who runs the plan, when it has none, or an administrator) to mark it **Done** or **Could
 Not Be Done**.
 
 Runs are kept in the database: a run goes on after Core restarts, and with several Cores each step is claimed by one
 of them at a time, with a fence so that a Core that lost its claim writes nothing. A step that Core stopped while
 starting is started again only when that is safe (wait, manual and check steps); any other may or may not have run, so it
-waits for a person to decide: **It Ran: Mark Done**, **It Did Not Run: Run Again** or **Mark Failed**. Each pass of the
+waits for a person to decide: **It Ran: Mark Done**, **It Did Not Run: Run Again** or **Mark Failed**. A run that waits for
+its Approval without one (Core stopped before asking) asks again. When someone cancels a run while a step is starting, a
+step whose work begins after all is asked to stop at once and says it may have started. Each pass of the
 engine looks at up to 50 runs, starts up to 10 steps and reads up to 25 per run, every few seconds.
 
 ### The run view
@@ -259,15 +278,22 @@ engine looks at up to 50 runs, starts up to 10 steps and reads up to 25 per run,
 **Backup & Recovery → Recovery Runs** lists the runs you can see. A run's page shows, at the top, the one thing to do
 next (wait, resume, decide, retry, complete a step, roll back, or nothing); the current step with its instructions and log
 link; the elapsed time against the tightest RTO of the plan's services and, per service, how long it took to come back
-(once every step naming it finished) against its RTO; every stage and step with its state, attempts, owner, times,
+(once every step naming it succeeded: a skipped step never counts as the service being back) against its RTO; every stage and step with its state, attempts, owner, times,
 message, log links and evidence; and the run's record of who did what and when, which is only ever added to.
 
-**Pause** stops new steps from starting; running steps finish. **Resume** goes on. **Skip** (with a reason) passes a
-step that has not run, failed or waits for a decision. **Retry** runs a failed step again; a destructive one needs its
+A run **Succeeded** only when every step succeeded or was skipped on purpose (by a person, or because its condition did
+not hold). A run that finished with steps skipped because of a failure, or an optional step that failed, is **Finished
+With Skipped Steps**. The page says when what it shows may be out of date, with **Reload**.
+
+**Pause** stops new steps from starting; running steps finish. **Resume** goes on in the run's mode: the plan, or its
+rollback. **Skip** (with a reason) passes a step that has not run, failed or waits for a decision; a manual step with a
+named owner is skipped only by that owner, an approver or an administrator. When a step fails, the steps waiting for it are
+skipped as **Skipped After a Failure**; a retry, a decision or a skip of the failed step looks at them again. **Retry** runs a failed step again; a destructive one needs its
 title typed back and a recent sign-in. **Cancel Run** (with a reason) stops what runs and says honestly what finished
 (cancelling undoes nothing; destructive steps are named as not undoable), what was stopped and may have partly run, and
-what never started. **Roll Back** runs the rollback stages after a run failed, needs someone or was cancelled; it needs a
-recent sign-in, and the plan's name typed back when a rollback step is destructive.
+what never started, for the plan's steps and its rollback steps alike; work that could not be stopped is named. **Roll
+Back** runs the rollback stages after a run failed, needs someone, finished with skipped steps or was cancelled, once no
+step still runs; it needs a recent sign-in, and the plan's name typed back when a rollback step is destructive.
 
 ### Run notifications
 
