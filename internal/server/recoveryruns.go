@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -54,6 +55,9 @@ func (s recoveryRunSources) wire(m *recovery.Module) {
 		return u, err == nil
 	}
 	m.StepUp = s.auth.Recent
+	if s.policies != nil && s.has("backuppolicies") {
+		m.Snapshot = s.recoverySnapshot
+	}
 	if s.notify != nil && s.has("notify") {
 		m.Notify = func(ctx context.Context, n recovery.Notice) {
 			// Notifications name no plan, step or service: whoever reads them
@@ -85,7 +89,7 @@ func (s recoveryRunSources) wire(m *recovery.Module) {
 	if s.approvals != nil && s.has("approvals") {
 		m.OpenRunApproval = func(ctx context.Context, q recovery.RunApprovalRequest) (string, error) {
 			a, err := s.approvals.Open(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: "recovery-run", RunID: q.RunID, Key: "start-" + q.RunID,
-				Title: "Start recovery run of " + q.PlanName, Description: "Reason: " + q.Reason, RequireAuth: true, DisallowSelf: true, Groups: q.Groups, StartedBy: q.StartedBy})
+				Title: recovery.RunApprovalTitle, Description: recovery.ApprovalDescription(q.RunID), RequireAuth: true, DisallowSelf: true, Groups: q.Groups, StartedBy: q.StartedBy})
 			return a.ID, err
 		}
 		m.CancelRunApproval = func(ctx context.Context, runID string) {
@@ -142,17 +146,26 @@ func (s recoveryRunSources) follow(ctx context.Context, ref string) recovery.Out
 	return recovery.Outcome{State: "failed", Message: message}
 }
 
-// cancelJob stops an execution the run started, as the person who runs it
-// (only administrators cancel executions: a step another person started
-// keeps running and says so).
-func (s recoveryRunSources) cancelJob(ctx context.Context, u platform.User, ref string) {
+// cancelJob stops an execution the run started, under the delegation that
+// queued it (as the person the run runs as), and says honestly whether it
+// stopped: a running execution only ends at its next safe point, so until
+// it does it counts as not stopped.
+func (s recoveryRunSources) cancelJob(ctx context.Context, u platform.User, ref string) recovery.Stop {
 	kind, id, _ := strings.Cut(ref, ":")
 	if kind != "job" && kind != "flow" {
-		return
+		return recovery.Stop{Stopped: true}
 	}
-	if _, err := s.queue.Cancel(ctx, u, id); err != nil && !errors.Is(err, jobs.ErrFinished) {
+	j, err := s.queue.CancelStarted(ctx, u, id)
+	switch {
+	case errors.Is(err, jobs.ErrFinished):
+		return recovery.Stop{Stopped: true, Message: "it had already finished"}
+	case err != nil:
 		slog.WarnContext(ctx, "Recovery: could not stop an execution", "job", id, "error", err)
+		return recovery.Stop{Message: "the stop request failed: " + err.Error()}
+	case j.State == "cancelled":
+		return recovery.Stop{Stopped: true}
 	}
+	return recovery.Stop{Message: "a stop was requested; the execution ends at its next safe point"}
 }
 
 func stringArgs(in map[string]string) map[string]any {
@@ -196,8 +209,8 @@ func (e itemExecutor) Poll(ctx context.Context, _ recovery.Work, ref string) (re
 	return e.s.follow(ctx, ref), nil
 }
 
-func (e itemExecutor) Cancel(ctx context.Context, w recovery.Work, ref string) {
-	e.s.cancelJob(ctx, w.User, ref)
+func (e itemExecutor) Cancel(ctx context.Context, w recovery.Work, ref string) recovery.Stop {
+	return e.s.cancelJob(ctx, w.User, ref)
 }
 
 // runbookExecutor starts a Runbook run through the Runbooks API as the
@@ -243,34 +256,54 @@ func (e runbookExecutor) Poll(ctx context.Context, _ recovery.Work, ref string) 
 }
 
 // Cancel leaves a Runbook run to its people: they abandon it in Runbooks.
-func (runbookExecutor) Cancel(context.Context, recovery.Work, string) {}
+// It says so, and the run keeps the Runbook run in view until it ends.
+func (runbookExecutor) Cancel(context.Context, recovery.Work, string) recovery.Stop {
+	return recovery.Stop{Message: "a Runbook run is left to its people: abandon it in Runbooks"}
+}
 
 // restoreRef is where a restore step stands: the snapshot it restores
-// (chosen when it starts, before any safety backup), and its executions.
+// (chosen when the run started, the same for every attempt), and its
+// executions.
 type restoreRef struct {
 	Phase    string `json:"phase"` // restore, safety, queue
 	Snapshot string `json:"snapshot"`
 	Job      string `json:"job"`
 	Safety   string `json:"safety,omitempty"`
-	Key      string `json:"key,omitempty"`
 }
 
-// restoreExecutor restores a backup policy's newest snapshot through the
-// Backups restore code. Alongside (the default) restores into a new
-// directory next to the original; replace takes a safety backup with the
-// policy first, then restores over the original location through a
+// recoverySnapshot chooses the snapshot a restore step restores: the
+// policy's newest one that no safety backup of a recovery run made.
+func (s recoveryRunSources) recoverySnapshot(ctx context.Context, _ platform.User, policyID string) (string, string, error) {
+	var id, snap string
+	var at time.Time
+	err := s.db.QueryRow(ctx, `SELECT s.id::text,s.snapshot,s.time FROM backup_snapshots s
+ WHERE s.policy_id::text=$1 AND s.repository_id IS NOT NULL
+ AND NOT EXISTS(SELECT 1 FROM backup_runs b WHERE b.trigger='recovery' AND (b.id=s.run_id OR b.job_id IS NOT NULL AND b.job_id=s.job_id))
+ ORDER BY s.time DESC LIMIT 1`, policyID).Scan(&id, &snap, &at)
+	if err != nil {
+		return "", "", err
+	}
+	return id, snap[:min(8, len(snap))] + " of " + at.UTC().Format("2006-01-02 15:04 UTC"), nil
+}
+
+// restoreExecutor restores the snapshot chosen when the run started
+// through the Backups restore code. Alongside (the default) restores into
+// a new directory next to the original; replace takes a safety backup with
+// the policy first, then restores over the original location through a
 // reviewed restore plan.
 type restoreExecutor struct{ s recoveryRunSources }
 
 func (e restoreExecutor) Start(ctx context.Context, w recovery.Work) (recovery.Outcome, error) {
 	if w.Server == "" {
-		return recovery.Outcome{}, errors.New("Choose the Server to restore on: the step's target, or a service with a Server")
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("Choose the Server to restore on: the step's target, or a service with a Server"))
 	}
-	var snapID, snapshot, repo string
-	err := e.s.db.QueryRow(ctx, `SELECT id::text,snapshot,repository_id::text FROM backup_snapshots WHERE policy_id::text=$1 AND repository_id IS NOT NULL ORDER BY time DESC LIMIT 1`,
-		w.Step.Backup).Scan(&snapID, &snapshot, &repo)
-	if err != nil {
-		return recovery.Outcome{}, errors.New("The backup policy has no snapshot to restore")
+	if w.Snapshot == "" {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("No backup was chosen for this restore when the run started"))
+	}
+	var snapshot, repo string
+	if err := e.s.db.QueryRow(ctx, `SELECT snapshot,repository_id::text FROM backup_snapshots WHERE id::text=$1 AND policy_id::text=$2 AND repository_id IS NOT NULL`,
+		w.Snapshot, w.Step.Backup).Scan(&snapshot, &repo); err != nil {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("The backup chosen when the run started is no longer in the catalog"))
 	}
 	ctx = platform.WithChangeOrigin(ctx, platform.OriginManual)
 	short := snapshot[:min(8, len(snapshot))]
@@ -278,26 +311,26 @@ func (e restoreExecutor) Start(ctx context.Context, w recovery.Work) (recovery.O
 		target := fmt.Sprintf("%s/%s/%s-%d", recoveryRestoreRoot, w.RunID, w.StepID, w.Attempt)
 		p, err := e.s.policies.PrepareRestore(ctx, repo, backuppolicies.RestoreInput{EnvironmentID: w.Server, Snapshot: snapshot, Target: target})
 		if err != nil {
-			return recovery.Outcome{}, err
+			return recovery.Outcome{}, recovery.NotStarted(err)
 		}
 		j, err := e.s.queue.Enqueue(ctx, w.User, p.Kind, p.Resource, p.Label, p.Payload)
 		if err != nil {
 			return recovery.Outcome{}, err
 		}
-		ref, _ := json.Marshal(restoreRef{Phase: "restore", Snapshot: snapID, Job: j.ID})
+		ref, _ := json.Marshal(restoreRef{Phase: "restore", Snapshot: w.Snapshot, Job: j.ID})
 		return recovery.Outcome{State: "running", Ref: string(ref), Link: jobLink(j.ID), Message: "Restoring snapshot " + short + " next to the original, into " + target,
 			Evidence: []recovery.Evidence{{Kind: "restore", Text: "Snapshot " + short + " restores into " + target + "; the original is not touched", Link: jobLink(j.ID)}}}, nil
 	}
 	// Over the original: a safety backup first, with the policy's own run.
 	p, err := e.s.policies.Prepare(ctx, w.Step.Backup, "recovery")
 	if err != nil {
-		return recovery.Outcome{}, err
+		return recovery.Outcome{}, recovery.NotStarted(err)
 	}
 	j, err := e.s.queue.Enqueue(ctx, w.User, p.Kind, p.Resource, p.Label, p.Payload)
 	if err != nil {
 		return recovery.Outcome{}, err
 	}
-	ref, _ := json.Marshal(restoreRef{Phase: "safety", Snapshot: snapID, Safety: j.ID})
+	ref, _ := json.Marshal(restoreRef{Phase: "safety", Snapshot: w.Snapshot, Safety: j.ID})
 	return recovery.Outcome{State: "running", Ref: string(ref), Link: jobLink(j.ID), Message: "Taking a safety backup before restoring snapshot " + short + " over the original",
 		Evidence: []recovery.Evidence{{Kind: "safety-backup", Text: "Safety backup before the restore", Link: jobLink(j.ID)}}}, nil
 }
@@ -316,21 +349,17 @@ func (e restoreExecutor) Poll(ctx context.Context, w recovery.Work, raw string) 
 		case "failed":
 			return recovery.Outcome{State: "failed", Message: "The safety backup failed, so nothing was restored: " + out.Message}, nil
 		}
-		// The next pass queues the restore: the key written now finds it
-		// again if Core stops in between, so it is never queued twice.
-		ref.Phase, ref.Key = "queue", fmt.Sprintf("recovery run %s step %s attempt %d", w.RunID, w.StepID, w.Attempt)
+		// The restore over the original is a new start: the engine checks
+		// the run, the runner and its claim again, takes the start's unique
+		// key and then calls Continue.
+		ref.Phase = "queue"
 		next, _ := json.Marshal(ref)
-		return recovery.Outcome{State: "running", Ref: string(next), Message: "Safety backup done; restoring over the original next",
+		return recovery.Outcome{State: "continue", Ref: string(next), Message: "Safety backup done; restoring over the original next",
 			Evidence: []recovery.Evidence{{Kind: "safety-backup", Text: "Safety backup finished", Link: jobLink(ref.Safety)}}}, nil
 	case "queue":
-		job, err := e.queueReplace(ctx, w, ref)
-		if err != nil {
-			return recovery.Outcome{State: "failed", Message: err.Error()}, nil
-		}
-		ref.Phase, ref.Job = "restore", job
-		next, _ := json.Marshal(ref)
-		return recovery.Outcome{State: "running", Ref: string(next), Link: jobLink(job), Message: "Restoring over the original",
-			Evidence: []recovery.Evidence{{Kind: "restore", Text: "Restore over the original location queued", Link: jobLink(job)}}}, nil
+		// Core stopped between the safety backup and the restore: the
+		// engine's start key says whether the restore may have started.
+		return recovery.Outcome{State: "continue", Ref: raw}, nil
 	}
 	out := e.s.follow(ctx, "job:"+ref.Job)
 	if out.State == "succeeded" {
@@ -340,63 +369,67 @@ func (e restoreExecutor) Poll(ctx context.Context, w recovery.Work, raw string) 
 	return out, nil
 }
 
-// queueReplace plans and queues the restore over the original location
-// once: a plan made for this step's attempt is found again by its key.
-func (e restoreExecutor) queueReplace(ctx context.Context, w recovery.Work, ref restoreRef) (string, error) {
-	by := w.User.Username + " (" + ref.Key + ")"
-	var id, status, digest string
-	var job *string
-	err := e.s.db.QueryRow(ctx, `SELECT id::text,status,digest,job_id::text FROM backup_restore_plans WHERE created_by=$1 ORDER BY expires_at DESC LIMIT 1`, by).Scan(&id, &status, &digest, &job)
-	if err == nil && status != "planned" {
-		if job == nil {
-			return "", errors.New("The restore plan for this step already ran; check Executions")
-		}
-		return *job, nil
+// Continue queues the restore over the original location, once: the
+// engine took this start's unique key first.
+func (e restoreExecutor) Continue(ctx context.Context, w recovery.Work, raw string) (recovery.Outcome, error) {
+	var ref restoreRef
+	if err := json.Unmarshal([]byte(raw), &ref); err != nil || ref.Phase != "queue" {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("The restore's record is not readable"))
+	}
+	if ref.Snapshot != w.Snapshot || w.Snapshot == "" {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("The backup to restore is not the one chosen when the run started"))
 	}
 	ctx = platform.WithChangeOrigin(ctx, platform.OriginManual)
+	by := fmt.Sprintf("%s (recovery run %s step %s attempt %d)", w.User.Username, w.RunID, w.StepID, w.Attempt)
+	p, _, err := e.s.policies.PlanRestore(ctx, backuppolicies.RestorePlanInput{SnapshotID: ref.Snapshot, Destination: "original", Overwrite: "always",
+		EnvironmentID: w.Server, ConfirmServer: ""}, by)
 	if err != nil {
-		p, _, err := e.s.policies.PlanRestore(ctx, backuppolicies.RestorePlanInput{SnapshotID: ref.Snapshot, Destination: "original", Overwrite: "always",
-			EnvironmentID: w.Server, ConfirmServer: ""}, by)
-		if err != nil {
-			return "", err
-		}
-		id, digest = p.ID, p.Digest
+		return recovery.Outcome{}, recovery.NotStarted(err)
 	}
 	// The person typed the plan's name and signed in again to start a run
-	// with this destructive step: that stands for the restore's own
-	// confirmation.
-	p, err := e.s.policies.LoadPlan(ctx, id)
+	// with this destructive step, and saw the backup it restores: that
+	// stands for the restore's own confirmation.
+	loaded, err := e.s.policies.LoadPlan(ctx, p.ID)
 	if err != nil {
-		return "", err
+		return recovery.Outcome{}, recovery.NotStarted(err)
 	}
-	j, code, err := e.s.policies.QueuePlan(ctx, w.User, id, digest, p.Confirm)
+	j, code, err := e.s.policies.QueuePlan(ctx, w.User, p.ID, p.Digest, loaded.Confirm)
 	if err != nil {
-		if code == 0 {
-			return "", fmt.Errorf("Could not queue the restore: %w", err)
+		if code != 0 {
+			return recovery.Outcome{}, recovery.NotStarted(err)
 		}
-		return "", err
+		return recovery.Outcome{}, fmt.Errorf("Could not queue the restore: %w", err)
 	}
-	return j.ID, nil
+	ref.Phase, ref.Job = "restore", j.ID
+	next, _ := json.Marshal(ref)
+	return recovery.Outcome{State: "running", Ref: string(next), Link: jobLink(j.ID), Message: "Restoring over the original",
+		Evidence: []recovery.Evidence{{Kind: "restore", Text: "Restore over the original location queued", Link: jobLink(j.ID)}}}, nil
 }
 
-func (e restoreExecutor) Cancel(ctx context.Context, w recovery.Work, raw string) {
+func (e restoreExecutor) Cancel(ctx context.Context, w recovery.Work, raw string) recovery.Stop {
 	var ref restoreRef
 	if json.Unmarshal([]byte(raw), &ref) != nil {
-		return
+		return recovery.Stop{Message: "the restore's record is not readable"}
 	}
+	out := recovery.Stop{Stopped: true}
 	for _, j := range []string{ref.Safety, ref.Job} {
-		if j != "" {
-			e.s.cancelJob(ctx, w.User, "job:"+j)
+		if j == "" {
+			continue
+		}
+		if st := e.s.cancelJob(ctx, w.User, "job:"+j); !st.Stopped {
+			out = st
 		}
 	}
+	return out
 }
 
 // checkExecutor checks that the step's Server answers through its agent.
+// A check with nothing to check fails.
 type checkExecutor struct{ s recoveryRunSources }
 
 func (e checkExecutor) Start(ctx context.Context, w recovery.Work) (recovery.Outcome, error) {
 	if w.Server == "" {
-		return recovery.Outcome{State: "succeeded", Message: "Nothing to check: the step names no Server"}, nil
+		return recovery.Outcome{State: "failed", Message: "Nothing to check: the step names no Server"}, nil
 	}
 	if !e.s.agents.Online(ctx, w.Server) {
 		return recovery.Outcome{State: "failed", Message: "The Server's agent does not answer"}, nil
@@ -409,17 +442,21 @@ func (e checkExecutor) Poll(ctx context.Context, w recovery.Work, _ string) (rec
 	return e.Start(ctx, w)
 }
 
-func (checkExecutor) Cancel(context.Context, recovery.Work, string) {}
+func (checkExecutor) Cancel(context.Context, recovery.Work, string) recovery.Stop {
+	return recovery.Stop{Stopped: true}
+}
 
 // approvalExecutor asks Approvals and waits for the answer.
 type approvalExecutor struct{ s recoveryRunSources }
 
+// Start asks for a new Approval for each attempt; its title and
+// description name nothing from the plan.
 func (e approvalExecutor) Start(ctx context.Context, w recovery.Work) (recovery.Outcome, error) {
 	a, err := e.s.approvals.Open(ctx, approvals.Request{WorkspaceID: workspaces.DefaultID, Kind: "recovery-step", RunID: w.RunID + "/" + w.StepID,
-		Key: fmt.Sprintf("step-%s-%s-%d", w.RunID, w.StepID, w.Attempt), Title: w.Step.Title, Description: w.Step.Instructions, RequireAuth: true,
+		Key: fmt.Sprintf("step-%s-%s-%d", w.RunID, w.StepID, w.Attempt), Title: recovery.StepApprovalTitle, Description: recovery.ApprovalDescription(w.RunID), RequireAuth: true,
 		DisallowSelf: true, Groups: w.Groups, StartedBy: w.User})
 	if err != nil {
-		return recovery.Outcome{}, err
+		return recovery.Outcome{}, recovery.NotStarted(err)
 	}
 	return recovery.Outcome{State: "running", Ref: a.ID, Link: "#Approvals", Message: "Waiting for the Approval"}, nil
 }
@@ -429,19 +466,12 @@ func (e approvalExecutor) Poll(ctx context.Context, _ recovery.Work, ref string)
 	if err != nil {
 		return recovery.Outcome{}, err
 	}
-	switch a.State {
-	case "approved":
-		return recovery.Outcome{State: "succeeded", Message: "Approved by " + a.Responder}, nil
-	case "rejected":
-		return recovery.Outcome{State: "failed", Message: "Rejected by " + a.Responder}, nil
-	case "cancelled":
-		return recovery.Outcome{State: "failed", Message: "The Approval was cancelled"}, nil
-	}
-	return recovery.Outcome{State: "running"}, nil
+	return recovery.ApprovalOutcome(a.State, a.Responder), nil
 }
 
-func (e approvalExecutor) Cancel(ctx context.Context, w recovery.Work, _ string) {
+func (e approvalExecutor) Cancel(ctx context.Context, w recovery.Work, _ string) recovery.Stop {
 	e.s.approvals.Close(ctx, "recovery-step", w.RunID+"/"+w.StepID)
+	return recovery.Stop{Stopped: true}
 }
 
 // notifyExecutor sends the step's message as a Recovery Plan Message
@@ -459,4 +489,6 @@ func (e notifyExecutor) Poll(context.Context, recovery.Work, string) (recovery.O
 	return recovery.Outcome{State: "succeeded"}, nil
 }
 
-func (notifyExecutor) Cancel(context.Context, recovery.Work, string) {}
+func (notifyExecutor) Cancel(context.Context, recovery.Work, string) recovery.Stop {
+	return recovery.Stop{Stopped: true}
+}
