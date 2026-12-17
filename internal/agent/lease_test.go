@@ -142,8 +142,10 @@ func TestSlowRenewalsAreWaitedFor(t *testing.T) {
 	<-done
 }
 
-// TestConfirm: nothing runs before Core confirmed the task to this process;
-// a Core from before leases (404) counts as a confirmation.
+// TestConfirm: nothing runs before Core confirmed the task to this process.
+// Every Core has the lease operation, so a 404 (from a proxy in front of
+// Core) confirms nothing, and neither does it renew a lease: a review's
+// proof was a task confirmed, and renewed for ever, on nothing but 404s.
 func TestConfirm(t *testing.T) {
 	shortLease(t)
 	var status atomic.Int32
@@ -161,7 +163,7 @@ func TestConfirm(t *testing.T) {
 	for _, tc := range []struct {
 		status int
 		ok     bool
-	}{{200, true}, {404, true}, {410, false}, {503, false}} {
+	}{{200, true}, {404, false}, {410, false}, {503, false}} {
 		status.Store(int32(tc.status))
 		err := c.confirm(ctx, "task-1")
 		if (err == nil) != tc.ok || (!tc.ok && !errors.Is(err, errNotConfirmed)) {
@@ -257,5 +259,29 @@ func TestDuplicateTaskIgnored(t *testing.T) {
 	}
 	if err := c.acceptTask(task); err != errDuplicateTask {
 		t.Fatalf("offered again: %v", err)
+	}
+}
+
+// TestLeaseNotRenewedBy404: a lease answered only 404 stops the work after
+// the grace.
+func TestLeaseNotRenewedBy404(t *testing.T) {
+	shortLease(t)
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "404 page not found", http.StatusNotFound)
+	}))
+	defer core.Close()
+	c := testClient(t, nil)
+	c.config.Core, c.http = core.URL, core.Client()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); c.lease(ctx, cancel, "task-1") }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("404s kept the work going")
+	}
+	if ctx.Err() == nil {
+		t.Fatal("not canceled")
 	}
 }

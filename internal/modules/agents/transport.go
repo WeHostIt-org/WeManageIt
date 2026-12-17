@@ -679,10 +679,11 @@ func (p *pending) reofferable() bool {
 }
 
 // unknownOutcome ends the task with its outcome unknown. Unless it only
-// reads, the same operation on its server then waits (awaitDoubt) until
-// the agent reports on it or h.lease is over. m.mu must be held.
+// reads, or is a terminal (whose session ended with its connection), the
+// same operation on its server then waits (awaitDoubt) until the agent
+// reports on it or h.lease is over. m.mu must be held.
 func (m *Module) unknownOutcome(p *pending, h handover, why string) {
-	if !readOnlyTask(p.task) {
+	if !readOnlyTask(p.task) && p.task.Kind != "terminal" {
 		if m.doubts == nil {
 			m.doubts, m.doubtOf = map[string]time.Time{}, map[string]string{}
 		}
@@ -696,7 +697,24 @@ func (m *Module) unknownOutcome(p *pending, h handover, why string) {
 // doubtKey identifies an operation on a server: the same kind with the
 // same target.
 func doubtKey(agent string, t agentprotocol.Task) string {
-	return strings.Join([]string{agent, t.Kind, t.Method, t.Action, t.Project, t.Path}, "\x00")
+	body := sha256.Sum256(t.Body)
+	return strings.Join([]string{agent, t.Tenant, t.Kind, t.Method, t.Action, t.Project, t.Path, hex.EncodeToString(body[:])}, "\x00")
+}
+
+// sweepDoubts drops doubts whose time is over, and the task IDs that
+// pointed to them. m.mu must be held.
+func (m *Module) sweepDoubts() {
+	now := time.Now()
+	for key, until := range m.doubts {
+		if !now.Before(until) {
+			delete(m.doubts, key)
+		}
+	}
+	for id, key := range m.doubtOf {
+		if _, ok := m.doubts[key]; !ok {
+			delete(m.doubtOf, id)
+		}
+	}
 }
 
 // heardLate records a lease (done false) or a final result (done true)
@@ -763,6 +781,7 @@ func (p *pending) heardFrom() {
 func (m *Module) supervise(p *pending, h handover) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.sweepDoubts()
 	if p.ctx.Err() != nil {
 		return
 	}
@@ -810,9 +829,13 @@ func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, resul
 	m.mu.Lock()
 	p := m.tasks[result.ID]
 	mine := p != nil && p.agent == id && p.instance == clip(result.Instance, 64)
-	if mine {
+	// An older agent's refusal of a task ID it already accepted (below)
+	// says it has the task, except for a terminal: its confirmation is
+	// its WebSocket alone.
+	refusal := result.Sequence == 0 && strings.Contains(result.Error, duplicateRefusal)
+	if mine && !(refusal && p.task.Kind == "terminal") {
 		p.heardFrom()
-	} else {
+	} else if !mine {
 		m.heardLate(id, result.ID, result.Done || result.Error != "")
 	}
 	m.mu.Unlock()
@@ -824,7 +847,7 @@ func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, resul
 	// already accepted with this error. It still has the task (or had it):
 	// that is an acknowledgement, not the task's result, and the lease
 	// decides what happens next.
-	if result.Sequence == 0 && strings.Contains(result.Error, duplicateRefusal) {
+	if refusal {
 		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return
 	}

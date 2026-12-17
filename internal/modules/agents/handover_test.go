@@ -260,6 +260,18 @@ func TestHandoverMatrix(t *testing.T) {
 
 		t.Run(g.String()+"/slow core", func(t *testing.T) {
 			s.t, s.runs = t, map[string]int{}
+			// A lease bound far beyond the late lease, so that a loaded
+			// runner cannot make Core give up on it.
+			wide := testHandover
+			wide.lease = 10 * time.Second
+			m.mu.Lock()
+			m.handover = wide
+			m.mu.Unlock()
+			defer func() {
+				m.mu.Lock()
+				m.handover = testHandover
+				m.mu.Unlock()
+			}()
 			done := runOp(m, s.identity.ID, project("slow"))
 			o := s.serveUntil(done, func(task agentprotocol.Task) {
 				if !s.accept(task) {
@@ -582,4 +594,66 @@ type goneOnWrite struct {
 func (w *goneOnWrite) Write(b []byte) (int, error) {
 	w.gone()
 	return w.ResponseRecorder.Write(b)
+}
+
+// TestDoubtKey: an operation that ended with its outcome unknown holds up
+// the same operation on that server, not a different one of the same kind
+// (another backup, another Host Script) or another tenant's; a terminal
+// holds up nothing. (A review's proof: the key ignored the task's body.)
+func TestDoubtKey(t *testing.T) {
+	m := &Module{handover: handover{timeout: time.Second, offers: 4, lease: 2 * time.Second, every: 20 * time.Millisecond}}
+	h := m.bounds()
+	for _, c := range []struct{ kind, first, other string }{
+		{"terminal", `{"Mode":"shell"}`, `{"Mode":"exec","Container":"web"}`},
+		{"backup", `{"volume":"db"}`, `{"volume":"media"}`},
+		{agentprotocol.HostScriptTask, `{"name":"a"}`, `{"name":"b"}`},
+	} {
+		ctx, cancel := context.WithCancelCause(context.Background())
+		first := agentprotocol.Task{ID: "t-" + c.kind, Kind: c.kind, Body: json.RawMessage(c.first)}
+		p := &pending{agent: "srv", task: first, ctx: ctx, cancel: func() { cancel(nil) }, fail: cancel, acked: true, delivered: true}
+		m.offline(p, h) // the server went offline during it
+		held := func(task agentprotocol.Task) bool {
+			wait, stop := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer stop()
+			return m.awaitDoubt(wait, "srv", task) != nil
+		}
+		if held(agentprotocol.Task{Kind: c.kind, Body: json.RawMessage(c.other)}) {
+			t.Errorf("%s: a different %s on the same server was held up", c.kind, c.kind)
+		}
+		if held(agentprotocol.Task{Kind: c.kind, Body: json.RawMessage(c.first), Tenant: "7"}) {
+			t.Errorf("%s: another tenant's was held up", c.kind)
+		}
+		if same := held(agentprotocol.Task{Kind: c.kind, Body: json.RawMessage(c.first)}); same != (c.kind != "terminal") {
+			t.Errorf("%s: the same operation held up: %v", c.kind, same)
+		}
+	}
+}
+
+// TestDoubtsSwept: the supervisor drops doubts whose time is over, and
+// their task IDs.
+func TestDoubtsSwept(t *testing.T) {
+	m := &Module{doubts: map[string]time.Time{"old": time.Now().Add(-time.Second), "new": time.Now().Add(time.Hour)}, doubtOf: map[string]string{"a": "old", "b": "new"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	m.supervise(&pending{ctx: ctx}, testHandover)
+	if len(m.doubts) != 1 || len(m.doubtOf) != 1 || m.doubtOf["b"] != "new" {
+		t.Fatalf("doubts %v, by task %v", m.doubts, m.doubtOf)
+	}
+}
+
+// TestTerminalRefusalIsNoConfirmation: an older agent's refusal of a task
+// ID it already accepted confirms the task, except a terminal's, which
+// only its WebSocket confirms.
+func TestTerminalRefusalIsNoConfirmation(t *testing.T) {
+	for _, kind := range []string{"terminal", "compose"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		p := &pending{agent: "srv", task: agentprotocol.Task{ID: "t", Kind: kind}, ctx: ctx, cancel: cancel, delivered: true}
+		m := &Module{tasks: map[string]*pending{"t": p}}
+		w := httptest.NewRecorder()
+		m.result(w, httptest.NewRequest("POST", "/agent/v1/result", nil), "srv", agentprotocol.Result{ID: "t", Status: 403, Error: "The agent refused this task: " + duplicateRefusal, Done: true})
+		cancel()
+		if w.Code != 200 || p.acked != (kind != "terminal") {
+			t.Fatalf("%s: %d, confirmed %v", kind, w.Code, p.acked)
+		}
+	}
 }

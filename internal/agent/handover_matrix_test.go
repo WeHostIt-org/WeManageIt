@@ -159,12 +159,14 @@ func serveOld(t *testing.T, core *httptest.Server, state string) (stop func()) {
 }
 
 // TestNewAgentWithOlderCore runs the agent against a Core from before safe
-// re-offers (with and without leases) through a lost poll answer, a slow
+// re-offers through a lost poll answer, a slow
 // Core, a lost final result, an agent restart and a Core restart: a task
 // never runs twice, and a task Core no longer has is not started.
 func TestNewAgentWithOlderCore(t *testing.T) {
 	shortLease(t)
-	for _, leases := range []bool{true, false} {
+	// Every Core since 1.0 has leases; one without (404) is a proxy, tested
+	// in TestLeaseNotRenewedBy404.
+	for _, leases := range []bool{true} {
 		name := "without leases"
 		if leases {
 			name = "with leases"

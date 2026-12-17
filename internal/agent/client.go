@@ -1053,8 +1053,9 @@ func (c *Client) renewLease(ctx context.Context, id string, renewed time.Time) (
 }
 
 // confirm sends a task's first lease and waits for Core to confirm it to
-// this process. A Core from before leases (404) never offers a task again.
-// Without a confirmation, nothing of the task runs: Core ended it (410:
+// this process. Every Core has the lease operation, so a 404 comes from
+// something in front of Core (a proxy while Core restarts) and confirms
+// nothing. Without a confirmation, nothing of the task runs: Core ended it (410:
 // it was canceled, or offered to another process of this agent), or none
 // got through for leaseGrace, and Core may offer it again.
 func (c *Client) confirm(ctx context.Context, id string) error {
@@ -1062,7 +1063,7 @@ func (c *Client) confirm(ctx context.Context, id string) error {
 	for {
 		status, err := c.renewLease(ctx, id, start)
 		switch {
-		case err == nil, status == http.StatusNotFound:
+		case err == nil:
 			return nil
 		case ctx.Err() != nil:
 			return ctx.Err()
@@ -1088,7 +1089,7 @@ func (c *Client) lease(ctx context.Context, cancel context.CancelFunc, id string
 		switch {
 		case ctx.Err() != nil:
 			return
-		case err == nil, status == http.StatusNotFound:
+		case err == nil:
 			renewed = time.Now()
 		case status == http.StatusGone:
 			slog.WarnContext(ctx, "Core ended the operation; stopping it", "task_id", id)
