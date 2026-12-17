@@ -481,8 +481,16 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	// AI clients never open an interactive session: no container or pod
 	// exec, kubectl, plugin console or terminal. Such sessions may have to
 	// be recorded, and an AI client could not be.
-	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && sessionPath(path) {
-		return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI {
+		if sessionPath(path) {
+			return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
+		}
+		// Recovery runs and drills are started, approved and decided by
+		// people only, and no AI client answers an Approval; Docs page actions (running a live block, making a
+		// Runbook from a page) are a person's too.
+		if method != "GET" && personOnly(path) {
+			return errors.New("AI clients cannot start, approve or decide recovery runs or drills, or use Docs page actions")
+		}
 	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
@@ -1020,6 +1028,13 @@ type apiError struct {
 }
 
 func (e apiError) Error() string { return e.msg }
+
+// personOnly says whether a changing API call is for people only.
+func personOnly(path string) bool {
+	p, _, _ := strings.Cut(path, "?")
+	return strings.HasPrefix(p, "/api/recovery/") || p == "/api/recovery" || strings.HasPrefix(p, "/api/approvals/") || strings.HasPrefix(p, "/api/docs/live") ||
+		(strings.HasPrefix(p, "/api/docs/pages/") && strings.HasSuffix(p, "/runbook"))
+}
 
 // sessionPath says whether an API path opens an interactive session.
 func sessionPath(path string) bool {

@@ -213,6 +213,10 @@ A plan holds references, never rights. When plans run (a later release), each st
 runs the plan, at run time, and refused if they may not use what it refers to.
 Inside tenants, Recovery is closed for now.
 
+### AI Clients and the Assistant
+
+AI clients and the assistant never start, approve, decide, pause, cancel or roll back recovery runs or drills, and never change plans or objectives: those calls are refused through MCP whatever the person's rights. A run's approvals and decisions are always a person's.
+
 ## API
 
 `GET /api/recovery/overview`, `GET /api/recovery/services`, `PUT /api/recovery/objectives`,

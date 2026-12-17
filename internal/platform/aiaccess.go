@@ -24,6 +24,10 @@ type AIPrincipal struct {
 	// that cannot be limited to a workspace (alerts, servers, logs and the
 	// like). Off by default: such a client gets only workspace tools.
 	OtherAreas bool
+	// Local says the model reading what tools return runs on the private
+	// network: only the assistant on a local provider. AI clients are never
+	// local, because WeManageIt cannot see their model.
+	Local bool
 }
 
 type aiPrincipalKey struct{}
