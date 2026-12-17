@@ -10569,7 +10569,7 @@
     "Method": "POST",
     "Path": "/api/agents/{id}/options-command",
     "Title": "Write the command that changes a server's agent options",
-    "Note": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
+    "Note": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
     "Access": "admin",
     "Input": "AgentOptionsCommandInput",
     "Output": "AgentOptionsCommand",
@@ -18745,6 +18745,440 @@
     "Access": "user",
     "Input": "RunbookLinks",
     "Output": "Runbook",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readDocsSettings",
+    "Method": "GET",
+    "Path": "/api/docs/settings",
+    "Title": "Read Docs settings",
+    "Note": "Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeDocsSettings",
+    "Method": "PUT",
+    "Path": "/api/docs/settings",
+    "Title": "Change Docs settings",
+    "Note": "Administrators. Current version required; 409 when it changed. Audited.",
+    "Access": "admin",
+    "Input": "DocsSettingsInput",
+    "Output": "DocsSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhoRightsCanApplyTo",
+    "Method": "GET",
+    "Path": "/api/docs/principals",
+    "Title": "List who rights can apply to",
+    "Note": "Groups and active people, for administrators of a space or page (403 for anyone else).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPrincipals",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchDocsPages",
+    "Method": "GET",
+    "Path": "/api/docs/search",
+    "Title": "Search Docs pages",
+    "Note": "q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsSearchResult[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDocsTrash",
+    "Method": "GET",
+    "Path": "/api/docs/trash",
+    "Title": "List the Docs trash",
+    "Note": "Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsTrash",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDocsSpaces",
+    "Method": "GET",
+    "Path": "/api/docs/spaces",
+    "Title": "List Docs spaces",
+    "Note": "Spaces the caller may read, or holds a page in; deleted=true lists deleted spaces they may restore. access is view, edit, admin or pages (only some pages are shared with them).",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsSpace[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "createDocsSpace",
+    "Method": "POST",
+    "Path": "/api/docs/spaces",
+    "Title": "Create a Docs space",
+    "Note": "Roles from the settings' createRole up. name, key (from the name when empty; unique), description, icon (one of the offered icons) and visibility: restricted (the default unless settings say otherwise), internal or public. The creator owns it. Public marks the space for publishing; nothing is published. Audited.",
+    "Access": "user",
+    "Input": "DocsSpaceInput",
+    "Output": "DocsSpace",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDocsSpace",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}",
+    "Title": "Read a Docs space",
+    "Note": "space is the ID or key.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsSpace",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeDocsSpace",
+    "Method": "PUT",
+    "Path": "/api/docs/spaces/{space}",
+    "Title": "Change a Docs space",
+    "Note": "Space administrators. Changing ownerId needs the owner or an administrator. homePageId is a page of the space. Current version required. Audited.",
+    "Access": "user",
+    "Input": "DocsSpaceInput",
+    "Output": "DocsSpace",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveDocsSpaceToTrash",
+    "Method": "DELETE",
+    "Path": "/api/docs/spaces/{space}",
+    "Title": "Move a Docs space to the trash",
+    "Note": "The owner or an administrator. The space and its pages are kept and can be restored. Current version required. Audited.",
+    "Access": "user",
+    "Input": "Version",
+    "Output": "DocsSpace",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreDocsSpaceFromTrash",
+    "Method": "POST",
+    "Path": "/api/docs/spaces/{space}/restore",
+    "Title": "Restore a Docs space from the trash",
+    "Note": "The owner or an administrator. Current version required. Audited.",
+    "Access": "user",
+    "Input": "Version",
+    "Output": "DocsSpace",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSpaceSPageTree",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/tree",
+    "Title": "Read a space's page tree",
+    "Note": "Live pages the caller may read, with their path and position. A page whose parent the caller may not read has the nearest readable page above it as its parent.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsTreeNode[]",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "findPageByItsPath",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/resolve",
+    "Title": "Find a page by its path",
+    "Note": "path is the page's slugs joined by /. An old path kept after a rename or move answers the page with redirected=true. 404 for pages the caller may not read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsResolved",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readSpaceSRights",
+    "Method": "GET",
+    "Path": "/api/docs/spaces/{space}/permissions",
+    "Title": "Read a space's rights",
+    "Note": "Space administrators. The rules on the whole space, with the fingerprint to send when changing them.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsRules",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setSpaceSRights",
+    "Method": "PUT",
+    "Path": "/api/docs/spaces/{space}/permissions",
+    "Title": "Set a space's rights",
+    "Note": "Space administrators. Replaces the rules on the whole space: principalKind everyone, group or user (Applies To), access view, edit, admin or deny. Deny wins over every allow except for the owner, administrators and space administrators. 409 when the fingerprint is not current. Audited with the rules before and after.",
+    "Access": "user",
+    "Input": "DocsRulesInput",
+    "Output": "DocsRules",
+    "Params": [
+      "space"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createDocsPage",
+    "Method": "POST",
+    "Path": "/api/docs/pages",
+    "Title": "Create a Docs page",
+    "Note": "Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited.",
+    "Access": "user",
+    "Input": "DocsPageInput",
+    "Output": "DocsPage",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readDocsPage",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}",
+    "Title": "Read a Docs page",
+    "Note": "With its Markdown, path, breadcrumbs (readable pages above it only), revision and the caller's access. A page in the trash needs edit access.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "saveDocsPage",
+    "Method": "PUT",
+    "Path": "/api/docs/pages/{id}",
+    "Title": "Save a Docs page",
+    "Note": "Edit access. baseRevision is the revision the change was made from: when the page has moved on, nothing is saved and 409 answers code conflict with the current page. A new slug keeps the old paths of the page and the pages under it as redirects. Saving removes the caller's draft. Audited.",
+    "Access": "user",
+    "Input": "DocsPageSave",
+    "Output": "DocsPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveDocsPageToTrash",
+    "Method": "DELETE",
+    "Path": "/api/docs/pages/{id}",
+    "Title": "Move a Docs page to the trash",
+    "Note": "Edit access to the page and every page under it, which go with it. Nothing is removed. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsDeleted",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restoreDocsPageFromTrash",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/restore",
+    "Title": "Restore a Docs page from the trash",
+    "Note": "Edit access on every page deleted with it. Without a body it returns where it was; while the page above it is in the trash that is refused (409, code parent_in_trash): withParents brings the pages above it back too, or parentId names a new place, which follows the rules of a move. A free slug is given when its own is taken. Audited.",
+    "Access": "user",
+    "Input": "DocsPageRestore",
+    "Output": "DocsPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "moveOrReorderDocsPage",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/move",
+    "Title": "Move or reorder a Docs page",
+    "Note": "Edit access to the page and to the new parent (or the space for the top). A move that changes the rights anyone inherits needs Admin on the page and on the new place, and never raises the caller's own access. Pages nest at most 20 deep. position is its place among the new siblings. Old paths are kept as redirects. Audited.",
+    "Access": "user",
+    "Input": "DocsMove",
+    "Output": "DocsPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "downloadDocsPageAsMarkdown",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/export",
+    "Title": "Download a Docs page as Markdown",
+    "Note": "An attachment (text/markdown, nosniff, sandboxed) with the title as a heading.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsMarkdown",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPageSVersions",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/versions",
+    "Title": "List a page's versions",
+    "Note": "Newest first, without text: revision, kind (create, edit, restore), title, note, author and size.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsVersion[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPageVersion",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/versions/{revision}",
+    "Title": "Read a page version",
+    "Note": "With its Markdown, for comparing.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsVersion",
+    "Params": [
+      "id",
+      "revision"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "restorePageVersion",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/versions/{revision}/restore",
+    "Title": "Restore a page version",
+    "Note": "Edit access. The version's title and text become a new version; nothing in between is lost. baseRevision must be current (409 otherwise). Audited.",
+    "Access": "user",
+    "Input": "DocsRestore",
+    "Output": "DocsPage",
+    "Params": [
+      "id",
+      "revision"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readYourDraftOfPage",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/draft",
+    "Title": "Read your draft of a page",
+    "Note": "Edit access. The caller's own autosaved draft; 404 when there is none.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "autosaveYourDraftOfPage",
+    "Method": "PUT",
+    "Path": "/api/docs/pages/{id}/draft",
+    "Title": "Autosave your draft of a page",
+    "Note": "Edit access. Kept for the caller only until they save or discard it.",
+    "Access": "user",
+    "Input": "DocsDraftInput",
+    "Output": "DocsDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "discardYourDraftOfPage",
+    "Method": "DELETE",
+    "Path": "/api/docs/pages/{id}/draft",
+    "Title": "Discard your draft of a page",
+    "Note": "Edit access. The page and its versions are untouched.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readPageSRights",
+    "Method": "GET",
+    "Path": "/api/docs/pages/{id}/permissions",
+    "Title": "Read a page's rights",
+    "Note": "Administrators of the page. The rules set on it and those it inherits from the space and the pages above.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DocsRules",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setPageSRights",
+    "Method": "PUT",
+    "Path": "/api/docs/pages/{id}/permissions",
+    "Title": "Set a page's rights",
+    "Note": "Administrators of the page. Replaces the rules on the page, which apply to every page under it. 409 when the fingerprint is not current. Audited.",
+    "Access": "user",
+    "Input": "DocsRulesInput",
+    "Output": "DocsRules",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addImageToPage",
+    "Method": "POST",
+    "Path": "/api/docs/pages/{id}/attachments",
+    "Title": "Add an image to a page",
+    "Note": "Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.",
+    "Access": "user",
+    "Input": "WebsiteImage",
+    "Output": "DocsAttachment",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "readPageImage",
+    "Method": "GET",
+    "Path": "/api/docs/attachments/{id}",
+    "Title": "Read a page image",
+    "Note": "Read access to its page. Served as its stored image type with nosniff and a sandbox policy.",
+    "Access": "user",
+    "Input": "",
+    "Output": "WebsiteImageFile",
     "Params": [
       "id"
     ],
@@ -27547,6 +27981,178 @@
     "Input": "",
     "Output": "OpenAPI",
     "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listRemoteConnections",
+    "Method": "GET",
+    "Path": "/api/remote/connections",
+    "Title": "List remote connections",
+    "Note": "Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteCatalogue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveRemoteConnection",
+    "Method": "POST",
+    "Path": "/api/remote/connections",
+    "Title": "Save a remote connection",
+    "Note": "environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.",
+    "Access": "admin",
+    "Input": "RemoteConnectionInput",
+    "Output": "RemoteConnection",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readRemoteConnection",
+    "Method": "GET",
+    "Path": "/api/remote/connections/{id}",
+    "Title": "Read a remote connection",
+    "Note": "404 for a connection the caller may not launch.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "updateRemoteConnection",
+    "Method": "PUT",
+    "Path": "/api/remote/connections/{id}",
+    "Title": "Update a remote connection",
+    "Note": "A server's automatic connection (server:\u003cid\u003e) cannot be changed.",
+    "Access": "admin",
+    "Input": "RemoteConnectionInput",
+    "Output": "RemoteConnection",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRemoteConnection",
+    "Method": "DELETE",
+    "Path": "/api/remote/connections/{id}",
+    "Title": "Remove a remote connection",
+    "Note": "Removes the catalogue entry with its Connect access and favourites; nothing changes on the host.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addRemoteConnectionToYourFavourites",
+    "Method": "PUT",
+    "Path": "/api/remote/connections/{id}/favourite",
+    "Title": "Add a remote connection to your favourites",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRemoteConnectionFromYourFavourites",
+    "Method": "DELETE",
+    "Path": "/api/remote/connections/{id}/favourite",
+    "Title": "Remove a remote connection from your favourites",
+    "Note": "",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "createRemoteConnectionFolder",
+    "Method": "POST",
+    "Path": "/api/remote/folders",
+    "Title": "Create a remote connection folder",
+    "Note": "Folders nest up to 8 levels; Servers is the automatic folder.",
+    "Access": "admin",
+    "Input": "RemoteFolderInput",
+    "Output": "RemoteFolder",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "updateRemoteConnectionFolder",
+    "Method": "PUT",
+    "Path": "/api/remote/folders/{id}",
+    "Title": "Update a remote connection folder",
+    "Note": "",
+    "Access": "admin",
+    "Input": "RemoteFolderInput",
+    "Output": "RemoteFolder",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeRemoteConnectionFolder",
+    "Method": "DELETE",
+    "Path": "/api/remote/folders/{id}",
+    "Title": "Remove a remote connection folder",
+    "Note": "409 while the folder holds connections or folders. Removes the Connect access granted on it.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listConnectAccess",
+    "Method": "GET",
+    "Path": "/api/remote/access",
+    "Title": "List Connect access",
+    "Note": "Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteAccess[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "grantConnectAccess",
+    "Method": "POST",
+    "Path": "/api/remote/access",
+    "Title": "Grant Connect access",
+    "Note": "scope connection or folder (servers is the Servers folder); principal user:\u003cid\u003e or group:\u003cid\u003e, the Everyone group included.",
+    "Access": "admin",
+    "Input": "RemoteAccessInput",
+    "Output": "ID",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "revokeConnectAccess",
+    "Method": "DELETE",
+    "Path": "/api/remote/access/{id}",
+    "Title": "Revoke Connect access",
+    "Note": "Open terminals launched with it close.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
     "Status": 200
   }
 ]

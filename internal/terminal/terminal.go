@@ -33,10 +33,15 @@ type Spec struct {
 	Container string   `json:"container,omitempty"`
 	Command   []string `json:"command"`
 	// Port is the loopback port of a "tcp" tunnel (Core's SSH Login
-	// client reaching the server's sshd).
+	// client reaching the server's sshd), or the port of a "jump".
 	Port int `json:"port,omitempty"`
-	Cols int `json:"cols"`
-	Rows int `json:"rows"`
+	// Host is the host a "jump" reaches from the server (Remote Access:
+	// the server is the bastion for a host on its network). The agent
+	// needs -jump, and refuses its own machine, link-local and cloud
+	// metadata addresses whatever Core asks.
+	Host string `json:"host,omitempty"`
+	Cols int    `json:"cols"`
+	Rows int    `json:"rows"`
 	// Files is a "files" channel's settings. The task carrying the spec
 	// is signed, so the agent knows they come from Core.
 	Files *FilesSpec `json:"files,omitempty"`

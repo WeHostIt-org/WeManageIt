@@ -7679,7 +7679,7 @@ impl Client {
 
     /// Write the command that changes a server's agent options.
     ///
-    /// Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, system-roots and docker-restricted; other flags the agent runs with are kept. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+    /// Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
     ///
     /// `POST /api/agents/{id}/options-command` · requires administrator.
     ///
@@ -13732,6 +13732,322 @@ impl Client {
     /// Body schema: `RunbookLinks` in the OpenAPI contract.
     pub async fn replace_runbook_s_links<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/runbooks/{id}/links", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read Docs settings.
+    ///
+    /// Who may create spaces (createRole), the visibility new spaces start with, the page and image size limits, the images a page and a space may hold in all, and the autosave interval, with what the caller may do (canCreateSpaces, canManage).
+    ///
+    /// `GET /api/docs/settings` · requires any role.
+    pub async fn read_docs_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/settings", query, None).await
+    }
+
+    /// Change Docs settings.
+    ///
+    /// Administrators. Current version required; 409 when it changed. Audited.
+    ///
+    /// `PUT /api/docs/settings` · requires administrator.
+    ///
+    /// Body schema: `DocsSettingsInput` in the OpenAPI contract.
+    pub async fn change_docs_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/docs/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List who rights can apply to.
+    ///
+    /// Groups and active people, for administrators of a space or page (403 for anyone else).
+    ///
+    /// `GET /api/docs/principals` · requires any role.
+    pub async fn list_who_rights_can_apply_to(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/principals", query, None).await
+    }
+
+    /// Search Docs pages.
+    ///
+    /// q (2 to 200 characters) in titles and text; space (ID or key) narrows to one space. Only pages the caller may read, at most 50, title matches first.
+    ///
+    /// `GET /api/docs/search` · requires any role.
+    pub async fn search_docs_pages(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/search", query, None).await
+    }
+
+    /// List the Docs trash.
+    ///
+    /// Deleted pages the caller may restore (Edit on each page deleted with it; parentInTrash when the page above it is in the trash too) and deleted spaces they own or, for administrators, every deleted space. Nothing in the trash is removed.
+    ///
+    /// `GET /api/docs/trash` · requires any role.
+    pub async fn list_docs_trash(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/trash", query, None).await
+    }
+
+    /// List Docs spaces.
+    ///
+    /// Spaces the caller may read, or holds a page in; deleted=true lists deleted spaces they may restore. access is view, edit, admin or pages (only some pages are shared with them).
+    ///
+    /// `GET /api/docs/spaces` · requires any role.
+    pub async fn list_docs_spaces(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/docs/spaces", query, None).await
+    }
+
+    /// Create a Docs space.
+    ///
+    /// Roles from the settings' createRole up. name, key (from the name when empty; unique), description, icon (one of the offered icons) and visibility: restricted (the default unless settings say otherwise), internal or public. The creator owns it. Public marks the space for publishing; nothing is published. Audited.
+    ///
+    /// `POST /api/docs/spaces` · requires any role.
+    ///
+    /// Body schema: `DocsSpaceInput` in the OpenAPI contract.
+    pub async fn create_docs_space<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/docs/spaces", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Docs space.
+    ///
+    /// space is the ID or key.
+    ///
+    /// `GET /api/docs/spaces/{space}` · requires any role.
+    pub async fn read_docs_space(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}", &[("space", space)]), query, None).await
+    }
+
+    /// Change a Docs space.
+    ///
+    /// Space administrators. Changing ownerId needs the owner or an administrator. homePageId is a page of the space. Current version required. Audited.
+    ///
+    /// `PUT /api/docs/spaces/{space}` · requires any role.
+    ///
+    /// Body schema: `DocsSpaceInput` in the OpenAPI contract.
+    pub async fn change_docs_space<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/spaces/{space}", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a Docs space to the trash.
+    ///
+    /// The owner or an administrator. The space and its pages are kept and can be restored. Current version required. Audited.
+    ///
+    /// `DELETE /api/docs/spaces/{space}` · requires any role.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn move_docs_space_to_trash<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/spaces/{space}", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Restore a Docs space from the trash.
+    ///
+    /// The owner or an administrator. Current version required. Audited.
+    ///
+    /// `POST /api/docs/spaces/{space}/restore` · requires any role.
+    ///
+    /// Body schema: `Version` in the OpenAPI contract.
+    pub async fn restore_docs_space_from_trash<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/spaces/{space}/restore", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a space's page tree.
+    ///
+    /// Live pages the caller may read, with their path and position. A page whose parent the caller may not read has the nearest readable page above it as its parent.
+    ///
+    /// `GET /api/docs/spaces/{space}/tree` · requires any role.
+    pub async fn read_space_s_page_tree(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/tree", &[("space", space)]), query, None).await
+    }
+
+    /// Find a page by its path.
+    ///
+    /// path is the page's slugs joined by /. An old path kept after a rename or move answers the page with redirected=true. 404 for pages the caller may not read.
+    ///
+    /// `GET /api/docs/spaces/{space}/resolve` · requires any role.
+    pub async fn find_page_by_its_path(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/resolve", &[("space", space)]), query, None).await
+    }
+
+    /// Read a space's rights.
+    ///
+    /// Space administrators. The rules on the whole space, with the fingerprint to send when changing them.
+    ///
+    /// `GET /api/docs/spaces/{space}/permissions` · requires any role.
+    pub async fn read_space_s_rights(&self, space: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/spaces/{space}/permissions", &[("space", space)]), query, None).await
+    }
+
+    /// Set a space's rights.
+    ///
+    /// Space administrators. Replaces the rules on the whole space: principalKind everyone, group or user (Applies To), access view, edit, admin or deny. Deny wins over every allow except for the owner, administrators and space administrators. 409 when the fingerprint is not current. Audited with the rules before and after.
+    ///
+    /// `PUT /api/docs/spaces/{space}/permissions` · requires any role.
+    ///
+    /// Body schema: `DocsRulesInput` in the OpenAPI contract.
+    pub async fn set_space_s_rights<B: Serialize + ?Sized>(&self, space: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/spaces/{space}/permissions", &[("space", space)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Create a Docs page.
+    ///
+    /// Edit access to the parent page, or to the space for a top-level page. slug defaults to one made from the title, free among its siblings. Audited.
+    ///
+    /// `POST /api/docs/pages` · requires any role.
+    ///
+    /// Body schema: `DocsPageInput` in the OpenAPI contract.
+    pub async fn create_docs_page<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/docs/pages", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a Docs page.
+    ///
+    /// With its Markdown, path, breadcrumbs (readable pages above it only), revision and the caller's access. A page in the trash needs edit access.
+    ///
+    /// `GET /api/docs/pages/{id}` · requires any role.
+    pub async fn read_docs_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Save a Docs page.
+    ///
+    /// Edit access. baseRevision is the revision the change was made from: when the page has moved on, nothing is saved and 409 answers code conflict with the current page. A new slug keeps the old paths of the page and the pages under it as redirects. Saving removes the caller's draft. Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}` · requires any role.
+    ///
+    /// Body schema: `DocsPageSave` in the OpenAPI contract.
+    pub async fn save_docs_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a Docs page to the trash.
+    ///
+    /// Edit access to the page and every page under it, which go with it. Nothing is removed. Audited.
+    ///
+    /// `DELETE /api/docs/pages/{id}` · requires any role.
+    pub async fn move_docs_page_to_trash(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Restore a Docs page from the trash.
+    ///
+    /// Edit access on every page deleted with it. Without a body it returns where it was; while the page above it is in the trash that is refused (409, code parent_in_trash): withParents brings the pages above it back too, or parentId names a new place, which follows the rules of a move. A free slug is given when its own is taken. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/restore` · requires any role.
+    ///
+    /// Body schema: `DocsPageRestore` in the OpenAPI contract.
+    pub async fn restore_docs_page_from_trash<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/restore", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move or reorder a Docs page.
+    ///
+    /// Edit access to the page and to the new parent (or the space for the top). A move that changes the rights anyone inherits needs Admin on the page and on the new place, and never raises the caller's own access. Pages nest at most 20 deep. position is its place among the new siblings. Old paths are kept as redirects. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/move` · requires any role.
+    ///
+    /// Body schema: `DocsMove` in the OpenAPI contract.
+    pub async fn move_or_reorder_docs_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/move", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Download a Docs page as Markdown.
+    ///
+    /// An attachment (text/markdown, nosniff, sandboxed) with the title as a heading.
+    ///
+    /// `GET /api/docs/pages/{id}/export` · requires any role.
+    pub async fn download_docs_page_as_markdown(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/export", &[("id", id)]), query, None).await
+    }
+
+    /// List a page's versions.
+    ///
+    /// Newest first, without text: revision, kind (create, edit, restore), title, note, author and size.
+    ///
+    /// `GET /api/docs/pages/{id}/versions` · requires any role.
+    pub async fn list_page_s_versions(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/versions", &[("id", id)]), query, None).await
+    }
+
+    /// Read a page version.
+    ///
+    /// With its Markdown, for comparing.
+    ///
+    /// `GET /api/docs/pages/{id}/versions/{revision}` · requires any role.
+    pub async fn read_page_version(&self, id: &str, revision: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/versions/{revision}", &[("id", id), ("revision", revision)]), query, None).await
+    }
+
+    /// Restore a page version.
+    ///
+    /// Edit access. The version's title and text become a new version; nothing in between is lost. baseRevision must be current (409 otherwise). Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/versions/{revision}/restore` · requires any role.
+    ///
+    /// Body schema: `DocsRestore` in the OpenAPI contract.
+    pub async fn restore_page_version<B: Serialize + ?Sized>(&self, id: &str, revision: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/versions/{revision}/restore", &[("id", id), ("revision", revision)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your draft of a page.
+    ///
+    /// Edit access. The caller's own autosaved draft; 404 when there is none.
+    ///
+    /// `GET /api/docs/pages/{id}/draft` · requires any role.
+    pub async fn read_your_draft_of_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/draft", &[("id", id)]), query, None).await
+    }
+
+    /// Autosave your draft of a page.
+    ///
+    /// Edit access. Kept for the caller only until they save or discard it.
+    ///
+    /// `PUT /api/docs/pages/{id}/draft` · requires any role.
+    ///
+    /// Body schema: `DocsDraftInput` in the OpenAPI contract.
+    pub async fn autosave_your_draft_of_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/draft", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Discard your draft of a page.
+    ///
+    /// Edit access. The page and its versions are untouched.
+    ///
+    /// `DELETE /api/docs/pages/{id}/draft` · requires any role.
+    pub async fn discard_your_draft_of_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/docs/pages/{id}/draft", &[("id", id)]), &[], None).await
+    }
+
+    /// Read a page's rights.
+    ///
+    /// Administrators of the page. The rules set on it and those it inherits from the space and the pages above.
+    ///
+    /// `GET /api/docs/pages/{id}/permissions` · requires any role.
+    pub async fn read_page_s_rights(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/pages/{id}/permissions", &[("id", id)]), query, None).await
+    }
+
+    /// Set a page's rights.
+    ///
+    /// Administrators of the page. Replaces the rules on the page, which apply to every page under it. 409 when the fingerprint is not current. Audited.
+    ///
+    /// `PUT /api/docs/pages/{id}/permissions` · requires any role.
+    ///
+    /// Body schema: `DocsRulesInput` in the OpenAPI contract.
+    pub async fn set_page_s_rights<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/docs/pages/{id}/permissions", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add an image to a page.
+    ///
+    /// Edit access. The body is the image (PNG, JPEG, GIF or WebP, judged by its bytes; never SVG), up to the settings' image limit; name is a query parameter. Audited.
+    ///
+    /// `POST /api/docs/pages/{id}/attachments` · requires any role.
+    ///
+    /// Body schema: `WebsiteImage` in the OpenAPI contract.
+    pub async fn add_image_to_page<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/docs/pages/{id}/attachments", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a page image.
+    ///
+    /// Read access to its page. Served as its stored image type with nosniff and a sandbox policy.
+    ///
+    /// `GET /api/docs/attachments/{id}` · requires any role.
+    pub async fn read_page_image(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/docs/attachments/{id}", &[("id", id)]), query, None).await
     }
 
     /// Start a Runbook run.
@@ -20227,5 +20543,126 @@ impl Client {
     /// `GET /api/openapi.json` · requires any role.
     pub async fn download_open_a_p_i_specification(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/openapi.json", query, None).await
+    }
+
+    /// List remote connections.
+    ///
+    /// Remote Access's catalogue: every agent-managed server's automatic SSH connection (folder servers) and the saved connections, with their folders. Administrators see every connection; anyone else sees the connections they hold Connect access to on servers where they may already open terminals. Credentials are named, never shown.
+    ///
+    /// `GET /api/remote/connections` · requires any role.
+    pub async fn list_remote_connections(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/connections", query, None).await
+    }
+
+    /// Save a remote connection.
+    ///
+    /// environmentId is the agent-managed server the connection opens on. Without host it opens on that server (its agent shell, or login as an SSH Login with the step-ca add-on); with host it reaches the host through the server, which needs the agent's -jump, with an SSH Credential (workspace and credential). Hosts are names or addresses; loopback, link-local, multicast and cloud metadata addresses are refused. protocol ssh launches now; sftp, rdp, vnc and telnet are catalogued for later phases.
+    ///
+    /// `POST /api/remote/connections` · requires administrator.
+    ///
+    /// Body schema: `RemoteConnectionInput` in the OpenAPI contract.
+    pub async fn save_remote_connection<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote/connections", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a remote connection.
+    ///
+    /// 404 for a connection the caller may not launch.
+    ///
+    /// `GET /api/remote/connections/{id}` · requires any role.
+    pub async fn read_remote_connection(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/connections/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Update a remote connection.
+    ///
+    /// A server's automatic connection (server:<id>) cannot be changed.
+    ///
+    /// `PUT /api/remote/connections/{id}` · requires administrator.
+    ///
+    /// Body schema: `RemoteConnectionInput` in the OpenAPI contract.
+    pub async fn update_remote_connection<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/connections/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a remote connection.
+    ///
+    /// Removes the catalogue entry with its Connect access and favourites; nothing changes on the host.
+    ///
+    /// `DELETE /api/remote/connections/{id}` · requires administrator.
+    pub async fn remove_remote_connection(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/connections/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Add a remote connection to your favourites.
+    ///
+    /// `PUT /api/remote/connections/{id}/favourite` · requires any role.
+    pub async fn add_remote_connection_to_your_favourites(&self, id: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/connections/{id}/favourite", &[("id", id)]), &[], None).await
+    }
+
+    /// Remove a remote connection from your favourites.
+    ///
+    /// `DELETE /api/remote/connections/{id}/favourite` · requires any role.
+    pub async fn remove_remote_connection_from_your_favourites(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/connections/{id}/favourite", &[("id", id)]), &[], None).await
+    }
+
+    /// Create a remote connection folder.
+    ///
+    /// Folders nest up to 8 levels; Servers is the automatic folder.
+    ///
+    /// `POST /api/remote/folders` · requires administrator.
+    ///
+    /// Body schema: `RemoteFolderInput` in the OpenAPI contract.
+    pub async fn create_remote_connection_folder<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote/folders", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Update a remote connection folder.
+    ///
+    /// `PUT /api/remote/folders/{id}` · requires administrator.
+    ///
+    /// Body schema: `RemoteFolderInput` in the OpenAPI contract.
+    pub async fn update_remote_connection_folder<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/folders/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a remote connection folder.
+    ///
+    /// 409 while the folder holds connections or folders. Removes the Connect access granted on it.
+    ///
+    /// `DELETE /api/remote/folders/{id}` · requires administrator.
+    pub async fn remove_remote_connection_folder(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/folders/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// List Connect access.
+    ///
+    /// Who may launch which connections (remote.connect): per connection, or per folder and the folders below it. Connect access never grants more than the person has: a launch also needs the Terminal permission on the connection's server.
+    ///
+    /// `GET /api/remote/access` · requires administrator.
+    pub async fn list_connect_access(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/access", query, None).await
+    }
+
+    /// Grant Connect access.
+    ///
+    /// scope connection or folder (servers is the Servers folder); principal user:<id> or group:<id>, the Everyone group included.
+    ///
+    /// `POST /api/remote/access` · requires administrator.
+    ///
+    /// Body schema: `RemoteAccessInput` in the OpenAPI contract.
+    pub async fn grant_connect_access<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/remote/access", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke Connect access.
+    ///
+    /// Open terminals launched with it close.
+    ///
+    /// `DELETE /api/remote/access/{id}` · requires administrator.
+    pub async fn revoke_connect_access(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/access/{id}", &[("id", id)]), &[], None).await
     }
 }

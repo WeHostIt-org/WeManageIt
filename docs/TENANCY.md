@@ -50,6 +50,8 @@ Outside Core's schema, Observe's telemetry store (`internal/telemetry/pgstore`, 
 
 Classification notes. The TN2 to TN6 tables (`tenant_invitations`, `tenant_sessions`, `tenant_policies`, `tenant_support_access`, `tenant_sections`, `tenant_plans`, `tenant_quotas`, `tenant_usage_daily`, `tenant_quota_states`, `tenant_nodes`, `tenant_branding`, `tenant_domains`, `tenant_onboarding`, `tenant_domain_sessions`, `tenant_billing_settings`, `tenant_billing_links`, `tenant_billing_signals`) are platform-global although each row names a tenant: only the tenancy module reads and writes them, always with the tenant in the query, and row-level security on them would only hide a tenant's rows from the module that decides who may enter it. Servers (`environments`, `agents`) are tenant-owned even though nodes are shared by default: a shared node is a platform row that tenants are given access to through `tenant_nodes` (TN5, [Dedicated nodes](#dedicated-nodes)). Users are platform-global (one person may belong to several tenants through `tenant_members`); their groups, permissions and API keys are tenant-owned. Settings singletons stay platform-global; per-tenant overrides, where needed, come as new tables. Dynamic tables that plugins, Data Tables and Pipelines create at run time are not in Core's registry and are not adopted (TN5).
 
+The [Docs workspace](DOCS-WORKSPACE.md) adds eight tenant-owned tables, made tenant-owned by its own module through `tenancy.Own` and not yet in the counts above: `docs_settings`, `docs_spaces`, `docs_pages`, `docs_page_versions`, `docs_drafts`, `docs_redirects`, `docs_permissions` and `docs_attachments`. Every query of the module also names the caller's tenant. The module is not opened to tenants yet.
+
 ## Rights
 
 Every right is flagged in [`internal/modules/auth/tenancyscope.go`](../internal/modules/auth/tenancyscope.go). `TestRightScopes` fails when a new right has no flag. **Platform-only** rights act on the whole installation and stay with the platform tenant's people; **tenant-safe** rights act on data a tenant owns and, once queries are scoped (TN3), reach only that tenant's rows. When in doubt a right is platform-only.
@@ -897,6 +899,7 @@ Options taken from the plan's recommendations in TN7:
 
 ## Remaining work by phase
 
+- **Remote Access** ([REMOTE-ACCESS.md](REMOTE-ACCESS.md)) is closed inside tenants, like Terminals. Its tables (`remote_connections`, `remote_connection_folders`, `remote_connection_access`, `remote_favourites`) carry `tenant_id` and are in the registry, and its queries are filtered by the request's tenant, so it can open once tenant terminals do. `TestRemoteAccessClosedInTenants` fails if a tenant route opens it first.
 - **TN2** (done): see [What TN2 puts in place](#what-tn2-puts-in-place). Tenant domains moved to TN4 with per-tenant identity.
 - **TN3** (done): see [What TN3 puts in place](#what-tn3-puts-in-place). Still to open, module by module, with the same harness: every closed module above whose data and background work can be confined; composite `(tenant_id, …)` indexes as each opens.
 - **TN4** (this branch, quotas): see [What TN4 puts in place](#what-tn4-puts-in-place). Still to come: per-tenant identity providers and groups, tenant domains (verified), support consent, quotas for containers, retention and Flow concurrency, and a cluster-wide API rate.

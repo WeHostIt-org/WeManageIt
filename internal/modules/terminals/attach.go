@@ -45,7 +45,7 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Request the "+Protocol+" WebSocket subprotocol")
 		return
 	}
-	s := m.find(r.PathValue("id"))
+	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return
@@ -204,7 +204,7 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Send one command line of up to 4096 bytes (combine commands with ; or &&) and a timeout of 1–600 seconds")
 		return
 	}
-	s := m.find(r.PathValue("id"))
+	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return

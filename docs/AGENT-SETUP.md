@@ -249,6 +249,17 @@ Container terminals work on every agent. Host shells (server terminals) are off 
 
 SSH Logins (Terminals through step-ca's short-lived SSH certificates) and reaching step-ca through the agent need `-tunnel` (or `WMI_TUNNEL=true`): it lets Core open TCP tunnels to the server's loopback ports and keep its SSH certificates in `/etc/ssh/wemanageit`. The installer's `--ssh-certificates` (systemd only) sets it and makes sshd trust those certificates. See [step-ca](ADDONS.md#step-ca). [Databases](DATABASES.md) reached through the agent use the same tunnel: list their ports in `-tunnel-ports` when it is set.
 
+## Jump connections
+
+[Remote Access](REMOTE-ACCESS.md#reaching-a-host-through-a-server) connections to a host behind a server go through that server's agent. They need -jump (`WMI_JUMP=true`), which is off by default:
+
+- `-jump-ports 22,2222` (`WMI_JUMP_PORTS`) lists the ports a jump may reach. The default is 22 only.
+- `-jump-networks 10.20.0.0/16` (`WMI_JUMP_NETWORKS`) limits jumps to these networks. Without it, only private addresses are allowed (10/8, 172.16/12, 192.168/16, 100.64/10 and fc00::/7); a public address needs a network here that names it.
+
+Turn them on in **Change Agent Options** (**Jump Connections**, with **Jump Ports** and **Jump Networks**), which writes the command to run on the server, or with the installer: `install.sh --update-options --jump --jump-ports 22,2222 --jump-networks 10.20.0.0/16` (and the server's other options). In a container, add `-jump`, `-jump-ports=...` and `-jump-networks=...` to `compose.yaml`. The agent does not report its jump ports and networks, so enter them again whenever you change its options.
+
+A jump never reaches the server itself (loopback, every address of its network interfaces, read when the jump opens, and the gateways of its Docker networks), link-local or cloud metadata addresses (including Azure's 168.63.129.16), multicast, or the IPv4-compatible (`::/96`) and IPv4-translated (`::ffff:0:0:0/96`) IPv6 forms, and every address a host name resolves to is checked before the agent connects. The SSH login runs in Core with an SSH Credential, so the agent never sees the password or key. Older agents answer that they predate jumps.
+
 ## Host Scripts
 
 Host Scripts run a script (`sh`, `bash`, `python3`, `perl` or `pwsh`) on the Server itself. They are off unless the agent runs with `-host-scripts`, which WeManageIt cannot turn on: tick **Host Scripts** in **Change Agent Options** (or in **What Should This Server Allow?** when connecting a Server) and run the command it gives, or run the installer with `--update-options --host-scripts` and the server's other options. Scripts run as `root` unless the server says otherwise: `--host-script-users root,deploy` (the agent's `-host-script-users`) lists the users they may run as, and a script for any other user is refused. WeManageIt cannot add users to that list.

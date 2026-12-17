@@ -93,6 +93,8 @@ func (c *Client) openTerminal(ctx context.Context, spec terminal.Spec) (terminal
 			return nil, err
 		}
 		return terminal.Tunnel(spec.Port)
+	case JumpMode:
+		return c.openJump(ctx, spec)
 	case filechannel.Mode:
 		// The file channel needs host access (-host-root) like the host
 		// task path; Core's Host Management and Allow File Changes

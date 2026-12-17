@@ -117,6 +117,7 @@ import {
   Link2,
   Camera,
   Wrench,
+  BookText,
 } from "lucide-react";
 import {
   api,
@@ -390,6 +391,16 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Docs workspace (docs/DOCS-WORKSPACE.md).
+const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsTrash = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
+);
+const DocsSettings = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({
+    default: m.DocsSettingsPage,
+  })),
+);
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
 const Protocols = lazy(() => import("./modules/fileshare/Protocols"));
 const FileConnections = lazy(() => import("./modules/fileshare/Connections"));
@@ -478,6 +489,9 @@ const HTTPRoutes = lazy(() => import("./modules/routes/Routes"));
 const APIExplorer = lazy(() => import("./modules/api/APIExplorer"));
 const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
+const RemoteConnections = lazy(
+  () => import("./modules/remote/RemoteConnections"),
+);
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
@@ -2083,6 +2097,10 @@ export default function App() {
     ...(admin || fileSharing.manage
       ? [["File Connections", Cable] as [Page, typeof Server]]
       : []),
+    // Docs: everyone may read the spaces shared with them.
+    ["Spaces", BookText],
+    ["Docs trash", Trash2],
+    ["Docs settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -2153,6 +2171,8 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
+    // Remote Access: everyone sees the connections they may launch.
+    ["Remote connections", MonitorSmartphone],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2915,6 +2935,12 @@ export default function App() {
                 {page === "Registries" && admin && (
                   <Registries environments={docker} />
                 )}
+                {page === "Remote connections" && (
+                  <RemoteConnections
+                    admin={admin}
+                    onOpenInTerminals={openTerminal}
+                  />
+                )}
                 {page === "Terminals" && admin && (
                   <Terminals
                     environments={docker}
@@ -3156,6 +3182,9 @@ export default function App() {
                   />
                 )}
                 {page === "Shares" && <Shares user={user} />}
+                {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs trash" && <DocsTrash />}
+                {page === "Docs settings" && <DocsSettings />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}

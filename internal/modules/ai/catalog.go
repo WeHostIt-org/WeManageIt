@@ -31,6 +31,8 @@ var categories = []Node{
 	{"incidents", "Incidents"},
 	{"notifications", "Notifications"},
 	{"observe", "Observe"},
+	{"remote-access", "Remote access"},
+	{"docs", "Docs"},
 	{"ai", "Artificial intelligence"},
 }
 
@@ -184,6 +186,10 @@ var pages = []Node{
 	{"observe/correlations", "Correlations"},
 	{"observe/snapshots", "Snapshots"},
 	{"observe/grafana-migration", "Grafana migration"},
+	{"remote-access/remote-connections", "Remote connections"},
+	{"docs/spaces", "Spaces"},
+	{"docs/docs-trash", "Docs trash"},
+	{"docs/docs-settings", "Docs settings"},
 	{"ai/ai-overview", "AI overview"},
 	{"ai/my-ai", "My AI"},
 	{"ai/connect-a-client", "Connect a client"},
