@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -348,7 +349,17 @@ func ancestors(folders map[string]Folder, id string) []string {
 }
 
 const connectionColumns = `c.id::text,c.name,COALESCE(c.folder_id::text,''),c.protocol,c.environment_id,c.host,c.port,c.login,c.workspace_id,c.credential_id,
- COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id),''),c.tags,c.description,c.created_by,c.created_at,c.updated_at`
+ COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.created_by,c.created_at,c.updated_at`
+
+// columns are connectionColumns, with the Credential's name looked up in
+// the connection's own tenant.
+func (m *Module) columns(ctx context.Context) string {
+	f := ""
+	if strings.Contains(m.ownedBy(ctx, "connection_resources", "r", 1), "r.tenant_id") {
+		f = " AND r.tenant_id=c.tenant_id"
+	}
+	return fmt.Sprintf(connectionColumns, f)
+}
 
 func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
@@ -361,7 +372,7 @@ func scanConnection(row pgx.Row) (Connection, error) {
 
 // saved reads the tenant's saved connections.
 func (m *Module) saved(ctx context.Context) ([]Connection, error) {
-	rows, err := m.DB.Query(ctx, `SELECT `+connectionColumns+` FROM remote_connections c WHERE c.tenant_id=$1 ORDER BY lower(c.name)`, int64(tenant.Of(ctx)))
+	rows, err := m.DB.Query(ctx, `SELECT `+m.columns(ctx)+` FROM remote_connections c WHERE c.tenant_id=$1 ORDER BY lower(c.name)`, int64(tenant.Of(ctx)))
 	if err != nil {
 		return nil, err
 	}
@@ -389,7 +400,7 @@ func (m *Module) one(ctx context.Context, id string) (Connection, error) {
 	if !anyUUID.MatchString(id) {
 		return Connection{}, pgx.ErrNoRows
 	}
-	return scanConnection(m.DB.QueryRow(ctx, `SELECT `+connectionColumns+` FROM remote_connections c WHERE c.id::text=$1 AND c.tenant_id=$2`, id, int64(tenant.Of(ctx))))
+	return scanConnection(m.DB.QueryRow(ctx, `SELECT `+m.columns(ctx)+` FROM remote_connections c WHERE c.id::text=$1 AND c.tenant_id=$2`, id, int64(tenant.Of(ctx))))
 }
 
 // inventory is a server's automatic SSH connection.

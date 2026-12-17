@@ -123,7 +123,7 @@ func (m *Module) checkPrincipal(ctx context.Context, p string) (string, error) {
 	var name string
 	var err error
 	if kind == "user" {
-		err = m.DB.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`, id).Scan(&name)
+		err = m.DB.QueryRow(ctx, `SELECT username FROM users WHERE id::text=$1`+m.usersHere(ctx, "users.id", 2), id, int64(tenant.Of(ctx))).Scan(&name)
 	} else {
 		err = m.DB.QueryRow(ctx, `SELECT name FROM iam_groups WHERE id::text=$1`+m.ownedBy(ctx, "iam_groups", "", 2), id, int64(tenant.Of(ctx))).Scan(&name)
 	}
@@ -144,7 +144,9 @@ func (m *Module) principalNames(ctx context.Context, principals []string) map[st
 			groups = append(groups, id)
 		}
 	}
-	if rows, err := m.DB.Query(ctx, `SELECT 'user:'||id::text,username FROM users WHERE id::text=ANY($1) UNION ALL SELECT 'group:'||id::text,name FROM iam_groups WHERE id::text=ANY($2)`, users, groups); err == nil {
+	t := int64(tenant.Of(ctx))
+	if rows, err := m.DB.Query(ctx, `SELECT 'user:'||id::text,username FROM users WHERE id::text=ANY($1)`+m.usersHere(ctx, "users.id", 3)+
+		` UNION ALL SELECT 'group:'||id::text,name FROM iam_groups WHERE id::text=ANY($2)`+m.ownedBy(ctx, "iam_groups", "", 3), users, groups, t); err == nil {
 		for rows.Next() {
 			var p, n string
 			if rows.Scan(&p, &n) == nil {
@@ -233,7 +235,7 @@ func (m *Module) grant(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 	var id string
 	err = tx.QueryRow(ctx, `INSERT INTO remote_connection_access(scope,scope_id,principal,created_by,tenant_id) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(scope,scope_id,principal) DO UPDATE SET scope=EXCLUDED.scope RETURNING id::text`, in.Scope, in.ScopeID, in.Principal, platform.CurrentUser(r).Username, int64(tenant.Of(ctx))).Scan(&id)
+ ON CONFLICT(tenant_id,scope,scope_id,principal) DO UPDATE SET scope=EXCLUDED.scope RETURNING id::text`, in.Scope, in.ScopeID, in.Principal, platform.CurrentUser(r).Username, int64(tenant.Of(ctx))).Scan(&id)
 	if err != nil {
 		platform.Error(w, 500, "Could not save Connect access")
 		return

@@ -29,6 +29,7 @@ import (
 
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/terminals"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/tenancy"
 )
 
@@ -85,9 +86,16 @@ CREATE TABLE IF NOT EXISTS remote_connections(id uuid PRIMARY KEY DEFAULT gen_ra
 CREATE INDEX IF NOT EXISTS remote_connections_environment ON remote_connections(environment_id);
 CREATE TABLE IF NOT EXISTS remote_connection_access(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
  scope text NOT NULL CHECK(scope IN ('connection','folder')),scope_id text NOT NULL,principal text NOT NULL,
- created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(scope,scope_id,principal));
+ created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS remote_favourites(user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
- connection_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,connection_id));
+ connection_id text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+`
+
+// keys are the unique keys, made once tenant_id is there: a grant or a
+// favourite is unique within its tenant.
+const keys = `
+CREATE UNIQUE INDEX IF NOT EXISTS remote_connection_access_key ON remote_connection_access(tenant_id,scope,scope_id,principal);
+CREATE UNIQUE INDEX IF NOT EXISTS remote_favourites_key ON remote_favourites(tenant_id,user_id,connection_id);
 `
 
 // New creates the tables on first start and makes them tenant-owned.
@@ -109,6 +117,9 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		if err = tenancy.Own(ctx, tx, t); err != nil {
 			return nil, err
 		}
+	}
+	if _, err = tx.Exec(ctx, keys); err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
@@ -134,6 +145,22 @@ func (m *Module) Register(mux *http.ServeMux) {
 }
 
 var _ terminals.RemoteConnections = (*Module)(nil)
+
+// usersHere is the filter for users of the caller's tenant: every user
+// on the platform, members (not removed) in a tenant. col names the user
+// ID column, arg the tenant's argument.
+func (m *Module) usersHere(ctx context.Context, col string, arg int) string {
+	a := "$" + strconv.Itoa(arg) + "::bigint"
+	if v, ok := m.tenantCols.Load("tenant_members"); !ok || !v.(bool) {
+		var has bool
+		_ = m.DB.QueryRow(ctx, `SELECT to_regclass('tenant_members') IS NOT NULL`).Scan(&has)
+		if !has {
+			return " AND " + a + " IS NOT NULL"
+		}
+		m.tenantCols.Store("tenant_members", true)
+	}
+	return " AND (" + a + "=" + tenant.Platform.String() + " OR " + col + " IN (SELECT x.user_id FROM tenant_members x WHERE x.tenant_id=" + a + " AND x.removed_at IS NULL))"
+}
 
 // ownedBy is the tenant filter for another module's table, " AND
 // <alias>.tenant_id=$<arg>", or "" while that table has no tenant_id yet
