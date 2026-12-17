@@ -762,19 +762,23 @@ export type ID = { id: string; };
 export type IDList = { ids: string[] | null; };
 export type IDResponse = { id: string; };
 export type IDVersion = { id: string; version: number; };
+export type IacApproveInput = { commit: string; };
 export type IacDigest = { digest: string; image: string; };
 export type IacDigestInput = { environmentId: string; image: string; };
 export type IacEnvironment = { backend: string; cpus: number; credentialId: string; diskMb: number; diskQuota: boolean; id: string; memoryMb: number; name: string; network: string; pids: number; projectId: string; proxyUrl: string; runnerId: string; runnerKind: string; runnerName: string; timeoutMinutes: number; version: number; workspaceName: string; };
 export type IacEnvironmentInput = { backend?: "repository" | "none"; cpus?: number; credentialId?: string; diskMb?: number; diskQuota?: boolean; memoryMb?: number; name: string; network?: string; pids?: number; proxyUrl?: string; runnerId: string; runnerKind: "server" | "builder"; timeoutMinutes?: number; version?: number; workspaceName?: string; };
-export type IacOverview = { changes: number; environments: number; failed24h: number; images: number; projects: number; recent: ({ commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; untrusted: boolean; })[] | null; running: number; };
+export type IacNetwork = { createdAt: string; createdBy: string; environmentId: string; id: string; name: string; server: string; untrusted: boolean; };
+export type IacNetworkInput = { environmentId: string; name: string; untrusted?: boolean; };
+export type IacOverview = { changes: number; environments: number; failed24h: number; images: number; projects: number; recent: ({ approvedBy: string; approvedFrom: string; commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; untrusted: boolean; })[] | null; running: number; };
 export type IacPlanInput = { commit?: string; };
-export type IacProject = { access: string[] | null; branch: string; createdAt: string; description: string; environments: ({ backend: string; cpus: number; credentialId: string; diskMb: number; diskQuota: boolean; id: string; memoryMb: number; name: string; network: string; pids: number; projectId: string; proxyUrl: string; runnerId: string; runnerKind: string; runnerName: string; timeoutMinutes: number; version: number; workspaceName: string; })[] | null; forkPlans: boolean; id: string; image: string; imageId: string; lastRun: { commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; untrusted: boolean; } | null; mergeRequestPlans: boolean; name: string; path: string; pushPlans: boolean; repository: string; repositoryId: string; tool: string; trustedAuthors: string[] | null; updatedAt: string; variables: ({ environmentId: string; hasValue: boolean; id: string; kind: string; name: string; projectId: string; reference: string; sensitive: boolean; source: string; value: string; })[] | null; version: number; webhook: boolean; webhookOwner: string; workspaceId: string; };
-export type IacProjectInput = { access?: string[] | null; branch?: string; description?: string; forkPlans?: boolean; imageId: string; mergeRequestPlans?: boolean; name: string; path?: string; pushPlans?: boolean; repositoryId: string; trustedAuthors?: string[] | null; version?: number; workspaceId?: string; };
-export type IacRun = { commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; untrusted: boolean; };
-export type IacRunDetail = { changes: ({ action: string; actions: string[] | null; address: string; after: unknown; before: unknown; importing: boolean; module: string; name: string; provider: string; reason: string; type: string; })[] | null; commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; output: string; outputs: ({ action: string; after: unknown; name: string; sensitive: boolean; })[] | null; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; truncated: boolean; untrusted: boolean; };
-export type IacRunnerImage = { id: string; image: string; licence: string; name: string; projects: number; tool: string; updatedAt: string; version: string; };
+export type IacProject = { access: string[] | null; branch: string; createdAt: string; description: string; environments: ({ backend: string; cpus: number; credentialId: string; diskMb: number; diskQuota: boolean; id: string; memoryMb: number; name: string; network: string; pids: number; projectId: string; proxyUrl: string; runnerId: string; runnerKind: string; runnerName: string; timeoutMinutes: number; version: number; workspaceName: string; })[] | null; forkPlans: boolean; id: string; image: string; imageId: string; lastRun: { approvedBy: string; approvedFrom: string; commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; untrusted: boolean; } | null; mergeRequestPlans: boolean; name: string; path: string; pushPlans: boolean; repository: string; repositoryId: string; tool: string; updatedAt: string; variables: ({ environmentId: string; hasValue: boolean; id: string; kind: string; name: string; projectId: string; reference: string; sensitive: boolean; source: string; value: string; })[] | null; version: number; webhook: boolean; webhookOwner: string; workspaceId: string; };
+export type IacProjectInput = { access?: string[] | null; branch?: string; description?: string; forkPlans?: boolean; imageId: string; mergeRequestPlans?: boolean; name: string; path?: string; pushPlans?: boolean; repositoryId: string; version?: number; workspaceId?: string; };
+export type IacReview = { approvable: boolean; base: string; branch: string; commit: string; diff: string; files: ({ path: string; shown: boolean; status: string; })[] | null; mergeRequest: string; reason: string; runId: string; truncated: boolean; };
+export type IacRun = { approvedBy: string; approvedFrom: string; commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; untrusted: boolean; };
+export type IacRunDetail = { approvedBy: string; approvedFrom: string; changes: ({ action: string; actions: string[] | null; address: string; after: unknown; before: unknown; importing: boolean; module: string; name: string; provider: string; reason: string; type: string; })[] | null; commit: string; createdAt: string; credentialsGiven: boolean; environment: string; environmentId: string; error: string; finishedAt: string | null; id: string; jobId: string; mergeRequest: string; output: string; outputs: ({ action: string; after: unknown; name: string; sensitive: boolean; })[] | null; planExpires: string | null; planFile: boolean; project: string; projectId: string; startedAt: string | null; startedBy: string; state: string; summary: { add: number; change: number; destroy: number; import: number; }; trigger: string; truncated: boolean; untrusted: boolean; };
+export type IacRunnerImage = { approved: boolean; approvedBy: string; id: string; image: string; licence: string; name: string; projects: number; tool: string; updatedAt: string; version: string; };
 export type IacRunnerImageInput = { image: string; name: string; tool: "tofu" | "terraform"; version?: string; };
-export type IacSettings = { maxFileMb?: number; maxFiles?: number; maxSourceMb?: number; planFileHours?: number; };
+export type IacSettings = { fetchMinutes?: number; maxFileMb?: number; maxFiles?: number; maxSourceMb?: number; planFileHours?: number; };
 export type IacVariableInput = { environmentId?: string; kind: "terraform" | "env"; name: string; reference?: string; sensitive?: boolean; source: "value" | "reference"; value?: string; };
 export type IacWebhookInput = { off?: boolean; };
 export type IacWebhookSecret = { path: string; secret: string; };
@@ -14698,13 +14702,19 @@ export interface Operations {
   removeInfrastructureAsCodeProject(id: string): Promise<OK>;
   /**
    * Set or turn off an infrastructure-as-code webhook.
-   * Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off.
+   * Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off. Merge request plans are always untrusted until approved; push plans run only when the pushed commit is the branch's head at the Git host; a repeated delivery ID is ignored.
    * `POST /api/iac/projects/{id}/webhook` · requires administrator.
    */
   setOrTurnOffInfrastructureAsCodeWebhook(id: string, body: IacWebhookInput): Promise<IacWebhookSecret>;
   /**
+   * Confirm an infrastructure-as-code webhook.
+   * Makes the caller the person webhook runs act as. A change to the project's repository, branch, folder, image, workspace, access list, triggers or environments pauses the webhook until someone who may plan the project and run on its runners confirms it.
+   * `POST /api/iac/projects/{id}/webhook/confirm` · requires administrator.
+   */
+  confirmInfrastructureAsCodeWebhook(id: string): Promise<OK>;
+  /**
    * Add an environment to a project.
-   * runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own socket) or builder (a Build Runner pool). network none or a Docker network on the runner (not host); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace.
+   * runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.
    * `POST /api/iac/projects/{id}/environments` · requires administrator.
    */
   addEnvironmentToProject(id: string, body: IacEnvironmentInput): Promise<IacEnvironment>;
@@ -14722,7 +14732,7 @@ export interface Operations {
   removeEnvironment(id: string): Promise<OK>;
   /**
    * Add a variable to a project.
-   * kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
+   * kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
    * `POST /api/iac/projects/{id}/variables` · requires administrator.
    */
   addVariableToProject(id: string, body: IacVariableInput): Promise<ID>;
@@ -14739,7 +14749,7 @@ export interface Operations {
   removeVariable(id: string): Promise<OK>;
   /**
    * Start a plan.
-   * Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. 429 when ten runs already wait.
+   * Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.
    * `POST /api/iac/environments/{id}/plan` · requires administrator.
    */
   startPlan(id: string, body: IacPlanInput): Promise<Job>;
@@ -14755,6 +14765,18 @@ export interface Operations {
    * `GET /api/iac/runs/{id}` · requires administrator.
    */
   readPlanRun(id: string, query?: Query): Promise<IacRunDetail>;
+  /**
+   * Review a merge request plan's commit.
+   * What an untrusted merge request plan's commit changes against the project's branch: every changed file, and the diff of configuration files and the project's folder (up to 512 KB). approvable says whether the caller may approve it.
+   * `GET /api/iac/runs/{id}/review` · requires administrator.
+   */
+  reviewMergeRequestPlanSCommit(id: string, query?: Query): Promise<IacReview>;
+  /**
+   * Approve a merge request plan's commit.
+   * Needs a recent sign-in, the right to plan the project, execute rights on the runner and use of the environment's Credential. commit must be the reviewed commit (409 otherwise). Queues a plan of that commit with Credentials, acting as the approver; a new commit needs a new approval. Audited as iac.plan.approve.
+   * `POST /api/iac/runs/{id}/approve` · requires administrator.
+   */
+  approveMergeRequestPlanSCommit(id: string, body: IacApproveInput): Promise<Job>;
   /**
    * Stop a plan run.
    * 409 when it has ended. A running plan's container is removed.
@@ -14775,18 +14797,43 @@ export interface Operations {
   addRunnerImage(body: IacRunnerImageInput): Promise<ID>;
   /**
    * Update a runner image.
+   * 403 when a project the caller cannot see uses it. A changed image needs approving again before runs with Credentials or secrets use it.
    * `PUT /api/iac/runner-images/{id}` · requires administrator.
    */
   updateRunnerImage(id: string, body: IacRunnerImageInput): Promise<OK>;
   /**
    * Remove a runner image.
-   * 409 while projects use it.
+   * 409 while projects use it; 403 when a project the caller cannot see uses it.
    * `DELETE /api/iac/runner-images/{id}` · requires administrator.
    */
   removeRunnerImage(id: string): Promise<OK>;
   /**
+   * Approve a runner image.
+   * Administrators only. Approves the image at its current digest for runs that get Credentials or secrets. Audited as iac.image.approve.
+   * `POST /api/iac/runner-images/{id}/approve` · requires administrator.
+   */
+  approveRunnerImage(id: string): Promise<OK>;
+  /**
+   * List networks allowed for plans.
+   * Docker networks administrators allowed plans to join, by Server. untrusted ones are also given to untrusted plans.
+   * `GET /api/iac/networks` · requires administrator.
+   */
+  listNetworksAllowedForPlans(query?: Query): Promise<IacNetwork[]>;
+  /**
+   * Allow a network for plans.
+   * Administrators only. The Server is asked first: host networks and networks of stacks or Compose projects are refused. Audited as iac.network.allow.
+   * `POST /api/iac/networks` · requires administrator.
+   */
+  allowNetworkForPlans(body: IacNetworkInput): Promise<ID>;
+  /**
+   * Stop allowing a network for plans.
+   * Administrators only. Environments using it fail their next run until changed.
+   * `DELETE /api/iac/networks/{id}` · requires administrator.
+   */
+  stopAllowingNetworkForPlans(id: string): Promise<OK>;
+  /**
    * Look up an image's digest.
-   * Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned.
+   * Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned. Needs execute rights on that Server.
    * `POST /api/iac/runner-images/digest` · requires administrator.
    */
   lookUpImageSDigest(body: IacDigestInput): Promise<IacDigest>;
@@ -14797,7 +14844,7 @@ export interface Operations {
   readInfrastructureAsCodeSettings(query?: Query): Promise<IacSettings>;
   /**
    * Save the infrastructure-as-code settings.
-   * planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000).
+   * planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000), fetchMinutes 1–30 (5).
    * `PUT /api/iac/settings` · requires administrator.
    */
   saveInfrastructureAsCodeSettings(body: IacSettings): Promise<IacSettings>;
@@ -14867,6 +14914,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   addVariableToProject: ["POST","/api/iac/projects/{id}/variables",["id"],true],
   adoptGitStacksRunningDirectories: ["POST","/api/stacks/working-directories",[],true],
   adoptServerSManagedFirewallRules: ["POST","/api/environments/{id}/firewall/adopt",["id"],false],
+  allowNetworkForPlans: ["POST","/api/iac/networks",[],true],
   allowOrStopChangesOnCloudflareConnection: ["PUT","/api/firewall/cloudflare/connections/{id}/writes",["id"],true],
   allowOrStopFileChanges: ["PUT","/api/environments/{id}/host/files/settings",["id"],true],
   analyseImpactOfOperation: ["POST","/api/inventory/impact",[],true],
@@ -14886,11 +14934,13 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   approve: ["POST","/api/approvals/{id}/approve",["id"],true],
   approveApplicationDeployment: ["POST","/api/templates/deployments/{id}/approve",["id"],false],
   approveBaseline: ["POST","/api/compliance/baselines/{id}/approve",["id"],false],
+  approveMergeRequestPlanSCommit: ["POST","/api/iac/runs/{id}/approve",["id"],true],
   approveOAuthClient: ["POST","/api/me/ai/oauth/requests/{id}/approve",["id"],true],
   approveOrRejectException: ["PUT","/api/vulnerabilities/exceptions/{id}/decision",["id"],true],
   approveOrRejectGuestUpdatePlan: ["POST","/api/proxmox-update-plans/{id}/decision",["id"],true],
   approveOrRejectWaiver: ["POST","/api/compliance/waivers/{id}/decision",["id"],true],
   approveOrTrustUptimeVantagePoint: ["PUT","/api/uptime/vantage/agents/{id}",["id"],true],
+  approveRunnerImage: ["POST","/api/iac/runner-images/{id}/approve",["id"],false],
   approveServerWaitingForApproval: ["POST","/api/agents/{id}/approve",["id"],true],
   archiveActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/archive",["id"],false],
   archiveCase: ["POST","/api/flows/{id}/evaluations/{evaluation}/cases/{caseId}/archive",["id","evaluation","caseId"],false],
@@ -15094,6 +15144,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   complianceOverview: ["GET","/api/compliance/overview",[],false],
   configureServerSSSHCertificates: ["PUT","/api/servers/{id}/ssh",["id"],true],
   configureStepCaAddOn: ["PUT","/api/addons/step-ca/settings",[],true],
+  confirmInfrastructureAsCodeWebhook: ["POST","/api/iac/projects/{id}/webhook/confirm",["id"],false],
   confirmOrRejectSuggestedRelationship: ["POST","/api/inventory/edges/{id}/decision",["id"],true],
   confirmShareSMount: ["POST","/api/file-shares/{id}/confirm-mount",["id"],false],
   connectDockerSwarm: ["POST","/api/swarms",[],true],
@@ -15684,6 +15735,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listMonitorSEvents: ["GET","/api/uptime/monitors/{id}/events",["id"],false],
   listMonitorTypes: ["GET","/api/uptime/types",[],false],
   listMySSHLoginsOnServer: ["GET","/api/ssh-logins/mine",[],false],
+  listNetworksAllowedForPlans: ["GET","/api/iac/networks",[],false],
   listNotificationAddOns: ["GET","/api/notify/add-ons",[],false],
   listNotificationAudiences: ["GET","/api/notify/audiences",[],false],
   listNotificationEvents: ["GET","/api/notify/events",[],false],
@@ -16567,6 +16619,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],
   revealRepositorySPassword: ["POST","/api/backup-repositories/{id}/keys/reveal",["id"],true],
   reviewAIDraft: ["PUT","/api/vulnerabilities/drafts/{id}/review",["id"],true],
+  reviewMergeRequestPlanSCommit: ["GET","/api/iac/runs/{id}/review",["id"],false],
   reviewPackageUpdatePlan: ["POST","/api/environments/{id}/host/update-plans",["id"],true],
   reviewPromotion: ["POST","/api/promotions/{id}/review",["id"],true],
   reviewRemediationPlan: ["PUT","/api/vulnerabilities/plans/{id}/review",["id"],true],
@@ -16787,6 +16840,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
+  stopAllowingNetworkForPlans: ["DELETE","/api/iac/networks/{id}",["id"],false],
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
   stopPlanRun: ["POST","/api/iac/runs/{id}/cancel",["id"],false],
   stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],

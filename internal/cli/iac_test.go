@@ -62,3 +62,33 @@ func TestIacPlanWait(t *testing.T) {
 		t.Fatal("an unknown iac command exited 0")
 	}
 }
+
+// TestIacReview: wmi iac review prints the changed files and the diff, and
+// says approving happens in the web app.
+func TestIacReview(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/iac/runs/run1/review":
+			json.NewEncoder(w).Encode(map[string]any{"commit": "abc", "branch": "main", "base": "def", "approvable": true, "diff": "+resource\n",
+				"files": []map[string]any{{"path": "infra/main.tf", "status": "M", "shown": true}, {"path": "README.md", "status": "M"}}})
+		case "/api/iac/networks":
+			json.NewEncoder(w).Encode([]map[string]any{{"id": "n1", "server": "runner", "name": "iac-egress", "untrusted": true}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	env := map[string]string{"WMI_URL": srv.URL, "WMI_API_KEY": "wmi_test", "WMI_CONFIG": filepath.Join(t.TempDir(), "c.json")}
+	run := func(args ...string) (int, string) {
+		var stdout, stderr bytes.Buffer
+		c := &CLI{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Getenv: func(k string) string { return env[k] }}
+		return c.Run(context.Background(), args), stdout.String()
+	}
+	if code, out := run("iac", "review", "run1"); code != 0 || !strings.Contains(out, "M README.md (not shown)") || !strings.Contains(out, "+resource") || !strings.Contains(out, "web app") {
+		t.Fatalf("review %d %q", code, out)
+	}
+	if code, out := run("iac", "networks"); code != 0 || !strings.Contains(out, "iac-egress") || !strings.Contains(out, "yes") {
+		t.Fatalf("networks %d %q", code, out)
+	}
+}

@@ -21166,7 +21166,7 @@ impl Client {
 
     /// Set or turn off an infrastructure-as-code webhook.
     ///
-    /// Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off.
+    /// Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off. Merge request plans are always untrusted until approved; push plans run only when the pushed commit is the branch's head at the Git host; a repeated delivery ID is ignored.
     ///
     /// `POST /api/iac/projects/{id}/webhook` · requires administrator.
     ///
@@ -21175,9 +21175,18 @@ impl Client {
         self.call("POST", &crate::path("/api/iac/projects/{id}/webhook", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Confirm an infrastructure-as-code webhook.
+    ///
+    /// Makes the caller the person webhook runs act as. A change to the project's repository, branch, folder, image, workspace, access list, triggers or environments pauses the webhook until someone who may plan the project and run on its runners confirms it.
+    ///
+    /// `POST /api/iac/projects/{id}/webhook/confirm` · requires administrator.
+    pub async fn confirm_infrastructure_as_code_webhook(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/projects/{id}/webhook/confirm", &[("id", id)]), &[], None).await
+    }
+
     /// Add an environment to a project.
     ///
-    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own socket) or builder (a Build Runner pool). network none or a Docker network on the runner (not host); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace.
+    /// runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook.
     ///
     /// `POST /api/iac/projects/{id}/environments` · requires administrator.
     ///
@@ -21208,7 +21217,7 @@ impl Client {
 
     /// Add a variable to a project.
     ///
-    /// kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
+    /// kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output.
     ///
     /// `POST /api/iac/projects/{id}/variables` · requires administrator.
     ///
@@ -21237,7 +21246,7 @@ impl Client {
 
     /// Start a plan.
     ///
-    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. 429 when ten runs already wait.
+    /// Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait.
     ///
     /// `POST /api/iac/environments/{id}/plan` · requires administrator.
     ///
@@ -21263,6 +21272,27 @@ impl Client {
     /// `GET /api/iac/runs/{id}` · requires administrator.
     pub async fn read_plan_run(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/iac/runs/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Review a merge request plan's commit.
+    ///
+    /// What an untrusted merge request plan's commit changes against the project's branch: every changed file, and the diff of configuration files and the project's folder (up to 512 KB). approvable says whether the caller may approve it.
+    ///
+    /// `GET /api/iac/runs/{id}/review` · requires administrator.
+    pub async fn review_merge_request_plan_s_commit(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/iac/runs/{id}/review", &[("id", id)]), query, None).await
+    }
+
+    /// Approve a merge request plan's commit.
+    ///
+    /// Needs a recent sign-in, the right to plan the project, execute rights on the runner and use of the environment's Credential. commit must be the reviewed commit (409 otherwise). Queues a plan of that commit with Credentials, acting as the approver; a new commit needs a new approval. Audited as iac.plan.approve.
+    ///
+    /// `POST /api/iac/runs/{id}/approve` · requires administrator.
+    ///
+    /// Body schema: `IacApproveInput` in the OpenAPI contract.
+    /// Returns the queued execution; see [`Client::wait_for_job`].
+    pub async fn approve_merge_request_plan_s_commit<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/runs/{id}/approve", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Stop a plan run.
@@ -21296,6 +21326,8 @@ impl Client {
 
     /// Update a runner image.
     ///
+    /// 403 when a project the caller cannot see uses it. A changed image needs approving again before runs with Credentials or secrets use it.
+    ///
     /// `PUT /api/iac/runner-images/{id}` · requires administrator.
     ///
     /// Body schema: `IacRunnerImageInput` in the OpenAPI contract.
@@ -21305,16 +21337,54 @@ impl Client {
 
     /// Remove a runner image.
     ///
-    /// 409 while projects use it.
+    /// 409 while projects use it; 403 when a project the caller cannot see uses it.
     ///
     /// `DELETE /api/iac/runner-images/{id}` · requires administrator.
     pub async fn remove_runner_image(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/iac/runner-images/{id}", &[("id", id)]), &[], None).await
     }
 
+    /// Approve a runner image.
+    ///
+    /// Administrators only. Approves the image at its current digest for runs that get Credentials or secrets. Audited as iac.image.approve.
+    ///
+    /// `POST /api/iac/runner-images/{id}/approve` · requires administrator.
+    pub async fn approve_runner_image(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/iac/runner-images/{id}/approve", &[("id", id)]), &[], None).await
+    }
+
+    /// List networks allowed for plans.
+    ///
+    /// Docker networks administrators allowed plans to join, by Server. untrusted ones are also given to untrusted plans.
+    ///
+    /// `GET /api/iac/networks` · requires administrator.
+    pub async fn list_networks_allowed_for_plans(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/iac/networks", query, None).await
+    }
+
+    /// Allow a network for plans.
+    ///
+    /// Administrators only. The Server is asked first: host networks and networks of stacks or Compose projects are refused. Audited as iac.network.allow.
+    ///
+    /// `POST /api/iac/networks` · requires administrator.
+    ///
+    /// Body schema: `IacNetworkInput` in the OpenAPI contract.
+    pub async fn allow_network_for_plans<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/iac/networks", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop allowing a network for plans.
+    ///
+    /// Administrators only. Environments using it fail their next run until changed.
+    ///
+    /// `DELETE /api/iac/networks/{id}` · requires administrator.
+    pub async fn stop_allowing_network_for_plans(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/iac/networks/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// Look up an image's digest.
     ///
-    /// Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned.
+    /// Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned. Needs execute rights on that Server.
     ///
     /// `POST /api/iac/runner-images/digest` · requires administrator.
     ///
@@ -21332,7 +21402,7 @@ impl Client {
 
     /// Save the infrastructure-as-code settings.
     ///
-    /// planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000).
+    /// planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000), fetchMinutes 1–30 (5).
     ///
     /// `PUT /api/iac/settings` · requires administrator.
     ///
