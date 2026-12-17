@@ -36,6 +36,7 @@ export const helpTopics = {
   dashboard: { file: "DASHBOARDS.md" },
   databases: { file: "DATABASES.md" },
   delivery: { file: "DELIVERY.md" },
+  "docs-workspace": { file: "DOCS-WORKSPACE.md" },
   environments: { file: "CONNECTIONS.md" },
   fail2ban: { file: "FAIL2BAN.md" },
   firewall: { file: "FIREWALL.md" },

@@ -311,7 +311,34 @@ function linkAt(s: string, i: number) {
   return { text: s.slice(i + 1, j), href: href[1] ?? href[2], end: k + 1 };
 }
 
-export type Ctx = { doc: Doc; terms?: string[] };
+// link, when given, draws links and images instead of the Wiki's own
+// Anchor (the Docs workspace resolves them against its spaces); image
+// says the Markdown was an image (![alt](src)), text is its raw label.
+export type Ctx = {
+  doc: Doc;
+  terms?: string[];
+  link?: (
+    href: string,
+    children: ReactNode,
+    image: boolean,
+    text: string,
+  ) => ReactNode;
+};
+
+function linked(
+  href: string,
+  ctx: Ctx,
+  children: ReactNode,
+  image = false,
+  text = "",
+): ReactNode {
+  if (ctx.link) return ctx.link(href, children, image, text);
+  return (
+    <Anchor href={href} ctx={ctx}>
+      {children}
+    </Anchor>
+  );
+}
 
 function Anchor({
   href,
@@ -425,22 +452,14 @@ export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
       const link = linkAt(s, image ? i + 1 : i);
       if (link) {
         const body = image ? link.text : inline(link.text, ctx, key + "l" + n);
-        push(
-          <Anchor href={link.href} ctx={ctx}>
-            {body}
-          </Anchor>,
-        );
+        push(linked(link.href, ctx, body, image, link.text));
         i = link.end;
         continue;
       }
     }
     const auto = rest.match(/^<((?:https?:\/\/|mailto:)[^>\s]+)>/);
     if (auto) {
-      push(
-        <Anchor href={auto[1]} ctx={ctx}>
-          {auto[1].replace(/^mailto:/, "")}
-        </Anchor>,
-      );
+      push(linked(auto[1], ctx, auto[1].replace(/^mailto:/, "")));
       i += auto[0].length;
       continue;
     }
@@ -450,20 +469,19 @@ export function inline(s: string, ctx: Ctx, key = "i"): ReactNode[] {
         : null;
     if (bare) {
       const href = bare[0].startsWith("www.") ? "https://" + bare[0] : bare[0];
-      push(
-        <Anchor href={href} ctx={ctx}>
-          {bare[0]}
-        </Anchor>,
-      );
+      push(linked(href, ctx, bare[0]));
       i += bare[0].length;
       continue;
     }
     if (c === "&") {
       const ent = rest.match(/^&([a-z]+|#\d+);/);
       if (ent && (entities[ent[1]] || ent[1].startsWith("#"))) {
+        // An out-of-range number (&#99999999;) reads as the replacement
+        // character rather than throwing.
+        const cp = parseInt(ent[1].slice(1), 10);
         buf +=
           entities[ent[1]] ??
-          String.fromCodePoint(parseInt(ent[1].slice(1), 10));
+          (cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : "�");
         i += ent[0].length;
         continue;
       }

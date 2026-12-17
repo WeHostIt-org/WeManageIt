@@ -114,6 +114,7 @@ import {
   Inbox,
   Link2,
   Camera,
+  BookText,
 } from "lucide-react";
 import {
   api,
@@ -385,6 +386,16 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Docs workspace (docs/DOCS-WORKSPACE.md).
+const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsTrash = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
+);
+const DocsSettings = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({
+    default: m.DocsSettingsPage,
+  })),
+);
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
 const Protocols = lazy(() => import("./modules/fileshare/Protocols"));
 const FileConnections = lazy(() => import("./modules/fileshare/Connections"));
@@ -2064,6 +2075,10 @@ export default function App() {
     ...(admin || fileSharing.manage
       ? [["File Connections", Cable] as [Page, typeof Server]]
       : []),
+    // Docs: everyone may read the spaces shared with them.
+    ["Spaces", BookText],
+    ["Docs trash", Trash2],
+    ["Docs settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -3103,6 +3118,9 @@ export default function App() {
                   />
                 )}
                 {page === "Shares" && <Shares user={user} />}
+                {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs trash" && <DocsTrash />}
+                {page === "Docs settings" && <DocsSettings />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}

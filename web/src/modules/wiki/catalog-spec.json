@@ -724,6 +724,16 @@
       ]
     },
     {
+      "title": "Docs",
+      "entries": [
+        {
+          "file": "DOCS-WORKSPACE.md",
+          "label": "Docs workspace",
+          "pages": ["Spaces", "Docs trash", "Docs settings"]
+        }
+      ]
+    },
+    {
       "title": "API & tools",
       "entries": [
         {

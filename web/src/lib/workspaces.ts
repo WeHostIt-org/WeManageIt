@@ -13,6 +13,7 @@ export const workspaceAreas = [
   "Incidents",
   "Notifications",
   "Observe",
+  "Docs",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -33,6 +34,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Incidents: "incidents",
   Notifications: "notifications",
   Observe: "observe",
+  Docs: "docs",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -213,6 +215,11 @@ export const pageAreas = {
   Correlations: "Observe",
   Snapshots: "Observe",
   "Grafana migration": "Observe",
+  // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
+  // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
+  Spaces: "Docs",
+  "Docs trash": "Docs",
+  "Docs settings": "Docs",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -258,6 +265,8 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
   "Notification settings": "Settings",
+  "Docs trash": "Trash",
+  "Docs settings": "Settings",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -694,6 +703,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
+  Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
   "Change calendar": [
     "freeze",
     "change freeze",
@@ -779,6 +789,8 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A Runbook (#runbook/<id>) or a run of one (#runbook-run/<n>).
   if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
+  // A Docs space or page (#docs/<space>/<path>) opens over Spaces.
+  if (location.hash.startsWith("#docs/")) return "Spaces";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.
