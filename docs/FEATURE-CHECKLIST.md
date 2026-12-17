@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
-| Artificial intelligence | 12 | 38 |
-| **Total** | **1184** | **491** |
+| Artificial intelligence | 23 | 27 |
+| **Total** | **1195** | **480** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1816,6 +1816,22 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1910 — Item and page-tab overrides offered on the Permissions page.
 - [x] WMI-1784 — Layered evaluation where the most restrictive layer wins and deny beats allow, with presets, bulk edit, item overrides, an effective permissions viewer with test as user, export and import, and audit.
 
+#### AI clients over MCP
+
+[MCP for AI tools](MCP.md)
+
+- [x] WMI-1908 — Right `ai.connect` for connecting AI clients over MCP.
+- [x] WMI-1785 — MCP read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs search.
+- [x] WMI-1786 — MCP propose tools that create drafts (plans, Flows, Actions, alert rules, dashboards), and act tools behind `ai.act` with an Approval for each call.
+- [x] WMI-1787 — Consistent `wmi_<domain>_<verb>` tool names, read-only annotations, result caps and pagination.
+- [x] WMI-1788 — Tool lists per user, computed from the user's rights.
+- [x] WMI-1789 — Scoped AI keys with tier, workspace and domain scopes, expiry, IP allow-list, client name and last use.
+- [x] WMI-1790 — MCP OAuth for hosted connectors: metadata, dynamic client registration, PKCE, a plain-text consent screen, short-lived tokens with refresh and revocation, tied to the existing login with OIDC and step-up.
+- [x] WMI-1791 — Connect a client wizard: config for Cursor, VS Code, Claude Code and Gemini CLI, the OAuth connector address for hosted clients, steps for clients that only use a model API, and a test button.
+- [x] WMI-1792 — Streaming transport only if the MCP specification requires it; JSON responses are answered without SSE, with the reason documented.
+- [x] WMI-1793 — Tool results returned as delimited untrusted data that can never change a key's tier or scope, with prompt-injection tests.
+- [x] WMI-1794 — Client guides that follow each client's documented setup and claim no client as verified.
+
 ## Remaining
 
 Items from WMI-1307 onwards come from fifteen feature plans. They are planned in this order:
@@ -2637,20 +2653,6 @@ Lives in the plugins repository. Check first whether it already exists.
 **Artificial Intelligence: AI1**
 
 - [ ] WMI-1907 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
-
-**Artificial Intelligence: AI2**
-
-- [ ] WMI-1908 — Right `ai.connect` for connecting AI clients over MCP.
-- [ ] WMI-1785 — MCP read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs search.
-- [ ] WMI-1786 — MCP propose tools that create drafts (plans, Flows, Actions, alert rules, dashboards), and act tools behind `ai.act` with an Approval for each call.
-- [ ] WMI-1787 — Consistent `wmi_<domain>_<verb>` tool names, read-only annotations, result caps and pagination.
-- [ ] WMI-1788 — Tool lists per user, computed from the user's rights.
-- [ ] WMI-1789 — Scoped AI keys with tier, workspace and domain scopes, expiry, IP allow-list, client name and last use.
-- [ ] WMI-1790 — MCP OAuth for hosted connectors: metadata, dynamic client registration, PKCE, a plain-text consent screen, short-lived tokens with refresh and revocation, tied to the existing login with OIDC and step-up.
-- [ ] WMI-1791 — Connect a client wizard: config for Cursor, VS Code, Claude Code and Gemini CLI, OAuth connector URLs for Claude and ChatGPT, steps for clients that only use a model API, and a test button.
-- [ ] WMI-1792 — Streaming transport added only if a verified client needs it.
-- [ ] WMI-1793 — Tool results returned as delimited untrusted data that can never change a key's tier or scope, with prompt-injection tests.
-- [ ] WMI-1794 — Verified status recorded per client, with no support claimed for untested clients.
 
 **Artificial Intelligence: AI3**
 
