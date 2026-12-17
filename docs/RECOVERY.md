@@ -2,11 +2,14 @@
 
 **Backup & Recovery → Recovery** says how ready the services you can see are to come back after a failure, and
 **Recovery Objectives** sets each service's targets and shows what stands between it and them. **Recovery Plans**
-holds the plans that bring services back, checked with a dry run and published as versions. Recovery reads what
-WeManageIt already knows about backups, restore tests and the service map; it collects nothing new from Servers and
-changes nothing on them. Running plans, drills and cutover come in later releases.
+holds the plans that bring services back, checked with a dry run and published as versions, and **Recovery Runs** runs
+them: step by step, through the code that already restores backups and runs Actions, Procedures, Flows and Runbooks,
+with a live view of where the run stands. Recovery reads what WeManageIt already knows about backups, restore tests and
+the service map; only a run changes anything on Servers. Drills and DNS or route cutover come in later releases.
 
 Recovery is in the full WeManageIt and in WeRecoverIt. Without the inventory (WeRecoverIt), only Servers are listed.
+WeRecoverIt runs restore, check, wait and manual steps; a plan with a step type the edition cannot run does not start
+and says which.
 
 ## Objectives and coverage
 
@@ -107,15 +110,19 @@ Both types can be turned off in the settings and silenced by hiding **Recovery O
 minutes, 30 by default), how recent restore evidence must be (90 days by default), the two alert switches and the site
 of each backup location. **Evaluate Now** collects the facts at once instead of at the next interval.
 
-**Publishing Plans** asks for an Approval before a plan is published. **Approver Groups** limits who may answer to
+**Approvals** asks for an Approval before a plan is published, and separately before a run starts. **Approver Groups** limits who may answer to
 groups of the Default workspace (empty lets any approver answer), and **Let Whoever Asked Approve** allows the person who
 asked, or who last changed the draft, to answer too; it is off by default. Approver groups must exist when the settings
 are saved. **Most Plans Kept** caps the number of plans, archived ones included (500 by default, up to 10000).
 
+**Runs**: **Most Active Runs** caps the runs that are not over, across all plans (20 by default, 1 to 200), and **Send
+Run Notifications** (on by default) sends the run notifications described under [Notifications](#run-notifications).
+
 ## Recovery plans
 
 **Backup & Recovery → Recovery Plans** lists the plans you can see. A plan has stages that run in order; the steps of a
-stage may run side by side unless one waits for another. Nothing on this page runs a plan.
+stage may run side by side unless one waits for another. **Start Run** on a published plan starts a run (see
+[Running a plan](#running-a-plan)).
 
 Start a plan with **New Plan** (empty, or drafted from services: one stage per level of the service map, with what
 others depend on first and a restore step wherever a backup policy you may use protects the service), **Import YAML**
@@ -131,8 +138,28 @@ or **Import Runbook**.
 | Check | Checks that a service or Server answers | Service or Server |
 | Wait | Waits a number of minutes | |
 | Manual | A task for a person, with instructions | Optional service or Server |
+| Approval | Waits for an Approval from someone other than the person who runs the plan | Optional service or Server |
+| Notify | Sends its message as a Recovery Plan Message notification | Optional service or Server |
 
-Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. Steps refer to Credentials
+Each step may wait for steps in its stage or earlier ones, have a timeout and be optional. It may also have:
+
+- an **Owner**, by user name, who does a manual step and is told when it waits (empty takes the stage's **Stage
+  Owner**);
+- **Retries** (0 to 5) for Action, Procedure, Flow, Restore, Check and Notify steps, tried again after 30 seconds per
+  attempt; a timeout is never retried;
+- **Runs When**: empty runs it once what it waits for succeeded or was skipped, `always` runs it whatever happened,
+  `failed` only when one of them failed, and a test such as `vars.site == b` or `vars.site != b` on a plan variable;
+  a step whose condition does not hold is skipped and says why;
+- **Destructive** with **What It Replaces**, for an Action, Procedure, Flow, Runbook or Manual step that overwrites or
+  removes something.
+
+A restore step restores **Next to the Original** by default: into a new directory on the target Server
+(`/var/lib/wemanageit/recovery/<run>/<step>-<attempt>`), overwriting nothing. **Replace the Original** first takes a
+safety backup with the step's backup policy, then restores the newest snapshot chosen when the step started (never the
+safety backup) over the original location; it is destructive.
+
+A **Rollback Stage** runs only when someone rolls a run back; rollback stages come after the others and their steps
+wait only for other rollback steps. **Allow Parallel Runs** lets a plan have more than one active run. Steps refer to Credentials
 by ID and never hold a secret. A value that looks like a secret is refused: in a variable or environment value, an
 argument, instructions, a title, a description or the name of a stage or environment, and also a plain value given under
 a name that says what it is (a variable `db_password`, an argument `api_key`, text such as `password=...`). Secrets in an
@@ -183,6 +210,72 @@ version that changed after it was asked for is dropped rather than published. **
 unlocks the draft. Archiving a plan withdraws
 a waiting publish; **Restore** brings an archived plan back.
 
+## Running a plan
+
+### Starting a run
+
+**Start Run** on a published plan opens what the run involves before anything happens: the version it runs, the steps
+that replace data and what each replaces, whether an Approval or a Change Calendar freeze holds it, and anything that
+stops it from starting (dry-run errors in the chosen environment, references you may not use, step types this edition
+cannot run, a run of the plan that is not over). Starting needs:
+
+- a **Reason**, the first entry of the run's record (no secrets);
+- the plan's name typed back when a step is destructive;
+- a recent sign-in in the browser (so API keys and the CLI cannot start runs);
+- the Recovery run right (`recovery.run`) or an administrator.
+
+When the Recovery settings ask for an Approval, the run waits for someone else to approve it; whoever started it never
+approves it. A Change Calendar freeze that covers the plan's Servers holds the run. **Break-Glass**, for administrators
+and holders of `changes.override`, starts it at once without the Approval and during a freeze; it is recorded and
+audited. Each execution a step starts still passes the Change Calendar on its own.
+
+A run copies the published version it runs, with its hash: publishing a newer version or archiving the plan never changes
+it, and a copy that no longer matches its hash is stopped. A plan has one run that is not over at a time unless it allows
+parallel runs; two people starting at once get one run.
+
+### How a run moves
+
+Stages run in order; a stage starts once every step of the one before finished, and a failed step that is not optional
+stops every later stage. In a stage, steps start side by side as soon as what they wait for finished and their condition
+holds. Every step runs as the person who started the run, through the code that already does that work (restores
+through Backups, Actions, Procedures and Flows through their own runs, Runbooks as Runbook runs worked through in
+Runbooks, Approvals through Approvals, notifications through Notifications). Their rights are checked again as each
+step starts, never with a higher role than they had when they started the run: someone who lost the right to run plans,
+their account or the use of what a step refers to stops the next step, which fails and says why. Steps that need an
+administrator's execution (most executions do) fail honestly when the person is not one.
+
+A step with a timeout that runs over it is asked to stop and marked failed, as it may have partly run. A manual step
+waits for its owner (or anyone who runs the plan, when it has none, or an administrator) to mark it **Done** or **Could
+Not Be Done**.
+
+Runs are kept in the database: a run goes on after Core restarts, and with several Cores each step is claimed by one
+of them at a time, with a fence so that a Core that lost its claim writes nothing. A step that Core stopped while
+starting is started again only when that is safe (wait, manual and check steps); any other may or may not have run, so it
+waits for a person to decide: **It Ran: Mark Done**, **It Did Not Run: Run Again** or **Mark Failed**. Each pass of the
+engine looks at up to 50 runs, starts up to 10 steps and reads up to 25 per run, every few seconds.
+
+### The run view
+
+**Backup & Recovery → Recovery Runs** lists the runs you can see. A run's page shows, at the top, the one thing to do
+next (wait, resume, decide, retry, complete a step, roll back, or nothing); the current step with its instructions and log
+link; the elapsed time against the tightest RTO of the plan's services and, per service, how long it took to come back
+(once every step naming it finished) against its RTO; every stage and step with its state, attempts, owner, times,
+message, log links and evidence; and the run's record of who did what and when, which is only ever added to.
+
+**Pause** stops new steps from starting; running steps finish. **Resume** goes on. **Skip** (with a reason) passes a
+step that has not run, failed or waits for a decision. **Retry** runs a failed step again; a destructive one needs its
+title typed back and a recent sign-in. **Cancel Run** (with a reason) stops what runs and says honestly what finished
+(cancelling undoes nothing; destructive steps are named as not undoable), what was stopped and may have partly run, and
+what never started. **Roll Back** runs the rollback stages after a run failed, needs someone or was cancelled; it needs a
+recent sign-in, and the plan's name typed back when a rollback step is destructive.
+
+### Run notifications
+
+With **Send Run Notifications** on, Notifications receives Recovery Run Started, Recovery Run Needs Someone, Recovery
+Step Waits (with the step owner's user name as a field) and Recovery Run Finished. They link to the run and name no plan,
+step or service, since whoever reads them may not see those. Notify steps send their own message as Recovery Plan
+Message, whatever the setting. Route them like any notification event.
+
 ### YAML
 
 **Export YAML** downloads a version as `recovery-plan.yaml` (kind `wemanageit.recovery-plan/v1`) for keeping in Git.
@@ -194,7 +287,8 @@ fields and step types. References are IDs, so a file imports only where they exi
 | --- | --- |
 | `recovery.view` | Recovery, Recovery Objectives and Recovery Plans, with dry runs, versions and YAML export |
 | `recovery.manage` | The same, plus editing objectives, Evaluate Now, and building, importing, publishing and archiving plans |
-| `recovery.approve` | Approving the publish of a plan, where the settings ask for an Approval |
+| `recovery.run` | Starting runs of plans that refer only to what its holder may use, and pausing, resuming, cancelling, rolling back, skipping, retrying and deciding about their steps |
+| `recovery.approve` | Approving the publish of a plan, the start of a run and a run's approval steps, where asked |
 
 Administrators have both and the settings. Every list, count, score and alert covers only the services the person may
 read, by the same rules as the inventory (or, without it, the Servers they may read). A service someone may not see is
@@ -209,13 +303,18 @@ plan never gains a right. A step counts as changed when a variable or environmen
 what it waits for changes. A plan naming a service that is no longer in the coverage facts is shown only to
 administrators. The plan list shows 100 plans at a time; **Show More** loads the next.
 
-A plan holds references, never rights. When plans run (a later release), each step is checked again as the person who
-runs the plan, at run time, and refused if they may not use what it refers to.
+A plan holds references, never rights. When a plan runs, each step is checked again as the person who started the run,
+as it starts, and refused if they may not use what it refers to. Runs of a plan someone may not see are hidden from
+them like the plan: not listed and answered as not found. A step's owner who holds only `recovery.view` may complete
+their manual step and nothing else. Run records, step messages and evidence have values that look like secrets masked,
+and links in them only open pages of WeManageIt.
 Inside tenants, Recovery is closed for now.
 
 ## API
 
 `GET /api/recovery/overview`, `GET /api/recovery/services`, `PUT /api/recovery/objectives`,
 `POST /api/recovery/evaluate`, `GET` and `PUT /api/recovery/settings`, `/api/recovery/plans` and its routes (create, import,
-read, change, archive, restore, validate, suggestions, publish, withdraw, versions, diff, export) and
-`GET /api/recovery/catalog`. See the [API catalogue](API.md).
+read, change, archive, restore, validate, suggestions, publish, withdraw, versions, diff, export, run-preview, runs),
+`GET /api/recovery/catalog`, `GET /api/recovery/runs`, `GET /api/recovery/runs/{id}`, and
+`POST /api/recovery/runs/{id}/` pause, resume, cancel and rollback, and `steps/{step}/` complete, skip, retry and
+decide. See the [API catalogue](API.md).

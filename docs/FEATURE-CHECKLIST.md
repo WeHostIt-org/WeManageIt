@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 99 | 16 |
+| Backup & recovery | 109 | 12 |
 | Security & access | 176 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1205** | **472** |
+| **Total** | **1215** | **468** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1357,6 +1357,19 @@ Lives in the plugins repository.
 - [x] WMI-1476 — Variables, per-environment overrides and a dry run that checks Credentials, backups, targets and variables without running anything.
 - [x] WMI-1477 — Plan versions with a diff, and an Approval to publish a plan where the settings ask for one.
 - [x] WMI-1478 — Import from runbooks and from YAML, and export as YAML for GitOps.
+- [x] WMI-1911 — Owners for plan stages and steps.
+- [x] WMI-1941 — Approval and notify step types: a step that waits for an Approval from someone else, and a step that sends its message through Notifications.
+
+**Recovery: RO3**
+
+- [x] WMI-1479 — Resumable runs with per-step timeout, retry, abort, pauses for human steps and parallel branches.
+- [x] WMI-1481 — Declare disaster: a gated action with Approvals, step-up and a reason that starts the plan, notifies channels and opens a timeline; only break-glass overrides a Change Calendar freeze.
+- [x] WMI-1482 — Every step audited, with a post-run timeline for incident reviews.
+- [x] WMI-1940 — Evidence on each step: log links and check results kept with the run, with secrets masked.
+- [x] WMI-1942 — Step conditions (always, failed or a test on a plan variable), rollback stages and an optional parallel-runs switch per plan.
+- [x] WMI-1943 — Live run view: the one next thing to do, the current step, the timeline, the run's append-only record and measured times against each service's RTO.
+- [x] WMI-1944 — Runs kept in the database across Core restarts and several Cores: fenced step claims, and a step interrupted while starting waits for a person's decision unless it is safe to repeat.
+- [x] WMI-1945 — Right `recovery.run`, with each step's rights checked again as it starts and never with a higher role than when the run started.
 
 ### Security & access
 
@@ -2183,15 +2196,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Recovery: RO2**
 
-- [ ] WMI-1911 — Owners for plan stages and steps.
-- [ ] WMI-1912 — Step types for DNS or route cutover, approval gates and notifications.
+- [ ] WMI-1912 — Step type for DNS or route cutover.
 
 **Recovery: RO3**
 
-- [ ] WMI-1479 — Resumable runs with per-step timeout, retry, abort, pauses for human steps and parallel branches.
-- [ ] WMI-1480 — Evidence capture: logs, check results and probe screenshots.
-- [ ] WMI-1481 — Declare disaster: a gated action with Approvals, step-up and a reason that starts the plan, notifies channels and opens a timeline; only break-glass overrides a Change Calendar freeze.
-- [ ] WMI-1482 — Every step audited, with a post-run timeline for incident reviews.
+- [ ] WMI-1480 — Evidence capture: probe screenshots.
 
 **Recovery: RO4**
 
