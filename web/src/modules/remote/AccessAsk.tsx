@@ -64,7 +64,7 @@ export default function AccessAsk({
           </p>
         )}
         {!breakGlass && (
-          <Field label="For (Minutes)">
+          <Field label="How Long">
             <select
               value={minutes}
               onChange={(e) => setMinutes(Number(e.target.value))}
