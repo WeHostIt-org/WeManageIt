@@ -85,11 +85,12 @@ var patterns = []pattern{
 }
 
 // tokenRuns finds long runs of token characters, for the entropy check: as
-// the expression [A-Za-z0-9+/_=-]{32,512} would, at most n of them, in one
+// the expression [A-Za-z0-9+/_=-]{32,512} would, at most n of them (all
+// when n is negative), in one
 // pass (a counted repetition of 512 makes the expression itself slow).
 func tokenRuns(text string, n int) [][2]int {
 	var out [][2]int
-	for i := 0; i < len(text) && len(out) < n; {
+	for i := 0; i < len(text) && (n < 0 || len(out) < n); {
 		if !isTokenByte(text[i]) {
 			i++
 			continue
@@ -98,7 +99,7 @@ func tokenRuns(text string, n int) [][2]int {
 		for j < len(text) && isTokenByte(text[j]) {
 			j++
 		}
-		for s := i; j-s >= 32 && len(out) < n; {
+		for s := i; j-s >= 32 && (n < 0 || len(out) < n); {
 			e := min(j, s+512)
 			out = append(out, [2]int{s, e})
 			s = e
@@ -220,38 +221,54 @@ func randomLooking(v string) bool {
 }
 
 // Find lists the secrets in text, in order, without overlaps: a more
-// specific pattern wins over a generic one for the same place.
+// specific pattern wins over a generic one for the same place. It reads
+// at most MaxText bytes and reports at most 64 matches of each pattern.
 func Find(text string) []Match {
 	if len(text) > MaxText {
 		text = text[:MaxText]
 	}
+	return find(text, 64)
+}
+
+// find is Find with a limit per pattern (none when limit is negative).
+func find(text string, limit int) []Match {
 	var out []Match
-	// What a mask already wrote ([redacted], [redacted:kind] and
-	// [redacted:kind:fingerprint]) is not a secret: a fingerprint after a
-	// kind such as api_key would otherwise read as its value.
-	var masked [][]int
-	if strings.Contains(text, "[redacted") {
-		masked = anyMarker.FindAllStringIndex(text, -1)
-	}
-	taken := func(s, e int) bool {
-		for _, m := range out {
-			if s < m.End && e > m.Start {
-				return true
-			}
+	// taken marks the bytes a match or a marker already holds, so each
+	// check costs the match's length, not the number of matches.
+	var taken []bool
+	mark := func(s, e int) {
+		if taken == nil {
+			taken = make([]bool, len(text))
 		}
-		for _, m := range masked {
-			if s < m[1] && e > m[0] {
+		for i := s; i < e; i++ {
+			taken[i] = true
+		}
+	}
+	isTaken := func(s, e int) bool {
+		if taken == nil {
+			return false
+		}
+		for i := s; i < e; i++ {
+			if taken[i] {
 				return true
 			}
 		}
 		return false
+	}
+	// What a mask already wrote ([redacted], [redacted:kind] and
+	// [redacted:kind:fingerprint]) is not a secret: a fingerprint after a
+	// kind such as api_key would otherwise read as its value.
+	if strings.Contains(text, "[redacted") {
+		for _, m := range anyMarker.FindAllStringIndex(text, -1) {
+			mark(m[0], m[1])
+		}
 	}
 	lower := strings.ToLower(text)
 	for _, p := range patterns {
 		if !containsAny(lower, p.need) {
 			continue
 		}
-		for _, loc := range p.re.FindAllStringSubmatchIndex(text, 64) {
+		for _, loc := range p.re.FindAllStringSubmatchIndex(text, limit) {
 			s, e := loc[2*p.group], loc[2*p.group+1]
 			if s < 0 || e <= s {
 				continue
@@ -264,25 +281,60 @@ func Find(text string) []Match {
 			if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
 				s, e = s+1, e-1
 			}
-			if !taken(s, e) {
+			if !isTaken(s, e) {
 				out = append(out, Match{Kind: p.kind, Start: s, End: e})
+				mark(s, e)
 			}
 		}
 	}
-	for _, loc := range tokenRuns(text, 64) {
+	for _, loc := range tokenRuns(text, limit) {
 		s, e := loc[0], loc[1]
 		// A token inside a longer word (such as a path) is not one.
 		if s > 0 && isWordByte(text[s-1]) || e < len(text) && isWordByte(text[e]) {
 			continue
 		}
-		if randomLooking(text[s:e]) && !taken(s, e) {
+		if randomLooking(text[s:e]) && !isTaken(s, e) {
 			out = append(out, Match{Kind: HighEntropy, Start: s, End: e})
+			mark(s, e)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
 	return out
 }
 
+// FindAll lists every secret in text, however long, with no limit on
+// matches: it reads overlapping windows of MaxText bytes, each starting
+// half a window after the one before, and takes from each window the
+// matches that start in its first half (all of them from the last), so
+// a secret up to half a window long is always seen whole, wherever it
+// falls. The work stays linear: each byte is read at most twice.
+func FindAll(text string) []Match {
+	if len(text) <= MaxText {
+		return find(text, -1)
+	}
+	const step = MaxText / 2
+	var out []Match
+	end := 0
+	for off := 0; off < len(text); off += step {
+		last := off+MaxText >= len(text)
+		part := text[off:min(len(text), off+MaxText)]
+		for _, m := range find(part, -1) {
+			if !last && m.Start >= step {
+				continue
+			}
+			s, e := m.Start+off, m.End+off
+			if s < end {
+				continue
+			}
+			out = append(out, Match{Kind: m.Kind, Start: s, End: e})
+			end = e
+		}
+		if last {
+			break
+		}
+	}
+	return out
+}
 func isWordByte(c byte) bool {
 	return c == '.' || c == '\\' || c >= 0x80
 }
@@ -319,39 +371,23 @@ func Mask(text string, kinds bool) string {
 }
 
 // MaskWith writes text with every secret replaced by what with returns for
-// it, keeping the whole text: past MaxText it is read in MaxText pieces (a
-// secret cut by a piece's end may be missed). It returns text itself and 0
-// when nothing was found.
+// it, keeping the whole text, however long (FindAll). It returns text
+// itself and 0 when nothing was found.
 func MaskWith(text string, with func(m Match, value string) string) (string, int) {
-	var b strings.Builder
-	n := 0
-	for off := 0; off < len(text); off += MaxText {
-		part := text[off:min(len(text), off+MaxText)]
-		ms := Find(part)
-		if len(ms) == 0 {
-			if n > 0 {
-				b.WriteString(part)
-			}
-			continue
-		}
-		if n == 0 {
-			b.WriteString(text[:off])
-		}
-		last := 0
-		for _, m := range ms {
-			b.WriteString(part[last:m.Start])
-			b.WriteString(with(m, part[m.Start:m.End]))
-			last = m.End
-		}
-		b.WriteString(part[last:])
-		n += len(ms)
-	}
-	if n == 0 {
+	ms := FindAll(text)
+	if len(ms) == 0 {
 		return text, 0
 	}
-	return b.String(), n
+	var b strings.Builder
+	last := 0
+	for _, m := range ms {
+		b.WriteString(text[last:m.Start])
+		b.WriteString(with(m, text[m.Start:m.End]))
+		last = m.End
+	}
+	b.WriteString(text[last:])
+	return b.String(), len(ms)
 }
-
 // anyMarker matches every masked value: [redacted], [redacted:kind] and
 // [redacted:kind:fingerprint].
 var anyMarker = regexp.MustCompile(`\[redacted(?::[a-z_]{2,20}(?::[0-9a-f]{24})?)?\]`)

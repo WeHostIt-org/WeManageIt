@@ -64797,6 +64797,8 @@ pub struct RemoteRecording {
     pub manage: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "parts")]
+    pub parts: i64,
     #[serde(rename = "protocol")]
     pub protocol: ::std::string::String,
     #[serde(rename = "rawBytes")]
@@ -64833,6 +64835,8 @@ pub struct RemoteRecordingIntegrity {
     pub ok: bool,
     #[serde(rename = "problem")]
     pub problem: ::std::string::String,
+    #[serde(rename = "status")]
+    pub status: ::std::string::String,
 }
 
 /// `RemoteRecordingSettings` in the OpenAPI contract.
@@ -64887,6 +64891,8 @@ pub struct RemoteSession {
     pub can_watch: bool,
     #[serde(rename = "connectionId")]
     pub connection_id: ::std::string::String,
+    #[serde(rename = "elsewhere")]
+    pub elsewhere: bool,
     #[serde(rename = "endReason")]
     pub end_reason: ::std::string::String,
     #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64901,12 +64907,16 @@ pub struct RemoteSession {
     pub live: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
     #[serde(rename = "protocol")]
     pub protocol: ::std::string::String,
     #[serde(rename = "recorded")]
     pub recorded: bool,
     #[serde(rename = "recordingId")]
     pub recording_id: ::std::string::String,
+    #[serde(rename = "replica")]
+    pub replica: ::std::string::String,
     #[serde(rename = "startedAt")]
     pub started_at: ::std::string::String,
     #[serde(rename = "target")]

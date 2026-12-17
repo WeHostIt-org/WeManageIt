@@ -82,6 +82,9 @@ func (m *Module) runCommand(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, err.Error())
 		return
 	}
+	if m.mustRecord(w, r, env.ID) {
+		return
+	}
 	e, err := NewEngine(r.Context(), env, tls, m.agentTransport())
 	if err != nil {
 		platform.Error(w, 502, err.Error())
@@ -207,4 +210,22 @@ func (m *Module) buildImage(ctx context.Context, build, environmentID string) (s
 		return "", errors.New("Builds are unavailable")
 	}
 	return m.BuildImage(ctx, build, environmentID)
+}
+
+// mustRecord refuses a way in that cannot be recorded when everything on
+// the Server must be (docs/REMOTE-ACCESS.md, "What recording covers").
+func (m *Module) mustRecord(w http.ResponseWriter, r *http.Request, environmentID string) bool {
+	if m.RecordingRequired == nil {
+		return false
+	}
+	required, err := m.RecordingRequired(r.Context(), environmentID)
+	if err != nil {
+		platform.Error(w, 500, "Could not check the recording rules")
+		return true
+	}
+	if required {
+		platform.Error(w, 403, "Every session on this Server must be recorded, and this one cannot be. Open a terminal instead.")
+		return true
+	}
+	return false
 }

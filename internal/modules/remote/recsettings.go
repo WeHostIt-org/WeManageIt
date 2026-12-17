@@ -121,6 +121,8 @@ func (m *Module) saveRecordingSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the recording settings")
 		return
 	}
+	// Open sessions follow the new rules at once.
+	m.applyRules(context.WithoutCancel(r.Context()))
 	platform.JSON(w, 200, in)
 }
 

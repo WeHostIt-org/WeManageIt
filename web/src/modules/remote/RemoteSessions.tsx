@@ -141,6 +141,9 @@ export default function RemoteSessions({
                     {s.endReason && !s.live && (
                       <small className="remote-sub">{s.endReason}</small>
                     )}
+                    {s.elsewhere && s.note && (
+                      <small className="remote-sub help-text">{s.note}</small>
+                    )}
                   </td>
                   <td className="remote-actions">
                     <div className="remote-actions-row">

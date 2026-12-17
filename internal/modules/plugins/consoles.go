@@ -271,6 +271,9 @@ func (m *Module) consoleTicket(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if m.mustRecord(w, r, "") {
+		return
+	}
 	u := platform.CurrentUser(r)
 	if _, _, err := m.Plugin(r.Context(), r.PathValue("id")); err != nil && !ownAdmin(r.Context()) {
 		// Others learn nothing about what is installed.
@@ -866,4 +869,22 @@ func cleanStatus(s string) string {
 		return string(r[:60])
 	}
 	return l[0]
+}
+
+// mustRecord refuses a way in that cannot be recorded when everything on
+// the Server must be (docs/REMOTE-ACCESS.md, "What recording covers").
+func (m *Module) mustRecord(w http.ResponseWriter, r *http.Request, environmentID string) bool {
+	if m.RecordingRequired == nil {
+		return false
+	}
+	required, err := m.RecordingRequired(r.Context(), environmentID)
+	if err != nil {
+		platform.Error(w, 500, "Could not check the recording rules")
+		return true
+	}
+	if required {
+		platform.Error(w, 403, "Every session on this Server must be recorded, and this one cannot be. Open a terminal instead.")
+		return true
+	}
+	return false
 }

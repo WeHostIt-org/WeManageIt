@@ -73,6 +73,28 @@ const sessions = [
     canWatch: true,
     canTerminate: false,
   },
+  {
+    id: "5e000000-0000-4000-8000-000000000003",
+    terminalId: "t2",
+    connectionId: "server:e3",
+    name: "edge-03",
+    environmentId: "e3",
+    target: "edge-03",
+    protocol: "ssh",
+    userId: "u3",
+    username: "lee",
+    startedAt: iso(now - 5 * 60000),
+    endedAt: null,
+    endReason: "",
+    exitCode: null,
+    live: true,
+    recorded: false,
+    canWatch: false,
+    canTerminate: false,
+    replica: "core-b",
+    elsewhere: true,
+    note: "Another Core (core-b) runs this session. Requests go to the active Core, so it cannot be watched or ended from here; it ends when that Core stops.",
+  },
 ];
 const recording = (manage) => ({
   id: rec,
@@ -99,6 +121,7 @@ const recording = (manage) => ({
   endedAt: sessions[1].endedAt,
   expiresAt: iso(now + 89 * 86400000),
   manage,
+  parts: 1,
 });
 // Output from a host may hold anything: markup, scripts, links.
 const cast = [
@@ -165,6 +188,7 @@ async function session(role) {
     if (p === `/remote/recordings/${rec}/verify`)
       return json({
         ok: true,
+        status: "verified",
         chunks: 2,
         brokenAt: null,
         problem: "",

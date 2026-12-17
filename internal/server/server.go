@@ -1557,6 +1557,11 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("remote") {
 		terminalModule.Remote = remoteModule
 		terminalModule.Recorder = remoteModule
+		// Ways in that cannot be recorded are refused where every session
+		// on a Server must be.
+		containerModule.RecordingRequired = remoteModule.RequiredOn
+		kubernetesModule.RecordingRequired = remoteModule.RequiredOn
+		pluginModule.RecordingRequired = remoteModule.RequiredOn
 		if has("search") {
 			searchModule.Register(remoteModule.SearchType())
 		}
@@ -2575,6 +2580,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	addonModule.CoreID = func() string { return replicaModule.ID }
+	remoteModule.CoreID = func() string { return replicaModule.ID }
 	// Standbys forward protocol connections (SFTP) to the active Core.
 	fileshareModule.Standby = func() bool { return replicaModule.Role() == platform.RoleStandby }
 	fileshareModule.Tunnel, fileshareModule.Forwarded = replicaModule.Tunnel, replicas.Forwarded

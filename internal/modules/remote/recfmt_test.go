@@ -30,14 +30,14 @@ func TestChunkSealing(t *testing.T) {
 	s := testSealer(t)
 	evs := []event{{ms: 0, kind: kindResize, data: []byte("80x24")}, {ms: 15, kind: kindOutput, data: []byte("hello\r\n")}, {ms: 900, kind: kindInput, data: []byte("ls\r")}}
 	plain := encodeEvents(evs)
-	sealed, err := s.seal("rec-a", 3, plain)
+	sealed, err := s.seal("rec-a", 3, "b", plain)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(sealed, []byte("hello")) {
 		t.Fatal("sealed chunk holds plain text")
 	}
-	got, err := s.open("rec-a", 3, sealed)
+	got, err := s.open("rec-a", 3, "b", sealed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,20 +45,20 @@ func TestChunkSealing(t *testing.T) {
 	if err != nil || len(back) != 3 || string(back[1].data) != "hello\r\n" || back[2].ms != 900 || back[0].kind != kindResize {
 		t.Fatalf("decoded %+v %v", back, err)
 	}
-	if _, err := s.open("rec-b", 3, sealed); err == nil {
+	if _, err := s.open("rec-b", 3, "b", sealed); err == nil {
 		t.Fatal("a chunk opens in another recording")
 	}
-	if _, err := s.open("rec-a", 4, sealed); err == nil {
+	if _, err := s.open("rec-a", 4, "b", sealed); err == nil {
 		t.Fatal("a chunk opens at another position")
 	}
 	bad := append([]byte(nil), sealed...)
 	bad[len(bad)-1] ^= 1
-	if _, err := s.open("rec-a", 3, bad); err == nil {
+	if _, err := s.open("rec-a", 3, "b", bad); err == nil {
 		t.Fatal("a changed chunk opens")
 	}
-	m1 := s.link("rec-a", 0, nil, sealed)
-	m2 := s.link("rec-a", 1, m1, sealed)
-	if bytes.Equal(m2, s.link("rec-a", 1, nil, sealed)) || bytes.Equal(m1, s.link("rec-a", 0, nil, bad)) {
+	m1 := s.link("rec-a", 0, "b", nil, sealed)
+	m2 := s.link("rec-a", 1, "b", m1, sealed)
+	if bytes.Equal(m2, s.link("rec-a", 1, "b", nil, sealed)) || bytes.Equal(m1, s.link("rec-a", 0, "b", nil, bad)) {
 		t.Fatal("the chain MAC ignores the MAC before it or the bytes")
 	}
 	// Malformed plain chunks are refused, not trusted.
@@ -135,7 +135,7 @@ func TestRecordingLimits(t *testing.T) {
 		t.Fatal("a required recording past its size did not end the session")
 	}
 	rec.Output([]byte("x"))
-	if got := rec.take(true); len(got) != 1 || string(got[0].data) != "12345" {
+	if got := storable(rec.take(true)); len(got) != 1 || string(got[0].data) != "12345" {
 		t.Fatalf("kept %+v", got)
 	}
 	// Not required: the recording stops, the session goes on.
@@ -144,9 +144,20 @@ func TestRecordingLimits(t *testing.T) {
 	now = now.Add(2 * time.Minute)
 	rec2.Output([]byte("late"))
 	time.Sleep(50 * time.Millisecond)
-	if rec2.failed == "" || len(rec2.take(true)) != 0 {
+	if rec2.failed == "" || len(storable(rec2.take(true))) != 0 {
 		t.Fatal("a recording past its length went on")
 	}
+}
+
+// storable is what the store keeps of what take let through.
+func storable(evs []event) []event {
+	var out []event
+	for _, e := range evs {
+		if !e.watchOnly {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // TestCastIsInert: replay output is JSON text in asciicast v2; markup in

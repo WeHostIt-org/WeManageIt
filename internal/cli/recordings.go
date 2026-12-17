@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"context"
 	"flag"
 	"fmt"
@@ -122,6 +123,7 @@ func (c *CLI) verifyRecording(ctx context.Context, args []string) error {
 	}
 	var in struct {
 		OK      bool   `json:"ok"`
+		Status  string `json:"status"`
 		Chunks  int    `json:"chunks"`
 		Problem string `json:"problem"`
 		Audited bool   `json:"audited"`
@@ -132,15 +134,19 @@ func (c *CLI) verifyRecording(ctx context.Context, args []string) error {
 	if *asJSON {
 		return c.printJSON(in)
 	}
-	if !in.OK {
-		return fmt.Errorf("recording failed its integrity check: %s", in.Problem)
+	switch in.Status {
+	case "verified":
+		fmt.Fprintf(c.Stdout, "Verified: %d chunks, matching the audit trail\n", in.Chunks)
+		return nil
+	case "unverified":
+		note := in.Problem
+		if note == "" {
+			note = "the session is still open"
+		}
+		fmt.Fprintf(c.Stdout, "Not yet verified: %d chunks so far; %s\n", in.Chunks, note)
+		return nil
 	}
-	audit := "not yet in the audit trail"
-	if in.Audited {
-		audit = "matches the audit trail"
-	}
-	fmt.Fprintf(c.Stdout, "Intact: %d chunks, %s\n", in.Chunks, audit)
-	return nil
+	return fmt.Errorf("recording does not match: %s", in.Problem)
 }
 
 // exportRecording saves a recording as asciicast v2. The file holds
@@ -193,6 +199,14 @@ func (c *CLI) exportRecording(ctx context.Context, args []string) error {
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
 	}
+	// Core checks the recording as it streams and aborts on a problem;
+	// a whole export ends with its trailers. Without them it is not kept.
+	if err == nil && res.Trailer.Get("X-WMI-Recording-Chunks") == "" {
+		err = errors.New("the export ended early; the recording may be damaged, so nothing was saved")
+	}
+	if err == nil && res.Trailer.Get("X-WMI-Recording-Status") == "mismatch" {
+		err = errors.New("the recording does not match its audit trail, so nothing was saved")
+	}
 	if err != nil {
 		os.Remove(tmp)
 		return err
@@ -200,6 +214,6 @@ func (c *CLI) exportRecording(ctx context.Context, args []string) error {
 	if err := os.Rename(tmp, name); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Stdout, "Saved %s (%d bytes)\n", name, n)
+	fmt.Fprintf(c.Stdout, "Saved %s (%d bytes, %s chunks, %s)\n", name, n, res.Trailer.Get("X-WMI-Recording-Chunks"), res.Trailer.Get("X-WMI-Recording-Status"))
 	return nil
 }

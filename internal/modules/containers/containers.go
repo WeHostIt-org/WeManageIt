@@ -19,6 +19,10 @@ import (
 )
 
 type Module struct {
+	// RecordingRequired says whether everything on a Server must be
+	// recorded (remote.Module.RequiredOn): commands and consoles that cannot
+	// be recorded are refused then. Nil means never.
+	RecordingRequired func(ctx context.Context, environmentID string) (bool, error)
 	locks        sync.Map
 	Jobs         *jobs.Module
 	DB           *pgxpool.Pool

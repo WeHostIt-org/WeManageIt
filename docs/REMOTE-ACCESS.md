@@ -57,9 +57,13 @@ The agent never reaches the server itself (loopback, its interface addresses and
 
 **Remote Access → Remote Sessions** lists sessions: every launched connection, and other terminals while recording covers them. Administrators see all of them; everyone else sees their own and the sessions of connections they hold **Watch** access to. **Live** and **Ended** filter the list.
 
-- **Watch** opens a live session read only: you see the scrollback and what happens next, and nothing you type reaches the host. Administrators and people with Watch access can watch. Each watch is recorded in the audit trail, and it ends when your Watch access goes.
+- **Watch** opens a live session read only: you see the recent output and what happens next, and nothing you type reaches the host. Administrators and people with Watch access can watch. Each watch is recorded in the audit trail, and it ends when your Watch access goes.
+- Watchers see output **masked** like a recording, so they see what a replay would show and no more. Masking needs a little output after a secret to be sure of it, so the watch runs a moment behind the terminal: usually under half a second, and up to 10 seconds after a long word or a value that looks like the start of a secret, when nothing follows it.
+- Watching has its own limits, apart from people's own terminals: up to 4 watchers on a session, 3 watches at once per person and 32 on a Core. A watcher that falls behind is disconnected and can reconnect; it never slows the session.
 - **End Session** (administrators, by their own role) ends a live session at once, with an optional reason that is kept with the session and in the audit trail.
 - **Replay** opens the session's recording, when there is one and you may watch it.
+
+**Several Cores.** Each session runs on the Core that opened it, and the list shows sessions of every Core sharing the database. Requests always go to the active Core, so a session that another Core runs is listed as open with that Core's name, and it cannot be watched or ended from here; it ends when its terminal does, or when that Core stops. A session whose Core has stopped is closed within 10 minutes.
 
 ## Recording
 
@@ -67,7 +71,7 @@ Administrators choose what is recorded under **Session Recordings → Recording 
 
 | Setting | Default | What it does |
 |---|---|---|
-| Record Sessions | Off | **On** records Remote Access sessions. **Required** records them and refuses a session that cannot be recorded; a session whose recording stops (storage full, a size or length limit, a storage error) ends. |
+| Record Sessions | Off | **On** records Remote Access sessions. **Required** records them and refuses a session that cannot be recorded; a session whose recording stops (storage full, a size or length limit, a storage error) ends. Switching to **Required** applies to sessions already open: each starts recording and says so in the terminal, or ends with a notice when it cannot be recorded. |
 | Apply To Every Terminal | Off | Also records terminals opened from the **Terminals** page. |
 | Record Typed Input | Off | Stores what people type as well as what the host prints. Off by default, because typed input can hold passwords. |
 | Keep For (Days) | 90 | Ended recordings are removed after this, unless they are on legal hold (1 to 3650). |
@@ -77,13 +81,36 @@ Administrators choose what is recorded under **Session Recordings → Recording 
 
 A saved connection can also be set to **Always Record** in its dialog. Its sessions are recorded even when recording is off, and they are refused when they cannot be. When the connection is one on a Server itself (not a host behind it), every terminal on that Server must be recorded, so the **Terminals** page cannot be used to avoid it. Nobody, administrators included, can turn recording off for a session that a setting or a connection requires, other than by changing that setting.
 
-People in a recorded session can see it: the terminal prints `[This session is recorded]` when it opens, and the split view, the **Terminals** list and **Remote Sessions** show a **Recorded** badge.
+People in a recorded session can see it: the terminal prints `[This session is recorded]` when it opens, or when recording starts later, and the split view, the **Terminals** list and **Remote Sessions** show a **Recorded** badge.
+
+### What recording covers
+
+Recording covers interactive terminals: Remote Access connections, and with **Apply To Every Terminal** terminals on Servers and in containers opened from the **Terminals** page. A terminal opened without a connection is listed under its Server's own connection, so Watch access on the **Servers** folder covers it.
+
+Other ways to run something on a Server cannot be recorded yet. While every session on a Server must be recorded (**Required** with **Apply To Every Terminal**, or an **Always Record** connection to the Server itself), Core refuses them there:
+
+- one-off commands in a container (**Run Command**);
+- Kubernetes pod shells and one-off `kubectl` commands;
+- plugin consoles (on any Server, as a console may reach more than one).
+
+Not covered by recording, and not refused: Actions, Flows, Runbooks and Procedures (each run is in the audit trail and its own run history), file transfers, Kubernetes port forwarding, and the Desktop client's local terminals.
 
 ### What is stored
 
 - A recording is a stream of timed events: output, resizes and, when the setting is on, input. It is stored in the database in chunks, compressed and then sealed with AES-GCM under a key derived from Core's master key, bound to the recording and the chunk's position, so a chunk cannot be read, changed or moved without it showing.
 - The chunks form a **hash chain**: each chunk's MAC covers the one before it. The chain's last MAC and the number of chunks are written to the audit trail when the session ends (`remote.session.end`), so removing chunks from the end, or replacing the whole recording, is caught too.
-- **Secrets are masked before anything is stored.** The values of the Credential a connection logs in with are replaced by `*` of the same length, and so is anything the [secret scanner](SECRET-SCANNING.md) recognises, such as access tokens and private keys, even when the value arrives split across several pieces of output. A password typed at a prompt is not output: it is only stored when **Record Typed Input** is on.
+- **Secrets are masked before anything is stored or watched.** The values of the Credential a connection logs in with are replaced by `*` of the same length, and so is anything the [secret scanner](SECRET-SCANNING.md) recognises, such as access tokens, JSON Web Tokens and private keys, even when the value arrives split across several pieces of output. Core holds back the end of the output until it is sure of it: the last 512 bytes, a match still open at the end, and a word still being written, up to 32 KiB and 10 seconds. Credential values of 4 or 5 characters are masked only when they mix letters with digits or symbols, so that ordinary words are not starred everywhere.
+- A sealed chunk also binds the session: its person, connection, target and start time. Changing any of them in the database makes the recording fail its check.
+
+**What masking cannot catch.** Masking finds secrets in the text as the host printed it. It misses:
+
+- a secret the terminal splits, such as an echoed password wrapped at the edge of the screen, or with colour or cursor codes inside it;
+- a secret longer than 32 KiB, or one printed so slowly that more than 10 seconds pass inside it;
+- Credential values shorter than 4 characters, and 4 or 5 character values made only of letters or only of digits;
+- secrets the scanner has no pattern for and that are not the connection's Credential, such as a password in a file shown with `cat`;
+- a password typed at a prompt, when **Record Typed Input** is on: input is masked the same way, so only the connection's Credential and recognised secrets are hidden.
+
+Treat recordings as sensitive, and use Watch access and shares sparingly.
 - Without a master key Core records nothing, and **Required** refuses sessions.
 
 ## Replay
@@ -92,7 +119,12 @@ People in a recorded session can see it: the terminal prints `[This session is r
 
 - **Play**, **Pause**, **Start** and the position slider, at 0.5× to 16× speed.
 - **Search Output** finds text in the output and jumps to it. **Markers** jump to resizes and to where output resumed after a pause.
-- Before it plays, Core checks the hash chain; a recording that fails is not served, and the player shows **Integrity Failed**. **Verified** means every chunk checked out and the chain matches the audit trail.
+- Core checks a recording as it serves it: every chunk must open and read, follow the chunk before it and agree with the session's record. The player shows one of three states:
+  - **Verified:** every chunk checked out, and the audit trail agrees: the entry that started the session names the same person, connection, target and start time, and the entry that ended it holds the chain's last MAC and chunk count.
+  - **Not Yet Verified:** nothing is wrong so far, but the end cannot be vouched for yet: the session is still open, or the Core recording it stopped before the session ended (shown when nothing was written for over 6 minutes).
+  - **Does Not Match:** a chunk, the chain or the audit trail disagrees. The recording is not played.
+- A problem found part way through a replay or download stops it with an error, so a damaged recording never looks complete. A whole download ends with the trailers `X-WMI-Recording-Chunks` and `X-WMI-Recording-Status`, which `wmi recordings export` checks before it keeps the file.
+- Long recordings (over 64 chunks) play in parts: choose the **Part** above the player. Each part is checked as it loads; **Verified** comes from the check of the whole recording.
 - **Download** saves the recording as an [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/) file, for audits or a player of your choice.
 
 A recording is what a host printed, so it is treated as untrusted: it is only ever written into a terminal emulator or shown as plain text, never as a web page, and it is served with `Content-Security-Policy: sandbox` and `nosniff`. Links in it cannot be opened from the player.
@@ -101,7 +133,7 @@ Administrators also have:
 
 - **Share:** lets one person watch a recording for 1 to 168 hours without Watch access, through **Copy Link**. Shares can be stopped early.
 - **Legal Hold:** keeps a recording past retention and blocks its removal. Placing a hold needs a reason.
-- **Remove Recording:** removes it for good. A recording on hold or still recording cannot be removed.
+- **Remove Recording:** removes it for good. A recording on hold or still recording cannot be removed; the removal itself checks this again. Holding a recording that was removed in the meantime answers that it is not found.
 
 ## Watch access
 
@@ -133,7 +165,7 @@ A replay, download or watch that cannot be written to the audit trail is refused
 | Sessions | `GET /api/remote/sessions`, `POST /api/remote/sessions/{id}/terminate` (administrators) |
 | Watch a live session | `GET /api/remote/sessions/{id}/watch` (WebSocket, `wmi.terminal.v1`) |
 | Recordings | `GET /api/remote/recordings`, `GET` and `DELETE /api/remote/recordings/{id}` |
-| Replay, download and check | `GET /api/remote/recordings/{id}/cast`, `/export`, `/verify` |
+| Replay, download and check | `GET /api/remote/recordings/{id}/cast` (`?part=N` for one part of a long recording), `/export`, `/verify` (`status`: `verified`, `unverified` or `mismatch`) |
 | Legal hold and shares (administrators) | `PUT /api/remote/recordings/{id}/hold`, `GET` and `POST /api/remote/recordings/{id}/shares`, `DELETE /api/remote/recordings/{id}/shares/{share}` |
 | Recording settings (administrators) | `GET` and `PUT /api/remote/recording-settings` |
 | Connect or Watch access | `right`: `connect` (default) or `watch` on `POST /api/remote/access` |
@@ -143,5 +175,5 @@ The full contract is in [openapi.json](openapi.json).
 ## Limitations
 
 - A second person cannot type into someone else's session yet; watching is read only.
-- Live sessions are per Core: with several replicas, each lists and ends the sessions it runs.
+- With several Cores, a session another Core runs is listed but cannot be watched or ended from the active Core.
 - RDP and VNC sessions cannot be opened yet, so only terminal sessions are recorded.

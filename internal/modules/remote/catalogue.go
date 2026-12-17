@@ -187,6 +187,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	r.SetPathValue("id", id)
 	if c, ok := m.visible(w, r); ok {
+		m.applyRules(context.WithoutCancel(r.Context()))
 		platform.JSON(w, 201, c)
 	}
 }
@@ -231,6 +232,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c, ok := m.visible(w, r); ok {
+		m.applyRules(context.WithoutCancel(r.Context()))
 		platform.JSON(w, 200, c)
 	}
 }

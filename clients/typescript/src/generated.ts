@@ -1268,11 +1268,11 @@ export type RemoteFolder = { automatic: boolean; id: string; name: string; paren
 export type RemoteFolderInput = { name: string; parentId?: string; };
 export type RemoteHoldInput = { hold: boolean; reason?: string; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
-export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
-export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; };
+export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; parts: number; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
+export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; status: string; };
 export type RemoteRecordingSettings = { allTerminals?: boolean; maxHours?: number; maxSizeMb?: number; mode?: string; recordInput?: boolean; retentionDays?: number; storageGb?: number; updatedAt?: string | null; updatedBy?: string; };
 export type RemoteRecordingShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; userId: string; username: string; };
-export type RemoteSession = { canTerminate: boolean; canWatch: boolean; connectionId: string; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; protocol: string; recorded: boolean; recordingId: string; startedAt: string; target: string; terminalId: string; userId: string; username: string; };
+export type RemoteSession = { canTerminate: boolean; canWatch: boolean; connectionId: string; elsewhere: boolean; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; note: string; protocol: string; recorded: boolean; recordingId: string; replica: string; startedAt: string; target: string; terminalId: string; userId: string; username: string; };
 export type RemoteShareInput = { hours: number; userId: string; };
 export type RemoteTerminateInput = { reason?: string; };
 export type Removed = { removed: number; };
@@ -14269,7 +14269,7 @@ export interface Operations {
   revokeConnectAccess(id: string): Promise<OK>;
   /**
    * List remote sessions.
-   * Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it.
+   * Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it. Lists the open sessions of every Core sharing the database; one another Core runs has elsewhere set, its replica and a note, and cannot be watched or ended here.
    * `GET /api/remote/sessions` · requires any role.
    */
   listRemoteSessions(query?: Query): Promise<RemoteSession[]>;
@@ -14299,7 +14299,7 @@ export interface Operations {
   removeSessionRecording(id: string): Promise<OK>;
   /**
    * Check a session recording's integrity.
-   * Walks the hash chain: every chunk's MAC, their order and count, and, once ended, the last MAC written to the audit trail.
+   * Opens and reads every chunk and walks the hash chain, which also binds the session's person, connection, target and start time, then compares the audit trail's start and end entries. status is verified, unverified (still open, or left open by a stopped Core) or mismatch.
    * `GET /api/remote/recordings/{id}/verify` · requires any role.
    */
   checkSessionRecordingSIntegrity(id: string, query?: Query): Promise<RemoteRecordingIntegrity>;

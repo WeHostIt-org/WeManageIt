@@ -200,12 +200,12 @@ wmi connect server:<id> --new       # always open another session
 ```sh
 wmi sessions --live                 # live Remote Access sessions you may see
 wmi recordings "edge"               # recordings you may watch, searched
-wmi recordings verify <recording>   # check its hash chain against the audit trail
+wmi recordings verify <recording>   # Verified, Not Yet Verified or Does Not Match
 wmi recordings export <recording> -o session.cast
 ```
 
 - **`wmi sessions`** and **`wmi recordings`** show what [Remote Access](REMOTE-ACCESS.md#sessions) shows in the browser: administrators see all, everyone else their own sessions and what their Watch access or a share covers.
-- **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked first and recorded in the audit trail. The file is what a host printed: open it in a terminal player, not a browser.
+- **`wmi recordings export`** saves a recording as asciicast v2. Like a replay in the browser it is checked as it streams and recorded in the audit trail; an export that ends early or does not match is not saved. The file is what a host printed: open it in a terminal player, not a browser.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

@@ -19715,7 +19715,7 @@ class Operations:
     def list_remote_sessions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List remote sessions.
 
-        Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it.
+        Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it. Lists the open sessions of every Core sharing the database; one another Core runs has elsewhere set, its replica and a note, and cannot be watched or ended here.
 
         ``GET /api/remote/sessions`` · requires any role.
         """
@@ -19761,7 +19761,7 @@ class Operations:
     def check_session_recording_s_integrity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Check a session recording's integrity.
 
-        Walks the hash chain: every chunk's MAC, their order and count, and, once ended, the last MAC written to the audit trail.
+        Opens and reads every chunk and walks the hash chain, which also binds the session's person, connection, target and start time, then compares the audit trail's start and end entries. status is verified, unverified (still open, or left open by a stopped Core) or mismatch.
 
         ``GET /api/remote/recordings/{id}/verify`` · requires any role.
         """

@@ -168,10 +168,13 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 }
 
 // Watch streams a session to someone Remote Access lets watch it, read
-// only: nothing they send reaches the terminal, and they do not count as
-// attached. Remote Access checks the right before calling it, and check
-// again while it lasts; started audits the watch before the socket opens.
-func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check func(context.Context) error, started func() error) {
+// only: nothing they send reaches the terminal. What they see comes from
+// feed, Remote Access's masked copy of the output, not from the terminal
+// itself, and watchers have their own limits there: they never count as
+// attached nor take a terminal's connection slots. Remote Access checks the
+// right before calling it, and check again while it lasts; started audits
+// the watch before the socket opens.
+func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check func(context.Context) error, started func() error, feed func() (WatchFeed, error)) {
 	if err := platform.WebSocketOrigin(r, m.Secure); err != nil {
 		status := 403
 		if errors.Is(err, platform.ErrWebSocketQuery) {
@@ -189,19 +192,17 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 		platform.Error(w, 409, "The session has ended")
 		return
 	}
-	m.mu.Lock()
-	if m.attached >= maxAttachments {
-		m.mu.Unlock()
-		platform.Error(w, 429, "Terminal connection limit reached")
+	f, err := feed()
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) {
+			platform.Error(w, re.Status, re.Message)
+		} else {
+			platform.Error(w, 409, err.Error())
+		}
 		return
 	}
-	m.attached++
-	m.mu.Unlock()
-	defer func() {
-		m.mu.Lock()
-		m.attached--
-		m.mu.Unlock()
-	}()
+	defer f.Stop()
 	if err := started(); err != nil {
 		platform.Error(w, 500, "Could not record the watch in the audit trail")
 		return
@@ -225,18 +226,9 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 			cancel()
 		}})
 	defer forget()
-	snapshot, ch := m.subscribe(s, false, 512)
-	if len(snapshot) > 0 && conn.Write(ctx, websocket.MessageBinary, snapshot) != nil {
-		if ch != nil {
-			m.unsubscribe(s, ch)
-		}
+	if len(f.Backlog) > 0 && conn.Write(ctx, websocket.MessageBinary, f.Backlog) != nil {
 		return
 	}
-	if ch == nil {
-		m.sendExit(ctx, conn, s)
-		return
-	}
-	defer m.unsubscribe(s, ch)
 	go func() {
 		// Read only to notice the watcher leaving; input is dropped.
 		defer cancel()
@@ -250,12 +242,17 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 		select {
 		case <-ctx.Done():
 			return
-		case chunk, ok := <-ch:
+		case chunk, ok := <-f.Output:
 			if !ok {
+				// The feed closes as the session ends, a moment before the
+				// terminal records its exit.
+				for i := 0; i < 20 && !ended(s); i++ {
+					time.Sleep(100 * time.Millisecond)
+				}
 				if ended(s) {
 					m.sendExit(ctx, conn, s)
 				} else {
-					conn.Close(websocket.StatusTryAgainLater, "Terminal output fell behind; reconnect to continue")
+					conn.Close(websocket.StatusTryAgainLater, "Watching fell behind; reconnect to continue")
 				}
 				return
 			}
@@ -265,7 +262,6 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 		}
 	}
 }
-
 // ended reports whether the session finished. The state changes in the same
 // critical section that closes subscriber channels, so it is reliable there.
 func ended(s *session) bool {

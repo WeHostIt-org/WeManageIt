@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -41,6 +41,12 @@ type Session struct {
 	RecordingID  string `json:"recordingId,omitempty"`
 	CanWatch     bool   `json:"canWatch"`
 	CanTerminate bool   `json:"canTerminate"`
+	// Replica is the Core that runs a live session. Elsewhere says it is
+	// not this one: requests go to the active Core, so it cannot be
+	// watched or ended from here (Note says so).
+	Replica   string `json:"replica,omitempty"`
+	Elsewhere bool   `json:"elsewhere,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 // Recording is a recorded session's metadata; its content is read with
@@ -72,19 +78,48 @@ type Recording struct {
 	ExpiresAt   *time.Time `json:"expiresAt"`
 	SharedUntil *time.Time `json:"sharedUntil,omitempty"`
 	Manage      bool       `json:"manage"`
-	head        []byte
+	// Parts is how many parts the player loads it in (cast?part=N); 1 for
+	// all but long recordings.
+	Parts     int `json:"parts"`
+	head      []byte
+	userID    string
+	startedAt time.Time
+	updatedAt time.Time
 }
 
-// Integrity is a recording's chain check.
+// bind is the recording's session binding (binding).
+func (c Recording) bind() string {
+	return binding(c.SessionID, c.userID, c.ConnectionID, c.Target, c.startedAt)
+}
+
+// Integrity statuses.
+const (
+	// Verified: every chunk opens, the chain is whole, and the audit
+	// trail's start and end entries agree with it.
+	Verified = "verified"
+	// NotYetVerified: nothing is wrong so far, but the audit trail cannot
+	// vouch for the end yet (still recording, or left open by a Core that
+	// stopped).
+	NotYetVerified = "unverified"
+	// DoesNotMatch: a chunk, the chain or the audit trail disagrees.
+	DoesNotMatch = "mismatch"
+)
+
+// Integrity is a recording's check.
 type Integrity struct {
-	OK       bool   `json:"ok"`
-	Chunks   int    `json:"chunks"`
+	// OK is set unless the recording Does Not Match.
+	OK     bool   `json:"ok"`
+	Status string `json:"status"`
+	Chunks int    `json:"chunks"`
+	// BrokenAt is the first chunk that failed, when one did.
 	BrokenAt *int   `json:"brokenAt"`
 	Problem  string `json:"problem"`
-	// Audited says the chain's last MAC matched the one in the audit
-	// trail; false while recording or when that entry is gone.
+	// Audited says the audit trail's end entry matched the chain.
 	Audited bool `json:"audited"`
 }
+
+// partChunks is how many chunks one part of a long recording holds.
+const partChunks = 64
 
 // HoldInput sets or clears a legal hold.
 type HoldInput struct {
@@ -171,11 +206,11 @@ func (m *Module) watchScope(ctx context.Context, u platform.User) (watchScope, e
 }
 
 // sessionColumns are a session's columns, s being remote_sessions.
-const sessionColumns = `s.id::text,s.terminal_id,s.connection_id,s.name,s.environment_id,s.target,s.protocol,s.user_id,s.username,s.started_at,s.ended_at,s.end_reason,s.exit_code,COALESCE(s.recording_id::text,'')`
+const sessionColumns = `s.id::text,s.terminal_id,s.connection_id,s.name,s.environment_id,s.target,s.protocol,s.user_id,s.username,s.started_at,s.ended_at,s.end_reason,s.exit_code,COALESCE(s.recording_id::text,''),s.replica`
 
 func scanSession(row pgx.Row) (Session, error) {
 	var s Session
-	err := row.Scan(&s.ID, &s.TerminalID, &s.ConnectionID, &s.Name, &s.EnvironmentID, &s.Target, &s.Protocol, &s.UserID, &s.Username, &s.StartedAt, &s.EndedAt, &s.EndReason, &s.ExitCode, &s.RecordingID)
+	err := row.Scan(&s.ID, &s.TerminalID, &s.ConnectionID, &s.Name, &s.EnvironmentID, &s.Target, &s.Protocol, &s.UserID, &s.Username, &s.StartedAt, &s.EndedAt, &s.EndReason, &s.ExitCode, &s.RecordingID, &s.Replica)
 	s.Recorded = s.RecordingID != ""
 	return s, err
 }
@@ -223,9 +258,9 @@ func (m *Module) listSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		watch := scope.covers(s.ConnectionID)
-		s.Live = s.EndedAt == nil && m.Running != nil && m.Running(s.TerminalID)
-		s.CanWatch = watch && s.Live
-		s.CanTerminate = scope.all && s.Live
+		m.place(&s)
+		s.CanWatch = watch && s.Live && !s.Elsewhere
+		s.CanTerminate = scope.all && s.Live && !s.Elsewhere
 		if !watch {
 			s.RecordingID = ""
 		}
@@ -236,6 +271,22 @@ func (m *Module) listSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, out)
+}
+
+// place says whether a session is live and where: a session this Core
+// runs is live while its terminal is; one another Core runs is live while
+// the database says so, and is marked Elsewhere.
+func (m *Module) place(s *Session) {
+	if s.EndedAt != nil {
+		s.Replica = ""
+		return
+	}
+	if s.Replica == "" || s.Replica == m.coreID() {
+		s.Live = m.Running != nil && m.Running(s.TerminalID)
+		return
+	}
+	s.Live, s.Elsewhere = true, true
+	s.Note = "Another Core (" + s.Replica + ") runs this session. Requests go to the active Core, so it cannot be watched or ended from here; it ends when that Core stops."
 }
 
 func pageLimit(r *http.Request) int {
@@ -274,7 +325,13 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "You may not watch this session")
 		return
 	}
-	if s.EndedAt != nil || m.Watch == nil || m.Running == nil || !m.Running(s.TerminalID) {
+	m.place(&s)
+	if s.Elsewhere {
+		platform.Error(w, 409, s.Note)
+		return
+	}
+	rec := m.followed(s.TerminalID)
+	if !s.Live || m.Watch == nil || rec == nil {
 		platform.Error(w, 409, "The session has ended")
 		return
 	}
@@ -287,9 +344,21 @@ func (m *Module) watchSession(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	}
+	// Watchers see the recording's masked copy of the output, from their
+	// own pool with limits per person and per session.
+	feed := func() (terminals.WatchFeed, error) {
+		if err := m.watchStart(who.ID); err != nil {
+			return terminals.WatchFeed{}, err
+		}
+		f, err := rec.watch(who.ID)
+		if err != nil {
+			m.watchDone(who.ID)
+		}
+		return f, err
+	}
 	m.Watch(w, r, s.TerminalID, check, func() error {
 		return m.audit(r, "remote.session.watch", "remote-session:"+s.ID, "success", map[string]any{"terminal": s.TerminalID, "user": s.Username})
-	})
+	}, feed)
 }
 
 // terminate ends a live session (administrators).
@@ -315,6 +384,11 @@ func (m *Module) terminate(w http.ResponseWriter, r *http.Request) {
 	if reason != "" {
 		end += ": " + reason
 	}
+	m.place(&s)
+	if s.Elsewhere {
+		platform.Error(w, 409, s.Note)
+		return
+	}
 	if s.EndedAt != nil || m.Terminate == nil || !m.Terminate(s.TerminalID, end) {
 		platform.Error(w, 409, "The session has ended")
 		return
@@ -339,15 +413,17 @@ func (m *Module) audit(r *http.Request, action, resource, outcome string, detail
 // its session; $1 is the tenant.
 const recordingColumns = `r.id::text,r.session_id::text,s.connection_id,s.name,s.target,s.protocol,s.username,r.state,r.stop_reason,r.required,r.input_recorded,
  r.bytes,r.raw_bytes,r.events,r.chunks,r.duration_ms,r.cols,r.rows,r.legal_hold,r.hold_reason,r.created_at,r.ended_at,r.chain_head,
- r.ended_at+make_interval(days=>COALESCE((SELECT st.retention_days FROM remote_recording_settings st WHERE st.tenant_id=$1),90))`
+ r.ended_at+make_interval(days=>COALESCE((SELECT st.retention_days FROM remote_recording_settings st WHERE st.tenant_id=$1),90)),s.user_id,s.started_at,r.updated_at`
 
-func scanRecording(row pgx.Row) (Recording, error) {
+func scanRecording(row pgx.Row, extra ...any) (Recording, error) {
 	var c Recording
-	err := row.Scan(&c.ID, &c.SessionID, &c.ConnectionID, &c.Name, &c.Target, &c.Protocol, &c.Username, &c.State, &c.StopReason, &c.Required, &c.InputRecorded,
-		&c.Bytes, &c.RawBytes, &c.Events, &c.Chunks, &c.DurationMs, &c.Cols, &c.Rows, &c.LegalHold, &c.HoldReason, &c.CreatedAt, &c.EndedAt, &c.head, &c.ExpiresAt)
+	err := row.Scan(append([]any{&c.ID, &c.SessionID, &c.ConnectionID, &c.Name, &c.Target, &c.Protocol, &c.Username, &c.State, &c.StopReason, &c.Required, &c.InputRecorded,
+		&c.Bytes, &c.RawBytes, &c.Events, &c.Chunks, &c.DurationMs, &c.Cols, &c.Rows, &c.LegalHold, &c.HoldReason, &c.CreatedAt, &c.EndedAt, &c.head, &c.ExpiresAt,
+		&c.userID, &c.startedAt, &c.updatedAt}, extra...)...)
 	if c.LegalHold {
 		c.ExpiresAt = nil
 	}
+	c.Parts = max(1, (c.Chunks+partChunks-1)/partChunks)
 	return c, err
 }
 
@@ -386,16 +462,13 @@ func (m *Module) listRecordings(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	out := []Recording{}
 	for rows.Next() {
-		var c Recording
-		err := rows.Scan(&c.ID, &c.SessionID, &c.ConnectionID, &c.Name, &c.Target, &c.Protocol, &c.Username, &c.State, &c.StopReason, &c.Required, &c.InputRecorded,
-			&c.Bytes, &c.RawBytes, &c.Events, &c.Chunks, &c.DurationMs, &c.Cols, &c.Rows, &c.LegalHold, &c.HoldReason, &c.CreatedAt, &c.EndedAt, &c.head, &c.ExpiresAt, &c.SharedUntil)
+		var until *time.Time
+		c, err := scanRecording(rows, &until)
 		if err != nil {
 			platform.Error(w, 500, "Could not load recordings")
 			return
 		}
-		if c.LegalHold {
-			c.ExpiresAt = nil
-		}
+		c.SharedUntil = until
 		c.Manage = scope.all
 		out = append(out, c)
 	}
@@ -442,13 +515,14 @@ func (m *Module) getRecording(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// verifyRecording checks a recording's chain.
+// verifyRecording checks a recording: every chunk opens and decodes, the
+// chain is whole, and the audit trail agrees.
 func (m *Module) verifyRecording(w http.ResponseWriter, r *http.Request) {
 	c, _, ok := m.recording(w, r)
 	if !ok {
 		return
 	}
-	in, err := m.integrity(r.Context(), c)
+	in, err := m.walk(r.Context(), c, 0, -1, nil)
 	if err != nil {
 		platform.Error(w, 500, "Could not check the recording")
 		return
@@ -456,11 +530,18 @@ func (m *Module) verifyRecording(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, in)
 }
 
-// integrity walks the chain once: each chunk's number follows the one
-// before and its MAC matches, the last MAC is the recording's, and, once
-// the recording has ended, the one the audit trail holds.
-func (m *Module) integrity(ctx context.Context, c Recording) (Integrity, error) {
-	out := Integrity{}
+// chunkPage is how many chunks walk reads per query, so no query holds a
+// long snapshot.
+const chunkPage = 8
+
+// walk reads chunks from..to (to -1: to the end) in order, a page at a
+// time, checking each as it goes: its number follows the one before, its
+// MAC links to the one before, and it opens and decodes. fn, when set,
+// gets each chunk's events. A walk of the whole recording also checks the
+// count and last MAC against the recording and the audit trail (check).
+// A failed check is not an error: it is in the Integrity returned.
+func (m *Module) walk(ctx context.Context, c Recording, from, to int, fn func(seq int, evs []event) error) (Integrity, error) {
+	out := Integrity{Status: DoesNotMatch}
 	if m.seal == nil {
 		out.Problem = "This Core cannot open recordings"
 		return out, nil
@@ -469,60 +550,147 @@ func (m *Module) integrity(ctx context.Context, c Recording) (Integrity, error) 
 		out.BrokenAt, out.Problem = &at, problem
 		return out, nil
 	}
-	rows, err := m.DB.Query(ctx, `SELECT seq,mac,data FROM remote_recording_chunks WHERE recording_id::text=$1 AND tenant_id=$2 ORDER BY seq`, c.ID, int64(tenant.Of(ctx)))
-	if err != nil {
-		return out, err
-	}
+	bind := c.bind()
 	var prev []byte
-	n := 0
-	for rows.Next() {
-		var seq int
-		var mac, data []byte
-		if err = rows.Scan(&seq, &mac, &data); err != nil {
-			rows.Close()
+	if from > 0 {
+		if err := m.DB.QueryRow(ctx, `SELECT mac FROM remote_recording_chunks WHERE recording_id::text=$1 AND seq=$2 AND tenant_id=$3`,
+			c.ID, from-1, int64(tenant.Of(ctx))).Scan(&prev); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return broken(from-1, "A chunk is missing or out of order")
+			}
 			return out, err
 		}
-		if seq != n {
-			rows.Close()
+	}
+	n := from
+	for to < 0 || n < to {
+		limit := chunkPage
+		if to >= 0 {
+			limit = min(limit, to-n)
+		}
+		rows, err := m.DB.Query(ctx, `SELECT seq,mac,data FROM remote_recording_chunks WHERE recording_id::text=$1 AND tenant_id=$2 AND seq>=$3 ORDER BY seq LIMIT $4`,
+			c.ID, int64(tenant.Of(ctx)), n, limit)
+		if err != nil {
+			return out, err
+		}
+		type chunk struct {
+			seq       int
+			mac, data []byte
+		}
+		var page []chunk
+		for rows.Next() {
+			var k chunk
+			if err = rows.Scan(&k.seq, &k.mac, &k.data); err != nil {
+				rows.Close()
+				return out, err
+			}
+			page = append(page, k)
+		}
+		rows.Close()
+		if err = rows.Err(); err != nil {
+			return out, err
+		}
+		for _, k := range page {
+			if k.seq != n {
+				return broken(n, "A chunk is missing or out of order")
+			}
+			if !hmac.Equal(k.mac, m.seal.link(c.ID, k.seq, bind, prev, k.data)) {
+				return broken(n, "A chunk was changed, or the session's record no longer matches it")
+			}
+			plain, err := m.seal.open(c.ID, k.seq, bind, k.data)
+			if err != nil {
+				return broken(n, "A chunk cannot be opened")
+			}
+			evs, err := decodeEvents(plain)
+			if err != nil {
+				return broken(n, "A chunk cannot be read")
+			}
+			if fn != nil {
+				if err = fn(k.seq, evs); err != nil {
+					return out, err
+				}
+			}
+			prev = k.mac
+			n++
+		}
+		if len(page) < limit {
+			break
+		}
+	}
+	out.Chunks = n - from
+	if to >= 0 {
+		// A part checks its own chunks and their links; the whole
+		// recording is checked by verify and by a full replay.
+		if n != min(to, c.Chunks) {
 			return broken(n, "A chunk is missing or out of order")
 		}
-		want := m.seal.link(c.ID, seq, prev, data)
-		if !hmac.Equal(mac, want) {
-			rows.Close()
-			return broken(n, "A chunk was changed")
-		}
-		prev = mac
-		n++
+		out.OK, out.Status = true, NotYetVerified
+		return out, nil
 	}
-	rows.Close()
-	if err = rows.Err(); err != nil {
-		return out, err
-	}
-	out.Chunks = n
 	if n != c.Chunks || !hmac.Equal(prev, c.head) {
 		return broken(n, "Chunks were removed or added")
 	}
-	if c.State != "recording" {
-		var head string
-		var chunks int
-		err = m.DB.QueryRow(ctx, `SELECT COALESCE(details->>'chainHead',''),COALESCE((details->>'chunks')::int,-1) FROM audit
- WHERE action='remote.session.end' AND resource=$1 ORDER BY id DESC LIMIT 1`, "remote-session:"+c.SessionID).Scan(&head, &chunks)
-		switch {
-		case err == nil && (head != hex.EncodeToString(prev) || chunks != n):
-			return broken(n, "The recording does not match the audit trail")
-		case err == nil:
-			out.Audited = true
-		case !errors.Is(err, pgx.ErrNoRows):
-			return out, err
-		}
+	return m.check(ctx, c, out, prev)
+}
+
+// check compares a whole recording with the audit trail: the entry that
+// started it must name it with the same session, person, connection,
+// target and start time, and once it has ended the end entry must hold
+// its last MAC and chunk count. An open recording no Core has written
+// for a while is not verified.
+func (m *Module) check(ctx context.Context, c Recording, out Integrity, head []byte) (Integrity, error) {
+	n := out.Chunks
+	mismatch := func(problem string) (Integrity, error) {
+		out.Status, out.OK, out.BrokenAt, out.Problem = DoesNotMatch, false, &n, problem
+		return out, nil
+	}
+	var recording, connection, target, user string
+	var started int64
+	err := m.DB.QueryRow(ctx, `SELECT COALESCE(details->>'recording',''),COALESCE(details->>'connection',''),COALESCE(details->>'target',''),
+ COALESCE(details->>'user',''),COALESCE((details->>'startedAt')::bigint,0) FROM audit
+ WHERE action IN ('remote.session.start','remote.session.recorded') AND resource=$1 AND details->>'recording'=$2 ORDER BY id LIMIT 1`,
+		"remote-session:"+c.SessionID, c.ID).Scan(&recording, &connection, &target, &user, &started)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return mismatch("The audit trail has no entry that started this recording")
+	case err != nil:
+		return out, err
+	case connection != c.ConnectionID || target != c.Target || user != c.userID || started != c.startedAt.UnixMicro():
+		return mismatch("The session's record does not match the audit trail")
 	}
 	out.OK = true
+	if c.State == "recording" {
+		out.Status = NotYetVerified
+		if m.now().Sub(c.updatedAt) > heartbeat+time.Minute {
+			out.Problem = "No Core has written to this recording since " + c.updatedAt.UTC().Format(time.RFC3339) + ", so it cannot be verified"
+		}
+		return out, nil
+	}
+	var endHead string
+	var chunks int
+	err = m.DB.QueryRow(ctx, `SELECT COALESCE(details->>'chainHead',''),COALESCE((details->>'chunks')::int,-1) FROM audit
+ WHERE action='remote.session.end' AND resource=$1 ORDER BY id DESC LIMIT 1`, "remote-session:"+c.SessionID).Scan(&endHead, &chunks)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		out.Status = NotYetVerified
+		out.Problem = "The audit trail has no end entry for this recording: its Core stopped while recording"
+		return out, nil
+	case err != nil:
+		return out, err
+	case endHead != hex.EncodeToString(head) || chunks != n:
+		return mismatch("The recording does not match the audit trail")
+	}
+	out.Status, out.Audited = Verified, true
 	return out, nil
 }
 
 // cast streams a recording as asciicast v2 for replay; export sends the
-// same as a download. Both are audited and both check the chain first: a
-// recording that fails it is not served.
+// same as a download. Both are audited, and both check the recording as
+// they stream it, in one pass: what fails before anything is sent is
+// refused (409); what fails later aborts the response, so the browser and
+// the CLI see an error, never a short recording that looks whole. A
+// complete response ends with the trailers X-WMI-Recording-Chunks and
+// X-WMI-Recording-Status. ?part=N (from 0) sends one part of a long
+// recording (Recording.parts), its times starting at 0.
 func (m *Module) cast(w http.ResponseWriter, r *http.Request) { m.serveCast(w, r, false) }
 
 func (m *Module) export(w http.ResponseWriter, r *http.Request) { m.serveCast(w, r, true) }
@@ -537,69 +705,93 @@ func (m *Module) serveCast(w http.ResponseWriter, r *http.Request, download bool
 	if download {
 		action = "remote.recording.export"
 	}
-	in, err := m.integrity(ctx, c)
-	if err != nil {
-		platform.Error(w, 500, "Could not read the recording")
-		return
+	from, to, part := 0, -1, -1
+	if p := r.URL.Query().Get("part"); p != "" && !download {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 || n >= c.Parts {
+			platform.Error(w, 400, fmt.Sprintf("Choose a part from 0 to %d", c.Parts-1))
+			return
+		}
+		part, from, to = n, n*partChunks, (n+1)*partChunks
 	}
-	if !in.OK {
-		m.audit(r, action, "remote-recording:"+c.ID, "failure", map[string]any{"problem": in.Problem})
-		platform.Error(w, 409, "The recording failed its integrity check: "+in.Problem)
-		return
+	details := map[string]any{"session": c.SessionID, "user": c.Username, "name": c.Name}
+	if part >= 0 {
+		details["part"] = part
 	}
-	if m.audit(r, action, "remote-recording:"+c.ID, "success", map[string]any{"session": c.SessionID, "user": c.Username, "name": c.Name}) != nil {
+	if m.audit(r, action, "remote-recording:"+c.ID, "success", details) != nil {
 		platform.Error(w, 500, "Could not record this in the audit trail, so the recording is not shown")
 		return
 	}
-	h := w.Header()
-	// The body is terminal output from the host, never a page.
-	h.Set("Content-Type", "application/x-asciicast")
-	h.Set("X-Content-Type-Options", "nosniff")
-	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	h.Set("Cache-Control", "no-store")
-	if download {
-		h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="recording-%s.cast"`, c.ID))
-	}
-	if err = m.writeCast(ctx, w, c); err != nil {
-		slog.WarnContext(ctx, "Remote Access: a recording stopped streaming", "recording", c.ID, "error", err)
-	}
-}
-
-func (m *Module) writeCast(ctx context.Context, w io.Writer, c Recording) error {
 	header := map[string]any{"version": 2, "width": max(c.Cols, 1), "height": max(c.Rows, 1), "timestamp": c.CreatedAt.Unix(),
 		"title": c.Name, "env": map[string]string{"TERM": "xterm-256color"}}
-	cw, err := newCastWriter(w, header, c.InputRecorded)
-	if err != nil {
-		return err
+	if part >= 0 {
+		header["wmi_part"], header["wmi_parts"] = part, c.Parts
 	}
-	rows, err := m.DB.Query(ctx, `SELECT seq,data FROM remote_recording_chunks WHERE recording_id::text=$1 AND tenant_id=$2 ORDER BY seq`, c.ID, int64(tenant.Of(ctx)))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var seq int
-		var data []byte
-		if err = rows.Scan(&seq, &data); err != nil {
-			return err
-		}
-		plain, err := m.seal.open(c.ID, seq, data)
-		if err != nil {
-			return err
-		}
-		evs, err := decodeEvents(plain)
-		if err != nil {
-			return err
+	var cw *castWriter
+	started := false
+	in, err := m.walk(ctx, c, from, to, func(seq int, evs []event) error {
+		if !started {
+			started = true
+			h := w.Header()
+			// The body is terminal output from the host, never a page.
+			h.Set("Content-Type", "application/x-asciicast")
+			h.Set("X-Content-Type-Options", "nosniff")
+			h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+			h.Set("Cache-Control", "no-store")
+			h.Set("Trailer", "X-WMI-Recording-Chunks, X-WMI-Recording-Status")
+			if download {
+				h.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="recording-%s.cast"`, c.ID))
+			}
+			if len(evs) > 0 {
+				header["wmi_offset"] = float64(evs[0].ms) / 1000
+			}
+			var err error
+			if cw, err = newCastWriter(w, header, c.InputRecorded); err != nil {
+				return err
+			}
+			if len(evs) > 0 {
+				cw.base = evs[0].ms
+			}
 		}
 		for _, e := range evs {
-			if err = cw.write(e); err != nil {
+			if err := cw.write(e); err != nil {
 				return err
 			}
 		}
+		return nil
+	})
+	if err == nil && !in.OK {
+		m.audit(r, action, "remote-recording:"+c.ID, "failure", map[string]any{"problem": in.Problem})
+		if !started {
+			platform.Error(w, 409, "The recording failed its integrity check: "+in.Problem)
+			return
+		}
+		err = errors.New(in.Problem)
 	}
-	return rows.Err()
+	if err != nil {
+		if !started {
+			platform.Error(w, 500, "Could not read the recording")
+			return
+		}
+		slog.WarnContext(ctx, "Remote Access: a recording stopped streaming", "recording", c.ID, "error", err)
+		// The client must not take what it got for the whole recording.
+		panic(http.ErrAbortHandler)
+	}
+	if !started {
+		// No chunks yet: a header only.
+		h := w.Header()
+		h.Set("Content-Type", "application/x-asciicast")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
+		h.Set("Cache-Control", "no-store")
+		h.Set("Trailer", "X-WMI-Recording-Chunks, X-WMI-Recording-Status")
+		if _, err = newCastWriter(w, header, c.InputRecorded); err != nil {
+			return
+		}
+	}
+	w.Header().Set("X-WMI-Recording-Chunks", strconv.Itoa(in.Chunks))
+	w.Header().Set("X-WMI-Recording-Status", in.Status)
 }
-
 // hold sets or clears a legal hold: a held recording is kept past
 // retention and cannot be removed.
 func (m *Module) hold(w http.ResponseWriter, r *http.Request) {
@@ -630,8 +822,15 @@ func (m *Module) hold(w http.ResponseWriter, r *http.Request) {
 	if !in.Hold {
 		reason = ""
 	}
-	if _, err = tx.Exec(ctx, `UPDATE remote_recordings SET legal_hold=$2,hold_reason=$3 WHERE id::text=$1 AND tenant_id=$4`, c.ID, in.Hold, reason, int64(tenant.Of(ctx))); err != nil {
+	// The recording may have been removed since it was read: then it is
+	// missing, as for anyone.
+	tag, err := tx.Exec(ctx, `UPDATE remote_recordings SET legal_hold=$2,hold_reason=$3 WHERE id::text=$1 AND tenant_id=$4`, c.ID, in.Hold, reason, int64(tenant.Of(ctx)))
+	if err != nil {
 		platform.Error(w, 500, "Could not save the hold")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 404, "Recording not found")
 		return
 	}
 	if err = platform.AuditTx(ctx, tx, r, "remote.recording.hold", "remote-recording:"+c.ID, "success", HoldInput{Hold: c.LegalHold, Reason: c.HoldReason}, HoldInput{Hold: in.Hold, Reason: reason}); err != nil || tx.Commit(ctx) != nil {
@@ -672,8 +871,15 @@ func (m *Module) removeRecording(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The session is still being recorded")
 		return
 	}
-	if _, err = tx.Exec(ctx, `DELETE FROM remote_recordings WHERE id::text=$1 AND tenant_id=$2`, c.ID, int64(tenant.Of(ctx))); err != nil {
+	// The delete itself checks the hold and the state again, so nothing
+	// between the check above and here can let a held recording go.
+	tag, err := tx.Exec(ctx, `DELETE FROM remote_recordings WHERE id::text=$1 AND tenant_id=$2 AND NOT legal_hold AND state<>'recording'`, c.ID, int64(tenant.Of(ctx)))
+	if err != nil {
 		platform.Error(w, 500, "Could not remove the recording")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		platform.Error(w, 409, "The recording is on legal hold or still recording")
 		return
 	}
 	before := map[string]any{"session": c.SessionID, "name": c.Name, "user": c.Username, "createdAt": c.CreatedAt, "chunks": c.Chunks, "chainHead": hex.EncodeToString(c.head)}
@@ -788,6 +994,53 @@ func (m *Module) unshare(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
+// closeOrphans ends sessions nobody runs any more: this Core's whose
+// terminal is gone, and those of a Core that is no longer among the
+// replicas (core_replicas, when Core shares its database).
+func (m *Module) closeOrphans(ctx context.Context, now time.Time) {
+	me := m.coreID()
+	rows, err := m.DB.Query(ctx, `SELECT id::text,terminal_id,replica FROM remote_sessions WHERE ended_at IS NULL AND started_at<$1 LIMIT 1000`, now.Add(-time.Minute))
+	if err != nil {
+		slog.Warn("Remote Access: could not list open sessions", "error", err)
+		return
+	}
+	type open struct{ id, terminal, replica string }
+	var list []open
+	for rows.Next() {
+		var o open
+		if rows.Scan(&o.id, &o.terminal, &o.replica) == nil {
+			list = append(list, o)
+		}
+	}
+	rows.Close()
+	alive := map[string]bool{}
+	var shared bool
+	if m.DB.QueryRow(ctx, `SELECT to_regclass('core_replicas') IS NOT NULL`).Scan(&shared) == nil && shared {
+		if rs, err := m.DB.Query(ctx, `SELECT id FROM core_replicas WHERE seen_at>now()-interval '1 minute'`); err == nil {
+			for rs.Next() {
+				var id string
+				if rs.Scan(&id) == nil {
+					alive[id] = true
+				}
+			}
+			rs.Close()
+		}
+	}
+	for _, o := range list {
+		mine := o.replica == me || o.replica == "" && me == ""
+		if mine && m.followed(o.terminal) != nil || !mine && (alive[o.replica] || !shared && o.replica == "") {
+			continue
+		}
+		reason := "Ended while Core was stopped"
+		if mine {
+			reason = "Ended: its terminal is gone"
+		}
+		if _, err := m.DB.Exec(ctx, `UPDATE remote_sessions SET ended_at=$2,end_reason=$3 WHERE id::text=$1 AND ended_at IS NULL`, o.id, now, reason); err != nil {
+			slog.Warn("Remote Access: could not close a session", "error", err)
+		}
+	}
+}
+
 // Run removes recordings past retention, ends sessions a stopped Core left
 // open and closes recordings no Core writes any more.
 func (m *Module) Run(ctx context.Context) {
@@ -812,12 +1065,11 @@ func (m *Module) Sweep(ctx context.Context) {
 		slog.Warn("Remote Access: could not close stale recordings", "error", err)
 	}
 	// A session whose recording a stopped Core left behind ended then too.
-	// Sessions without a recording are left to the Core that runs them:
-	// with several replicas, another one may still hold them.
 	if _, err := m.DB.Exec(ctx, `UPDATE remote_sessions s SET ended_at=r.ended_at,end_reason='Ended while Core was stopped' FROM remote_recordings r
  WHERE r.session_id=s.id AND r.state='interrupted' AND s.ended_at IS NULL`); err != nil {
 		slog.Warn("Remote Access: could not close stale sessions", "error", err)
 	}
+	m.closeOrphans(ctx, now)
 	rows, err := m.DB.Query(ctx, `DELETE FROM remote_recordings WHERE id IN (SELECT r.id FROM remote_recordings r WHERE NOT r.legal_hold AND r.state<>'recording'
  AND r.ended_at<($1::timestamptz-make_interval(days=>COALESCE((SELECT st.retention_days FROM remote_recording_settings st WHERE st.tenant_id=r.tenant_id),90))) LIMIT 500)
  RETURNING id::text,session_id::text,tenant_id`, now)

@@ -70,12 +70,28 @@ type Module struct {
 	// whether one is open, ending one, and watching one read only.
 	Running   func(terminalID string) bool
 	Terminate func(terminalID, reason string) bool
-	Watch     func(w http.ResponseWriter, r *http.Request, terminalID string, check func(context.Context) error, started func() error)
+	Watch     func(w http.ResponseWriter, r *http.Request, terminalID string, check func(context.Context) error, started func() error, feed func() (terminals.WatchFeed, error))
+	// CoreID names this Core among the replicas sharing the database
+	// (replicas.Module.ID); sessions record the Core that runs them.
+	CoreID func() string
 	// seal seals recordings (UseVault); nil when Core has no master key,
 	// and then nothing is recorded.
 	seal *sealer
 	// tenantCols remembers other modules' tables that have tenant_id.
 	tenantCols sync.Map
+
+	// live holds the terminals this Core runs (follow); watchers counts
+	// each person's watches.
+	liveMu   sync.Mutex
+	live     map[string]*recording
+	watchers map[string]int
+}
+
+func (m *Module) coreID() string {
+	if m.CoreID != nil {
+		return m.CoreID()
+	}
+	return ""
 }
 
 // UseVault lets the module seal recordings with keys derived from Core's
@@ -125,10 +141,11 @@ CREATE TABLE IF NOT EXISTS remote_favourites(user_id uuid NOT NULL REFERENCES us
 const recordingSchema = `
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS access text NOT NULL DEFAULT 'connect' CHECK(access IN ('connect','watch'));
 ALTER TABLE remote_connections ADD COLUMN IF NOT EXISTS recording text NOT NULL DEFAULT '' CHECK(recording IN ('','required'));
+ALTER TABLE IF EXISTS remote_sessions ADD COLUMN IF NOT EXISTS replica text NOT NULL DEFAULT '';
 CREATE TABLE IF NOT EXISTS remote_sessions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),terminal_id text NOT NULL,
  connection_id text NOT NULL DEFAULT '',name text NOT NULL DEFAULT '',environment_id text NOT NULL DEFAULT '',target text NOT NULL DEFAULT '',
  protocol text NOT NULL DEFAULT '',user_id text NOT NULL DEFAULT '',username text NOT NULL DEFAULT '',started_at timestamptz NOT NULL DEFAULT now(),
- ended_at timestamptz,end_reason text NOT NULL DEFAULT '',exit_code integer,recording_id uuid);
+ ended_at timestamptz,end_reason text NOT NULL DEFAULT '',exit_code integer,recording_id uuid,replica text NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS remote_sessions_started ON remote_sessions(started_at DESC);
 CREATE INDEX IF NOT EXISTS remote_sessions_open ON remote_sessions(started_at) WHERE ended_at IS NULL;
 CREATE TABLE IF NOT EXISTS remote_recordings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

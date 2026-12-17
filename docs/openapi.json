@@ -129786,6 +129786,9 @@
           "name": {
             "type": "string"
           },
+          "parts": {
+            "type": "integer"
+          },
           "protocol": {
             "type": "string"
           },
@@ -129850,6 +129853,9 @@
             "type": "boolean"
           },
           "problem": {
+            "type": "string"
+          },
+          "status": {
             "type": "string"
           }
         },
@@ -129934,6 +129940,9 @@
           "connectionId": {
             "type": "string"
           },
+          "elsewhere": {
+            "type": "boolean"
+          },
           "endReason": {
             "type": "string"
           },
@@ -129970,6 +129979,9 @@
           "name": {
             "type": "string"
           },
+          "note": {
+            "type": "string"
+          },
           "protocol": {
             "type": "string"
           },
@@ -129977,6 +129989,9 @@
             "type": "boolean"
           },
           "recordingId": {
+            "type": "string"
+          },
+          "replica": {
             "type": "string"
           },
           "startedAt": {
@@ -402684,7 +402699,7 @@
     },
     "/api/remote/recordings/{id}/cast": {
       "get": {
-        "description": "asciicast v2 (application/x-asciicast, nosniff, sandboxed): a JSON header line, then [seconds, kind, data] per event. Terminal output from a host: treat it as untrusted text. Checks the chain first (409 when it fails) and is audited as remote.recording.view.",
+        "description": "asciicast v2 (application/x-asciicast, nosniff, sandboxed): a JSON header line, then [seconds, kind, data] per event. Terminal output from a host: treat it as untrusted text. Checked as it streams: 409 when the first chunk fails, an aborted response when a later one does; a whole response ends with the trailers X-WMI-Recording-Chunks and X-WMI-Recording-Status. ?part=N (0 to parts-1) serves one part of a long recording. Audited as remote.recording.view.",
         "operationId": "get_api_remote_recordings_id_cast",
         "parameters": [
           {
@@ -402817,7 +402832,7 @@
     },
     "/api/remote/recordings/{id}/export": {
       "get": {
-        "description": "The same asciicast v2 as an attachment, for audits. Audited as remote.recording.export.",
+        "description": "The same asciicast v2 as an attachment, for audits, checked as it streams like cast. Audited as remote.recording.export.",
         "operationId": "get_api_remote_recordings_id_export",
         "parameters": [
           {
@@ -403538,7 +403553,7 @@
     },
     "/api/remote/recordings/{id}/verify": {
       "get": {
-        "description": "Walks the hash chain: every chunk's MAC, their order and count, and, once ended, the last MAC written to the audit trail.",
+        "description": "Opens and reads every chunk and walks the hash chain, which also binds the session's person, connection, target and start time, then compares the audit trail's start and end entries. status is verified, unverified (still open, or left open by a stopped Core) or mismatch.",
         "operationId": "get_api_remote_recordings_id_verify",
         "parameters": [
           {
@@ -403670,7 +403685,7 @@
     },
     "/api/remote/sessions": {
       "get": {
-        "description": "Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it.",
+        "description": "Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it. Lists the open sessions of every Core sharing the database; one another Core runs has elsewhere set, its replica and a note, and cannot be watched or ended here.",
         "operationId": "get_api_remote_sessions",
         "parameters": [],
         "responses": {
@@ -403947,7 +403962,7 @@
     },
     "/api/remote/sessions/{id}/watch": {
       "get": {
-        "description": "Requires the wmi.terminal.v1 subprotocol and Watch access (administrators have it). Read only: sends the scrollback and live output as binary frames; nothing sent is passed on. Audited as remote.session.watch; ends when Watch access goes.",
+        "description": "Requires the wmi.terminal.v1 subprotocol and Watch access (administrators have it). Read only: sends recent output and live output as binary frames, masked like a recording and a moment behind the terminal; nothing sent is passed on. Up to 4 watchers per session, 3 watches per person (429 past them). 409 for a session another Core runs. Audited as remote.session.watch; ends when Watch access goes.",
         "operationId": "get_api_remote_sessions_id_watch",
         "parameters": [
           {

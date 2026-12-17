@@ -171,6 +171,10 @@ type RecordingStart struct {
 	// Stop ends the terminal, with the reason; a recording that is
 	// required and fails calls it.
 	Stop func(reason string)
+	// Announce prints text into the terminal for everyone in it and marks
+	// it recorded or not: recording that starts or stops while the session
+	// runs says so.
+	Announce func(text string, recorded bool)
 }
 
 // Recording receives a terminal's session as it happens. Its methods
@@ -184,6 +188,15 @@ type Recording interface {
 	Resize(cols, rows int)
 	// End finishes the session; exitCode is -1 when unknown.
 	End(exitCode int, reason string)
+}
+
+// WatchFeed is what a read-only watcher sees: the recent output and then
+// new output, both already masked. The channel closes when the session
+// ends or the watcher falls behind; stop releases the watcher.
+type WatchFeed struct {
+	Backlog []byte
+	Output  <-chan []byte
+	Stop    func()
 }
 
 // Notice is written at the start of a recorded terminal, so everyone in
@@ -697,7 +710,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if m.Recorder != nil {
 		id := s.info.ID
 		rec, err = m.Recorder.Begin(r, RecordingStart{Info: s.info, Remote: remote, Cols: spec.Cols, Rows: spec.Rows,
-			Stop: func(reason string) { m.end(id, reason) }})
+			Stop: func(reason string) { m.end(id, reason) }, Announce: func(text string, recorded bool) { m.announce(id, text, recorded) }})
 		if err != nil {
 			m.mu.Lock()
 			delete(m.sessions, s.info.ID)
@@ -1128,6 +1141,27 @@ func (m *Module) Running(id string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.info.State == "running" || s.info.State == "starting"
+}
+
+// announce prints text into a session for everyone attached and marks it
+// recorded or not.
+func (m *Module) announce(id, text string, recorded bool) {
+	s := m.find(id)
+	if s == nil {
+		return
+	}
+	chunk := []byte(text)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.info.Recorded = recorded
+	s.scroll = append(s.scroll, chunk...)
+	for ch := range s.subs {
+		select {
+		case ch <- chunk:
+		default:
+			m.unsubscribeLocked(s, ch)
+		}
+	}
 }
 
 // Shutdown closes every session when Core stops.

@@ -20,6 +20,10 @@ export type RemoteSession = {
   recordingId?: string;
   canWatch: boolean;
   canTerminate: boolean;
+  /** The Core that runs a live session, and whether it is another one. */
+  replica?: string;
+  elsewhere?: boolean;
+  note?: string;
 };
 
 export type SessionRecording = {
@@ -48,10 +52,13 @@ export type SessionRecording = {
   expiresAt: string | null;
   sharedUntil?: string | null;
   manage: boolean;
+  /** How many parts the player loads a long recording in. */
+  parts: number;
 };
 
 export type Integrity = {
   ok: boolean;
+  status: "verified" | "unverified" | "mismatch";
   chunks: number;
   brokenAt: number | null;
   problem: string;
@@ -128,11 +135,16 @@ export const saveRecordingSettings = (s: RecordingSettings) =>
 
 /** fetchCast reads a recording as asciicast text (replay, or export when
  * download). Core audits each read. */
-export async function fetchCast(recording: string, download = false) {
+export async function fetchCast(
+  recording: string,
+  download = false,
+  part?: number,
+) {
   const response = await fetch(
     "/api/remote/recordings/" +
       id(recording) +
-      (download ? "/export" : "/cast"),
+      (download ? "/export" : "/cast") +
+      (part === undefined ? "" : "?part=" + part),
     { credentials: "same-origin", headers: { "X-WMI-Request": "1" } },
   );
   if (!response.ok) {
@@ -142,8 +154,16 @@ export async function fetchCast(recording: string, download = false) {
         `Could not read the recording (HTTP ${response.status})`,
     );
   }
+  // A recording that fails its check part way aborts the response, so
+  // reading the body throws rather than returning a short recording.
   return response.text();
 }
+
+export const integrityLabel: Record<Integrity["status"], string> = {
+  verified: "Verified",
+  unverified: "Not Yet Verified",
+  mismatch: "Does Not Match",
+};
 
 /** recordingLink is the in-app link to a recording, for sharing. */
 export const recordingLink = (recording: string) =>

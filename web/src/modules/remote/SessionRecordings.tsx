@@ -37,6 +37,7 @@ import {
   unshareRecording,
   verifyRecording,
   type Integrity,
+  integrityLabel,
   type RecordingSettings,
   type RecordingShare,
   type SessionRecording,
@@ -300,22 +301,31 @@ function Player({
 }) {
   const [cast, setCast] = useState<Cast | null>(null),
     [integrity, setIntegrity] = useState<Integrity | null>(null),
-    [failed, setFailed] = useState("");
+    [failed, setFailed] = useState(""),
+    [part, setPart] = useState(0);
+  const parts = Math.max(1, recording.parts || 1);
   useEffect(() => {
     let live = true;
-    setCast(null);
-    setFailed("");
     verifyRecording(recording.id)
       .then((i) => live && setIntegrity(i))
       .catch((e) => live && onError(message(e)));
-    fetchCast(recording.id)
-      .then((text) => live && setCast(parseCast(text)))
-      .catch((e) => live && setFailed(message(e)));
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording.id]);
+  useEffect(() => {
+    let live = true;
+    setCast(null);
+    setFailed("");
+    // Long recordings load one part at a time.
+    fetchCast(recording.id, false, parts > 1 ? part : undefined)
+      .then((text) => live && setCast(parseCast(text)))
+      .catch((e) => live && setFailed(message(e)));
+    return () => {
+      live = false;
+    };
+  }, [recording.id, part, parts]);
   return (
     <section
       className="panel terminal-panel remote-replay"
@@ -331,25 +341,47 @@ function Player({
         </div>
         {integrity && (
           <span className="terminal-status" role="status">
-            {integrity.ok ? (
-              <>
-                <ShieldCheck size={16} aria-hidden="true" /> Integrity Verified
-              </>
+            {integrity.status === "verified" ? (
+              <ShieldCheck size={16} aria-hidden="true" />
             ) : (
-              <>
-                <ShieldAlert size={16} aria-hidden="true" /> Integrity Check
-                Failed
-              </>
-            )}
+              <ShieldAlert size={16} aria-hidden="true" />
+            )}{" "}
+            {integrityLabel[integrity.status] ?? "Does Not Match"}
           </span>
         )}
         <button onClick={onClose}>Close</button>
       </div>
-      {integrity && !integrity.ok && (
+      {integrity && integrity.status === "mismatch" && (
         <p className="remote-warning" role="alert">
           {integrity.problem}. The recording may have been changed after it was
           made.
         </p>
+      )}
+      {integrity && integrity.status === "unverified" && (
+        <p className="help-text">
+          {integrity.problem ||
+            "The session is still open. The recording is verified once it ends."}
+        </p>
+      )}
+      {parts > 1 && (
+        <div className="remote-parts">
+          <label>
+            Part{" "}
+            <select
+              value={part}
+              onChange={(e) => setPart(Number(e.target.value))}
+            >
+              {Array.from({ length: parts }, (_, i) => (
+                <option key={i} value={i}>
+                  {i + 1} of {parts}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="help-text">
+            This recording is long, so it plays one part at a time.
+          </span>
+        </div>
       )}
       {failed ? (
         <ErrorBox error={failed} stay />
