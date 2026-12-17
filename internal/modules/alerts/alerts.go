@@ -198,11 +198,19 @@ const (
 	// database, databaseId, engine, rule, value, threshold and link), open
 	// until the condition clears or the instance is no longer monitored.
 	Database = "database"
-	Test     = "test"
+	// RecoveryRPOBreach is a service with a recovery point objective whose
+	// newest copy is older than it (warning, key recovery_rpo_breach:<service>);
+	// RecoveryUntested is one with objectives whose data has no restore
+	// evidence, or none recent enough (warning, key recovery_untested:<service>).
+	// Each resolves when Recovery judges the service again and the condition
+	// cleared; an unknown service resolves nothing.
+	RecoveryRPOBreach = "recovery_rpo_breach"
+	RecoveryUntested  = "recovery_untested"
+	Test              = "test"
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse}
+var Types = []string{ServerUsage, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested}
 
 // KnownType says whether rules can select a type: Core's own, or one an
 // installed plugin raises (plugin:<plugin>:<type>).

@@ -56,7 +56,7 @@ Servers, stacks and Docker Swarms also have **specific permissions**, needed on 
 | Inspect | Docker inspections and image history (read level) |
 | Processes | A container's process list (`docker top`, read level) |
 | Terminal | Opening terminals and one-off commands, and attaching to your own terminals (execute level) |
-| Attach | Attaching to other people's terminals on the server (execute level) |
+| Attach | Attaching to other people's terminals on the server (execute level); not to [Remote Access](REMOTE-ACCESS.md#who-can-open-what) terminals that reach another host through it |
 
 Permissions can expire. Several permissions on the same resource add up: the highest level and every specific permission count.
 

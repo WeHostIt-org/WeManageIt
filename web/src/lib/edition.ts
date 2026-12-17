@@ -127,6 +127,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Trash: "workspaces",
   "Workspace settings": "workspaces",
   Backups: "backups",
+  Recovery: "recovery",
+  "Recovery objectives": "recovery",
+  "Recovery plans": "recovery",
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",
@@ -165,6 +168,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Protocols: "fileshare",
   "File Connections": "fileshare",
   Boards: "webviews",
+  Spaces: "docs",
+  "Docs trash": "docs",
+  "Docs settings": "docs",
   "Web apps": "webviews",
   "Embed policy": "webviews",
   "Status overview": "uptime",
@@ -214,6 +220,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Correlations: "observability",
   Snapshots: "observability",
   "Grafana migration": "observability",
+  "Remote connections": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

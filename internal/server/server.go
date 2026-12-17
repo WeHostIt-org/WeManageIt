@@ -48,6 +48,7 @@ import (
 	"wemanageit/internal/modules/databases"
 	"wemanageit/internal/modules/datatables"
 	"wemanageit/internal/modules/delivery"
+	"wemanageit/internal/modules/docs"
 	"wemanageit/internal/modules/encryption"
 	"wemanageit/internal/modules/environments"
 	"wemanageit/internal/modules/fail2ban"
@@ -78,7 +79,9 @@ import (
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
+	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/registries"
+	"wemanageit/internal/modules/remote"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
 	"wemanageit/internal/modules/routes"
@@ -1534,6 +1537,22 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	fileshareModule.RegisterLinks(route("fileshare", public))
 	fileshareModule.RegisterDAV(route("fileshare", public))
 	filesModule.Register(route("files", private))
+	// Remote Access: the connection catalogue launches through Terminals,
+	// so every terminal rule applies; it adds Connect access and audits
+	// every launch (docs/REMOTE-ACCESS.md).
+	remoteModule, err := remote.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
+	remoteModule.Resources, remoteModule.Service = connModule, connModule
+	remoteModule.Register(route("remote", private))
+	if has("remote") {
+		terminalModule.Remote = remoteModule
+		if has("search") {
+			searchModule.Register(remoteModule.SearchType())
+		}
+	}
 	actionModule.Resources, actionModule.Connection, actionModule.ResourceExists = connModule.ResolveArguments, connModule.Connection, connModule.Exists
 	// Each workspace's object storage is one of its resources.
 	storageModule, err := storage.New(migrationCtx, db, connModule)
@@ -1773,6 +1792,13 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		approvals: approvalModule, canRead: a.CanRead, canRun: incidentModule.CanRun}.wire(runbookModule)
 	runbookModule.Register(route("runbooks", private))
 	lead("runbooks", func(ctx context.Context) error { runbookModule.Start(ctx); return nil })
+	// Docs workspace (docs/DOCS-WORKSPACE.md): spaces of Markdown pages,
+	// apart from the built-in Wiki.
+	docsModule, err := docs.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	docsModule.Register(route("docs", private))
 	// Notifications: every alert change is also recorded as a notification
 	// event, in the alert's own transaction, and webhook sources post events
 	// to /hooks/notify/{slug} (docs/NOTIFICATIONS.md).
@@ -2611,6 +2637,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
+	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
+	recoveryModule, err := recovery.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
+	wireRecoveryPlans(recoveryModule, db, approvalModule, has)
+	recoveryModule.Register(route("recovery", private))
+	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.

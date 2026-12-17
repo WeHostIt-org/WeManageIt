@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -461,8 +462,64 @@ func (m *Module) page(ctx context.Context, s *Scope, n query.Node, kinds []strin
 		}
 	}
 	hits = m.verify(ctx, s, hits)
+	// The total counts only what the person may see: the documents a
+	// type's re-check drops are left out, not only those on this page.
+	if total -= m.unseen(ctx, s, n, kinds); total < offset+len(hits) {
+		total = offset + len(hits)
+	}
 	m.finish(ctx, s, hits, q.words, d)
 	return hits, total, nil
+}
+
+// maxRecheck bounds the documents unseen re-checks for one total.
+const maxRecheck = 5000
+
+// unseen counts the documents matching the query that their type's
+// Visible re-check drops for s (up to maxRecheck of them).
+func (m *Module) unseen(ctx context.Context, s *Scope, n query.Node, kinds []string) int {
+	if s.All {
+		return 0
+	}
+	var typed []string
+	for _, t := range m.types.all() {
+		if t.Visible != nil && (len(kinds) == 0 || slices.Contains(kinds, t.Name)) {
+			typed = append(typed, t.Name)
+		}
+	}
+	if len(typed) == 0 {
+		return 0
+	}
+	b := &sqlBuilder{}
+	_, where, err := m.base(b, s, n, typed)
+	if err != nil {
+		return 0
+	}
+	rows, err := m.read.Query(ctx, `SELECT d.type,d.id FROM search_docs d WHERE `+where+` LIMIT `+strconv.Itoa(maxRecheck), b.args...)
+	if err != nil {
+		return 0
+	}
+	byType := map[string][]string{}
+	for rows.Next() {
+		var typ, id string
+		if rows.Scan(&typ, &id) == nil {
+			byType[typ] = append(byType[typ], id)
+		}
+	}
+	rows.Close()
+	dropped := 0
+	for typ, ids := range byType {
+		t := m.types.get(typ)
+		if t == nil || t.Visible == nil {
+			continue
+		}
+		seen := t.Visible(ctx, s, ids)
+		for _, id := range ids {
+			if !seen[id] {
+				dropped++
+			}
+		}
+	}
+	return dropped
 }
 
 // verify re-checks every hit in Go, independently of the SQL predicate

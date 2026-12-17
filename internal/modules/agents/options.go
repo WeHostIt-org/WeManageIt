@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
+	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 
 	"wemanageit/internal/platform"
@@ -52,6 +55,9 @@ var agentOptions = []agentOption{
 	{ID: "tunnel", Arg: "--ssh-certificates"},
 	{ID: "file-connector", Arg: "--file-connector nfs"},
 	{ID: "plugin-relay", Arg: "--plugin-relay", Off: "--no-plugin-relay", Docker: "-plugin-relay"},
+	// Jumps (Remote Access) take their ports and networks from the
+	// request's jumpPorts and jumpNetworks (jumpArgs).
+	{ID: "jump", Arg: "--jump", Docker: "-jump"},
 	{ID: "system-roots", Arg: "--system-roots", Docker: "-system-roots"},
 	{ID: "docker-restricted", Arg: "--docker-restricted", Off: "--no-docker-restricted", Docker: "-docker-restricted"},
 }
@@ -166,8 +172,17 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 		// Core is the address the browser uses, when Settings has no public
 		// address.
 		Core string
+		// JumpPorts and JumpNetworks are -jump-ports and -jump-networks,
+		// comma-separated, when jump is asked for (empty: the agent's
+		// defaults, port 22 and any network its own rules allow).
+		JumpPorts, JumpNetworks string
 	}
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	ports, networks, err := jumpArgs(in.JumpPorts, in.JumpNetworks)
+	if err != nil {
+		platform.Error(w, 400, err.Error())
 		return
 	}
 	want := []string{}
@@ -193,11 +208,31 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := OptionsCommand{Method: installMethod(kind, install, container), Unavailable: []string{}}
+	jump := slices.Contains(want, "jump")
 	switch out.Method {
 	case "docker":
 		out.Flags, out.Unavailable = dockerFlags(want)
+		if jump && ports != "" {
+			out.Flags = append(out.Flags, "-jump-ports="+ports)
+		}
+		if jump && networks != "" {
+			out.Flags = append(out.Flags, "-jump-networks="+networks)
+		}
 	default:
 		out.Flags = manualFlags(want)
+		if jump && ports != "" {
+			out.Flags = append(out.Flags, "-jump-ports "+ports)
+		}
+		if jump && networks != "" {
+			out.Flags = append(out.Flags, "-jump-networks "+networks)
+		}
+	}
+	args := optionArgs(want, current)
+	if jump && ports != "" {
+		args = append(args, "--jump-ports "+ports)
+	}
+	if jump && networks != "" {
+		args = append(args, "--jump-networks "+networks)
 	}
 	if out.Method == "systemd" || out.Method == "unknown" {
 		var public string
@@ -210,7 +245,7 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Agents connect to Core over HTTPS: set Core's public HTTPS address in Settings or open Core over HTTPS")
 			return
 		}
-		out.Command, out.PinnedAuthority = m.updateCommand(r.Context(), core, optionArgs(want, current))
+		out.Command, out.PinnedAuthority = m.updateCommand(r.Context(), core, args)
 	}
 	platform.Audit(m.DB, r, "agent.options.command", id+" "+strings.Join(want, ","), "success")
 	platform.JSON(w, 200, out)
@@ -231,4 +266,44 @@ func (m *Module) updateCommand(ctx context.Context, core string, args []string) 
 	hash := hex.EncodeToString(sum[:])
 	return `ca=$(mktemp) && curl -fsSLk -o "$ca" ` + quote(core+"/agent/v1/ca.pem") + ` && echo "` + hash + `  $ca" | sha256sum -c --quiet && ` +
 		`curl -fsSL --cacert "$ca" ` + quote(core+"/agent/v1/install.sh") + ` | sudo sh -s -- ` + strings.Join(args, " "), true
+}
+
+// jumpArgs checks a jump's ports and networks and writes them in one
+// form (ports in order without repeats, networks as CIDR), so nothing
+// but digits, addresses and commas reaches the command.
+func jumpArgs(ports, networks string) (string, string, error) {
+	var ps []string
+	for _, p := range strings.Split(ports, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != p {
+			return "", "", errors.New("Jump ports are port numbers from 1 to 65535, separated by commas")
+		}
+		if !slices.Contains(ps, p) {
+			ps = append(ps, p)
+		}
+	}
+	var ns []string
+	for _, s := range strings.Split(networks, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		prefix, err := netip.ParsePrefix(s)
+		if err != nil {
+			addr, aerr := netip.ParseAddr(s)
+			if aerr != nil || addr.Zone() != "" {
+				return "", "", errors.New("Jump networks are networks such as 10.20.0.0/16 or addresses, separated by commas")
+			}
+			prefix = netip.PrefixFrom(addr, addr.BitLen())
+		}
+		if s = prefix.Masked().String(); !slices.Contains(ns, s) {
+			ns = append(ns, s)
+		}
+	}
+	if len(ps) > 32 || len(ns) > 64 {
+		return "", "", errors.New("Too many jump ports or networks")
+	}
+	return strings.Join(ps, ","), strings.Join(ns, ","), nil
 }

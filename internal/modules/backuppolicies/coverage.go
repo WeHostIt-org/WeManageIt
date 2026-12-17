@@ -47,6 +47,32 @@ type CoveredResource struct {
 	Policies     []string   `json:"policies"`
 	LastCopy     *time.Time `json:"lastCopy"`
 	LastVerified *time.Time `json:"lastVerified"`
+	// Parts are the separate pieces of data the resource needs back, each
+	// with the policy sources that copy it, for Recovery's own judgement
+	// (internal/modules/recovery): a host's sources, a volume, or each data
+	// mount of a container. A part with no streams is not backed up.
+	Parts []CoveredPart `json:"-"`
+}
+
+// CoveredPart is one piece of a resource's data and what copies it.
+type CoveredPart struct {
+	Name    string
+	Streams []CoveredStream
+}
+
+// CoveredStream is one policy source (and volume) that copies a part: its
+// latest successful copy and passed restore test, and its latest copy in
+// each repository still known to WeManageIt.
+type CoveredStream struct {
+	PolicyID, Policy, Source, Volume string
+	LastCopy, LastVerified           *time.Time
+	Copies                           []StreamCopy
+}
+
+// StreamCopy is a stream's latest successful copy in one repository.
+type StreamCopy struct {
+	RepositoryID, Repository, Kind string
+	At                             time.Time
 }
 
 // coverageKey is a policy's source (and volume) in the catalog.
@@ -76,9 +102,8 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	ctx := r.Context()
-	c := Coverage{Servers: []ServerCoverage{}, Totals: map[string]int{}, StaleHours: 48, VerifyDays: 30}
-	for name, dst := range map[string]*int{"staleHours": &c.StaleHours, "verifyDays": &c.VerifyDays} {
+	staleHours, verifyDays := 48, 30
+	for name, dst := range map[string]*int{"staleHours": &staleHours, "verifyDays": &verifyDays} {
 		if v := r.URL.Query().Get(name); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 1 || n > 8760 {
@@ -88,12 +113,24 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 			*dst = n
 		}
 	}
+	c, err := m.Coverage(r.Context(), staleHours, verifyDays)
+	if err != nil {
+		platform.Error(w, 500, "Could not load coverage")
+		return
+	}
+	platform.JSON(w, 200, c)
+}
+
+// Coverage is which resources of each server backups protect, judged
+// against staleHours and verifyDays; the backup coverage report and
+// Recovery read it.
+func (m *Module) Coverage(ctx context.Context, staleHours, verifyDays int) (Coverage, error) {
+	c := Coverage{Servers: []ServerCoverage{}, Totals: map[string]int{}, StaleHours: staleHours, VerifyDays: verifyDays}
 	// Latest copies and passed restore tests, by policy source and volume.
 	copies, verified := map[coverageKey]*time.Time{}, map[coverageKey]*time.Time{}
 	rows, err := m.DB.Query(ctx, `SELECT policy_id::text,source,volume,max(time) FROM backup_snapshots WHERE policy_id IS NOT NULL AND provenance='backup' GROUP BY 1,2,3`)
 	if err != nil {
-		platform.Error(w, 500, "Could not load coverage")
-		return
+		return c, err
 	}
 	for rows.Next() {
 		var k coverageKey
@@ -103,11 +140,26 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	rows.Close()
+	// The latest copy of each stream in each repository WeManageIt still
+	// knows, with the repository's kind.
+	held := map[coverageKey][]StreamCopy{}
+	rows, err = m.DB.Query(ctx, `SELECT s.policy_id::text,s.source,s.volume,r.id::text,r.name,r.kind,max(s.time) FROM backup_snapshots s JOIN backup_repositories r ON r.id=s.repository_id
+ WHERE s.policy_id IS NOT NULL AND s.provenance='backup' GROUP BY 1,2,3,4,5,6 ORDER BY 5`)
+	if err != nil {
+		return c, err
+	}
+	for rows.Next() {
+		var k coverageKey
+		var sc StreamCopy
+		if rows.Scan(&k.policy, &k.source, &k.volume, &sc.RepositoryID, &sc.Repository, &sc.Kind, &sc.At) == nil {
+			held[k] = append(held[k], sc)
+		}
+	}
+	rows.Close()
 	rows, err = m.DB.Query(ctx, `SELECT s.policy_id::text,s.source,s.volume,max(t.finished_at) FROM backup_restore_tests t JOIN backup_snapshots s ON s.id=t.snapshot_id
  WHERE t.status='passed' AND s.policy_id IS NOT NULL GROUP BY 1,2,3`)
 	if err != nil {
-		platform.Error(w, 500, "Could not load coverage")
-		return
+		return c, err
 	}
 	for rows.Next() {
 		var k coverageKey
@@ -120,8 +172,7 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 	// Enabled policies by server.
 	rows, err = m.DB.Query(ctx, `SELECT `+policyColumns+` WHERE p.enabled ORDER BY p.name`)
 	if err != nil {
-		platform.Error(w, 500, "Could not load coverage")
-		return
+		return c, err
 	}
 	policies := map[string][]Policy{}
 	for rows.Next() {
@@ -133,8 +184,7 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 	rows.Close()
 	rows, err = m.DB.Query(ctx, `SELECT id::text,name FROM environments WHERE endpoint LIKE 'agent://%' AND kind='docker' ORDER BY name`)
 	if err != nil {
-		platform.Error(w, 500, "Could not load coverage")
-		return
+		return c, err
 	}
 	type server struct{ id, name string }
 	servers := []server{}
@@ -156,6 +206,7 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 			res.LastVerified = newer(res.LastVerified, verified[cv.key])
 		}
 		res.Policies = names
+		res.Parts = []CoveredPart{{Name: res.Name, Streams: streamsOf(covers, copies, verified, held)}}
 		switch {
 		case len(covers) == 0:
 			res.Status, res.Reason = "unprotected", "No enabled policy backs it up"
@@ -183,6 +234,12 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		judge(&host, hostCovers)
+		// Each of the host's sources is data of its own: Recovery judges the
+		// host by the stalest of them.
+		host.Parts = []CoveredPart{}
+		for _, st := range streamsOf(hostCovers, copies, verified, held) {
+			host.Parts = append(host.Parts, CoveredPart{Name: st.Policy + "/" + st.Source, Streams: []CoveredStream{st}})
+		}
 		sc.Resources = append(sc.Resources, host)
 		var volumes, containers []map[string]any
 		if m.Inventory == nil {
@@ -294,7 +351,23 @@ func (m *Module) coverage(w http.ResponseWriter, r *http.Request) {
 		}
 		c.Servers = append(c.Servers, sc)
 	}
-	platform.JSON(w, 200, c)
+	return c, nil
+}
+
+// streamsOf lists the streams of the policy sources that cover a part,
+// each once.
+func streamsOf(covers []covering, copies, verified map[coverageKey]*time.Time, held map[coverageKey][]StreamCopy) []CoveredStream {
+	out := []CoveredStream{}
+	seen := map[coverageKey]bool{}
+	for _, cv := range covers {
+		if seen[cv.key] {
+			continue
+		}
+		seen[cv.key] = true
+		out = append(out, CoveredStream{PolicyID: cv.policy.ID, Policy: cv.policy.Name, Source: cv.key.source, Volume: cv.key.volume,
+			LastCopy: copies[cv.key], LastVerified: verified[cv.key], Copies: slices.Clone(held[cv.key])})
+	}
+	return out
 }
 
 // rank orders protection from worst to best.
@@ -304,7 +377,9 @@ var rank = map[string]int{"unprotected": 0, "stale": 1, "unverified": 2, "protec
 // status, oldest latest copy and oldest latest test, and every policy.
 func worst(res *CoveredResource, parts []CoveredResource) {
 	res.Policies = []string{}
+	res.Parts = []CoveredPart{}
 	for i, p := range parts {
+		res.Parts = append(res.Parts, p.Parts...)
 		for _, name := range p.Policies {
 			if !slices.Contains(res.Policies, name) {
 				res.Policies = append(res.Policies, name)

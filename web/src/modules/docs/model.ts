@@ -1,0 +1,386 @@
+// The Docs workspace (docs/DOCS-WORKSPACE.md): the shapes of /api/docs and
+// the links of its spaces and pages. A space or page opens over the Spaces
+// page at #docs/<space key>/<page path>, optionally ?h=<heading>.
+
+export type Access = "view" | "edit" | "admin" | "pages";
+export type Visibility = "restricted" | "internal" | "public";
+
+export type DocsSettings = {
+  createRole: "viewer" | "operator" | "admin";
+  defaultVisibility: "restricted" | "internal";
+  maxPageKb: number;
+  maxImageMb: number;
+  maxPageImagesMb: number;
+  maxSpaceImagesMb: number;
+  autosaveSeconds: number;
+  version: number;
+  updatedBy: string;
+  updatedAt: string;
+  canCreateSpaces: boolean;
+  canManage: boolean;
+};
+
+export type Space = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  icon: string;
+  visibility: Visibility;
+  ownerId: string;
+  ownerName: string;
+  homePageId?: string;
+  version: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt?: string;
+  deletedBy?: string;
+  access: Access;
+  pages: number;
+};
+
+export type TreeNode = {
+  id: string;
+  parentId?: string;
+  title: string;
+  slug: string;
+  path: string;
+  position: number;
+  access: Access;
+};
+
+export type Crumb = { id: string; title: string; path: string };
+
+export type Page = {
+  id: string;
+  spaceId: string;
+  spaceKey: string;
+  spaceName: string;
+  parentId?: string;
+  slug: string;
+  title: string;
+  body: string;
+  path: string;
+  revision: number;
+  position: number;
+  createdByName: string;
+  createdAt: string;
+  updatedByName: string;
+  updatedAt: string;
+  deletedAt?: string;
+  access: Access;
+  breadcrumbs: Crumb[];
+  hasDraft: boolean;
+};
+
+export type Version = {
+  revision: number;
+  kind: "create" | "edit" | "restore" | "move";
+  title: string;
+  slug: string;
+  body?: string;
+  note: string;
+  authorName: string;
+  createdAt: string;
+  size: number;
+};
+
+export type Draft = {
+  title: string;
+  body: string;
+  baseRevision: number;
+  savedAt: string;
+};
+
+export type Rule = {
+  id?: string;
+  pageId?: string;
+  principalKind: "everyone" | "group" | "user";
+  principalId: string;
+  principalName?: string;
+  access: "view" | "edit" | "admin" | "deny";
+  from?: string;
+  fromPath?: string;
+  inherited?: boolean;
+};
+
+export type Rules = {
+  rules: Rule[];
+  inherited: Rule[];
+  visibility: Visibility;
+  ownerName: string;
+  fingerprint: string;
+};
+
+export type Principals = {
+  groups: { id: string; name: string }[];
+  people: { id: string; name: string }[];
+};
+
+export type SearchResult = {
+  pageId: string;
+  spaceId: string;
+  spaceKey: string;
+  spaceName: string;
+  title: string;
+  path: string;
+  snippet: string;
+};
+
+export type TrashItem = {
+  pageId: string;
+  spaceId: string;
+  spaceName: string;
+  title: string;
+  path: string;
+  pages: number;
+  deletedAt: string;
+  deletedBy: string;
+  // parentInTrash: the page above it is in the trash too, so it returns
+  // with it or at a place chosen for it.
+  parentInTrash: boolean;
+};
+
+export type Trash = { spaces: Space[]; pages: TrashItem[] };
+
+export type Conflict = { error: string; code: "conflict"; current: Page };
+
+export const visibilityLabels: Record<Visibility, string> = {
+  restricted: "Restricted",
+  internal: "Internal",
+  public: "Public",
+};
+
+export const visibilityHints: Record<Visibility, string> = {
+  restricted: "Only the people and groups you give access can open it.",
+  internal: "Everyone who signs in here can read it.",
+  public:
+    "Everyone who signs in here can read it, and it can be published as a public site once public sites are set up. Nothing is published yet.",
+};
+
+export const accessLabels: Record<Rule["access"], string> = {
+  view: "View",
+  edit: "Edit",
+  admin: "Admin",
+  deny: "Deny",
+};
+
+/** The icons a space may have (internal/modules/docs Icons). */
+export const spaceIcons = [
+  "book",
+  "book-open",
+  "notebook",
+  "library",
+  "file-text",
+  "folder",
+  "server",
+  "shield",
+  "wrench",
+  "life-buoy",
+  "users",
+  "graduation-cap",
+  "rocket",
+  "lightbulb",
+  "globe",
+  "database",
+  "cloud",
+  "code",
+  "clipboard-list",
+  "map",
+] as const;
+
+export type Route =
+  | { kind: "spaces" }
+  | { kind: "space"; space: string; path: string; heading: string };
+
+/** routeFromHash reads #docs/<space>/<path…>?h=<heading>. */
+export function routeFromHash(hash: string): Route {
+  if (!hash.startsWith("#docs/")) return { kind: "spaces" };
+  const [rest, query = ""] = hash.slice("#docs/".length).split("?");
+  let parts: string[];
+  try {
+    parts = rest.split("/").filter(Boolean).map(decodeURIComponent);
+  } catch {
+    return { kind: "spaces" };
+  }
+  if (!parts.length) return { kind: "spaces" };
+  const heading = new URLSearchParams(query).get("h") ?? "";
+  return {
+    kind: "space",
+    space: parts[0],
+    path: parts.slice(1).join("/"),
+    heading,
+  };
+}
+
+/** docsHash is the link of a space or a page in it. */
+export function docsHash(space: string, path = "", heading = "") {
+  const segs = [space, ...path.split("/").filter(Boolean)];
+  return (
+    "#docs/" +
+    segs.map(encodeURIComponent).join("/") +
+    (heading ? "?h=" + encodeURIComponent(heading) : "")
+  );
+}
+
+/** resolvePath resolves a relative link written on the page at from
+ * (a/b/c): "../x" is a sibling of b, "x" a sibling of c, "./x" a child of
+ * c, "/x" the top of the space. null when it climbs above the space. */
+export function resolvePath(from: string, link: string): string | null {
+  const absolute = link.startsWith("/");
+  const base = absolute ? [] : from.split("/").filter(Boolean);
+  // A plain or ../ link is relative to the page's folder (its parent);
+  // ./ is relative to the page itself, which can hold pages.
+  if (!absolute && !link.startsWith("./")) base.pop();
+  const out = [...base];
+  for (const seg of link.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") {
+      if (!out.length) return null;
+      out.pop();
+    } else out.push(seg.replace(/\.md$/i, ""));
+  }
+  return out.join("/");
+}
+
+export type LinkTarget =
+  | { kind: "external"; href: string }
+  | { kind: "page"; path: string; heading: string }
+  | { kind: "heading"; heading: string }
+  | { kind: "app"; hash: string }
+  | { kind: "blocked" };
+
+const attachmentRe =
+  /^\/api\/docs\/attachments\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** isAttachment says an image source is an image stored with a page: the
+ * only images a page loads. Other addresses are never fetched (no
+ * tracking pixels, no requests to hosts the reader did not choose). */
+export const isAttachment = (src: string) => attachmentRe.test(src);
+
+/** linkTarget decides what a link in a page may be. Only http, https and
+ * mailto leave the app; anything with another scheme (javascript:, data:,
+ * vbscript:, file:…), a protocol-relative //host, or control characters
+ * is blocked and shown as text. */
+export function linkTarget(href: string, from: string): LinkTarget {
+  const h = href.trim();
+  if (!h || /[\u0000-\u001f\u007f\\]/.test(h)) return { kind: "blocked" };
+  if (/^(https?:\/\/|mailto:)/i.test(h)) {
+    try {
+      const u = new URL(h);
+      if (u.protocol === "http:" || u.protocol === "https:")
+        return u.host
+          ? { kind: "external", href: u.href }
+          : { kind: "blocked" };
+      return { kind: "external", href: h };
+    } catch {
+      return { kind: "blocked" };
+    }
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(h) || h.startsWith("//"))
+    return { kind: "blocked" };
+  if (h.startsWith("#docs/")) return { kind: "app", hash: h };
+  if (h.startsWith("#")) return { kind: "heading", heading: h.slice(1) };
+  const [pathPart, anchor = ""] = h.split("#");
+  const path = resolvePath(from, pathPart);
+  if (path === null) return { kind: "blocked" };
+  return { kind: "page", path, heading: anchor };
+}
+
+/** childrenOf orders a tree's pages under each parent ("" is the top). */
+export function childrenOf(nodes: TreeNode[]) {
+  const out = new Map<string, TreeNode[]>();
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  // A page in a loop of parents (which Core no longer lets happen) hangs
+  // at the top, so every page is shown once and no walk goes round.
+  const parent = new Map<string, string>();
+  for (const n of nodes)
+    parent.set(n.id, n.parentId && byId.has(n.parentId) ? n.parentId : "");
+  const settled = new Set<string>([""]);
+  for (const n of nodes) {
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let cur = n.id;
+    while (!settled.has(cur)) {
+      if (onPath.has(cur)) {
+        parent.set(cur, "");
+        break;
+      }
+      onPath.add(cur);
+      path.push(cur);
+      cur = parent.get(cur) ?? "";
+    }
+    for (const id of path) settled.add(id);
+  }
+  for (const n of nodes) {
+    const p = parent.get(n.id) ?? "";
+    out.set(p, [...(out.get(p) ?? []), n]);
+  }
+  for (const list of out.values())
+    list.sort(
+      (a, b) =>
+        a.position - b.position ||
+        a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
+    );
+  return out;
+}
+
+/** ancestors is a page and the pages above it, nearest first, stopping at
+ * a loop. */
+export function ancestors(nodes: TreeNode[], id: string): string[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (
+    let n = byId.get(id);
+    n && !seen.has(n.id);
+    n = byId.get(n.parentId ?? "")
+  ) {
+    seen.add(n.id);
+    out.push(n.id);
+  }
+  return out;
+}
+
+export type Drop = { parentId: string; position: number };
+
+/** dropFor is where a page dropped before, after or inside target goes:
+ * its new parent and its place among the parent's other pages. */
+export function dropFor(
+  nodes: TreeNode[],
+  moving: string,
+  target: string,
+  where: "before" | "after" | "inside",
+): Drop | null {
+  if (moving === target) return null;
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  // Never under itself.
+  if (ancestors(nodes, target).includes(moving)) return null;
+  const kids = childrenOf(nodes);
+  if (where === "inside")
+    return {
+      parentId: target,
+      position: (kids.get(target) ?? []).filter((n) => n.id !== moving).length,
+    };
+  const t = byId.get(target);
+  if (!t) return null;
+  const parentId = t.parentId && byId.has(t.parentId) ? t.parentId : "";
+  const siblings = (kids.get(parentId) ?? []).filter((n) => n.id !== moving);
+  const i = siblings.findIndex((n) => n.id === target);
+  return { parentId, position: where === "before" ? i : i + 1 };
+}
+
+/** slugify makes a slug as Core does (Slugify). */
+export function slugify(title: string, max = 80) {
+  const s = title
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ß/g, "ss")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, max)
+    .replace(/-+$/, "");
+  return s || "page";
+}

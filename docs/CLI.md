@@ -184,6 +184,18 @@ wmi terminals rm maintenance
 - **Interactive sessions:** the local terminal switches to raw mode and the remote size follows the window. **Ctrl+]** detaches and leaves the session running; reattach with `wmi terminals attach`. When the shell exits, `wmi` exits with its status.
 - **`wmi exec` with a command** after `--` runs it in a new container session, prints its output, exits with its status and closes the session. `--timeout` is in seconds and defaults to 60. Without a command, it opens an interactive shell and closes the session when the shell exits. If you detach instead, the session is kept.
 - **Sharing:** sessions are shared with the browser. A session opened with `wmi ssh` appears under **Terminals**, and the reverse.
+
+## Remote connections
+
+```sh
+wmi connections                     # your Remote Access catalogue
+wmi connections --json
+wmi connect "Orders database"       # open or reattach, by name or ID
+wmi connect server:<id> --new       # always open another session
+```
+
+- **`wmi connect`** opens a [Remote Access](REMOTE-ACCESS.md) connection as a terminal, with the same checks as the browser: Connect access, the Terminal permission on the connection's server, and the server's rules. It reattaches to a running terminal of the same connection unless `--new` is given; `--name` names the session.
+- Connections that cannot be opened yet, such as RDP entries, are listed with the reason and refused.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

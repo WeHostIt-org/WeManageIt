@@ -119,3 +119,24 @@ test("Databases is a page of its own that hides like any other", () => {
   assert.equal(visible(locked, "infrastructure/databases"), false);
   assert.equal(adminHidden(locked, "infrastructure/databases"), true);
 });
+
+test("Recovery pages hide like any other", () => {
+  assert.equal(pageSection("Recovery"), "backup-recovery/recovery");
+  assert.equal(
+    pageSection("Recovery objectives"),
+    "backup-recovery/recovery-objectives",
+  );
+  const pages = sectionCatalogue().flatMap((e) => e.pages.map((p) => p.key));
+  assert.ok(pages.includes("backup-recovery/recovery"));
+  assert.ok(pages.includes("backup-recovery/recovery-objectives"));
+  assert.equal(pageSection("Recovery plans"), "backup-recovery/recovery-plans");
+  assert.ok(pages.includes("backup-recovery/recovery-plans"));
+  const base = { sidebarCollapsed: false, locks: {} };
+  assert.equal(
+    visible(
+      { ...base, hidden: ["backup-recovery/recovery-objectives"] },
+      "backup-recovery/recovery-objectives",
+    ),
+    false,
+  );
+});

@@ -13,6 +13,22 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = process.env.WMI_UNIT_OUT || path.join(os.tmpdir(), "wmi-unit");
 const filter = process.argv[2];
 
+// The Wiki's documents come from a Vite plugin (vite.config.ts); tests that
+// reach its Markdown reader get an empty set.
+const virtualDocs = {
+  name: "virtual-wiki-docs",
+  setup(b) {
+    b.onResolve({ filter: /^virtual:wiki-docs$/ }, () => ({
+      path: "wiki-docs",
+      namespace: "virtual",
+    }));
+    b.onLoad({ filter: /.*/, namespace: "virtual" }, () => ({
+      contents: "export default {};",
+      loader: "js",
+    }));
+  },
+};
+
 function find(dir) {
   const found = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -53,6 +69,7 @@ for (const file of files) {
       jsx: "automatic",
       loader: { ".css": "empty" },
       logLevel: "error",
+      plugins: [virtualDocs],
       banner: {
         js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
       },

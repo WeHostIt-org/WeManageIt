@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -64,6 +65,13 @@ type Config struct {
 	// TunnelPorts, when set, are the only loopback ports tunnels may reach
 	// (sshd, a step-ca add-on); empty allows any (Security 18).
 	TunnelPorts []int
+	// Jump lets Core reach hosts on this server's network through it
+	// (Remote Access connections that use this server as their bastion).
+	// Off by default; Core cannot turn it on. JumpPorts are the ports it may
+	// reach (22 when empty); JumpNetworks, when set, the only networks.
+	Jump         bool
+	JumpPorts    []int
+	JumpNetworks []netip.Prefix
 	// DockerRestricted refuses Docker requests and Compose definitions that
 	// would give whoever controls Core the host: privileged containers, host
 	// paths, host namespaces, devices and added capabilities (Security 18;
@@ -160,6 +168,7 @@ func (c Config) Options() []string {
 	add(c.HostRoot != "", "host-root")
 	add(c.Terminal, "terminal")
 	add(c.Tunnel, "tunnel")
+	add(c.Jump, "jump")
 	add(len(c.FileConnector) > 0, "file-connector")
 	add(c.DockerRestricted, "docker-restricted")
 	add(c.Async, "async")
@@ -1048,7 +1057,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		c.taskMu.Unlock()
 	}()
 	// No replay after reconnect. Losing the Core lease cancels the local client;
-	// an engine mutation already accepted by Docker may still finish.
+	// an engine mutation already accepted by Docker may still finish. The
+	// lease goroutine keeps its own copy of the ID: task is replaced below
+	// once the tenant policy has checked it.
+	id := task.ID
 	go func() {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
@@ -1058,7 +1070,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 				return
 			case <-ticker.C:
 				leaseCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-				_, err := c.post(leaseCtx, "lease", struct{ ID string }{task.ID}, nil, true)
+				_, err := c.post(leaseCtx, "lease", struct{ ID string }{id}, nil, true)
 				stop()
 				if err != nil {
 					cancel()

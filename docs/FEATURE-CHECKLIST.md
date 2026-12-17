@@ -14,17 +14,17 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 89 | 24 |
-| Security & access | 171 | 53 |
+| Backup & recovery | 99 | 16 |
+| Security & access | 176 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 55 | 141 |
+| Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1184** | **491** |
+| **Total** | **1205** | **472** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1338,6 +1338,26 @@ Lives in the plugins repository.
 - [x] WMI-1196 — Repository replication with `restic copy` as a maintenance action and a Procedure step.
 - [x] WMI-1197 — Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs. Moved out of Core into the official Proxmox Backup Server plugin (`wemanageit.pbs`, see PBS.md), which carries saved servers over on install and adds changes, tasks, file downloads, sync, tape, access, notifications, certificates, alerts and Flow steps. Live check: `PBS-LIVE`.
 
+#### Recovery orchestration
+
+[Recovery](RECOVERY.md)
+
+**Recovery: RO1**
+
+- [x] WMI-1469 — RTO and RPO per service and host (Servers, stacks, databases, Proxmox guests and Kubernetes namespaces), keyed by the inventory's service keys, with a site and an out-of-scope switch.
+- [x] WMI-1470 — Coverage view: services with no backup, backups older than the RPO, backups never restore-tested, and a single copy or a single site; unknown is shown as unknown and counts as not ready.
+- [x] WMI-1471 — Readiness score with an explanation of every point lost.
+- [x] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
+
+**Recovery: RO2**
+
+- [x] WMI-1473 — Recovery plans with ordered stages and steps in a visual stage builder, where every move is also a button and works by keyboard; plans are archived and restored, never deleted.
+- [x] WMI-1474 — Step types that reuse what exists: restore from a backup policy, run an Action, Procedure, Flow or Runbook, check a service, wait, and manual tasks with instructions; unknown step types are refused.
+- [x] WMI-1475 — Step dependencies suggested from the service map, applied with one button.
+- [x] WMI-1476 — Variables, per-environment overrides and a dry run that checks Credentials, backups, targets and variables without running anything.
+- [x] WMI-1477 — Plan versions with a diff, and an Approval to publish a plan where the settings ask for one.
+- [x] WMI-1478 — Import from runbooks and from YAML, and export as YAML for GitOps.
+
 ### Security & access
 
 #### Authentication
@@ -1563,6 +1583,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
 - [x] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
 
+#### Remote Access
+
+[Remote Access](REMOTE-ACCESS.md)
+
+- [x] WMI-1589 — Connections: a target host or address through a chosen agent, a protocol (SSH, SFTP, RDP, VNC, optional Telnet) and a credential reference, never inline. SSH opens today; the other protocols are catalogued and open with RA4 and RA5. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
+- [x] WMI-1590 — An SSH connection created automatically for every host with an agent.
+- [x] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
+- [x] WMI-1592 — Jump chains through a chosen bastion agent: one hop through the agent (`-jump`, `-jump-ports`, `-jump-networks`).
+- [x] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To: Connect access for people and groups, on top of the Terminal permission on the connection's server.
+
 ### Websites
 
 #### Websites
@@ -1776,6 +1806,17 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1699 — Favourites listed first in the Ctrl+K palette.
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
+
+#### Docs workspace
+
+[Docs workspace](DOCS-WORKSPACE.md)
+
+- [x] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
+- [x] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
+- [x] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
+- [x] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
+- [x] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
+- [x] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
 
 #### Tenancy
 
@@ -2140,21 +2181,10 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Recovery orchestration
 
-**Recovery: RO1**
-
-- [ ] WMI-1469 — RTO and RPO per service and host as Inventory metadata.
-- [ ] WMI-1470 — Coverage view: services with no backup, backups older than the RPO, backups never restore-tested, and a single copy or a single site.
-- [ ] WMI-1471 — Readiness score with an explanation.
-- [ ] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
-
 **Recovery: RO2**
 
-- [ ] WMI-1473 — Recovery plans with ordered stages, steps, owners and verification, in a visual stage builder.
-- [ ] WMI-1474 — Step types that reuse existing actions: restore backup, start stack or container, wait for health, run a Flow or runbook, DNS or route cutover, manual task, approval gate, notify and verify.
-- [ ] WMI-1475 — Stage dependencies suggested from the service map.
-- [ ] WMI-1476 — Variables, per-environment overrides and dry-run validation of credentials, backups and targets.
-- [ ] WMI-1477 — Plan versions with diff, and Approvals to publish a plan.
-- [ ] WMI-1478 — Import from runbooks and export as YAML for GitOps.
+- [ ] WMI-1911 — Owners for plan stages and steps.
+- [ ] WMI-1912 — Step types for DNS or route cutover, approval gates and notifications.
 
 **Recovery: RO3**
 
@@ -2254,12 +2284,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA1**
 
-- [ ] WMI-1589 — Connections: a target host or address through a chosen agent, a protocol (SSH, SFTP, RDP, VNC, optional Telnet) and a credential reference, never inline.
-- [ ] WMI-1590 — An SSH connection created automatically for every host with an agent.
-- [ ] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
-- [ ] WMI-1592 — Jump chains through a chosen bastion agent.
-- [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI.
-- [ ] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To.
+- [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI. Browser tab, split view, `wmi connect` and `wmi connections` are done; the desktop app is still to come.
 
 **Remote Access: RA2**
 
@@ -2480,12 +2505,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW1**
 
-- [ ] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
-- [ ] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
-- [ ] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
-- [ ] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
-- [ ] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
-- [ ] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
 - [ ] WMI-1755 — The built-in wiki from repo `docs/` kept as a read-only Product space.
 
 **Docs: DW2**

@@ -13,6 +13,8 @@ export const workspaceAreas = [
   "Incidents",
   "Notifications",
   "Observe",
+  "Remote access",
+  "Docs",
   "Artificial intelligence",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
@@ -34,6 +36,8 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Incidents: "incidents",
   Notifications: "notifications",
   Observe: "observe",
+  "Remote access": "remote-access",
+  Docs: "docs",
   "Artificial intelligence": "ai",
 };
 /** The area an id names; Integrations for an id this web does not know. */
@@ -64,7 +68,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
-  // Search everything: #Search?q=… (docs/design/search.md §8.3).
+  // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
   Search: "Overview",
   Resources: "Overview",
   Activity: "Overview",
@@ -125,6 +129,10 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  // Recovery orchestration (docs/RECOVERY.md).
+  Recovery: "Backup & recovery",
+  "Recovery objectives": "Backup & recovery",
+  "Recovery plans": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
@@ -214,6 +222,12 @@ export const pageAreas = {
   Correlations: "Observe",
   Snapshots: "Observe",
   "Grafana migration": "Observe",
+  "Remote connections": "Remote access",
+  // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
+  // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
+  Spaces: "Docs",
+  "Docs trash": "Docs",
+  "Docs settings": "Docs",
   // Artificial Intelligence (docs/AI.md). AI usage and AI evaluations moved
   // here from Automation; their old links still open them.
   "AI overview": "Artificial intelligence",
@@ -268,6 +282,8 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
   "Notification settings": "Settings",
+  "Docs trash": "Trash",
+  "Docs settings": "Settings",
   "AI overview": "Overview",
   "AI providers": "Providers",
   "AI permissions": "Permissions",
@@ -408,6 +424,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Containers: ["docker", "running"],
   "Compose stacks": ["stacks", "compose", "deploy"],
   Terminals: ["shell", "ssh", "console"],
+  "Remote connections": [
+    "remote access",
+    "ssh",
+    "bastion",
+    "jump host",
+    "connect",
+    "launcher",
+  ],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
   Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],
@@ -419,6 +443,9 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
+  Recovery: ["disaster recovery", "readiness", "dr"],
+  "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
+  "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
@@ -717,6 +744,7 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Monitors: ["uptime", "checks", "ping"],
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
+  Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
   "Change calendar": [
     "freeze",
     "change freeze",
@@ -758,7 +786,7 @@ export function pageHash(p: Page) {
   );
   return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
 }
-/** A provider link's outcome (?auth=linked or link-…), shown on Account &
+/** A provider link's outcome (?auth=linked or link-â€¦), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
   return auth === "linked" || !!auth?.startsWith("link-");
@@ -802,6 +830,8 @@ function routeFromLocation(): Page | null {
   if (location.hash.startsWith("#monitor/")) return "Monitors";
   // A Runbook (#runbook/<id>) or a run of one (#runbook-run/<n>).
   if (/^#runbook(-run)?\//.test(location.hash)) return "Runbooks";
+  // A Docs space or page (#docs/<space>/<path>) opens over Spaces.
+  if (location.hash.startsWith("#docs/")) return "Spaces";
   // An incident's page opens over the Incidents list.
   if (location.hash.startsWith("#incident/")) return "Incidents";
   // A status page's editor opens over the Status pages list.

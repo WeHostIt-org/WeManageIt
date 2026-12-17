@@ -186,8 +186,13 @@ func TestFTPS(t *testing.T) {
 	a.Quit()
 	opts["allowPlain"] = true
 	f.call("PUT", "/api/file-protocols/ftps", map[string]any{"enabled": true, "listen": addr, "options": opts, "version": out.Version}, 200)
+	// The new settings restart the listeners: until they are back, a
+	// connection is refused, so the wait retries instead of failing.
 	waitUntil(t, 10*time.Second, "plain anonymous", func() bool {
-		p := plain()
+		p, err := ftp.Dial(addr, ftp.DialWithTimeout(time.Second))
+		if err != nil {
+			return false
+		}
 		defer p.Quit()
 		return p.Login("anonymous", "guest@example.com") == nil
 	})

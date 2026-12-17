@@ -209,6 +209,11 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "REMOTE-ACCESS.md",
+          "label": "Remote Access",
+          "pages": ["Remote connections"]
+        },
+        {
           "file": "HOSTS.md",
           "label": "Hosts",
           "pages": ["Hosts"]
@@ -447,6 +452,11 @@
         {
           "file": "DISASTER-RECOVERY.md",
           "label": "Disaster recovery"
+        },
+        {
+          "file": "RECOVERY.md",
+          "label": "Recovery orchestration",
+          "pages": ["Recovery", "Recovery objectives", "Recovery plans"]
         },
         {
           "file": "PBS.md",
@@ -720,6 +730,16 @@
             "Snapshots",
             "Grafana migration"
           ]
+        }
+      ]
+    },
+    {
+      "title": "Docs",
+      "entries": [
+        {
+          "file": "DOCS-WORKSPACE.md",
+          "label": "Docs workspace",
+          "pages": ["Spaces", "Docs trash", "Docs settings"]
         }
       ]
     },
