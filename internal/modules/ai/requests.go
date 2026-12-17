@@ -209,6 +209,15 @@ func (m *Module) run(ctx context.Context, id, userID, kind string, p platform.AI
 			finish("failed", nil, "The AI client's approval was revoked or has expired")
 			return
 		}
+	case "assistant":
+		// The built-in assistant: its conversation must still be the
+		// person's. The engine below decides the tier's capability again.
+		var n int
+		if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM ai_conversations WHERE id::text=$1 AND user_id=$2`, p.ID, userID).Scan(&n); err != nil || n == 0 {
+			finish("failed", nil, "The assistant conversation was cleared")
+			return
+		}
+		p.Tier = kind
 	default:
 		finish("failed", nil, "Unknown AI client")
 		return

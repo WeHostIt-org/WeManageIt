@@ -1615,6 +1615,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	lead("ai", func(ctx context.Context) error {
 		go aiModule.WatchFlowsNotice(ctx)
+		// The assistant's retention and turns a stopped replica left running.
+		go aiModule.WatchAssistant(ctx)
 		return nil
 	})
 	aiModule.Register(route("ai", private))
@@ -1627,6 +1629,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		flowModule.AIGate = ai.FlowGate{M: aiModule}
 		a.AITokens = aiModule.VerifyToken
 		aiModule.Approvals = approvalModule
+		aiModule.CloseApprovals = approvalModule.Close
 		approvalModule.RegisterKind(ai.ApprovalKind, approvals.Kind{Permit: aiModule.PermitApproval, StepUp: true, Resolved: aiModule.ApprovalResolved})
 		ai.ValidDomain = mcp.ValidDomain
 	}
@@ -1969,6 +1972,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if has("ai") {
 		mcpModule.AI = aiModule
 		aiModule.Execute = mcpModule.Execute
+		// The built-in assistant (AI3) uses the same tool layer as AI clients.
+		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.

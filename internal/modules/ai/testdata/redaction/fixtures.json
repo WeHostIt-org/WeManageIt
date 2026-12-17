@@ -1,0 +1,44 @@
+[
+  {
+    "name": "log line with host, address and password",
+    "in": "2026-12-01T10:00:00Z db.internal.example.com 10.20.30.40 connect failed password=hunter2-very-secret user=ops@example.com",
+    "out": "2026-12-01T10:00:00Z host-1.example.invalid ip-1 connect failed password=[secret-1] user=person-1@example.invalid"
+  },
+  {
+    "name": "tokens of known shapes",
+    "in": "Authorization: Bearer abcdefghijklmnop.qrstuvwx and key sk-proj-ABCDEFGHIJKLMNOPQRST and AKIAABCDEFGHIJKLMNOP",
+    "out": "Authorization: Bearer [token-1] and key [token-2] and [token-3]"
+  },
+  {
+    "name": "a private key block",
+    "in": "before\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAfakefakefake\n-----END RSA PRIVATE KEY-----\nafter",
+    "out": "before\n[secret-1]\nafter"
+  },
+  {
+    "name": "credentials in a URL",
+    "in": "postgres://app:s3cretpass@10.0.0.5:5432/app",
+    "out": "postgres://app:[secret-1]@ip-1:5432/app"
+  },
+  {
+    "name": "IPv6 and the same value twice",
+    "in": "peer 2001:db8::1 then 2001:db8::1 again, and fe80::1%eth0",
+    "out": "peer ip-1 then ip-1 again, and ip-2"
+  },
+  {
+    "name": "file names and versions are not host names",
+    "in": "edit docker-compose.yml and main.go at version 1.2.3, see README.md",
+    "out": "edit docker-compose.yml and main.go at version 1.2.3, see README.md"
+  },
+  {
+    "name": "an administrator's pattern",
+    "patterns": ["CUST-[0-9]{4}"],
+    "in": "ticket for CUST-1234 on web-1",
+    "out": "ticket for [masked-1] on web-1"
+  },
+  {
+    "name": "only the kinds switched on",
+    "rules": {"secrets": true, "tokens": false, "ips": false, "hostnames": false, "emails": false},
+    "in": "token=abcdef123456 at 10.1.1.1 on api.example.com",
+    "out": "token=[secret-1] at 10.1.1.1 on api.example.com"
+  }
+]

@@ -186,6 +186,7 @@ var pages = []Node{
 	{"observe/grafana-migration", "Grafana migration"},
 	{"ai/ai-overview", "AI overview"},
 	{"ai/my-ai", "My AI"},
+	{"ai/ai-assistant", "AI assistant"},
 	{"ai/connect-a-client", "Connect a client"},
 	{"ai/ai-tools-and-access", "AI tools and access"},
 	{"ai/ai-providers", "AI providers"},
