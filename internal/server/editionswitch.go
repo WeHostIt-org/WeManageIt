@@ -59,6 +59,7 @@ var editionData = map[string][2]string{
 	"pipelines":      {"pipelines", ""},
 	"plugins":        {"plugins", ""},
 	"proxmox":        {"proxmox_integrations", ""},
+	"recovery":       {"recovery_objectives", ""},
 	"registries":     {"registries", ""},
 	"routes":         {"http_routes", ""},
 	"runbooks":       {"runbooks", ""},

@@ -120,6 +120,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Trash: "workspaces",
   "Workspace settings": "workspaces",
   Backups: "backups",
+  Recovery: "recovery",
+  "Recovery objectives": "recovery",
   Security: "auth",
   Vulnerabilities: "vulnerabilities",
   Software: "software",

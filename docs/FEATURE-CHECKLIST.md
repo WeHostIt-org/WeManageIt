@@ -14,7 +14,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 89 | 24 |
+| Backup & recovery | 93 | 20 |
 | Security & access | 171 | 53 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
 | Artificial intelligence | 0 | 46 |
-| **Total** | **1172** | **499** |
+| **Total** | **1176** | **495** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1338,6 +1338,17 @@ Lives in the plugins repository.
 - [x] WMI-1196 — Repository replication with `restic copy` as a maintenance action and a Procedure step.
 - [x] WMI-1197 — Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs. Moved out of Core into the official Proxmox Backup Server plugin (`wemanageit.pbs`, see PBS.md), which carries saved servers over on install and adds changes, tasks, file downloads, sync, tape, access, notifications, certificates, alerts and Flow steps. Live check: `PBS-LIVE`.
 
+#### Recovery orchestration
+
+[Recovery](RECOVERY.md)
+
+**Recovery: RO1**
+
+- [x] WMI-1469 — RTO and RPO per service and host (Servers, stacks, databases, Proxmox guests and Kubernetes namespaces), keyed by the inventory's service keys, with a site and an out-of-scope switch.
+- [x] WMI-1470 — Coverage view: services with no backup, backups older than the RPO, backups never restore-tested, and a single copy or a single site; unknown is shown as unknown and counts as not ready.
+- [x] WMI-1471 — Readiness score with an explanation of every point lost.
+- [x] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
+
 ### Security & access
 
 #### Authentication
@@ -2120,13 +2131,6 @@ Lives in the plugins repository. Check first whether it already exists.
 ### Backup & recovery
 
 #### Recovery orchestration
-
-**Recovery: RO1**
-
-- [ ] WMI-1469 — RTO and RPO per service and host as Inventory metadata.
-- [ ] WMI-1470 — Coverage view: services with no backup, backups older than the RPO, backups never restore-tested, and a single copy or a single site.
-- [ ] WMI-1471 — Readiness score with an explanation.
-- [ ] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
 
 **Recovery: RO2**
 

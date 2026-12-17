@@ -15496,6 +15496,62 @@ class Operations:
         """
         return self.call("POST", "/api/backup-gate/check", None, body)
 
+    def read_recovery_readiness(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read recovery readiness.
+
+        The readiness score of the services the caller may see that need their data back, every point lost by finding (the losses add up to what the score lost), counts by state, the ten least ready services and when the facts were collected. score is null with nothing to judge. stale is true when the facts are more than three intervals old: every service then reads as unknown. Administrators and holders of recovery.view or recovery.manage; services follow the caller's read permissions, also for counts.
+
+        ``GET /api/recovery/overview`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/overview", query, None)
+
+    def list_services_and_their_recovery_coverage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List services and their recovery coverage.
+
+        Every service the caller may see (Servers, stacks, databases, Proxmox guests, Kubernetes namespaces in scope), judged against its objectives: protection (protected, partial, none, unknown, stateless, excluded), data age against the RPO, restore evidence (only passed restore tests, Proxmox verifications or restores and Kubernetes drills or restores count), copies, sites and findings with the points each took. Policies the caller may not open are listed without a name (hidden). Least ready first.
+
+        ``GET /api/recovery/services`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/services", query, None)
+
+    def change_recovery_objectives(self, body: Any) -> Any:
+        """Change recovery objectives.
+
+        Up to 500 services at once, all or none. version is each objective's current version (0 to create); a changed version answers 409. rtoMinutes and rpoMinutes are 0 (not set) to 525600; excluded takes a service out of scope. A service the caller may not see answers 404 like one that does not exist. Administrators and holders of recovery.manage. Audited as recovery.objectives.update.
+
+        ``PUT /api/recovery/objectives`` · requires administrator.
+        Body schema: ``RecoveryObjectivesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/recovery/objectives", None, body)
+
+    def evaluate_recovery_coverage_now(self) -> Any:
+        """Evaluate recovery coverage now.
+
+        Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.
+
+        ``POST /api/recovery/evaluate`` · requires administrator.
+        """
+        return self.call("POST", "/api/recovery/evaluate", None, None)
+
+    def read_recovery_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read recovery settings.
+
+        Kinds of service in scope, the collection interval, how recent restore evidence must be, the alert switches and the site of each place copies are kept, with those places. Administrators only.
+
+        ``GET /api/recovery/settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/settings", query, None)
+
+    def change_recovery_settings(self, body: Any) -> Any:
+        """Change recovery settings.
+
+        Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update.
+
+        ``PUT /api/recovery/settings`` · requires administrator.
+        Body schema: ``RecoverySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/recovery/settings", None, body)
+
     def read_backup_coverage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read backup coverage.
 

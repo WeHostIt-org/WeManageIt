@@ -35,6 +35,7 @@ export const helpTopics = {
   costs: { file: "COST.md" },
   dashboard: { file: "DASHBOARDS.md" },
   databases: { file: "DATABASES.md" },
+  recovery: { file: "RECOVERY.md" },
   delivery: { file: "DELIVERY.md" },
   environments: { file: "CONNECTIONS.md" },
   fail2ban: { file: "FAIL2BAN.md" },

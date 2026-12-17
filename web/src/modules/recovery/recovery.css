@@ -1,0 +1,88 @@
+/* Recovery (docs/RECOVERY.md): the readiness score, its explanation and
+   the service details. */
+.recovery-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--gap);
+  margin-bottom: var(--gap);
+}
+.recovery-score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  margin-bottom: var(--space-8);
+}
+.recovery-score strong {
+  font-size: 1.75rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.recovery-wrap {
+  overflow-wrap: anywhere;
+  min-width: 12rem;
+}
+.recovery-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-16);
+  min-width: 0;
+}
+.recovery-fieldset legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: var(--space-8);
+}
+.recovery-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-8) var(--space-16);
+  margin: 0 0 var(--space-16);
+}
+.recovery-facts dt {
+  color: var(--secondary);
+}
+.recovery-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recovery-subtitle {
+  font-size: 1rem;
+  margin: 0 0 var(--space-8);
+}
+.recovery-findings {
+  list-style: none;
+  margin: 0 0 var(--space-16);
+  padding: 0;
+}
+.recovery-findings > li {
+  display: flex;
+  gap: var(--space-8);
+  align-items: baseline;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.recovery-findings > li:last-child {
+  border-bottom: 0;
+}
+.recovery-duration {
+  display: flex;
+  gap: var(--space-8);
+}
+.recovery-duration input {
+  flex: 1 1 6rem;
+  min-width: 0;
+}
+.recovery-duration select {
+  flex: 0 0 auto;
+}
+@media (max-width: 480px) {
+  .recovery-facts {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+  .recovery-facts dd {
+    margin-bottom: var(--space-8);
+  }
+}

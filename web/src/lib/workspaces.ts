@@ -124,6 +124,9 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  // Recovery orchestration (docs/RECOVERY.md).
+  Recovery: "Backup & recovery",
+  "Recovery objectives": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
@@ -396,6 +399,8 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
+  Recovery: ["disaster recovery", "readiness", "dr"],
+  "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],

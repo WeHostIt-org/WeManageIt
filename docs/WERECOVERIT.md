@@ -143,6 +143,10 @@ The onboarding key dialogs leave out uptime vantage points and Docker and Kubern
 
 WeRecoverIt's own database is under **Backups → Core Database**; restore it from the command line while the app is stopped, as that tab shows ([Database backup and restore](BACKUPS.md)).
 
+## Recovery Readiness
+
+**Recovery** scores how ready each Server is to come back: backups against its RPO, restore tests, copies and sites, with every point lost explained. **Recovery Objectives** sets each Server's RTO and RPO. Without the full WeManageIt's inventory, only Servers are listed ([Recovery](RECOVERY.md)).
+
 ## What WeRecoverIt Leaves Out
 
 WeRecoverIt has every part of the full WeManageIt's Backups except those that only other parts use. Core refuses them through the API as well as in the app ([Editions](EDITIONS.md#enforced-by-core)):

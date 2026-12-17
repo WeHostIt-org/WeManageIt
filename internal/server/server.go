@@ -77,6 +77,7 @@ import (
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/procedures"
 	"wemanageit/internal/modules/proxmox"
+	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/registries"
 	"wemanageit/internal/modules/replicas"
 	"wemanageit/internal/modules/resources"
@@ -2572,6 +2573,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	databaseModule.Register(route("databases", private))
 	lead("databases", func(ctx context.Context) error { databaseModule.Start(ctx); return nil })
+	// Recovery: objectives, coverage and readiness (docs/RECOVERY.md).
+	recoveryModule, err := recovery.New(migrationCtx, db)
+	if err != nil {
+		return nil, err
+	}
+	wireRecovery(recoveryModule, db, a, policyModule, inventoryModule, alertModule, has)
+	recoveryModule.Register(route("recovery", private))
+	lead("recovery", func(ctx context.Context) error { recoveryModule.Start(ctx); return nil })
 	probes(public, db, queue, scheduleModule, replicaModule)
 	// Teleport (optional): Terminals through Teleport, access requests as
 	// Approvals, nodes as Servers, its audit log in Audit and Observe.

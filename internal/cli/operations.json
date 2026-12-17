@@ -22067,6 +22067,78 @@
     "Status": 200
   },
   {
+    "Name": "readRecoveryReadiness",
+    "Method": "GET",
+    "Path": "/api/recovery/overview",
+    "Title": "Read recovery readiness",
+    "Note": "The readiness score of the services the caller may see that need their data back, every point lost by finding (the losses add up to what the score lost), counts by state, the ten least ready services and when the facts were collected. score is null with nothing to judge. stale is true when the facts are more than three intervals old: every service then reads as unknown. Administrators and holders of recovery.view or recovery.manage; services follow the caller's read permissions, also for counts.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listServicesAndTheirRecoveryCoverage",
+    "Method": "GET",
+    "Path": "/api/recovery/services",
+    "Title": "List services and their recovery coverage",
+    "Note": "Every service the caller may see (Servers, stacks, databases, Proxmox guests, Kubernetes namespaces in scope), judged against its objectives: protection (protected, partial, none, unknown, stateless, excluded), data age against the RPO, restore evidence (only passed restore tests, Proxmox verifications or restores and Kubernetes drills or restores count), copies, sites and findings with the points each took. Policies the caller may not open are listed without a name (hidden). Least ready first.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryServiceList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeRecoveryObjectives",
+    "Method": "PUT",
+    "Path": "/api/recovery/objectives",
+    "Title": "Change recovery objectives",
+    "Note": "Up to 500 services at once, all or none. version is each objective's current version (0 to create); a changed version answers 409. rtoMinutes and rpoMinutes are 0 (not set) to 525600; excluded takes a service out of scope. A service the caller may not see answers 404 like one that does not exist. Administrators and holders of recovery.manage. Audited as recovery.objectives.update.",
+    "Access": "admin",
+    "Input": "RecoveryObjectivesInput",
+    "Output": "RecoveryObjectivesSaved",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "evaluateRecoveryCoverageNow",
+    "Method": "POST",
+    "Path": "/api/recovery/evaluate",
+    "Title": "Evaluate recovery coverage now",
+    "Note": "Collects the facts again now instead of at the next interval, then raises and resolves recovery_rpo_breach and recovery_untested alerts. 409 while an evaluation runs. Administrators and holders of recovery.manage. Audited as recovery.evaluate.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoveryEvaluated",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readRecoverySettings",
+    "Method": "GET",
+    "Path": "/api/recovery/settings",
+    "Title": "Read recovery settings",
+    "Note": "Kinds of service in scope, the collection interval, how recent restore evidence must be, the alert switches and the site of each place copies are kept, with those places. Administrators only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RecoverySettingsView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeRecoverySettings",
+    "Method": "PUT",
+    "Path": "/api/recovery/settings",
+    "Title": "Change recovery settings",
+    "Note": "Current version required (0 before the first save); a changed version answers 409. intervalMinutes is 5 to 1440 and testDays 1 to 3650. Administrators only, never through a right. Audited as recovery.settings.update.",
+    "Access": "admin",
+    "Input": "RecoverySettings",
+    "Output": "RecoverySettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "readBackupCoverage",
     "Method": "GET",
     "Path": "/api/backup-coverage",

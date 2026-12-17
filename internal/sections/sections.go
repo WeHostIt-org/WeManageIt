@@ -331,6 +331,8 @@ var eventSections = map[string]string{
 	"alert.run_blocked":               "automation",
 	"alert.flow":                      "automation/flows",
 	"alert.notify_source":             "notifications/sources",
+	"alert.recovery_rpo_breach":       "backup-recovery/recovery-objectives",
+	"alert.recovery_untested":         "backup-recovery/recovery-objectives",
 	"update.available":                "infrastructure/image-updates",
 	"firewall.report":                 "security-access/firewall",
 }
@@ -511,6 +513,8 @@ var pageSections = map[string]string{
 	"Change calendar":      "automation/change-calendar",
 	"CrowdSec":             "security-access/crowdsec",
 	"Intrusion protection": "security-access/intrusion-protection",
+	"Recovery":             "backup-recovery/recovery",
+	"Recovery objectives":  "backup-recovery/recovery-objectives",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

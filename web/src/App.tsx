@@ -255,7 +255,13 @@ import {
   useSectionView,
   type SectionView,
 } from "./lib/sections";
-import { PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  EyeOff,
+  LifeBuoy,
+  ListChecks,
+} from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
 
@@ -469,6 +475,10 @@ const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
+const Recovery = lazy(() => import("./modules/recovery/Recovery"));
+const RecoveryObjectives = lazy(
+  () => import("./modules/recovery/RecoveryObjectives"),
+);
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -673,6 +683,9 @@ export default function App() {
     // Manage grant) and whether they hold any grant, for the File Share
     // link in the account menu.
     [fileSharing, setFileSharing] = useState({ manage: false, shares: 0 }),
+    // recoveryAccess: a person who is not an administrator holds a Recovery
+    // right (docs/RECOVERY.md#rights).
+    [recoveryAccess, setRecoveryAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -1217,6 +1230,13 @@ export default function App() {
       )
       .catch(() => setFileSharing({ manage: false, shares: 0 }));
   }, [user?.id]);
+  useEffect(() => {
+    setRecoveryAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "recovery")) return;
+    api("/recovery/overview")
+      .then(() => setRecoveryAccess(true))
+      .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
     try {
@@ -2169,6 +2189,13 @@ export default function App() {
   // sidebar, the area menu and the command palette lead nowhere missing.
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
+    // Recovery: administrators and holders of a Recovery right.
+    ...(admin || recoveryAccess
+      ? ([
+          ["Recovery", LifeBuoy],
+          ["Recovery objectives", ListChecks],
+        ] as typeof nav)
+      : []),
     ...(admin
       ? ([
           ["Activity", History],
@@ -3289,6 +3316,11 @@ export default function App() {
                     tab={backupTab}
                   />
                 )}
+                {page === "Recovery" && (admin || recoveryAccess) && (
+                  <Recovery />
+                )}
+                {page === "Recovery objectives" &&
+                  (admin || recoveryAccess) && <RecoveryObjectives />}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (
                   <Suspense

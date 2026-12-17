@@ -449,6 +449,11 @@
           "label": "Disaster recovery"
         },
         {
+          "file": "RECOVERY.md",
+          "label": "Recovery orchestration",
+          "pages": ["Recovery", "Recovery objectives"]
+        },
+        {
           "file": "PBS.md",
           "label": "Proxmox Backup Server (plugin)"
         }
