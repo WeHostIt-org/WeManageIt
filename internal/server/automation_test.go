@@ -111,6 +111,9 @@ func TestGitOpsAutomation(t *testing.T) {
 	defer app.Close()
 	clock := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC) // a Monday
 	app.Automation.Now = func() time.Time { return clock }
+	// The test ticks by hand: a background tick holding the automation
+	// lock would make the test's tick skip its evaluation.
+	app.Automation.Manual = true
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 50 * time.Millisecond
