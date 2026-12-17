@@ -11,7 +11,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 
 | Area | Implemented | Remaining |
 | --- | ---: | ---: |
-| Infrastructure | 367 | 33 |
+| Infrastructure | 373 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 169 | 55 |
 | Backup & recovery | 99 | 16 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 65 | 132 |
 | Artificial intelligence | 23 | 27 |
-| **Total** | **1238** | **449** |
+| **Total** | **1244** | **449** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1230,11 +1230,17 @@ Lives in the plugins repository.
 - [x] WMI-1450 — Plain and secret variables per project or environment, with secrets given to the run's container only and masked in output, errors and the diff.
 - [x] WMI-2102 — Hostile repositories contained: links out of the repository, hard links, devices, size and file limits, CLI configuration dropped, module sources that read local files or reach internal or metadata addresses refused, hooks never run, and a required lock file installed read-only.
 - [x] WMI-2103 — Plan files sealed, kept for a set number of hours, downloaded only with their own separated right, and every download audited.
-- [x] WMI-2104 — Authenticated webhooks; plans of merge requests from untrusted authors, forks or commits that are not the branch head run without Credentials or sensitive variables.
+- [x] WMI-2104 — Authenticated webhooks; plans of merge requests and of commits off the branch run without Credentials or sensitive variables, whatever the delivery says.
 - [x] WMI-2105 — Runs of a project run one at a time; a Core restart ends running plans as interrupted, removes their containers and deletes expired plan files.
 - [x] WMI-2106 — Project access lists with hidden projects answering as missing, four rights (read, plan, manage, plan files), and the area closed inside tenants with tenant-owned tables.
 - [x] WMI-2107 — Runner Environment Variables Credential type, used as the person who starts the plan and never sent in a request by Core.
 - [x] WMI-2108 — `wmi iac` commands for projects, runs, runner images, starting plans and stopping runs.
+- [x] WMI-2109 — Merge request commits reviewed against the branch and approved after signing in again by someone who may plan and use the Credential, planning that exact commit with Credentials; push plans only for the branch head the Git host confirms; repeated deliveries ignored.
+- [x] WMI-2110 — Execute rights on the runner's Server, or every Server of a pool, when an environment is saved and when each run starts; Core's own engine refused even through an agent; networks limited to those administrators allowed per Server, never a stack's, with untrusted plans kept off them unless allowed.
+- [x] WMI-2111 — Variable references limited to the project's workspace for its members, Credentials to people who may use them, runner images approved by digest before runs with secrets, and webhooks paused after changes until someone confirms them.
+- [x] WMI-2112 — Source checks that parse configuration as the tool does, check every file whole, resolve names, check provider sources and drop plugin folders, documented as a first check behind the container and its network.
+- [x] WMI-2113 — Time limits inside the container, containers found by label, the next run waiting for the previous container, disk use watched, Git fetches limited in size and time and plan JSON streamed.
+- [x] WMI-2114 — Masking of escaped, URL-encoded and base64 forms across interleaved output and in resource keys, addresses and names, Not Secret names for Credentials, and plans that never create a backend workspace.
 ### Backup & recovery
 
 #### Core database backups
