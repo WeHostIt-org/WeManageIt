@@ -51,6 +51,11 @@ var internalTypes = []internalType{
 	{"approval.approved", "Approval Approved", "info", "An approval request was approved."},
 	{"approval.rejected", "Approval Rejected", "warning", "An approval request was rejected."},
 	{"firewall.report", "Firewall Report Ready", "info", "A scheduled firewall report was built; it carries counts, never addresses."},
+	{"recovery.run.started", "Recovery Run Started", "warning", "A recovery plan run started; the event names no plan, step or service."},
+	{"recovery.run.attention", "Recovery Run Needs Someone", "critical", "A recovery run step failed or needs a decision."},
+	{"recovery.run.finished", "Recovery Run Finished", "info", "A recovery run finished, was cancelled or rolled back."},
+	{"recovery.step.waiting", "Recovery Step Waits", "warning", "A manual recovery step waits for its owner."},
+	{"recovery.notify", "Recovery Plan Message", "info", "A notify step of a recovery plan sent its message."},
 }
 
 // InternalTypeKeys are the keys of internalTypes.
@@ -225,6 +230,10 @@ func (m *Module) FlowEvent(ctx context.Context, typ string, data map[string]any)
 
 // link makes a page address absolute with WeManageIt's address, so
 // Channels can open it.
+// Link is the address of a page of WeManageIt (#Page), for events other
+// modules record.
+func (m *Module) Link(ctx context.Context, hash string) string { return m.link(ctx, hash) }
+
 func (m *Module) link(ctx context.Context, hash string) string {
 	if hash == "" || !strings.HasPrefix(hash, "#") {
 		return hash

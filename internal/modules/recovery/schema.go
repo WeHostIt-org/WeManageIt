@@ -107,11 +107,97 @@ CREATE TABLE recovery_plan_versions(
  FOREIGN KEY(tenant_id,plan_id) REFERENCES recovery_plans(tenant_id,id));
 INSERT INTO module_migrations VALUES('recovery',2);`
 
+// schemaV3 is phase RO3: running plans. A run copies the published version
+// it runs (with its hash, checked on every pass) and the values of its
+// environment, so archiving the plan or publishing a new version never
+// changes it. Each step of a run has one row: the engine claims a step by
+// raising its fence, and every write about that claim names the fence, so
+// two Cores never both act on one step. A plan has at most one active run
+// unless it allows more (exclusive false). Events are the run's
+// append-only record: rows are added, never changed.
+const schemaV3 = `
+ALTER TABLE recovery_settings ADD COLUMN run_approval boolean NOT NULL DEFAULT false,
+ ADD COLUMN max_active_runs integer NOT NULL DEFAULT 20 CHECK(max_active_runs BETWEEN 1 AND 200),
+ ADD COLUMN notify_runs boolean NOT NULL DEFAULT true;
+CREATE TABLE recovery_runs(
+ id uuid PRIMARY KEY,
+ ` + tenantColumn + `,
+ plan_id uuid NOT NULL,
+ plan_version integer NOT NULL,
+ plan_name text NOT NULL,
+ definition jsonb NOT NULL,
+ definition_hash text NOT NULL,
+ environment text NOT NULL DEFAULT '',
+ vals jsonb NOT NULL DEFAULT '{}',
+ refs text[] NOT NULL DEFAULT '{}',
+ state text NOT NULL CHECK(state IN ('approval','running','paused','attention','rollback','succeeded','cancelled','rolled_back','failed','rejected')),
+ exclusive boolean NOT NULL DEFAULT true,
+ reason text NOT NULL CHECK(length(reason) BETWEEN 1 AND 1000),
+ break_glass boolean NOT NULL DEFAULT false,
+ approval_id uuid,
+ started_by text NOT NULL,
+ started_by_id text NOT NULL,
+ started_role text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ started_at timestamptz,
+ finished_at timestamptz,
+ outcome text NOT NULL DEFAULT '',
+ version integer NOT NULL DEFAULT 1,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ UNIQUE(tenant_id,id),
+ FOREIGN KEY(tenant_id,plan_id,plan_version) REFERENCES recovery_plan_versions(tenant_id,plan_id,version));
+CREATE UNIQUE INDEX recovery_runs_one_active ON recovery_runs(tenant_id,plan_id) WHERE exclusive AND state IN ('approval','running','paused','attention','rollback');
+CREATE INDEX recovery_runs_active ON recovery_runs(tenant_id,updated_at) WHERE state IN ('approval','running','paused','attention','rollback');
+CREATE INDEX recovery_runs_list ON recovery_runs(tenant_id,created_at DESC,id);
+CREATE TABLE recovery_run_steps(
+ ` + tenantColumn + `,
+ run_id uuid NOT NULL,
+ step_id text NOT NULL,
+ stage_index integer NOT NULL,
+ step_index integer NOT NULL,
+ type text NOT NULL,
+ rollback boolean NOT NULL DEFAULT false,
+ state text NOT NULL CHECK(state IN ('pending','starting','running','waiting','succeeded','failed','skipped','cancelled','decision')),
+ attempt integer NOT NULL DEFAULT 0,
+ not_before timestamptz,
+ lease_owner text NOT NULL DEFAULT '',
+ lease_until timestamptz,
+ fence bigint NOT NULL DEFAULT 0,
+ ref_kind text NOT NULL DEFAULT '',
+ ref text NOT NULL DEFAULT '',
+ link text NOT NULL DEFAULT '',
+ started_at timestamptz,
+ finished_at timestamptz,
+ deadline timestamptz,
+ message text NOT NULL DEFAULT '',
+ done_by text NOT NULL DEFAULT '',
+ evidence jsonb NOT NULL DEFAULT '[]',
+ PRIMARY KEY(tenant_id,run_id,step_id),
+ FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
+CREATE TABLE recovery_run_events(
+ ` + tenantColumn + `,
+ id bigint GENERATED ALWAYS AS IDENTITY,
+ run_id uuid NOT NULL,
+ at timestamptz NOT NULL DEFAULT now(),
+ actor text NOT NULL DEFAULT '',
+ actor_id text NOT NULL DEFAULT '',
+ kind text NOT NULL,
+ step_id text NOT NULL DEFAULT '',
+ message text NOT NULL DEFAULT '' CHECK(length(message)<=4000),
+ PRIMARY KEY(tenant_id,id),
+ FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
+CREATE INDEX recovery_run_events_run ON recovery_run_events(tenant_id,run_id,id);
+CREATE OR REPLACE FUNCTION recovery_run_events_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'recovery run events are append-only'; END $$;
+CREATE TRIGGER recovery_run_events_append_only BEFORE UPDATE ON recovery_run_events FOR EACH ROW EXECUTE FUNCTION recovery_run_events_append_only();
+INSERT INTO module_migrations VALUES('recovery',3);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
-var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions"}
+var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
+	"recovery_runs", "recovery_run_steps", "recovery_run_events"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2}
+var migrations = []string{schemaV1, schemaV2, schemaV3}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).

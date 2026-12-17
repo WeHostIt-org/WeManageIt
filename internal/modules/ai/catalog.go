@@ -103,6 +103,7 @@ var pages = []Node{
 	{"backup-recovery/recovery", "Recovery"},
 	{"backup-recovery/recovery-objectives", "Recovery objectives"},
 	{"backup-recovery/recovery-plans", "Recovery plans"},
+	{"backup-recovery/recovery-runs", "Recovery runs"},
 	{"security-access/security", "Security"},
 	{"security-access/vulnerabilities", "Vulnerabilities"},
 	{"security-access/software", "Software"},

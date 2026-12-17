@@ -25,6 +25,9 @@ type Definition struct {
 	Variables    []Variable    `json:"variables" yaml:"variables"`
 	Environments []Environment `json:"environments" yaml:"environments"`
 	Stages       []Stage       `json:"stages" yaml:"stages"`
+	// ParallelRuns lets the plan run more than once at a time; by default
+	// a plan has at most one active run.
+	ParallelRuns bool `json:"parallelRuns,omitempty" yaml:"parallelRuns,omitempty"`
 }
 
 // Variable is one plan variable and its default value.
@@ -46,6 +49,12 @@ type Stage struct {
 	ID    string `json:"id" yaml:"id"`
 	Name  string `json:"name" yaml:"name"`
 	Steps []Step `json:"steps" yaml:"steps"`
+	// Owner is the person (by user name) answerable for the stage; its
+	// steps without an owner of their own have this one.
+	Owner string `json:"owner,omitempty" yaml:"owner,omitempty"`
+	// Rollback marks a stage that runs only when someone chooses to roll
+	// back a failed or cancelled run. Rollback stages come last.
+	Rollback bool `json:"rollback,omitempty" yaml:"rollback,omitempty"`
 }
 
 // Step is one step of a plan. Which fields it uses depends on its type
@@ -79,6 +88,24 @@ type Step struct {
 	// DependsOn are the steps this one waits for.
 	DependsOn []string `json:"dependsOn,omitempty" yaml:"dependsOn,omitempty"`
 	Optional  bool     `json:"optional,omitempty" yaml:"optional,omitempty"`
+	// Owner is the person (by user name) who does a manual step and is
+	// told when a step needs them; empty takes the stage's owner.
+	Owner string `json:"owner,omitempty" yaml:"owner,omitempty"`
+	// Retries is how many more times a failed step is tried (0 to 5), for
+	// step types whose failure is known (StepRetries).
+	Retries int `json:"retries,omitempty" yaml:"retries,omitempty"`
+	// When decides whether the step runs once what it waits for is done:
+	// empty (they all succeeded), always, failed (one of them failed) or a
+	// variable test such as vars.site == b.
+	When string `json:"when,omitempty" yaml:"when,omitempty"`
+	// RestoreMode is how a restore step restores: alongside (the default,
+	// next to the original) or replace (over the original, destructive).
+	RestoreMode string `json:"restoreMode,omitempty" yaml:"restoreMode,omitempty"`
+	// Destructive marks a step that overwrites or removes something; it
+	// needs typed confirmation and a recent sign-in to run, and Replaces
+	// says what it replaces.
+	Destructive bool   `json:"destructive,omitempty" yaml:"destructive,omitempty"`
+	Replaces    string `json:"replaces,omitempty" yaml:"replaces,omitempty"`
 }
 
 // Step types.
@@ -91,10 +118,32 @@ const (
 	StepRestore   = "restore"
 	StepCheck     = "check"
 	StepWait      = "wait"
+	// StepApproval waits for an Approval; StepNotify sends a notification.
+	StepApproval = "approval"
+	StepNotify   = "notify"
 )
 
 // StepTypes are the step types a plan may use; any other is refused.
-var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait}
+var StepTypes = []string{StepManual, StepAction, StepProcedure, StepFlow, StepRunbook, StepRestore, StepCheck, StepWait, StepApproval, StepNotify}
+
+// Restore modes.
+const (
+	RestoreAlongside = "alongside"
+	RestoreReplace   = "replace"
+)
+
+// retryable are the step types whose failure is known, so trying again
+// repeats nothing that succeeded.
+var retryable = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRestore: true, StepCheck: true, StepNotify: true}
+
+// mayBeDestructive are the step types an author may mark destructive;
+// a restore that replaces the original always is.
+var mayBeDestructive = map[string]bool{StepAction: true, StepProcedure: true, StepFlow: true, StepRunbook: true, StepManual: true}
+
+// IsDestructive reports whether a step overwrites or removes something.
+func (s Step) IsDestructive() bool {
+	return s.Destructive || s.Type == StepRestore && s.RestoreMode == RestoreReplace
+}
 
 // fields says which reference fields each step type takes: a field not
 // listed must be empty.
@@ -107,6 +156,8 @@ var fields = map[string][]string{
 	StepRestore:   {"service", "target", "backup", "credential"},
 	StepCheck:     {"service", "target"},
 	StepWait:      {},
+	StepApproval:  {"service", "target"},
+	StepNotify:    {"service", "target"},
 }
 
 // Limits of one plan.
@@ -124,7 +175,40 @@ var (
 	varPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,39}$`)
 	varUse     = regexp.MustCompile(`\{\{\s*vars\.([A-Za-z0-9_]+)\s*\}\}`)
 	uuidLike   = regexp.MustCompile(`^[0-9a-fA-F-]{1,64}$`)
+	// ownerPattern is a user name.
+	ownerPattern = regexp.MustCompile(`^[A-Za-z0-9._@+-]{1,100}$`)
+	// whenTest is a step condition on a variable.
+	whenTest = regexp.MustCompile(`^vars\.([A-Za-z_][A-Za-z0-9_]{0,39})\s*(==|!=)\s*(.{0,200})$`)
 )
+
+// condition is a parsed When.
+type condition struct {
+	Kind          string // "", always, failed, test
+	Var, Op, Want string
+}
+
+func parseWhen(w string) (condition, bool) {
+	switch w = strings.TrimSpace(w); w {
+	case "":
+		return condition{}, true
+	case "always", "failed":
+		return condition{Kind: w}, true
+	}
+	m := whenTest.FindStringSubmatch(w)
+	if m == nil {
+		return condition{}, false
+	}
+	return condition{Kind: "test", Var: strings.ToLower(m[1]), Op: m[2], Want: strings.TrimSpace(m[3])}, true
+}
+
+// holds reports whether a variable test holds for the run's values.
+func (c condition) holds(values map[string]string) bool {
+	got := strings.TrimSpace(values[c.Var])
+	if c.Op == "==" {
+		return got == c.Want
+	}
+	return got != c.Want
+}
 
 // Ref is a reference a plan holds to something outside it.
 type Ref struct {
@@ -322,7 +406,12 @@ func normalize(d *Definition) error {
 			return planErr("Each stage needs a name of up to 120 characters")
 		case secretLike(st.Name):
 			return planErr("A stage name holds what looks like a secret")
+		case st.Owner != "" && !ownerPattern.MatchString(strings.TrimSpace(st.Owner)):
+			return planErr("Stage %s: the owner is a user name of up to 100 characters", st.Name)
+		case !st.Rollback && i > 0 && d.Stages[i-1].Rollback:
+			return planErr("Rollback stages come after every other stage")
 		}
+		st.Owner = strings.TrimSpace(st.Owner)
 		ids[st.ID] = true
 		total += len(st.Steps)
 		if total > maxSteps {
@@ -336,11 +425,15 @@ func normalize(d *Definition) error {
 			if ids[s.ID] {
 				return planErr("ID %s is used twice", s.ID)
 			}
+			if c, _ := parseWhen(s.When); c.Kind == "test" && !vars[c.Var] {
+				return planErr("Step %s: its condition tests %s, which is not a variable of the plan", s.Title, c.Var)
+			}
 			ids[s.ID] = true
 			stageOf[s.ID] = i
 		}
 	}
-	// Dependencies: known steps, never later stages, no cycles.
+	// Dependencies: known steps, never later stages, no cycles, and a
+	// rollback step waits only for rollback steps.
 	for i, st := range d.Stages {
 		for _, s := range st.Steps {
 			for _, dep := range s.DependsOn {
@@ -352,6 +445,8 @@ func normalize(d *Definition) error {
 					return planErr("Step %s waits for a step that is not in the plan", s.Title)
 				case at > i:
 					return planErr("Step %s waits for a step in a later stage", s.Title)
+				case st.Rollback != d.Stages[at].Rollback:
+					return planErr("Step %s: rollback steps wait only for rollback steps", s.Title)
 				}
 			}
 		}
@@ -386,6 +481,33 @@ func normalizeStep(s *Step) error {
 		return planErr("A step title holds what looks like a secret")
 	case secretLike(s.Instructions):
 		return planErr("Step %s: the instructions hold what looks like a secret; keep secrets in a Credential", s.Title)
+	}
+	s.Owner, s.When, s.Replaces = strings.TrimSpace(s.Owner), strings.TrimSpace(s.When), strings.TrimSpace(s.Replaces)
+	if _, ok := parseWhen(s.When); !ok {
+		return planErr("Step %s: a condition is always, failed or a test such as vars.site == b", s.Title)
+	}
+	switch {
+	case s.Owner != "" && !ownerPattern.MatchString(s.Owner):
+		return planErr("Step %s: the owner is a user name of up to 100 characters", s.Title)
+	case s.Retries < 0 || s.Retries > 5:
+		return planErr("Step %s: a step is tried again 0 to 5 times", s.Title)
+	case s.Retries > 0 && !retryable[s.Type]:
+		return planErr("Step %s: a %s step is not tried again", s.Title, s.Type)
+	case secretLike(s.When):
+		return planErr("Step %s: the condition holds what looks like a secret", s.Title)
+	case len(s.Replaces) > 500 || secretLike(s.Replaces):
+		return planErr("Step %s: what it replaces is up to 500 characters and holds no secret", s.Title)
+	case s.RestoreMode != "" && s.Type != StepRestore:
+		return planErr("Step %s: only restore steps take a restore mode", s.Title)
+	case s.RestoreMode != "" && s.RestoreMode != RestoreAlongside && s.RestoreMode != RestoreReplace:
+		return planErr("Step %s: a restore goes alongside the original or replaces it", s.Title)
+	case s.Destructive && !mayBeDestructive[s.Type]:
+		return planErr("Step %s: a %s step cannot be marked destructive", s.Title, s.Type)
+	case s.Replaces != "" && !s.IsDestructive():
+		return planErr("Step %s: only destructive steps say what they replace", s.Title)
+	}
+	if s.RestoreMode == RestoreAlongside {
+		s.RestoreMode = ""
 	}
 	set := map[string]bool{"service": s.Service != "", "target": s.Target != "", "item": s.Item != "", "backup": s.Backup != "",
 		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0}
@@ -432,6 +554,14 @@ func normalizeStep(s *Step) error {
 	case StepWait:
 		if s.Minutes < 1 || s.Minutes > 1440 {
 			return planErr("Step %s: a wait step waits 1 to 1440 minutes", s.Title)
+		}
+	case StepApproval:
+		if strings.TrimSpace(s.Instructions) == "" {
+			return planErr("Step %s: an approval step says what is approved in its instructions", s.Title)
+		}
+	case StepNotify:
+		if strings.TrimSpace(s.Instructions) == "" || len(s.Instructions) > 2000 {
+			return planErr("Step %s: a notify step needs a message of up to 2000 characters", s.Title)
 		}
 	}
 	if s.Type != StepWait && s.Minutes != 0 {
@@ -495,6 +625,9 @@ func variablesUsed(s Step) []string {
 		for _, m := range varUse.FindAllStringSubmatch(t, -1) {
 			out = append(out, m[1])
 		}
+	}
+	if c, _ := parseWhen(s.When); c.Kind == "test" {
+		out = append(out, c.Var)
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
@@ -580,6 +713,8 @@ func DiffValues(a, b Definition) []Change {
 			ch.Values = append(ch.Values, ValueChange{Field: field, Before: shownValue(before), After: shownValue(after)})
 		}
 		switch ch.Of {
+		case "plan":
+			add("parallelRuns", yes(a.ParallelRuns), yes(b.ParallelRuns))
 		case "variable":
 			o, n := av[ch.ID], bv[ch.ID]
 			add("value", o.Value, n.Value)
@@ -605,8 +740,15 @@ func DiffValues(a, b Definition) []Change {
 				add(k, o.Values[k], n.Values[k])
 			}
 		case "stage":
-			if o, n := ast[ch.ID], bst[ch.ID]; o.Name != n.Name {
+			o, n := ast[ch.ID], bst[ch.ID]
+			if o.Name != n.Name {
 				add("name", o.Name, n.Name)
+			}
+			if o.Owner != n.Owner {
+				add("owner", o.Owner, n.Owner)
+			}
+			if o.Rollback != n.Rollback {
+				add("rollback", yes(o.Rollback), yes(n.Rollback))
 			}
 		case "step":
 			o, n := as[ch.ID], bs[ch.ID]
@@ -681,10 +823,29 @@ func stepValue(s Step, field string) string {
 	case "dependencies":
 		return strings.Join(s.DependsOn, ", ")
 	case "optional":
-		if s.Optional {
-			return "yes"
+		return yes(s.Optional)
+	case "owner":
+		return s.Owner
+	case "retries":
+		if s.Retries == 0 {
+			return ""
 		}
-		return ""
+		return fmt.Sprint(s.Retries)
+	case "when":
+		return s.When
+	case "restoreMode":
+		return s.RestoreMode
+	case "destructive":
+		return yes(s.Destructive)
+	case "replaces":
+		return s.Replaces
+	}
+	return ""
+}
+
+func yes(b bool) string {
+	if b {
+		return "yes"
 	}
 	return ""
 }
@@ -692,6 +853,9 @@ func stepValue(s Step, field string) string {
 // Diff lists what changed from a to b.
 func Diff(a, b Definition) []Change {
 	out := []Change{}
+	if a.ParallelRuns != b.ParallelRuns {
+		out = append(out, Change{Kind: "changed", Of: "plan", ID: "parallelRuns", Name: "Parallel runs", Fields: []string{"parallelRuns"}})
+	}
 	// Variables and environments by name.
 	av, bv := map[string]Variable{}, map[string]Variable{}
 	for _, v := range a.Variables {
@@ -772,8 +936,17 @@ func Diff(a, b Definition) []Change {
 		switch {
 		case !ok:
 			out = append(out, Change{Kind: "added", Of: "stage", ID: s.ID, Name: s.Name})
-		case a.Stages[j].Name != s.Name:
-			out = append(out, Change{Kind: "changed", Of: "stage", ID: s.ID, Name: s.Name, Fields: []string{"name"}})
+		case a.Stages[j].Name != s.Name || a.Stages[j].Owner != s.Owner || a.Stages[j].Rollback != s.Rollback:
+			f := []string{}
+			for _, c := range []struct {
+				name    string
+				differs bool
+			}{{"name", a.Stages[j].Name != s.Name}, {"owner", a.Stages[j].Owner != s.Owner}, {"rollback", a.Stages[j].Rollback != s.Rollback}} {
+				if c.differs {
+					f = append(f, c.name)
+				}
+			}
+			out = append(out, Change{Kind: "changed", Of: "stage", ID: s.ID, Name: s.Name, Fields: f})
 		case j != i:
 			out = append(out, Change{Kind: "moved", Of: "stage", ID: s.ID, Name: s.Name})
 		}
@@ -836,6 +1009,12 @@ func stepFields(a, b Step) []string {
 	add("timeout", a.TimeoutMinutes != b.TimeoutMinutes)
 	add("dependencies", !slices.Equal(a.DependsOn, b.DependsOn))
 	add("optional", a.Optional != b.Optional)
+	add("owner", a.Owner != b.Owner)
+	add("retries", a.Retries != b.Retries)
+	add("when", a.When != b.When)
+	add("restoreMode", a.RestoreMode != b.RestoreMode)
+	add("destructive", a.Destructive != b.Destructive)
+	add("replaces", a.Replaces != b.Replaces)
 	return f
 }
 
