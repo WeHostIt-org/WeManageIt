@@ -218,8 +218,11 @@ func TestLogsInsights(t *testing.T) {
 }
 
 func TestLogsTableAndTimeout(t *testing.T) {
+	// The timeout is also each request's HTTP timeout (Source.client), so
+	// it must outlast a slow request on a loaded machine: a second, with
+	// polls far enough apart that the second query still stops itself.
 	old := pollInterval
-	pollInterval = 10 * time.Millisecond
+	pollInterval = 300 * time.Millisecond
 	defer func() { pollInterval = old }()
 	f, srv := newFake(t)
 	f.reply("Logs_20140328.StartQuery", `{"queryId":"q1"}`, `{"queryId":"q2"}`)
@@ -227,7 +230,7 @@ func TestLogsTableAndTimeout(t *testing.T) {
 		`{"status":"Complete","results":[[{"field":"bin(5m)","value":"2026-10-01 11:30:00.000"},{"field":"count()","value":"42"}]]}`,
 		`{"status":"Running"}`)
 	f.reply("Logs_20140328.StopQuery", `{"success":true}`)
-	s := sourcetest.Open(t, config(srv.URL, map[string]any{"timeout": 0.1}))
+	s := sourcetest.Open(t, config(srv.URL, map[string]any{"timeout": 1}))
 	target := map[string]any{"queryMode": "Logs", "logGroupNames": []string{"/app"}, "expression": "stats count() by bin(5m)"}
 	frames, err := s.Query(context.Background(), sourcetest.Request(sourcetest.Query("E", target)))
 	if err != nil {

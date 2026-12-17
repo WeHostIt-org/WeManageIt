@@ -104,6 +104,23 @@ func (c *NodeCall) HTTP(ctx context.Context, slot string, req *http.Request) (*h
 	return c.r.m.Credentials.Do(ctx, use, req.WithContext(ctx))
 }
 
+// modelHTTP is HTTP for an AI node's model client: the AI policy allowed
+// the call (AIGate), so the AI provider Credential may be used.
+func (c *NodeCall) modelHTTP(ctx context.Context, slot string, req *http.Request) (*http.Response, error) {
+	if c.r.m.Credentials == nil {
+		return nil, errNoCredentials
+	}
+	use, err := c.use(slot)
+	if err != nil {
+		return nil, err
+	}
+	use.Purpose = credentials.PurposeAIModel
+	if c.creds != nil {
+		c.creds.add(use)
+	}
+	return c.r.m.Credentials.Do(ctx, use, req.WithContext(ctx))
+}
+
 // credentialsDone writes the audit entries for a node run's Credentials.
 func (r *graphRun) credentialsDone(ctx context.Context, u *nodeCreds, err error) {
 	if u == nil || r.m.Credentials == nil {

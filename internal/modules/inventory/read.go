@@ -479,6 +479,26 @@ func (s *snapshot) facetIDs(id string) []string {
 	return out
 }
 
+// readableChanges drops the relationship entries whose other asset the
+// person may not read: an edge's history names it ("to"), so a visible
+// asset's history would otherwise reveal a hidden neighbour. vis nil is
+// everything.
+func readableChanges(list []Change, s *snapshot, vis *visibility) []Change {
+	if vis == nil || vis.all {
+		return list
+	}
+	return slices.DeleteFunc(list, func(c Change) bool {
+		if !strings.HasPrefix(c.Change, "edge-") {
+			return false
+		}
+		var d struct {
+			To string `json:"to"`
+		}
+		_ = json.Unmarshal(c.Diff, &d)
+		return d.To != "" && !vis.has(d.To) && !vis.has(s.canon(d.To))
+	})
+}
+
 func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	d, id, ok := m.assetFor(w, r)
 	if !ok {
@@ -502,7 +522,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read history")
 		return
 	}
-	platform.JSON(w, 200, out)
+	platform.JSON(w, 200, readableChanges(out, d.s, d.vis))
 }
 
 func (m *Module) changes(ctx context.Context, ids []string, before int64, from, to time.Time, limit int) ([]Change, error) {
@@ -573,7 +593,7 @@ func (m *Module) timeline(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not read the timeline")
 		return
 	}
-	for _, c := range changes {
+	for _, c := range readableChanges(changes, d.s, d.vis) {
 		out = append(out, TimelineEntry{At: c.At, Kind: "change", Title: c.Change, Level: "info", Detail: jsonOf(c)})
 	}
 	// Alerts raised for the asset.

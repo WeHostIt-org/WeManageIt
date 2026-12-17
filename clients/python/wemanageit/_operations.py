@@ -5868,6 +5868,262 @@ class Operations:
         """
         return self.call("POST", self._path("/api/cloud/pools/{id}/archive", {"id": id}), None, None)
 
+    def read_a_i_kill_switch_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI kill switch state.
+
+        Whether the kill switch is on, with its reason, who turned it on and when, and whether the caller holds Use AI. The kill switch details are returned only to people who hold Use AI and to administrators. Every page reads it for the kill switch banner.
+
+        ``GET /api/ai/status`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/status", query, None)
+
+    def read_a_i_overview(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI overview.
+
+        The kill switch, the providers with whether the caller may use each (and why not), the caller's use this month and, for administrators and Manage AI holders, everyone's use, the number of permission rules and whether the one-time notice about Flows is due.
+
+        ``GET /api/ai/overview`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/overview", query, None)
+
+    def read_a_i_policy(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI policy.
+
+        Needs Manage AI (ai.manage) or administrator. The kill switch, how Flows' AI calls are decided (flowsMode policy or credentials), redaction defaults, the act tier, retention, and each provider's cloud use, groups, key mode, address, redaction and allowed models. Never a key.
+
+        ``GET /api/ai/policy`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/policy", query, None)
+
+    def change_a_i_policy(self, body: Any) -> Any:
+        """Change the AI policy.
+
+        Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).
+
+        ``PUT /api/ai/policy`` · requires administrator.
+        Body schema: ``AIPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/policy", None, body)
+
+    def change_provider_s_a_i_policy(self, provider: str, body: Any) -> Any:
+        """Change a provider's AI policy.
+
+        provider is its type (ai_anthropic, ai_ollama...). cloudMode none (the default: local only), all or groups (with groups, their IDs); keyMode per_user, group, global or disabled; models (an allow-list, empty is any) and defaultModel. Local-capable providers (ai_ollama, ai_openai_compatible) take an address: it is local only when every address it resolves to is private, and metadata addresses are refused (400). Cloud providers' addresses are fixed. Keys saved for another address stop working (keysStopped) until they are entered again. Enabling cloud use or a key mode needs a recent sign-in. Current version required. Audited.
+
+        ``PUT /api/ai/policy/providers/{provider}`` · requires administrator.
+        Body schema: ``AIProviderPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/policy/providers/{provider}", {"provider": provider}), None, body)
+
+    def choose_how_flows_a_i_calls_are_decided(self, body: Any) -> Any:
+        """Choose how Flows' AI calls are decided.
+
+        mode policy (Flows' model calls follow the AI policy, the default) or credentials (calls through workspaces' AI Credentials keep working as before the AI policy; needs a recent sign-in). Answers the one-time notice either way. Audited (ai.policy.update).
+
+        ``POST /api/ai/policy/flows`` · requires administrator.
+        Body schema: ``AIFlowsModeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/policy/flows", None, body)
+
+    def turn_a_i_kill_switch_on_or_off(self, body: Any) -> Any:
+        """Turn the AI kill switch on or off.
+
+        On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).
+
+        ``POST /api/ai/kill-switch`` · requires administrator.
+        Body schema: ``AIKillSwitchInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/kill-switch", None, body)
+
+    def list_a_i_providers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI providers.
+
+        Every provider with its adapter, whether it is local or cloud, its address, whether the caller may use it now (and why not) and the caller's own key's dates and last test. Administrators and Manage AI holders also see each provider's policy, its global and group keys' dates and tests, and how many people saved their own key. Never a key.
+
+        ``GET /api/ai/providers`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/providers", query, None)
+
+    def test_a_i_provider_s_key(self, provider: str, body: Any) -> Any:
+        """Test an AI provider's key.
+
+        source mine (the caller's own key; needs Use AI and the policy to allow the provider), global or group (administrators and Manage AI holders; refused while the kill switch is on) or none (a local provider without a key). Lists the provider's models with the stored key through the outbound guard (a local provider reaches only private addresses, a cloud provider only public ones, never metadata addresses, no redirects) and records the outcome on the key. A key saved for another address of the provider is not sent.
+
+        ``POST /api/ai/providers/{provider}/test`` · requires any role.
+        Body schema: ``AIProviderTestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ai/providers/{provider}/test", {"provider": provider}), None, body)
+
+    def list_a_i_provider_s_models(self, provider: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an AI provider's models.
+
+        source and groupId as for the test. 502 with the provider's answer (never a key) when it refuses or cannot be reached.
+
+        ``GET /api/ai/providers/{provider}/models`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ai/providers/{provider}/models", {"provider": provider}), query, None)
+
+    def save_global_or_group_a_i_key(self, provider: str, body: Any) -> Any:
+        """Save a global or group AI key.
+
+        scope global or group (with groupId). Sealed, bound to the provider's current address and never returned. Replacing a key rotates it. Needs a recent sign-in. Audited (ai.key.create or ai.key.rotate) without the key.
+
+        ``PUT /api/ai/keys/{provider}`` · requires administrator.
+        Body schema: ``AIKeyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/keys/{provider}", {"provider": provider}), None, body)
+
+    def remove_global_or_group_a_i_key(self, id: str) -> Any:
+        """Remove a global or group AI key.
+
+        The key's value is destroyed and its record kept. People's own keys cannot be removed here (404). Audited (ai.key.remove).
+
+        ``POST /api/ai/keys/{id}/remove`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/ai/keys/{id}/remove", {"id": id}), None, None)
+
+    def read_my_a_i(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read My AI.
+
+        The caller's providers and own keys (dates and last test, never a key), default models, use this month and the limits that apply to them.
+
+        ``GET /api/ai/me`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/me", query, None)
+
+    def save_my_a_i_key(self, provider: str, body: Any) -> Any:
+        """Save my AI key.
+
+        Needs Use AI and the provider's key mode Per User. Sealed, bound to the caller and the provider's current address, never returned, and never usable by anyone else, administrators included. Replacing it rotates it. Audited without the key.
+
+        ``PUT /api/ai/me/keys/{provider}`` · requires any role.
+        Body schema: ``AIKeyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/ai/me/keys/{provider}", {"provider": provider}), None, body)
+
+    def remove_my_a_i_key(self, provider: str) -> Any:
+        """Remove my AI key.
+
+        The key's value is destroyed and its record kept. Audited (ai.key.remove).
+
+        ``POST /api/ai/me/keys/{provider}/remove`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/me/keys/{provider}/remove", {"provider": provider}), None, None)
+
+    def test_my_a_i_key(self, provider: str) -> Any:
+        """Test my AI key.
+
+        As testing with source mine.
+
+        ``POST /api/ai/me/keys/{provider}/test`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/me/keys/{provider}/test", {"provider": provider}), None, None)
+
+    def change_my_a_i_settings(self, body: Any) -> Any:
+        """Change my AI settings.
+
+        Needs Use AI. defaultModels maps a provider to the model the caller prefers.
+
+        ``PUT /api/ai/me/settings`` · requires any role.
+        Body schema: ``AISettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/me/settings", None, body)
+
+    def read_a_i_permission_tree(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the AI permission tree.
+
+        Categories (workspaces) and their pages, the capabilities, the presets, and the layers the caller may change: their own; groups for administrators and Manage AI holders; the instance for administrators.
+
+        ``GET /api/ai/permissions/tree`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/permissions/tree", query, None)
+
+    def list_a_i_permission_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List AI permission rules.
+
+        layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed. version is the tenant's rules version, which every change, preset and import names.
+
+        ``GET /api/ai/permissions/rules`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/permissions/rules", query, None)
+
+    def change_a_i_permission_rules(self, body: Any) -> Any:
+        """Change AI permission rules.
+
+        Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction against the rules version named (409 when someone changed the rules since). A non-administrator may not allow, or remove a deny, for a group they belong to (403). Audited (ai.permissions.update) with each change's old and new value.
+
+        ``PUT /api/ai/permissions/rules`` · requires any role.
+        Body schema: ``AIRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/permissions/rules", None, body)
+
+    def preview_a_i_permission_changes(self, body: Any) -> Any:
+        """Preview AI permission changes.
+
+        What a change would do before it is applied: each rule's old and new value and the nodes below that keep rules of their own. Changes nothing.
+
+        ``POST /api/ai/permissions/preview`` · requires any role.
+        Body schema: ``AIRulesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/permissions/preview", None, body)
+
+    def apply_a_i_permission_preset(self, body: Any) -> Any:
+        """Apply an AI permission preset.
+
+        preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Applying names the rules version (409 when stale); a non-administrator may not widen a group they belong to (403). Audited as a rules change.
+
+        ``POST /api/ai/permissions/preset`` · requires any role.
+        Body schema: ``AIPresetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/permissions/preset", None, body)
+
+    def read_what_a_i_may_do_here(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what AI may do here.
+
+        node (workspace or workspace/page), optional capability, itemKind and itemId, tier and userId (another person: administrators and Manage AI holders only, to test as them). Each capability's decision and the layer and rule that decided. Unknown pages and capabilities are denied; nothing is allowed by default.
+
+        ``GET /api/ai/permissions/effective`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/permissions/effective", query, None)
+
+    def export_a_i_permission_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export the AI permission rules.
+
+        The instance's and groups' rules as a definition (kind AIPermissions, version 1) with groups' names, to keep in Git or import elsewhere.
+
+        ``GET /api/ai/permissions/export`` · requires administrator.
+        """
+        return self.call("GET", "/api/ai/permissions/export", query, None)
+
+    def import_a_i_permission_rules(self, body: Any) -> Any:
+        """Import AI permission rules.
+
+        Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. One transaction against the rules version named (409 when stale). Audited as rules changes.
+
+        ``POST /api/ai/permissions/import`` · requires administrator.
+        Body schema: ``AIPermissionsImport`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/permissions/import", None, body)
+
+    def read_everyone_s_a_i_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read everyone's AI usage.
+
+        Needs Manage AI or administrator. month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost per person, provider, model and feature, and the personal limits.
+
+        ``GET /api/ai/usage/users`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/usage/users", query, None)
+
+    def set_personal_a_i_limit(self, body: Any) -> Any:
+        """Set a personal AI limit.
+
+        A monthly cap (capUsd) and token budget (tokens) for one person (userId; empty is everyone) and provider (empty is all); both null removes it. The lowest that applies wins, beside the workspace's limits. Audited (ai.limits.update).
+
+        ``PUT /api/ai/limits/users`` · requires administrator.
+        Body schema: ``AIUserLimitInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/limits/users", None, body)
+
     def list_pool_s_decisions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a pool's decisions.
 
@@ -13642,6 +13898,15 @@ class Operations:
         ``POST /api/flows/{id}/nodes/{node}/chat-token`` · requires administrator.
         """
         return self.call("POST", self._path("/api/flows/{id}/nodes/{node}/chat-token", {"id": id, "node": node}), None, None)
+
+    def list_workspace_s_a_i_evaluations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a workspace's AI evaluations.
+
+        workspaceId (required). The Evaluations of every Flow in the workspace the caller may read, with their Flow's name and last run, for Artificial Intelligence → Evaluations. Members of the workspace only.
+
+        ``GET /api/flows/ai/evaluations`` · requires administrator.
+        """
+        return self.call("GET", "/api/flows/ai/evaluations", query, None)
 
     def read_workspace_s_a_i_usage(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a workspace's AI usage.

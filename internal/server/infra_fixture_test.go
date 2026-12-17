@@ -179,7 +179,7 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	}
 	t.Cleanup(db.Close)
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{9}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,6 +187,7 @@ func newInfraFixture(t *testing.T, name string, engine http.Handler) *infraFixtu
 	workerCtx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	startLeader(t, app)
 	go func() { defer close(done); app.Jobs.Run(workerCtx) }()
 	t.Cleanup(func() { stop(); <-done })
 	f := &infraFixture{t: t, ctx: ctx, app: app, srv: httptest.NewServer(app)}

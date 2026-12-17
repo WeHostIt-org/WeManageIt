@@ -6119,6 +6119,275 @@ impl Client {
         self.call("POST", &crate::path("/api/cloud/pools/{id}/archive", &[("id", id)]), &[], None).await
     }
 
+    /// Read the AI kill switch state.
+    ///
+    /// Whether the kill switch is on, with its reason, who turned it on and when, and whether the caller holds Use AI. The kill switch details are returned only to people who hold Use AI and to administrators. Every page reads it for the kill switch banner.
+    ///
+    /// `GET /api/ai/status` · requires any role.
+    pub async fn read_a_i_kill_switch_state(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/status", query, None).await
+    }
+
+    /// Read the AI overview.
+    ///
+    /// The kill switch, the providers with whether the caller may use each (and why not), the caller's use this month and, for administrators and Manage AI holders, everyone's use, the number of permission rules and whether the one-time notice about Flows is due.
+    ///
+    /// `GET /api/ai/overview` · requires any role.
+    pub async fn read_a_i_overview(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/overview", query, None).await
+    }
+
+    /// Read the AI policy.
+    ///
+    /// Needs Manage AI (ai.manage) or administrator. The kill switch, how Flows' AI calls are decided (flowsMode policy or credentials), redaction defaults, the act tier, retention, and each provider's cloud use, groups, key mode, address, redaction and allowed models. Never a key.
+    ///
+    /// `GET /api/ai/policy` · requires any role.
+    pub async fn read_a_i_policy(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/policy", query, None).await
+    }
+
+    /// Change the AI policy.
+    ///
+    /// Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).
+    ///
+    /// `PUT /api/ai/policy` · requires administrator.
+    ///
+    /// Body schema: `AIPolicyInput` in the OpenAPI contract.
+    pub async fn change_a_i_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/policy", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a provider's AI policy.
+    ///
+    /// provider is its type (ai_anthropic, ai_ollama...). cloudMode none (the default: local only), all or groups (with groups, their IDs); keyMode per_user, group, global or disabled; models (an allow-list, empty is any) and defaultModel. Local-capable providers (ai_ollama, ai_openai_compatible) take an address: it is local only when every address it resolves to is private, and metadata addresses are refused (400). Cloud providers' addresses are fixed. Keys saved for another address stop working (keysStopped) until they are entered again. Enabling cloud use or a key mode needs a recent sign-in. Current version required. Audited.
+    ///
+    /// `PUT /api/ai/policy/providers/{provider}` · requires administrator.
+    ///
+    /// Body schema: `AIProviderPolicyInput` in the OpenAPI contract.
+    pub async fn change_provider_s_a_i_policy<B: Serialize + ?Sized>(&self, provider: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/policy/providers/{provider}", &[("provider", provider)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Choose how Flows' AI calls are decided.
+    ///
+    /// mode policy (Flows' model calls follow the AI policy, the default) or credentials (calls through workspaces' AI Credentials keep working as before the AI policy; needs a recent sign-in). Answers the one-time notice either way. Audited (ai.policy.update).
+    ///
+    /// `POST /api/ai/policy/flows` · requires administrator.
+    ///
+    /// Body schema: `AIFlowsModeInput` in the OpenAPI contract.
+    pub async fn choose_how_flows_a_i_calls_are_decided<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/policy/flows", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Turn the AI kill switch on or off.
+    ///
+    /// On stops every AI call (Flows included) and all MCP access at once, with a reason; off needs a recent sign-in. Audited (ai.killswitch.on and off).
+    ///
+    /// `POST /api/ai/kill-switch` · requires administrator.
+    ///
+    /// Body schema: `AIKillSwitchInput` in the OpenAPI contract.
+    pub async fn turn_a_i_kill_switch_on_or_off<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/kill-switch", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List AI providers.
+    ///
+    /// Every provider with its adapter, whether it is local or cloud, its address, whether the caller may use it now (and why not) and the caller's own key's dates and last test. Administrators and Manage AI holders also see each provider's policy, its global and group keys' dates and tests, and how many people saved their own key. Never a key.
+    ///
+    /// `GET /api/ai/providers` · requires any role.
+    pub async fn list_a_i_providers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/providers", query, None).await
+    }
+
+    /// Test an AI provider's key.
+    ///
+    /// source mine (the caller's own key; needs Use AI and the policy to allow the provider), global or group (administrators and Manage AI holders; refused while the kill switch is on) or none (a local provider without a key). Lists the provider's models with the stored key through the outbound guard (a local provider reaches only private addresses, a cloud provider only public ones, never metadata addresses, no redirects) and records the outcome on the key. A key saved for another address of the provider is not sent.
+    ///
+    /// `POST /api/ai/providers/{provider}/test` · requires any role.
+    ///
+    /// Body schema: `AIProviderTestInput` in the OpenAPI contract.
+    pub async fn test_a_i_provider_s_key<B: Serialize + ?Sized>(&self, provider: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/providers/{provider}/test", &[("provider", provider)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List an AI provider's models.
+    ///
+    /// source and groupId as for the test. 502 with the provider's answer (never a key) when it refuses or cannot be reached.
+    ///
+    /// `GET /api/ai/providers/{provider}/models` · requires any role.
+    pub async fn list_a_i_provider_s_models(&self, provider: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/ai/providers/{provider}/models", &[("provider", provider)]), query, None).await
+    }
+
+    /// Save a global or group AI key.
+    ///
+    /// scope global or group (with groupId). Sealed, bound to the provider's current address and never returned. Replacing a key rotates it. Needs a recent sign-in. Audited (ai.key.create or ai.key.rotate) without the key.
+    ///
+    /// `PUT /api/ai/keys/{provider}` · requires administrator.
+    ///
+    /// Body schema: `AIKeyInput` in the OpenAPI contract.
+    pub async fn save_global_or_group_a_i_key<B: Serialize + ?Sized>(&self, provider: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/keys/{provider}", &[("provider", provider)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a global or group AI key.
+    ///
+    /// The key's value is destroyed and its record kept. People's own keys cannot be removed here (404). Audited (ai.key.remove).
+    ///
+    /// `POST /api/ai/keys/{id}/remove` · requires administrator.
+    pub async fn remove_global_or_group_a_i_key(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/keys/{id}/remove", &[("id", id)]), &[], None).await
+    }
+
+    /// Read My AI.
+    ///
+    /// The caller's providers and own keys (dates and last test, never a key), default models, use this month and the limits that apply to them.
+    ///
+    /// `GET /api/ai/me` · requires any role.
+    pub async fn read_my_a_i(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/me", query, None).await
+    }
+
+    /// Save my AI key.
+    ///
+    /// Needs Use AI and the provider's key mode Per User. Sealed, bound to the caller and the provider's current address, never returned, and never usable by anyone else, administrators included. Replacing it rotates it. Audited without the key.
+    ///
+    /// `PUT /api/ai/me/keys/{provider}` · requires any role.
+    ///
+    /// Body schema: `AIKeyInput` in the OpenAPI contract.
+    pub async fn save_my_a_i_key<B: Serialize + ?Sized>(&self, provider: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/ai/me/keys/{provider}", &[("provider", provider)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove my AI key.
+    ///
+    /// The key's value is destroyed and its record kept. Audited (ai.key.remove).
+    ///
+    /// `POST /api/ai/me/keys/{provider}/remove` · requires any role.
+    pub async fn remove_my_a_i_key(&self, provider: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/me/keys/{provider}/remove", &[("provider", provider)]), &[], None).await
+    }
+
+    /// Test my AI key.
+    ///
+    /// As testing with source mine.
+    ///
+    /// `POST /api/ai/me/keys/{provider}/test` · requires any role.
+    pub async fn test_my_a_i_key(&self, provider: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/me/keys/{provider}/test", &[("provider", provider)]), &[], None).await
+    }
+
+    /// Change my AI settings.
+    ///
+    /// Needs Use AI. defaultModels maps a provider to the model the caller prefers.
+    ///
+    /// `PUT /api/ai/me/settings` · requires any role.
+    ///
+    /// Body schema: `AISettingsInput` in the OpenAPI contract.
+    pub async fn change_my_a_i_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/me/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the AI permission tree.
+    ///
+    /// Categories (workspaces) and their pages, the capabilities, the presets, and the layers the caller may change: their own; groups for administrators and Manage AI holders; the instance for administrators.
+    ///
+    /// `GET /api/ai/permissions/tree` · requires any role.
+    pub async fn read_a_i_permission_tree(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/permissions/tree", query, None).await
+    }
+
+    /// List AI permission rules.
+    ///
+    /// layer instance, group (subject a group ID) or user (the caller's own; subject left out). Only layers the caller may change. Inherit is not listed. version is the tenant's rules version, which every change, preset and import names.
+    ///
+    /// `GET /api/ai/permissions/rules` · requires any role.
+    pub async fn list_a_i_permission_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/permissions/rules", query, None).await
+    }
+
+    /// Change AI permission rules.
+    ///
+    /// Sets capabilities at nodes (and items) of one layer to allow, deny or inherit, with a reason. Unknown pages and capabilities are refused, read.secrets is never settable, and a person's own layer takes only deny and inherit: people can narrow, never widen. One transaction against the rules version named (409 when someone changed the rules since). A non-administrator may not allow, or remove a deny, for a group they belong to (403). Audited (ai.permissions.update) with each change's old and new value.
+    ///
+    /// `PUT /api/ai/permissions/rules` · requires any role.
+    ///
+    /// Body schema: `AIRulesInput` in the OpenAPI contract.
+    pub async fn change_a_i_permission_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/permissions/rules", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview AI permission changes.
+    ///
+    /// What a change would do before it is applied: each rule's old and new value and the nodes below that keep rules of their own. Changes nothing.
+    ///
+    /// `POST /api/ai/permissions/preview` · requires any role.
+    ///
+    /// Body schema: `AIRulesInput` in the OpenAPI contract.
+    pub async fn preview_a_i_permission_changes<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/permissions/preview", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Apply an AI permission preset.
+    ///
+    /// preset off, explain, read, troubleshoot or operator on nodes (empty: every category) of the instance or a group. Without apply it only previews. Applying names the rules version (409 when stale); a non-administrator may not widen a group they belong to (403). Audited as a rules change.
+    ///
+    /// `POST /api/ai/permissions/preset` · requires any role.
+    ///
+    /// Body schema: `AIPresetInput` in the OpenAPI contract.
+    pub async fn apply_a_i_permission_preset<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/permissions/preset", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read what AI may do here.
+    ///
+    /// node (workspace or workspace/page), optional capability, itemKind and itemId, tier and userId (another person: administrators and Manage AI holders only, to test as them). Each capability's decision and the layer and rule that decided. Unknown pages and capabilities are denied; nothing is allowed by default.
+    ///
+    /// `GET /api/ai/permissions/effective` · requires any role.
+    pub async fn read_what_a_i_may_do_here(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/permissions/effective", query, None).await
+    }
+
+    /// Export the AI permission rules.
+    ///
+    /// The instance's and groups' rules as a definition (kind AIPermissions, version 1) with groups' names, to keep in Git or import elsewhere.
+    ///
+    /// `GET /api/ai/permissions/export` · requires administrator.
+    pub async fn export_a_i_permission_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/permissions/export", query, None).await
+    }
+
+    /// Import AI permission rules.
+    ///
+    /// Groups are matched by name, then ID (400 when one does not exist). replace sets the instance's and the named groups' rules the definition leaves out back to inherit. One transaction against the rules version named (409 when stale). Audited as rules changes.
+    ///
+    /// `POST /api/ai/permissions/import` · requires administrator.
+    ///
+    /// Body schema: `AIPermissionsImport` in the OpenAPI contract.
+    pub async fn import_a_i_permission_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/permissions/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read everyone's AI usage.
+    ///
+    /// Needs Manage AI or administrator. month (YYYY-MM, this month by default, in UTC). Calls, tokens and cost per person, provider, model and feature, and the personal limits.
+    ///
+    /// `GET /api/ai/usage/users` · requires any role.
+    pub async fn read_everyone_s_a_i_usage(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/usage/users", query, None).await
+    }
+
+    /// Set a personal AI limit.
+    ///
+    /// A monthly cap (capUsd) and token budget (tokens) for one person (userId; empty is everyone) and provider (empty is all); both null removes it. The lowest that applies wins, beside the workspace's limits. Audited (ai.limits.update).
+    ///
+    /// `PUT /api/ai/limits/users` · requires administrator.
+    ///
+    /// Body schema: `AIUserLimitInput` in the OpenAPI contract.
+    pub async fn set_personal_a_i_limit<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/limits/users", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List a pool's decisions.
     ///
     /// The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
@@ -14225,6 +14494,15 @@ impl Client {
     /// `POST /api/flows/{id}/nodes/{node}/chat-token` · requires administrator.
     pub async fn make_public_chat_s_token(&self, id: &str, node: &str) -> Result<Value> {
         self.call("POST", &crate::path("/api/flows/{id}/nodes/{node}/chat-token", &[("id", id), ("node", node)]), &[], None).await
+    }
+
+    /// List a workspace's AI evaluations.
+    ///
+    /// workspaceId (required). The Evaluations of every Flow in the workspace the caller may read, with their Flow's name and last run, for Artificial Intelligence → Evaluations. Members of the workspace only.
+    ///
+    /// `GET /api/flows/ai/evaluations` · requires administrator.
+    pub async fn list_workspace_s_a_i_evaluations(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/flows/ai/evaluations", query, None).await
     }
 
     /// Read a workspace's AI usage.

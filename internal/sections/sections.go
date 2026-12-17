@@ -327,7 +327,7 @@ var eventSections = map[string]string{
 	"alert.change_freeze":             "automation/change-calendar",
 	"alert.cost_budget":               "overview/cost",
 	"alert.cloud_provisioning":        "infrastructure/cloud",
-	"alert.ai_usage":                  "automation/ai-usage",
+	"alert.ai_usage":                  "ai/ai-usage",
 	"alert.run_blocked":               "automation",
 	"alert.flow":                      "automation/flows",
 	"alert.notify_source":             "notifications/sources",

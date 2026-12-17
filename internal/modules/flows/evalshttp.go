@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,6 +18,7 @@ import (
 
 func (m *Module) registerEvals(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/flows/{id}/evaluations", m.listEvals)
+	mux.HandleFunc("GET /api/flows/ai/evaluations", m.workspaceEvals)
 	mux.HandleFunc("POST /api/flows/{id}/evaluations", m.createEval)
 	mux.HandleFunc("GET /api/flows/{id}/evaluations/{evaluation}", m.getEval)
 	mux.HandleFunc("PUT /api/flows/{id}/evaluations/{evaluation}", m.updateEval)
@@ -694,4 +696,50 @@ func (m *Module) cancelEvalRun(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "flow.evaluation.cancel", f.ID+"/"+r.PathValue("run"), "success")
 	m.publishEvals(ctx, f.ID)
 	platform.JSON(w, 200, map[string]any{"cancelled": true})
+}
+
+// WorkspaceEvaluation is an Evaluation as Artificial Intelligence →
+// Evaluations lists it, with its Flow's name.
+type WorkspaceEvaluation struct {
+	Evaluation
+	FlowName string `json:"flowName"`
+}
+
+// workspaceEvals lists the Evaluations of every Flow in a workspace the
+// caller may read, with each one's last run, for the AI workspace.
+func (m *Module) workspaceEvals(w http.ResponseWriter, r *http.Request) {
+	ws, _, ok := m.aiWorkspace(w, r, r.URL.Query().Get("workspaceId"))
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	m.markStale(ctx)
+	all, readable := m.readableFlows(ctx, ws)
+	rows, err := m.DB.Query(ctx, `SELECT e.id::text,f.id::text,f.name FROM flow_evaluations e JOIN flows f ON f.id=e.flow_id
+ WHERE f.workspace_id::text=$1 AND e.archived_at IS NULL ORDER BY f.name,e.name LIMIT 500`, ws)
+	if err != nil {
+		platform.Error(w, 500, "Could not load Evaluations")
+		return
+	}
+	type ref struct{ id, flow, name string }
+	var refs []ref
+	for rows.Next() {
+		var x ref
+		if rows.Scan(&x.id, &x.flow, &x.name) == nil && (all || slices.Contains(readable, x.flow)) {
+			refs = append(refs, x)
+		}
+	}
+	rows.Close()
+	out := []WorkspaceEvaluation{}
+	for _, x := range refs {
+		e, err := m.readEval(ctx, x.flow, x.id)
+		if err != nil {
+			continue
+		}
+		if runs, err := m.evalRuns(ctx, x.id, 1); err == nil && len(runs) > 0 {
+			e.LastRun = &runs[0]
+		}
+		out = append(out, WorkspaceEvaluation{Evaluation: e, FlowName: x.name})
+	}
+	platform.JSON(w, 200, out)
 }
