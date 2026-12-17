@@ -157,11 +157,18 @@ func (m *Module) protectAPI(next http.Handler, w http.ResponseWriter, r *http.Re
 			platform.Error(w, 401, "Action credentials expired with their run")
 			return
 		}
-		if !m.capRunToken(r, token) {
-			platform.Error(w, 403, "Someone who last changed this code may not do this; a run's credentials carry the lesser access of its authors and the person running it")
-			return
+		// The caps travel with the request, so authorize checks them here
+		// and on every call made in process on its behalf (Docs, MCP, Flow
+		// nodes, the assistant), not only on this outer one.
+		ctx := platform.WithUser(r.Context(), u)
+		if m.RunTokenCaps != nil {
+			caps := m.RunTokenCaps(r.Context(), token)
+			if caps != nil && len(caps) == 0 {
+				caps = nil
+			}
+			ctx = platform.WithRunCaps(ctx, caps)
 		}
-		next.ServeHTTP(w, r.WithContext(platform.WithUser(r.Context(), u)))
+		next.ServeHTTP(w, r.WithContext(ctx))
 		return
 	}
 	if pluginToken {

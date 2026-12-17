@@ -284,6 +284,12 @@ CREATE INDEX IF NOT EXISTS docs_page_services_asset ON docs_page_services(tenant
 CREATE INDEX IF NOT EXISTS docs_page_services_page ON docs_page_services(tenant_id,page_id);
 INSERT INTO module_migrations VALUES('docs',5) ON CONFLICT DO NOTHING;`
 
+// schemaV6 marks a page whose links could not be recorded, so background
+// work skips it and tries it again later rather than stopping on it.
+const schemaV6 = `
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS links_retry_at timestamptz;
+INSERT INTO module_migrations VALUES('docs',6) ON CONFLICT DO NOTHING;`
+
 // Module serves the Docs workspace API.
 type Module struct {
 	DB *pgxpool.Pool
@@ -295,6 +301,10 @@ type Module struct {
 	// blocks, linked assets and Runbooks made from pages call it as the
 	// reader (live.go). Nil turns those off.
 	API http.Handler
+	// Can reports whether the person making r may call method and path
+	// (auth.Module.Can): live blocks offer Run only when they may. Nil
+	// offers it to administrators only.
+	Can func(r *http.Request, method, path string) bool
 }
 
 // New prepares the module's tables.
@@ -389,6 +399,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 		if _, err = tx.Exec(ctx, indexesV5); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=6)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV6); err != nil {
 			return nil, err
 		}
 	}

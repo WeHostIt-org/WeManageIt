@@ -116,7 +116,7 @@ func (m *Module) settings(ctx context.Context) (Settings, error) {
 		return s, err
 	}
 	// The scanner is the installation's.
-	addr, maxMB := m.scanner(ctx)
+	addr, maxMB, _ := m.scanner(ctx)
 	s.ScannerInstalled, s.ScannerMaxMB = addr != "", maxMB
 	return s, nil
 }
@@ -131,7 +131,7 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 	s.CanCreateSpaces = roleRank(u.Role) >= roleRank(s.CreateRole)
 	s.CanManage = u.Role == "admin"
 	if s.CanSetScanner = installAdmin(r.Context()); s.CanSetScanner {
-		s.ScannerAddress, _ = m.scanner(r.Context())
+		s.ScannerAddress, _, _ = m.scanner(r.Context())
 	}
 	if s.CanManage {
 		if p, err := m.progress(r.Context()); err == nil {

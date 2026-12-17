@@ -11,7 +11,13 @@ import {
   type Ctx,
 } from "../wiki/markdown";
 import type { Doc } from "../wiki/catalog";
-import { docsHash, isAttachment, linkTarget, liveRefsOf } from "./model";
+import {
+  docsHash,
+  isAttachment,
+  linkTarget,
+  liveBlockOf,
+  liveRefsOf,
+} from "./model";
 import { LiveBlock, LiveProvider } from "./Live";
 
 // The Docs workspace's Markdown view. Pages are written by people, so the
@@ -43,6 +49,9 @@ export type View = {
   // visual marks the copy shown in the Visual editor: links and images
   // keep their Markdown address, code blocks stay whole and uneditable.
   visual?: boolean;
+  // page is the saved page shown, whose live blocks may run items; none
+  // in previews.
+  page?: string;
 };
 
 function docsCtx(view: View): Ctx {
@@ -143,7 +152,19 @@ export function calloutOf(
 
 function Code({ code, lang }: { code: string; lang: string }) {
   if (lang.toLowerCase() === "mermaid") return <Mermaid source={code} />;
-  if (lang.toLowerCase() === "live") return <LiveBlock code={code} />;
+  // Only a block liveBlocksOf finds on the page is live; any other is code.
+  const ref = liveBlockOf(lang, code);
+  if (ref)
+    return (
+      <LiveBlock
+        liveRef={ref}
+        fallback={<CodeFigure code={code} lang={lang} />}
+      />
+    );
+  return <CodeFigure code={code} lang={lang} />;
+}
+
+function CodeFigure({ code, lang }: { code: string; lang: string }) {
   return (
     <figure className="wiki-code docs-code">
       <figcaption>
@@ -354,7 +375,7 @@ export function DocsMarkdown({ source, view }: { source: string; view: View }) {
   const blocks = parse(source, slugger());
   const ctx = docsCtx(view);
   return (
-    <LiveProvider refs={liveRefsOf(blocks)}>
+    <LiveProvider refs={liveRefsOf(source)} page={view.page}>
       <div
         className="wiki-prose docs-prose"
         onClick={(e) => {

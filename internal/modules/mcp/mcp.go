@@ -437,11 +437,21 @@ func arg(a map[string]any, k string) string {
 	return strings.TrimSpace(s)
 }
 
+// capOnly are the tools that bypass Core's API (Delivery).
+var capOnly = map[string]bool{"list_items": true, "get_item": true, "save_item": true, "validate_item": true, "delete_item": true}
+
 func (m *Module) call(r *http.Request, name string, a map[string]any) (any, error) {
 	u := platform.CurrentUser(r)
 	ctx := r.Context()
 	if member(r) && !memberTools[name] && !strings.HasPrefix(name, "run_") {
 		return nil, errUnknownTool
+	}
+	// The item tools read and write through Delivery as the caller, not
+	// through Core's API, so a run's caps (the lesser access of its code's
+	// authors, enforced by authorize) would not hold on them: a capped run
+	// may not use them.
+	if capOnly[name] && len(platform.RunCapsFrom(ctx)) > 0 {
+		return nil, errors.New("A run of code that others changed cannot use " + name + ": it carries the lesser access of the code's authors")
 	}
 	switch name {
 	case "list_workspaces":

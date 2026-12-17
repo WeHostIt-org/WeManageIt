@@ -1984,12 +1984,12 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryModule.Register(route("delivery", private), route("delivery", public))
 	// MCP tool calls go through authorization and the audit trail, as the
 	// same calls made directly do.
-	(&mcp.Module{API: auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule)}).Register(route("mcp", private))
+	(&mcp.Module{API: auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), Delivery: deliveryModule, Firewall: has("firewall"), Stopped: aiStopped(has("ai"), aiModule)}).Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.
-	wireFlowNodes(db, flowModule, auditModule.Outer(a.Authorized(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
+	wireFlowNodes(db, flowModule, auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a, queue, incidentModule, alertModule, runbookModule, approvalModule, notifyModule)
 	// Docs live blocks, linked assets and Runbooks made from pages read and
 	// run as the reader the same way (docs/DOCS-WORKSPACE.md, Live Blocks).
-	docsModule.API = auditModule.Outer(a.Authorized(auditModule.Inner(guarded)))
+	docsModule.API, docsModule.Can = auditModule.Outer(a.InProcess(auditModule.Inner(guarded))), a.Can
 	queue.Register(private)
 	(&settings.Module{DB: db}).Register(private)
 	certificateModule, err := certificates.New(migrationCtx, db, vault, certificates.Options{})

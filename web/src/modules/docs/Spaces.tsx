@@ -928,7 +928,12 @@ function PageView({
       {page.body.trim() ? (
         <DocsMarkdown
           source={page.body}
-          view={{ space: page.spaceKey, path: page.path, onNavigate: go }}
+          view={{
+            space: page.spaceKey,
+            path: page.path,
+            onNavigate: go,
+            page: page.id,
+          }}
         />
       ) : (
         <p className="docs-muted">

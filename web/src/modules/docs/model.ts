@@ -2,8 +2,6 @@
 // the links of its spaces and pages. A space or page opens over the Spaces
 // page at #docs/<space key>/<page path>, optionally ?h=<heading>.
 
-import type { Block } from "../wiki/markdown";
-
 export type Access = "view" | "edit" | "admin" | "pages";
 export type Visibility = "restricted" | "internal" | "public";
 
@@ -554,7 +552,7 @@ export const liveKinds: Record<string, string> = {
   "recovery-plan": "Recovery Plan",
 };
 
-/** At most this many live blocks on a page (Core refuses more). */
+/** A page shows at most this many live blocks; the rest show as code. */
 export const maxLiveBlocks = 20;
 
 export type LiveRef = { kind: string; ref: string };
@@ -573,6 +571,9 @@ export type LiveCard = {
 
 export type LiveRunResult = { status: number; result: unknown };
 
+/** RunbookMade is a Runbook made from a page, and what did not fit. */
+export type RunbookMade = { runbook: { id: string }; cut: string[] };
+
 export type PageService = {
   assetId: string;
   available: boolean;
@@ -587,37 +588,82 @@ export type Template = {
   body: string;
 };
 
-/** liveRefOf reads a live block's text: a kind and an ID. */
-export function liveRefOf(code: string): LiveRef {
-  const line = code.split("\n").find((l) => l.trim() !== "") ?? "";
-  const f = line.trim().split(/\s+/);
-  return f.length === 2
-    ? { kind: f[0].toLowerCase(), ref: f[1] }
-    : { kind: "", ref: "" };
+const liveRefPattern = /^[A-Za-z0-9][A-Za-z0-9:._-]{0,127}$/;
+
+/**
+ * liveBlockOf decides whether a fenced block is a live block: its info
+ * string is `live`, alone, and its text one line, "<kind> <id>", with a
+ * known kind and a valid ID, then only blank lines. Anything else is an
+ * ordinary code block. Core decides the same way
+ * (internal/modules/docs/live.go); both are tested against
+ * live-blocks.json.
+ */
+export function liveBlockOf(info: string, text: string): LiveRef | null {
+  if (info.trim() !== "live") return null;
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const f = lines[0].trim().split(/\s+/);
+  if (
+    f.length !== 2 ||
+    !Object.hasOwn(liveKinds, f[0]) ||
+    !liveRefPattern.test(f[1])
+  )
+    return null;
+  if (lines.slice(1).some((l) => l.trim() !== "")) return null;
+  return { kind: f[0], ref: f[1] };
+}
+
+// closesFence: at most three spaces, at least n of c, then only spaces.
+function closesFence(line: string, c: string, n: number) {
+  const t = line.replace(/^ +/, "");
+  if (line.length - t.length > 3) return false;
+  let k = 0;
+  while (k < t.length && t[k] === c) k++;
+  return k >= n && t.slice(k).replace(/[ \t]+$/, "") === "";
+}
+
+/**
+ * liveBlocksOf lists a page's live blocks, in order, each time it
+ * appears: fenced blocks that open at the start of a line (not indented,
+ * not in a quote or list) and that liveBlockOf accepts.
+ */
+export function liveBlocksOf(source: string): LiveRef[] {
+  const out: LiveRef[] = [];
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const c = l.startsWith("```") ? "`" : l.startsWith("~~~") ? "~" : "";
+    if (!c) continue;
+    let n = 0;
+    while (n < l.length && l[n] === c) n++;
+    const info = l.slice(n);
+    if (c === "`" && info.includes("`")) continue;
+    const inner: string[] = [];
+    let j = i + 1;
+    for (; j < lines.length; j++) {
+      if (closesFence(lines[j], c, n)) break;
+      inner.push(lines[j]);
+    }
+    i = j;
+    const ref = liveBlockOf(info, inner.join("\n"));
+    if (ref) out.push(ref);
+  }
+  return out;
 }
 
 export const liveKey = (r: LiveRef) => r.kind + " " + r.ref;
 
-/** liveRefsOf lists a page's live blocks, each once, in order. */
-export function liveRefsOf(blocks: Block[]): LiveRef[] {
+/** liveRefsOf lists the live blocks a page asks Core for: each once, in
+ * order, at most maxLiveBlocks. */
+export function liveRefsOf(source: string): LiveRef[] {
   const out: LiveRef[] = [];
   const seen = new Set<string>();
-  const walk = (bs: Block[]) => {
-    for (const b of bs) {
-      if (b.t === "code" && b.lang.toLowerCase() === "live") {
-        const r = liveRefOf(b.code);
-        if (r.kind && !seen.has(liveKey(r))) {
-          seen.add(liveKey(r));
-          out.push(r);
-        }
-      } else if (b.t === "quote") walk(b.blocks);
-      else if (b.t === "list") b.items.forEach(walk);
-    }
-  };
-  walk(blocks);
+  for (const r of liveBlocksOf(source)) {
+    if (seen.has(liveKey(r))) continue;
+    seen.add(liveKey(r));
+    out.push(r);
+  }
   return out.slice(0, maxLiveBlocks);
 }
-
 /** liveSource is the Markdown of a live block. */
 export const liveSource = (kind: string, ref: string) =>
   "```live\n" + kind + " " + ref.trim() + "\n```";

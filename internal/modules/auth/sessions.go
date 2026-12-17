@@ -158,6 +158,9 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 		platform.JSON(w, 403, map[string]any{"error": "Your role needs " + words + " for this session: verify with it, or set one up under Account & security", "assurance": need, "stepUp": true, "operation": ""})
 		return r, false
 	}
+	// What step-up needs on calls made in process for this request (Docs,
+	// MCP and the like): authorize applies the same rules to them.
+	ctx = context.WithValue(ctx, sessionStepUp{}, stepUpState{fresh: fresh, session: digest(cookieValue(r, "wmi_session")), proof: r.Header.Get("X-WMI-Step-Up"), outer: r.Method + " " + r.URL.Path})
 	if len(policy.StepUpOperations) > 0 && r.Method != http.MethodGet {
 		if op, ok := findOperation(stepUpOps(policy.StepUpOperations), r.Method, r.URL.Path); ok {
 			r = r.WithContext(ctx)
@@ -172,6 +175,48 @@ func (m *Module) authSession(w http.ResponseWriter, r *http.Request, token strin
 }
 
 type sessionKey struct{}
+
+// sessionStepUp carries a browser request's step-up state to the calls
+// made in process on its behalf.
+type sessionStepUp struct{}
+
+type stepUpState struct {
+	fresh          bool
+	session, proof string
+	outer          string
+}
+
+// innerStepUp applies the step-up rules to a call made in process for a
+// browser request (r is the inner call): an operation that needs step-up
+// passes when the session signed in within five minutes, or with a proof
+// for that operation sent with the outer request, which it uses up. The
+// outer request itself was checked when its session was.
+func (m *Module) innerStepUp(w http.ResponseWriter, r *http.Request) bool {
+	st, ok := r.Context().Value(sessionStepUp{}).(stepUpState)
+	if !ok || r.Method == http.MethodGet || r.Method == http.MethodHead || r.Context().Value(canProbe{}) != nil {
+		return true
+	}
+	this := r.Method + " " + r.URL.Path
+	if this == st.outer {
+		return true
+	}
+	policy := m.securityPolicy(r.Context())
+	if len(policy.StepUpOperations) == 0 {
+		return true
+	}
+	op, ok := findOperation(stepUpOps(policy.StepUpOperations), r.Method, r.URL.Path)
+	if !ok || st.fresh {
+		return true
+	}
+	if st.proof != "" {
+		var proof struct{ Session, Operation string }
+		if _, err := m.readChallenge(r.Context(), st.proof, "step-up-proof", &proof, true); err == nil && proof.Session == st.session && proof.Operation == this {
+			return true
+		}
+	}
+	stepUpRequired(w, r, "Confirm it's you before "+strings.ToLower(op.Title))
+	return false
+}
 
 // replaceCookie swaps the session cookie in a raw Cookie header, so
 // handlers that read it after rotation see the new token.

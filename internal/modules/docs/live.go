@@ -2,6 +2,7 @@ package docs
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"encoding/json"
 	"errors"
@@ -123,9 +124,11 @@ type LiveInput struct {
 	Blocks []LiveRef `json:"blocks"`
 }
 
-// LiveRunInput runs a block's item: the version is the one the reader
-// confirmed, and confirm must be true.
+// LiveRunInput runs a block's item from a page: the page must hold the
+// block, the version is the one the reader confirmed, and confirm must be
+// true.
 type LiveRunInput struct {
+	Page    string `json:"page"`
 	Kind    string `json:"kind"`
 	Ref     string `json:"ref"`
 	Version int    `json:"version"`
@@ -138,118 +141,243 @@ type LiveRunResult struct {
 	Result json.RawMessage `json:"result"`
 }
 
-// liveBlocks reads the live blocks of a page's Markdown, in order: fenced
-// blocks whose info string is live, holding "<kind> <ref>".
+// What is a live block is decided here and, in the app, by
+// web/src/modules/docs/model.ts (liveBlocksOf), the same way: both are
+// tested against web/src/modules/docs/live-blocks.json.
+//
+// A live block is a fenced block that opens at the start of a line (not
+// indented, not in a quote or list) with ``` or ~~~ and the info string
+// live, alone, and whose text is one line, "<kind> <id>", with a known kind
+// and a valid ID, then only blank lines. Anything else, such as a code
+// sample written in a language called live, is an ordinary code block:
+// pages are never refused for it.
+
+// liveBlockOf decides whether a fenced block with this info string and
+// text is a live block, and which.
+func liveBlockOf(info, text string) (LiveRef, bool) {
+	if strings.TrimSpace(info) != "live" {
+		return LiveRef{}, false
+	}
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	f := strings.Fields(lines[0])
+	if len(f) != 2 || liveKinds[f[0]] == "" || !liveRefPattern.MatchString(f[1]) {
+		return LiveRef{}, false
+	}
+	for _, l := range lines[1:] {
+		if strings.TrimSpace(l) != "" {
+			return LiveRef{}, false
+		}
+	}
+	return LiveRef{Kind: f[0], Ref: f[1]}, true
+}
+
+// liveBlocks reads the live blocks of a page's Markdown, in order, each
+// time it appears.
 func liveBlocks(body string) []LiveRef {
 	var out []LiveRef
-	lines := strings.Split(body, "\n")
+	lines := strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n")
 	for i := 0; i < len(lines); i++ {
-		l := strings.TrimRight(lines[i], "\r")
-		t := strings.TrimLeft(l, " ")
-		if len(l)-len(t) > 3 {
-			continue
-		}
-		fence := ""
+		l := lines[i]
+		var c byte
 		switch {
-		case strings.HasPrefix(t, "```"):
-			fence = t[:strings.IndexFunc(t+"x", func(r rune) bool { return r != '`' })]
-		case strings.HasPrefix(t, "~~~"):
-			fence = t[:strings.IndexFunc(t+"x", func(r rune) bool { return r != '~' })]
+		case strings.HasPrefix(l, "```"):
+			c = '`'
+		case strings.HasPrefix(l, "~~~"):
+			c = '~'
 		default:
 			continue
 		}
-		info := strings.ToLower(strings.TrimSpace(t[len(fence):]))
+		n := 0
+		for n < len(l) && l[n] == c {
+			n++
+		}
+		info := l[n:]
+		if c == '`' && strings.Contains(info, "`") {
+			// Not a fence (CommonMark): an info string never holds a backtick.
+			continue
+		}
 		var inner []string
 		j := i + 1
 		for ; j < len(lines); j++ {
-			c := strings.TrimSpace(strings.TrimRight(lines[j], "\r"))
-			if strings.HasPrefix(c, fence) && strings.Trim(c, fence[:1]) == "" {
+			if closesFence(lines[j], c, n) {
 				break
 			}
-			inner = append(inner, c)
+			inner = append(inner, lines[j])
 		}
 		i = j
-		if info != "live" {
-			continue
+		if ref, ok := liveBlockOf(info, strings.Join(inner, "\n")); ok {
+			out = append(out, ref)
 		}
-		ref := LiveRef{}
-		for _, c := range inner {
-			if c == "" {
-				continue
-			}
-			f := strings.Fields(c)
-			if len(f) == 2 {
-				ref = LiveRef{Kind: strings.ToLower(f[0]), Ref: f[1]}
-			}
-			break
-		}
-		out = append(out, ref)
 	}
 	return out
 }
 
-// checkLiveBlocks refuses a page with more live blocks than a page may
-// hold, or one naming a kind or reference that cannot be.
-func checkLiveBlocks(body string) error {
-	if !strings.Contains(body, "live") {
-		return nil
+// closesFence reports whether line closes a fence of n characters c: at
+// most three spaces, at least n of c, then only spaces.
+func closesFence(line string, c byte, n int) bool {
+	t := strings.TrimLeft(line, " ")
+	if len(line)-len(t) > 3 {
+		return false
 	}
-	blocks := liveBlocks(body)
-	if len(blocks) > maxLiveBlocks {
-		return refuse(400, fmt.Sprintf("A page holds at most %d live blocks", maxLiveBlocks))
+	k := 0
+	for k < len(t) && t[k] == c {
+		k++
 	}
-	for _, b := range blocks {
-		if liveKinds[b.Kind] == "" || !liveRefPattern.MatchString(b.Ref) {
-			return refuse(400, "A live block is a kind (asset, monitor, slo, runbook, action, flow or recovery-plan) and an ID, such as: runbook 6f1c0d7e-…")
-		}
-	}
-	return nil
+	return k >= n && strings.TrimRight(t[k:], " \t") == ""
 }
 
-// liveCache keeps resolved cards per reader for liveTTL.
+// Per person (tenant and account): at most liveRequests block requests and
+// liveRunRequests runs a minute, and at most livePerPerson cached cards.
+const (
+	liveRequests    = 60
+	liveRunRequests = 10
+	livePerPerson   = 200
+)
+
+// liveCache keeps resolved cards per reader for liveTTL: at most
+// livePerPerson for one person and maxLiveCache in all, the oldest going
+// first when either is full.
 type liveCache struct {
 	mu      sync.Mutex
-	entries map[string]liveEntry
+	entries map[string]*list.Element
+	order   *list.List // of *liveEntry, oldest first
+	people  map[string]*list.List
 }
 
 type liveEntry struct {
-	card    LiveCard
-	expires time.Time
+	key, person string
+	card        LiveCard
+	expires     time.Time
+	mine        *list.Element // in people[person]
 }
 
-var cards = &liveCache{entries: map[string]liveEntry{}}
+func newLiveCache() *liveCache {
+	return &liveCache{entries: map[string]*list.Element{}, order: list.New(), people: map[string]*list.List{}}
+}
+
+var cards = newLiveCache()
 
 func (c *liveCache) get(key string, now time.Time) (LiveCard, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	e, ok := c.entries[key]
-	if !ok || now.After(e.expires) {
+	el, ok := c.entries[key]
+	if !ok {
+		return LiveCard{}, false
+	}
+	e := el.Value.(*liveEntry)
+	if now.After(e.expires) {
+		c.drop(el)
 		return LiveCard{}, false
 	}
 	return e.card, true
 }
 
-func (c *liveCache) put(key string, card LiveCard, now time.Time) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.entries) >= maxLiveCache {
-		for k, e := range c.entries {
-			if now.After(e.expires) {
-				delete(c.entries, k)
-			}
-		}
-		// Still full: start again rather than grow.
-		if len(c.entries) >= maxLiveCache {
-			c.entries = map[string]liveEntry{}
+// drop removes an entry; the caller holds mu.
+func (c *liveCache) drop(el *list.Element) {
+	e := el.Value.(*liveEntry)
+	c.order.Remove(el)
+	delete(c.entries, e.key)
+	if mine := c.people[e.person]; mine != nil {
+		mine.Remove(e.mine)
+		if mine.Len() == 0 {
+			delete(c.people, e.person)
 		}
 	}
-	c.entries[key] = liveEntry{card, now.Add(liveTTL)}
+}
+
+func (c *liveCache) put(person, key string, card LiveCard, now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.entries[key]; ok {
+		c.drop(el)
+	}
+	for {
+		mine := c.people[person]
+		if mine == nil || mine.Len() < livePerPerson {
+			break
+		}
+		c.drop(mine.Front().Value.(*list.Element))
+	}
+	for c.order.Len() >= maxLiveCache {
+		c.drop(c.order.Front())
+	}
+	mine := c.people[person]
+	if mine == nil {
+		mine = list.New()
+		c.people[person] = mine
+	}
+	e := &liveEntry{key: key, person: person, card: card, expires: now.Add(liveTTL)}
+	el := c.order.PushBack(e)
+	e.mine = mine.PushBack(el)
+	c.entries[key] = el
+}
+
+// size is how many cards are kept, in all and for person (tests).
+func (c *liveCache) size(person string) (int, int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	n := 0
+	if mine := c.people[person]; mine != nil {
+		n = mine.Len()
+	}
+	return c.order.Len(), n
+}
+
+// liveLimiter counts a person's requests a minute.
+type liveLimiter struct {
+	mu      sync.Mutex
+	windows map[string]*liveWindow
+}
+
+type liveWindow struct {
+	start time.Time
+	n     int
+}
+
+var liveLimits = &liveLimiter{windows: map[string]*liveWindow{}}
+
+// allow counts one request of key and reports whether it is within limit
+// a minute.
+func (l *liveLimiter) allow(key string, limit int, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.windows) > 10000 {
+		for k, w := range l.windows {
+			if now.Sub(w.start) > time.Minute {
+				delete(l.windows, k)
+			}
+		}
+	}
+	w := l.windows[key]
+	if w == nil || now.Sub(w.start) > time.Minute {
+		w = &liveWindow{start: now}
+		l.windows[key] = w
+	}
+	w.n++
+	return w.n <= limit
+}
+
+// liveOwner is who the limits and the cache count a request against.
+func liveOwner(ctx context.Context, r *http.Request) string {
+	return fmt.Sprintf("%d|%s", tenantOf(ctx), platform.CurrentUser(r).ID)
+}
+
+// cacheable reports whether cards resolved for r may be kept: only for a
+// browser session acting with its own access. A request with a key (scoped
+// or not) or a run's token, or one capped by a run's authors, reads fresh
+// each time, so a narrower credential never sees what a wider one read.
+func cacheable(r *http.Request) bool {
+	return r.Header.Get("Authorization") == "" && len(platform.ScopesFrom(r.Context())) == 0 && len(platform.RunCapsFrom(r.Context())) == 0
 }
 
 // live resolves blocks for the caller.
 func (m *Module) live(w http.ResponseWriter, r *http.Request) {
 	if m.API == nil {
 		platform.Error(w, 503, "Live blocks are not available")
+		return
+	}
+	if !liveLimits.allow("live|"+liveOwner(r.Context(), r), liveRequests, m.now()) {
+		platform.Error(w, 429, "Too many live block requests; wait a minute")
 		return
 	}
 	var in LiveInput
@@ -294,15 +422,20 @@ func (m *Module) card(ctx context.Context, r *http.Request, b LiveRef) LiveCard 
 	}
 	key := fmt.Sprintf("%d|%s|%s|%s|%s", tenantOf(ctx), u.ID, role, b.Kind, b.Ref)
 	now := m.now()
-	if c, ok := cards.get(key, now); ok {
-		return c
+	keep := cacheable(r)
+	if keep {
+		if c, ok := cards.get(key, now); ok {
+			return c
+		}
 	}
 	c, err := m.resolveCard(ctx, r, b)
 	if err != nil {
 		c = none
 	}
 	c.Kind, c.Ref = b.Kind, b.Ref
-	cards.put(key, c, now)
+	if keep {
+		cards.put(liveOwner(ctx, r), key, c, now)
+	}
 	return c
 }
 
@@ -497,7 +630,8 @@ func (m *Module) resolveCard(ctx context.Context, r *http.Request, b LiveRef) (L
 		}
 		c.Title = text(it.Name)
 		c.Facts = facts("About", it.Description, "Version", versionText(it.Version))
-		if it.Version > 0 {
+		// Run is offered only to people who may run it.
+		if it.Version > 0 && m.mayCall(r, "POST", path+id+"/run") {
 			c.Run = &LiveRun{Label: "Run " + liveKinds[b.Kind], Version: it.Version}
 		}
 		if b.Kind == "flow" {
@@ -563,6 +697,15 @@ func (m *Module) resolveCard(ctx context.Context, r *http.Request, b LiveRef) (L
 	return c, nil
 }
 
+// mayCall reports whether the reader may call method and path; without the
+// check (tests), administrators only.
+func (m *Module) mayCall(r *http.Request, method, path string) bool {
+	if m.Can == nil {
+		return platform.CurrentUser(r).Role == "admin"
+	}
+	return m.Can(r, method, path)
+}
+
 func versionText(v int) string {
 	if v <= 0 {
 		return ""
@@ -588,6 +731,25 @@ func (m *Module) runLive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Only Runbooks, Actions and Flows run from a page")
 		return
 	}
+	if !liveLimits.allow("run|"+liveOwner(r.Context(), r), liveRunRequests, m.now()) {
+		platform.Error(w, 429, "Too many runs started from pages; wait a minute")
+		return
+	}
+	// The run starts from a page the reader may read, which holds the
+	// block: its source names the page.
+	_, page, err := m.pageWorld(r.Context(), m.viewer(r), in.Page, View)
+	if err != nil {
+		fail(w, err, "Page")
+		return
+	}
+	held := false
+	for _, b := range liveBlocks(page.Body) {
+		held = held || (b.Kind == in.Kind && b.Ref == in.Ref)
+	}
+	if !held {
+		platform.Error(w, 404, "The page has no such live block; reload it")
+		return
+	}
 	// What the reader confirmed is read again, as them: a changed item (or
 	// one they may no longer run) is refused rather than run.
 	c, err := m.resolveCard(r.Context(), r, LiveRef{Kind: in.Kind, Ref: in.Ref})
@@ -604,9 +766,9 @@ func (m *Module) runLive(w http.ResponseWriter, r *http.Request) {
 	var body any
 	switch in.Kind {
 	case "runbook":
-		path, body = "/api/runbooks/"+id+"/runs", map[string]any{}
+		path, body = "/api/runbooks/"+id+"/runs", map[string]any{"version": in.Version}
 	case "action":
-		path, body = "/api/actions/"+id+"/run", map[string]any{"version": in.Version, "source": "docs"}
+		path, body = "/api/actions/"+id+"/run", map[string]any{"version": in.Version, "source": "docs:" + page.ID}
 	case "flow":
 		path, body = "/api/flows/"+id+"/run", map[string]any{"version": in.Version}
 	}
@@ -615,9 +777,20 @@ func (m *Module) runLive(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "The run could not be started")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.live.run", in.Kind+":"+in.Ref, map[bool]string{true: "success", false: "failure"}[code < 300])
+	platform.Audit(m.DB, r, "docs.live.run", in.Kind+":"+in.Ref+" page:"+page.ID, map[bool]string{true: "success", false: "failure"}[code < 300])
 	if !json.Valid(out) {
 		out = []byte("null")
+	}
+	// A step-up the run needs is asked for in the page, as for any request:
+	// the answer is passed on, and the browser retries with the proof.
+	var asks struct {
+		StepUp bool `json:"stepUp"`
+	}
+	if code == 403 && json.Unmarshal(out, &asks) == nil && asks.StepUp {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(403)
+		_, _ = w.Write(out)
+		return
 	}
 	platform.JSON(w, 200, LiveRunResult{Status: code, Result: out})
 }

@@ -97,14 +97,16 @@ runbook 6f1c0d7e-…
 ```
 ````
 
+Only a block exactly like this is live: it starts at the beginning of a line (not indented, not in a quote or a list), with ```` ``` ```` or `~~~` and the word `live` alone, and its first line is a kind (`asset`, `monitor`, `slo`, `runbook`, `action`, `flow` or `recovery-plan`, in lower case) and an ID, with nothing else in it. Any other block, such as a code sample in a language called `live`, stays an ordinary code block, so a page or draft is never refused for one.
+
 What a live block shows is never stored with the page:
 
 - each reader sees the item as they could open it themselves, with their own rights, never with the rights of whoever wrote the page. An item someone may not see, that does not exist or that could not be read shows the same **Not Available** to them;
 - only a few fields are shown (a name, a status and some facts). Secrets, scripts, a check's settings and a step's inputs never are, and nothing a block shows reaches the page's versions, search or downloads;
-- a page holds at most 20 live blocks. What a block shows is kept for 30 seconds for each reader, then read again.
+- a page shows its first 20 live blocks; any more show as code. What a block shows is kept for 30 seconds for each reader (only in the browser: API keys and runs always read afresh), then read again. A person may ask for live blocks 60 times a minute.
 - in an edition without the item's module (Runbooks, Observe, Status and so on), its blocks show **Not Available**.
 
-**Running from a page.** A Runbook, Action or Flow block offers **Start Run** or **Run** to people who may run it. You are asked to confirm, with the version that will run. It runs as you, through the same path as in its own screen, so your rights, its Approvals and change windows apply, and the page cannot add inputs. If the item changed after you were shown it, the run is refused and you are asked to look again.
+**Running from a page.** A Runbook, Action or Flow block offers **Start Run** or **Run** to people who may run it, on the saved page (not in the editor's preview). You are asked to confirm, with the version that will run. It runs as you, through the same path as in its own screen, so your rights, its Approvals, change windows and step-up apply (if the operation needs you to confirm it's you, you are asked in the page), and the page cannot add inputs. If the item changed after you were shown it, or a Runbook was published again, the run is refused and you are asked to look again. The run names the page it started from in the audit trail. A person may start 10 runs a minute from pages.
 
 **Public sites.** Live blocks never appear on a public site, whatever their kind: they show data only signed-in people with rights to it may see.
 
@@ -112,7 +114,7 @@ What a live block shows is never stored with the page:
 
 **Linked Assets** (in a page's menu) links a page to Inventory assets: a service, a server, a database. Editors of the page may link only assets they can see themselves. The page is then listed under **Docs Pages** on the asset's page in Inventory, for people who may read both, and the page names the assets it is about under its title.
 
-**Create Runbook From This Page** (in a page's menu) makes a Runbook draft from the page, in a workspace you choose: headings start sections, list items become instructions, task items become checks with **Done** and **Not Done**, and text under a heading with no list becomes one instruction. Check its steps and publish it from Runbooks. Making it needs the right to create Runbooks in that workspace.
+**Create Runbook From This Page** (in a page's menu) makes a Runbook draft from the page, in a workspace you choose. Headings start sections (a heading with nothing under it joins the next one), list items become steps and task items checks with **Done** and **Not Done**. Nothing is left out: all other text (lines under an item, paragraphs, code, tables, callouts) goes into the step it follows, text under a heading before any list becomes a step named after the heading, and text before any heading an **Overview** step. A Runbook holds at most 100 steps of 16 KB each and 256 KB in all, with titles of 120 characters; anything over that is cut at a whole character, and the dialog lists what was left out. Check its steps and publish it from Runbooks. Making it needs the right to create Runbooks in that workspace.
 
 ## History
 

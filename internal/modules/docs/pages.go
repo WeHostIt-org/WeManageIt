@@ -180,7 +180,9 @@ func (m *Module) checkContent(ctx context.Context, title, body string) error {
 	if strings.ContainsRune(body, 0) || strings.ContainsRune(title, 0) {
 		return refuse(400, "The page contains a NUL character")
 	}
-	return checkLiveBlocks(body)
+	// Live blocks never refuse a page: a fence that is not one is an
+	// ordinary code block, and a page shows its first maxLiveBlocks.
+	return nil
 }
 
 func (m *Module) tree(w http.ResponseWriter, r *http.Request) {

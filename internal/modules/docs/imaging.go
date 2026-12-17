@@ -94,6 +94,39 @@ func (b *budget) give(n int64) {
 	b.mu.Unlock()
 }
 
+// less gives back n bytes taken with more.
+func (b *budget) less(n int64) {
+	b.mu.Lock()
+	b.inUse -= n
+	b.cond.Broadcast()
+	b.mu.Unlock()
+}
+
+// more reserves n more bytes for a user that already holds some (an upload
+// as it arrives), waiting until ctx ends for room; it takes no slot.
+func (b *budget) more(ctx context.Context, n int64) bool {
+	if n > b.limit {
+		return false
+	}
+	stop := context.AfterFunc(ctx, func() {
+		b.mu.Lock()
+		b.cond.Broadcast()
+		b.mu.Unlock()
+	})
+	defer stop()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for b.inUse+n > b.limit {
+		if ctx.Err() != nil {
+			return false
+		}
+		b.cond.Wait()
+	}
+	b.inUse += n
+	b.peak = max(b.peak, b.inUse)
+	return true
+}
+
 // decoding is the server's budget for decoded images.
 var decoding = newBudget(decodeBudget, decodeSlots)
 

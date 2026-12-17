@@ -16,7 +16,6 @@ import {
   docsHash,
   liveKey,
   liveKinds,
-  liveRefOf,
   liveSource,
   sparkSummary,
   type LinkedPage,
@@ -25,6 +24,7 @@ import {
   type LiveRunResult,
   type Page,
   type PageService,
+  type RunbookMade,
 } from "./model";
 import { Notice } from "./ui";
 
@@ -34,17 +34,27 @@ import { Notice } from "./ui";
 
 type Cards = { cards: Map<string, LiveCard>; loading: boolean };
 
-const LiveContext = createContext<Cards>({ cards: new Map(), loading: false });
+type Live = Cards & { keys: Set<string>; page?: string };
 
-/** LiveProvider asks Core once for the live blocks of what it wraps. */
+const LiveContext = createContext<Live>({
+  cards: new Map(),
+  loading: false,
+  keys: new Set(),
+});
+
+/** LiveProvider asks Core once for the live blocks of what it wraps. page
+ * is the saved page shown, from which items may run. */
 export function LiveProvider({
   refs,
+  page,
   children,
 }: {
   refs: LiveRef[];
+  page?: string;
   children: ReactNode;
 }) {
   const key = refs.map(liveKey).join("|");
+  const keys = useMemo(() => new Set(key ? key.split("|") : []), [key]);
   const [state, setState] = useState<Cards>({
     cards: new Map(),
     loading: refs.length > 0,
@@ -70,13 +80,25 @@ export function LiveProvider({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return <LiveContext.Provider value={state}>{children}</LiveContext.Provider>;
+  return (
+    <LiveContext.Provider value={{ ...state, keys, page }}>
+      {children}
+    </LiveContext.Provider>
+  );
 }
 
-/** LiveBlock draws one live block from its Markdown text. */
-export function LiveBlock({ code }: { code: string }) {
-  const ref = liveRefOf(code);
-  const { cards, loading } = useContext(LiveContext);
+/** LiveBlock draws one live block; one the page does not ask for (past
+ * the first maxLiveBlocks, or outside the page's top level) shows as
+ * fallback, its code. */
+export function LiveBlock({
+  liveRef: ref,
+  fallback,
+}: {
+  liveRef: LiveRef;
+  fallback: ReactNode;
+}) {
+  const { cards, loading, keys, page } = useContext(LiveContext);
+  if (!keys.has(liveKey(ref))) return <>{fallback}</>;
   const card = cards.get(liveKey(ref));
   const kind = liveKinds[ref.kind] ?? "Live Block";
   if (!card && loading)
@@ -87,7 +109,7 @@ export function LiveBlock({ code }: { code: string }) {
       </aside>
     );
   if (!card?.available) return <Unavailable kind={kind} />;
-  return <Card card={card} kind={kind} />;
+  return <Card card={card} kind={kind} page={page} />;
 }
 
 // One answer for an item that is hidden, missing or failed to load.
@@ -103,7 +125,15 @@ function Unavailable({ kind }: { kind: string }) {
   );
 }
 
-function Card({ card, kind }: { card: LiveCard; kind: string }) {
+function Card({
+  card,
+  kind,
+  page,
+}: {
+  card: LiveCard;
+  kind: string;
+  page?: string;
+}) {
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
@@ -119,6 +149,7 @@ function Card({ card, kind }: { card: LiveCard; kind: string }) {
     setBusy(true);
     try {
       const res = await api<LiveRunResult>("/docs/live/run", "POST", {
+        page,
         kind: card.kind,
         ref: card.ref,
         version: r.version,
@@ -168,7 +199,7 @@ function Card({ card, kind }: { card: LiveCard; kind: string }) {
             Open <ExternalLink size={13} aria-hidden="true" />
           </a>
         )}
-        {card.run && (
+        {card.run && page && (
           <Button busy={busy} onClick={() => void run()}>
             <Play size={14} aria-hidden="true" /> {card.run.label}
           </Button>
@@ -476,7 +507,7 @@ export function RunbookDialog({
   const [workspace, setWorkspace] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [made, setMade] = useState<{ id: string } | null>(null);
+  const [made, setMade] = useState<RunbookMade | null>(null);
   useEffect(() => {
     api<Workspace[]>("/workspaces")
       .then(setWorkspaces)
@@ -494,7 +525,7 @@ export function RunbookDialog({
     setError("");
     try {
       setMade(
-        await api<{ id: string }>(`/docs/pages/${page.id}/runbook`, "POST", {
+        await api<RunbookMade>(`/docs/pages/${page.id}/runbook`, "POST", {
           name: name.trim(),
           workspaceId: workspace,
         }),
@@ -516,11 +547,24 @@ export function RunbookDialog({
               run it.
             </p>
           </Notice>
+          {made.cut.length > 0 && (
+            <Notice state="bad">
+              <p>A Runbook could not hold everything on this page. Left out:</p>
+              <ul>
+                {made.cut.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </Notice>
+          )}
           <div className="form-actions">
             <button type="button" onClick={onClose}>
               Close
             </button>
-            <a className="button primary" href={`#runbook/${made.id}/steps`}>
+            <a
+              className="button primary"
+              href={`#runbook/${made.runbook.id}/steps`}
+            >
               Open Runbook
             </a>
           </div>
@@ -528,10 +572,11 @@ export function RunbookDialog({
       ) : (
         <>
           <p className="help-text">
-            Headings start sections, list items become instructions and task
-            items become checks. Text under a heading with no list becomes one
-            instruction. This page has {steps} list{" "}
-            {steps === 1 ? "item" : "items"}.
+            Headings start sections, list items become steps and task items
+            become checks. All other text goes into the step it follows; text
+            under a heading before any list becomes a step of its own. Nothing
+            is left out unless a Runbook cannot hold it, and then you are told
+            what. This page has {steps} list {steps === 1 ? "item" : "items"}.
           </p>
           <Field label="Name" required>
             <input

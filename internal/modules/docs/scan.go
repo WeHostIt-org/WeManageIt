@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
@@ -91,14 +93,21 @@ func installAdmin(ctx context.Context) bool {
 }
 
 // scanner is the installation's scanner: its address ("" for none) and the
-// largest file it scans.
-func (m *Module) scanner(ctx context.Context) (string, int) {
+// largest file it scans. It is the platform's setting, so it is read as the
+// platform: inside a tenant the row is not visible otherwise, and every
+// tenant uses the installation's scanner. An error means it could not be
+// read (no settings saved yet is no scanner, not an error).
+func (m *Module) scanner(ctx context.Context) (string, int, error) {
 	var addr string
 	var maxMB int
-	if err := m.DB.QueryRow(ctx, `SELECT scanner_address,scanner_max_mb FROM docs_settings WHERE tenant_id=$1`, int64(tenant.Platform)).Scan(&addr, &maxMB); err != nil {
-		return "", 25
+	err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT scanner_address,scanner_max_mb FROM docs_settings WHERE tenant_id=$1`, int64(tenant.Platform)).Scan(&addr, &maxMB)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", 25, nil
 	}
-	return addr, maxMB
+	if err != nil {
+		return "", 25, err
+	}
+	return addr, maxMB, nil
 }
 
 // scanTimeout bounds a scan.

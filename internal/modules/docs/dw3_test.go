@@ -117,8 +117,8 @@ func liveBody(refs ...string) string {
 }
 
 func TestLiveBlockParsing(t *testing.T) {
-	got := liveBlocks("```live\nasset a1\n```\n~~~~ live\n\n runbook   r-2 \n~~~~\n```go\nlive x\n```\n    ```live\n    asset indented\n    ```\n```live\nnot three words here\n```")
-	want := []LiveRef{{"asset", "a1"}, {"runbook", "r-2"}, {}}
+	got := liveBlocks("```live\nasset a1\n```\n~~~~ live\nrunbook   r-2 \n~~~~\n```go\nlive x\n```\n    ```live\n    asset indented\n    ```\n```live\nnot three words here\n```")
+	want := []LiveRef{{"asset", "a1"}, {"runbook", "r-2"}}
 	if len(got) != len(want) {
 		t.Fatalf("blocks %+v", got)
 	}
@@ -126,21 +126,6 @@ func TestLiveBlockParsing(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("block %d: %+v, want %+v", i, got[i], want[i])
 		}
-	}
-	if checkLiveBlocks(liveBody("asset a1", "slo s-1")) != nil {
-		t.Fatal("good blocks refused")
-	}
-	for _, bad := range []string{liveBody("secret a1"), liveBody("asset ../etc"), liveBody("asset"), liveBody("asset a1 extra")} {
-		if checkLiveBlocks(bad) == nil {
-			t.Fatalf("refused nothing in %q", bad)
-		}
-	}
-	many := make([]string, maxLiveBlocks+1)
-	for i := range many {
-		many[i] = "asset a1"
-	}
-	if checkLiveBlocks(liveBody(many...)) == nil {
-		t.Fatal("too many blocks accepted")
 	}
 	for k := range liveKinds {
 		if LivePublic(k) {
@@ -233,8 +218,10 @@ func TestLiveBlocksAsReader(t *testing.T) {
 	for i := range manyRefs {
 		manyRefs[i] = "asset asset-1"
 	}
-	h.call(root, "POST", "/api/docs/pages", map[string]any{"spaceId": s.ID, "title": "Too Many", "body": liveBody(manyRefs...)}, 400)
-	h.call(root, "PUT", "/api/docs/pages/"+p.ID, map[string]any{"title": "Shop", "body": liveBody("secret thing"), "baseRevision": p.Revision}, 400)
+	// A page is never refused for its blocks: past the first maxLiveBlocks,
+	// or not a kind and an ID, they are code.
+	h.call(root, "POST", "/api/docs/pages", map[string]any{"spaceId": s.ID, "title": "Too Many", "body": liveBody(manyRefs...)}, 201)
+	h.call(root, "PUT", "/api/docs/pages/"+p.ID, map[string]any{"title": "Shop", "body": liveBody("secret thing"), "baseRevision": p.Revision}, 200)
 }
 
 // TestLiveCache: answers are kept per reader, never shared, so a second
@@ -245,7 +232,7 @@ func TestLiveCache(t *testing.T) {
 	root := h.person("root", "admin", "1")
 	ann := h.person("ann", "operator", "1")
 	f.allow("/api/inventory/assets/asset-1", root.id)
-	cards = &liveCache{entries: map[string]liveEntry{}}
+	cards = newLiveCache()
 	in := LiveInput{Blocks: []LiveRef{{"asset", "asset-1"}}}
 	for i := 0; i < 3; i++ {
 		h.call(root, "POST", "/api/docs/live", in, 200)
@@ -272,19 +259,21 @@ func TestRunFromPage(t *testing.T) {
 	f.allow("/api/runbooks/rb-1", ann.id)
 	f.allow("/api/runbooks/rb-2", ann.id)
 	f.allow("/api/actions/act-1", root.id)
-	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Kind: "runbook", Ref: "rb-1", Version: 2}, 400)
-	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Kind: "asset", Ref: "asset-1", Version: 1, Confirm: true}, 400)
-	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Kind: "runbook", Ref: "rb-1", Version: 1, Confirm: true}, 409)
-	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Kind: "runbook", Ref: "rb-2", Version: 1, Confirm: true}, 404)
-	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Kind: "action", Ref: "act-1", Version: 3, Confirm: true}, 404)
+	s := decode[Space](t, h.call(root, "POST", "/api/docs/spaces", map[string]any{"name": "Ops", "visibility": "internal"}, 201))
+	pg := newPage(h, root, s.ID, "", "Ops", liveBody("runbook rb-1", "runbook rb-2", "action act-1")).ID
+	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "runbook", Ref: "rb-1", Version: 2}, 400)
+	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "asset", Ref: "asset-1", Version: 1, Confirm: true}, 400)
+	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "runbook", Ref: "rb-1", Version: 1, Confirm: true}, 409)
+	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "runbook", Ref: "rb-2", Version: 1, Confirm: true}, 404)
+	h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "action", Ref: "act-1", Version: 3, Confirm: true}, 404)
 	if len(f.runs) != 0 {
 		t.Fatalf("ran %v", f.runs)
 	}
-	res := decode[LiveRunResult](t, h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Kind: "runbook", Ref: "rb-1", Version: 2, Confirm: true}, 200))
+	res := decode[LiveRunResult](t, h.call(ann, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "runbook", Ref: "rb-1", Version: 2, Confirm: true}, 200))
 	if res.Status != 202 || len(f.runs) != 1 || f.runs[0]["user"] != ann.id || f.runs[0]["path"] != "/api/runbooks/rb-1/runs" {
 		t.Fatalf("run %+v %v", res, f.runs)
 	}
-	h.call(root, "POST", "/api/docs/live/run", LiveRunInput{Kind: "action", Ref: "act-1", Version: 3, Confirm: true}, 200)
+	h.call(root, "POST", "/api/docs/live/run", LiveRunInput{Page: pg, Kind: "action", Ref: "act-1", Version: 3, Confirm: true}, 200)
 	body := f.runs[1]["body"].(map[string]any)
 	if body["version"] != float64(3) || body["arguments"] != nil {
 		t.Fatalf("action run body %v", body)

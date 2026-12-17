@@ -12,6 +12,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
@@ -155,23 +156,20 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
 		return
 	}
-	// Uploads held in memory at once share a server-wide budget: the bytes
-	// the body may take, twice (the copy a page shows is made from them).
-	held := limit + 1
-	if r.ContentLength > 0 {
-		held = r.ContentLength
-	}
-	held *= 2
-	wait, cancel := context.WithTimeout(ctx, uploadWait)
-	ok := uploads.take(wait, held)
-	cancel()
-	if !ok {
+	// Uploads held in memory at once share a server-wide budget, reserved
+	// as the bytes arrive (twice: the copy a page shows is made from them),
+	// never by the length a request claims; an upload slower than
+	// minUploadRate is ended.
+	data, held, err := readUpload(ctx, w, http.MaxBytesReader(w, r.Body, limit+1), limit)
+	defer uploads.less(held)
+	switch {
+	case errors.Is(err, errUploadBusy):
 		platform.Error(w, 503, "Docs is receiving many uploads at once; try again shortly")
 		return
-	}
-	defer uploads.give(held)
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit+1))
-	if err != nil || int64(len(data)) > limit {
+	case errors.Is(err, errUploadSlow):
+		platform.Error(w, 408, "The upload arrived too slowly; try again")
+		return
+	case err != nil || int64(len(data)) > limit:
 		platform.Error(w, 413, fmt.Sprintf("Attachments are at most %d MB, the limit set in Docs settings", limit>>20))
 		return
 	}
@@ -241,7 +239,18 @@ func (m *Module) upload(w http.ResponseWriter, r *http.Request) {
 		a.Kind, a.ContentType = "file", "application/octet-stream"
 	}
 	a.Size = len(data)
-	if addr, scanMax := m.scanner(ctx); addr != "" {
+	addr, scanMax, serr := m.scanner(ctx)
+	if serr != nil && st.ScannerRequired {
+		// Scanning is required and whether there is a scanner cannot be
+		// read: refused, never taken unscanned.
+		platform.Audit(m.DB, r, "docs.attachment.scan", p.ID, "failure")
+		platform.Error(w, 503, "The malware scanner setting could not be read, and Docs settings require every file to be checked; try again later")
+		return
+	}
+	if serr != nil {
+		a.Scan = "unscanned"
+	}
+	if addr != "" {
 		var found string
 		var err error
 		if len(data) > scanMax<<20 {
@@ -453,6 +462,63 @@ const (
 
 // uploads is the server's budget for uploads held in memory.
 var uploads = newBudget(uploadBudget, 0)
+
+// An upload reserves room in steps of uploadStep bytes as they arrive,
+// and must arrive at minUploadRate bytes a second at least, after
+// uploadGrace.
+var (
+	uploadStep    int64 = 256 << 10
+	minUploadRate       = 16 << 10
+	uploadGrace         = 10 * time.Second
+)
+
+var (
+	errUploadBusy = errors.New("upload budget full")
+	errUploadSlow = errors.New("upload too slow")
+)
+
+// readUpload reads an upload of at most limit bytes (one more is read, to
+// tell when it is larger), reserving the upload budget as the bytes
+// arrive. held is what it reserved, to give back whatever the outcome.
+func readUpload(ctx context.Context, w http.ResponseWriter, body io.Reader, limit int64) (data []byte, held int64, err error) {
+	rc := http.NewResponseController(w)
+	defer func() { _ = rc.SetReadDeadline(time.Time{}) }()
+	start := time.Now()
+	var buf bytes.Buffer
+	chunk := make([]byte, 32<<10)
+	for {
+		if int64(buf.Len()) > limit {
+			return nil, held, errors.New("too large")
+		}
+		if need := 2 * int64(buf.Len()+len(chunk)); need > held {
+			step := 2 * uploadStep
+			wait, cancel := context.WithTimeout(ctx, uploadWait)
+			ok := uploads.more(wait, step)
+			cancel()
+			if !ok {
+				return nil, held, errUploadBusy
+			}
+			held += step
+		}
+		deadline := start.Add(uploadGrace + time.Duration(float64(buf.Len()+len(chunk))/float64(minUploadRate)*float64(time.Second)))
+		_ = rc.SetReadDeadline(deadline)
+		n, rerr := body.Read(chunk)
+		buf.Write(chunk[:n])
+		if time.Now().After(deadline) {
+			return nil, held, errUploadSlow
+		}
+		if rerr == io.EOF {
+			return buf.Bytes(), held, nil
+		}
+		if rerr != nil {
+			var ne net.Error
+			if errors.As(rerr, &ne) && ne.Timeout() {
+				return nil, held, errUploadSlow
+			}
+			return nil, held, rerr
+		}
+	}
+}
 
 // mayDownload decides who may download an attachment of a page they may
 // read: never one a scan found something in; an unscanned one only the

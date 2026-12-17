@@ -433,8 +433,9 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 }
 
 // run snapshots the current script so later edits never change an accepted run.
-// runSource is where a run was started from: a dashboard panel.
-var runSource = regexp.MustCompile(`^dashboard:[A-Za-z0-9_-]{1,64}/panel:[A-Za-z0-9_.-]{1,64}$`)
+// runSource is where a run was started from: a dashboard panel, or a live
+// block on a Docs page (docs:<page ID>).
+var runSource = regexp.MustCompile(`^(dashboard:[A-Za-z0-9_-]{1,64}/panel:[A-Za-z0-9_.-]{1,64}|docs:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`)
 
 func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
@@ -455,16 +456,21 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Source != "" {
 		if !runSource.MatchString(in.Source) {
-			platform.Error(w, 400, "source is dashboard:<id>/panel:<id>")
+			platform.Error(w, 400, "source is dashboard:<id>/panel:<id> or docs:<page id>")
 			return
 		}
-		// A dashboard panel's Action button: record which panel asked.
-		platform.Audit(m.DB, r, "action.run.panel", a.ID+" "+in.Source, "requested")
+		// A dashboard panel's Action button or a Docs page's live block:
+		// record which asked.
+		what := "action.run.panel"
+		if strings.HasPrefix(in.Source, "docs:") {
+			what = "action.run.page"
+		}
+		platform.Audit(m.DB, r, what, a.ID+" "+in.Source, "requested")
 	}
 	p, err := runPayload(a.ID, a.Name, a.Runtime, a.Settings, a.Script, a.Arguments, a.Schema, in.Arguments)
 	if err == nil && onHosts(a.Runtime, a.Settings) {
 		// Only the deployed version runs on hosts, as a host run.
-		p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+		p.UserID, p.Version, p.Caps = platform.CurrentUser(r).ID, a.Version, platform.RunCapsFrom(r.Context())
 		m.startHost(w, r, a.WorkspaceID, p, "manual")
 		return
 	}
@@ -476,7 +482,7 @@ func (m *Module) run(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	p.UserID, p.Version = platform.CurrentUser(r).ID, a.Version
+	p.UserID, p.Version, p.Caps = platform.CurrentUser(r).ID, a.Version, platform.RunCapsFrom(r.Context())
 	m.startOrQueue(w, r, a.WorkspaceID, p, "Action: "+a.Name)
 }
 
