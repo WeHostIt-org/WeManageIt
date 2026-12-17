@@ -209,6 +209,11 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "IAC.md",
+          "label": "Infrastructure as code",
+          "pages": ["IaC overview", "IaC projects", "IaC runs", "IaC runners"]
+        },
+        {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
           "pages": [

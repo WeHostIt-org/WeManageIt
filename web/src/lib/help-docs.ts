@@ -18,6 +18,7 @@ export const helpTopics = {
   agents: { file: "AGENT-SETUP.md" },
   ai: { file: "AI.md" },
   "ai.assistant": { file: "AI-ASSISTANT.md" },
+  iac: { file: "IAC.md" },
   "ai.mcp": { file: "MCP.md" },
   alerts: { file: "ALERTS.md" },
   api: { file: "API-INTEGRATION.md" },

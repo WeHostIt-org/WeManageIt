@@ -53,6 +53,7 @@ import (
 	"wemanageit/internal/modules/gitops"
 	"wemanageit/internal/modules/health"
 	"wemanageit/internal/modules/hosts"
+	"wemanageit/internal/modules/iac"
 	"wemanageit/internal/modules/imports"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/instanceconfig"
@@ -2666,10 +2667,41 @@ var catalog = []route{
 	{"POST", "/api/remote/access/{id}/review", "Keep standing access after a review", "", "OK", "admin", 200, "Marks the grant confirmed now. Audited as remote.access.review."},
 	{"GET", "/api/remote/recording-settings", "Read the recording settings", "", "RemoteRecordingSettings", "admin", 200, "Administrators by their own role."},
 	{"PUT", "/api/remote/recording-settings", "Save the recording settings", "RemoteRecordingSettings", "RemoteRecordingSettings", "admin", 200, "mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings."},
+	{"GET", "/api/iac/overview", "Read the infrastructure-as-code overview", "", "IacOverview", "admin", 200, "Counts and the newest runs of the projects the caller may see. Needs an iac right or administrator."},
+	{"GET", "/api/iac/projects", "List infrastructure-as-code projects", "", "IacProject[]", "admin", 200, "Projects the caller may see, with their environments and newest run. A project with an access list shows only to the people and groups on it (and instance administrators)."},
+	{"POST", "/api/iac/projects", "Create an infrastructure-as-code project", "IacProjectInput", "IacProject", "admin", 201, "repositoryId is a saved Git repository, fetched with its own account; path a folder in it; imageId a runner image. access lists user:<id> or group:<id>; empty shows it to everyone with an iac right. Audited as iac.project.create."},
+	{"GET", "/api/iac/projects/{id}", "Read an infrastructure-as-code project", "", "IacProject", "admin", 200, "404 for a project the caller may not see. Sensitive variable values are never returned."},
+	{"PUT", "/api/iac/projects/{id}", "Update an infrastructure-as-code project", "IacProjectInput", "IacProject", "admin", 200, "Current version required; 409 when it changed."},
+	{"DELETE", "/api/iac/projects/{id}", "Remove an infrastructure-as-code project", "", "OK", "admin", 200, "Removes its environments, variables, runs and plan files. 409 while a run is going or being cleaned up."},
+	{"POST", "/api/iac/projects/{id}/webhook", "Set or turn off an infrastructure-as-code webhook", "IacWebhookInput", "IacWebhookSecret", "admin", 200, "Returns a new secret once, for POST /hooks/iac/{id} (GitLab token or HMAC signature, as the repository's provider uses); webhook runs act as the caller. off turns the webhook off. Merge request plans are always untrusted until approved; push plans run only when the pushed commit is the branch's head at the Git host; a repeated delivery ID is ignored."},
+	{"POST", "/api/iac/projects/{id}/webhook/confirm", "Confirm an infrastructure-as-code webhook", "", "OK", "admin", 200, "Makes the caller the person webhook runs act as. A change to the project's repository, branch, folder, image, workspace, access list, triggers or environments pauses the webhook until someone who may plan the project and run on its runners confirms it."},
+	{"POST", "/api/iac/projects/{id}/environments", "Add an environment to a project", "IacEnvironmentInput", "IacEnvironment", "admin", 201, "runnerKind server (a Docker Server reached through its agent or over TLS; never Core's own host, even through an agent) or builder (a Build Runner pool); the caller needs execute rights on the Server, or every Server of the pool. network none or one an administrator allowed for plans on every Server it may run on (never a stack's); limits on CPU, memory, disk, processes and time. credentialId is a Runner Environment Variables Credential of the project's workspace the caller may use. A change pauses the project's webhook."},
+	{"PUT", "/api/iac/environments/{id}", "Update an environment", "IacEnvironmentInput", "IacEnvironment", "admin", 200, "Current version required."},
+	{"DELETE", "/api/iac/environments/{id}", "Remove an environment", "", "OK", "admin", 200, "409 while a run in it is going or being cleaned up."},
+	{"POST", "/api/iac/projects/{id}/variables", "Add a variable to a project", "IacVariableInput", "ID", "admin", 201, "kind terraform (TF_VAR_<name>) or env; source value or reference (a Shared Value's name or a bao:// reference the project's workspace may use; the caller must be a member of it, and the run's person is checked again at each run). Names that change how the run behaves (TF_*, WMI_*, LD_*, GIT_*, PATH, HOME, proxies) are refused. Sensitive values are write-only and masked in output."},
+	{"PUT", "/api/iac/variables/{id}", "Update a variable", "IacVariableInput", "OK", "admin", 200, "An empty value keeps a saved sensitive value."},
+	{"DELETE", "/api/iac/variables/{id}", "Remove a variable", "", "OK", "admin", 200, ""},
+	{"POST", "/api/iac/environments/{id}/plan", "Start a plan", "IacPlanInput", "IacRun", "admin", 202, "Queues a plan of the branch's newest commit, or of commit. Runs of one project run one at a time; the plan runs in a disposable, isolated container on the environment's runner and never applies. A commit not on the project's branch is planned untrusted. Needs execute rights on the runner. 429 when ten runs of the project already wait."},
+	{"GET", "/api/iac/runs", "List plan runs", "", "IacRun[]", "admin", 200, "Newest first, of the projects the caller may see; projectId narrows, limit 1–200 (50)."},
+	{"GET", "/api/iac/runs/{id}", "Read a plan run", "", "IacRunDetail", "admin", 200, "With its output (secrets masked) and resource changes (sensitive values replaced). 404 for a run of a project the caller may not see."},
+	{"GET", "/api/iac/runs/{id}/review", "Review a merge request plan's commit", "", "IacReview", "admin", 200, "What an untrusted merge request plan's commit changes against the project's branch: every changed file, and the diff of configuration files and the project's folder (up to 512 KB). approvable says whether the caller may approve it."},
+	{"POST", "/api/iac/runs/{id}/approve", "Approve a merge request plan's commit", "IacApproveInput", "IacRun", "admin", 202, "Needs a recent sign-in, the right to plan the project, execute rights on the runner and use of the environment's Credential. commit must be the reviewed commit (409 otherwise). Queues a plan of that commit with Credentials, acting as the approver; a new commit needs a new approval. Audited as iac.plan.approve."},
+	{"POST", "/api/iac/runs/{id}/cancel", "Stop a plan run", "", "OK", "admin", 200, "409 when it has ended. A running plan's container is removed."},
+	{"GET", "/api/iac/runs/{id}/plan-file", "Download a plan file", "", "File", "admin", 200, "The sealed plan file while it is kept (Settings: 1–168 hours). It can hold secret values: needs Download plan files (iac.plan_files) and is audited as iac.plan_file.download."},
+	{"GET", "/api/iac/runner-images", "List runner images", "", "IacRunnerImage[]", "admin", 200, "Tool images pinned by digest, with their licence (OpenTofu MPL-2.0; Terraform BUSL-1.1, an image you supply)."},
+	{"POST", "/api/iac/runner-images", "Add a runner image", "IacRunnerImageInput", "ID", "admin", 201, "image must name its digest (…@sha256:<64 hex>). tool tofu or terraform."},
+	{"PUT", "/api/iac/runner-images/{id}", "Update a runner image", "IacRunnerImageInput", "OK", "admin", 200, "403 when a project the caller cannot see uses it. A changed image needs approving again before runs with Credentials or secrets use it."},
+	{"DELETE", "/api/iac/runner-images/{id}", "Remove a runner image", "", "OK", "admin", 200, "409 while projects use it; 403 when a project the caller cannot see uses it."},
+	{"POST", "/api/iac/runner-images/{id}/approve", "Approve a runner image", "", "OK", "admin", 200, "Administrators only. Approves the image at its current digest for runs that get Credentials or secrets. Audited as iac.image.approve."},
+	{"GET", "/api/iac/networks", "List networks allowed for plans", "", "IacNetwork[]", "admin", 200, "Docker networks administrators allowed plans to join, by Server. untrusted ones are also given to untrusted plans."},
+	{"POST", "/api/iac/networks", "Allow a network for plans", "IacNetworkInput", "ID", "admin", 201, "Administrators only. The Server is asked first: host networks and networks of stacks or Compose projects are refused. Audited as iac.network.allow."},
+	{"DELETE", "/api/iac/networks/{id}", "Stop allowing a network for plans", "", "OK", "admin", 200, "Administrators only. Environments using it fail their next run until changed."},
+	{"POST", "/api/iac/runner-images/digest", "Look up an image's digest", "IacDigestInput", "IacDigest", "admin", 200, "Asks the image's registry for a tag's digest with the registry credentials of environmentId, so the image can be pinned. Needs execute rights on that Server."},
+	{"GET", "/api/iac/settings", "Read the infrastructure-as-code settings", "", "IacSettings", "admin", 200, ""},
+	{"PUT", "/api/iac/settings", "Save the infrastructure-as-code settings", "IacSettings", "IacSettings", "admin", 200, "planFileHours 1–168 (24), maxSourceMb 1–512 (64), maxFileMb 1–256 (16), maxFiles 10–200000 (20000), fetchMinutes 1–30 (5)."},
 }
 
 func Specification() schema { return specification(catalog) }
-
 func specification(routes []route) schema {
 	s := schemas()
 	paths := schema{}
@@ -3409,6 +3441,31 @@ func schemas() schema {
 	set("RemoteAccessRequest", "state", schema{"type": "string", "enum": []string{"pending", "approved", "rejected", "cancelled", "expired", "failed"}})
 	set("RemoteConnectionInput", "protocol", schema{"type": "string", "enum": []string{"ssh", "sftp", "rdp", "vnc", "telnet"}})
 	set("RemoteAccessInput", "scope", schema{"type": "string", "enum": []string{"connection", "folder"}})
+	s["IacOverview"] = typed(iac.Overview{})
+	s["IacProject"] = typed(iac.Project{})
+	s["IacProjectInput"] = required(typed(iac.ProjectInput{}), "name", "repositoryId", "imageId")
+	s["IacEnvironment"] = typed(iac.Environment{})
+	s["IacEnvironmentInput"] = required(typed(iac.EnvironmentInput{}), "name", "runnerKind", "runnerId")
+	set("IacEnvironmentInput", "runnerKind", schema{"type": "string", "enum": []string{"server", "builder"}})
+	set("IacEnvironmentInput", "backend", schema{"type": "string", "enum": []string{"repository", "none"}})
+	s["IacVariableInput"] = required(typed(iac.VariableInput{}), "name", "kind", "source")
+	set("IacVariableInput", "kind", schema{"type": "string", "enum": []string{"terraform", "env"}})
+	set("IacVariableInput", "source", schema{"type": "string", "enum": []string{"value", "reference"}})
+	s["IacRun"] = typed(iac.Run{})
+	s["IacRunDetail"] = typed(iac.RunDetail{})
+	s["IacRunnerImage"] = typed(iac.RunnerImage{})
+	s["IacRunnerImageInput"] = required(typed(iac.RunnerImageInput{}), "name", "tool", "image")
+	set("IacRunnerImageInput", "tool", schema{"type": "string", "enum": []string{"tofu", "terraform"}})
+	s["IacSettings"] = typed(iac.Settings{})
+	s["IacPlanInput"] = fields("commit")
+	s["IacWebhookInput"] = fields("off:bool")
+	s["IacWebhookSecret"] = fields("secret path")
+	s["IacDigestInput"] = required(fields("image environmentId"), "image", "environmentId")
+	s["IacDigest"] = fields("image digest")
+	s["IacReview"] = typed(iac.Review{})
+	s["IacApproveInput"] = required(fields("commit"), "commit")
+	s["IacNetwork"] = typed(iac.Network{})
+	s["IacNetworkInput"] = required(typed(iac.NetworkInput{}), "environmentId", "name")
 	set("WebSocketReply", "body", schema{})
 	return s
 }

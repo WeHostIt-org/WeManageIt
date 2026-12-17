@@ -217,6 +217,21 @@ wmi access policies --json          # administrators
 
 - **`wmi access request`** asks for time-boxed access to a connection an [access policy](REMOTE-ACCESS.md#access-policies) lets you request; it is answered in Approvals, never by you. **`wmi access break-glass`** does not give break-glass access: break-glass needs a recent sign-in in a browser or the desktop app, so the command points you there. Break-glass is audited, raises a critical alert and waits for a review.
 
+## Infrastructure as code
+
+```sh
+wmi iac projects                    # projects you may see, with environment IDs
+wmi iac plan <environment> --wait   # plan the branch's newest commit and print it
+wmi iac plan <environment> --commit <sha>
+wmi iac runs --project <project>
+wmi iac run <run>                   # output and resource changes, secrets masked
+wmi iac cancel <run>
+wmi iac images                      # runner images, licences and approval
+wmi iac review <run>                 # what a merge request plan's commit changes
+wmi iac networks                    # networks administrators allowed for plans
+```
+
+- **`wmi iac`** works like the [Infrastructure as code](IAC.md) pages and needs the same rights. Plans never apply. Approving a merge request's commit happens in the web app, after signing in again. Plan files are downloaded in the browser or with `wmi call` and the Download plan files right.
 ## Any API operation
 
 Every operation an API key may call is available under the same name as the Actions client method (`wmi.listEnvironments()` in a script is `wmi call listEnvironments`):

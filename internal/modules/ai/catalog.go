@@ -34,6 +34,7 @@ var categories = []Node{
 	{"remote-access", "Remote access"},
 	{"docs", "Docs"},
 	{"ai", "Artificial intelligence"},
+	{"iac", "Infrastructure as code"},
 }
 
 // pages are every workspace's pages.
@@ -209,9 +210,14 @@ var pages = []Node{
 	{"ai/ai-policy", "AI policy"},
 	{"ai/ai-usage", "AI usage"},
 	{"ai/ai-evaluations", "AI evaluations"},
+	{"iac/iac-overview", "IaC overview"},
+	{"iac/iac-projects", "IaC projects"},
+	{"iac/iac-runs", "IaC runs"},
+	{"iac/iac-runners", "IaC runners"},
 	{"overview/infrastructure-overview", "Infrastructure overview"},
 	{"overview/notifications-overview", "Notifications overview"},
 	{"overview/ai-overview", "AI overview"},
+	{"overview/iac-overview", "IaC overview"},
 }
 
 // tabs are tabs and sections of pages that rules may name on their own

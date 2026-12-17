@@ -153,6 +153,19 @@ func aiCredentialTypes() []Type {
 	return out
 }
 
+// RunnerCredentialType holds environment variables for infrastructure
+// plans (docs/IAC.md): provider settings and keys a plan's container
+// gets, never sent in a request by Core.
+const RunnerCredentialType = "iac_env"
+
+func runnerCredentialType() Type {
+	return Type{Name: RunnerCredentialType, Title: "Runner Environment Variables", Description: "Environment variables an infrastructure plan's container gets, such as a cloud provider's keys. Core never sends them in a request.",
+		Schema: object([]string{"variables", "notSecret"}, []string{"variables"}, map[string]*actions.Schema{
+			"variables": secret("Variables", "One NAME=value per line, such as AWS_ACCESS_KEY_ID=…. Names starting TF_, WMI_, LD_ or GIT_, and PATH, HOME and the proxy variables, are refused."),
+			"notSecret": str("Not Secret", "Names, separated by commas, whose values are not secret and may show in run output, such as AWS_REGION. Every other value is masked."),
+		})}
+}
+
 // SigningCredentialTypes are Credentials that Flow nodes sign or check
 // with in Core and that are never sent in a request: a JWT key (the JWT
 // node) and a TOTP secret (the TOTP node).
@@ -185,6 +198,7 @@ func signingCredentialTypes() []Type {
 func init() {
 	CredentialTypes = append(append(CredentialTypes, sshCredentialType()), aiCredentialTypes()...)
 	CredentialTypes = append(CredentialTypes, signingCredentialTypes()...)
+	CredentialTypes = append(CredentialTypes, runnerCredentialType())
 	for i := range CredentialTypes {
 		CredentialTypes[i].Credential = true
 	}
@@ -295,6 +309,44 @@ func ParseHeaders(s string) ([][2]string, error) {
 	return out, nil
 }
 
+// runnerVariableName is a variable name for a plan's container.
+var runnerVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+
+// checkRunnerVariables checks Runner Environment Variables when they are
+// saved, as internal/modules/iac checks them again for each run: NAME=value
+// lines, at most 100, none that changes how the tool or shell behaves.
+func checkRunnerVariables(text string) error {
+	n := 0
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(strings.TrimSuffix(line, "\r"))
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		name, _, ok := strings.Cut(line, "=")
+		if !ok || !runnerVariableName.MatchString(name) {
+			return errors.New("give one NAME=value per line")
+		}
+		upper := strings.ToUpper(name)
+		for _, p := range []string{"TF_", "WMI_", "LD_", "DYLD_", "GIT_", "TOFU_", "OPENTOFU_"} {
+			if strings.HasPrefix(upper, p) {
+				return fmt.Errorf("%s: names starting %s are reserved", name, p)
+			}
+		}
+		switch upper {
+		case "PATH", "HOME", "SHELL", "ENV", "BASH_ENV", "IFS", "PS4", "CDPATH", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY",
+			"SSL_CERT_FILE", "SSL_CERT_DIR", "CHECKPOINT_DISABLE", "TMPDIR", "USER", "PWD", "HOSTNAME":
+			return fmt.Errorf("%s is reserved", name)
+		}
+		if n++; n > 100 {
+			return errors.New("give at most 100 variables")
+		}
+	}
+	if n == 0 {
+		return errors.New("give at least one NAME=value")
+	}
+	return nil
+}
+
 // checkEndpoint checks an OAuth2 address: https, or http too for
 // administrators (a provider on a private network).
 func checkEndpoint(field, raw string, admin bool) error {
@@ -324,6 +376,12 @@ func checkCredential(kind string, v map[string]any, given map[string]any, admin 
 		}
 	}
 	switch kind {
+	case RunnerCredentialType:
+		if s, ok := literal("variables"); ok {
+			if err := checkRunnerVariables(s); err != nil {
+				return fmt.Errorf("variables: %w", err)
+			}
+		}
 	case "header_auth":
 		if s, ok := literal("headers"); ok {
 			if _, err := ParseHeaders(s); err != nil {

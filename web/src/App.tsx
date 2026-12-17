@@ -496,6 +496,10 @@ const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
 const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
 const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
+const IacOverview = lazy(() => import("./modules/iac/IacOverview"));
+const IacProjects = lazy(() => import("./modules/iac/IacProjects"));
+const IacRuns = lazy(() => import("./modules/iac/IacRuns"));
+const IacRunners = lazy(() => import("./modules/iac/IacRunners"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -730,6 +734,9 @@ export default function App() {
     // recoveryAccess: a person who is not an administrator holds a Recovery
     // right (docs/RECOVERY.md#rights).
     [recoveryAccess, setRecoveryAccess] = useState(false),
+    // iacAccess: a person who is not an administrator holds an
+    // infrastructure-as-code right (docs/IAC.md#rights).
+    [iacAccess, setIacAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -1289,6 +1296,13 @@ export default function App() {
     api("/recovery/overview")
       .then(() => setRecoveryAccess(true))
       .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
+  useEffect(() => {
+    setIacAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "iac")) return;
+    api("/iac/overview")
+      .then(() => setIacAccess(true))
+      .catch(() => setIacAccess(false));
   }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
@@ -2280,6 +2294,15 @@ export default function App() {
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
     // Recovery: administrators and holders of a Recovery right.
+    // Infrastructure as code: administrators and holders of an iac right.
+    ...(admin || iacAccess
+      ? ([
+          ["IaC overview", Gauge],
+          ["IaC projects", FileCode2],
+          ["IaC runs", History],
+          ["IaC runners", Cpu],
+        ] as typeof nav)
+      : []),
     ...(admin || recoveryAccess
       ? ([
           ["Recovery", LifeBuoy],
@@ -3013,6 +3036,16 @@ export default function App() {
                         encodeURIComponent(id);
                     }}
                   />
+                )}
+                {(admin || iacAccess) && page === "IaC overview" && (
+                  <IacOverview />
+                )}
+                {(admin || iacAccess) && page === "IaC projects" && (
+                  <IacProjects servers={docker} />
+                )}
+                {(admin || iacAccess) && page === "IaC runs" && <IacRuns />}
+                {(admin || iacAccess) && page === "IaC runners" && (
+                  <IacRunners servers={docker} admin={admin} />
                 )}
                 {page === "Session recordings" && (
                   <SessionRecordings admin={admin} />

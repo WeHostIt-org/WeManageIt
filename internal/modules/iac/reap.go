@@ -1,0 +1,118 @@
+package iac
+
+import (
+	"context"
+	"encoding/json"
+	"net/url"
+	"time"
+)
+
+// Reap finishes and cleans up after runs, across tenants:
+//
+//   - a run whose execution ended without finishing it (Core restarted
+//     while it ran, or it was cancelled before it started) is marked
+//     failed or cancelled;
+//   - a container a run left on its runner is removed, retried every
+//     minute until the runner answers;
+//   - plan files past their time are deleted.
+func (m *Module) Reap(ctx context.Context) {
+	if !m.reapMu.TryLock() {
+		return
+	}
+	defer m.reapMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs r SET state=CASE WHEN j.state='cancelled' THEN 'cancelled' ELSE 'failed' END,
+ error=CASE WHEN j.state='cancelled' THEN 'Stopped' WHEN j.interrupted THEN 'Interrupted: Core restarted while the plan ran. Nothing was changed; start the plan again.' ELSE 'The run ended without a plan' END,
+ finished_at=COALESCE(r.finished_at,now())
+ FROM jobs j WHERE j.id::text=r.job_id AND r.state IN ('queued','running') AND j.state NOT IN ('pending','running')`)
+	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state='failed',error='The run was never queued',finished_at=now()
+ WHERE state='queued' AND job_id='' AND created_at<now()-interval '10 minutes'`)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_plan_files WHERE expires_at<=now()`)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_deliveries WHERE received_at<now()-interval '7 days'`)
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.runner_environment,r.container FROM iac_runs r
+ WHERE NOT r.cleaned AND r.container<>'' AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running')) LIMIT 50`)
+	if err != nil {
+		return
+	}
+	type left struct{ run, env, container string }
+	var list []left
+	for rows.Next() {
+		var l left
+		if rows.Scan(&l.run, &l.env, &l.container) == nil {
+			list = append(list, l)
+		}
+	}
+	rows.Close()
+	// Outside calls happen with no transaction open.
+	for _, l := range list {
+		if m.Engine == nil {
+			return
+		}
+		e, err := m.Engine(ctx, l.env)
+		if err != nil {
+			continue
+		}
+		_, err = e.Call(ctx, "DELETE", "/containers/"+l.container+"?force=true&v=true", nil)
+		e.Close()
+		if err == nil || isMissing(err) {
+			_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET cleaned=true WHERE id=$1`, l.run)
+		}
+	}
+	m.reapByLabel(ctx)
+}
+
+// reapByLabel removes containers that carry a run's label on the runners
+// recent runs used, when that run is not going: one Core created but never
+// recorded (it stopped in between) is found this way too.
+func (m *Module) reapByLabel(ctx context.Context) {
+	if m.Engine == nil {
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT runner_environment FROM iac_runs WHERE runner_environment<>'' AND created_at>now()-interval '14 days' LIMIT 20`)
+	if err != nil {
+		return
+	}
+	var runners []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			runners = append(runners, id)
+		}
+	}
+	rows.Close()
+	filter := url.QueryEscape(`{"label":["` + runLabel + `"]}`)
+	for _, runner := range runners {
+		e, err := m.Engine(ctx, runner)
+		if err != nil {
+			continue
+		}
+		b, err := e.Call(ctx, "GET", "/containers/json?all=true&filters="+filter, nil)
+		var list []struct {
+			ID     string `json:"Id"`
+			Labels map[string]string
+		}
+		if err == nil && json.Unmarshal(b, &list) == nil {
+			for i, c := range list {
+				if i >= 200 {
+					break
+				}
+				run := c.Labels[runLabel]
+				var going bool
+				if uuidPattern.MatchString(run) {
+					_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_runs r WHERE r.id=$1 AND (r.state IN ('queued','running')
+ OR EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running'))))`, run).Scan(&going)
+				}
+				if going {
+					continue
+				}
+				if _, err := e.Call(ctx, "DELETE", "/containers/"+url.PathEscape(c.ID)+"?force=true&v=true", nil); err == nil || isMissing(err) {
+					if uuidPattern.MatchString(run) {
+						_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET cleaned=true WHERE id=$1`, run)
+					}
+				}
+			}
+		}
+		e.Close()
+	}
+}

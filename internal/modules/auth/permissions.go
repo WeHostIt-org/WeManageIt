@@ -254,6 +254,17 @@ var Rights = []Right{
 		match: []string{"PUT /api/ai/keys/{provider}", "POST /api/ai/keys/{id}/remove", "POST /api/ai/providers/{provider}/test", "GET /api/ai/providers/{provider}/models"}},
 	{Name: "ai.act", Label: "Act with AI", Description: "Let AI run operations for the person where the AI permission rules allow acting and the AI policy's act tier is on, always through an Approval. Without it AI only reads, explains and proposes."},
 	{Name: "ai.connect", Label: "Connect AI clients", Description: "Let the person connect AI clients (Claude, editors, agents) to WeManageIt for themselves: make AI keys on Connect a Client and approve OAuth clients. A client acts as the person, never with more than their rights, inside the tier and scopes chosen."},
+	{Name: "iac.read", Label: "Read infrastructure as code", Description: "Applies to the infrastructure-as-code projects its holder may see (every project without an access list, and those that list them or their groups): read projects, environments, variables (never a sensitive value), runner images, settings, runs, their output and resource changes with sensitive values masked. Not plan files.",
+		match: iacReads()},
+	{Name: "iac.plan", Label: "Run infrastructure plans", Description: "Applies to the environments of the projects its holder may see: start plans and stop them. Plans run in a disposable container on the environment's runner and change nothing; the environment's Credential is used as the person who starts the plan, so they also need use access to it.",
+		match: append(iacReads(), "POST /api/iac/environments/{id}/plan", "POST /api/iac/runs/{id}/cancel", "GET /api/iac/runs/{id}/review", "POST /api/iac/runs/{id}/approve")},
+	{Name: "iac.manage", Label: "Manage infrastructure as code", Description: "Applies to the projects its holder may see: create, change and remove projects, environments, variables and runner images, set webhooks and limits. Access lists may only keep their holder on them.",
+		match: append(iacReads(), "POST /api/iac/projects", "PUT /api/iac/projects/{id}", "DELETE /api/iac/projects/{id}", "POST /api/iac/projects/{id}/webhook", "POST /api/iac/projects/{id}/webhook/confirm",
+			"POST /api/iac/projects/{id}/environments", "PUT /api/iac/environments/{id}", "DELETE /api/iac/environments/{id}",
+			"POST /api/iac/projects/{id}/variables", "PUT /api/iac/variables/{id}", "DELETE /api/iac/variables/{id}",
+			"POST /api/iac/runner-images", "PUT /api/iac/runner-images/{id}", "DELETE /api/iac/runner-images/{id}", "POST /api/iac/runner-images/digest", "PUT /api/iac/settings")},
+	{Name: "iac.plan_files", Label: "Download plan files", Separated: true, Description: "Applies to runs of the projects its holder may see: download a run's sealed plan file while it is kept. Plan files can hold secret values, so every download is audited.",
+		match: []string{"GET /api/iac/runs/{id}/plan-file"}},
 	{Name: "restore.destructive", Label: "Destructive restores", Separated: true, Description: "Run reviewed restores that overwrite data, and restore from repositories.",
 		match: []string{"POST /api/backup-restores/{id}/run", "POST /api/backup-repositories/{id}/restore"}},
 	{Name: "backup.delete", Label: "Backup deletion", Separated: true, Description: "Delete database backups, snapshot records, repositories and repository keys.",
@@ -1150,4 +1161,10 @@ func principalsChecked(ctx context.Context, q querier, userID string) ([]string,
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// iacReads are the infrastructure-as-code reads every iac right includes,
+// so its holder can see what they act on.
+func iacReads() []string {
+	return []string{"GET /api/iac/overview", "GET /api/iac/projects", "GET /api/iac/projects/{id}", "GET /api/iac/runs", "GET /api/iac/runs/{id}", "GET /api/iac/runner-images", "GET /api/iac/settings", "GET /api/iac/networks"}
 }

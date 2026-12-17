@@ -1,0 +1,1244 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowLeft,
+  Check,
+  KeyRound,
+  Pencil,
+  Play,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
+import { api, message } from "../../lib/api";
+import { poll } from "../../lib/poll";
+import { confirmAction } from "../../components/ConfirmDialog";
+import {
+  Badge,
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+  TableWrap,
+} from "../../components/ui";
+import {
+  createEnvironment,
+  createProject,
+  confirmWebhook,
+  createVariable,
+  loadImages,
+  loadProject,
+  loadProjects,
+  removeEnvironment,
+  removeProject,
+  removeVariable,
+  setWebhook,
+  startPlan,
+  stateLabel,
+  summaryText,
+  updateEnvironment,
+  updateProject,
+  updateVariable,
+  type Environment,
+  type EnvironmentInput,
+  type Project,
+  type ProjectInput,
+  type RunnerImage,
+  type Variable,
+  type VariableInput,
+} from "./api";
+import type { RunnerServer } from "./IacRunners";
+import { runLink } from "./RunTable";
+import "./iac.css";
+
+type Option = { id: string; name: string; type?: string };
+
+/** list reads a picker's options; people who may not list them type an ID. */
+async function list(path: string): Promise<Option[] | null> {
+  try {
+    return await api<Option[]>(path);
+  } catch {
+    return null;
+  }
+}
+
+const lines = (s: string) =>
+  s
+    .split(/[\n,]/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+/** IacProjects lists infrastructure-as-code projects and opens one: its
+ * environments (where and how plans run), variables and webhook. */
+export default function IacProjects({ servers }: { servers: RunnerServer[] }) {
+  const [projects, setProjects] = useState<Project[] | null>(null),
+    [open, setOpen] = useState(""),
+    [creating, setCreating] = useState(false),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setProjects(await loadProjects());
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+    return poll(load, 20000);
+  }, []);
+  if (open)
+    return (
+      <ProjectView
+        id={open}
+        servers={servers}
+        onBack={() => {
+          setOpen("");
+          void load();
+        }}
+      />
+    );
+  return (
+    <section className="iac-page">
+      <SectionTitle
+        helpDoc="iac"
+        eyebrow="INFRASTRUCTURE AS CODE"
+        title="IaC Projects"
+        description="A Git repository, the folder of its configuration and the environments its plans run in."
+        action={
+          <span className="iac-actions">
+            <button onClick={() => void load()}>
+              <RefreshCw size={16} />
+              Refresh
+            </button>
+            <button className="primary" onClick={() => setCreating(true)}>
+              <Plus size={16} />
+              New Project
+            </button>
+          </span>
+        }
+      />
+      <ErrorBox error={error} />
+      {projects === null ? (
+        !error && <p className="muted">Loading projects…</p>
+      ) : projects.length === 0 ? (
+        <Empty
+          title="No Projects"
+          action={
+            <button className="primary" onClick={() => setCreating(true)}>
+              <Plus size={16} />
+              New Project
+            </button>
+          }
+        >
+          A project plans the OpenTofu or Terraform configuration in a folder of
+          a Git repository. Add a runner image on IaC Runners first.
+        </Empty>
+      ) : (
+        <TableWrap label="Projects">
+          <table className="iac-table">
+            <thead>
+              <tr>
+                <th scope="col">Project</th>
+                <th scope="col">Environments</th>
+                <th scope="col">Newest Run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {projects.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <button
+                      className="link-button iac-name"
+                      onClick={() => setOpen(p.id)}
+                    >
+                      {p.name}
+                    </button>
+                    <small className="iac-sub">
+                      {p.repository} · {p.branch || "default branch"} · {p.path}
+                    </small>
+                  </td>
+                  <td>
+                    <span className="iac-tags">
+                      {(p.environments ?? []).map((e) => (
+                        <Badge key={e.id}>{e.name}</Badge>
+                      ))}
+                      {(p.environments ?? []).length === 0 && "None yet"}
+                    </span>
+                  </td>
+                  <td>
+                    {p.lastRun ? (
+                      <a href={runLink(p.lastRun.id)}>
+                        {stateLabel(p.lastRun.state)[0]}
+                        {p.lastRun.state === "planned" &&
+                          " · " + summaryText(p.lastRun.summary)}
+                      </a>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+      {creating && (
+        <ProjectForm
+          project={null}
+          onClose={() => setCreating(false)}
+          onSaved={(p) => {
+            setCreating(false);
+            setOpen(p.id);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ProjectView({
+  id,
+  servers,
+  onBack,
+}: {
+  id: string;
+  servers: RunnerServer[];
+  onBack: () => void;
+}) {
+  const [p, setP] = useState<Project | null>(null),
+    [editing, setEditing] = useState(false),
+    [env, setEnv] = useState<Environment | "new" | null>(null),
+    [variable, setVariable] = useState<Variable | "new" | null>(null),
+    [secret, setSecret] = useState<{ secret: string; path: string } | null>(
+      null,
+    ),
+    [notice, setNotice] = useState(""),
+    [error, setError] = useState("");
+  async function load() {
+    try {
+      setP(await loadProject(id));
+      setError("");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+  async function act(f: () => Promise<unknown>, done = "") {
+    try {
+      await f();
+      setNotice(done);
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function plan(e: Environment) {
+    try {
+      const run = await startPlan(e.id);
+      location.hash = runLink(run.id).slice(1);
+    } catch (err) {
+      setError(message(err));
+    }
+  }
+  async function remove() {
+    if (
+      !p ||
+      !(await confirmAction({
+        title: `Remove Project “${p.name}”?`,
+        body: "Its environments, variables, runs and plan files are removed. Infrastructure is not touched.",
+        confirmLabel: "Remove Project",
+        danger: true,
+      }))
+    )
+      return;
+    try {
+      await removeProject(p.id);
+      onBack();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  if (!p)
+    return (
+      <section className="iac-page">
+        <button onClick={onBack}>
+          <ArrowLeft size={16} />
+          All Projects
+        </button>
+        <ErrorBox error={error} />
+        {!error && <p className="muted">Loading project…</p>}
+      </section>
+    );
+  const envName = (envId: string) =>
+    envId ? (p.environments ?? []).find((e) => e.id === envId)?.name : "";
+  return (
+    <section className="iac-page">
+      <SectionTitle
+        helpDoc="iac"
+        eyebrow="IAC PROJECT"
+        title={p.name}
+        description={
+          p.description ||
+          `${p.repository} · ${p.branch || "default branch"} · ${p.path}`
+        }
+        action={
+          <span className="iac-actions">
+            <button onClick={onBack}>
+              <ArrowLeft size={16} />
+              All Projects
+            </button>
+            <button onClick={() => setEditing(true)}>
+              <Pencil size={16} />
+              Edit Project
+            </button>
+            <button onClick={() => void remove()}>
+              <Trash2 size={16} />
+              Remove
+            </button>
+          </span>
+        }
+      />
+      <ErrorBox error={error} />
+      {notice && <p role="status">{notice}</p>}
+      <div className="iac-section">
+        <header>
+          <h3>Environments</h3>
+          <button onClick={() => setEnv("new")}>
+            <Plus size={16} />
+            Add Environment
+          </button>
+        </header>
+        {(p.environments ?? []).length === 0 ? (
+          <p>
+            Add an environment to choose the runner, network, limits and
+            Credential its plans use.
+          </p>
+        ) : (
+          <TableWrap label="Environments">
+            <table className="iac-table">
+              <thead>
+                <tr>
+                  <th scope="col">Environment</th>
+                  <th scope="col">Runner</th>
+                  <th scope="col">Limits</th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(p.environments ?? []).map((e) => (
+                  <tr key={e.id}>
+                    <td>
+                      <strong className="iac-name">{e.name}</strong>
+                      <small className="iac-sub">
+                        {e.credentialId ? "Credential set" : "No Credential"}
+                        {e.workspaceName
+                          ? " · workspace " + e.workspaceName
+                          : ""}
+                      </small>
+                    </td>
+                    <td>
+                      {e.runnerName || e.runnerId}
+                      <small className="iac-sub">
+                        {e.network === "none"
+                          ? "No network"
+                          : "Network " + e.network}
+                      </small>
+                    </td>
+                    <td>
+                      <small className="iac-sub">
+                        {e.cpus} CPU · {e.memoryMb} MB · {e.timeoutMinutes} min
+                      </small>
+                    </td>
+                    <td>
+                      <span className="iac-actions">
+                        <button
+                          className="primary"
+                          onClick={() => void plan(e)}
+                          aria-label={`Start Plan in ${e.name}`}
+                        >
+                          <Play size={16} />
+                          Start Plan
+                        </button>
+                        <button
+                          onClick={() => setEnv(e)}
+                          aria-label={`Edit ${e.name}`}
+                        >
+                          <Pencil size={16} />
+                          Edit
+                        </button>
+                        <button
+                          aria-label={`Remove ${e.name}`}
+                          onClick={async () => {
+                            if (
+                              await confirmAction({
+                                title: `Remove Environment “${e.name}”?`,
+                                body: "Its runs stay in the run list until the project is removed.",
+                                confirmLabel: "Remove Environment",
+                                danger: true,
+                              })
+                            )
+                              void act(() => removeEnvironment(e.id));
+                          }}
+                        >
+                          <Trash2 size={16} />
+                          Remove
+                        </button>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
+      <div className="iac-section">
+        <header>
+          <h3>Variables</h3>
+          <button onClick={() => setVariable("new")}>
+            <Plus size={16} />
+            Add Variable
+          </button>
+        </header>
+        {(p.variables ?? []).length === 0 ? (
+          <p>
+            Terraform variables reach the plan as TF_VAR_name; environment
+            variables configure providers. Sensitive values are write-only and
+            masked in output.
+          </p>
+        ) : (
+          <TableWrap label="Variables">
+            <table className="iac-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Applies To</th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {(p.variables ?? []).map((v) => (
+                  <tr key={v.id}>
+                    <td>
+                      <code className="iac-name">{v.name}</code>
+                      <small className="iac-sub">
+                        {v.kind === "terraform"
+                          ? "Terraform variable"
+                          : "Environment variable"}
+                      </small>
+                    </td>
+                    <td>
+                      {v.source === "reference" ? (
+                        <code className="iac-name">{v.reference}</code>
+                      ) : v.sensitive ? (
+                        <Badge tone="neutral">
+                          {v.hasValue ? "Sensitive, Saved" : "Sensitive, Empty"}
+                        </Badge>
+                      ) : (
+                        <code className="iac-name">{v.value}</code>
+                      )}
+                    </td>
+                    <td>{envName(v.environmentId) || "All environments"}</td>
+                    <td>
+                      <span className="iac-actions">
+                        <button
+                          aria-label={`Edit ${v.name}`}
+                          onClick={() => setVariable(v)}
+                        >
+                          <Pencil size={16} />
+                          Edit
+                        </button>
+                        <button
+                          aria-label={`Remove ${v.name}`}
+                          onClick={async () => {
+                            if (
+                              await confirmAction({
+                                title: `Remove Variable “${v.name}”?`,
+                                confirmLabel: "Remove Variable",
+                                danger: true,
+                              })
+                            )
+                              void act(() => removeVariable(v.id));
+                          }}
+                        >
+                          <Trash2 size={16} />
+                          Remove
+                        </button>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
+      <div className="iac-section">
+        <header>
+          <h3>Webhook</h3>
+          <span className="iac-actions">
+            <button
+              onClick={async () => {
+                try {
+                  setSecret(await setWebhook(p.id));
+                  await load();
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+            >
+              <KeyRound size={16} />
+              {p.webhook ? "Set a New Secret" : "Set Webhook"}
+            </button>
+            {p.webhook && !p.webhookOwner && (
+              <button
+                className="primary"
+                onClick={() =>
+                  void act(() => confirmWebhook(p.id), "Webhook confirmed.")
+                }
+              >
+                <Check size={16} />
+                Confirm Webhook
+              </button>
+            )}
+            {p.webhook && (
+              <button
+                onClick={() =>
+                  void act(() => setWebhook(p.id, true), "Webhook turned off.")
+                }
+              >
+                Turn Off
+              </button>
+            )}
+          </span>
+        </header>
+        <p>
+          {!p.webhook
+            ? "Off."
+            : p.webhookOwner
+              ? `On. Plans it starts act as ${p.webhookOwner}, checked again at each delivery.`
+              : "Paused: the project changed since the webhook was confirmed. Confirm it to plan as you."}{" "}
+          {p.pushPlans ? "Pushes to the branch start plans. " : ""}
+          {p.mergeRequestPlans
+            ? "Merge requests to the branch start plans" +
+              (p.forkPlans ? ", forks included" : "") +
+              "; they run without Credentials or secrets until someone reviews and approves the commit."
+            : ""}
+        </p>
+      </div>
+      {secret && (
+        <Modal title="Webhook Secret" onClose={() => setSecret(null)}>
+          <div className="iac-secret">
+            <p>
+              Add a webhook to the repository with this address and secret. The
+              secret is shown only now.
+            </p>
+            <Field label="Address">
+              <code>{location.origin + secret.path}</code>
+            </Field>
+            <Field label="Secret">
+              <code>{secret.secret}</code>
+            </Field>
+            <div className="iac-actions">
+              <button className="primary" onClick={() => setSecret(null)}>
+                Done
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {editing && (
+        <ProjectForm
+          project={p}
+          onClose={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            void load();
+          }}
+        />
+      )}
+      {env && (
+        <EnvironmentForm
+          project={p}
+          env={env === "new" ? null : env}
+          servers={servers}
+          onClose={() => setEnv(null)}
+          onSaved={() => {
+            setEnv(null);
+            void load();
+          }}
+        />
+      )}
+      {variable && (
+        <VariableForm
+          project={p}
+          variable={variable === "new" ? null : variable}
+          onClose={() => setVariable(null)}
+          onSaved={() => {
+            setVariable(null);
+            void load();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function ProjectForm({
+  project,
+  onClose,
+  onSaved,
+}: {
+  project: Project | null;
+  onClose: () => void;
+  onSaved: (p: Project) => void;
+}) {
+  const [form, setForm] = useState<ProjectInput>({
+      name: project?.name ?? "",
+      description: project?.description ?? "",
+      repositoryId: project?.repositoryId ?? "",
+      branch: project?.branch ?? "",
+      path: project?.path ?? ".",
+      imageId: project?.imageId ?? "",
+      workspaceId: project?.workspaceId ?? "",
+      access: project?.access ?? [],
+      pushPlans: project?.pushPlans ?? true,
+      mergeRequestPlans: project?.mergeRequestPlans ?? true,
+      forkPlans: project?.forkPlans ?? false,
+      version: project?.version ?? 0,
+    }),
+    [repos, setRepos] = useState<Option[] | null>([]),
+    [images, setImages] = useState<RunnerImage[]>([]),
+    [workspaces, setWorkspaces] = useState<Option[] | null>([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    void list("/git/repositories").then(setRepos);
+    void list("/workspaces").then(setWorkspaces);
+    loadImages()
+      .then((i) => {
+        setImages(i);
+        setForm((f) => (f.imageId || !i[0] ? f : { ...f, imageId: i[0].id }));
+      })
+      .catch((e) => setError(message(e)));
+  }, []);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      onSaved(
+        project
+          ? await updateProject(project.id, form)
+          : await createProject(form),
+      );
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  const set = (patch: Partial<ProjectInput>) => setForm({ ...form, ...patch });
+  return (
+    <Modal
+      title={project ? "Edit Project" : "New Project"}
+      onClose={onClose}
+      wide
+    >
+      <form className="iac-form" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="iac-form-row">
+          <Field label="Name" required>
+            <input
+              required
+              maxLength={100}
+              value={form.name}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+          </Field>
+          <Field label="Runner Image" required>
+            <select
+              required
+              value={form.imageId}
+              onChange={(e) => set({ imageId: e.target.value })}
+            >
+              {images.length === 0 && <option value="">No images yet</option>}
+              {images.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="Description">
+          <input
+            maxLength={500}
+            value={form.description}
+            onChange={(e) => set({ description: e.target.value })}
+          />
+        </Field>
+        <div className="iac-form-row">
+          <Field
+            label="Repository"
+            required
+            hint="A saved Git repository; plans fetch it with its own account."
+          >
+            {repos === null ? (
+              <input
+                required
+                placeholder="Repository ID"
+                value={form.repositoryId}
+                onChange={(e) => set({ repositoryId: e.target.value.trim() })}
+              />
+            ) : (
+              <select
+                required
+                value={form.repositoryId}
+                onChange={(e) => set({ repositoryId: e.target.value })}
+              >
+                <option value="">Choose a repository</option>
+                {repos.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Branch" hint="Empty for the repository's own branch.">
+            <input
+              maxLength={200}
+              value={form.branch}
+              onChange={(e) => set({ branch: e.target.value.trim() })}
+            />
+          </Field>
+          <Field
+            label="Folder"
+            hint="The folder with the configuration and its .terraform.lock.hcl; . for the top."
+          >
+            <input
+              maxLength={300}
+              value={form.path}
+              onChange={(e) => set({ path: e.target.value.trim() })}
+            />
+          </Field>
+        </div>
+        <div className="iac-form-row">
+          <Field
+            label="Credentials Workspace"
+            hint="Environments use Credentials and Shared Values of this workspace."
+          >
+            {workspaces === null ? (
+              <input
+                placeholder="Workspace ID"
+                value={form.workspaceId}
+                onChange={(e) => set({ workspaceId: e.target.value.trim() })}
+              />
+            ) : (
+              <select
+                value={form.workspaceId}
+                onChange={(e) => set({ workspaceId: e.target.value })}
+              >
+                <option value="">None</option>
+                {workspaces.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field
+            label="Access"
+            hint="user:<id> or group:<id>, one per line. Empty: everyone with an IaC right sees it."
+          >
+            <textarea
+              rows={3}
+              value={form.access.join("\n")}
+              onChange={(e) => set({ access: lines(e.target.value) })}
+            />
+          </Field>
+        </div>
+        <fieldset className="iac-form">
+          <legend>Webhook Plans</legend>
+          <label className="iac-check">
+            <input
+              type="checkbox"
+              checked={form.pushPlans}
+              onChange={(e) => set({ pushPlans: e.target.checked })}
+            />
+            <span>Plan Pushes to the Branch</span>
+          </label>
+          <label className="iac-check">
+            <input
+              type="checkbox"
+              checked={form.mergeRequestPlans}
+              onChange={(e) => set({ mergeRequestPlans: e.target.checked })}
+            />
+            <span>Plan Merge Requests to the Branch</span>
+          </label>
+          <label className="iac-check">
+            <input
+              type="checkbox"
+              checked={form.forkPlans}
+              onChange={(e) => set({ forkPlans: e.target.checked })}
+            />
+            <span>
+              Plan Merge Requests From Forks (Always Without Credentials)
+            </span>
+          </label>
+          <p>
+            Merge request plans always run without Credentials or secrets. To
+            plan one with them, review its commit on the run and approve it.
+          </p>
+        </fieldset>
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            {project ? "Save Project" : "Create Project"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function EnvironmentForm({
+  project,
+  env,
+  servers,
+  onClose,
+  onSaved,
+}: {
+  project: Project;
+  env: Environment | null;
+  servers: RunnerServer[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState<EnvironmentInput>(
+      env ?? {
+        name: "",
+        runnerKind: "server",
+        runnerId: servers[0]?.id ?? "",
+        network: "none",
+        proxyUrl: "",
+        cpus: 1,
+        memoryMb: 2048,
+        diskMb: 4096,
+        pids: 512,
+        timeoutMinutes: 30,
+        diskQuota: false,
+        backend: "repository",
+        workspaceName: "",
+        credentialId: "",
+        version: 0,
+      },
+    ),
+    [builders, setBuilders] = useState<Option[] | null>([]),
+    [credentials, setCredentials] = useState<Option[] | null>([]),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    void list("/builders").then(setBuilders);
+    if (project.workspaceId)
+      void list(
+        "/connection-resources?workspaceId=" +
+          encodeURIComponent(project.workspaceId),
+      ).then((l) => setCredentials(l && l.filter((c) => c.type === "iac_env")));
+  }, [project.workspaceId]);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (env) await updateEnvironment(env.id, form);
+      else await createEnvironment(project.id, form);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  const set = (patch: Partial<EnvironmentInput>) =>
+    setForm({ ...form, ...patch });
+  const runners = form.runnerKind === "server" ? servers : builders;
+  const num =
+    (key: keyof EnvironmentInput) => (e: { target: { value: string } }) =>
+      set({ [key]: Number(e.target.value) });
+  return (
+    <Modal
+      title={env ? "Edit Environment" : "Add Environment"}
+      onClose={onClose}
+      wide
+    >
+      <form className="iac-form" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="iac-form-row">
+          <Field label="Name" required hint="Such as staging or production.">
+            <input
+              required
+              maxLength={60}
+              value={form.name}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+          </Field>
+          <Field label="Runs On" required>
+            <select
+              value={form.runnerKind}
+              onChange={(e) =>
+                set({
+                  runnerKind: e.target.value as EnvironmentInput["runnerKind"],
+                  runnerId: "",
+                })
+              }
+            >
+              <option value="server">A Docker Server</option>
+              <option value="builder">A Build Runner Pool</option>
+            </select>
+          </Field>
+          <Field
+            label="Runner"
+            required
+            hint="Reached through its agent or over TLS. Core's own Docker is never used."
+          >
+            {runners === null ? (
+              <input
+                required
+                placeholder="Runner ID"
+                value={form.runnerId}
+                onChange={(e) => set({ runnerId: e.target.value.trim() })}
+              />
+            ) : (
+              <select
+                required
+                value={form.runnerId}
+                onChange={(e) => set({ runnerId: e.target.value })}
+              >
+                <option value="">Choose a runner</option>
+                {runners.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+        <div className="iac-form-row">
+          <Field
+            label="Network"
+            hint="none (no outside access; providers and modules must be in the commit) or a network an administrator allowed for plans on the runner, under Runners. Untrusted plans get none unless the network is allowed for them."
+          >
+            <input
+              maxLength={64}
+              value={form.network}
+              onChange={(e) => set({ network: e.target.value.trim() })}
+            />
+          </Field>
+          <Field
+            label="Proxy"
+            hint="Optional http(s)://host:port the plan's downloads and provider calls go through."
+          >
+            <input
+              maxLength={300}
+              value={form.proxyUrl}
+              disabled={form.network === "none"}
+              onChange={(e) => set({ proxyUrl: e.target.value.trim() })}
+            />
+          </Field>
+        </div>
+        <div className="iac-form-row">
+          <Field label="CPUs" hint="0.25 to 16.">
+            <input
+              type="number"
+              min={0.25}
+              max={16}
+              step={0.25}
+              value={form.cpus}
+              onChange={num("cpus")}
+            />
+          </Field>
+          <Field label="Memory (MB)" hint="256 to 16,384.">
+            <input
+              type="number"
+              min={256}
+              max={16384}
+              value={form.memoryMb}
+              onChange={num("memoryMb")}
+            />
+          </Field>
+          <Field
+            label="Disk (MB)"
+            hint="256 to 51,200; the largest file a run writes."
+          >
+            <input
+              type="number"
+              min={256}
+              max={51200}
+              value={form.diskMb}
+              onChange={num("diskMb")}
+            />
+          </Field>
+          <Field label="Processes" hint="64 to 4,096.">
+            <input
+              type="number"
+              min={64}
+              max={4096}
+              value={form.pids}
+              onChange={num("pids")}
+            />
+          </Field>
+          <Field label="Time Limit (Minutes)" hint="1 to 240.">
+            <input
+              type="number"
+              min={1}
+              max={240}
+              value={form.timeoutMinutes}
+              onChange={num("timeoutMinutes")}
+            />
+          </Field>
+        </div>
+        <label className="iac-check">
+          <input
+            type="checkbox"
+            checked={form.diskQuota}
+            onChange={(e) => set({ diskQuota: e.target.checked })}
+          />
+          <span>
+            The Runner's Docker Supports Disk Quotas (overlay2 on XFS with
+            project quotas)
+          </span>
+        </label>
+        <div className="iac-form-row">
+          <Field
+            label="State"
+            hint="Use the repository's backend settings, or plan without a backend (local, empty state)."
+          >
+            <select
+              value={form.backend}
+              onChange={(e) =>
+                set({ backend: e.target.value as EnvironmentInput["backend"] })
+              }
+            >
+              <option value="repository">Repository's Backend</option>
+              <option value="none">No Backend</option>
+            </select>
+          </Field>
+          <Field
+            label="Tool Workspace"
+            hint="Optional OpenTofu or Terraform workspace."
+          >
+            <input
+              maxLength={90}
+              value={form.workspaceName}
+              onChange={(e) => set({ workspaceName: e.target.value.trim() })}
+            />
+          </Field>
+          <Field
+            label="Credential"
+            hint="A Runner Environment Variables Credential of the project's workspace; used as the person who starts the plan."
+          >
+            {credentials === null || !project.workspaceId ? (
+              <input
+                placeholder={
+                  project.workspaceId
+                    ? "Credential ID"
+                    : "Set the project's workspace first"
+                }
+                disabled={!project.workspaceId}
+                value={form.credentialId}
+                onChange={(e) => set({ credentialId: e.target.value.trim() })}
+              />
+            ) : (
+              <select
+                value={form.credentialId}
+                onChange={(e) => set({ credentialId: e.target.value })}
+              >
+                <option value="">None</option>
+                {credentials.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            {env ? "Save Environment" : "Add Environment"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function VariableForm({
+  project,
+  variable,
+  onClose,
+  onSaved,
+}: {
+  project: Project;
+  variable: Variable | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form, setForm] = useState<VariableInput>({
+      environmentId: variable?.environmentId ?? "",
+      name: variable?.name ?? "",
+      kind: variable?.kind ?? "terraform",
+      source: variable?.source ?? "value",
+      sensitive: variable?.sensitive ?? false,
+      value: variable && !variable.sensitive ? variable.value : "",
+      reference: variable?.reference ?? "",
+    }),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      if (variable) await updateVariable(variable.id, form);
+      else await createVariable(project.id, form);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  const set = (patch: Partial<VariableInput>) => setForm({ ...form, ...patch });
+  return (
+    <Modal
+      title={variable ? "Edit Variable" : "Add Variable"}
+      onClose={onClose}
+    >
+      <form className="iac-form" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <div className="iac-form-row">
+          <Field label="Kind">
+            <select
+              value={form.kind}
+              onChange={(e) =>
+                set({ kind: e.target.value as VariableInput["kind"] })
+              }
+            >
+              <option value="terraform">Terraform Variable</option>
+              <option value="env">Environment Variable</option>
+            </select>
+          </Field>
+          <Field
+            label="Name"
+            required
+            hint={
+              form.kind === "terraform"
+                ? "Reaches the plan as TF_VAR_name."
+                : "Names starting TF_, WMI_, LD_ or GIT_, PATH, HOME and proxies are refused."
+            }
+          >
+            <input
+              required
+              maxLength={128}
+              spellCheck={false}
+              value={form.name}
+              onChange={(e) => set({ name: e.target.value.trim() })}
+            />
+          </Field>
+        </div>
+        <div className="iac-form-row">
+          <Field label="Applies To">
+            <select
+              value={form.environmentId}
+              onChange={(e) => set({ environmentId: e.target.value })}
+            >
+              <option value="">All Environments</option>
+              {(project.environments ?? []).map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Source">
+            <select
+              value={form.source}
+              onChange={(e) =>
+                set({ source: e.target.value as VariableInput["source"] })
+              }
+            >
+              <option value="value">A Value</option>
+              <option value="reference">
+                A Shared Value or Secret Reference
+              </option>
+            </select>
+          </Field>
+        </div>
+        {form.source === "value" ? (
+          <Field
+            label="Value"
+            hint={
+              variable?.sensitive && variable.hasValue
+                ? "Leave empty to keep the saved value."
+                : undefined
+            }
+          >
+            <input
+              type={form.sensitive ? "password" : "text"}
+              autoComplete="off"
+              maxLength={65536}
+              value={form.value}
+              onChange={(e) => set({ value: e.target.value })}
+            />
+          </Field>
+        ) : (
+          <Field
+            label="Reference"
+            required
+            hint="A Shared Value's name or a bao:// reference the project's workspace may use; read each run."
+          >
+            <input
+              required
+              maxLength={500}
+              spellCheck={false}
+              value={form.reference}
+              onChange={(e) => set({ reference: e.target.value.trim() })}
+            />
+          </Field>
+        )}
+        <label className="iac-check">
+          <input
+            type="checkbox"
+            checked={form.sensitive}
+            onChange={(e) => set({ sensitive: e.target.checked })}
+          />
+          <span>
+            Sensitive: Write-Only, Masked in Output, Never Given to Untrusted
+            Plans
+          </span>
+        </label>
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy}>
+            {variable ? "Save Variable" : "Add Variable"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
