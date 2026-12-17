@@ -67,6 +67,8 @@ export type AssistantSettings = {
   turnTools: number;
   replyTokens: number;
   redactLocal: boolean;
+  maxRunningPerson: number;
+  maxRunningTotal: number;
   version: number;
   updatedBy?: string;
 };
@@ -77,6 +79,8 @@ export type AssistantPrefs = {
   shareContext: boolean;
   provider: string;
   model: string;
+  /** finishInBackground lets a reply go on when the page closes. */
+  finishInBackground: boolean;
 };
 export type GroupLimit = {
   groupId: string;
@@ -184,13 +188,50 @@ export function subscribe(l: () => void) {
 }
 
 let abort: AbortController | null = null;
+/** generation changes when the store is reset, so a reply from before the
+ * reset writes nothing into it. */
+let generation = 0;
+/** owner is the person the store belongs to. */
+let owner = "";
+
+/** resetAssistant forgets the conversation and ends the reply being read:
+ * on sign-out, when the session expires and when another person signs in.
+ * The server ends the turn itself when the session or the access ends. */
+export function resetAssistant() {
+  generation++;
+  abort?.abort();
+  abort = null;
+  set({
+    conversation: null,
+    draft: null,
+    running: false,
+    error: "",
+    announce: "",
+  });
+}
+
+/** bindAssistantUser gives the store to a person; a different person (or
+ * no one) starts from an empty store. */
+export function bindAssistantUser(id: string) {
+  if (id !== owner) {
+    if (owner !== "" || live.conversation || live.running) resetAssistant();
+    owner = id;
+  }
+}
+
+if (typeof window !== "undefined")
+  window.addEventListener("session-expired", () => {
+    owner = "";
+    resetAssistant();
+  });
 
 export async function openConversation(id: string) {
+  const gen = generation;
   try {
     const c = await api<Conversation>(`/ai/assistant/conversations/${id}`);
-    set({ conversation: c, error: "" });
+    if (gen === generation) set({ conversation: c, error: "" });
   } catch (e) {
-    set({ error: message(e) });
+    if (gen === generation) set({ error: message(e) });
   }
 }
 
@@ -250,7 +291,9 @@ export async function send(
     },
     announce: "Writing a reply",
   });
-  abort = new AbortController();
+  const gen = generation;
+  const mineAbort = new AbortController();
+  abort = mineAbort;
   try {
     const response = await fetch(
       `/api/ai/assistant/conversations/${conv.id}/messages`,
@@ -259,7 +302,7 @@ export async function send(
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
         body: JSON.stringify({ text, provider, model, context }),
-        signal: abort.signal,
+        signal: mineAbort.signal,
       },
     );
     if (!response.ok || !response.body) {
@@ -278,17 +321,22 @@ export async function send(
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });
+      if (gen !== generation) break;
       const { events, rest } = parseEvents(buffer);
       buffer = rest;
       events.forEach(apply);
     }
   } catch (e) {
-    if ((e as Error).name !== "AbortError")
+    if ((e as Error).name !== "AbortError" && gen === generation)
       set({ error: message(e), announce: "The reply failed" });
   } finally {
-    abort = null;
-    set({ running: false, draft: null });
-    await openConversation(conv.id);
+    // After a reset (sign-out, another person) nothing of this reply is
+    // written back.
+    if (gen === generation) {
+      abort = null;
+      set({ running: false, draft: null });
+      await openConversation(conv.id);
+    }
   }
 }
 

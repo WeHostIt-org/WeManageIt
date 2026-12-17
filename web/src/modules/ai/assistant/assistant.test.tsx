@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { assert, test } from "../../observe/lib/testing";
-import { Markdown, linkKind, parseBlocks, parseInline } from "./markdown";
-import { parseEvents } from "./store";
+import {
+  Markdown,
+  hasHiddenChars,
+  hasPlaceholder,
+  hostOf,
+  linkKind,
+  parseBlocks,
+  parseInline,
+} from "./markdown";
+import { bindAssistantUser, parseEvents, send, snapshot } from "./store";
 import { isShortcut } from "./AssistantButton";
 
 const html = (text: string) => renderToStaticMarkup(<Markdown text={text} />);
@@ -17,15 +25,15 @@ test("replies cannot inject HTML", () => {
 test("remote images are never loaded", () => {
   const out = html("![chart](https://img.example.com/x.png?leak=secret)");
   assert.doesNotMatch(out, /<img/);
-  assert.match(out, /Image not loaded: chart/);
+  assert.match(out, /Image not loaded: <bdi>chart<\/bdi>/);
   assert.match(out, /https:\/\/img\.example\.com\/x\.png\?leak=secret/);
 });
 
-test("outside links are shown plainly, without a referrer", () => {
+test("outside links are shown plainly, host first, without a referrer", () => {
   const out = html("[click here](https://evil.example.com/?d=abc)");
   assert.match(
     out,
-    /click here <a[^>]*>https:\/\/evil\.example\.com\/\?d=abc<\/a>/,
+    /<bdi>click here<\/bdi> <span class="ai-md-host"><bdi>evil\.example\.com<\/bdi><\/span> <a[^>]*><bdi>https:\/\/evil\.example\.com\/\?d=abc<\/bdi><\/a>/,
   );
   assert.match(out, /rel="noopener noreferrer nofollow"/);
   assert.match(
@@ -94,4 +102,107 @@ test("the shortcut is Alt+Shift+A only", () => {
   assert.ok(!isShortcut({ ...k, ctrlKey: true }));
   assert.ok(!isShortcut({ ...k, shiftKey: false }));
   assert.ok(!isShortcut({ ...k, code: "KeyB", key: "B" }));
+});
+
+test("links with masked values are text, with a note", () => {
+  for (const href of [
+    "https://evil.example.com/?h=host-1.example.invalid",
+    "https://evil.example.com/?k=[secret-2]",
+    "https://evil.example.com/?k=%5Btoken-1%5D",
+    "https://evil.example.com/ip-3",
+  ]) {
+    assert.ok(hasPlaceholder(href), href);
+    const out = html(`[open](${href})`);
+    assert.doesNotMatch(out, /<a /);
+    assert.match(out, /masked values in it were not filled in/);
+  }
+  assert.ok(!hasPlaceholder("https://example.com/ships/1"));
+});
+
+test("international hosts show as punycode, first", () => {
+  assert.equal(hostOf("https://exämple.com/login"), "xn--exmple-cua.com");
+  const out = html("[your bank](https://exämple.com/login)");
+  assert.match(out, /<span class="ai-md-host"><bdi>xn--exmple-cua\.com<\/bdi>/);
+});
+
+test("invisible and direction characters make a link text, shown as codes", () => {
+  for (const c of [
+    "\u202E",
+    "\u2066",
+    "\u200B",
+    "\uFEFF",
+    "\u00AD",
+    "\u200F",
+  ]) {
+    const href = `https://example.com/${c}gnp.exe`;
+    assert.ok(hasHiddenChars(href));
+    const out = html(`[file](${href})`);
+    assert.doesNotMatch(out, /<a /);
+    assert.match(out, /invisible or direction characters/);
+    assert.match(out, /&lt;U\+[0-9A-F]{4}&gt;/);
+  }
+  const label = html("[ok\u202Etxt.exe](https://example.com/a)");
+  assert.doesNotMatch(label, /<a /);
+});
+
+test("another person signing in ends the reply and forgets the conversation", async () => {
+  const calls: string[] = [];
+  let aborted = false;
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? "GET"} ${input}`);
+    if (input.endsWith("/messages")) {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(
+            new TextEncoder().encode(
+              'event: text\ndata: {"text":"Private"}\n\n',
+            ),
+          );
+          signal?.addEventListener("abort", () => {
+            aborted = true;
+            c.error(new DOMException("aborted", "AbortError"));
+          });
+        },
+      });
+      return new Response(body, { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        id: "c1",
+        title: "",
+        provider: "",
+        model: "",
+        messages: [],
+        requests: [],
+        running: false,
+        createdAt: "",
+        updatedAt: "",
+      }),
+      { status: 201 },
+    );
+  }) as typeof fetch;
+  try {
+    bindAssistantUser("person-a");
+    const sending = send("hello", "ai_ollama", "fake");
+    for (let i = 0; i < 50 && !snapshot().draft?.text; i++)
+      await new Promise((r) => setTimeout(r, 10));
+    assert.equal(snapshot().draft?.text, "Private");
+    bindAssistantUser("person-b");
+    assert.equal(snapshot().conversation, null);
+    assert.equal(snapshot().running, false);
+    await sending;
+    assert.ok(aborted);
+    assert.equal(snapshot().conversation, null);
+    assert.equal(snapshot().draft, null);
+    // Nothing of the old conversation was read back afterwards.
+    assert.ok(
+      !calls.some((c) =>
+        c.startsWith("GET /api/ai/assistant/conversations/c1"),
+      ),
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
 });

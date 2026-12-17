@@ -191,6 +191,7 @@ import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { AssistantButton } from "./modules/ai/assistant/AssistantButton";
+import { bindAssistantUser } from "./modules/ai/assistant/store";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
 import Auth from "./modules/auth/Auth";
 import { hasUnsaved, leave } from "./lib/leave-guard";
@@ -775,6 +776,9 @@ export default function App() {
   useEffect(() => {
     if (user) void loadDateTimePrefs();
   }, [user?.id]);
+  // The assistant's conversation and running reply belong to the person
+  // signed in: another person, or no one, starts from nothing.
+  useEffect(() => bindAssistantUser(user?.id ?? ""), [user?.id]);
   // Sections the person hid (lib/sections.ts). A sign-in on this page
   // reads them here; a page that opened signed in had them from /me.
   const sectionView = useSectionView();

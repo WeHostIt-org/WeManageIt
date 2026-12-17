@@ -252,6 +252,21 @@ function MySettings({
           When shared, the assistant gets the page's name and the item it shows,
           as data. You can change this for each message.
         </p>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={p.finishInBackground}
+            onChange={(e) =>
+              setP({ ...p, finishInBackground: e.target.checked })
+            }
+          />
+          Finish Replies When I Leave
+        </label>
+        <p className="help-text">
+          Off: a reply stops when you close the page or lose the connection. On:
+          it is written to the end and kept for when you come back. Signing out
+          always stops it.
+        </p>
         <Field label="Provider">
           <select
             value={p.provider}
@@ -455,6 +470,32 @@ function AdminSettings({
               }
             />
           </Field>
+          <Field label="Replies At Once Per Person">
+            <input
+              type="number"
+              min={1}
+              max={10}
+              value={s.maxRunningPerson}
+              onChange={(e) =>
+                setS({ ...s, maxRunningPerson: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <Field label="Replies At Once In The Instance">
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={s.maxRunningTotal}
+              onChange={(e) =>
+                setS({ ...s, maxRunningTotal: Number(e.target.value) })
+              }
+            />
+          </Field>
+          <p className="help-text">
+            A reply over these waits to be asked again. Limits below count
+            replies still being written.
+          </p>
           <label className="check">
             <input
               type="checkbox"

@@ -286,6 +286,17 @@
   font-family: var(--font-mono);
   font-size: var(--text-detail);
 }
+.ai-md-link {
+  unicode-bidi: isolate;
+}
+.ai-md-host {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ai-md-note {
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
 .ai-md-image {
   color: var(--secondary);
   font-style: italic;

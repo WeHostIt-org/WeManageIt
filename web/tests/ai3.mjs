@@ -34,7 +34,9 @@ const model = createServer((req, res) => {
       : [
           "Hello from the **fake model**. ",
           "See [Containers](#Containers) and ",
-          "![a chart](https://img.example.com/chart.png).",
+          "![a chart](https://img.example.com/chart.png). ",
+          "Read [the guide](https://exämple.com/guide) or ",
+          "[the report](https://evil.example.com/?h=host-1.example.invalid).",
         ];
     for (const p of pieces) {
       if (res.destroyed) return;
@@ -177,6 +179,13 @@ try {
   );
   await expect(log).toContainText("Image not loaded: a chart");
   await expect(log.locator("img")).toHaveCount(0);
+  // Outside links: the host first, as punycode; one holding a masked value
+  // is text with a note, not a link.
+  await expect(log.locator(".ai-md-host").first()).toHaveText(
+    "xn--exmple-cua.com",
+  );
+  await expect(log).toContainText("masked values in it were not filled in");
+  await expect(log.locator("a[href*='evil.example.com']")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
   await shoot(page, "ai-assistant");
 
@@ -238,6 +247,29 @@ try {
     if (width === 390) await shoot(page, "ai-assistant-panel");
     await page.keyboard.press("Escape");
   }
+  // Signing out forgets the conversation in this browser: the next
+  // person to sign in starts with an empty assistant.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await go(page, "Containers");
+  await fab.click();
+  await expect(panel).toContainText("Hello from the fake model.");
+  await page.keyboard.press("Escape");
+  await page.locator("summary[aria-label^='Account:']").click();
+  await page.getByRole("button", { name: "Sign Out" }).click();
+  await page.getByLabel(fieldLabel("Password")).waitFor();
+  await page.getByLabel(fieldLabel("Username")).fill("ai3-admin");
+  await page
+    .getByLabel(fieldLabel("Password"))
+    .fill("browser-ai3-password-2026");
+  await page.getByRole("button", { name: /^Sign In$/ }).click();
+  await page
+    .getByRole("heading", { name: "Operations Overview", exact: true })
+    .waitFor();
+  await go(page, "Containers");
+  await fab.click();
+  await expect(panel).toBeVisible();
+  await expect(panel).not.toContainText("Hello from the fake model.");
+  await page.keyboard.press("Escape");
   assert.deepEqual(outside, [], "a remote image was requested");
   assert.deepEqual(errors, []);
   console.log("AI assistant browser test passed");
