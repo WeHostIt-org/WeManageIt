@@ -341,6 +341,7 @@ func star(b []byte) {
 		b[i] = '*'
 	}
 }
+
 // castWriter writes events as an asciicast v2 stream: a JSON header, then
 // one JSON array per event. Bytes are turned into text per stream, with a
 // UTF-8 sequence cut between two events carried to the next.

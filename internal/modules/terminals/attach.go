@@ -262,6 +262,7 @@ func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check 
 		}
 	}
 }
+
 // ended reports whether the session finished. The state changes in the same
 // critical section that closes subscriber channels, so it is reliable there.
 func ended(s *session) bool {

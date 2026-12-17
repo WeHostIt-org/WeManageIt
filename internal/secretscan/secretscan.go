@@ -388,6 +388,7 @@ func MaskWith(text string, with func(m Match, value string) string) (string, int
 	b.WriteString(text[last:])
 	return b.String(), len(ms)
 }
+
 // anyMarker matches every masked value: [redacted], [redacted:kind] and
 // [redacted:kind:fingerprint].
 var anyMarker = regexp.MustCompile(`\[redacted(?::[a-z_]{2,20}(?::[0-9a-f]{24})?)?\]`)

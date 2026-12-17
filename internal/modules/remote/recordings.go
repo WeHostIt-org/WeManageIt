@@ -792,6 +792,7 @@ func (m *Module) serveCast(w http.ResponseWriter, r *http.Request, download bool
 	w.Header().Set("X-WMI-Recording-Chunks", strconv.Itoa(in.Chunks))
 	w.Header().Set("X-WMI-Recording-Status", in.Status)
 }
+
 // hold sets or clears a legal hold: a held recording is kept past
 // retention and cannot be removed.
 func (m *Module) hold(w http.ResponseWriter, r *http.Request) {

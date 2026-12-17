@@ -142,12 +142,12 @@ type App struct {
 	Credentials credentials.Service
 	Terminals   *terminals.Module
 	// Remote is Remote Access (docs/REMOTE-ACCESS.md).
-	Remote *remote.Module
-	Automation  *automation.Module
-	Updates     *updates.Module
-	Builds      *builds.Module
-	Backups     *backups.Module
-	Alerts      *alerts.Module
+	Remote     *remote.Module
+	Automation *automation.Module
+	Updates    *updates.Module
+	Builds     *builds.Module
+	Backups    *backups.Module
+	Alerts     *alerts.Module
 	// Websites edits and publishes connected websites.
 	Websites *websites.Module
 	// WebViews keeps people's boards of embedded web pages.
