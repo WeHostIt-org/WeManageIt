@@ -254,7 +254,10 @@ func (m *Module) applyChanges(ctx context.Context, run Run, step int, item PlanI
 		case "stack-pull":
 			t := Target{Kind: "stack", Name: c.Target, StackID: c.StackID, Services: c.Services}
 			st.pulled, st.changed = append(st.pulled, t), true
-			if err := m.Redeploy(ctx, env, t, true, out); err != nil {
+			w, done := pullOutput(ctx, out)
+			err := m.Redeploy(ctx, env, t, true, w)
+			done()
+			if err != nil {
 				return st, fmt.Errorf("Redeploying %s failed: %w", c.Target, err)
 			}
 		case "stack":
@@ -273,7 +276,10 @@ func (m *Module) applyChanges(ctx context.Context, run Run, step int, item PlanI
 				return st, fmt.Errorf("Saving %s failed: %w", c.Target, err)
 			}
 			st.stacks, st.changed = append(st.stacks, stackBackup{sf.ID, sf.Definition, sf.Version + 1, c.Services}), true
-			if err = m.Redeploy(ctx, env, Target{Kind: "stack", Name: c.Target, StackID: sf.ID, Services: c.Services}, true, out); err != nil {
+			w, done := pullOutput(ctx, out)
+			err = m.Redeploy(ctx, env, Target{Kind: "stack", Name: c.Target, StackID: sf.ID, Services: c.Services}, true, w)
+			done()
+			if err != nil {
 				return st, fmt.Errorf("Redeploying %s failed: %w", c.Target, err)
 			}
 		case "git":

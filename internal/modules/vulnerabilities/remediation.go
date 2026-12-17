@@ -320,8 +320,13 @@ func (m *Module) abandonRun(ctx context.Context, id string, steps []StepResult, 
 		}
 	}
 	raw, _ := json.Marshal(steps)
-	_, err := m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now(),steps=$2 WHERE id::text=$1 AND status IN ('queued','running')`, id, raw)
-	return err
+	tag, err := m.DB.Exec(ctx, `UPDATE vuln_runs SET status='failed',finished_at=now(),steps=$2 WHERE id::text=$1 AND status IN ('queued','running')`, id, raw)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	// Core refused to go on with the run: the audit trail says so, and why.
+	return platform.WriteAudit(context.WithoutCancel(ctx), m.DB, platform.AuditEntry{Actor: "system", Action: "vulnerability.remediation.abandon", Resource: id, Outcome: "refused",
+		Details: map[string]string{"reason": why}})
 }
 
 // resumeRun goes on with a run Core stopped: the step that was running is
@@ -617,13 +622,12 @@ func (m *Module) executeRemediation(ctx context.Context, raw json.RawMessage, ou
 	if json.Unmarshal(raw, &in) != nil {
 		return errors.New("Invalid remediation run")
 	}
-	// Image pulls said once per image; progress noted, to stop a step that
-	// stalls; exports that failed not tried again in this run.
-	filtered := newRunOutput(out)
-	defer filtered.Flush()
-	progress := newProgressWriter(filtered)
+	// Progress noted, to stop a step that stalls (Compose and pull output
+	// is filtered where it is written, pullOutput); exports that failed not
+	// tried again in this run.
+	progress := newProgressWriter(out)
 	out = progress
-	ctx = withRunFailures(ctx, map[string]string{})
+	ctx = withRunFailures(ctx)
 	run, err := scanRun(m.DB.QueryRow(ctx, `SELECT `+runColumns+` WHERE r.id::text=$1`, in.RunID))
 	if err != nil {
 		return errors.New("The remediation run was deleted")
@@ -1005,7 +1009,10 @@ func (m *Module) upToDate(ctx context.Context, e *containers.Engine, env environ
 	if s.ImageID == "" || s.Image == "" || strings.HasPrefix(s.Image, "sha256:") {
 		return false
 	}
-	if err := m.Pull(ctx, env.ID, s.Image, out); err != nil {
+	w, done := pullOutput(ctx, out)
+	err := m.Pull(ctx, env.ID, s.Image, w)
+	done()
+	if err != nil {
 		return false
 	}
 	b, err := e.Call(ctx, "GET", "/images/"+url.PathEscape(s.Image)+"/json", nil)
@@ -1568,11 +1575,15 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				case t.Kind == "stack" && source != "image-digest":
 					err = fmt.Errorf("%s is a Compose stack; its Compose file names the tag, so change it there", t.Name)
 				case t.Kind == "stack":
-					err = timed(m.Redeploy(actx, p.env, t, true, out))
+					w, done := pullOutput(actx, out)
+					err = timed(m.Redeploy(actx, p.env, t, true, w))
+					done()
 				default:
 					var r replacement
 					r.name = t.Name
-					r.backup, r.previous, err = m.ReplaceImage(actx, p.env.ID, t.Name, item.FixedImage, true, out)
+					w, done := pullOutput(actx, out)
+					r.backup, r.previous, err = m.ReplaceImage(actx, p.env.ID, t.Name, item.FixedImage, true, w)
+					done()
 					err = timed(err)
 					if err == nil || r.previous != "" {
 						replaced = append(replaced, r)
@@ -1669,7 +1680,10 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 				if t.Kind == "stack" && pull && m.stackUpToDate(actx, e, p.env, t, before, out) {
 					continue
 				}
-				if err = timed(m.Redeploy(actx, p.env, t, pull, out)); err != nil {
+				w, done := pullOutput(actx, out)
+				err = timed(m.Redeploy(actx, p.env, t, pull, w))
+				done()
+				if err != nil {
 					res.Rollback.Attempted = true
 					res.Rollback.Result = m.rollback(ctx, e, p.env, targets, before, out)
 					fail("Redeploying %s failed: %v", t.Name, err)
@@ -1744,7 +1758,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		// all of the server), within its own time.
 		var scope *verifyScope
 		if procedure == "" {
-			scope = &verifyScope{Changed: changedImages(before, after), Failed: runFailures(ctx)}
+			scope = &verifyScope{Changed: changedImages(before, after), Failed: runFailures(ctx, p.env.ID)}
 		}
 		rctx, cancelRescan := context.WithTimeout(ctx, rescanLimit)
 		outcome, err := m.scanServer(rctx, ScanRequest{EnvironmentID: p.env.ID, Host: item.Kind == "host", Trigger: "remediation"}, scope, out)
@@ -1753,7 +1767,7 @@ func (m *Module) step(ctx context.Context, run Run, scope string, item PlanItem,
 		}
 		cancelRescan()
 		if scope != nil {
-			recordFailures(ctx, scope.Failed)
+			recordFailures(ctx, p.env.ID, scope.Failed)
 		}
 		if why := unscanned(p.env.Name, item.Kind == "host", after, outcome, err); len(why) > 0 {
 			unverified = append(unverified, why...)
@@ -2012,7 +2026,10 @@ func (m *Module) rollback(ctx context.Context, e *containers.Engine, env environ
 		return "Rollback failed: " + err.Error()
 	}
 	for _, t := range targets {
-		if err := m.Redeploy(ctx, env, t, false, out); err != nil {
+		w, done := pullOutput(ctx, out)
+		err := m.Redeploy(ctx, env, t, false, w)
+		done()
+		if err != nil {
 			return "Rollback failed: redeploying " + t.Name + ": " + err.Error()
 		}
 	}
@@ -2143,7 +2160,10 @@ func (m *Module) rollbackReplaced(ctx context.Context, e *containers.Engine, env
 	}
 	for _, t := range targets {
 		if t.Kind == "stack" {
-			if err := m.Redeploy(ctx, env, t, false, out); err != nil {
+			w, done := pullOutput(ctx, out)
+			err := m.Redeploy(ctx, env, t, false, w)
+			done()
+			if err != nil {
 				return "Rollback failed: redeploying " + t.Name + ": " + err.Error()
 			}
 		}
