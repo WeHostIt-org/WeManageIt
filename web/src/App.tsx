@@ -25,6 +25,7 @@ import {
   HeartPulse,
   Megaphone,
   MonitorSmartphone,
+  Film,
   ScanSearch,
   Crosshair,
   KeyRound,
@@ -116,6 +117,7 @@ import {
   Inbox,
   Link2,
   Camera,
+  Wrench,
   BookText,
 } from "lucide-react";
 import {
@@ -186,6 +188,7 @@ import GlobalSearch from "./modules/resources/GlobalSearch";
 import Overview from "./modules/resources/Overview";
 import { recordVisit } from "./lib/recent";
 import { setReportingSignedIn } from "./lib/report";
+import { takeConsentReturn } from "./modules/ai/access";
 import { HealthBanner } from "./modules/alerts/HealthBanner";
 import { KillSwitchBanner } from "./modules/ai/KillSwitchBanner";
 import { Brand, SectionTitle, ErrorBox } from "./components/ui";
@@ -399,6 +402,7 @@ const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
 // Docs workspace (docs/DOCS-WORKSPACE.md).
 const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
 const DocsTrash = lazy(() =>
   import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
 );
@@ -480,6 +484,8 @@ const StoragePage = lazy(() => import("./modules/connections/Storage"));
 const DataTables = lazy(() => import("./modules/connections/DataTables"));
 const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
 const MyAI = lazy(() => import("./modules/ai/MyAI"));
+const ConnectClient = lazy(() => import("./modules/ai/ConnectClient"));
+const AIToolsAccess = lazy(() => import("./modules/ai/AIToolsAccess"));
 const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
 const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
 const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
@@ -495,6 +501,10 @@ const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
 const RemoteConnections = lazy(
   () => import("./modules/remote/RemoteConnections"),
+);
+const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
+const SessionRecordings = lazy(
+  () => import("./modules/remote/SessionRecordings"),
 );
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
@@ -1204,6 +1214,12 @@ export default function App() {
   setCacheScope(user ? user.id + ":" + user.role : "", workspaceId);
   // Client errors are reported to Core only while someone is signed in.
   useEffect(() => setReportingSignedIn(!!user), [user]);
+  // An AI client's consent page sent the person here to sign in: back to it.
+  useEffect(() => {
+    if (!user) return;
+    const back = takeConsentReturn();
+    if (back) location.assign(back);
+  }, [user]);
   useEffect(() => {
     if (!user) return;
     void refresh();
@@ -2114,6 +2130,7 @@ export default function App() {
       : []),
     // Docs: everyone may read the spaces shared with them.
     ["Spaces", BookText],
+    ["Docs search", SearchIcon],
     ["Docs trash", Trash2],
     ["Docs settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
@@ -2188,6 +2205,10 @@ export default function App() {
     ["Snapshots", Camera],
     // Remote Access: everyone sees the connections they may launch.
     ["Remote connections", MonitorSmartphone],
+    // Sessions and recordings: everyone sees their own sessions and what
+    // Watch access or a share covers; Core filters both lists.
+    ["Remote sessions", Radio],
+    ["Session recordings", Film],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2204,6 +2225,8 @@ export default function App() {
     // them and keeps their own keys; administrators set the policy.
     ["AI overview", Sparkles],
     ["My AI", Bot],
+    ["Connect a client", Cable],
+    ["AI tools and access", Wrench],
     ["AI providers", KeyRound],
     ["AI permissions", ShieldCheck],
     ...(admin
@@ -2862,6 +2885,10 @@ export default function App() {
                 )}
                 {page === "AI overview" && <AIOverview onOpen={go} />}
                 {page === "My AI" && <MyAI />}
+                {page === "Connect a client" && <ConnectClient />}
+                {page === "AI tools and access" && (
+                  <AIToolsAccess admin={admin} />
+                )}
                 {page === "AI providers" && <AIProviders admin={admin} />}
                 {page === "AI policy" && admin && <AIPolicy />}
                 {page === "AI permissions" && <AIPermissions admin={admin} />}
@@ -2959,6 +2986,18 @@ export default function App() {
                     admin={admin}
                     onOpenInTerminals={openTerminal}
                   />
+                )}
+                {page === "Remote sessions" && (
+                  <RemoteSessions
+                    onReplay={(id) => {
+                      location.hash =
+                        "Session%20recordings?recording=" +
+                        encodeURIComponent(id);
+                    }}
+                  />
+                )}
+                {page === "Session recordings" && (
+                  <SessionRecordings admin={admin} />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals
@@ -3202,6 +3241,7 @@ export default function App() {
                 )}
                 {page === "Shares" && <Shares user={user} />}
                 {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs search" && <DocsSearchPage />}
                 {page === "Docs trash" && <DocsTrash />}
                 {page === "Docs settings" && <DocsSettings />}
                 {page === "Share Users" && <ShareUsers />}

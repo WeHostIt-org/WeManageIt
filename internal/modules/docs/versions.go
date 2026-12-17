@@ -144,7 +144,10 @@ func (m *Module) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'restore',$4,$5,$6,$7,$8,$9)`,
 			p.ID, t, cur.Revision+1, title, cur.Slug, body, fmt.Sprintf("Restored version %d", rev), u.ID, u.Username)
-		return err
+		if err != nil {
+			return err
+		}
+		return refreshLinks(ctx, tx, t, p.SpaceID, p.ID, body)
 	})
 	if err != nil {
 		fail(w, err, "Page")

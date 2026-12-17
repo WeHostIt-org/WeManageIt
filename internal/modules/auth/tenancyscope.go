@@ -75,6 +75,7 @@ var rightScopes = map[string]Scope{
 	"ai.use":              PlatformOnly,
 	"ai.manage":           PlatformOnly,
 	"ai.act":              PlatformOnly,
+	"ai.connect":          PlatformOnly,
 	"restore.destructive": TenantSafe,
 	"backup.delete":       TenantSafe,
 	"recovery.export":     PlatformOnly, // database backups hold every tenant

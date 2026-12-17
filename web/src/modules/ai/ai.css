@@ -127,3 +127,60 @@
   margin: 0 0 var(--space-2);
   padding-left: 1.25rem;
 }
+
+/* AI clients (docs/MCP.md): the client choice, steps, a configuration to
+   copy, tools grouped by domain, and the consent page. */
+.ai-clients {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: var(--space-8) var(--space-16);
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-12);
+}
+.ai-client {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
+.ai-client input {
+  margin-top: var(--space-4);
+}
+.ai-steps {
+  margin: var(--space-12) 0;
+  padding-left: 1.25rem;
+}
+.ai-steps li + li {
+  margin-top: var(--space-4);
+}
+pre.ai-config {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+}
+.ai-domains {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0 var(--space-16);
+}
+.ai-domain + .ai-domain {
+  margin-top: var(--space-8);
+}
+.ai-domain summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: var(--space-4) 0;
+}
+.ai-key-form {
+  max-width: 48rem;
+}
+.ai-consent .panel {
+  max-width: 40rem;
+}
+.ai-consent h1 {
+  overflow-wrap: anywhere;
+}
+.ai-other-areas {
+  display: grid;
+  gap: 4px;
+}

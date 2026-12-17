@@ -8,15 +8,18 @@ export type ConnectionState = "connecting" | "connected" | "ended" | "closed";
 
 // Loaded lazily so xterm.js stays out of the main bundle. path, when set,
 // is the WebSocket to connect instead of the terminal session's own.
+// readOnly watches: keystrokes and sizes are not sent.
 export default function TerminalView({
   id,
   attempt,
   path,
+  readOnly = false,
   onState,
 }: {
   id: string;
   attempt: number;
   path?: string;
+  readOnly?: boolean;
   onState: (state: ConnectionState, detail?: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null),
@@ -25,7 +28,8 @@ export default function TerminalView({
   useEffect(() => {
     if (!host.current) return;
     const term = new Terminal({
-      cursorBlink: true,
+      cursorBlink: !readOnly,
+      disableStdin: readOnly,
       fontFamily: '"Cascadia Code", Consolas, "DejaVu Sans Mono", monospace',
       fontSize: readingFontSize(),
       scrollback: 5000,
@@ -51,7 +55,7 @@ export default function TerminalView({
       } catch {
         return;
       }
-      if (socket.readyState === WebSocket.OPEN)
+      if (!readOnly && socket.readyState === WebSocket.OPEN)
         socket.send(
           JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }),
         );
@@ -59,7 +63,7 @@ export default function TerminalView({
     const updateReading = () => {
       term.options.fontSize = readingFontSize();
       term.options.cursorBlink =
-        document.documentElement.dataset.reduceMotion !== "true";
+        !readOnly && document.documentElement.dataset.reduceMotion !== "true";
       const dark = resolved().theme === "dark";
       term.options.theme = {
         background: dark ? "#0f1215" : "#ffffff",
@@ -99,7 +103,7 @@ export default function TerminalView({
     };
     const encoder = new TextEncoder();
     const input = term.onData((data) => {
-      if (socket.readyState === WebSocket.OPEN)
+      if (!readOnly && socket.readyState === WebSocket.OPEN)
         socket.send(encoder.encode(data));
     });
     const observer = new ResizeObserver(resize);
@@ -112,13 +116,13 @@ export default function TerminalView({
       socket.close();
       term.dispose();
     };
-  }, [id, attempt, path]);
+  }, [id, attempt, path, readOnly]);
   return (
     <div
       className="terminal-host"
       ref={host}
       data-testid="terminal"
-      aria-label="Terminal"
+      aria-label={readOnly ? "Terminal, read only" : "Terminal"}
     />
   );
 }

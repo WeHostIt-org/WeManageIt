@@ -19,10 +19,14 @@ import (
 )
 
 type Module struct {
-	locks        sync.Map
-	Jobs         *jobs.Module
-	DB           *pgxpool.Pool
-	Environments *environments.Module
+	// RecordingRequired says whether everything on a Server must be
+	// recorded (remote.Module.RequiredOn): commands and consoles that cannot
+	// be recorded are refused then. Nil means never.
+	RecordingRequired func(ctx context.Context, environmentID string) (bool, error)
+	locks             sync.Map
+	Jobs              *jobs.Module
+	DB                *pgxpool.Pool
+	Environments      *environments.Module
 	// RegistryAuth returns the X-Registry-Auth header and registry name for a pull.
 	RegistryAuth func(ctx context.Context, environmentID, image string) (string, string, error)
 	// RemoteDigest returns the digest a registry serves for an image tag.

@@ -8,6 +8,12 @@
 // conflict view, autosaved drafts, pasted images, and rights per space and
 // page tree (Applies To, inheritance and explicit deny).
 //
+// DW2 adds full-text search with weighting, tags and recent searches;
+// files besides images, shared stored bytes, optimised images, cleaned SVG
+// pictures and an optional malware scanner; links between pages with
+// backlinks and a broken-link check; aliases; and page properties (owner,
+// review-by date and tags).
+//
 // Every table is tenant-owned: rows carry tenant_id, every query names the
 // caller's tenant (tenant.Of), and the tables are in the tenancy registry,
 // so row-level security policies apply to them like any other.
@@ -33,7 +39,7 @@ import (
 )
 
 // Tables lists the module's tables, all tenant-owned.
-var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments"}
+var Tables = []string{"docs_settings", "docs_spaces", "docs_pages", "docs_page_versions", "docs_drafts", "docs_redirects", "docs_permissions", "docs_attachments", "docs_blobs", "docs_links", "docs_recent_searches"}
 
 // schemaV1 creates the tables without tenant_id: tenancy.Own adds it with
 // its policies (the column default is the session's tenant), and the
@@ -152,11 +158,123 @@ ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS max_page_images_mb integer NO
 ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS max_space_images_mb integer NOT NULL DEFAULT 1024 CHECK(max_space_images_mb BETWEEN 10 AND 102400);
 INSERT INTO module_migrations VALUES('docs',2) ON CONFLICT DO NOTHING;`
 
+// schemaV3 is DW2: full-text search, page properties and tags, aliases,
+// links between pages, files besides images, and stored bytes shared by
+// attachments with the same content (docs_blobs, per tenant).
+//
+// A page's search vector is its title (weight A), tags (B) and the first
+// 200,000 characters of its text (C), in the tenant's search language,
+// kept by a trigger so every way a page changes keeps it current.
+const schemaV3 = `
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS search_language text NOT NULL DEFAULT 'simple' CHECK(search_language IN ('simple','english','danish','dutch','finnish','french','german','italian','norwegian','portuguese','spanish','swedish'));
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS toc_min_headings integer NOT NULL DEFAULT 3 CHECK(toc_min_headings BETWEEN 0 AND 20);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS file_types text[] NOT NULL DEFAULT '{pdf,txt,md,csv,json,log,zip,docx,xlsx,pptx,odt,ods}';
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS max_file_mb integer NOT NULL DEFAULT 25 CHECK(max_file_mb BETWEEN 1 AND 100);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS svg_images boolean NOT NULL DEFAULT true;
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS optimise_images boolean NOT NULL DEFAULT true;
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS max_image_width integer NOT NULL DEFAULT 2400 CHECK(max_image_width BETWEEN 640 AND 8000);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS scanner_address text NOT NULL DEFAULT '' CHECK(length(scanner_address)<=255);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS scanner_required boolean NOT NULL DEFAULT true;
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS tags text[] NOT NULL DEFAULT '{}' CHECK(cardinality(tags)<=20);
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS owner_id text NOT NULL DEFAULT '';
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS owner_name text NOT NULL DEFAULT '';
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS review_by date;
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS search tsvector;
+ALTER TABLE docs_redirects ADD COLUMN IF NOT EXISTS alias boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS docs_blobs(
+ sha256 text NOT NULL CHECK(sha256 ~ '^[0-9a-f]{64}$'),
+ size integer NOT NULL,
+ data bytea NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE docs_attachments ALTER COLUMN data DROP NOT NULL;
+ALTER TABLE docs_attachments DROP CONSTRAINT IF EXISTS docs_attachments_content_type_check;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'image' CHECK(kind IN ('image','file'));
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS display_sha256 text NOT NULL DEFAULT '';
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS width integer NOT NULL DEFAULT 0;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS height integer NOT NULL DEFAULT 0;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS scan text NOT NULL DEFAULT 'none' CHECK(scan IN ('none','clean','unscanned'));
+CREATE TABLE IF NOT EXISTS docs_links(
+ page_id uuid NOT NULL REFERENCES docs_pages(id) ON DELETE RESTRICT,
+ space_id uuid NOT NULL REFERENCES docs_spaces(id) ON DELETE RESTRICT,
+ href text NOT NULL CHECK(length(href) BETWEEN 1 AND 2000),
+ last_seg text NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS docs_recent_searches(
+ user_id text NOT NULL,
+ key text NOT NULL CHECK(length(key)<=1000),
+ query text NOT NULL CHECK(length(query) BETWEEN 1 AND 200),
+ space text NOT NULL DEFAULT '',
+ tags text[] NOT NULL DEFAULT '{}',
+ searched_at timestamptz NOT NULL DEFAULT now());
+CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE cfg regconfig;
+BEGIN
+ SELECT search_language::regconfig INTO cfg FROM docs_settings WHERE tenant_id=NEW.tenant_id;
+ IF cfg IS NULL THEN cfg := 'simple'; END IF;
+ NEW.search := setweight(to_tsvector(cfg,NEW.title),'A') || setweight(to_tsvector(cfg,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(cfg,left(NEW.body,200000)),'C');
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
+CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();`
+
+// indexesV3 come after tenancy.Own has given the new tables tenant_id; the
+// stored images move to docs_blobs, and every page gets its search vector.
+const indexesV3 = `
+CREATE UNIQUE INDEX IF NOT EXISTS docs_blobs_sha ON docs_blobs(tenant_id,sha256);
+CREATE INDEX IF NOT EXISTS docs_attachments_sha ON docs_attachments(tenant_id,sha256);
+CREATE INDEX IF NOT EXISTS docs_links_page ON docs_links(tenant_id,page_id);
+CREATE INDEX IF NOT EXISTS docs_links_seg ON docs_links(tenant_id,last_seg);
+CREATE UNIQUE INDEX IF NOT EXISTS docs_recent_key ON docs_recent_searches(tenant_id,user_id,key);
+CREATE INDEX IF NOT EXISTS docs_pages_search ON docs_pages USING gin(search);
+CREATE INDEX IF NOT EXISTS docs_pages_tags ON docs_pages USING gin(tags);
+INSERT INTO module_migrations VALUES('docs',3) ON CONFLICT DO NOTHING;`
+
+// schemaV4 makes the work on rows written before DW2 background work:
+// page links, search vectors in the tenant's language, moving stored bytes
+// to docs_blobs and taking metadata out of images happen in small batches
+// after start (jobs.go), resumable, with their progress in the settings.
+// Existing rows are marked pending (the column default is false when the
+// column is added); rows written from now on are done when written. It
+// also adds the installation scanner's size limit and who may download
+// unscanned files, lets several pages hold an alias at the same address
+// (so adding one never depends on pages its author cannot see).
+const schemaV4 = `
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS scanner_max_mb integer NOT NULL DEFAULT 25 CHECK(scanner_max_mb BETWEEN 1 AND 4096);
+ALTER TABLE docs_settings ADD COLUMN IF NOT EXISTS unscanned_download text NOT NULL DEFAULT 'restricted' CHECK(unscanned_download IN ('restricted','readers'));
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS search_lang text NOT NULL DEFAULT '';
+ALTER TABLE docs_pages ADD COLUMN IF NOT EXISTS links_indexed boolean NOT NULL DEFAULT false;
+ALTER TABLE docs_pages ALTER COLUMN links_indexed SET DEFAULT true;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS meta_checked boolean NOT NULL DEFAULT false;
+ALTER TABLE docs_attachments ALTER COLUMN meta_checked SET DEFAULT true;
+ALTER TABLE docs_attachments ADD COLUMN IF NOT EXISTS scanned_at timestamptz;
+ALTER TABLE docs_attachments DROP CONSTRAINT IF EXISTS docs_attachments_scan_check;
+ALTER TABLE docs_attachments ADD CONSTRAINT docs_attachments_scan_check CHECK(scan IN ('none','clean','unscanned','found'));
+ALTER TABLE docs_redirects DROP CONSTRAINT IF EXISTS docs_redirects_pkey;
+ALTER TABLE docs_redirects ADD PRIMARY KEY(space_id,path,page_id);
+CREATE INDEX IF NOT EXISTS docs_redirects_path ON docs_redirects(tenant_id,space_id,path);
+CREATE INDEX IF NOT EXISTS docs_pages_lang ON docs_pages(tenant_id,search_lang);
+CREATE INDEX IF NOT EXISTS docs_pages_unlinked ON docs_pages(tenant_id,id) WHERE NOT links_indexed;
+CREATE INDEX IF NOT EXISTS docs_attachments_pending ON docs_attachments(tenant_id,id) WHERE data IS NOT NULL OR NOT meta_checked;
+CREATE INDEX IF NOT EXISTS docs_attachments_unscanned ON docs_attachments(tenant_id,created_at) WHERE scan='unscanned';
+CREATE OR REPLACE FUNCTION docs_pages_search() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE lang text;
+BEGIN
+ SELECT search_language INTO lang FROM docs_settings WHERE tenant_id=NEW.tenant_id;
+ IF lang IS NULL THEN lang := 'simple'; END IF;
+ NEW.search := setweight(to_tsvector(lang::regconfig,NEW.title),'A') || setweight(to_tsvector(lang::regconfig,array_to_string(NEW.tags,' ')),'B') || setweight(to_tsvector(lang::regconfig,left(NEW.body,200000)),'C');
+ NEW.search_lang := lang;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS docs_pages_search ON docs_pages;
+CREATE TRIGGER docs_pages_search BEFORE INSERT OR UPDATE OF title,tags,body,search_lang ON docs_pages FOR EACH ROW EXECUTE FUNCTION docs_pages_search();
+INSERT INTO module_migrations VALUES('docs',4) ON CONFLICT DO NOTHING;`
+
 // Module serves the Docs workspace API.
 type Module struct {
 	DB *pgxpool.Pool
 	// Now is the clock, for tests.
 	Now func() time.Time
+	// wake starts the background work (jobs.go) at once.
+	wake chan struct{}
 }
 
 // New prepares the module's tables.
@@ -182,8 +300,16 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		}
 	}
 	// Every start: the tables are the tenant's (tenant_id and its policies),
-	// which the indexes below need on the first.
+	// which the indexes below need on the first. Tables a later version
+	// creates are owned once it has made them.
 	for _, t := range Tables {
+		var exists bool
+		if err = tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, t).Scan(&exists); err != nil {
+			return nil, err
+		}
+		if !exists {
+			continue
+		}
 		if err = tenancy.Own(ctx, tx, t); err != nil {
 			return nil, err
 		}
@@ -201,10 +327,34 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=3)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV3); err != nil {
+			return nil, err
+		}
+		for _, t := range Tables {
+			if err = tenancy.Own(ctx, tx, t); err != nil {
+				return nil, err
+			}
+		}
+		if _, err = tx.Exec(ctx, indexesV3); err != nil {
+			return nil, err
+		}
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=4)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV4); err != nil {
+			return nil, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Now: time.Now}, nil
+	return &Module{DB: db, Now: time.Now, wake: make(chan struct{}, 1)}, nil
 }
 
 // Register adds the Docs API to the private mux.
@@ -241,6 +391,17 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/docs/pages/{id}/permissions", m.putPagePermissions)
 	mux.HandleFunc("POST /api/docs/pages/{id}/attachments", m.upload)
 	mux.HandleFunc("GET /api/docs/attachments/{id}", m.attachment)
+	mux.HandleFunc("GET /api/docs/pages/{id}/attachments", m.attachments)
+	mux.HandleFunc("PUT /api/docs/pages/{id}/properties", m.putProperties)
+	mux.HandleFunc("GET /api/docs/pages/{id}/backlinks", m.backlinks)
+	mux.HandleFunc("GET /api/docs/pages/{id}/aliases", m.aliases)
+	mux.HandleFunc("POST /api/docs/pages/{id}/aliases", m.addAlias)
+	mux.HandleFunc("DELETE /api/docs/pages/{id}/aliases", m.removeAlias)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/links", m.brokenLinks)
+	mux.HandleFunc("GET /api/docs/spaces/{space}/tags", m.spaceTags)
+	mux.HandleFunc("GET /api/docs/recent-searches", m.recentSearches)
+	mux.HandleFunc("DELETE /api/docs/recent-searches", m.clearRecentSearches)
+	mux.HandleFunc("POST /api/docs/attachments/rescan", m.rescan)
 }
 
 // tenantOf is the caller's tenant, which every query names.

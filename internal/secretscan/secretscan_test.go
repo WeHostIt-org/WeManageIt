@@ -151,3 +151,32 @@ func TestMaskWithMarkers(t *testing.T) {
 		}
 	}
 }
+
+// TestMaskWithLongText: MaskWith finds a secret wherever it falls in a
+// long text, a piece boundary included, and has no limit on matches.
+func TestMaskWithLongText(t *testing.T) {
+	key := "AKIAABCDEFGHIJKLMNOP"
+	star := func(_ Match, v string) string { return strings.Repeat("*", len(v)) }
+	for _, at := range []int{MaxText - 10, MaxText/2 - 7, MaxText + MaxText/2 - 3, 3*MaxText - 5} {
+		text := strings.Repeat("x", at) + " " + key + " tail\n" + strings.Repeat("y", 100)
+		got, n := MaskWith(text, star)
+		if strings.Contains(got, key) || n != 1 || len(got) != len(text) {
+			t.Errorf("key at %d: %d found, masked=%v", at, n, !strings.Contains(got, key))
+		}
+	}
+	var b strings.Builder
+	for i := 0; i < 200; i++ {
+		fmt.Fprintf(&b, "DB%d_PASSWORD=val%04dabcd\n", i, i)
+		b.WriteString("+----------------------------------------+\n")
+	}
+	secret := "Zq8vN3kLp0Xr7TfY2wHs9JmB4cGd6QaE1uVo5RiK"
+	b.WriteString("token " + secret + "\n")
+	got, n := MaskWith(b.String(), star)
+	if strings.Contains(got, "val0199abcd") || strings.Contains(got, secret) || n < 201 {
+		t.Errorf("after many matches: %d found", n)
+	}
+	// Find keeps its limit for the callers that list findings.
+	if len(Find(b.String())) > 2*64 {
+		t.Errorf("Find reported %d matches", len(Find(b.String())))
+	}
+}

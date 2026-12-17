@@ -211,7 +211,11 @@
         {
           "file": "REMOTE-ACCESS.md",
           "label": "Remote Access",
-          "pages": ["Remote connections"]
+          "pages": [
+            "Remote connections",
+            "Remote sessions",
+            "Session recordings"
+          ]
         },
         {
           "file": "HOSTS.md",
@@ -745,7 +749,7 @@
         {
           "file": "DOCS-WORKSPACE.md",
           "label": "Docs workspace",
-          "pages": ["Spaces", "Docs trash", "Docs settings"]
+          "pages": ["Spaces", "Docs search", "Docs trash", "Docs settings"]
         }
       ]
     },
@@ -796,7 +800,8 @@
         },
         {
           "file": "MCP.md",
-          "label": "MCP for AI tools"
+          "label": "MCP for AI tools",
+          "pages": ["Connect a client", "AI tools and access"]
         }
       ]
     }

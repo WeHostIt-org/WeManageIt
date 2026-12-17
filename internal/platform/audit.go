@@ -229,7 +229,8 @@ func redact(v any, parent string) any {
 		}
 		return out
 	case string:
-		if strings.HasPrefix(t, "wmi_") || strings.HasPrefix(t, "wmia_") || strings.HasPrefix(t, "-----BEGIN") {
+		// API keys, run tokens, AI keys and OAuth access and refresh tokens.
+		if strings.HasPrefix(t, "wmi_") || strings.HasPrefix(t, "wmia_") || strings.HasPrefix(t, "wmik_") || strings.HasPrefix(t, "wmio_") || strings.HasPrefix(t, "wmir_") || strings.HasPrefix(t, "-----BEGIN") {
 			return "[redacted]"
 		}
 		return t

@@ -45,6 +45,12 @@ type Page struct {
 	Breadcrumbs []Crumb `json:"breadcrumbs"`
 	// HasDraft says the caller has an autosaved draft of it.
 	HasDraft bool `json:"hasDraft"`
+	// Tags, the owner and the review-by date (YYYY-MM-DD) are the page's
+	// properties.
+	Tags      []string `json:"tags"`
+	OwnerID   string   `json:"ownerId,omitempty"`
+	OwnerName string   `json:"ownerName,omitempty"`
+	ReviewBy  string   `json:"reviewBy,omitempty"`
 }
 
 // Crumb is a page above another.
@@ -100,11 +106,11 @@ type Conflict struct {
 	Current Page   `json:"current"`
 }
 
-const pageColumns = `id::text,space_id::text,COALESCE(parent_id::text,''),slug,title,body,revision,position,created_by_name,created_at,updated_by_name,updated_at,deleted_at`
+const pageColumns = `id::text,space_id::text,COALESCE(parent_id::text,''),slug,title,body,revision,position,created_by_name,created_at,updated_by_name,updated_at,deleted_at,tags,owner_id,owner_name,COALESCE(to_char(review_by,'YYYY-MM-DD'),'')`
 
 func scanPage(row pgx.Row) (Page, error) {
 	var p Page
-	err := row.Scan(&p.ID, &p.SpaceID, &p.ParentID, &p.Slug, &p.Title, &p.Body, &p.Revision, &p.Position, &p.CreatedByName, &p.CreatedAt, &p.UpdatedByName, &p.UpdatedAt, &p.DeletedAt)
+	err := row.Scan(&p.ID, &p.SpaceID, &p.ParentID, &p.Slug, &p.Title, &p.Body, &p.Revision, &p.Position, &p.CreatedByName, &p.CreatedAt, &p.UpdatedByName, &p.UpdatedAt, &p.DeletedAt, &p.Tags, &p.OwnerID, &p.OwnerName, &p.ReviewBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, errNotFound
 	}
@@ -156,7 +162,7 @@ func (w *world) fill(p *Page) {
 func (m *Module) settingsOrDefault(ctx context.Context) Settings {
 	s, err := m.settings(ctx)
 	if err != nil {
-		return Settings{MaxPageKB: 1024, MaxImageMB: 5, MaxPageImagesMB: 50, MaxSpaceImagesMB: 1024, AutosaveSeconds: 5}
+		return Settings{MaxPageKB: 1024, MaxImageMB: 5, MaxPageImagesMB: 50, MaxSpaceImagesMB: 1024, AutosaveSeconds: 5, SearchLanguage: "simple", TocMinHeadings: 3, FileTypes: defaultFileTypes, MaxFileMB: 25, SvgImages: true, OptimiseImages: true, MaxImageWidth: 2400, ScannerRequired: true, ScannerMaxMB: 25, UnscannedDownload: "restricted"}
 	}
 	return s
 }
@@ -269,8 +275,20 @@ func (m *Module) resolve(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, Resolved{PageID: found, Path: wd.shownPath(found)})
 		return
 	}
-	var to string
-	if err := m.DB.QueryRow(ctx, `SELECT page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2 AND path=$3`, tenantOf(ctx), wd.space.ID, path).Scan(&to); err == nil {
+	// No page the caller may read lives at the path: an alias or old
+	// address there leads to the first page they may read (aliases first,
+	// then the newest), whatever lives there that they cannot see.
+	rows, err := m.DB.Query(ctx, `SELECT page_id::text FROM docs_redirects WHERE tenant_id=$1 AND space_id=$2 AND path=$3 ORDER BY alias DESC,created_at DESC,page_id LIMIT 100`, tenantOf(ctx), wd.space.ID, path)
+	if err != nil {
+		fail(w, err, "Page")
+		return
+	}
+	targets, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		fail(w, err, "Page")
+		return
+	}
+	for _, to := range targets {
 		if n := wd.nodes[to]; n != nil && !n.Deleted && wd.level(to) >= View {
 			platform.JSON(w, 200, Resolved{PageID: to, Path: wd.shownPath(to), Redirected: true})
 			return
@@ -394,8 +412,10 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 			id, t, wd.space.ID, parent, in.Slug, in.Title, in.Body, u.ID, u.Username); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7)`, id, t, in.Title, in.Slug, in.Body, u.ID, u.Username)
-		return err
+		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7)`, id, t, in.Title, in.Slug, in.Body, u.ID, u.Username); err != nil {
+			return err
+		}
+		return refreshLinks(ctx, tx, t, wd.space.ID, id, in.Body)
 	})
 	if uniqueViolation(err) {
 		platform.Error(w, 409, slugTaken)
@@ -421,7 +441,10 @@ func recordRedirects(ctx context.Context, tx pgx.Tx, wd *world, ids []string) er
 		if n := wd.nodes[id]; n == nil || n.Deleted {
 			continue
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO docs_redirects(space_id,tenant_id,path,page_id) VALUES($1,$2,$3,$4) ON CONFLICT(space_id,path) DO UPDATE SET page_id=EXCLUDED.page_id,created_at=now()`,
+		// One old address per path (the newest page to leave it); aliases at
+		// the same path stay, and lead first.
+		if _, err := tx.Exec(ctx, `WITH d AS (DELETE FROM docs_redirects WHERE tenant_id=$2 AND space_id=$1 AND path=$3 AND page_id<>$4 AND NOT alias)
+ INSERT INTO docs_redirects(space_id,tenant_id,path,page_id) VALUES($1,$2,$3,$4) ON CONFLICT(space_id,path,page_id) DO UPDATE SET created_at=now() WHERE NOT docs_redirects.alias`,
 			wd.space.ID, tenantOf(ctx), wd.path(id), id); err != nil {
 			return err
 		}
@@ -494,8 +517,10 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 			p.ID, t, cur.Revision+1, in.Title, in.Slug, in.Body, strings.TrimSpace(in.Note), u.ID, u.Username); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM docs_drafts WHERE tenant_id=$1 AND page_id=$2 AND user_id=$3`, t, p.ID, u.ID)
-		return err
+		if _, err = tx.Exec(ctx, `DELETE FROM docs_drafts WHERE tenant_id=$1 AND page_id=$2 AND user_id=$3`, t, p.ID, u.ID); err != nil {
+			return err
+		}
+		return refreshLinks(ctx, tx, t, wd.space.ID, p.ID, in.Body)
 	})
 	if uniqueViolation(err) {
 		platform.Error(w, 409, slugTaken)
@@ -928,8 +953,26 @@ func (m *Module) restorePage(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET parent_id=$3,slug=$4,position=(SELECT COALESCE(max(position)+1,0) FROM docs_pages WHERE tenant_id=$1 AND space_id=$5 AND parent_id IS NOT DISTINCT FROM $3::uuid AND deleted_at IS NULL) WHERE tenant_id=$1 AND id=$2`, t, place, parentArg, slug, wd.space.ID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE docs_pages SET deleted_at=NULL,deleted_by='',deleted_batch=NULL,deleted_root=false WHERE tenant_id=$1 AND deleted_batch::text=ANY($2)`, t, batches)
-		return err
+		rows, err := tx.Query(ctx, `UPDATE docs_pages SET deleted_at=NULL,deleted_by='',deleted_batch=NULL,deleted_root=false WHERE tenant_id=$1 AND deleted_batch::text=ANY($2) RETURNING id::text`, t, batches)
+		if err != nil {
+			return err
+		}
+		back, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		// The pages are back: their links count again as they are now
+		// written (read one page at a time).
+		for _, id := range back {
+			var body string
+			if err := tx.QueryRow(ctx, `SELECT body FROM docs_pages WHERE tenant_id=$1 AND id=$2`, t, id).Scan(&body); err != nil {
+				return err
+			}
+			if err := refreshLinks(ctx, tx, t, wd.space.ID, id, body); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if uniqueViolation(err) {
 		platform.Error(w, 409, "A page there already has the same slug; rename it and try again")

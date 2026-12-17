@@ -88,6 +88,12 @@ func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteT
 		return nil, err
 	}
 	t.User = login.User
+	// The recording masks whatever the Credential holds.
+	for _, k := range []string{"password", "passphrase", "privateKey"} {
+		if v, _ := res.Values[k].(string); v != "" {
+			t.Secrets = append(t.Secrets, v)
+		}
+	}
 	// Refuse before opening anything when the Credential may not be used
 	// for this host.
 	if err = login.Allows(c.Host, c.Port); err != nil {
