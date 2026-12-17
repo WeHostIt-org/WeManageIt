@@ -507,6 +507,15 @@ desktop-check:
     # Debug information costs the compiler memory and no step reads it.
     CARGO_PROFILE_DEV_DEBUG: "0"
     CARGO_INCREMENTAL: "0"
+    # The generated UI crate alone takes many gigabytes to check and to
+    # build, and the Go test shards run beside this job: fewer compilers at
+    # once keep the others from adding to its peak (it was killed twice
+    # while checking that crate).
+    CARGO_BUILD_JOBS: "4"
+    # desktop/Cargo.toml keeps line tables for the UI crate in debug
+    # builds, which the variable above does not override; the tests do not
+    # need them.
+    UI_NO_DEBUG: --config profile.dev.package.wmi-desktop-ui.debug=false
   # Uses no other job's artifacts.
   dependencies: []
   stage: test
@@ -518,8 +527,8 @@ desktop-check:
     # client (a path dependency) with this folder's rustfmt.toml.
     - FMT="-p wemanageit-desktop -p wmi-desktop-core -p wmi-desktop-platform -p wmi-desktop-terminal -p wmi-desktop-ui"
     - cargo fmt --check $FMT || { cargo fmt $FMT && git diff -- . > fmt.diff; exit 1; }
-    - cargo clippy --workspace --all-targets -- -D warnings
-    - cargo test --workspace
+    - cargo clippy $UI_NO_DEBUG --workspace --all-targets -- -D warnings
+    - cargo test $UI_NO_DEBUG --workspace
   artifacts:
     when: always
     paths:
