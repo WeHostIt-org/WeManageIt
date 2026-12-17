@@ -484,6 +484,11 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && sessionPath(path) {
 		return errors.New("AI clients cannot open terminals, exec sessions, kubectl or consoles")
 	}
+	// Recovery runs and drills are started, approved and decided by people
+	// only; Recovery refuses AI clients itself too.
+	if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && method != "GET" && recoveryWorkPath(path) {
+		return errors.New("AI clients cannot start, approve or decide recovery runs or drills")
+	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
 	ctx := personalCtx(r)
@@ -1004,6 +1009,17 @@ type apiError struct {
 }
 
 func (e apiError) Error() string { return e.msg }
+
+// recoveryWorkPath says whether an API path starts, works or schedules a
+// recovery run or drill.
+func recoveryWorkPath(path string) bool {
+	p, _, _ := strings.Cut(path, "?")
+	if !strings.HasPrefix(p, "/api/recovery/") {
+		return false
+	}
+	return strings.HasPrefix(p, "/api/recovery/runs/") || strings.HasPrefix(p, "/api/recovery/drill-schedules") ||
+		(strings.HasPrefix(p, "/api/recovery/plans/") && (strings.HasSuffix(p, "/runs") || strings.HasSuffix(p, "/drills")))
+}
 
 // sessionPath says whether an API path opens an interactive session.
 func sessionPath(path string) bool {

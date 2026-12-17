@@ -378,7 +378,8 @@ Saving the schedule again resumes it. A busy target delays the drill to the next
 | `recovery.drill` | Starting drills of plans its holder may see and use, scheduling them, and working the steps of drills |
 | `recovery.approve` | Approving the publish of a plan, the start of a run and a run's approval steps, where asked |
 
-Administrators have both and the settings. Every list, count, score and alert covers only the services the person may
+AI clients and the assistant never start, approve or decide runs or drills, and never answer their Approvals, whatever
+rights their person holds; they may read them where the AI rules allow. Administrators have both and the settings. Every list, count, score and alert covers only the services the person may
 read, by the same rules as the inventory (or, without it, the Servers they may read). A service someone may not see is
 answered as not found, whether or not it exists. A backup policy that protects a service but that the person may not
 open is counted as "1 you cannot open", without its name. A right gives no visibility of its own.

@@ -423,3 +423,27 @@ func TestAIClientsOpenNoSessions(t *testing.T) {
 		t.Fatalf("tools reached session routes: %v", hit)
 	}
 }
+
+// AI clients never start, approve or decide recovery runs or drills: the
+// in-process API call refuses those routes before Recovery sees them, and
+// still lets them read.
+func TestAIClientsCannotWorkRecoveryRunsOrDrills(t *testing.T) {
+	var hit []string
+	m := &Module{AI: &fakeAI{}, API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hit = append(hit, r.Method+" "+r.URL.Path)
+		w.Write([]byte(`{}`))
+	})}
+	req := aiRequest(reviewKey, nil)
+	for _, path := range []string{"/api/recovery/plans/p1/runs", "/api/recovery/plans/p1/drills", "/api/recovery/runs/r1/cancel",
+		"/api/recovery/runs/r1/steps/s1/decide", "/api/recovery/runs/r1/steps/s1/complete", "/api/recovery/drill-schedules"} {
+		if err := m.api(req, "POST", path, map[string]any{}, nil); err == nil || !strings.Contains(err.Error(), "recovery runs or drills") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+	if len(hit) > 0 {
+		t.Fatalf("refused calls reached the API: %v", hit)
+	}
+	if err := m.api(req, "GET", "/api/recovery/runs", nil, nil); err != nil || len(hit) != 1 {
+		t.Fatalf("reading runs: %v %v", err, hit)
+	}
+}

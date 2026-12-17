@@ -1628,6 +1628,9 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 // recovery.approve who may see the whole run, never the person who
 // started it.
 func (m *Module) PermitRunApproval(ctx context.Context, runID string, u platform.User) (bool, string) {
+	if _, ai := platform.AIPrincipalFrom(ctx); ai {
+		return false, NoAI
+	}
 	t := int64(tenant.Of(ctx))
 	run, err := scanRunRow(m.DB.QueryRow(ctx, `SELECT `+runRowColumns+` FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID))
 	if err != nil {

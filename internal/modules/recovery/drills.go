@@ -1273,3 +1273,19 @@ func (m *Module) drillResultsOf(ctx context.Context, t int64, runID string) []Dr
 	}
 	return out
 }
+
+// NoAI is the answer to an AI client or the assistant that tries to start,
+// approve or decide a recovery run or drill: only people do that.
+const NoAI = "AI clients and the assistant cannot start, approve or decide recovery runs or drills"
+
+// noAI refuses a run or drill route to AI clients and the assistant, whatever
+// rights their person holds.
+func noAI(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ai := platform.AIPrincipalFrom(r.Context()); ai {
+			platform.Error(w, 403, NoAI)
+			return
+		}
+		h(w, r)
+	}
+}
