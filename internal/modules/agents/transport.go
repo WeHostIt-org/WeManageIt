@@ -387,7 +387,25 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 		_, _ = m.DB.Exec(r.Context(), `UPDATE agents SET mode='standard',checkin_seconds=0 WHERE id=$1 AND mode<>'standard'`, id)
 	}
 	m.touch(id)
-	defer m.touch(id)
+	m.mu.Lock()
+	m.open[id]++
+	m.mu.Unlock()
+	// slept is set when Core lets the agent sleep: it is asleep from then
+	// on, not for the grace after a poll, so work queued now wakes it at
+	// its next check-in instead of waiting for a poll that will not come.
+	slept := false
+	defer func() {
+		m.mu.Lock()
+		if m.open[id]--; m.open[id] <= 0 {
+			delete(m.open, id)
+		}
+		if slept {
+			delete(m.polls, id)
+		} else {
+			m.polls[id] = time.Now()
+		}
+		m.mu.Unlock()
+	}()
 	timeout := time.NewTimer(20 * time.Second)
 	defer timeout.Stop()
 	// A queued task wakes the poll at once (see queue); the tick is only a
@@ -416,12 +434,16 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 			platform.JSON(w, 200, task)
 			return
 		}
-		// An awake asynchronous agent goes back to sleep once Core has been idle.
+		// An awake asynchronous agent goes back to sleep once Core has been
+		// idle: nothing waiting for it or running on it, and nothing ended,
+		// for IdleSleep. (A task that outlasts IdleSleep must not send the
+		// agent to sleep under the execution that waits for it.)
 		if mode == "async" {
 			m.mu.Lock()
-			idle := time.Since(m.activity[id]) > m.idleSleep()
+			idle := time.Since(m.activity[id]) > m.idleSleep() && !m.working(id)
 			m.mu.Unlock()
 			if idle {
+				slept = true
 				platform.JSON(w, 200, agentprotocol.Task{Kind: agentprotocol.SleepTask})
 				return
 			}
@@ -436,6 +458,22 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 		case <-tick.C:
 		}
 	}
+}
+
+// working reports whether an execution waits for the agent (Await) or a
+// task for it is queued or running. An ended task leaves m.tasks and sets
+// the agent's activity under one lock, so the idle time never misses it.
+// m.mu must be held.
+func (m *Module) working(id string) bool {
+	if m.waiting[id] > 0 {
+		return true
+	}
+	for _, p := range m.tasks {
+		if p.agent == id {
+			return true
+		}
+	}
+	return false
 }
 
 // notifyQueued wakes every waiting poll; m.mu must be held.
@@ -564,6 +602,8 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 		}
 		m.mu.Lock()
 		delete(m.tasks, task.ID)
+		// Idle time counts from the end of the last task.
+		m.activity[id] = time.Now()
 		m.mu.Unlock()
 	}()
 	return p, nil

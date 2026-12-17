@@ -126,6 +126,90 @@ func TestAsyncAgent(t *testing.T) {
 	}
 }
 
+// slowPulls holds image pulls on the engine, as a large image does.
+type slowPulls struct {
+	next  http.RoundTripper
+	delay time.Duration
+}
+
+func (s slowPulls) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.Contains(r.URL.Path, "/images/create") {
+		time.Sleep(s.delay)
+	}
+	return s.next.RoundTrip(r)
+}
+
+// TestAsyncAgentLongTask: a task that outlasts Core's idle time does not
+// send an awake asynchronous agent to sleep under the execution waiting
+// for it, so the execution's next request runs at once instead of after
+// the next check-in.
+func TestAsyncAgentLongTask(t *testing.T) {
+	ctx, core, client, _ := startAgent(t, func(c *Client, core *agents.Module) {
+		async(c, core)
+		// Check-ins far apart: a request that has to wait for one fails the
+		// timing below.
+		c.config.CheckinInterval = 4 * time.Second
+		next := c.docker.Transport
+		c.docker.Transport = slowPulls{next: next, delay: 3 * core.IdleSleep}
+	})
+	id := client.identity.ID
+	eventually(t, "the agent to sleep", func() bool { return core.Asleep(ctx, id) })
+	env := environments.Environment{ID: id, Name: "edge", Endpoint: "agent://" + id}
+	jobCtx := jobs.WithCurrent(ctx, "job-long")
+	e, err := containers.NewEngine(jobCtx, env, nil, core)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	// The execution waits for a check-in, then the pull holds the agent
+	// for three times the idle time.
+	if _, err = e.Call(jobCtx, "POST", "/images/create?fromImage=alpine", nil); err != nil {
+		t.Fatalf("pull: %v", err)
+	}
+	if core.Asleep(ctx, id) {
+		t.Fatal("the agent went to sleep during the execution's pull")
+	}
+	started := time.Now()
+	if _, err = e.Call(jobCtx, "GET", "/containers/json?all=true", nil); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(started); d > 2*time.Second {
+		t.Fatalf("the next request waited %s for a check-in", d)
+	}
+	// Idle again afterwards, it sleeps.
+	eventually(t, "the agent to sleep again", func() bool { return core.Asleep(ctx, id) })
+}
+
+// TestAsyncAgentSlowPoll: an execution waiting for an asynchronous agent
+// keeps it awake even when its poll starts after Core's idle time (here
+// shorter than any check-in to poll gap, as on a busy server). Core counts
+// a sleeping agent as asleep at once, so without that the agent would be
+// sent back to sleep and the execution would wait until its deadline.
+func TestAsyncAgentSlowPoll(t *testing.T) {
+	ctx, core, client, engine := startAgent(t, func(c *Client, core *agents.Module) {
+		async(c, core)
+		core.IdleSleep = time.Millisecond
+	})
+	id := client.identity.ID
+	eventually(t, "the agent to sleep", func() bool { return core.Asleep(ctx, id) })
+	env := environments.Environment{ID: id, Name: "edge", Endpoint: "agent://" + id}
+	waitCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	jobCtx := jobs.WithCurrent(waitCtx, "job-slow-poll")
+	e, err := containers.NewEngine(jobCtx, env, nil, core)
+	if err != nil {
+		t.Fatalf("waiting for the agent: %v", err)
+	}
+	defer e.Close()
+	before := len(engine.Seen())
+	if _, err = e.Call(jobCtx, "GET", "/containers/json?all=true", nil); err != nil {
+		t.Fatalf("live list: %v", err)
+	}
+	if len(engine.Seen()) == before {
+		t.Fatal("the list did not reach the engine")
+	}
+}
+
 // TestKubernetesAgent runs the agent in Kubernetes mode against a fake API
 // server with a service account token: enrollment creates a Kubernetes
 // environment, reads are proxied read-only, and async snapshots answer while

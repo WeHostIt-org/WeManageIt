@@ -35,7 +35,7 @@ Between check-ins the agent is **asleep**:
 - **Executions** (deploys, pulls, Procedures, schedules, GitOps automation) **wait** for the next check-in and then run live. Their usual timeouts apply.
 - **Wake** on the Servers page (operators and administrators) or `POST /api/agents/{id}/wake` asks the agent to stay connected after its next check-in.
 
-When the agent wakes, it serves live like a standard agent. It goes back to sleep after two minutes without work.
+When the agent wakes, it serves live like a standard agent. It goes back to sleep after two minutes without work, counted from the end of the last operation: an operation that runs longer, such as a large image pull, keeps it awake.
 
 Async agents count as online until a check-in is overdue (twice the interval plus a minute). Restarting an agent without `-async` returns it to standard mode.
 
