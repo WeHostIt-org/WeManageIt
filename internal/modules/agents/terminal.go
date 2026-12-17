@@ -56,11 +56,14 @@ func (m *Module) terminalSocket(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, err := m.authenticate(r, nil)
 	if err != nil {
-		platform.Error(w, 401, err.Error())
+		refuseAgent(w, err)
 		return
 	}
 	m.mu.Lock()
 	p := m.tasks[r.PathValue("task")]
+	if p != nil && p.agent == id {
+		p.heardFrom()
+	}
 	m.mu.Unlock()
 	if p == nil || p.agent != id || p.terminal == nil || p.ctx.Err() != nil {
 		platform.Error(w, 410, "Terminal request is no longer active")
