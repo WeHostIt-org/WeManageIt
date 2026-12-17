@@ -3,12 +3,23 @@
 
 export type AIAccessSettings = { accessMinutes?: number; clientRate?: number; grantDays?: number; keyMaxDays?: number; maxResults?: number; metadataClients?: boolean; oauthEnabled?: boolean; registration?: boolean; updatedBy?: string; userRate?: number; version: number; };
 export type AIAccessView = { actEnabled: boolean; all: boolean; canAct: boolean; canConnect: boolean; canEdit: boolean; endpoint: string; grants: ({ client: string; clientId: string; createdAt: string; domains: string[] | null; expiresAt: string; id: string; lastIp: string; lastUsedAt: string | null; revokeReason: string; revokedBy: string; state: string; tier: string; userId: string; username: string; workspaces: string[] | null; })[] | null; issuer: string; keys: ({ client: string; createdAt: string; domains: string[] | null; expiresAt: string; hint: string; id: string; ipAllow: string[] | null; lastClient: string; lastIp: string; lastUsedAt: string | null; name: string; revokeReason: string; revokedBy: string; state: string; tier: string; userId: string; username: string; workspaces: string[] | null; })[] | null; killSwitch: boolean; settings: { accessMinutes: number; clientRate: number; grantDays: number; keyMaxDays: number; maxResults: number; metadataClients: boolean; oauthEnabled: boolean; registration: boolean; updatedBy: string; userRate: number; version: number; }; };
+export type AIAssistantHere = { available: boolean; can: Record<string, boolean> | null; line: string; node: string; reason: string; };
+export type AIAssistantPrefs = { hiddenPages?: string[] | null; model?: string; position?: string; provider?: string; shareContext?: boolean; showButton?: boolean; };
+export type AIAssistantSettings = { buttonGroups: string[] | null; buttonMode: string; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; };
+export type AIAssistantSettingsInput = { buttonGroups?: string[] | null; buttonMode: string; reason?: string; redactLocal?: boolean; replyTokens?: number; turnTokens?: number; turnTools?: number; updatedBy?: string; version: number; };
+export type AIAssistantState = { actEnabled: boolean; admin: boolean; buttonEnabled: boolean; canAct: boolean; canUse: boolean; groups: ({ id: string; name: string; })[] | null; killSwitch: boolean; limits: ({ capUsd: number | null; groupId: string; groupName: string; tokens: number | null; })[] | null; model: string; prefs: { hiddenPages: string[] | null; model: string; position: string; provider: string; shareContext: boolean; showButton: boolean; }; provider: string; providers: ({ defaultModel: string; locality: string; models: string[] | null; name: string; title: string; usable: boolean; why: string; })[] | null; retentionDays: number; settings: { buttonGroups: string[] | null; buttonMode: string; redactLocal: boolean; replyTokens: number; turnTokens: number; turnTools: number; updatedBy: string; version: number; }; why: string; };
+export type AIChatInput = { context?: { filters?: Record<string, string> | null; item?: { id?: string; kind?: string; name?: string; } | null; node?: string; share?: boolean; title?: string; } | null; model?: string; provider?: string; text: string; };
+export type AICleared = { cleared: number; };
 export type AIConsentInput = { domains?: string[] | null; tier: string; workspaces?: string[] | null; };
 export type AIConsentRedirect = { redirect: string; };
 export type AIConsentRequest = { actEnabled: boolean; client: string; clientId: string; clientKind: string; clientUri: string; grantDays: number; maxTier: string; redirectHost: string; refusal: string; tier: string; username: string; };
+export type AIConversation = { createdAt: string; id: string; messages: ({ createdAt: string; error: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; model: string; provider: string; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; running: boolean; title: string; updatedAt: string; };
+export type AIConversationExport = { createdAt: string; exportedAt: string; kind: string; messages: ({ createdAt: string; error: string; id: number; locality: string; masked: number; model: string; page: string; provider: string; requests: string[] | null; role: string; state: string; text: string; tokens: number; tools: ({ name: string; note: string; outcome: string; title: string; })[] | null; })[] | null; requests: ({ approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; })[] | null; title: string; };
+export type AIConversationSummary = { createdAt: string; id: string; messages: number; model: string; provider: string; running: boolean; title: string; updatedAt: string; };
 export type AIDraft = { content: string; createdAt: string; createdBy: string; error: string; evidence: unknown; id: string; kind: string; model: string; note: string; reviewedAt: string | null; reviewedBy: string; status: string; subject: string; title: string; };
 export type AIEffective = { decisions: Record<string, { allowed: boolean; layer: string; reason: string; rule: { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; } | null; }> | null; node: string; summary: string; userId: string; username: string; };
 export type AIFlowsModeInput = { mode: string; };
+export type AIGroupLimit = { capUsd?: number | null; groupId?: string; groupName?: string; tokens?: number | null; };
 export type AIKey = { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; };
 export type AIKeyCreate = { client?: string; days?: number; domains?: string[] | null; ipAllow?: string[] | null; name: string; tier: string; workspaces?: string[] | null; };
 export type AIKeyCreated = { endpoint: string; id: string; key: string; };
@@ -28,6 +39,8 @@ export type AIProviderPolicyInput = { allowTenants?: boolean; cloudMode: string;
 export type AIProviderPolicySaved = { adapter: string; chat: boolean; embeddings: boolean; enabledForMe: boolean; endpoint: string; keys: ({ createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; })[] | null; keysStopped: number; localCapable: boolean; locality: string; myKey: { createdAt: string; id: string; owner: string; ownerName: string; provider: string; rotatedAt: string | null; scope: string; stale: boolean; testMessage: string; testOk: boolean | null; testedAt: string | null; } | null; name: string; policy: { allowTenants: boolean; cloudMode: string; defaultModel: string; endpoint: string; endpointLocal: boolean; groups: string[] | null; keyMode: string; models: string[] | null; provider: string; redaction: { emails: boolean; hostnames: boolean; ips: boolean; patterns: string[] | null; secrets: boolean; tokens: boolean; } | null; updatedBy: string; version: number; } | null; suggestedModels: string[] | null; title: string; userKeys: number; why: string; };
 export type AIProviderTest = { adapter: string; locality: string; message: string; models: ({ id: string; title: string; })[] | null; ok: boolean; };
 export type AIProviderTestInput = { groupId?: string; source?: string; };
+export type AIRedactionResult = { applies: boolean; counts: Record<string, number> | null; text: string; };
+export type AIRedactionTest = { provider: string; text: string; };
 export type AIRequest = { approvalId: string; approvalUrl: string; client: string; createdAt: string; error: string; finishedAt: string | null; id: string; kind: string; result: unknown; state: string; summary: string; title: string; tool: string; username: string; };
 export type AIRevokeInput = { reason?: string; };
 export type AIRule = { capability: string; effect: string; id: string; itemId: string; itemKind: string; layer: string; node: string; reason: string; subject: string; subjectName: string; updatedBy: string; };
@@ -37,6 +50,7 @@ export type AIRulesChanged = { changed: number; };
 export type AIRulesInput = { changes: ({ capability?: string; effect?: string; itemId?: string; itemKind?: string; node?: string; })[] | null; layer: string; reason?: string; subject?: string; version?: number; };
 export type AISettingsInput = { defaultModels?: Record<string, string> | null; };
 export type AIStatus = { canUse: boolean; killAt: string | null; killBy: string; killReason: string; killSwitch: boolean; };
+export type AIStopResult = { stopping: boolean; };
 export type AIUserLimit = { capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; };
 export type AIUserLimitInput = { capUsd?: number | null; provider?: string; tokens?: number | null; userId?: string; };
 export type AIUsersUsage = { limits: ({ capUsd: number | null; provider: string; tokens: number | null; userId: string; username: string; })[] | null; month: string; rows: ({ calls: number; costUsd: number; feature: string; inputTokens: number; model: string; outputTokens: number; provider: string; unpricedCalls: number; userId: string; username: string; })[] | null; };
@@ -5642,6 +5656,84 @@ export interface Operations {
    * `POST /api/me/ai/oauth/requests/{id}/deny` · requires any role.
    */
   declineOAuthClient(id: string): Promise<AIConsentRedirect>;
+  /**
+   * Read the assistant state.
+   * Whether the caller may use the assistant (and why not), the kill switch, whether the floating button is on for them, the settings, their preferences, the chat providers with why each blocked one is not offered, the default provider and model, whether the act tier applies, and the retention in days. Administrators also get group and instance limits and the groups. Closed inside tenants.
+   * `GET /api/ai/assistant` · requires any role.
+   */
+  readAssistantState(query?: Query): Promise<AIAssistantState>;
+  /**
+   * Change the assistant settings.
+   * buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000) and redactLocal. Current version required (409). Audited (ai.assistant.update).
+   * `PUT /api/ai/assistant/settings` · requires administrator.
+   */
+  changeAssistantSettings(body: AIAssistantSettingsInput): Promise<AIAssistantSettings>;
+  /**
+   * Change your assistant preferences.
+   * Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, and a preferred provider and model.
+   * `PUT /api/ai/assistant/prefs` · requires any role.
+   */
+  changeYourAssistantPreferences(body: AIAssistantPrefs): Promise<AIAssistantPrefs>;
+  /**
+   * Read what the assistant may do on a page.
+   * node (a page key), optional itemKind and itemId. Each capability the permission engine allows the assistant there for the caller, and a line such as Can read, cannot change here.
+   * `GET /api/ai/assistant/here` · requires any role.
+   */
+  readWhatAssistantMayDoOnPage(query?: Query): Promise<AIAssistantHere>;
+  /**
+   * List your conversations.
+   * The caller's own conversations, newest first. No one else's, administrators included.
+   * `GET /api/ai/assistant/conversations` · requires any role.
+   */
+  listYourConversations(query?: Query): Promise<AIConversationSummary[]>;
+  /**
+   * Start a conversation.
+   * Needs Use AI. 409 at 500 conversations.
+   * `POST /api/ai/assistant/conversations` · requires any role.
+   */
+  startConversation(): Promise<AIConversationSummary>;
+  /**
+   * Read a conversation.
+   * The caller's own conversation (404 for anyone else's) with its last 200 messages and the requests it opened.
+   * `GET /api/ai/assistant/conversations/{id}` · requires any role.
+   */
+  readConversation(id: string, query?: Query): Promise<AIConversation>;
+  /**
+   * Export a conversation.
+   * The caller's own conversation as JSON, to download. Audited (ai.assistant.export), without its content.
+   * `GET /api/ai/assistant/conversations/{id}/export` · requires any role.
+   */
+  exportConversation(id: string, query?: Query): Promise<AIConversationExport>;
+  /**
+   * Stop the assistant reply.
+   * Ends the caller's running reply in this conversation within a second, on any replica. Requests the reply opened that still wait are cancelled.
+   * `POST /api/ai/assistant/conversations/{id}/stop` · requires any role.
+   */
+  stopAssistantReply(id: string): Promise<AIStopResult>;
+  /**
+   * Clear a conversation.
+   * Deletes the caller's conversation for good and cancels its waiting requests. Audited (ai.assistant.clear).
+   * `POST /api/ai/assistant/conversations/{id}/clear` · requires any role.
+   */
+  clearConversation(id: string): Promise<AICleared>;
+  /**
+   * Clear all your conversations.
+   * Deletes every conversation of the caller and cancels their waiting requests. Audited (ai.assistant.clear).
+   * `POST /api/ai/assistant/clear` · requires any role.
+   */
+  clearAllYourConversations(): Promise<AICleared>;
+  /**
+   * Set a group or instance AI limit.
+   * A monthly cap (capUsd) and token budget (tokens) on the assistant's use by a group's members together (groupId) or the whole instance (empty groupId); both null removes it. Flows are left out. Audited (ai.limits.update).
+   * `PUT /api/ai/limits/groups` · requires administrator.
+   */
+  setGroupOrInstanceAILimit(body: AIGroupLimit): Promise<AIGroupLimit[]>;
+  /**
+   * Test the redaction rules.
+   * Needs Manage AI or administrator. The text as a provider would receive it, the values masked by kind, and whether redaction applies to that provider. Nothing is sent.
+   * `POST /api/ai/redaction/test` · requires any role.
+   */
+  testRedactionRules(body: AIRedactionTest): Promise<AIRedactionResult>;
   /**
    * List a pool's decisions.
    * The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
@@ -14189,6 +14281,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeActiveResponseRule: ["PUT","/api/firewall/response/rules/{id}",["id"],true],
   changeAdmissionPolicy: ["PUT","/api/environments/{id}/kubernetes/policies/{policy}",["id","policy"],true],
   changeAssignment: ["PUT","/api/compliance/assignments/{id}",["id"],true],
+  changeAssistantSettings: ["PUT","/api/ai/assistant/settings",[],true],
   changeBillingSettings: ["PUT","/api/tenancy/billing",[],true],
   changeCase: ["PATCH","/api/cases/{id}",["id"],true],
   changeCloudPool: ["PUT","/api/cloud/pools/{id}",["id"],true],
@@ -14264,6 +14357,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeVolumeProtectionPlan: ["PUT","/api/kubernetes-protection/{plan}",["plan"],true],
   changeWebhookSource: ["PUT","/api/notify/sources/{id}",["id"],true],
   changeWebsiteRepositoryFile: ["PUT","/api/websites/sites/{id}/code/file",["id"],true],
+  changeYourAssistantPreferences: ["PUT","/api/ai/assistant/prefs",[],true],
   checkAzureConnection: ["POST","/api/aci/connections/{id}/check",["id"],false],
   checkBackupGate: ["POST","/api/backup-gate/check",[],true],
   checkBackupRepositorySIntegrity: ["POST","/api/backup-repositories/{id}/verify",["id"],true],
@@ -14296,6 +14390,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
   clearAIConversation: ["POST","/api/flows/{id}/ai-sessions/clear",["id"],true],
+  clearAllYourConversations: ["POST","/api/ai/assistant/clear",[],false],
+  clearConversation: ["POST","/api/ai/assistant/conversations/{id}/clear",["id"],false],
   clearMonitorSHistory: ["DELETE","/api/uptime/monitors/{id}/beats",["id"],false],
   closePromotion: ["POST","/api/promotions/{id}/close",["id"],false],
   closeTerminal: ["DELETE","/api/terminals/{id}",["id"],false],
@@ -14592,6 +14688,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   exportAIPermissionRules: ["GET","/api/ai/permissions/export",[],false],
   exportActivityHistory: ["GET","/api/audit/export",[],false],
   exportCase: ["GET","/api/cases/{id}/export",["id"],false],
+  exportConversation: ["GET","/api/ai/assistant/conversations/{id}/export",["id"],false],
   exportCostLines: ["GET","/api/costs/lines",[],false],
   exportDashboardAsGrafanaJSON: ["GET","/api/dashboards/{id}/export",["id"],false],
   exportDeclarativeConfiguration: ["GET","/api/gitops/export",[],false],
@@ -15045,6 +15142,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listWorkspaceSVectorStores: ["GET","/api/flows/ai/vector-stores",[],false],
   listWorkspaces: ["GET","/api/workspaces",[],false],
   listWorkspacesPluginIsEnabledFor: ["GET","/api/plugins/{id}/workspaces",["id"],false],
+  listYourConversations: ["GET","/api/ai/assistant/conversations",[],false],
   listYourDashboards: ["GET","/api/dashboards",[],false],
   listYourQueryHistory: ["GET","/api/observe/history",[],false],
   listYourWebViewBoards: ["GET","/api/web-views/boards",[],false],
@@ -15220,6 +15318,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readAssetSChangeHistory: ["GET","/api/inventory/assets/{id}/history",["id"],false],
   readAssetSIncidentSettings: ["GET","/api/incident-assets/{asset}",["asset"],false],
   readAssetSTimeline: ["GET","/api/inventory/assets/{id}/timeline",["id"],false],
+  readAssistantState: ["GET","/api/ai/assistant",[],false],
   readAuditSettings: ["GET","/api/audit/settings",[],false],
   readBackstageImportSettings: ["GET","/api/inventory/backstage",[],false],
   readBackupCoverage: ["GET","/api/backup-coverage",[],false],
@@ -15256,6 +15355,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readContainerOrMachineRestorePlan: ["GET","/api/backup-recovery/plans/{id}",["id"],false],
   readContainerSRuntimeIdentity: ["GET","/api/environments/{id}/containers/{container}/summary",["id","container"],false],
   readContainerSStatistics: ["GET","/api/environments/{id}/containers/{container}/stats",["id","container"],false],
+  readConversation: ["GET","/api/ai/assistant/conversations/{id}",["id"],false],
   readCoreSHTTPSCertificate: ["GET","/api/tls",[],false],
   readCostOverview: ["GET","/api/costs/summary",[],false],
   readCostSettings: ["GET","/api/costs/settings",[],false],
@@ -15548,6 +15648,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWebsiteRepositoryFile: ["GET","/api/websites/sites/{id}/code/file",["id"],false],
   readWebsitesSettings: ["GET","/api/websites/settings",[],false],
   readWhatAIMayDoHere: ["GET","/api/ai/permissions/effective",[],false],
+  readWhatAssistantMayDoOnPage: ["GET","/api/ai/assistant/here",[],false],
   readWhatIsCollectedOnServer: ["GET","/api/environments/{id}/firewall/collect",["id"],false],
   readWhatIsWatchedOnServer: ["GET","/api/environments/{id}/fim",["id"],false],
   readWhatNeedsAttention: ["GET","/api/attention",[],false],
@@ -15873,6 +15974,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   setExternalSubscriberSPreferences: ["PUT","/api/notify/subscribers/{id}/preferences",["id"],true],
   setFlowSTimeSaved: ["PUT","/api/flows/{id}/insights",["id"],true],
   setGitStackSWebhookSecret: ["POST","/api/stacks/{id}/webhook/secret",["id"],true],
+  setGroupOrInstanceAILimit: ["PUT","/api/ai/limits/groups",[],true],
   setGroupWideAccess: ["PUT","/api/fleets/groups/{id}/access",["id"],true],
   setNamespaceQuotaAndContainerDefaults: ["PUT","/api/environments/{id}/kubernetes/namespaces/{ns}/limits",["id","ns"],true],
   setPersonSEmailAddress: ["PUT","/api/users/{id}/email",["id"],true],
@@ -15906,6 +16008,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   snoozeNotification: ["POST","/api/notifications/{id}/snooze",["id"],true],
   splitMergedAsset: ["POST","/api/inventory/assets/{id}/split",["id"],true],
   starOrCommentHistoryEntry: ["PUT","/api/observe/history/{id}",["id"],true],
+  startConversation: ["POST","/api/ai/assistant/conversations",[],false],
   startExternalScan: ["POST","/api/firewall/exposure/scans",[],true],
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
@@ -15913,6 +16016,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
+  stopAssistantReply: ["POST","/api/ai/assistant/conversations/{id}/stop",["id"],false],
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
@@ -15956,6 +16060,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   testPluginSConnection: ["POST","/api/plugins/{id}/connection/test",["id"],false],
   testPolicy: ["POST","/api/compliance/policies/test",[],true],
   testPolicyRules: ["POST","/api/fleets/policies/test",[],true],
+  testRedactionRules: ["POST","/api/ai/redaction/test",[],true],
   testRestoringBackupSnapshot: ["POST","/api/backup-snapshots/{id}/restore-test",["id"],true],
   testRestoringContainer: ["POST","/api/backup-snapshots/{id}/container-test",["id"],true],
   testRuleAgainstLastHours: ["POST","/api/detections/test",[],true],

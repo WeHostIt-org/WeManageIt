@@ -650,7 +650,7 @@ func (m *Module) conversation(ctx context.Context, userID, id string, limit int)
 	err := m.DB.QueryRow(ctx, `SELECT c.id::text,c.title,c.provider,c.model,c.messages,c.created_at,c.updated_at,
  EXISTS(SELECT 1 FROM ai_turns t WHERE t.conversation_id=c.id AND t.state='running')
  FROM ai_conversations c WHERE c.tenant_id=$1 AND c.user_id=$2 AND c.id::text=$3`, tid(ctx), userID, id).
-		Scan(&c.ID, &title, &c.Provider, &c.Model, &c.Messages, &c.CreatedAt, &c.UpdatedAt, &c.Running)
+		Scan(&c.ID, &title, &c.Provider, &c.Model, &c.ConversationSummary.Messages, &c.CreatedAt, &c.UpdatedAt, &c.Running)
 	if err != nil {
 		return c, err
 	}

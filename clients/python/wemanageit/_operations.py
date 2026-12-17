@@ -6210,6 +6210,127 @@ class Operations:
         """
         return self.call("POST", self._path("/api/me/ai/oauth/requests/{id}/deny", {"id": id}), None, None)
 
+    def read_assistant_state(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the assistant state.
+
+        Whether the caller may use the assistant (and why not), the kill switch, whether the floating button is on for them, the settings, their preferences, the chat providers with why each blocked one is not offered, the default provider and model, whether the act tier applies, and the retention in days. Administrators also get group and instance limits and the groups. Closed inside tenants.
+
+        ``GET /api/ai/assistant`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/assistant", query, None)
+
+    def change_assistant_settings(self, body: Any) -> Any:
+        """Change the assistant settings.
+
+        buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000) and redactLocal. Current version required (409). Audited (ai.assistant.update).
+
+        ``PUT /api/ai/assistant/settings`` · requires administrator.
+        Body schema: ``AIAssistantSettingsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/assistant/settings", None, body)
+
+    def change_your_assistant_preferences(self, body: Any) -> Any:
+        """Change your assistant preferences.
+
+        Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, and a preferred provider and model.
+
+        ``PUT /api/ai/assistant/prefs`` · requires any role.
+        Body schema: ``AIAssistantPrefs`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/assistant/prefs", None, body)
+
+    def read_what_assistant_may_do_on_page(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what the assistant may do on a page.
+
+        node (a page key), optional itemKind and itemId. Each capability the permission engine allows the assistant there for the caller, and a line such as Can read, cannot change here.
+
+        ``GET /api/ai/assistant/here`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/assistant/here", query, None)
+
+    def list_your_conversations(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your conversations.
+
+        The caller's own conversations, newest first. No one else's, administrators included.
+
+        ``GET /api/ai/assistant/conversations`` · requires any role.
+        """
+        return self.call("GET", "/api/ai/assistant/conversations", query, None)
+
+    def start_conversation(self) -> Any:
+        """Start a conversation.
+
+        Needs Use AI. 409 at 500 conversations.
+
+        ``POST /api/ai/assistant/conversations`` · requires any role.
+        """
+        return self.call("POST", "/api/ai/assistant/conversations", None, None)
+
+    def read_conversation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a conversation.
+
+        The caller's own conversation (404 for anyone else's) with its last 200 messages and the requests it opened.
+
+        ``GET /api/ai/assistant/conversations/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ai/assistant/conversations/{id}", {"id": id}), query, None)
+
+    def export_conversation(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Export a conversation.
+
+        The caller's own conversation as JSON, to download. Audited (ai.assistant.export), without its content.
+
+        ``GET /api/ai/assistant/conversations/{id}/export`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/ai/assistant/conversations/{id}/export", {"id": id}), query, None)
+
+    def stop_assistant_reply(self, id: str) -> Any:
+        """Stop the assistant reply.
+
+        Ends the caller's running reply in this conversation within a second, on any replica. Requests the reply opened that still wait are cancelled.
+
+        ``POST /api/ai/assistant/conversations/{id}/stop`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/assistant/conversations/{id}/stop", {"id": id}), None, None)
+
+    def clear_conversation(self, id: str) -> Any:
+        """Clear a conversation.
+
+        Deletes the caller's conversation for good and cancels its waiting requests. Audited (ai.assistant.clear).
+
+        ``POST /api/ai/assistant/conversations/{id}/clear`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/ai/assistant/conversations/{id}/clear", {"id": id}), None, None)
+
+    def clear_all_your_conversations(self) -> Any:
+        """Clear all your conversations.
+
+        Deletes every conversation of the caller and cancels their waiting requests. Audited (ai.assistant.clear).
+
+        ``POST /api/ai/assistant/clear`` · requires any role.
+        """
+        return self.call("POST", "/api/ai/assistant/clear", None, None)
+
+    def set_group_or_instance_a_i_limit(self, body: Any) -> Any:
+        """Set a group or instance AI limit.
+
+        A monthly cap (capUsd) and token budget (tokens) on the assistant's use by a group's members together (groupId) or the whole instance (empty groupId); both null removes it. Flows are left out. Audited (ai.limits.update).
+
+        ``PUT /api/ai/limits/groups`` · requires administrator.
+        Body schema: ``AIGroupLimit`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ai/limits/groups", None, body)
+
+    def test_redaction_rules(self, body: Any) -> Any:
+        """Test the redaction rules.
+
+        Needs Manage AI or administrator. The text as a provider would receive it, the values masked by kind, and whether redaction applies to that provider. Nothing is sent.
+
+        ``POST /api/ai/redaction/test`` · requires any role.
+        Body schema: ``AIRedactionTest`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/ai/redaction/test", None, body)
+
     def list_pool_s_decisions(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List a pool's decisions.
 

@@ -8916,6 +8916,170 @@
     "Status": 200
   },
   {
+    "Name": "readAssistantState",
+    "Method": "GET",
+    "Path": "/api/ai/assistant",
+    "Title": "Read the assistant state",
+    "Note": "Whether the caller may use the assistant (and why not), the kill switch, whether the floating button is on for them, the settings, their preferences, the chat providers with why each blocked one is not offered, the default provider and model, whether the act tier applies, and the retention in days. Administrators also get group and instance limits and the groups. Closed inside tenants.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIAssistantState",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAssistantSettings",
+    "Method": "PUT",
+    "Path": "/api/ai/assistant/settings",
+    "Title": "Change the assistant settings",
+    "Note": "buttonMode off, all or groups (with buttonGroups), turnTokens (1,000–2,000,000), turnTools (0–50), replyTokens (256–64,000) and redactLocal. Current version required (409). Audited (ai.assistant.update).",
+    "Access": "admin",
+    "Input": "AIAssistantSettingsInput",
+    "Output": "AIAssistantSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeYourAssistantPreferences",
+    "Method": "PUT",
+    "Path": "/api/ai/assistant/prefs",
+    "Title": "Change your assistant preferences",
+    "Note": "Needs Use AI. showButton, position (bottom-right or bottom-left), hiddenPages (page keys such as observe/alerts, at most 300), shareContext, and a preferred provider and model.",
+    "Access": "user",
+    "Input": "AIAssistantPrefs",
+    "Output": "AIAssistantPrefs",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatAssistantMayDoOnPage",
+    "Method": "GET",
+    "Path": "/api/ai/assistant/here",
+    "Title": "Read what the assistant may do on a page",
+    "Note": "node (a page key), optional itemKind and itemId. Each capability the permission engine allows the assistant there for the caller, and a line such as Can read, cannot change here.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIAssistantHere",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listYourConversations",
+    "Method": "GET",
+    "Path": "/api/ai/assistant/conversations",
+    "Title": "List your conversations",
+    "Note": "The caller's own conversations, newest first. No one else's, administrators included.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIConversationSummary[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startConversation",
+    "Method": "POST",
+    "Path": "/api/ai/assistant/conversations",
+    "Title": "Start a conversation",
+    "Note": "Needs Use AI. 409 at 500 conversations.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIConversationSummary",
+    "Params": [],
+    "Status": 201
+  },
+  {
+    "Name": "readConversation",
+    "Method": "GET",
+    "Path": "/api/ai/assistant/conversations/{id}",
+    "Title": "Read a conversation",
+    "Note": "The caller's own conversation (404 for anyone else's) with its last 200 messages and the requests it opened.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIConversation",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "exportConversation",
+    "Method": "GET",
+    "Path": "/api/ai/assistant/conversations/{id}/export",
+    "Title": "Export a conversation",
+    "Note": "The caller's own conversation as JSON, to download. Audited (ai.assistant.export), without its content.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIConversationExport",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopAssistantReply",
+    "Method": "POST",
+    "Path": "/api/ai/assistant/conversations/{id}/stop",
+    "Title": "Stop the assistant reply",
+    "Note": "Ends the caller's running reply in this conversation within a second, on any replica. Requests the reply opened that still wait are cancelled.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AIStopResult",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "clearConversation",
+    "Method": "POST",
+    "Path": "/api/ai/assistant/conversations/{id}/clear",
+    "Title": "Clear a conversation",
+    "Note": "Deletes the caller's conversation for good and cancels its waiting requests. Audited (ai.assistant.clear).",
+    "Access": "user",
+    "Input": "",
+    "Output": "AICleared",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "clearAllYourConversations",
+    "Method": "POST",
+    "Path": "/api/ai/assistant/clear",
+    "Title": "Clear all your conversations",
+    "Note": "Deletes every conversation of the caller and cancels their waiting requests. Audited (ai.assistant.clear).",
+    "Access": "user",
+    "Input": "",
+    "Output": "AICleared",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setGroupOrInstanceAILimit",
+    "Method": "PUT",
+    "Path": "/api/ai/limits/groups",
+    "Title": "Set a group or instance AI limit",
+    "Note": "A monthly cap (capUsd) and token budget (tokens) on the assistant's use by a group's members together (groupId) or the whole instance (empty groupId); both null removes it. Flows are left out. Audited (ai.limits.update).",
+    "Access": "admin",
+    "Input": "AIGroupLimit",
+    "Output": "AIGroupLimit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "testRedactionRules",
+    "Method": "POST",
+    "Path": "/api/ai/redaction/test",
+    "Title": "Test the redaction rules",
+    "Note": "Needs Manage AI or administrator. The text as a provider would receive it, the values masked by kind, and whether redaction applies to that provider. Nothing is sent.",
+    "Access": "user",
+    "Input": "AIRedactionTest",
+    "Output": "AIRedactionResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
     "Name": "listPoolSDecisions",
     "Method": "GET",
     "Path": "/api/cloud/pools/{id}/events",
