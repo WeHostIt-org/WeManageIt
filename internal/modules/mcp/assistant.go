@@ -39,7 +39,7 @@ func (m *Module) AssistantTools(ctx context.Context, userID string, p platform.A
 	if err != nil {
 		return nil, err
 	}
-	specs, err := m.clientSpecs(r)
+	specs, err := m.clientSpecs(r, true)
 	if err != nil {
 		return nil, err
 	}

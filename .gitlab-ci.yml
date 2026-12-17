@@ -127,7 +127,7 @@ docs-bundle:
 
 agent-build:
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
     # Every platform, with restic and rclone at pinned, checksum-verified versions.
     - apt-get update -qq && apt-get install -y -qq unzip bzip2 >/dev/null
@@ -150,7 +150,7 @@ agent-build:
 
 cli-build:
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
     - mkdir -p dist/cli
     - flags="-s -w -X wemanageit/internal/version.Version=0.0.0-git.$CI_COMMIT_SHORT_SHA"
@@ -168,7 +168,7 @@ cli-build:
 # each in its own job so no job's artifacts grow past the size limit.
 server-package:
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   needs: [web-build]
   parallel:
     matrix:
@@ -183,7 +183,7 @@ server-package:
 # The release planner, for the release job (which runs in a Docker image).
 release-tool:
   stage: build
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
     - CGO_ENABLED=0 go build -trimpath -o dist/release ./cmd/release
   artifacts:
@@ -201,7 +201,7 @@ release-tool:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   services:
     # PostgreSQL 18 with pgvector, so vector stores' indexed searches are
     # tested (TestRAG); without it they search exactly.
@@ -248,10 +248,29 @@ go-test-server:
   extends: .go-test
   # Shards are balanced by scripts/test-durations.txt: refresh it when tests
   # are added, or new tests pile onto one shard and it runs past the timeout.
+  # Each shard keeps its measured test durations (test-logs/durations-N.txt)
+  # for that, and its full verbose log.
   parallel: 8
-  timeout: 40m
+  # A shard takes about 15 minutes alone and close to twice that when two
+  # pipelines share the runner; the limits leave room for both.
+  timeout: 60m
+  variables:
+    TEST_LOG_DIR: $CI_PROJECT_DIR/test-logs
+  # go-test saves the cache: it builds every package the shards use with
+  # the race detector, and eight shards saving the same files only cost
+  # each of them a minute or more.
+  cache:
+    key:
+      prefix: go-test
+      files: [go.sum]
+    paths: [.cache/]
+    policy: pull
   script:
-    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 30m
+    - sh scripts/test-shard.sh ./internal/server "$CI_NODE_INDEX" "$CI_NODE_TOTAL" -race -timeout 50m
+  artifacts:
+    when: always
+    paths: [test-logs/]
+    expire_in: 1 week
 
 # The web app's checks that its build does not run: formatting (Prettier,
 # with web/.prettierignore), the unit tests (src/**/*.test.ts, run by
@@ -335,7 +354,7 @@ terraform-provider:
   stage: test
   # Uses no other job's artifacts.
   dependencies: []
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   script:
     - cd integrations/terraform
     - go vet ./...
@@ -347,7 +366,7 @@ terraform-provider:
 govulncheck:
   stage: test
   dependencies: []
-  image: golang:1.26.11@sha256:4165ee6bf3b7811fd7b40373290405c83d0167dcb87ee5f29c427cdcef45ff8f
+  image: golang:1.26.12@sha256:5f240956f965ebed294243ca174e775f8357e25d3a7bce8923d69c0909b08f7f
   allow_failure: true
   # The scan takes a minute or two with warm caches. Without a limit, a
   # stalled module download or vulnerability database fetch held the job
@@ -431,6 +450,13 @@ ansible-collection:
 
 desktop-check:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-check
+  variables:
+    # Debug information costs the compiler memory and no step reads it.
+    CARGO_PROFILE_DEV_DEBUG: "0"
+    CARGO_INCREMENTAL: "0"
   # Uses no other job's artifacts.
   dependencies: []
   stage: test
@@ -453,6 +479,9 @@ desktop-check:
 
 desktop-linux:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-linux
   # Uses no other job's artifacts.
   dependencies: []
   stage: build
@@ -525,6 +554,9 @@ desktop-linux:
 
 desktop-windows:
   extends: .desktop
+  # Two pipelines at once ran the runner out of memory and the compiler was
+  # killed: this job runs in one pipeline at a time.
+  resource_group: desktop-windows
   # Uses no other job's artifacts.
   dependencies: []
   stage: build

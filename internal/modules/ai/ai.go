@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -153,8 +153,8 @@ type Module struct {
 	// Approvals opens the Approvals propose and act requests wait for.
 	Approvals Approver
 	// Execute runs an approved request's tool as the person (the MCP
-	// module's tool layer).
-	Execute func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args map[string]any) (any, error)
+	// module's tool layer), only against what the request was pinned to.
+	Execute func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args, pin map[string]any) (any, error)
 	// calls are the MCP rate limits' buckets.
 	calls limiter
 
@@ -242,6 +242,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/me/ai/keys", m.createKey)
 	mux.HandleFunc("POST /api/ai/access/keys/{id}/revoke", m.revoke("ai_access_keys", "ai.access.key.revoke"))
 	mux.HandleFunc("POST /api/ai/access/grants/{id}/revoke", m.revoke("ai_oauth_grants", "ai.access.grant.revoke"))
+	mux.HandleFunc("POST /api/ai/access/clients/{id}/delete", m.deleteClient)
 	mux.HandleFunc("GET /api/ai/access/requests", m.listRequests)
 	mux.HandleFunc("GET /api/me/ai/oauth/requests/{id}", m.consentGet)
 	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/approve", m.consentApprove)

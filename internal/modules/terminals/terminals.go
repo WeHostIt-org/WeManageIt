@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -60,7 +61,13 @@ type Info struct {
 	// TeleportSession is Teleport's session ID once its audit log names
 	// it, for the recording in Teleport.
 	TeleportSession string `json:"teleportSession,omitempty"`
-	Owner           string `json:"owner"`
+	// ConnectionID is the Remote Access connection the terminal was
+	// launched from, if any.
+	ConnectionID string `json:"connectionId,omitempty"`
+	// Recorded says the session is being recorded (Remote Access), so
+	// everyone in it can see that.
+	Recorded bool   `json:"recorded,omitempty"`
+	Owner    string `json:"owner"`
 	// OwnerID is the owner's user ID, which permissions compare (a
 	// username can be renamed and reused).
 	OwnerID      string    `json:"ownerId"`
@@ -69,6 +76,37 @@ type Info struct {
 	Attached     int       `json:"attached"`
 	CreatedAt    time.Time `json:"createdAt"`
 	LastActivity time.Time `json:"lastActivity"`
+	// elsewhere marks a Remote Access launch that logs in to another host
+	// through the server (a jump): see reaches.
+	elsewhere bool
+}
+
+// reaches reports whether r may list or use the terminal i. A terminal
+// that reaches another host through its server is its owner's and real
+// administrators' only (their own role, not one a permission raised): the
+// attach right on the server does not reach the hosts behind it.
+func reaches(r *http.Request, i Info) bool {
+	if !i.elsewhere {
+		return true
+	}
+	u := platform.CurrentUser(r)
+	_, raised := platform.DelegationFrom(r.Context())
+	return i.OwnerID == u.ID || u.Role == "admin" && !raised
+}
+
+// findFor is find for a request: a terminal r may not reach is not found.
+func (m *Module) findFor(r *http.Request, id string) *session {
+	s := m.find(id)
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	ok := reaches(r, s.info)
+	s.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	return s
 }
 
 type Input struct {
@@ -86,6 +124,106 @@ type Input struct {
 	As    string `json:"as"`
 	Cols  int    `json:"cols"`
 	Rows  int    `json:"rows"`
+	// ConnectionID launches a Remote Access connection: environmentId must
+	// be the connection's server (its bastion for a host on the server's
+	// network) and target server. The person needs Connect access to the
+	// connection on top of everything a Server terminal there needs.
+	ConnectionID string `json:"connectionId"`
+}
+
+// RemoteTarget is a Remote Access connection resolved for a launch. Host
+// is empty for the server itself; otherwise the terminal is an SSH login
+// to Host:Port through the server's agent, with the connection's
+// Credential.
+type RemoteTarget struct {
+	ID, Name, EnvironmentID string
+	Protocol                string
+	Host                    string
+	Port                    int
+	// Login is an SSH Login (step-ca add-on) on the server itself.
+	Login string
+	// User is the user a login to Host used (its Credential's), once known.
+	User string
+	// Workspace and Credential name the SSH Credential a login to Host
+	// uses, for the live check; never sent to a browser.
+	Workspace, Credential string
+	// Secrets are the Credential's values a login to Host used, for the
+	// recording to mask; never sent anywhere.
+	Secrets []string
+}
+
+// Recorder tracks Remote Access sessions and records terminals
+// (remote.Module, docs/REMOTE-ACCESS.md "Recording").
+type Recorder interface {
+	// Begin starts tracking a terminal before its backend opens. It
+	// returns nil for a terminal it neither tracks nor records, and an
+	// error (a *RemoteError for its status) to refuse the terminal, such
+	// as one that must be recorded and cannot be.
+	Begin(r *http.Request, start RecordingStart) (Recording, error)
+}
+
+// RecordingStart describes a terminal about to open.
+type RecordingStart struct {
+	Info Info
+	// Remote is the connection it was launched from, or nil.
+	Remote     *RemoteTarget
+	Cols, Rows int
+	// Stop ends the terminal, with the reason; a recording that is
+	// required and fails calls it.
+	Stop func(reason string)
+	// Announce prints text into the terminal for everyone in it and marks
+	// it recorded or not: recording that starts or stops while the session
+	// runs says so.
+	Announce func(text string, recorded bool)
+}
+
+// Recording receives a terminal's session as it happens. Its methods
+// never block on storage.
+type Recording interface {
+	Recorded() bool
+	// Secrets adds values the recording must never store.
+	Secrets(values ...string)
+	Output(p []byte)
+	Input(p []byte)
+	Resize(cols, rows int)
+	// End finishes the session; exitCode is -1 when unknown.
+	End(exitCode int, reason string)
+}
+
+// WatchFeed is what a read-only watcher sees: the recent output and then
+// new output, both already masked. The channel closes when the session
+// ends or the watcher falls behind; stop releases the watcher.
+type WatchFeed struct {
+	Backlog []byte
+	Output  <-chan []byte
+	Stop    func()
+}
+
+// Notice is written at the start of a recorded terminal, so everyone in
+// it, in the browser, the CLI or the desktop app, sees it is recorded.
+const Notice = "\x1b[2m[This session is recorded]\x1b[0m\r\n"
+
+// RemoteError is a launch the catalogue refused, with its HTTP status.
+type RemoteError struct {
+	Status  int
+	Message string
+}
+
+func (e *RemoteError) Error() string { return e.Message }
+
+// RemoteConnections is the Remote Access catalogue (remote.Module).
+type RemoteConnections interface {
+	// Resolve finds a connection the person may launch (Connect access),
+	// or returns a *RemoteError.
+	Resolve(ctx context.Context, user platform.User, id string) (RemoteTarget, error)
+	// Open logs in to a connection's host through the server's agent.
+	// It sets t.User to the user it logged in as.
+	Open(ctx context.Context, user platform.User, t *RemoteTarget, agentID, terminalID string, cols, rows int) (terminal.Session, error)
+	// MayUse checks, for a live session, that the person may still use
+	// the connection's Credential, without reading it.
+	MayUse(ctx context.Context, user platform.User, t RemoteTarget) error
+	// Launched audits a launch (outcome success or failure).
+	Launched(r *http.Request, t RemoteTarget, terminalID, outcome, reason string)
 }
 
 type Command struct {
@@ -117,6 +255,10 @@ type Module struct {
 	// Teleport opens Server terminals through Teleport (teleport module);
 	// nil without it.
 	Teleport TeleportTerminals
+	// Remote is the Remote Access catalogue; nil without it.
+	Remote RemoteConnections
+	// Recorder tracks and records sessions (Remote Access); nil without it.
+	Recorder Recorder
 	mu       sync.Mutex
 	sessions map[string]*session
 	attached int
@@ -160,6 +302,29 @@ type session struct {
 	exec    sync.Mutex
 	// forget removes the session from the live registry.
 	forget func()
+	// rec receives the session for Remote Access; nil when untracked.
+	rec Recording
+	// reason says why the session was ended, when Core ended it.
+	reason string
+}
+
+// input passes typed input to the session's recording.
+func (s *session) input(p []byte) {
+	s.mu.Lock()
+	rec := s.rec
+	s.mu.Unlock()
+	if rec != nil {
+		rec.Input(p)
+	}
+}
+
+func (s *session) resize(cols, rows int) {
+	s.mu.Lock()
+	rec := s.rec
+	s.mu.Unlock()
+	if rec != nil {
+		rec.Resize(cols, rows)
+	}
 }
 
 func (m *Module) live() *platform.Registry {
@@ -328,7 +493,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	me := platform.CurrentUser(r).ID
 	out := []Info{}
 	for _, i := range m.snapshot() {
-		if i.OwnerID == me || attach("server", i.EnvironmentID) {
+		if i.OwnerID == me || attach("server", i.EnvironmentID) && reaches(r, i) {
 			out = append(out, i)
 		}
 	}
@@ -357,7 +522,7 @@ func (m *Module) get(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	s := m.find(r.PathValue("id"))
+	s := m.findFor(r, r.PathValue("id"))
 	if s == nil {
 		platform.Error(w, 404, "Terminal not found")
 		return
@@ -377,11 +542,30 @@ func (m *Module) withSession(i Info) Info {
 }
 
 func (m *Module) create(w http.ResponseWriter, r *http.Request) {
-	if !platform.RequireRole(w, r, "admin") {
-		return
-	}
 	var in Input
 	if !platform.Decode(w, r, &in) {
+		return
+	}
+	// Every Remote Access launch is audited, each refusal as a failure with
+	// its reason. launch names the connection once it is known; detail is
+	// a reason fuller than the answer.
+	var launch *RemoteTarget
+	detail := ""
+	if in.ConnectionID = strings.TrimSpace(in.ConnectionID); in.ConnectionID != "" && m.Remote != nil {
+		launch = &RemoteTarget{ID: in.ConnectionID}
+		rec := &statusWriter{ResponseWriter: w}
+		w = rec
+		defer func() {
+			if rec.status >= 400 {
+				reason := detail
+				if reason == "" {
+					reason = rec.message()
+				}
+				m.Remote.Launched(r, *launch, "", "failure", reason)
+			}
+		}()
+	}
+	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
 	in.Name, in.Shell, in.Container = strings.TrimSpace(in.Name), strings.TrimSpace(in.Shell), strings.TrimPrefix(strings.TrimSpace(in.Container), "/")
@@ -411,7 +595,26 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if in.Via == "teleport" && in.As == "" {
 		in.As = "user"
 	}
+	// A Remote Access launch is a Server terminal on the connection's
+	// server: the authorization middleware checked the Terminal permission
+	// there (environmentId), so the connection must name the same server.
+	var remote *RemoteTarget
+	if in.ConnectionID != "" {
+		if m.Remote == nil {
+			platform.Error(w, 400, "Remote Access is not available")
+			return
+		}
+		if !m.resolveRemote(w, r, &in, launch) {
+			return
+		}
+		remote = launch
+	}
 	via := serverVia(in.Via, in.Login)
+	if remote != nil && remote.Host != "" {
+		// An SSH login to another host through the server: the server's
+		// restrictions treat it as SSH, not as the agent's own shell.
+		via = "ssh"
+	}
 	settings, err := m.settings(r.Context())
 	if err != nil {
 		platform.Error(w, 500, "Could not load terminal settings")
@@ -443,7 +646,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "This Server allows only SSH Login terminals")
 		return
 	}
-	if via == "ssh" && m.SSH.NeedsStepUp(r.Context(), platform.CurrentUser(r), env.ID, in.Login) && (m.StepUp == nil || !m.StepUp(w, r)) {
+	if in.Via == "" && in.Login != "" && m.SSH.NeedsStepUp(r.Context(), platform.CurrentUser(r), env.ID, in.Login) && (m.StepUp == nil || !m.StepUp(w, r)) {
 		if m.StepUp == nil {
 			platform.Error(w, 403, "This SSH Login needs a recent sign-in")
 		}
@@ -457,6 +660,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	spec.Cols, spec.Rows = terminal.Size(in.Cols, in.Rows)
 	if in.Target == "server" {
 		spec.Mode = "shell"
+	}
+	if in.Name == "" && remote != nil {
+		in.Name = remote.Name
 	}
 	if in.Name == "" {
 		in.Name = env.Name
@@ -490,16 +696,42 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	u := platform.CurrentUser(r)
-	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now}, subs: map[chan []byte]bool{}}
+	s := &session{info: Info{ID: platform.ID(), Name: name, EnvironmentID: env.ID, Environment: env.Name, Target: in.Target, Container: in.Container, Shell: shell, Via: in.Via, Login: in.Login, As: in.As, ConnectionID: in.ConnectionID, Owner: u.Username, OwnerID: u.ID, State: "starting", CreatedAt: now, LastActivity: now,
+		elsewhere: remote != nil && remote.Host != ""}, subs: map[chan []byte]bool{}}
 	if s.info.Shell == "" {
 		s.info.Shell = "auto"
 	}
 	m.sessions[s.info.ID] = s
 	m.mu.Unlock()
+	// Remote Access tracks the session and records it when its rules say
+	// so; a terminal that must be recorded and cannot be is refused here,
+	// before anything opens.
+	var rec Recording
+	if m.Recorder != nil {
+		id := s.info.ID
+		rec, err = m.Recorder.Begin(r, RecordingStart{Info: s.info, Remote: remote, Cols: spec.Cols, Rows: spec.Rows,
+			Stop: func(reason string) { m.end(id, reason) }, Announce: func(text string, recorded bool) { m.announce(id, text, recorded) }})
+		if err != nil {
+			m.mu.Lock()
+			delete(m.sessions, s.info.ID)
+			m.mu.Unlock()
+			var re *RemoteError
+			if errors.As(err, &re) {
+				detail = re.Message
+				platform.Error(w, re.Status, re.Message)
+			} else {
+				platform.Error(w, 500, "Could not start the session")
+			}
+			platform.Audit(m.DB, r, "terminal.create", env.ID, "failure")
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	var backend terminal.Session
-	if in.Via == "teleport" {
+	if remote != nil && remote.Host != "" {
+		backend, err = m.Remote.Open(ctx, u, remote, agentID, s.info.ID, spec.Cols, spec.Rows)
+	} else if in.Via == "teleport" {
 		backend, err = m.Teleport.Open(ctx, u, env.ID, in.Login, in.As, s.info.ID, spec.Cols, spec.Rows)
 	} else if in.Login != "" {
 		backend, err = m.SSH.Open(ctx, u, env.ID, agentID, in.Login, s.info.ID, spec.Cols, spec.Rows)
@@ -517,7 +749,20 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		delete(m.sessions, s.info.ID)
 		m.mu.Unlock()
 		platform.Audit(m.DB, r, "terminal.create", env.ID, "failure")
-		platform.Error(w, 502, err.Error())
+		if rec != nil {
+			rec.End(-1, "Could not open")
+		}
+		msg := err.Error()
+		if remote != nil && remote.Host != "" {
+			// Why a host could not be reached (the server's network, its
+			// agent's rules, the Credential) is for administrators: others
+			// get a plain answer and the audit entry keeps the reason.
+			detail = msg
+			if !realAdmin(r) {
+				msg = "Could not open the connection. An administrator can see why in the audit log."
+			}
+		}
+		platform.Error(w, 502, msg)
 		return
 	}
 	m.mu.Lock()
@@ -526,8 +771,16 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if !kept {
 		// Closed while starting, for example by disabling terminals.
 		backend.Close()
+		if rec != nil {
+			rec.End(-1, "Closed while starting")
+		}
 		platform.Error(w, 409, "The terminal was closed while it was starting")
 		return
+	}
+	if rec != nil && remote != nil {
+		// Whatever the Credential holds never reaches the recording.
+		rec.Secrets(remote.Secrets...)
+		remote.Secrets = nil
 	}
 	// The shell ends when its owner loses the access that opened it, the
 	// server starts denying terminals, or its agent is revoked.
@@ -536,18 +789,132 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if agent && in.Via == "" {
 		server = env.ID
 	}
+	allowed := m.stillAllowed(env.ID, in.Target, via)
+	if remote != nil {
+		// A launched connection also ends when its Connect access goes,
+		// when it is deleted or now reaches another host, server, login or
+		// Credential, or when its owner may no longer use the Credential.
+		serverCheck, launched, who := allowed, *remote, person(r)
+		allowed = func(ctx context.Context) error {
+			now, err := m.Remote.Resolve(ctx, who, launched.ID)
+			if err != nil {
+				return err
+			}
+			if now.EnvironmentID != launched.EnvironmentID || now.Host != launched.Host || now.Port != launched.Port || now.Login != launched.Login ||
+				now.Workspace != launched.Workspace || now.Credential != launched.Credential {
+				return errors.New("The connection changed; open it again")
+			}
+			if err := m.Remote.MayUse(ctx, who, now); err != nil {
+				return err
+			}
+			return serverCheck(ctx)
+		}
+	}
 	forget := m.live().Add(platform.LiveSocket{Kind: "terminal", UserID: u.ID, Grant: platform.LiveGrant(r), Agent: server,
-		Check: m.stillAllowed(env.ID, in.Target, via),
+		Check: allowed,
 		Close: func(string) { m.closeWhere(func(i Info) bool { return i.ID == id }) }})
 	s.mu.Lock()
 	s.backend = backend
 	s.forget = forget
 	s.info.State = "running"
+	s.rec = rec
+	if rec != nil && rec.Recorded() {
+		s.info.Recorded = true
+		s.scroll = append(s.scroll, Notice...)
+	}
 	info := s.info
 	s.mu.Unlock()
 	go m.pump(s)
 	platform.Audit(m.DB, r, "terminal.create", info.ID, "success")
+	if remote != nil {
+		m.Remote.Launched(r, *remote, info.ID, "success", "")
+	}
 	platform.JSON(w, 201, info)
+}
+
+// resolveRemote checks a Remote Access launch and fills in from the
+// connection what the terminal needs, into launch. It answers the request
+// when it refuses; create audits the refusal.
+func (m *Module) resolveRemote(w http.ResponseWriter, r *http.Request, in *Input, launch *RemoteTarget) bool {
+	t, err := m.Remote.Resolve(r.Context(), person(r), in.ConnectionID)
+	if err != nil {
+		var re *RemoteError
+		if errors.As(err, &re) {
+			platform.Error(w, re.Status, re.Message)
+		} else {
+			platform.Error(w, 500, "Could not load the connection")
+		}
+		return false
+	}
+	*launch = t
+	switch {
+	case in.Target != "server" || in.Via != "" || in.Container != "" || in.EnvironmentID != t.EnvironmentID:
+		platform.Error(w, 400, "Open a connection as a Server terminal on its own server: send its environmentId")
+		return false
+	case t.Host != "" && in.Login != "":
+		platform.Error(w, 400, "This connection logs in with its Credential; do not send a login")
+		return false
+	case t.Host == "" && in.Login != "" && in.Login != t.Login:
+		platform.Error(w, 400, "This connection opens with its own login; do not send another")
+		return false
+	case t.Host == "":
+		in.Login = t.Login
+	}
+	if in.Login != "" && m.SSH == nil {
+		platform.Error(w, 400, "SSH Logins need the step-ca add-on")
+		return false
+	}
+	return true
+}
+
+// realAdmin is an administrator by their own role, not one a permission
+// raised for this request.
+func realAdmin(r *http.Request) bool {
+	_, raised := platform.DelegationFrom(r.Context())
+	return platform.CurrentUser(r).Role == "admin" && !raised
+}
+
+// person is the person making r with their own role: a request the
+// Terminal permission raised to administrator still needs Connect access.
+func person(r *http.Request) platform.User {
+	u := platform.CurrentUser(r)
+	if d, ok := platform.DelegationFrom(r.Context()); ok {
+		u.Role = d.Role
+	}
+	return u
+}
+
+// statusWriter remembers the status a handler answered with.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+	body   []byte
+}
+
+func (s *statusWriter) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusWriter) Write(p []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	if s.status >= 400 && len(s.body) < 4096 {
+		s.body = append(s.body, p...)
+	}
+	return s.ResponseWriter.Write(p)
+}
+
+// message is the error a refusal answered with, or its status text.
+func (s *statusWriter) message() string {
+	var e platform.ErrorBody
+	if json.Unmarshal(s.body, &e) == nil && e.Error != "" {
+		return e.Error
+	}
+	return http.StatusText(s.status)
 }
 
 // pump copies output into the scrollback and to every attached viewer. A
@@ -571,7 +938,11 @@ func (m *Module) pump(s *session) {
 					m.unsubscribeLocked(s, ch)
 				}
 			}
+			rec := s.rec
 			s.mu.Unlock()
+			if rec != nil {
+				rec.Output(chunk)
+			}
 		}
 		if err != nil {
 			break
@@ -579,6 +950,18 @@ func (m *Module) pump(s *session) {
 	}
 	code := s.backend.ExitCode()
 	s.backend.Close()
+	s.mu.Lock()
+	rec, reason := s.rec, s.reason
+	s.mu.Unlock()
+	if rec != nil {
+		if reason == "" {
+			reason = "Ended"
+			if code >= 0 {
+				reason = fmt.Sprintf("Exited with code %d", code)
+			}
+		}
+		rec.End(code, reason)
+	}
 	s.mu.Lock()
 	if s.forget != nil {
 		s.forget()
@@ -640,6 +1023,10 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
+	if m.findFor(r, id) == nil {
+		platform.Error(w, 404, "Terminal not found")
+		return
+	}
 	m.mu.Lock()
 	s := m.sessions[id]
 	delete(m.sessions, id)
@@ -709,6 +1096,72 @@ func (m *Module) Reap(ctx context.Context, now time.Time) {
 		quiet := now.Sub(i.LastActivity)
 		return i.Attached == 0 && ((i.State == "running" && quiet > idle) || (i.State == "exited" && quiet > exitedRetention))
 	})
+}
+
+// end closes a session for a reason its recording keeps.
+func (m *Module) end(id, reason string) bool {
+	s := m.find(id)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	if s.reason == "" {
+		s.reason = reason
+	}
+	s.mu.Unlock()
+	n := 0
+	m.closeWhere(func(i Info) bool {
+		if i.ID == id {
+			n++
+			return true
+		}
+		return false
+	})
+	return n > 0
+}
+
+// Terminate ends a running session, for Remote Access's End Session.
+func (m *Module) Terminate(id, reason string) bool {
+	s := m.find(id)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	running := s.info.State == "running"
+	s.mu.Unlock()
+	return running && m.end(id, reason)
+}
+
+// Running reports whether a session is open.
+func (m *Module) Running(id string) bool {
+	s := m.find(id)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.info.State == "running" || s.info.State == "starting"
+}
+
+// announce prints text into a session for everyone attached and marks it
+// recorded or not.
+func (m *Module) announce(id, text string, recorded bool) {
+	s := m.find(id)
+	if s == nil {
+		return
+	}
+	chunk := []byte(text)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.info.Recorded = recorded
+	s.scroll = append(s.scroll, chunk...)
+	for ch := range s.subs {
+		select {
+		case ch <- chunk:
+		default:
+			m.unsubscribeLocked(s, ch)
+		}
+	}
 }
 
 // Shutdown closes every session when Core stops.

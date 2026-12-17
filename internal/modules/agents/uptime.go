@@ -30,7 +30,7 @@ func (m *Module) uptimePost(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := m.authenticate(r, body)
 	if err != nil {
-		platform.Error(w, 401, err.Error())
+		refuseAgent(w, err)
 		return
 	}
 	if m.Uptime == nil {

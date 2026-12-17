@@ -20,6 +20,10 @@ type AIPrincipal struct {
 	// person may use.
 	Workspaces []string
 	Domains    []string
+	// OtherAreas lets a client limited to workspaces still use the tools
+	// that cannot be limited to a workspace (alerts, servers, logs and the
+	// like). Off by default: such a client gets only workspace tools.
+	OtherAreas bool
 }
 
 type aiPrincipalKey struct{}

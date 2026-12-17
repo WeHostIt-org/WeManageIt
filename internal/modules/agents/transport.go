@@ -10,7 +10,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"regexp"
@@ -19,20 +21,45 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
 )
 
+// pending is a task from queueing until it ends. Its hand-over and lease
+// (m.mu guards these fields):
+//
+//	queued     delivered=false: the next poll of its agent takes it
+//	handed     delivered, not acknowledged: a poll answered with it at
+//	           deliveredAt; if neither a lease nor a result follows within
+//	           handoverTimeout, the answer was lost and it is queued again
+//	           (with the same ID, so the agent never runs it twice), at most
+//	           maxOffers times
+//	running    acknowledged by a lease or a result; every lease or result
+//	           renews it (heard); with none for leaseTimeout it fails
+//	ended      its context is done (finished, canceled, failed, offline or
+//	           past its deadline) and it leaves m.tasks
+//
+// Whoever waits for it waits on results and ctx; every way out of running
+// ends ctx with a cause (see failed), so no wait outlives the task.
 type pending struct {
-	agent     string
-	task      agentprotocol.Task
-	ctx       context.Context
-	cancel    context.CancelFunc
-	delivered bool
-	results   chan agentprotocol.Result
-	sequence  int
-	resultMu  sync.Mutex
+	agent  string
+	task   agentprotocol.Task
+	ctx    context.Context
+	cancel context.CancelFunc
+	// fail ends the task with an error its waiters return.
+	fail        func(error)
+	delivered   bool
+	deliveredAt time.Time
+	offers      int
+	acked       bool
+	heard       time.Time
+	results     chan agentprotocol.Result
+	sequence    int
+	resultMu    sync.Mutex
 	// terminal receives the agent's terminal connection for terminal tasks.
 	terminal chan terminalHandoff
 	// artifact is a local file the agent may download for this task.
@@ -65,7 +92,6 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 	if err != nil {
 		return "", err
 	}
-	invalid := errors.New("Invalid or revoked agent identity")
 	// The version and platform it reports, when well formed.
 	agentVersion, platform := r.Header.Get("X-WMI-Agent-Version"), r.Header.Get("X-WMI-Agent-Platform")
 	if !versionPattern.MatchString(agentVersion) {
@@ -132,9 +158,32 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
  tenancy_policy=CASE WHEN $2<>'' THEN $13::integer ELSE tenancy_policy END WHERE id=$1 AND NOT revoked`,
 		id, agentVersion, platform, container, image, transport, trust, install, note, restricted, options, peer, tenancyPolicy)
 	if err != nil {
-		return "", invalid
+		return "", errBusy
 	}
 	return id, nil
+}
+
+// errBusy is a verified request Core could not finish checking because its
+// database did not answer (it is overloaded, or the agent gave up on the
+// request): the agent is answered 503 and tries again, rather than 401,
+// which would say its identity was refused.
+var errBusy = errors.New("Core is busy; try again")
+
+// refuseAgent answers an agent request that failed authentication.
+func refuseAgent(w http.ResponseWriter, err error) {
+	if errors.Is(err, errBusy) {
+		w.Header().Set("Retry-After", "5")
+		platform.Error(w, 503, err.Error())
+		return
+	}
+	platform.Error(w, 401, err.Error())
+}
+
+// nonceCleanup is when expired nonces were last deleted: once a minute is
+// enough, and deleting with every request added to the load it was under.
+var nonceCleanup struct {
+	sync.Mutex
+	last time.Time
 }
 
 // upgradeNotePattern is a native upgrade's outcome as the agent reports it.
@@ -202,8 +251,11 @@ func (m *Module) verify(r *http.Request, body []byte, renewal bool) (string, err
 	} else {
 		err = m.DB.QueryRow(r.Context(), `SELECT a.id,a.require_mtls AND a.mtls_seen IS NOT NULL FROM agents a JOIN agent_certificates c ON c.agent_id=a.id WHERE c.serial=$1 AND a.id::text=$2 AND NOT a.revoked AND c.expires_at>now()`, cert.SerialNumber.String(), cert.Subject.CommonName).Scan(&id, &mtlsOnly)
 	}
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", invalid
+	}
+	if err != nil {
+		return "", errBusy
 	}
 	// An agent that has connected with its client certificate and is set to
 	// require it may not fall back to TLS without one (as through a proxy
@@ -214,10 +266,21 @@ func (m *Module) verify(r *http.Request, body []byte, renewal bool) (string, err
 	// Keep replay protection across Core restarts. A nonce is consumed only after
 	// the certificate and signature have been verified.
 	_, err = m.DB.Exec(r.Context(), `INSERT INTO agent_nonces VALUES($1,now()+interval '5 minutes')`, nonce)
-	if err != nil {
-		return "", invalid
+	if pe := (*pgconn.PgError)(nil); errors.As(err, &pe) && pe.Code == "23505" {
+		return "", invalid // a replayed request
 	}
-	_, _ = m.DB.Exec(r.Context(), `DELETE FROM agent_nonces WHERE expires_at<now()`)
+	if err != nil {
+		return "", errBusy
+	}
+	nonceCleanup.Lock()
+	due := time.Since(nonceCleanup.last) > time.Minute
+	if due {
+		nonceCleanup.last = time.Now()
+	}
+	nonceCleanup.Unlock()
+	if due {
+		_, _ = m.DB.Exec(r.Context(), `DELETE FROM agent_nonces WHERE expires_at<now()`)
+	}
 	return id, nil
 }
 func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
@@ -266,7 +329,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	if r.PathValue("action") == "trust-problem" {
 		id, err := m.verify(r, body, false)
 		if err != nil {
-			platform.Error(w, 401, err.Error())
+			refuseAgent(w, err)
 			return
 		}
 		m.trustProblem(w, r, id, body)
@@ -274,7 +337,7 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := m.authenticateFor(r, body, r.PathValue("action") == "renew")
 	if err != nil {
-		platform.Error(w, 401, err.Error())
+		refuseAgent(w, err)
 		return
 	}
 	switch r.PathValue("action") {
@@ -312,6 +375,9 @@ func (m *Module) authenticated(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		p := m.tasks[in.ID]
 		valid := p != nil && p.agent == id && p.ctx.Err() == nil
+		if valid {
+			p.heardFrom()
+		}
 		m.mu.Unlock()
 		if !valid {
 			platform.Error(w, 410, "Operation is no longer active")
@@ -386,8 +452,32 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	if mode != "async" {
 		_, _ = m.DB.Exec(r.Context(), `UPDATE agents SET mode='standard',checkin_seconds=0 WHERE id=$1 AND mode<>'standard'`, id)
 	}
-	m.touch(id)
-	defer m.touch(id)
+	m.mu.Lock()
+	// The first poll of an asynchronous agent that was asleep: it has just
+	// woken for work, and gets the full idle time from now, however long
+	// it took to start polling after its check-in.
+	if m.open[id] == 0 && time.Since(m.polls[id]) > m.awakeGrace() {
+		m.activity[id] = time.Now()
+	}
+	m.polls[id] = time.Now()
+	m.open[id]++
+	m.mu.Unlock()
+	// slept is set when Core lets the agent sleep: it is asleep from then
+	// on, not for the grace after a poll, so work queued now wakes it at
+	// its next check-in instead of waiting for a poll that will not come.
+	slept := false
+	defer func() {
+		m.mu.Lock()
+		if m.open[id]--; m.open[id] <= 0 {
+			delete(m.open, id)
+		}
+		if slept {
+			delete(m.polls, id)
+		} else {
+			m.polls[id] = time.Now()
+		}
+		m.mu.Unlock()
+	}()
 	timeout := time.NewTimer(20 * time.Second)
 	defer timeout.Stop()
 	// A queued task wakes the poll at once (see queue); the tick is only a
@@ -403,7 +493,8 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 		var task *agentprotocol.Task
 		for _, p := range m.tasks {
 			if p.agent == id && !p.delivered && p.ctx.Err() == nil {
-				p.delivered = true
+				p.delivered, p.deliveredAt = true, time.Now()
+				p.offers++
 				t := p.task
 				agentprotocol.SignTask(id, &t, m.taskKey)
 				task = &t
@@ -414,14 +505,29 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 		if task != nil {
 			m.busy(id)
 			platform.JSON(w, 200, task)
+			// The agent gave up on this poll (its client timed out, the
+			// connection dropped): the answer did not reach it, so the task
+			// is offered again at once rather than after handoverTimeout.
+			if r.Context().Err() != nil {
+				m.mu.Lock()
+				if p := m.tasks[task.ID]; p != nil && !p.acked {
+					p.delivered = false
+					m.notifyQueued()
+				}
+				m.mu.Unlock()
+			}
 			return
 		}
-		// An awake asynchronous agent goes back to sleep once Core has been idle.
+		// An awake asynchronous agent goes back to sleep once Core has been
+		// idle: nothing waiting for it or running on it, and nothing ended,
+		// for IdleSleep. (A task that outlasts IdleSleep must not send the
+		// agent to sleep under the execution that waits for it.)
 		if mode == "async" {
 			m.mu.Lock()
-			idle := time.Since(m.activity[id]) > m.idleSleep()
+			idle := time.Since(m.activity[id]) > m.idleSleep() && !m.working(id)
 			m.mu.Unlock()
 			if idle {
+				slept = true
 				platform.JSON(w, 200, agentprotocol.Task{Kind: agentprotocol.SleepTask})
 				return
 			}
@@ -438,6 +544,22 @@ func (m *Module) poll(w http.ResponseWriter, r *http.Request, id, mode string) {
 	}
 }
 
+// working reports whether an execution waits for the agent (Await) or a
+// task for it is queued or running. An ended task leaves m.tasks and sets
+// the agent's activity under one lock, so the idle time never misses it.
+// m.mu must be held.
+func (m *Module) working(id string) bool {
+	if m.waiting[id] > 0 {
+		return true
+	}
+	for _, p := range m.tasks {
+		if p.agent == id {
+			return true
+		}
+	}
+	return false
+}
+
 // notifyQueued wakes every waiting poll; m.mu must be held.
 func (m *Module) notifyQueued() {
 	if m.queued != nil {
@@ -445,12 +567,82 @@ func (m *Module) notifyQueued() {
 	}
 	m.queued = make(chan struct{})
 }
+
+// handover holds the bounds of a task's hand-over and lease (see pending).
+// Agents renew a lease every 5 seconds; current agents also acknowledge a
+// task at once. Tests shorten them on their own Module.
+type handover struct {
+	// timeout is how long a poll's answer may go unacknowledged before
+	// Core takes it as lost and offers the task again.
+	timeout time.Duration
+	// offers bounds how often a task is offered.
+	offers int
+	// lease is how long a running task may go without a lease or a result
+	// before Core gives up on it.
+	lease time.Duration
+	// every is how often a task's hand-over and lease are checked.
+	every time.Duration
+}
+
+// defaultHandover are the bounds Core runs with.
+var defaultHandover = handover{timeout: 15 * time.Second, offers: 4, lease: 90 * time.Second, every: time.Second}
+
+// duplicateRefusal is how an agent from before re-offered hand-overs
+// refuses a task ID it has already accepted.
+const duplicateRefusal = "task was already accepted once"
+
+// heardFrom records a lease or a result from the task's agent: it has the
+// task. m.mu must be held.
+func (p *pending) heardFrom() {
+	p.delivered, p.acked, p.heard = true, true, time.Now()
+}
+
+// supervise offers a task again whose hand-over was lost, and fails one
+// whose agent stopped renewing its lease or never took it.
+func (m *Module) supervise(p *pending, h handover) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case p.delivered && !p.acked && time.Since(p.deliveredAt) > h.timeout:
+		if p.offers >= h.offers {
+			return fmt.Errorf("The server's agent did not confirm the operation after %d offers; it may be overloaded or have lost its connection to Core", p.offers)
+		}
+		slog.Warn("Agent did not confirm a task; offering it again", "agent", p.agent, "task_id", p.task.ID, "kind", p.task.Kind)
+		p.delivered = false
+		m.notifyQueued()
+	// A terminal has its own connection once handed over.
+	case p.acked && p.task.Kind != "terminal" && time.Since(p.heard) > h.lease:
+		return fmt.Errorf("The server's agent stopped reporting on this operation for %s; it may have been restarted or lost its connection to Core. Check the server, then try again", h.lease)
+	}
+	return nil
+}
+
+// failed is why a task's context ended: the error it failed with, or the
+// context's own error.
+func failed(ctx context.Context) error {
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	return ctx.Err()
+}
+
 func (m *Module) result(w http.ResponseWriter, r *http.Request, id string, result agentprotocol.Result) {
 	m.mu.Lock()
 	p := m.tasks[result.ID]
+	if p != nil && p.agent == id {
+		p.heardFrom()
+	}
 	m.mu.Unlock()
 	if p == nil || p.agent != id {
 		platform.Error(w, 410, "Operation is no longer active")
+		return
+	}
+	// An agent from before re-offered hand-overs refuses a task it has
+	// already accepted with this error. It still has the task (or had it):
+	// that is an acknowledgement, not the task's result, and the lease
+	// decides what happens next.
+	if result.Sequence == 0 && strings.Contains(result.Error, duplicateRefusal) {
+		platform.JSON(w, 200, map[string]bool{"ok": true})
 		return
 	}
 	p.resultMu.Lock()
@@ -517,10 +709,13 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
-	ctx, cancel := context.WithDeadline(ctx, deadline)
+	ctx, stopDeadline := context.WithDeadline(ctx, deadline)
+	ctx, cancelCause := context.WithCancelCause(ctx)
+	cancel := func() { cancelCause(nil); stopDeadline() }
 	task.ID = platform.ID()
 	task.Deadline = deadline
 	p := &pending{agent: id, task: task, ctx: ctx, cancel: cancel, results: make(chan agentprotocol.Result), artifact: artifact}
+	p.fail = func(err error) { cancelCause(err); stopDeadline() }
 	if task.Kind == "terminal" {
 		p.terminal = make(chan terminalHandoff)
 	}
@@ -545,25 +740,42 @@ func (m *Module) start(ctx context.Context, id string, task agentprotocol.Task) 
 	if mode == "async" {
 		_, _ = m.DB.Exec(ctx, `UPDATE agents SET wake=true WHERE id=$1 AND mode='async'`, id)
 	}
+	h := m.handover
+	if h.every == 0 {
+		h = defaultHandover
+	}
 	go func() {
-		ticker := time.NewTicker(10 * time.Second)
+		ticker := time.NewTicker(h.every)
 		defer ticker.Stop()
 		defer cancel()
+		checked := time.Now()
 		for ctx.Err() == nil {
 			select {
 			case <-ctx.Done():
 			case <-ticker.C:
+				if err := m.supervise(p, h); err != nil {
+					p.fail(err)
+					break
+				}
+				if time.Since(checked) < 10*time.Second {
+					continue
+				}
+				checked = time.Now()
 				check, stop := context.WithTimeout(ctx, 5*time.Second)
 				var alive bool
 				err := m.DB.QueryRow(check, `SELECT NOT revoked AND last_seen>now()-CASE WHEN mode='async' THEN make_interval(secs => checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents WHERE id=$1`, id).Scan(&alive)
 				stop()
-				if err != nil || !alive {
-					cancel()
+				// When Core's database does not answer in time, the server is
+				// not known to be offline: the next check decides.
+				if err == nil && !alive {
+					p.fail(errors.New("The server went offline or was revoked during the operation"))
 				}
 			}
 		}
 		m.mu.Lock()
 		delete(m.tasks, task.ID)
+		// Idle time counts from the end of the last task.
+		m.activity[id] = time.Now()
 		m.mu.Unlock()
 	}()
 	return p, nil
@@ -629,7 +841,7 @@ func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task)
 	case first = <-p.results:
 	case <-p.ctx.Done():
 		p.cancel()
-		return nil, p.ctx.Err()
+		return nil, failed(p.ctx)
 	}
 	if first.Error != "" {
 		p.cancel()
@@ -656,13 +868,13 @@ func (m *Module) stream(ctx context.Context, id string, task agentprotocol.Task)
 			select {
 			case result = <-p.results:
 			case <-p.ctx.Done():
-				writer.CloseWithError(p.ctx.Err())
+				writer.CloseWithError(failed(p.ctx))
 				return
 			}
 		}
 	}()
 	// Closing the request also unblocks an unread pipe when the caller times out.
-	go func() { <-p.ctx.Done(); writer.CloseWithError(p.ctx.Err()) }()
+	go func() { <-p.ctx.Done(); writer.CloseWithError(failed(p.ctx)) }()
 	return &http.Response{StatusCode: first.Status, Header: first.Header, Body: &streamBody{reader, p.cancel}, ContentLength: -1}, nil
 }
 func (m *Module) RoundTrip(r *http.Request) (*http.Response, error) {

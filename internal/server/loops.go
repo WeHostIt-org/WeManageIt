@@ -77,6 +77,8 @@ func (a *App) LeaderLoops(tlsOn bool, stop func()) []Loop {
 	run("uptime", "uptime", func(ctx context.Context) { a.Uptime.Run(ctx) })
 	run("automation", "automation", func(ctx context.Context) { a.Automation.Run(ctx, 30*time.Second) })
 	run("terminals", "terminals", func(ctx context.Context) { a.Terminals.Run(ctx) })
+	// Remote Access: recording retention and sessions a stopped Core left open.
+	run("remote", "remote-recordings", func(ctx context.Context) { a.Remote.Run(ctx) })
 	run("alerts", "alerts", func(ctx context.Context) { a.Alerts.Run(ctx, time.Minute) })
 	// Incidents: signals become incidents, escalations page people.
 	run("incidents", "incidents", func(ctx context.Context) { a.Incidents.Run(ctx) })

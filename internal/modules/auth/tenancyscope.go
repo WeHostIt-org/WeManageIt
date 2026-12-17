@@ -30,6 +30,9 @@ var rightScopes = map[string]Scope{
 	"compliance.remediate":  TenantSafe,
 	"backup.operate":        TenantSafe,
 	"inventory.manage":      TenantSafe,
+	"recovery.view":         TenantSafe,
+	"recovery.manage":       TenantSafe,
+	"recovery.approve":      TenantSafe,
 	"intrusion.block":       TenantSafe,   // bans through the tenant's Servers and CrowdSec connections
 	"firewall.collect":      TenantSafe,   // collection choices on the tenant's Servers
 	"detections.manage":     TenantSafe,   // the tenant's own detection rules, suppressions and hits

@@ -4,9 +4,11 @@ import {
   clientConfig,
   clientGuides,
   clientState,
+  grantSource,
   parseList,
   scopeText,
   tiersFor,
+  workspaceScope,
 } from "./access";
 
 test("the act tier needs the right and the policy", () => {
@@ -74,5 +76,26 @@ test("tools group by domain in the domains' order", () => {
   assert.deepEqual(
     groups.map((g) => g.domain.Name),
     ["alerts", "logs"],
+  );
+});
+
+test("a registered client's name says the client chose it", () => {
+  assert.equal(
+    grantSource({ clientNamed: true }),
+    "OAuth · name chosen by the client",
+  );
+  assert.equal(grantSource({ clientNamed: false }), "OAuth");
+});
+
+test("workspace scopes say whether other areas are allowed", () => {
+  assert.equal(workspaceScope({ workspaces: [], otherAreas: false }), "All");
+  const names = new Map([["w1", "Payments"]]);
+  assert.equal(
+    workspaceScope({ workspaces: ["w1"], otherAreas: false }, names),
+    "Payments only",
+  );
+  assert.equal(
+    workspaceScope({ workspaces: ["w1"], otherAreas: true }, names),
+    "Payments, and other areas",
   );
 });

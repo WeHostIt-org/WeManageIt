@@ -62,6 +62,8 @@ type Session = {
   exitCode: number | null;
   attached: number;
   createdAt: string;
+  // recorded: Remote Access records this session (docs/REMOTE-ACCESS.md).
+  recorded?: boolean;
 };
 type TerminalSettings = {
   serverEnabled: boolean;
@@ -196,6 +198,7 @@ export default function Terminals({
               <Badge tone={tone(s.state)}>
                 {s.state === "exited" ? `exited ${s.exitCode ?? ""}` : s.state}
               </Badge>
+              {s.recorded && <Badge tone="warn">Recorded</Badge>}
             </button>
           ))}
         </aside>

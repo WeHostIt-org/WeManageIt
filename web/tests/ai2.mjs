@@ -178,7 +178,7 @@ try {
   await page.goto(base + "/oauth/authorize?" + q.toString());
   await expect(
     page.getByRole("heading", {
-      name: "Allow Browser Connector to Use WeManageIt?",
+      name: "Allow Browser Connector (name chosen by the client) to Use WeManageIt?",
     }),
   ).toBeVisible();
   await expect(page.getByText("http://127.0.0.1:9")).toBeVisible();
@@ -218,6 +218,8 @@ try {
   });
   assert.equal(after.status(), 401);
 
+  await expect(row).toContainText("name chosen by the client");
+
   // Every page at 390 px, without sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [name, shot, ready] of [
@@ -238,6 +240,19 @@ try {
   await page.goto(base + "/oauth/authorize?" + q.toString());
   await page.getByRole("heading", { level: 1 }).waitFor();
   await shoot(page, "oauth-consent");
+
+  // An administrator deletes the registered client, with a reason.
+  await go(page, "AI tools and access");
+  const client = page.getByRole("row", {
+    name: /Browser Connector.*Registered/,
+  });
+  await expect(client).toContainText("name chosen by the client");
+  await client.getByRole("button", { name: "Delete" }).click();
+  const del = page.getByRole("dialog", { name: "Delete This OAuth Client?" });
+  await del.getByRole("textbox", { name: "Reason" }).fill("Test client");
+  await del.getByRole("button", { name: "Delete" }).click();
+  await expect(del).toBeHidden();
+  await expect(client).toBeHidden();
   assert.deepEqual(errors, []);
   console.log("AI clients browser test passed");
 } catch (e) {

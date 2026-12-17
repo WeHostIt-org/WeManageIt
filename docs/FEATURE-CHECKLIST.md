@@ -14,17 +14,17 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Infrastructure | 367 | 33 |
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
-| Backup & recovery | 89 | 24 |
-| Security & access | 171 | 53 |
+| Backup & recovery | 99 | 16 |
+| Security & access | 181 | 43 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 55 | 141 |
+| Platform | 65 | 132 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1206** | **471** |
+| **Total** | **1236** | **444** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1162,10 +1162,10 @@ Also: 13 items [not planned](#not-planned).
 - [x] WMI-1223 — Plugin event triggers: a trigger of kind Plugin event starts an Action or Flow for an installed plugin's event, optionally for one connection, with the event as its input. See [TRIGGERS.md](TRIGGERS.md#plugin-events).
 - [x] WMI-1224 — Plugin Flow steps: a plugin's read and write handlers as Flow steps for one of its connections, with inputs checked against declared fields and results against declared outputs, run as the administrator running the Flow and recorded in Activity; chosen in the Flow editor with their inputs and outputs. See [FLOWS.md](FLOWS.md).
 - [x] WMI-1225 — Plugins reach services with self-signed certificates through a pinned SHA-256 fingerprint (`{url} pin {field}`, optionally with an agent route the connection chooses instead): Core makes the requests trusting only that certificate. Each plugin bundle is extracted once, so Deno's cache keeps compiled handlers.
-- [x] WMI-1226 — `optionsFrom` choices load everywhere a plugin's fields are drawn: table and chart filters, form sections, row details and action dialogs (with the row's bound values), and view blocks, for plugins of every API version.
-- [x] WMI-1227 — Plugin API 5 fields: selects taking several values (a checklist with search, the handler searching long lists as people type), repeatable groups of fields with a minimum and maximum, code fields with line numbers (Python, YAML, JSON and more; JSON checked before submit), file fields read in the browser (up to 1 MiB), fields shown only while others have some values, and action dialogs and forms that start at a row's values or what a read handler returns; Flow step inputs checked as lists and objects. See [PLUGINS.md](PLUGINS.md#richer-forms-and-large-directories-api-5).
-- [x] WMI-1228 — Plugin API 5 results and tables: table actions that open returned blocks (a typed "New …" flow picks the kind, then shows its form) or show text with Copy and Download, secrets shown once and recorded in Activity without their value, danger forms that confirm first, tables paged and searched by their source (pages or Load more), link columns, and a tab's forms and actions refreshing its other sections.
-- [x] WMI-1229 — Plugin API 5 pages that follow the connected service: a capabilities handler per connection decides which tabs and sections show, deep links (`#plugin/<id>/<tab>?detail=<key>`) open one row's detail, and an event's alert level is read from its data (`alert.levelFrom` and `map`, or no alert).
+- [x] WMI-2050 — `optionsFrom` choices load everywhere a plugin's fields are drawn: table and chart filters, form sections, row details and action dialogs (with the row's bound values), and view blocks, for plugins of every API version.
+- [x] WMI-2051 — Plugin API 5 fields: selects taking several values (a checklist with search, the handler searching long lists as people type), repeatable groups of fields with a minimum and maximum, code fields with line numbers (Python, YAML, JSON and more; JSON checked before submit), file fields read in the browser (up to 1 MiB), fields shown only while others have some values, and action dialogs and forms that start at a row's values or what a read handler returns; Flow step inputs checked as lists and objects. See [PLUGINS.md](PLUGINS.md#richer-forms-and-large-directories-api-5).
+- [x] WMI-2052 — Plugin API 5 results and tables: table actions that open returned blocks (a typed "New …" flow picks the kind, then shows its form) or show text with Copy and Download, secrets shown once and recorded in Activity without their value, danger forms that confirm first, tables paged and searched by their source (pages or Load more), link columns, and a tab's forms and actions refreshing its other sections.
+- [x] WMI-2053 — Plugin API 5 pages that follow the connected service: a capabilities handler per connection decides which tabs and sections show, deep links (`#plugin/<id>/<tab>?detail=<key>`) open one row's detail, and an event's alert level is read from its data (`alert.levelFrom` and `map`, or no alert).
 - [x] WMI-1904 — Plugin API 10: a Core-held credential per API path (such as a panel's administration and user keys on one host), credentials sent only over the address's scheme and port and never through a redirect, and private addresses reached only while an administrator turns on the connection's private network switch. See [PLUGINS.md](PLUGINS.md#credentials-per-path-and-private-addresses-api-10).
 - [x] WMI-1905 — Plugin API 11: guarded actions with the plugin's own rights, a connection switch that turns each kind of action on, Change Calendar checks, inputs audited by Core, bulk caps, typed confirmation, step-up and approval, enforced by Core on every call to a guarded handler. See [PLUGINS.md](PLUGINS.md#guarded-actions-api-11).
 - [x] WMI-1906 — Plugin API 12: live consoles relayed through Core, so the browser gets plain lines and never the service's token, and guarded Flow node operations under the same guards. See [PLUGINS.md](PLUGINS.md#live-consoles-api-12).
@@ -1338,6 +1338,26 @@ Lives in the plugins repository.
 - [x] WMI-1196 — Repository replication with `restic copy` as a maintenance action and a Procedure step.
 - [x] WMI-1197 — Proxmox Backup Server connector with a pinned fingerprint: datastores, usage, garbage collection, namespaces, snapshots, and verify, prune and sync jobs. Moved out of Core into the official Proxmox Backup Server plugin (`wemanageit.pbs`, see PBS.md), which carries saved servers over on install and adds changes, tasks, file downloads, sync, tape, access, notifications, certificates, alerts and Flow steps. Live check: `PBS-LIVE`.
 
+#### Recovery orchestration
+
+[Recovery](RECOVERY.md)
+
+**Recovery: RO1**
+
+- [x] WMI-1469 — RTO and RPO per service and host (Servers, stacks, databases, Proxmox guests and Kubernetes namespaces), keyed by the inventory's service keys, with a site and an out-of-scope switch.
+- [x] WMI-1470 — Coverage view: services with no backup, backups older than the RPO, backups never restore-tested, and a single copy or a single site; unknown is shown as unknown and counts as not ready.
+- [x] WMI-1471 — Readiness score with an explanation of every point lost.
+- [x] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
+
+**Recovery: RO2**
+
+- [x] WMI-1473 — Recovery plans with ordered stages and steps in a visual stage builder, where every move is also a button and works by keyboard; plans are archived and restored, never deleted.
+- [x] WMI-1474 — Step types that reuse what exists: restore from a backup policy, run an Action, Procedure, Flow or Runbook, check a service, wait, and manual tasks with instructions; unknown step types are refused.
+- [x] WMI-1475 — Step dependencies suggested from the service map, applied with one button.
+- [x] WMI-1476 — Variables, per-environment overrides and a dry run that checks Credentials, backups, targets and variables without running anything.
+- [x] WMI-1477 — Plan versions with a diff, and an Approval to publish a plan where the settings ask for one.
+- [x] WMI-1478 — Import from runbooks and from YAML, and export as YAML for GitOps.
+
 ### Security & access
 
 #### Authentication
@@ -1413,10 +1433,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1126 — Apply resource-level access control, credential redaction, audit attribution and data-retention rules to scan results, SBOMs, mitigation plans, backup catalogs and recovery downloads using the existing security framework.
 - [x] WMI-1127 — Validate the full discovery-to-remediation lifecycle against known-vulnerable/fixed fixtures, distro backports, stale advisories, false-positive exceptions, denied approvals, failed backup gates and failed rollback; separately verify representative real hosts, registries and workloads.
 - [x] WMI-1198 — Contextual vulnerability links: server, stack and container pages open the canonical findings filtered by image.
-- [x] WMI-1239 — Fix candidates for image findings: newer digests of the same tag and newer tags on the same track, pulled by digest and scanned before they are offered, with a verdict and evidence per finding, findings they would add, fix states and recheck dates; plans update containers to the checked image with rollback and verification ([design](design/vulnerability-remediation.md), phase a).
-- [x] WMI-1240 — Fixes through what owns the image: releases of apps plugins manage (plugin API 5 `apps`, such as Mailcow) applied as one step, plugin catalog versions (`images`), saved stacks' Compose files changed in place with rollback, and merge or pull requests to the repository that owns a stack (GitLab, GitHub, Gitea, Forgejo), verified once they run (phase b).
-- [x] WMI-1241 — Fixes for servers' own packages through the agent: candidate versions from apt, dnf, apk, zypper and pacman compared with the fix by the distribution's rules, optional OSV notes, installs of the exact versions, restarts of services and containers still running replaced files, and server restarts in maintenance windows, with findings that wait for a restart verified after it (phase c).
-- [x] WMI-1242 — Patch plans before they run: what each plan clears, probably clears and leaves with why, risk and estimated downtime; dry runs of every step (registry, Compose and Git diffs, package simulations, predicted restarts, windows and backup gates); approval through Approvals by administrators (remediation kind), automatic rules for the next window, out-of-date steps skipped, and mitigation suggestions with recheck dates for findings without a fix; the Fixes section, fix-state filter and Patching policy in the UI (phase d).
+- [x] WMI-2054 — Fix candidates for image findings: newer digests of the same tag and newer tags on the same track, pulled by digest and scanned before they are offered, with a verdict and evidence per finding, findings they would add, fix states and recheck dates; plans update containers to the checked image with rollback and verification ([design](design/vulnerability-remediation.md), phase a).
+- [x] WMI-2055 — Fixes through what owns the image: releases of apps plugins manage (plugin API 5 `apps`, such as Mailcow) applied as one step, plugin catalog versions (`images`), saved stacks' Compose files changed in place with rollback, and merge or pull requests to the repository that owns a stack (GitLab, GitHub, Gitea, Forgejo), verified once they run (phase b).
+- [x] WMI-2056 — Fixes for servers' own packages through the agent: candidate versions from apt, dnf, apk, zypper and pacman compared with the fix by the distribution's rules, optional OSV notes, installs of the exact versions, restarts of services and containers still running replaced files, and server restarts in maintenance windows, with findings that wait for a restart verified after it (phase c).
+- [x] WMI-2057 — Patch plans before they run: what each plan clears, probably clears and leaves with why, risk and estimated downtime; dry runs of every step (registry, Compose and Git diffs, package simulations, predicted restarts, windows and backup gates); approval through Approvals by administrators (remediation kind), automatic rules for the next window, out-of-date steps skipped, and mitigation suggestions with recheck dates for findings without a fix; the Fixes section, fix-state filter and Patching policy in the UI (phase d).
 
 #### Docker security controls
 
@@ -1562,6 +1582,21 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1584 — Secret scanning of GitOps repositories through a Flow step.
 - [x] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
 - [x] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
+
+#### Remote Access
+
+[Remote Access](REMOTE-ACCESS.md)
+
+- [x] WMI-1589 — Connections: a target host or address through a chosen agent, a protocol (SSH, SFTP, RDP, VNC, optional Telnet) and a credential reference, never inline. SSH opens today; the other protocols are catalogued and open with RA4 and RA5. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
+- [x] WMI-1590 — An SSH connection created automatically for every host with an agent.
+- [x] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
+- [x] WMI-1592 — Jump chains through a chosen bastion agent: one hop through the agent (`-jump`, `-jump-ports`, `-jump-networks`).
+- [x] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To: Connect access for people and groups, on top of the Terminal permission on the connection's server.
+- [x] WMI-1595 — SSH and terminal sessions recorded as timed event streams, output only by default, with input optional per policy: Off, On or Required, per connection Always Record, and optionally every terminal. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#recording).
+- [x] WMI-1596 — Recordings compressed, encrypted at rest and hash-chained per session, with the chain's last MAC in the audit trail.
+- [x] WMI-1597 — Replay with speed control, command search, markers, download and time-limited internal share links (per person, 1 to 168 hours).
+- [x] WMI-1599 — Retention per policy, legal hold, export for audit and secret masking of stored text.
+- [x] WMI-1600 — Audit events for session start, end and termination, and for recording view, export and delete.
 
 ### Websites
 
@@ -1777,6 +1812,21 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
 
+#### Docs workspace
+
+[Docs workspace](DOCS-WORKSPACE.md)
+
+- [x] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
+- [x] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
+- [x] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
+- [x] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
+- [x] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
+- [x] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
+- [x] WMI-1756 — Full-text search with PostgreSQL FTS weighted by title, tags and text in a chosen language, tag and space filters, highlighted matches and private recent searches, on a Docs Search page.
+- [x] WMI-1757 — Attachments with a size and type policy (file types checked against their bytes, always downloaded), a ClamAV malware-scan hook through the outbound guard, per-tenant deduplication and image optimisation that keeps the original.
+- [x] WMI-1758 — Diagrams as plain SVG pictures, cleaned of scripts, event handlers, foreign content and outside links, served sandboxed.
+- [x] WMI-1759 — Backlinks (Linked From), a Check Links report, page aliases, an On This Page list from a set number of headings, and page properties (owner, review-by date, tags), none of which show pages the reader may not open.
+
 #### Tenancy
 
 [Tenancy](TENANCY.md) · [Tenants](TENANTS.md)
@@ -1820,7 +1870,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 
 [MCP for AI tools](MCP.md)
 
-- [x] WMI-1908 — Right `ai.connect` for connecting AI clients over MCP.
+- [x] WMI-1921 — Right `ai.connect` for connecting AI clients over MCP.
 - [x] WMI-1785 — MCP read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs search.
 - [x] WMI-1786 — MCP propose tools that create drafts (plans, Flows, Actions, alert rules, dashboards), and act tools behind `ai.act` with an Approval for each call.
 - [x] WMI-1787 — Consistent `wmi_<domain>_<verb>` tool names, read-only annotations, result caps and pagination.
@@ -1846,6 +1896,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1802 — Per-user, per-group and instance limits, and token budgets per turn.
 - [x] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
 - [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
+- [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
 
 ## Remaining
 
@@ -2171,21 +2222,10 @@ Lives in the plugins repository. Check first whether it already exists.
 
 #### Recovery orchestration
 
-**Recovery: RO1**
-
-- [ ] WMI-1469 — RTO and RPO per service and host as Inventory metadata.
-- [ ] WMI-1470 — Coverage view: services with no backup, backups older than the RPO, backups never restore-tested, and a single copy or a single site.
-- [ ] WMI-1471 — Readiness score with an explanation.
-- [ ] WMI-1472 — Alerts `recovery_rpo_breach` and `recovery_untested`.
-
 **Recovery: RO2**
 
-- [ ] WMI-1473 — Recovery plans with ordered stages, steps, owners and verification, in a visual stage builder.
-- [ ] WMI-1474 — Step types that reuse existing actions: restore backup, start stack or container, wait for health, run a Flow or runbook, DNS or route cutover, manual task, approval gate, notify and verify.
-- [ ] WMI-1475 — Stage dependencies suggested from the service map.
-- [ ] WMI-1476 — Variables, per-environment overrides and dry-run validation of credentials, backups and targets.
-- [ ] WMI-1477 — Plan versions with diff, and Approvals to publish a plan.
-- [ ] WMI-1478 — Import from runbooks and export as YAML for GitOps.
+- [ ] WMI-1911 — Owners for plan stages and steps.
+- [ ] WMI-1912 — Step types for DNS or route cutover, approval gates and notifications.
 
 **Recovery: RO3**
 
@@ -2285,21 +2325,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA1**
 
-- [ ] WMI-1589 — Connections: a target host or address through a chosen agent, a protocol (SSH, SFTP, RDP, VNC, optional Telnet) and a credential reference, never inline.
-- [ ] WMI-1590 — An SSH connection created automatically for every host with an agent.
-- [ ] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
-- [ ] WMI-1592 — Jump chains through a chosen bastion agent.
-- [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI.
-- [ ] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To.
+- [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI. Browser tab, split view, `wmi connect` and `wmi connections` are done; the desktop app is still to come.
 
 **Remote Access: RA2**
 
-- [ ] WMI-1595 — SSH and terminal sessions recorded as timed event streams, output only by default, with input optional per policy.
-- [ ] WMI-1596 — Recordings compressed, encrypted at rest and hash-chained per session.
-- [ ] WMI-1597 — Replay with speed control, command search, markers, download and time-limited internal share links.
-- [ ] WMI-1598 — Administrators can watch and end live sessions, and a second user can type with the owner's consent.
-- [ ] WMI-1599 — Retention per policy, legal hold, export for audit and secret masking of stored text.
-- [ ] WMI-1600 — Audit events for session start, end and termination, and for recording view, export and delete.
+- [ ] WMI-1598 — Administrators can watch and end live sessions, and a second user can type with the owner's consent. Watching (read only, also with Watch access) and ending live sessions are done; typing by a second user is still to come.
 
 **Remote Access: RA3**
 
@@ -2511,20 +2541,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW1**
 
-- [ ] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
-- [ ] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
-- [ ] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
-- [ ] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
-- [ ] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
-- [ ] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
 - [ ] WMI-1755 — The built-in wiki from repo `docs/` kept as a read-only Product space.
 
 **Docs: DW2**
 
-- [ ] WMI-1756 — Full-text search with PostgreSQL FTS, tags, space filters and recent searches, plus optional semantic search through the AI Knowledge store.
-- [ ] WMI-1757 — Attachments with a size and type policy, malware-scan hook, deduplication and image optimisation.
-- [ ] WMI-1758 — Diagram embeds (draw.io, Excalidraw or plain SVG).
-- [ ] WMI-1759 — Backlinks, a broken-link checker, page aliases, a table of contents and page properties (owner, review-by date, tags).
+- [ ] WMI-1960 — Optional semantic search over Docs pages with pgvector through the AI Knowledge store, with the same per-page rights as full-text search.
 
 **Docs: DW3**
 
@@ -2667,12 +2688,11 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI1**
 
-- [ ] WMI-1907 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
+- [ ] WMI-1920 — Connect a client, Tools and access, Assistant, Knowledge and Local models pages in the Artificial Intelligence workspace.
 
 **Artificial Intelligence: AI3**
 
 - [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
-- [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
 
 **Artificial Intelligence: AI4**
 

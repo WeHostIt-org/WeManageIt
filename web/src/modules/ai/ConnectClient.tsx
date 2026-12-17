@@ -22,6 +22,7 @@ import {
   type Tier,
   type ToolPreview,
 } from "./access";
+import type { Workspace } from "../workspaces/shared";
 import "./ai.css";
 
 export default function ConnectClient() {
@@ -32,6 +33,9 @@ export default function ConnectClient() {
   const [name, setName] = useState("");
   const [tier, setTier] = useState<Tier>("read");
   const [chosen, setChosen] = useState<string[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [inWorkspaces, setInWorkspaces] = useState<string[]>([]);
+  const [otherAreas, setOtherAreas] = useState(false);
   const [days, setDays] = useState(30);
   const [ips, setIps] = useState("");
   const [created, setCreated] = useState<KeyCreated | null>(null);
@@ -45,6 +49,7 @@ export default function ConnectClient() {
       ]);
       setView(v);
       setDomains(p.domains);
+      setWorkspaces(await api<Workspace[]>("/workspaces").catch(() => []));
       setDays(Math.min(30, v.settings.keyMaxDays));
       setError("");
     } catch (e) {
@@ -63,6 +68,8 @@ export default function ConnectClient() {
         client: guide?.title ?? "",
         tier,
         domains: chosen,
+        workspaces: inWorkspaces,
+        otherAreas: inWorkspaces.length > 0 && otherAreas,
         ipAllow: parseList(ips),
         days,
       });
@@ -122,6 +129,13 @@ export default function ConnectClient() {
         <p className="notice" role="note">
           The AI kill switch is on: connected clients are refused until an
           administrator turns it off.
+        </p>
+      )}
+      {view && view.paused && view.keys.length + view.grants.length > 0 && (
+        <p className="notice" role="note">
+          Your AI clients are paused: you no longer hold the Use AI and Connect
+          AI Clients rights. Nothing was deleted; they work again once an
+          administrator gives you the rights back.
         </p>
       )}
       {view && !view.canConnect && (
@@ -255,6 +269,49 @@ export default function ConnectClient() {
                     </label>
                   ))}
                 </fieldset>
+                {workspaces.length > 0 && (
+                  <fieldset className="ai-checks ai-domains">
+                    <legend>Workspaces (none chosen: all you may use)</legend>
+                    {workspaces.map((w) => (
+                      <label key={w.id}>
+                        <input
+                          type="checkbox"
+                          checked={inWorkspaces.includes(w.id)}
+                          onChange={(e) =>
+                            setInWorkspaces(
+                              e.target.checked
+                                ? [...inWorkspaces, w.id]
+                                : inWorkspaces.filter((x) => x !== w.id),
+                            )
+                          }
+                        />{" "}
+                        {w.name}
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                {inWorkspaces.length > 0 && (
+                  <div className="ai-other-areas">
+                    <label>
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        checked={otherAreas}
+                        aria-describedby="ai-other-areas-help"
+                        onChange={(e) => setOtherAreas(e.target.checked)}
+                      />{" "}
+                      Other Areas
+                    </label>
+                    <small id="ai-other-areas-help" className="help-text">
+                      Most tools (alerts, servers, containers, logs, Observe,
+                      backups and the like) do not belong to a workspace, so a
+                      key limited to workspaces cannot use them. Off, the key
+                      only works with the chosen workspaces&apos; Actions, Flows
+                      and other items. On, it may also use those other tools, as
+                      you.
+                    </small>
+                  </div>
+                )}
                 <Field
                   label="Expires After (Days)"
                   hint={`1 to ${view.settings.keyMaxDays} days.`}

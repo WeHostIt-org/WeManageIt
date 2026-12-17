@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretscan"
 )
 
 // maxSearched bounds how many executions a content search decrypts.
@@ -99,6 +100,11 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 		last = j.Sequence
 		if search != "" && !strings.Contains(strings.ToLower(j.Label), search) {
 			text, err := m.Vault.Open(sealed)
+			// An AI client searches output as it may read it: masked, so a
+			// search cannot find out a secret one character at a time.
+			if _, isAI := platform.AIPrincipalFrom(r.Context()); isAI && err == nil {
+				text = secretscan.Mask(text, true)
+			}
 			if err != nil || !strings.Contains(strings.ToLower(text), search) {
 				continue
 			}

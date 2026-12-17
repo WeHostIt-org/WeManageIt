@@ -30,7 +30,7 @@ Raised to fixed versions: `golang.org/x/net` 0.62.0, `klauspost/compress` 1.20.2
 
 Later raised for the `govulncheck` CI job: `emersion/go-smtp` 0.25.1 (GO-2026-7029), OpenTelemetry `otel/sdk` and `otel/trace` 1.47.0 (GO-2026-6974), `gobwas/ws` 1.5.0 (GO-2026-6940), `crewjam/saml` 0.5.2 (GO-2026-6909), `go-git/go-billy` 5.9.0 (GO-2026-5597, GO-2026-5490), and `gorilla/websocket` pinned to commit `d67f41855da4` (GO-2026-6278), because no tagged release has that fix yet. Move it to a tag once one ships.
 
-**Still open:** nothing that our code calls. The Go builder images are now 1.26.11, pinned by digest (see L-19 below).
+**Still open:** nothing that our code calls. The Go builder images are now 1.26.12, pinned by digest (see L-19 below).
 
 ## Paging hosts checked only when saved (L-12)
 
@@ -98,8 +98,8 @@ L-19, I-14 and L-20 were deferred from the first pass because they needed the re
 
 | Image | Where |
 |---|---|
-| `golang:1.26.11` | every Go job in `.gitlab-ci.yml` (was `golang:1.26`) |
-| `golang:1.26.11-alpine` | `Dockerfile`, `Dockerfile.agent` (was an older 1.26) |
+| `golang:1.26.12` | every Go job in `.gitlab-ci.yml` (was `golang:1.26`) |
+| `golang:1.26.12-alpine` | `Dockerfile`, `Dockerfile.agent`, `Dockerfile.runner` (was an older 1.26) |
 | `node:24-alpine` | every Node 24 job in `.gitlab-ci.yml`, `Dockerfile` |
 | `moby/buildkit:buildx-stable-1` | the release job's builder (`docker buildx create --driver-opt image=…`) |
 | `rust:1-bookworm` | the desktop jobs, whose installers the release publishes |
@@ -110,10 +110,10 @@ Already pinned and unchanged: `docker:28` and `docker:28-dind`, `tonistiigi/binf
 **Refreshing a pin:** look up the tag's current index digest, then replace the digest everywhere the same tag appears (`git grep '<image>:<tag>@'`), so one tag has one digest across files. Use the index, not one platform's manifest:
 
 ```
-docker buildx imagetools inspect golang:1.26.11 --format '{{json .Manifest}}'   # its "digest"
+docker buildx imagetools inspect golang:1.26.12 --format '{{json .Manifest}}'   # its "digest"
 ```
 
-Without Docker, the registry gives the same digest anonymously: get a pull token from `https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/golang:pull`, then `HEAD https://registry-1.docker.io/v2/library/golang/manifests/1.26.11` with that token and `Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json`. The `Docker-Content-Digest` header is the pin. For a Go patch release, change the tag too (`golang:1.26.12`).
+Without Docker, the registry gives the same digest anonymously: get a pull token from `https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/golang:pull`, then `HEAD https://registry-1.docker.io/v2/library/golang/manifests/1.26.12` with that token and `Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json`. The `Docker-Content-Digest` header is the pin. For a Go patch release, change the tag too (`golang:1.26.13`).
 
 **Known limits**
 - Core's own images in the shipped Compose files stay on tags (`server:latest`, `agent:latest`, `server:1`): they change with every release. Pin one with the signed digest from the release notes.

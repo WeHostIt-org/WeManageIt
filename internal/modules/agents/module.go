@@ -45,12 +45,20 @@ type Module struct {
 	// queued is closed (and replaced) when a task is queued, so waiting
 	// polls hand it over at once instead of on their next check.
 	queued chan struct{}
-	Vault  *platform.Vault
+	// handover overrides defaultHandover (tests).
+	handover handover
+	Vault    *platform.Vault
 	// polls and activity track asynchronous agents: the last long poll and
-	// the last time Core had work for them.
+	// the last time Core had work for them (a task queued, handed over or
+	// ended); open counts the long polls waiting now, and waiting the
+	// executions waiting for the agent to connect (Await).
 	polls, activity map[string]time.Time
+	open, waiting   map[string]int
 	// AwakeGrace and IdleSleep are shortened in tests.
 	AwakeGrace, IdleSleep time.Duration
+	// CheckinsPerMinute, when set, replaces each agent's check-in limit:
+	// tests check in every second.
+	CheckinsPerMinute int
 	// OnCheckin receives each asynchronous check-in's snapshot.
 	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
 	// CoreCA returns the authority (PEM) of Core's HTTPS certificate when
@@ -285,7 +293,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), taskKey: ed25519.PrivateKey(taskKey), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}, enrollments: newLimiter(20, time.Minute), anchorKick: make(chan struct{}, 1)}, nil
+	return &Module{DB: db, Vault: vault, ca: ca, key: ed25519.PrivateKey(key), taskKey: ed25519.PrivateKey(taskKey), tasks: map[string]*pending{}, polls: map[string]time.Time{}, activity: map[string]time.Time{}, open: map[string]int{}, waiting: map[string]int{}, enrollments: newLimiter(20, time.Minute), anchorKick: make(chan struct{}, 1)}, nil
 }
 
 // TaskKey is the public half of the key Core signs tasks with (base64), as

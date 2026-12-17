@@ -28,10 +28,10 @@ import (
 // administrators cannot read them through WeManageIt and a sealed row
 // copied elsewhere does not open. Audit entries hold metadata only.
 
-// schemaV4 is AI3: the assistant's settings, people's preferences,
+// schemaV5 is AI3: the assistant's settings, people's preferences,
 // conversations, their messages, running turns, and group and instance
 // limits.
-const schemaV4 = `
+const schemaV5 = `
 CREATE TABLE ai_assistant_settings(
  tenant_id bigint PRIMARY KEY DEFAULT ` + tenantDefault + `,
  button_mode text NOT NULL DEFAULT 'off' CHECK(button_mode IN ('off','all','groups')),
@@ -78,7 +78,7 @@ CREATE TABLE ai_reservations(
 CREATE INDEX ai_reservations_tenant ON ai_reservations(tenant_id, expires_at);
 ALTER TABLE ai_requests ADD COLUMN turn_id text NOT NULL DEFAULT '';
 CREATE INDEX ai_requests_turn ON ai_requests(turn_id) WHERE turn_id<>'';
-INSERT INTO module_migrations VALUES('ai',4);`
+INSERT INTO module_migrations VALUES('ai',5);`
 
 // AssistantTables are AI3's tables, all tenant-owned.
 var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_reservations"}

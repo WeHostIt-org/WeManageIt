@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // OAuth for hosted MCP clients (docs/MCP.md, "OAuth"), following the MCP
@@ -248,7 +249,7 @@ func (m *Module) register(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, 403, "access_denied", "Dynamic client registration is off")
 		return
 	}
-	if !m.calls.allow("register:"+platform.ClientIP(r), 20, m.now()) {
+	if !m.calls.allow(addressKey("register", r), 20, m.now()) {
 		oauthError(w, 429, "slow_down", "Too many registrations from this address")
 		return
 	}
@@ -285,14 +286,14 @@ func (m *Module) register(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "AI client"
 	}
-	var count int
-	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM ai_oauth_clients WHERE tenant_id=$1 AND kind='registered'`, tid(ctx)).Scan(&count); err != nil || count >= 5000 {
-		oauthError(w, 503, "temporarily_unavailable", "Too many registered clients; an administrator can remove unused ones")
+	address := platform.AddressBucket(platform.ClientIP(r))
+	if msg := m.clientRoom(ctx, "registered", address); msg != "" {
+		oauthError(w, 429, "temporarily_unavailable", msg)
 		return
 	}
 	id := secretToken("wmic_")[:37]
-	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_oauth_clients(id,tenant_id,kind,name,uri,redirect_uris,software) VALUES($1,$2,'registered',$3,$4,$5,$6)`,
-		id, tid(ctx), name, clip(in.ClientURI, 300), in.RedirectURIs, clip(in.SoftwareID, 120)); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_oauth_clients(id,tenant_id,kind,name,uri,redirect_uris,software,address) VALUES($1,$2,'registered',$3,$4,$5,$6,$7)`,
+		id, tid(ctx), name, clip(in.ClientURI, 300), in.RedirectURIs, clip(in.SoftwareID, 120), address); err != nil {
 		oauthError(w, 500, "server_error", "Could not register the client")
 		return
 	}
@@ -330,7 +331,7 @@ func (m *Module) fetchMetadata(ctx context.Context, raw string) ([]byte, error) 
 
 // clientOf finds a client: a registered one, or one whose ID is the https
 // URL of its metadata document (fetched, checked and kept for a day).
-func (m *Module) clientOf(ctx context.Context, id string) (oauthClient, error) {
+func (m *Module) clientOf(ctx context.Context, id, address string) (oauthClient, error) {
 	c := oauthClient{ID: id}
 	var fetched *time.Time
 	err := m.DB.QueryRow(ctx, `SELECT kind,name,uri,redirect_uris,fetched_at FROM ai_oauth_clients WHERE id=$1 AND tenant_id=$2`, id, tid(ctx)).Scan(&c.Kind, &c.Name, &c.URI, &c.Redirects, &fetched)
@@ -347,6 +348,12 @@ func (m *Module) clientOf(ctx context.Context, id string) (oauthClient, error) {
 	s, serr := m.Access(ctx)
 	if serr != nil || !s.MetadataClients {
 		return c, errors.New("clients identified by a metadata document are off")
+	}
+	// A new metadata client takes room; one known already is refreshed.
+	if err != nil {
+		if msg := m.clientRoom(ctx, "metadata", address); msg != "" {
+			return c, errors.New(msg)
+		}
 	}
 	body, ferr := m.fetchMetadata(ctx, id)
 	if ferr != nil {
@@ -374,8 +381,8 @@ func (m *Module) clientOf(ctx context.Context, id string) (oauthClient, error) {
 	if c.Name == "" {
 		c.Name = u.Host
 	}
-	_, _ = m.DB.Exec(ctx, `INSERT INTO ai_oauth_clients(id,tenant_id,kind,name,uri,redirect_uris,fetched_at) VALUES($1,$2,'metadata',$3,$4,$5,now())
- ON CONFLICT(id) DO UPDATE SET name=$3,uri=$4,redirect_uris=$5,fetched_at=now()`, id, tid(ctx), c.Name, c.URI, c.Redirects)
+	_, _ = m.DB.Exec(ctx, `INSERT INTO ai_oauth_clients(id,tenant_id,kind,name,uri,redirect_uris,fetched_at,address) VALUES($1,$2,'metadata',$3,$4,$5,now(),$6)
+ ON CONFLICT(id) DO UPDATE SET name=$3,uri=$4,redirect_uris=$5,fetched_at=now()`, id, tid(ctx), c.Name, c.URI, c.Redirects, address)
 	return c, nil
 }
 
@@ -423,8 +430,13 @@ func (m *Module) authorizeStart(w http.ResponseWriter, r *http.Request) {
 		consentError(w, r, "oauth_off")
 		return
 	}
+	if !m.calls.allow(addressKey("authorize", r), 30, m.now()) {
+		consentError(w, r, "slow_down")
+		return
+	}
+	address := platform.AddressBucket(platform.ClientIP(r))
 	q := r.URL.Query()
-	c, err := m.clientOf(ctx, q.Get("client_id"))
+	c, err := m.clientOf(ctx, q.Get("client_id"), address)
 	if err != nil {
 		consentError(w, r, "unknown_client")
 		return
@@ -465,13 +477,16 @@ func (m *Module) authorizeStart(w http.ResponseWriter, r *http.Request) {
 		fail("invalid_request", "The state is too long")
 		return
 	}
+	if msg := m.pendingRoom(ctx, address); msg != "" {
+		fail("temporarily_unavailable", msg)
+		return
+	}
 	id := secretToken("")
-	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_oauth_requests(id,tenant_id,client_id,redirect_uri,state,challenge,scope,resource,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '10 minutes')`,
-		digestOf(id), tid(ctx), c.ID, redirect, state, q.Get("code_challenge"), clip(q.Get("scope"), 200), resource); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_oauth_requests(id,tenant_id,client_id,redirect_uri,state,challenge,scope,resource,expires_at,address) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now()+interval '10 minutes',$9)`,
+		digestOf(id), tid(ctx), c.ID, redirect, state, q.Get("code_challenge"), clip(q.Get("scope"), 200), resource, address); err != nil {
 		fail("server_error", "Could not start the authorization")
 		return
 	}
-	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_oauth_requests WHERE tenant_id=$1 AND expires_at<now()-interval '1 day'`, tid(ctx))
 	http.Redirect(w, r, "/oauth/consent?request="+url.QueryEscape(id), http.StatusFound)
 }
 
@@ -504,7 +519,7 @@ func (m *Module) openRequest(ctx context.Context, id string) (client oauthClient
 	if err != nil {
 		return
 	}
-	client, err = m.clientOf(ctx, clientID)
+	client, err = m.clientOf(ctx, clientID, "")
 	return
 }
 
@@ -522,7 +537,7 @@ func (m *Module) consentGet(w http.ResponseWriter, r *http.Request) {
 	s, _ := m.Access(ctx)
 	pol, _ := m.policy(ctx, nil)
 	ru, _ := url.Parse(redirect)
-	out := ConsentRequest{Client: c.Name, ClientKind: c.Kind, ClientID: c.ID, ClientURI: c.URI, RedirectHost: ru.Scheme + "://" + ru.Host, Tier: tierOfScope(scope),
+	out := ConsentRequest{Client: ClientLabel(c.Name, c.Kind), ClientKind: c.Kind, ClientID: c.ID, ClientURI: c.URI, RedirectHost: ru.Scheme + "://" + ru.Host, Tier: tierOfScope(scope),
 		ActEnabled: pol.ActEnabled, GrantDays: s.GrantDays, Username: u.Username}
 	if ru.Host == "" {
 		out.RedirectHost = ru.Scheme + ":"
@@ -544,6 +559,9 @@ type ConsentInput struct {
 	Tier       string   `json:"tier"`
 	Workspaces []string `json:"workspaces"`
 	Domains    []string `json:"domains"`
+	// OtherAreas lets a client limited to workspaces use the tools that
+	// cannot be limited to one.
+	OtherAreas bool `json:"otherAreas"`
 }
 
 func (m *Module) consentApprove(w http.ResponseWriter, r *http.Request) {
@@ -598,8 +616,13 @@ func (m *Module) consentApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	grant := newID()
-	if _, err = tx.Exec(ctx, `INSERT INTO ai_oauth_grants(id,tenant_id,user_id,client_id,client_name,tier,workspaces,domains,resource,expires_at) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-		grant, tid(ctx), u.ID, c.ID, c.Name, in.Tier, ws, domains, resource, m.now().Add(time.Duration(s.GrantDays)*24*time.Hour)); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO ai_oauth_grants(id,tenant_id,user_id,client_id,client_name,tier,workspaces,domains,resource,expires_at,other_areas) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+		grant, tid(ctx), u.ID, c.ID, c.Name, in.Tier, ws, domains, resource, m.now().Add(time.Duration(s.GrantDays)*24*time.Hour), in.OtherAreas && len(ws) > 0); err != nil {
+		platform.Error(w, 500, "Could not approve")
+		return
+	}
+	// A client someone approved is in use: it no longer expires unused.
+	if _, err = tx.Exec(ctx, `UPDATE ai_oauth_clients SET last_used_at=now() WHERE id=$1`, c.ID); err != nil {
 		platform.Error(w, 500, "Could not approve")
 		return
 	}
@@ -610,7 +633,7 @@ func (m *Module) consentApprove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err = platform.AuditTx(ctx, tx, r, "ai.access.grant.create", "ai/access/"+grant, "success", nil,
-		map[string]any{"client": c.Name, "clientId": c.ID, "clientKind": c.Kind, "tier": in.Tier, "workspaces": ws, "domains": domains}); err != nil || tx.Commit(ctx) != nil {
+		map[string]any{"client": ClientLabel(c.Name, c.Kind), "clientId": c.ID, "clientKind": c.Kind, "tier": in.Tier, "workspaces": ws, "otherAreas": in.OtherAreas && len(ws) > 0, "domains": domains}); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not approve")
 		return
 	}
@@ -675,7 +698,7 @@ func (m *Module) token(w http.ResponseWriter, r *http.Request) {
 	if closedInTenants(w, r) {
 		return
 	}
-	if !m.calls.allow("token:"+platform.ClientIP(r), 120, m.now()) {
+	if !m.calls.allow(addressKey("token", r), 120, m.now()) {
 		oauthError(w, 429, "slow_down", "Too many token requests from this address")
 		return
 	}
@@ -808,6 +831,10 @@ func (m *Module) revokeToken(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, 400, "invalid_request", "Send the revocation as a form")
 		return
 	}
+	if !m.calls.allow(addressKey("revoke", r), 120, m.now()) {
+		oauthError(w, 429, "slow_down", "Too many revocations from this address")
+		return
+	}
 	tok := r.PostForm.Get("token")
 	var grant, kind, client string
 	if err := m.DB.QueryRow(ctx, `SELECT t.grant_id::text,t.kind,g.client_id FROM ai_oauth_tokens t JOIN ai_oauth_grants g ON g.id=t.grant_id WHERE t.digest=$1 AND t.tenant_id=$2`,
@@ -827,4 +854,93 @@ func (m *Module) revokeToken(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(200)
+}
+
+// Caps on what anyone may make without signing in: registered and
+// metadata clients, and pending authorization requests. One address (an
+// IPv6 /64) gets a small share, so it cannot use up the whole cap.
+const (
+	maxClients           = 5000
+	maxClientsPerAddress = 25
+	maxPending           = 5000
+	maxPendingPerAddress = 30
+)
+
+// clientRoom says why no new client of a kind may be made from an
+// address, or "".
+func (m *Module) clientRoom(ctx context.Context, kind, address string) string {
+	var total, mine int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE address=$3 AND $3<>'') FROM ai_oauth_clients WHERE tenant_id=$1 AND kind=$2`,
+		tid(ctx), kind, address).Scan(&total, &mine); err != nil {
+		return "Could not check the client limits; try again"
+	}
+	if mine >= maxClientsPerAddress {
+		return "Too many clients from this address; unused ones expire after 24 hours"
+	}
+	if total >= maxClients {
+		return "Too many clients; unused ones expire after 24 hours, and an administrator can delete others"
+	}
+	return ""
+}
+
+// pendingRoom says why no new authorization request may start from an
+// address, or "".
+func (m *Module) pendingRoom(ctx context.Context, address string) string {
+	var total, mine int
+	if err := m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE address=$2) FROM ai_oauth_requests WHERE tenant_id=$1 AND decided_at IS NULL AND expires_at>now()`,
+		tid(ctx), address).Scan(&total, &mine); err != nil {
+		return "Could not check the authorization limits; try again"
+	}
+	if mine >= maxPendingPerAddress {
+		return "Too many pending authorizations from this address; finish or wait 10 minutes"
+	}
+	if total >= maxPending {
+		return "Too many pending authorizations; try again in a few minutes"
+	}
+	return ""
+}
+
+// SweepOAuth removes, every 10 minutes until ctx ends: registered clients
+// no one approved within 24 hours, metadata clients unused for 30 days,
+// spent or expired codes, requests and tokens a day old, and grants
+// revoked or expired more than 30 days ago (the audit trail keeps their
+// history). It also drops idle rate limit buckets.
+func (m *Module) SweepOAuth(ctx context.Context) {
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		_ = m.Sweep(tenant.With(ctx, tenant.Platform))
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// Sweep is one SweepOAuth pass.
+func (m *Module) Sweep(ctx context.Context) error {
+	t := tid(ctx)
+	for _, q := range []string{
+		`DELETE FROM ai_oauth_clients c WHERE c.tenant_id=$1 AND c.kind='registered' AND c.last_used_at IS NULL AND c.created_at<now()-interval '24 hours'
+ AND NOT EXISTS(SELECT 1 FROM ai_oauth_grants g WHERE g.client_id=c.id)`,
+		`DELETE FROM ai_oauth_clients c WHERE c.tenant_id=$1 AND c.kind='metadata' AND COALESCE(c.last_used_at,c.created_at)<now()-interval '30 days'
+ AND NOT EXISTS(SELECT 1 FROM ai_oauth_grants g WHERE g.client_id=c.id AND g.revoked_at IS NULL AND g.expires_at>now())`,
+		`DELETE FROM ai_oauth_requests WHERE tenant_id=$1 AND expires_at<now()-interval '1 day'`,
+		`DELETE FROM ai_oauth_codes WHERE tenant_id=$1 AND expires_at<now()-interval '1 day'`,
+		`DELETE FROM ai_oauth_tokens WHERE tenant_id=$1 AND expires_at<now()-interval '1 day'`,
+		`DELETE FROM ai_oauth_tokens t USING ai_oauth_grants g WHERE t.grant_id=g.id AND g.tenant_id=$1
+ AND (g.revoked_at<now()-interval '30 days' OR g.expires_at<now()-interval '30 days')`,
+		`DELETE FROM ai_oauth_codes c USING ai_oauth_grants g WHERE c.grant_id=g.id AND g.tenant_id=$1
+ AND (g.revoked_at<now()-interval '30 days' OR g.expires_at<now()-interval '30 days')`,
+		`DELETE FROM ai_oauth_grants WHERE tenant_id=$1 AND (revoked_at<now()-interval '30 days' OR expires_at<now()-interval '30 days')`,
+	} {
+		if _, err := m.DB.Exec(ctx, q, t); err != nil {
+			return err
+		}
+	}
+	m.calls.mu.Lock()
+	m.calls.sweep(m.now())
+	m.calls.mu.Unlock()
+	return nil
 }

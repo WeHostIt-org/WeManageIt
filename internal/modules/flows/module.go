@@ -140,6 +140,8 @@ type Flow struct {
 	// SavedMinutes is the time each successful production run saves, for
 	// insights (null: not set).
 	SavedMinutes *float64 `json:"savedMinutes"`
+	// InputSchema is its inputs' schema, in lists with schemas=1.
+	InputSchema *actions.Schema `json:"inputSchema,omitempty"`
 }
 
 // RunInfo summarizes a run.

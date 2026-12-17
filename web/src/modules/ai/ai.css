@@ -180,3 +180,7 @@ pre.ai-config {
 .ai-consent h1 {
   overflow-wrap: anywhere;
 }
+.ai-other-areas {
+  display: grid;
+  gap: 4px;
+}

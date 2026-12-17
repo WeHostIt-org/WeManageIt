@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -64,6 +65,13 @@ type Config struct {
 	// TunnelPorts, when set, are the only loopback ports tunnels may reach
 	// (sshd, a step-ca add-on); empty allows any (Security 18).
 	TunnelPorts []int
+	// Jump lets Core reach hosts on this server's network through it
+	// (Remote Access connections that use this server as their bastion).
+	// Off by default; Core cannot turn it on. JumpPorts are the ports it may
+	// reach (22 when empty); JumpNetworks, when set, the only networks.
+	Jump         bool
+	JumpPorts    []int
+	JumpNetworks []netip.Prefix
 	// DockerRestricted refuses Docker requests and Compose definitions that
 	// would give whoever controls Core the host: privileged containers, host
 	// paths, host namespaces, devices and added capabilities (Security 18;
@@ -160,6 +168,7 @@ func (c Config) Options() []string {
 	add(c.HostRoot != "", "host-root")
 	add(c.Terminal, "terminal")
 	add(c.Tunnel, "tunnel")
+	add(c.Jump, "jump")
 	add(len(c.FileConnector) > 0, "file-connector")
 	add(c.DockerRestricted, "docker-restricted")
 	add(c.Async, "async")
@@ -615,8 +624,11 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	required := c.signedTasks || c.config.RequireSignedTasks || encoded != ""
 	wasSigned := c.signedTasks
 	c.taskMu.Unlock()
-	if dup || task.ID == "" {
-		return errors.New("task was already accepted once")
+	if task.ID == "" {
+		return errors.New("task has no ID")
+	}
+	if dup {
+		return errDuplicateTask
 	}
 	verified := false
 	if encoded == "" {
@@ -659,6 +671,12 @@ func (c *Client) acceptTask(task agentprotocol.Task) error {
 	}
 	return nil
 }
+
+// errDuplicateTask is a task ID offered again. Core offers a task again
+// when it did not hear that the agent took it (the poll's answer may have
+// been lost); the agent that has it already acknowledges it with its
+// lease, so the offer is ignored, and the task never runs twice.
+var errDuplicateTask = errors.New("task was already accepted once")
 
 // refuse tells Core a task was not run.
 func (c *Client) refuse(ctx context.Context, task agentprotocol.Task, err error) {
@@ -951,6 +969,10 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 		}
 		if err := c.acceptTask(task); err != nil {
 			<-slots
+			if errors.Is(err, errDuplicateTask) {
+				slog.DebugContext(ctx, "Task offered again; already accepted", "task_id", task.ID)
+				continue
+			}
 			go c.refuse(ctx, task, err)
 			continue
 		}
@@ -992,6 +1014,48 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 		go func() { defer workers.Done(); defer func() { <-slots }(); c.execute(ctx, task) }()
 	}
 	return nil
+}
+
+// The task lease: the first renewal, at once, tells Core the agent took
+// the task; then one every leaseEvery. The lease is lost when Core says the
+// task is no longer active (it ended, was canceled or Core restarted), or
+// when no renewal got through for leaseGrace, by when Core has given up on
+// it too. A slow or failed renewal alone does not end the work: on a busy
+// Core one often takes longer than the interval.
+var (
+	leaseEvery   = 5 * time.Second
+	leaseTimeout = 15 * time.Second
+	leaseGrace   = 90 * time.Second
+)
+
+// lease renews a task's lease until ctx ends, and cancels the task when the
+// lease is lost.
+func (c *Client) lease(ctx context.Context, cancel context.CancelFunc, id string) {
+	renewed := time.Now()
+	for {
+		leaseCtx, stop := context.WithTimeout(ctx, leaseTimeout)
+		status, err := c.post(leaseCtx, "lease", struct{ ID string }{id}, nil, true)
+		stop()
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err == nil:
+			renewed = time.Now()
+		case status == http.StatusGone:
+			slog.WarnContext(ctx, "Core ended the operation; stopping it", "task_id", id)
+			cancel()
+			return
+		case time.Since(renewed) > leaseGrace:
+			slog.WarnContext(ctx, "Lost the operation's lease; stopping it", "task_id", id, "error", err)
+			cancel()
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(leaseEvery):
+		}
+	}
 }
 
 type resultWriter struct {
@@ -1048,25 +1112,11 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		c.taskMu.Unlock()
 	}()
 	// No replay after reconnect. Losing the Core lease cancels the local client;
-	// an engine mutation already accepted by Docker may still finish.
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				leaseCtx, stop := context.WithTimeout(ctx, 5*time.Second)
-				_, err := c.post(leaseCtx, "lease", struct{ ID string }{task.ID}, nil, true)
-				stop()
-				if err != nil {
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	// an engine mutation already accepted by Docker may still finish. The
+	// lease goroutine keeps its own copy of the ID: task is replaced below
+	// once the tenant policy has checked it.
+	id := task.ID
+	go c.lease(ctx, cancel, id)
 	// Tenant work is checked against the tenant workload policy before
 	// anything runs, whatever Core sent (tenantpolicy.go).
 	checked, terr := c.tenantTask(ctx, task)

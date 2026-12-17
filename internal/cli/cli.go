@@ -149,6 +149,15 @@ Terminals (Ctrl+] detaches and leaves the session running):
                               Run a command in a container, or open a shell there
   terminals list
   terminals attach|rm <terminal>
+  connect <connection> [--name NAME] [--new]
+                              Launch a Remote Access connection (docs/REMOTE-ACCESS.md)
+  connections [--json]        Remote Access connections you may launch
+  sessions [--live] [--json]  Remote Access sessions, live and ended
+  recordings [query] [--json] Session recordings you may watch
+  recordings verify <recording> [--json]
+                              Check a recording's hash chain against the audit trail
+  recordings export <recording> [-o FILE]
+                              Save a recording as asciicast v2 (audited)
 
 Firewall (read-only):
   firewall status [--json]    Every Server's firewall state and freshness
@@ -292,6 +301,14 @@ func (c *CLI) Run(ctx context.Context, args []string) int {
 		err = c.terminals(ctx, args[1:])
 	case "ssh":
 		err = c.ssh(ctx, args[1:])
+	case "connect":
+		err = c.connect(ctx, args[1:])
+	case "connections":
+		err = c.connections(ctx, args[1:])
+	case "sessions":
+		err = c.remoteSessions(ctx, args[1:])
+	case "recordings", "recording":
+		err = c.recordings(ctx, args[1:])
 	case "exec":
 		err = c.exec(ctx, args[1:])
 	case "report", "reports":

@@ -10,7 +10,7 @@ import { Ago, Panel, Status } from "../../components/workspace";
 import { Button } from "../../components/Button";
 import { HelpTip } from "../../components/HelpTip";
 import { pageHash } from "../../lib/workspaces";
-import { AIClients } from "./AIClients";
+import { AIClients, OAuthClients } from "./AIClients";
 import {
   byDomain,
   tierText,
@@ -187,6 +187,9 @@ export default function AIToolsAccess({ admin }: { admin: boolean }) {
       </Panel>
       {view && admin && (
         <AIClients view={view} onChange={load} everyone me={me} />
+      )}
+      {view && admin && (
+        <OAuthClients clients={view.clients ?? []} onChange={load} />
       )}
       {view && admin && (
         <AccessSettingsForm settings={view.settings} onSaved={load} />

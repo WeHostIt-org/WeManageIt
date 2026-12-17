@@ -26,6 +26,7 @@ import {
   HeartPulse,
   Megaphone,
   MonitorSmartphone,
+  Film,
   ScanSearch,
   Crosshair,
   KeyRound,
@@ -118,6 +119,7 @@ import {
   Link2,
   Camera,
   Wrench,
+  BookText,
 } from "lucide-react";
 import {
   api,
@@ -263,7 +265,14 @@ import {
   useSectionView,
   type SectionView,
 } from "./lib/sections";
-import { PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  EyeOff,
+  LifeBuoy,
+  ListChecks,
+  ListOrdered,
+} from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
 
@@ -393,6 +402,17 @@ const TenantSwitcher = lazy(() =>
 );
 const Boards = lazy(() => import("./modules/webviews/Boards"));
 const Shares = lazy(() => import("./modules/fileshare/Shares"));
+// Docs workspace (docs/DOCS-WORKSPACE.md).
+const DocsSpaces = lazy(() => import("./modules/docs/Spaces"));
+const DocsSearchPage = lazy(() => import("./modules/docs/Search"));
+const DocsTrash = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({ default: m.DocsTrash })),
+);
+const DocsSettings = lazy(() =>
+  import("./modules/docs/Admin").then((m) => ({
+    default: m.DocsSettingsPage,
+  })),
+);
 const ShareUsers = lazy(() => import("./modules/fileshare/ShareUsers"));
 const Protocols = lazy(() => import("./modules/fileshare/Protocols"));
 const FileConnections = lazy(() => import("./modules/fileshare/Connections"));
@@ -484,10 +504,22 @@ const HTTPRoutes = lazy(() => import("./modules/routes/Routes"));
 const APIExplorer = lazy(() => import("./modules/api/APIExplorer"));
 const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
+const RemoteConnections = lazy(
+  () => import("./modules/remote/RemoteConnections"),
+);
+const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
+const SessionRecordings = lazy(
+  () => import("./modules/remote/SessionRecordings"),
+);
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
+const Recovery = lazy(() => import("./modules/recovery/Recovery"));
+const RecoveryObjectives = lazy(
+  () => import("./modules/recovery/RecoveryObjectives"),
+);
+const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -692,6 +724,9 @@ export default function App() {
     // Manage grant) and whether they hold any grant, for the File Share
     // link in the account menu.
     [fileSharing, setFileSharing] = useState({ manage: false, shares: 0 }),
+    // recoveryAccess: a person who is not an administrator holds a Recovery
+    // right (docs/RECOVERY.md#rights).
+    [recoveryAccess, setRecoveryAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -1245,6 +1280,13 @@ export default function App() {
       )
       .catch(() => setFileSharing({ manage: false, shares: 0 }));
   }, [user?.id]);
+  useEffect(() => {
+    setRecoveryAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "recovery")) return;
+    api("/recovery/overview")
+      .then(() => setRecoveryAccess(true))
+      .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
     try {
@@ -2092,6 +2134,11 @@ export default function App() {
     ...(admin || fileSharing.manage
       ? [["File Connections", Cable] as [Page, typeof Server]]
       : []),
+    // Docs: everyone may read the spaces shared with them.
+    ["Spaces", BookText],
+    ["Docs search", SearchIcon],
+    ["Docs trash", Trash2],
+    ["Docs settings", Settings2],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
     ["Web apps", ScanSearch],
@@ -2162,6 +2209,12 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
+    // Remote Access: everyone sees the connections they may launch.
+    ["Remote connections", MonitorSmartphone],
+    // Sessions and recordings: everyone sees their own sessions and what
+    // Watch access or a share covers; Core filters both lists.
+    ["Remote sessions", Radio],
+    ["Session recordings", Film],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2214,6 +2267,14 @@ export default function App() {
   // sidebar, the area menu and the command palette lead nowhere missing.
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
+    // Recovery: administrators and holders of a Recovery right.
+    ...(admin || recoveryAccess
+      ? ([
+          ["Recovery", LifeBuoy],
+          ["Recovery objectives", ListChecks],
+          ["Recovery plans", ListOrdered],
+        ] as typeof nav)
+      : []),
     ...(admin
       ? ([
           ["Activity", History],
@@ -2926,6 +2987,24 @@ export default function App() {
                 {page === "Registries" && admin && (
                   <Registries environments={docker} />
                 )}
+                {page === "Remote connections" && (
+                  <RemoteConnections
+                    admin={admin}
+                    onOpenInTerminals={openTerminal}
+                  />
+                )}
+                {page === "Remote sessions" && (
+                  <RemoteSessions
+                    onReplay={(id) => {
+                      location.hash =
+                        "Session%20recordings?recording=" +
+                        encodeURIComponent(id);
+                    }}
+                  />
+                )}
+                {page === "Session recordings" && (
+                  <SessionRecordings admin={admin} />
+                )}
                 {page === "Terminals" && admin && (
                   <Terminals
                     environments={docker}
@@ -3167,6 +3246,10 @@ export default function App() {
                   />
                 )}
                 {page === "Shares" && <Shares user={user} />}
+                {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Docs search" && <DocsSearchPage />}
+                {page === "Docs trash" && <DocsTrash />}
+                {page === "Docs settings" && <DocsSettings />}
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}
@@ -3352,6 +3435,14 @@ export default function App() {
                     onClearServer={() => setBackupServer(undefined)}
                     tab={backupTab}
                   />
+                )}
+                {page === "Recovery" && (admin || recoveryAccess) && (
+                  <Recovery />
+                )}
+                {page === "Recovery objectives" &&
+                  (admin || recoveryAccess) && <RecoveryObjectives />}
+                {page === "Recovery plans" && (admin || recoveryAccess) && (
+                  <RecoveryPlans />
                 )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (

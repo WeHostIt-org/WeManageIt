@@ -182,6 +182,9 @@ WHERE $1='' OR f.workspace_id::text=$1 ORDER BY f.name`, r.URL.Query().Get("work
 	for i := range out {
 		out[i].Access = m.callerAccess(r.Context(), out[i].ID)
 	}
+	if r.URL.Query().Get("schemas") == "1" {
+		m.withSchemas(r.Context(), out)
+	}
 	platform.JSON(w, 200, out)
 }
 
@@ -833,4 +836,34 @@ func clipNote(s string) string {
 		return string(r[:199]) + "…"
 	}
 	return s
+}
+
+// withSchemas adds each Flow's input schema (its definition's or graph's),
+// read in one query, for lists that need them (MCP tools).
+func (m *Module) withSchemas(ctx context.Context, list []Flow) {
+	ids := make([]string, 0, len(list))
+	at := map[string]int{}
+	for i, f := range list {
+		ids = append(ids, f.ID)
+		at[f.ID] = i
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,kind,definition FROM flows WHERE id::text=ANY($1)`, ids)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var f Flow
+		var sealed string
+		if rows.Scan(&f.ID, &f.Kind, &sealed) != nil || m.openFlow(&f, sealed) != nil {
+			continue
+		}
+		i := at[f.ID]
+		switch {
+		case f.Graph != nil:
+			list[i].InputSchema = f.Graph.Schema
+		case f.Definition != nil:
+			list[i].InputSchema = f.Definition.Schema
+		}
+	}
 }
