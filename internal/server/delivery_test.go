@@ -34,6 +34,19 @@ type testInstance struct {
 	ctx  context.Context
 }
 
+// startLeader starts an App's background work, made with
+// StartLeaderLater, once the test has set the fields that work reads (a
+// race when it starts in New); App.Close and the test's end stop it.
+func startLeader(t *testing.T, app *App) {
+	t.Helper()
+	ctx, stop := context.WithCancel(context.Background())
+	app.stopLeader = stop
+	t.Cleanup(stop)
+	if err := app.StartLeader(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newInstance(t *testing.T, ctx context.Context, raw, deno, name string, seed byte) *testInstance {
 	t.Helper()
 	rootDB, err := platform.OpenDatabase(ctx, raw)

@@ -67,7 +67,7 @@ func TestGitStackDrift(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{19}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +84,7 @@ func TestGitStackDrift(t *testing.T) {
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	startLeader(t, app)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
@@ -223,7 +224,7 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 	}
 	defer db.Close()
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{23}, 32))
-	app, err := New(db, vault, "setup", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "setup", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,6 +235,7 @@ func TestDeployChecksDriftAtOnce(t *testing.T) {
 	srv := httptest.NewServer(app)
 	defer srv.Close()
 	app.Jobs.PollInterval = 20 * time.Millisecond
+	startLeader(t, app)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()

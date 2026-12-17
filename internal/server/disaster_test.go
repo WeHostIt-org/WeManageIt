@@ -89,7 +89,7 @@ func TestDisasterRecoveryDrill(t *testing.T) {
 		t.Fatal(err)
 	}
 	vault, _ := platform.NewVault(key)
-	app, err := New(db, vault, "", t.TempDir(), false)
+	app, err := NewWithOptions(db, vault, "", t.TempDir(), false, Options{StartLeaderLater: true})
 	if err != nil {
 		t.Fatalf("new Core on the restored database: %v", err)
 	}
@@ -102,6 +102,7 @@ func TestDisasterRecoveryDrill(t *testing.T) {
 	rebuilt.StartTLS()
 	defer rebuilt.Close()
 	app.Jobs.PollInterval = 50 * time.Millisecond
+	startLeader(t, app)
 	workerCtx, stopWorker := context.WithCancel(context.Background())
 	workerDone := make(chan error, 1)
 	go func() { workerDone <- app.Jobs.Run(workerCtx) }()
