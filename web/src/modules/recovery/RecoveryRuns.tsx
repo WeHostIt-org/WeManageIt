@@ -30,6 +30,7 @@ import {
   activeRun,
   currentStep,
   duration,
+  isStale,
   objectiveText,
   runStatus,
   runsLink,
@@ -130,7 +131,7 @@ function RunList({ onOpen }: { onOpen: (id: string) => void }) {
             </thead>
             <tbody>
               {runs.map((r) => {
-                const [text, tone] = runStatus(r.state);
+                const [text, tone] = runStatus(r.state, r.mode);
                 return (
                   <tr key={r.id}>
                     <td>
@@ -182,10 +183,13 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
     [dialog, setDialog] = useState<Dialog>(null),
-    [report, setReport] = useState<CancelReport | null>(null);
+    [report, setReport] = useState<CancelReport | null>(null),
+    [readAt, setReadAt] = useState(0),
+    [clock, setClock] = useState(() => Date.now());
   const load = useCallback(async () => {
     try {
       setRun(await api<Run>("/recovery/runs/" + encodeURIComponent(id)));
+      setReadAt(Date.now());
       setError("");
     } catch (e) {
       setError(message(e));
@@ -195,6 +199,12 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
     void load();
   }, [load]);
   useLive(["api:/recovery*"], load, { dirty: () => dialog !== null });
+  // The view says when what it shows may be out of date (live updates
+  // stopped, or a dialog holds them back).
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, []);
   async function post(path: string, body: unknown, done: string) {
     setBusy(true);
     try {
@@ -224,7 +234,8 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
       </>
     );
   }
-  const [stateText, stateTone] = runStatus(run.state);
+  const [stateText, stateTone] = runStatus(run.state, run.mode);
+  const stale = readAt > 0 && isStale(readAt, clock);
   const now = currentStep(run);
   const active = activeRun(run.state);
   const step = (sid: string) => run.steps.find((s) => s.stepId === sid);
@@ -242,6 +253,20 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         keepDescription
       />
       <ErrorBox error={error} />
+      {stale && (
+        <div className="notice warning" role="status">
+          This view was last updated at{" "}
+          {formatDateTime(new Date(readAt).toISOString())}
+          and may be out of date.{" "}
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => void load()}
+          >
+            Reload
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="notice" role="status">
           {notice}
@@ -268,7 +293,7 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
       </section>
       {run.canAct && (
         <div className="toolbar" role="group" aria-label="Run actions">
-          {["running", "attention", "rollback"].includes(run.state) && (
+          {["running", "attention"].includes(run.state) && (
             <button
               type="button"
               disabled={busy}
@@ -299,7 +324,10 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
             </button>
           )}
           {run.hasRollback &&
-            ["attention", "failed", "cancelled"].includes(run.state) && (
+            run.mode !== "rollback" &&
+            ["attention", "failed", "cancelled", "finished_skipped"].includes(
+              run.state,
+            ) && (
               <button
                 type="button"
                 disabled={busy}
@@ -371,11 +399,11 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
         <Panel
           key={st.index}
           title={`${st.rollback ? "Rollback: " : ""}${st.name}`}
-          meta={`${st.steps.filter((s) => ["succeeded", "skipped"].includes(s.state)).length} of ${st.steps.length} done`}
+          meta={`${st.steps.filter((s) => s.state === "succeeded").length} of ${st.steps.length} succeeded`}
         >
           <ol className="recovery-timeline">
             {st.steps.map((s) => {
-              const [text, tone] = stepStatus(s.state);
+              const [text, tone] = stepStatus(s.state, s.skipBy);
               return (
                 <li key={s.stepId} className="recovery-step">
                   <div className="recovery-step-main">
@@ -511,6 +539,8 @@ function StepDetail({
     meta.push("Until " + formatDateTime(s.deadline));
   if (s.doneBy) meta.push("By " + s.doneBy);
   if (s.optional) meta.push("Optional");
+  if (s.snapshot) meta.push("Restores " + s.snapshot);
+  if (s.stillRunning) meta.push("May still be running");
   if (s.destructive) meta.push("Destructive");
   return (
     <div className="recovery-step-detail">
@@ -571,7 +601,11 @@ function StepActions({
         <CheckCircle2 size={16} aria-hidden="true" /> Complete
       </button>,
     );
-  if (run.canAct && s.state === "decision")
+  if (
+    run.canAct &&
+    s.rollback === (run.mode === "rollback") &&
+    s.state === "decision"
+  )
     buttons.push(
       <button
         key="decide"
@@ -582,7 +616,13 @@ function StepActions({
         Decide
       </button>,
     );
-  if (run.canAct && ["failed", "cancelled"].includes(s.state))
+  const inMode = s.rollback === (run.mode === "rollback");
+  if (
+    run.canAct &&
+    inMode &&
+    !s.stillRunning &&
+    ["failed", "cancelled"].includes(s.state)
+  )
     buttons.push(
       <button
         key="retry"
@@ -595,6 +635,7 @@ function StepActions({
     );
   if (
     run.canAct &&
+    inMode &&
     ["pending", "failed", "cancelled", "decision"].includes(s.state)
   )
     buttons.push(

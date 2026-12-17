@@ -8,8 +8,8 @@ export type RunState =
   | "running"
   | "paused"
   | "attention"
-  | "rollback"
   | "succeeded"
+  | "finished_skipped"
   | "cancelled"
   | "rolled_back"
   | "failed"
@@ -58,6 +58,13 @@ export type RunStep = {
   evidence: Evidence[];
   instructions: string;
   canComplete: boolean;
+  // skipBy says who skipped the step: engine (something it waits for did
+  // not succeed), condition or person.
+  skipBy: "" | "engine" | "condition" | "person";
+  // snapshot names the backup a restore step restores.
+  snapshot: string;
+  // stillRunning says work the step started could not be stopped.
+  stillRunning: boolean;
 };
 
 export type RunEvent = {
@@ -97,6 +104,7 @@ export type RunSummary = {
   planName: string;
   planVersion: number;
   state: RunState;
+  mode: "forward" | "rollback";
   environment: string;
   reason: string;
   breakGlass: boolean;
@@ -142,6 +150,15 @@ export type RunPreview = {
   activeRun: string;
   environments: string[];
   canRun: boolean;
+  restores: RestoreChoice[];
+};
+
+export type RestoreChoice = {
+  stepId: string;
+  title: string;
+  snapshot: string;
+  label: string;
+  problem?: string;
 };
 
 export type StepNote = { stepId: string; title: string; note: string };
@@ -158,15 +175,19 @@ const runStates: Record<RunState, [string, Tone]> = {
   running: ["Running", "neutral"],
   paused: ["Paused", "warn"],
   attention: ["Needs Someone", "bad"],
-  rollback: ["Rolling Back", "warn"],
   succeeded: ["Succeeded", "good"],
+  finished_skipped: ["Finished With Skipped Steps", "warn"],
   cancelled: ["Cancelled", "neutral"],
   rolled_back: ["Rolled Back", "neutral"],
   failed: ["Failed", "bad"],
   rejected: ["Not Approved", "neutral"],
 };
 
-export function runStatus(state: RunState): [string, Tone] {
+export function runStatus(state: RunState, mode = "forward"): [string, Tone] {
+  if (mode === "rollback" && (state === "running" || state === "attention"))
+    return state === "running"
+      ? ["Rolling Back", "warn"]
+      : ["Rollback Needs Someone", "bad"];
   return runStates[state] ?? [state, "neutral"];
 }
 
@@ -182,14 +203,23 @@ const stepStates: Record<StepState, [string, Tone]> = {
   decision: ["Needs a Decision", "bad"],
 };
 
-export function stepStatus(state: StepState): [string, Tone] {
+export function stepStatus(state: StepState, skipBy = ""): [string, Tone] {
+  if (state === "skipped" && skipBy === "engine")
+    return ["Skipped After a Failure", "warn"];
   return stepStates[state] ?? [state, "neutral"];
 }
 
+// staleAfter is how long the run view trusts what it last read: after
+// that it says the data may be out of date.
+export const staleAfterSeconds = 30;
+
+// isStale says the data read at readAt is older than staleAfterSeconds.
+export function isStale(readAt: number, now: number) {
+  return now - readAt > staleAfterSeconds * 1000;
+}
+
 export function activeRun(state: RunState) {
-  return ["approval", "running", "paused", "attention", "rollback"].includes(
-    state,
-  );
+  return ["approval", "running", "paused", "attention"].includes(state);
 }
 
 // duration writes seconds as hours and minutes, or minutes and seconds.

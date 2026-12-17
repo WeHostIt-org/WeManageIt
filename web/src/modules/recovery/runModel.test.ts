@@ -3,11 +3,13 @@ import { cleanStep, isDestructive, stepProblems } from "./planModel";
 import {
   currentStep,
   duration,
+  isStale,
   objectiveText,
   runStatus,
   runsLink,
   safeLink,
   stagesOf,
+  stepStatus,
   type Run,
   type RunStep,
 } from "./runModel";
@@ -42,6 +44,9 @@ function step(
     evidence: [],
     instructions: "",
     canComplete: false,
+    skipBy: "",
+    snapshot: "",
+    stillRunning: false,
   };
 }
 
@@ -52,6 +57,7 @@ function run(steps: RunStep[], next: Run["next"]): Run {
     planName: "Shop",
     planVersion: 1,
     state: "running",
+    mode: "forward",
     environment: "",
     reason: "Outage",
     breakGlass: false,
@@ -171,4 +177,13 @@ test("step problems check the new fields", () => {
   assert.equal(stepProblems({ ...ok, when: "site is b" }).length, 1);
   assert.equal(stepProblems({ ...ok, owner: "not a name" }).length, 1);
   assert.equal(stepProblems({ ...ok, retries: 9 }).length, 1);
+});
+
+test("rollback mode, skipped steps and stale data read honestly", () => {
+  assert.equal(runStatus("running", "rollback")[0], "Rolling Back");
+  assert.equal(runStatus("finished_skipped")[0], "Finished With Skipped Steps");
+  assert.equal(stepStatus("skipped", "engine")[0], "Skipped After a Failure");
+  assert.equal(stepStatus("skipped", "person")[0], "Skipped");
+  assert.equal(isStale(0, 31_000), true);
+  assert.equal(isStale(0, 10_000), false);
 });

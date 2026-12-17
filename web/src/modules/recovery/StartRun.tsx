@@ -52,6 +52,9 @@ export default function StartRun({
           reason,
           confirm,
           breakGlass,
+          snapshots: Object.fromEntries(
+            preview.restores.map((r) => [r.stepId, r.snapshot]),
+          ),
         },
       );
       location.hash = runsLink(run.id);
@@ -122,6 +125,23 @@ export default function StartRun({
                       {d.rollback && " (rollback)"}: {d.replaces}
                     </li>
                   ))}
+                </ul>
+              </section>
+            )}
+            {preview.restores.some((r) => r.label) && (
+              <section aria-label="Backups to restore">
+                <p>
+                  Restore steps use these backups, chosen now and kept for every
+                  attempt:
+                </p>
+                <ul className="plain-list">
+                  {preview.restores
+                    .filter((r) => r.label)
+                    .map((r) => (
+                      <li key={r.stepId}>
+                        <strong>{r.title}</strong>: {r.label}
+                      </li>
+                    ))}
                 </ul>
               </section>
             )}
