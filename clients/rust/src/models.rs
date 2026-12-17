@@ -47,6 +47,8 @@ pub struct AIAccessView {
     pub can_connect: bool,
     #[serde(rename = "canEdit")]
     pub can_edit: bool,
+    #[serde(rename = "clients", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clients: ::std::option::Option<::std::vec::Vec<AIAccessViewClientsItem>>,
     #[serde(rename = "endpoint")]
     pub endpoint: ::std::string::String,
     #[serde(rename = "grants", skip_serializing_if = "::std::option::Option::is_none")]
@@ -57,8 +59,31 @@ pub struct AIAccessView {
     pub keys: ::std::option::Option<::std::vec::Vec<AIAccessViewKeysItem>>,
     #[serde(rename = "killSwitch")]
     pub kill_switch: bool,
+    #[serde(rename = "paused")]
+    pub paused: bool,
     #[serde(rename = "settings")]
     pub settings: AIAccessViewSettings,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIAccessViewClientsItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "grants")]
+    pub grants: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "lastUsedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "redirectUris", skip_serializing_if = "::std::option::Option::is_none")]
+    pub redirect_uris: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "uri")]
+    pub uri: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -68,6 +93,10 @@ pub struct AIAccessViewGrantsItem {
     pub client: ::std::string::String,
     #[serde(rename = "clientId")]
     pub client_id: ::std::string::String,
+    #[serde(rename = "clientKind")]
+    pub client_kind: ::std::string::String,
+    #[serde(rename = "clientNamed")]
+    pub client_named: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
@@ -80,6 +109,8 @@ pub struct AIAccessViewGrantsItem {
     pub last_ip: ::std::string::String,
     #[serde(rename = "lastUsedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub last_used_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "otherAreas")]
+    pub other_areas: bool,
     #[serde(rename = "revokeReason")]
     pub revoke_reason: ::std::string::String,
     #[serde(rename = "revokedBy")]
@@ -121,6 +152,8 @@ pub struct AIAccessViewKeysItem {
     pub last_used_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "otherAreas")]
+    pub other_areas: bool,
     #[serde(rename = "revokeReason")]
     pub revoke_reason: ::std::string::String,
     #[serde(rename = "revokedBy")]
@@ -170,6 +203,8 @@ pub struct AIAccessViewSettings {
 pub struct AIConsentInput {
     #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
     pub domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "otherAreas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub other_areas: ::std::option::Option<bool>,
     #[serde(rename = "tier")]
     pub tier: ::std::string::String,
     #[serde(rename = "workspaces", skip_serializing_if = "::std::option::Option::is_none")]
@@ -352,6 +387,8 @@ pub struct AIKeyCreate {
     pub ip_allow: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+    #[serde(rename = "otherAreas", skip_serializing_if = "::std::option::Option::is_none")]
+    pub other_areas: ::std::option::Option<bool>,
     #[serde(rename = "tier")]
     pub tier: ::std::string::String,
     #[serde(rename = "workspaces", skip_serializing_if = "::std::option::Option::is_none")]
@@ -3162,6 +3199,8 @@ pub struct ActionSummary {
     pub folder_id: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "inputSchema")]
+    pub input_schema: ::serde_json::Value,
     #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]
     pub last_run: ::std::option::Option<ActionSummaryLastRun>,
     #[serde(rename = "name")]
@@ -29990,6 +30029,8 @@ pub struct Flow {
     pub graph: ::std::option::Option<FlowGraph2>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "inputSchema", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input_schema: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
     #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]
@@ -30774,6 +30815,8 @@ pub struct FlowConvertedFlow {
     pub graph: ::std::option::Option<FlowConvertedFlowGraph>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "inputSchema", skip_serializing_if = "::std::option::Option::is_none")]
+    pub input_schema: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "kind")]
     pub kind: ::std::string::String,
     #[serde(rename = "lastRun", skip_serializing_if = "::std::option::Option::is_none")]

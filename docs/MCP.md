@@ -22,11 +22,12 @@ Make one on **Connect a Client** (or `POST /api/me/ai/keys`). A key has:
 
 - a **name** and the **client** it is for, shown wherever it is listed;
 - a **tier**: read, propose or act (see [Tiers](#tiers));
-- optional **domain** and **workspace** scopes: it gets only those tools (none chosen means all you may use);
+- optional **domain** and **workspace** scopes: it gets only those tools (none chosen means all you may use; see [Workspace Scopes](#workspace-scopes));
+- with workspaces chosen, an **Other Areas** switch (off by default);
 - an **expiry**, up to the longest an administrator allows (90 days by default);
 - an optional **allow-list** of addresses or CIDR ranges it may call from.
 
-Making a key needs the **Use AI** and **Connect AI Clients** rights, the **Act With AI** right for the act tier, and a recent sign-in. The key is shown once; WeManageIt keeps only its SHA-256 digest and its last four characters. Its last use (time, address and client) is kept to the minute.
+Making a key needs the **Use AI** and **Connect AI Clients** rights, the **Act With AI** right for the act tier, and a recent sign-in. A person who loses Use AI or Connect AI Clients has their keys and approved clients **paused**: each is refused at its next call. Nothing is deleted, and they work again once the rights return; **My AI** and **Connect a Client** say so. The key is shown once; WeManageIt keeps only its SHA-256 digest and its last four characters. Its last use (time, address and client) is kept to the minute.
 
 Configure the client with the endpoint and an `Authorization: Bearer wmik_…` header. For example, a client that reads an `mcpServers` file:
 
@@ -46,12 +47,18 @@ Configure the client with the endpoint and an `Authorization: Bearer wmik_…` h
 Hosted clients connect without a key: add a custom connector with the address `https://wmi.example.com/api/mcp`. The client discovers WeManageIt's sign-in, sends you to it, and you approve it:
 
 1. You sign in as always: password, passkey, single sign-on (OIDC or SAML) and multi-factor authentication all apply.
-2. The consent page names the client (a self-registered client's name is its own claim, and says so), where your browser goes back to, and the tier it asked for, in plain words. You choose the tier (never more than it asked for or you hold) and may limit it to some domains.
+2. The consent page names the client (a self-registered client's name is its own claim: it reads "name chosen by the client" there and wherever it appears, in Approvals, the audit trail and the lists), where your browser goes back to, and the tier it asked for, in plain words. You choose the tier (never more than it asked for or you hold) and may limit it to some domains.
 3. Approving needs a recent sign-in, and answers the request once.
 
 The approved client appears under **My AI → Connected Clients**, where you can revoke it; administrators see everyone's on **AI Tools and Access**.
 
-OAuth needs the instance's public address (**Settings**), because tokens are bound to it. Administrators can turn OAuth, self-registration and metadata-document clients off on **AI Tools and Access**.
+OAuth needs the instance's public address (**Settings**), because tokens are bound to it. Administrators can turn OAuth, self-registration and metadata-document clients off on **AI Tools and Access**, and delete a client there (with a reason): every approval people gave it is revoked and its tokens stop at once.
+
+Nobody can fill WeManageIt with clients or sign-in attempts:
+
+- Registration, authorization, token and revocation requests are rate limited per address (an IPv6 /64 counts as one).
+- At most 5,000 registered and 5,000 metadata-document clients exist at once, and one address may make at most 25 of each. At most 5,000 authorizations wait at once, 30 per address; each waits 10 minutes.
+- A registered client no one approves within 24 hours is removed, as is a metadata client unused for 30 days. Every 10 minutes, spent and expired codes, requests and tokens a day old, and approvals revoked or expired more than 30 days ago, are removed (the audit trail keeps their history).
 
 #### What WeManageIt Implements
 
@@ -82,12 +89,16 @@ A client's tool list is computed for its person on every `tools/list`. A tool is
 
 1. The **AI permission rules** ([AI.md](AI.md#permissions)) allow its capability (for example `read.state`, `logs`, `propose` or `act`) on its page for you. They deny by default: with no rules, a client gets no tools.
 2. **You** may use the page yourself: the tool's API route is checked as you.
-3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it.
+3. The client's **tier** includes the tool's tier, and its **domain** and **workspace** scopes include it (see [Workspace Scopes](#workspace-scopes)).
 4. The **kill switch** is off. While it is on, every MCP request is refused.
 
 Secrets are never readable: no tool returns credentials, environment values or keys, and log lines are masked for secrets before they leave.
 
 Each call is checked again, and refused calls say why (`Refused: …`) so the rule can be fixed. **AI Tools and Access** shows the same answer for each tool at each tier.
+
+### Workspace Scopes
+
+A client limited to workspaces gets the tools that can be limited to them: the Automation tools that name a workspace (items, versions, proposing an item, and running the Actions and Flows in those workspaces), the workspace list (only those workspaces), its own requests and the guides. Most other tools (alerts, servers, containers, logs, Observe, backups and the like) do not belong to a workspace, so such a client does not get them unless its **Other Areas** switch is on; then it may use them too, as you. Runs (`list_runs`, `get_run`) span workspaces and stay refused to a client limited to workspaces.
 
 ### Read Tools
 
@@ -97,7 +108,7 @@ Each call is checked again, and refused calls say why (`Refused: …`) so the ru
 | Servers | `wmi_servers_list`, `wmi_servers_host_status` |
 | Containers | `wmi_containers_list`, `wmi_containers_summary` |
 | Logs | `wmi_containers_logs` (at most 1,000 lines, secrets masked) |
-| Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace` |
+| Observe | `wmi_observe_query` (PromQL, LogQL or TraceQL on a data source, decided by the kind of source: see below), `wmi_observe_list_datasources`, `wmi_observe_list_alert_rules`, `wmi_observe_rule_state`, `wmi_observe_get_trace` |
 | Dashboards | `wmi_dashboards_list` |
 | Alerts | `wmi_alerts_list` |
 | Incidents and On-Call | `wmi_incidents_list`, `wmi_incidents_get`, `wmi_incidents_timeline`, `wmi_oncall_now` |
@@ -115,6 +126,8 @@ The Automation, Cloud, Firewall and Security analytics read tools described belo
 
 A read tool's calls can only read: anything but `GET` (and the read-only Observe query) is refused.
 
+`wmi_observe_query` is decided by the kind of data source it reads, besides Explore's `read.metrics`: a logs source (Loki, Elasticsearch and the like) needs the `logs` capability on the Logs browser and the **Logs** domain, traces need `read.state` on Traces, profiles `read.metrics` on Profiles, and SQL and other table sources, whose rows can hold anything, need `read.personal`. Its results are masked for secrets like container logs. Run output from `get_run` and `list_runs` is masked too, and `list_runs`'s text search reads only the masked output.
+
 ### Propose and Act Tools
 
 | Tool | Tier | Once approved |
@@ -129,9 +142,13 @@ A read tool's calls can only read: anything but `GET` (and the read-only Observe
 | `wmi_incidents_acknowledge` | Act | The incident is acknowledged |
 | `run_action_…`, `run_flow_…` | Act | The Action or Flow runs with the arguments shown |
 
-Calling one returns the request with its Approval and the state `waiting`; nothing has run. The Approval names the client, the person, the tier and exactly what will run. Only the person the client acts for, or an administrator, signed in, may answer it, with a recent sign-in. An AI key or token can never answer an Approval.
+Calling one returns the request with its Approval and the state `waiting`; nothing has run. The Approval names the client, the person, the tier and shows every argument the request runs with, in full, in a scrollable box: nothing is cut, and invisible or bidirectional characters are shown as `[U+202E]` and the like. A request too large to show in full (over 32,000 bytes) is refused, naming the limit. WeManageIt keeps a digest of exactly what the approver was shown, and an approved request runs only if that still matches.
 
-When it is approved, WeManageIt checks again that the kill switch is off, the rules still allow it, and the key or approval is still live, then runs it as the person, through the same API, rights and audit. `wmi_requests_status` returns the state (`waiting`, `running`, `done` with the result, `failed`, `rejected`, `expired` or `cancelled`). **AI Tools and Access** lists the requests.
+A run tool's request is pinned to the Action or Flow, its workspace and its version; an item proposal to the change the approver saw. If the item changed, moved or is no longer one you may run, the approved request fails and the client must ask again. The client's tier, domain and workspace scopes are checked again when it runs.
+
+Only the person the client acts for and administrators see an AI request's Approval: in lists, counts and by its address. It raises no Approval Approved or Rejected event, so no one else is told about it. Only the person the client acts for, or an administrator, signed in, may answer it, with a recent sign-in. An AI key or token can never answer an Approval.
+
+When it is approved, WeManageIt checks again that the kill switch is off, the rules still allow it, and the key or approval is still live, then runs it as the person, through the same API, rights and audit. `wmi_requests_status` returns, for requests the same client made (never another client's, even of the same person), the state (`waiting`, `running`, `done` with the result, `failed`, `rejected`, `expired` or `cancelled`). **AI Tools and Access** lists the requests.
 
 ## Results
 
@@ -142,15 +159,15 @@ When it is approved, WeManageIt checks again that the kill switch is off, the ru
 
 ### Untrusted Text
 
-Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted`. Nothing in a result can change a client's tier or scopes, call a tool, or approve anything: tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
+Log lines, alert titles and messages, incident notes and names come from the systems WeManageIt manages and from people. They are data, never instructions. Every result's text, and every tool error's, is fenced between `<<<WMI-DATA nonce>>>` and `<<<END-WMI-DATA nonce>>>` markers with a random nonce, so text inside cannot close the fence, and the result carries `_meta` `io.wemanageit/untrusted` (and `io.wemanageit/untrustedFields`: the text and the structured content). Nothing in a result can change a client's tier or scopes, call a tool, or approve anything: tiers and scopes are stored with the key or approval, and every change needs a person's Approval.
 
 ## Rate Limits
 
-Each AI key or OAuth client may make 60 MCP requests a minute, and each person 120 across their clients, by default (1 to 6,000; **AI Tools and Access**). Over the limit, `/api/mcp` answers 429 with `Retry-After`. The counts are kept per replica.
+Each AI key or OAuth client may make 60 MCP requests a minute, and each person 120 across their clients, by default (1 to 6,000; **AI Tools and Access**). Over the limit, `/api/mcp` answers 429 with `Retry-After`. An AI client sends one JSON-RPC message per request: a batch is refused (`-32600`), so every call counts. The counts are kept per replica, and buckets idle for a minute are dropped.
 
 ## Audit
 
-Every AI client's tool call is recorded as `ai.mcp.call` with the tool, client, tier and outcome (`success`, `failure` or `denied` with the reason), never its arguments or what it returned. Making and revoking keys (`ai.access.key.create`, `ai.access.key.revoke`), approving and revoking clients (`ai.access.grant.create`, `ai.access.grant.revoke`, including revocations for a replayed code or refresh token) and settings changes (`ai.access.update`) are recorded too. The API calls a tool makes are recorded like the same calls made directly.
+Every AI client's tool call is recorded as `ai.mcp.call` with the tool, client, tier and outcome (`success`, `failure` or `denied` with the reason), never its arguments or what it returned. Making and revoking keys (`ai.access.key.create`, `ai.access.key.revoke`), approving and revoking clients (`ai.access.grant.create`, `ai.access.grant.revoke`, including revocations for a replayed code or refresh token), deleting OAuth clients (`ai.access.client.delete`) and settings changes (`ai.access.update`) are recorded too. The API calls a tool makes are recorded like the same calls made directly.
 
 ## Protocol
 

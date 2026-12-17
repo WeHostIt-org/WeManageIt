@@ -6410,7 +6410,7 @@ impl Client {
 
     /// Make an AI key.
     ///
-    /// Needs Use AI and Connect AI clients (and Act with AI for the act tier) and a recent sign-in (step-up). name, client, tier read, propose or act, workspaces and domains (empty: all the caller may use), ipAllow (addresses or CIDR ranges, at most 20) and days (up to the settings' keyMaxDays). The key (wmik_…) is returned this once and stored as a digest. It reaches POST /api/mcp only, as the caller. Session only: API keys cannot make AI keys. Audited (ai.access.key.create).
+    /// Needs Use AI and Connect AI clients (and Act with AI for the act tier) and a recent sign-in (step-up). name, client, tier read, propose or act, workspaces and domains (empty: all the caller may use), otherAreas (with workspaces set: also the tools that cannot be limited to a workspace; off by default), ipAllow (addresses or CIDR ranges, at most 20) and days (up to the settings' keyMaxDays). The key (wmik_…) is returned this once and stored as a digest. It reaches POST /api/mcp only, as the caller. Session only: API keys cannot make AI keys. Audited (ai.access.key.create).
     ///
     /// `POST /api/me/ai/keys` · requires any role.
     ///
@@ -6439,6 +6439,17 @@ impl Client {
     /// Body schema: `AIRevokeInput` in the OpenAPI contract.
     pub async fn revoke_o_auth_client<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/ai/access/grants/{id}/revoke", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete an OAuth client.
+    ///
+    /// Administrators, with a reason (3 characters or more). Removes a registered or metadata OAuth client: every grant people gave it is revoked and its tokens stop at once; its pending authorization requests and codes go with it. It may register or be named again later. The list is GET /api/ai/access?all=1 (clients). Audited (ai.access.client.delete).
+    ///
+    /// `POST /api/ai/access/clients/{id}/delete` · requires administrator.
+    ///
+    /// Body schema: `AIRevokeInput` in the OpenAPI contract.
+    pub async fn delete_o_auth_client<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/access/clients/{id}/delete", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// List AI requests.

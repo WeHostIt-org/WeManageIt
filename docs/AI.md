@@ -11,7 +11,7 @@ The workspace has these pages:
 | Overview | Everyone | Which providers you may use and why, the kill switch state, this month's totals |
 | My AI | Everyone | Your own provider keys, the AI clients you connected, your default models, your use and limits this month |
 | Connect a Client | Everyone | Connect an AI client (an editor, a chat app or an agent) with an AI key or OAuth; see [MCP](MCP.md) |
-| Tools and Access | Everyone | The MCP tools a client of yours gets at each tier and why others are left out, the requests AI clients made; for administrators everyone's clients and how clients may connect |
+| Tools and Access | Everyone | The MCP tools a client of yours gets at each tier and why others are left out, the requests AI clients made; for administrators everyone's clients, the OAuth clients (to delete one) and how clients may connect |
 | Providers | Everyone | Each provider, where it runs and whether you may use it; for managers its policy and shared keys |
 | Permissions | Everyone | What AI may do on each workspace and page, and the rules for you, your groups or everyone |
 | Policy | Administrators | The kill switch, how Flows are gated, redaction, the act tier and retention |
