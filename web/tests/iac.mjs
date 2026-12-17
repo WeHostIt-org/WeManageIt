@@ -37,6 +37,8 @@ const image = {
   image: "ghcr.io/opentofu/opentofu:1.9.0" + digest,
   licence: "MPL-2.0",
   projects: 1,
+  approved: true,
+  approvedBy: "pat",
   updatedAt: "2026-12-01T09:00:00Z",
 };
 const environment = {
@@ -82,6 +84,14 @@ const run = (id, state, extra = {}) => ({
   planExpires: "2026-12-02T10:01:00Z",
   ...extra,
 });
+const mrRun = run("run3", "planned", {
+  trigger: "merge_request",
+  mergeRequest: "!7",
+  untrusted: true,
+  credentialsGiven: false,
+  commit: "7c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
+  planFile: false,
+});
 const project = {
   id: "p1",
   name: "network",
@@ -99,7 +109,6 @@ const project = {
   pushPlans: true,
   mergeRequestPlans: true,
   forkPlans: false,
-  trustedAuthors: ["pat"],
   version: 1,
   createdAt: "2026-12-01T09:00:00Z",
   updatedAt: "2026-12-01T09:00:00Z",
@@ -242,6 +251,37 @@ await context.route("http://wmi.test/**", async (route) => {
       }),
     ]);
   if (p === "/iac/runs/run1") return json(detail);
+  if (p === "/iac/runs/run3")
+    return json({ ...detail, ...mrRun, output: "Plan: 1 to add\n" });
+  if (p === "/iac/runs/run3/review")
+    return json({
+      runId: "run3",
+      mergeRequest: "!7",
+      branch: "main",
+      base: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      commit: mrRun.commit,
+      files: [
+        { path: "network/extra.tf", status: "A", shown: true },
+        { path: "README.md", status: "M", shown: false },
+      ],
+      diff: '--- /dev/null\n+++ b/network/extra.tf\n+resource "fake_database" "extra" {}\n',
+      truncated: false,
+      approvable: true,
+    });
+  if (p === "/iac/runs/run3/approve" && req.method() === "POST")
+    return json(run("run2", "queued", { approvedBy: "pat" }), 202);
+  if (p === "/iac/networks")
+    return json([
+      {
+        id: "n1",
+        environmentId: "e1",
+        server: "runner-01",
+        name: "iac-egress",
+        untrusted: false,
+        createdBy: "pat",
+        createdAt: "2026-12-01T09:00:00Z",
+      },
+    ]);
   if (p === "/iac/environments/env1/plan" && req.method() === "POST")
     return json(run("run2", "queued"), 202);
   if (p === "/iac/runs/run2")
@@ -261,6 +301,7 @@ await context.route("http://wmi.test/**", async (route) => {
       maxSourceMb: 64,
       maxFileMb: 16,
       maxFiles: 20000,
+      fetchMinutes: 5,
     });
   if (p === "/git/repositories") return json([{ id: "r1", name: "infra" }]);
   if (p === "/workspaces") return json([{ id: "w1", name: "Platform" }]);
@@ -308,22 +349,23 @@ async function fits(width) {
   await page.setViewportSize({ width: 1440, height: 1000 });
 }
 // closeDrawer closes the navigation drawer a narrow screen may leave open.
-async function closeDrawer() {
+async function closeDrawer(dialog = false) {
   await page.waitForTimeout(150);
-  await page.keyboard.press("Escape");
+  // A dialog being shot stays open (the drawer is closed at 1440px).
+  if (!dialog) await page.keyboard.press("Escape");
   // Let the layout finish its move between narrow and wide.
   await page.waitForTimeout(900);
 }
-async function shot(name) {
+async function shot(name, dialog = false) {
   if (!shots) return;
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await closeDrawer();
+  await closeDrawer(dialog);
   await page.screenshot({
     path: path.join(shots, name + "-1440.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await closeDrawer();
+  await closeDrawer(dialog);
   await page.screenshot({
     path: path.join(shots, name + "-390.png"),
     fullPage: true,
@@ -394,10 +436,45 @@ await fits(390);
 await fits(320);
 await shot("iac-run");
 
+// A merge request plan: review its commit and approve it, which plans
+// that commit with Credentials and opens the new run.
+await open("#IaC%20runs?run=run3", "network");
+await page.getByText("Untrusted, No Credentials").waitFor();
+await page.getByRole("button", { name: "Review Commit" }).click();
+const review = page.getByRole("dialog", { name: "Review Commit" });
+await review.waitFor();
+await review.getByText("network/extra.tf", { exact: true }).waitFor();
+assert.ok(await review.getByText("(not shown below)").isVisible());
+await fits(390);
+await fits(320);
+await shot("iac-review", true);
+// The screenshots close dialogs: open it again.
+if (!(await review.isVisible()))
+  await page.getByRole("button", { name: "Review Commit" }).click();
+await review.getByRole("button", { name: "Approve and Plan" }).click();
+await page.waitForURL(/run=run2/);
+const approval = calls.find((c) => c.path === "/iac/runs/run3/approve");
+assert.equal(JSON.parse(approval.body).commit, mrRun.commit);
+
 // Runners: images with their licence, and the limits.
 await open("#IaC%20runners", "IaC Runners");
 assert.ok(await page.locator(".iac-table").getByText("MPL-2.0").isVisible());
 assert.ok(await page.getByRole("button", { name: "Save Limits" }).isVisible());
+assert.ok(
+  await page
+    .locator(".iac-table")
+    .getByText("Approved", { exact: true })
+    .isVisible(),
+);
+assert.ok(await page.getByLabel("Git Fetch Time Limit (Minutes)").isVisible());
+assert.ok(
+  await page.getByRole("cell", { name: "iac-egress", exact: true }).isVisible(),
+);
+await page.getByRole("button", { name: "Allow Network" }).click();
+const networkForm = page.getByRole("dialog", { name: "Allow Network" });
+await networkForm.waitFor();
+assert.ok(await networkForm.getByLabel("Also for Untrusted Plans").isVisible());
+await networkForm.getByRole("button", { name: "Cancel" }).click();
 await page.getByRole("button", { name: "Add Image" }).first().click();
 const imageForm = page.getByRole("dialog", { name: "Add Runner Image" });
 await imageForm.waitFor();

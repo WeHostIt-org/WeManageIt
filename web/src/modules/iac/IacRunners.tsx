@@ -1,5 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Pencil, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
+import {
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { message } from "../../lib/api";
 import { confirmAction } from "../../components/ConfirmDialog";
 import {
@@ -12,13 +19,18 @@ import {
   TableWrap,
 } from "../../components/ui";
 import {
+  allowNetwork,
+  approveImage,
   createImage,
   loadImages,
+  loadNetworks,
   loadSettings,
   lookUpDigest,
   removeImage,
+  removeNetwork,
   saveSettings,
   updateImage,
+  type Network,
   type RunnerImage,
   type RunnerImageInput,
   type Settings,
@@ -41,14 +53,21 @@ export default function IacRunners({
 }) {
   const [images, setImages] = useState<RunnerImage[] | null>(null),
     [settings, setSettings] = useState<Settings | null>(null),
+    [networks, setNetworks] = useState<Network[]>([]),
+    [adding, setAdding] = useState(false),
     [editing, setEditing] = useState<RunnerImage | "new" | null>(null),
     [saved, setSaved] = useState(""),
     [error, setError] = useState("");
   async function load() {
     try {
-      const [i, s] = await Promise.all([loadImages(), loadSettings()]);
+      const [i, s, n] = await Promise.all([
+        loadImages(),
+        loadSettings(),
+        loadNetworks(),
+      ]);
       setImages(i);
       setSettings(s);
+      setNetworks(n);
       setError("");
     } catch (e) {
       setError(message(e));
@@ -73,6 +92,25 @@ export default function IacRunners({
     } catch (e) {
       setError(message(e));
     }
+  }
+  async function act(f: () => Promise<unknown>) {
+    try {
+      await f();
+      await load();
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+  async function forget(n: Network) {
+    if (
+      await confirmAction({
+        title: `Stop Allowing “${n.name}”?`,
+        body: "Environments that use this network fail their next plan until they choose another.",
+        confirmLabel: "Stop Allowing",
+        danger: true,
+      })
+    )
+      void act(() => removeNetwork(n.id));
   }
   async function submitSettings(e: FormEvent) {
     e.preventDefault();
@@ -157,11 +195,25 @@ export default function IacRunners({
                         {i.version}
                       </Badge>
                       <small className="iac-sub">{i.licence}</small>
+                      {i.approved ? (
+                        <Badge tone="good">Approved</Badge>
+                      ) : (
+                        <Badge tone="warn">Not Approved</Badge>
+                      )}
                     </span>
                   </td>
                   <td>{i.projects}</td>
                   <td>
                     <span className="iac-actions">
+                      {admin && !i.approved && (
+                        <button
+                          aria-label={`Approve ${i.name}`}
+                          onClick={() => void act(() => approveImage(i.id))}
+                        >
+                          <ShieldCheck size={16} />
+                          Approve
+                        </button>
+                      )}
                       <button
                         aria-label={`Edit ${i.name}`}
                         onClick={() => setEditing(i)}
@@ -184,6 +236,68 @@ export default function IacRunners({
           </table>
         </TableWrap>
       )}
+      <p className="help-text">
+        Runs that get a Credential or secret values use only images an
+        administrator approved at their current digest. A changed image needs
+        approving again.
+      </p>
+      <div className="iac-section">
+        <header>
+          <h3>Allowed Networks</h3>
+          {admin && (
+            <span className="iac-actions">
+              <button onClick={() => setAdding(true)}>
+                <Plus size={16} />
+                Allow Network
+              </button>
+            </span>
+          )}
+        </header>
+        <p>
+          Plans run with no network unless an environment names one allowed here
+          for its Server. Host networks and networks of stacks or Compose
+          projects are refused. Untrusted plans get no network unless it is
+          marked for them.
+        </p>
+        {networks.length > 0 && (
+          <TableWrap label="Allowed networks">
+            <table className="iac-table">
+              <thead>
+                <tr>
+                  <th scope="col">Network</th>
+                  <th scope="col">Server</th>
+                  <th scope="col">Untrusted Plans</th>
+                  <th scope="col">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {networks.map((n) => (
+                  <tr key={n.id}>
+                    <td>
+                      <code>{n.name}</code>
+                    </td>
+                    <td>{n.server}</td>
+                    <td>{n.untrusted ? "Allowed" : "Not Allowed"}</td>
+                    <td>
+                      {admin && (
+                        <button
+                          aria-label={`Stop allowing ${n.name} on ${n.server}`}
+                          onClick={() => void forget(n)}
+                        >
+                          <Trash2 size={16} />
+                          Remove
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+      </div>
       {settings && (
         <form className="iac-section iac-form" onSubmit={submitSettings}>
           <header>
@@ -234,6 +348,17 @@ export default function IacRunners({
                 disabled={!admin}
               />
             </Field>
+            <Field label="Git Fetch Time Limit (Minutes)" hint="1 to 30.">
+              <input
+                type="number"
+                min={1}
+                max={30}
+                required
+                value={settings.fetchMinutes}
+                onChange={number("fetchMinutes")}
+                disabled={!admin}
+              />
+            </Field>
           </div>
           {admin && (
             <div className="iac-actions">
@@ -244,6 +369,16 @@ export default function IacRunners({
             </div>
           )}
         </form>
+      )}
+      {adding && (
+        <NetworkForm
+          servers={servers}
+          onClose={() => setAdding(false)}
+          onSaved={() => {
+            setAdding(false);
+            void load();
+          }}
+        />
       )}
       {editing && (
         <ImageForm
@@ -401,6 +536,82 @@ function ImageForm({
           </button>
           <button className="primary" type="submit" disabled={busy}>
             {image ? "Save Image" : "Add Image"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function NetworkForm({
+  servers,
+  onClose,
+  onSaved,
+}: {
+  servers: RunnerServer[];
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [server, setServer] = useState(servers[0]?.id ?? ""),
+    [name, setName] = useState(""),
+    [untrusted, setUntrusted] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await allowNetwork(server, name, untrusted);
+      onSaved();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Allow Network" onClose={onClose}>
+      <form className="iac-form" onSubmit={submit}>
+        <ErrorBox error={error} />
+        <Field label="Server" required>
+          <select
+            required
+            value={server}
+            onChange={(e) => setServer(e.target.value)}
+          >
+            {servers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Network"
+          required
+          hint="A Docker network on that Server whose firewall limits what plans reach. The Server is asked before it is allowed."
+        >
+          <input
+            required
+            maxLength={64}
+            spellCheck={false}
+            value={name}
+            onChange={(e) => setName(e.target.value.trim())}
+          />
+        </Field>
+        <label className="iac-check">
+          <input
+            type="checkbox"
+            checked={untrusted}
+            onChange={(e) => setUntrusted(e.target.checked)}
+          />
+          <span>Also for Untrusted Plans</span>
+        </label>
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="primary" type="submit" disabled={busy || !name}>
+            Allow Network
           </button>
         </div>
       </form>

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowLeft,
+  Check,
   KeyRound,
   Pencil,
   Play,
@@ -23,6 +24,7 @@ import {
 import {
   createEnvironment,
   createProject,
+  confirmWebhook,
   createVariable,
   loadImages,
   loadProject,
@@ -497,6 +499,17 @@ function ProjectView({
               <KeyRound size={16} />
               {p.webhook ? "Set a New Secret" : "Set Webhook"}
             </button>
+            {p.webhook && !p.webhookOwner && (
+              <button
+                className="primary"
+                onClick={() =>
+                  void act(() => confirmWebhook(p.id), "Webhook confirmed.")
+                }
+              >
+                <Check size={16} />
+                Confirm Webhook
+              </button>
+            )}
             {p.webhook && (
               <button
                 onClick={() =>
@@ -509,14 +522,16 @@ function ProjectView({
           </span>
         </header>
         <p>
-          {p.webhook
-            ? `On. Plans it starts act as ${p.webhookOwner || "the person who set it"}.`
-            : "Off."}{" "}
+          {!p.webhook
+            ? "Off."
+            : p.webhookOwner
+              ? `On. Plans it starts act as ${p.webhookOwner}, checked again at each delivery.`
+              : "Paused: the project changed since the webhook was confirmed. Confirm it to plan as you."}{" "}
           {p.pushPlans ? "Pushes to the branch start plans. " : ""}
           {p.mergeRequestPlans
             ? "Merge requests to the branch start plans" +
               (p.forkPlans ? ", forks included" : "") +
-              "; those from authors not on the trusted list run without Credentials or sensitive variables."
+              "; they run without Credentials or secrets until someone reviews and approves the commit."
             : ""}
         </p>
       </div>
@@ -599,7 +614,6 @@ function ProjectForm({
       pushPlans: project?.pushPlans ?? true,
       mergeRequestPlans: project?.mergeRequestPlans ?? true,
       forkPlans: project?.forkPlans ?? false,
-      trustedAuthors: project?.trustedAuthors ?? [],
       version: project?.version ?? 0,
     }),
     [repos, setRepos] = useState<Option[] | null>([]),
@@ -781,16 +795,10 @@ function ProjectForm({
               Plan Merge Requests From Forks (Always Without Credentials)
             </span>
           </label>
-          <Field
-            label="Trusted Authors"
-            hint="Usernames whose merge requests get Credentials and sensitive variables, one per line. Everyone else's plans run without them."
-          >
-            <textarea
-              rows={3}
-              value={form.trustedAuthors.join("\n")}
-              onChange={(e) => set({ trustedAuthors: lines(e.target.value) })}
-            />
-          </Field>
+          <p>
+            Merge request plans always run without Credentials or secrets. To
+            plan one with them, review its commit on the run and approve it.
+          </p>
         </fieldset>
         <div className="iac-actions">
           <button type="button" onClick={onClose}>
@@ -929,7 +937,7 @@ function EnvironmentForm({
         <div className="iac-form-row">
           <Field
             label="Network"
-            hint="none (no outside access; providers and modules must be in the commit) or a Docker network on the runner whose firewall limits what plans reach."
+            hint="none (no outside access; providers and modules must be in the commit) or a network an administrator allowed for plans on the runner, under Runners. Untrusted plans get none unless the network is allowed for them."
           >
             <input
               maxLength={64}

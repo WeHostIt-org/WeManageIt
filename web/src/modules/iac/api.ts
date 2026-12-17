@@ -27,6 +27,10 @@ export type Run = {
   summary: Summary;
   error: string;
   startedBy: string;
+  /** Who approved the merge request's commit, and the untrusted run
+   * they reviewed. */
+  approvedBy?: string;
+  approvedFrom?: string;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -119,7 +123,6 @@ export type Project = {
   pushPlans: boolean;
   mergeRequestPlans: boolean;
   forkPlans: boolean;
-  trustedAuthors: string[] | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -139,7 +142,6 @@ export type ProjectInput = {
   pushPlans: boolean;
   mergeRequestPlans: boolean;
   forkPlans: boolean;
-  trustedAuthors: string[];
   version: number;
 };
 
@@ -151,6 +153,9 @@ export type RunnerImage = {
   image: string;
   licence: string;
   projects: number;
+  /** Approved at its current digest for runs with Credentials or secrets. */
+  approved: boolean;
+  approvedBy?: string;
   updatedAt: string;
 };
 export type RunnerImageInput = Pick<
@@ -163,6 +168,33 @@ export type Settings = {
   maxSourceMb: number;
   maxFileMb: number;
   maxFiles: number;
+  fetchMinutes: number;
+};
+
+export type ChangedFile = { path: string; status: string; shown: boolean };
+
+/** What a merge request plan's commit changes against the branch. */
+export type Review = {
+  runId: string;
+  mergeRequest: string;
+  branch: string;
+  base: string;
+  commit: string;
+  files: ChangedFile[] | null;
+  diff: string;
+  truncated: boolean;
+  approvable: boolean;
+  reason?: string;
+};
+
+export type Network = {
+  id: string;
+  environmentId: string;
+  server: string;
+  name: string;
+  untrusted: boolean;
+  createdBy: string;
+  createdAt: string;
 };
 
 export type Overview = {
@@ -225,6 +257,13 @@ export const loadRuns = (project = "", limit = 50) =>
 export const loadRun = (run: string) => api<RunDetail>("/iac/runs/" + id(run));
 export const cancelRun = (run: string) =>
   api("/iac/runs/" + id(run) + "/cancel", "POST");
+export const reviewRun = (run: string) =>
+  api<Review>("/iac/runs/" + id(run) + "/review");
+/** Approving needs a recent sign-in: the client asks for one. */
+export const approveRun = (run: string, commit: string) =>
+  api<Run>("/iac/runs/" + id(run) + "/approve", "POST", { commit });
+export const confirmWebhook = (project: string) =>
+  api("/iac/projects/" + id(project) + "/webhook/confirm", "POST");
 /** The plan file's download link (an attachment; audited). */
 export const planFileUrl = (run: string) =>
   "/api/iac/runs/" + id(run) + "/plan-file";
@@ -236,6 +275,21 @@ export const updateImage = (image: string, input: RunnerImageInput) =>
   api("/iac/runner-images/" + id(image), "PUT", input);
 export const removeImage = (image: string) =>
   api("/iac/runner-images/" + id(image), "DELETE");
+export const approveImage = (image: string) =>
+  api("/iac/runner-images/" + id(image) + "/approve", "POST");
+export const loadNetworks = () => api<Network[]>("/iac/networks");
+export const allowNetwork = (
+  environmentId: string,
+  name: string,
+  untrusted: boolean,
+) =>
+  api<{ id: string }>("/iac/networks", "POST", {
+    environmentId,
+    name,
+    untrusted,
+  });
+export const removeNetwork = (network: string) =>
+  api("/iac/networks/" + id(network), "DELETE");
 export const lookUpDigest = (image: string, environmentId: string) =>
   api<{ image: string; digest: string }>("/iac/runner-images/digest", "POST", {
     image,

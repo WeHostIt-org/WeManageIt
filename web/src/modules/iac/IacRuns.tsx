@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Download, RefreshCw, Square } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  FileSearch,
+  RefreshCw,
+  ShieldCheck,
+  Square,
+} from "lucide-react";
 import { message } from "../../lib/api";
 import { poll } from "../../lib/poll";
 import { formatDateTime } from "../../lib/datetime";
 import { confirmAction } from "../../components/ConfirmDialog";
-import { Badge, ErrorBox, SectionTitle } from "../../components/ui";
+import { Badge, ErrorBox, Modal, SectionTitle } from "../../components/ui";
 import {
+  approveRun,
   cancelRun,
   finished,
   loadProjects,
@@ -13,12 +21,14 @@ import {
   linkedRun,
   loadRuns,
   planFileUrl,
+  reviewRun,
   showValue,
   stateLabel,
   summaryText,
   triggerLabel,
   type Project,
   type Run,
+  type Review,
   type RunDetail,
 } from "./api";
 import { RunTable } from "./RunTable";
@@ -127,6 +137,7 @@ export default function IacRuns() {
 
 function RunView({ id, onBack }: { id: string; onBack: () => void }) {
   const [run, setRun] = useState<RunDetail | null>(null),
+    [reviewing, setReviewing] = useState(false),
     [error, setError] = useState("");
   async function load() {
     try {
@@ -177,6 +188,12 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                 Stop Run
               </button>
             )}
+            {run?.trigger === "merge_request" && run.untrusted && (
+              <button onClick={() => setReviewing(true)}>
+                <FileSearch size={16} />
+                Review Commit
+              </button>
+            )}
           </span>
         }
       />
@@ -192,6 +209,9 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
                 run.credentialsGiven && (
                   <Badge tone="neutral">Credential Used</Badge>
                 )
+              )}
+              {run.approvedBy && (
+                <Badge tone="good">Approved by {run.approvedBy}</Badge>
               )}
             </span>
             <dl className="iac-values">
@@ -304,6 +324,109 @@ function RunView({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
         </>
       )}
+      {reviewing && run && (
+        <ReviewDialog
+          run={run}
+          onClose={() => setReviewing(false)}
+          onApproved={(next) => {
+            setReviewing(false);
+            history.replaceState(null, "", "#IaC%20runs?run=" + next);
+            window.dispatchEvent(new HashChangeEvent("hashchange"));
+          }}
+        />
+      )}
     </section>
+  );
+}
+
+/** ReviewDialog shows what an untrusted merge request plan's commit
+ * changes against the branch, and lets someone who may approve it plan
+ * that exact commit with Credentials. Approving asks for a recent sign-in. */
+function ReviewDialog({
+  run,
+  onClose,
+  onApproved,
+}: {
+  run: Run;
+  onClose: () => void;
+  onApproved: (run: string) => void;
+}) {
+  const [review, setReview] = useState<Review | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    reviewRun(run.id)
+      .then(setReview)
+      .catch((e) => setError(message(e)));
+  }, [run.id]);
+  async function approve() {
+    if (!review) return;
+    setBusy(true);
+    try {
+      const next = await approveRun(run.id, review.commit);
+      onApproved(next.id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const files = review?.files ?? [];
+  return (
+    <Modal title="Review Commit" onClose={onClose} wide>
+      <div className="iac-review">
+        <ErrorBox error={error} />
+        {!review ? (
+          !error && <p className="muted">Comparing with the branch…</p>
+        ) : (
+          <>
+            <p>
+              Commit <code>{review.commit}</code> of {run.mergeRequest} against{" "}
+              {review.branch}. Approving plans this exact commit with the
+              environment&apos;s Credential and secrets, as you. A new commit
+              needs a new approval.
+            </p>
+            <h4>Changed Files</h4>
+            {files.length === 0 ? (
+              <p>No files differ from the branch.</p>
+            ) : (
+              <ul className="iac-changes">
+                {files.map((f) => (
+                  <li key={f.path}>
+                    <Badge tone="neutral">{f.status}</Badge>{" "}
+                    <code>{f.path}</code>
+                    {!f.shown && " (not shown below)"}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <h4>Changes to Configuration Files</h4>
+            <pre className="iac-output" tabIndex={0} aria-label="Diff">
+              {review.diff || "No changes to configuration files."}
+            </pre>
+            {review.truncated && (
+              <p className="help-text">
+                The diff was cut short. Read the rest at the Git host before
+                approving.
+              </p>
+            )}
+            {!review.approvable && review.reason && <p>{review.reason}</p>}
+          </>
+        )}
+        <div className="iac-actions">
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={busy || !review?.approvable}
+            onClick={() => void approve()}
+          >
+            <ShieldCheck size={16} />
+            Approve and Plan
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }

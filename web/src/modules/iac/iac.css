@@ -141,3 +141,11 @@
   overflow-wrap: anywhere;
   word-break: break-all;
 }
+
+/* A review's commit and paths wrap on narrow screens. */
+.iac-review code {
+  overflow-wrap: anywhere;
+}
+.iac-review h4 {
+  margin: var(--space-16) 0 var(--space-8);
+}
