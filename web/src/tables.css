@@ -37,6 +37,18 @@ td > .button-row {
 td > .button-row {
   flex-wrap: nowrap;
 }
+/* On a phone a list table is a stack of cards (evolution.css, "Tables on
+   phones"): a status in words (a reason, an error) wraps in its card
+   instead of pushing the card past the screen, and a cell sized for a
+   table column (an actions cell's width: 1%) takes the card's width. */
+@media (max-width: 600px) {
+  table[data-cards] :is(td, tbody th) .status-text {
+    white-space: normal;
+  }
+  table[data-cards] > tbody > tr > :is(td, th) {
+    width: auto;
+  }
+}
 td:is(.mono, .wrap-anywhere),
 :is(td, tbody th)
   :is(code, .mono, .cell-wrap, .row-link, .cell-primary .text-button) {
