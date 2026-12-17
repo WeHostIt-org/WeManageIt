@@ -39,19 +39,19 @@ The button at the top left of every page collapses the sidebar to a rail of icon
 
 Choose **Accessibility** in the header to open the panel. Changes apply at once and are saved in this browser. **Reset** returns everything to the defaults, and **More Options** opens **Settings → Appearance & Reading**, which also has a text size slider with eight steps.
 
-| Section | Setting | Choices |
-|---|---|---|
-| Display | Colour Mode | System, Light or Dark. System follows your device and is the default; a choice you make is kept. |
-| Display | Contrast | System, Standard or High. System follows your device. |
-| Display | Colour Vision | Standard, Protan, Deutan, Tritan or Monochrome. Changes the colours used for status so they stay apart for that type of colour vision. |
-| Text | Size | Standard, Large or Largest. |
-| Text | Bolder Text | Makes regular text heavier. |
-| Text | Easier-To-Read Font | Uses Lexend Exa, a wider version of the app's typeface. |
-| Text | Extra Reading Space | More space between lines, letters and words. Code and terminals keep their alignment. |
-| Text | Underline Links | On by default, so links do not rely on colour. |
-| Spacing | Spacing | Compact, Comfortable or Roomy. Compact fits more on screen. |
-| Motion | Motion | Minimal, Balanced or Full. |
-| Help | Show Help Text On Pages | The same switch as the Help button. |
+| Section | Setting                 | Choices                                                                                                                                |
+| ------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Display | Colour Mode             | System, Light or Dark. System follows your device and is the default; a choice you make is kept.                                       |
+| Display | Contrast                | System, Standard or High. System follows your device.                                                                                  |
+| Display | Colour Vision           | Standard, Protan, Deutan, Tritan or Monochrome. Changes the colours used for status so they stay apart for that type of colour vision. |
+| Text    | Size                    | Standard, Large or Largest.                                                                                                            |
+| Text    | Bolder Text             | Makes regular text heavier.                                                                                                            |
+| Text    | Easier-To-Read Font     | Uses Lexend Exa, a wider version of the app's typeface.                                                                                |
+| Text    | Extra Reading Space     | More space between lines, letters and words. Code and terminals keep their alignment.                                                  |
+| Text    | Underline Links         | On by default, so links do not rely on colour.                                                                                         |
+| Spacing | Spacing                 | Compact, Comfortable or Roomy. Compact fits more on screen.                                                                            |
+| Motion  | Motion                  | Minimal, Balanced or Full.                                                                                                             |
+| Help    | Show Help Text On Pages | The same switch as the Help button.                                                                                                    |
 
 ### Status shapes
 
