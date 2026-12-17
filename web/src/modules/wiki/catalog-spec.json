@@ -214,7 +214,10 @@
           "pages": [
             "Remote connections",
             "Remote sessions",
-            "Session recordings"
+            "Session recordings",
+            "Access requests",
+            "Access policies",
+            "Access reviews"
           ]
         },
         {

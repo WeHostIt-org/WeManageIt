@@ -224,6 +224,9 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Remote connections": "remote",
   "Remote sessions": "remote",
   "Session recordings": "remote",
+  "Access requests": "remote",
+  "Access policies": "remote",
+  "Access reviews": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

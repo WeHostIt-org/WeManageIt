@@ -225,6 +225,9 @@ export const pageAreas = {
   "Remote connections": "Remote access",
   "Remote sessions": "Remote access",
   "Session recordings": "Remote access",
+  "Access requests": "Remote access",
+  "Access policies": "Remote access",
+  "Access reviews": "Remote access",
   // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
   // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
   Spaces: "Docs",
@@ -304,6 +307,8 @@ export const areaTitle = (a: WorkspaceArea) => titleCase(a);
 // leaves them out of everyone else's results.
 export const adminPages: Page[] = [
   "Activity",
+  "Access policies",
+  "Access reviews",
   "Backups",
   "Identity & access",
   "Tenants",
@@ -449,6 +454,19 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "legal hold",
     "asciicast",
   ],
+  "Access requests": [
+    "just in time access",
+    "request access",
+    "break glass",
+    "emergency access",
+  ],
+  "Access policies": [
+    "remote access policy",
+    "approval required",
+    "access hours",
+    "session limits",
+  ],
+  "Access reviews": ["access review", "recertification", "unused access"],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
   Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],
