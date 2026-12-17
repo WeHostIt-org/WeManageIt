@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -46,6 +47,8 @@ type Registry struct {
 	mu    sync.Mutex
 	next  int
 	items map[int]*LiveSocket
+	// misses counts each socket's checks in a row that could not be made.
+	misses map[int]int
 	// Permits re-checks that userID is active and still holds grant
 	// (including role:<role>, with an active elevation counting). Auth
 	// provides it; while it is nil only the sockets' own checks apply.
@@ -124,18 +127,39 @@ func (l *Registry) Count(match func(LiveSocket) bool) int {
 	return n
 }
 
+// ErrCheckUnavailable marks a socket's check that could not be made (the
+// database did not answer in time), as opposed to one that refused: the
+// socket stays open through a short outage and closes only when its
+// checks cannot be made maxMisses passes in a row.
+var ErrCheckUnavailable = errors.New("the access check could not be made")
+
+// CheckTimeout bounds each socket's check, and maxMisses is how many
+// passes in a row a socket's check may be unavailable before it closes.
+const (
+	CheckTimeout = 10 * time.Second
+	maxMisses    = 3
+)
+
 // Revalidate re-checks every socket and closes those whose person lost
 // the access that opened them or whose own check now fails. A socket's
 // person is checked once per pass, whatever number of sockets they hold.
+// Each check has its own time limit, so one slow check does not use up
+// the pass, and a check that could not be made (ErrCheckUnavailable, or
+// its time ran out) does not close a socket that was fine until it has
+// failed maxMisses passes in a row.
 func (l *Registry) Revalidate(ctx context.Context) {
 	permits := l.Permits
 	verdicts := map[[2]string]bool{}
+	seen := map[int]bool{}
 	for id, s := range l.snapshot() {
+		seen[id] = true
 		if s.UserID != "" && permits != nil {
 			key := [2]string{s.UserID, s.Grant}
 			ok, seen := verdicts[key]
 			if !seen {
-				ok = permits(ctx, s.UserID, s.Grant)
+				cctx, cancel := context.WithTimeout(ctx, CheckTimeout)
+				ok = permits(cctx, s.UserID, s.Grant)
+				cancel()
 				verdicts[key] = ok
 			}
 			if !ok {
@@ -144,14 +168,48 @@ func (l *Registry) Revalidate(ctx context.Context) {
 			}
 		}
 		if s.Check != nil {
-			if err := s.Check(ctx); err != nil {
+			cctx, cancel := context.WithTimeout(ctx, CheckTimeout)
+			err := s.Check(cctx)
+			timedOut := cctx.Err() != nil
+			cancel()
+			switch {
+			case err == nil:
+				l.miss(id, false)
+			case errors.Is(err, ErrCheckUnavailable) || timedOut || errors.Is(err, context.DeadlineExceeded):
+				if l.miss(id, true) >= maxMisses {
+					l.drop(id, s, "Your access could not be checked; open it again")
+				}
+			default:
 				l.drop(id, s, err.Error())
 			}
 		}
 	}
+	l.mu.Lock()
+	for id := range l.misses {
+		if !seen[id] {
+			delete(l.misses, id)
+		}
+	}
+	l.mu.Unlock()
 }
 
-// Run revalidates every interval until ctx ends.
+// miss counts a socket's unavailable checks in a row, or resets them.
+func (l *Registry) miss(id int, failed bool) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !failed {
+		delete(l.misses, id)
+		return 0
+	}
+	if l.misses == nil {
+		l.misses = map[int]int{}
+	}
+	l.misses[id]++
+	return l.misses[id]
+}
+
+// Run revalidates every interval until ctx ends. A pass may take longer
+// than the interval: each check has its own time limit.
 func (l *Registry) Run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -160,9 +218,7 @@ func (l *Registry) Run(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			cctx, cancel := context.WithTimeout(ctx, every)
-			l.Revalidate(cctx)
-			cancel()
+			l.Revalidate(ctx)
 		}
 	}
 }

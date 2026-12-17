@@ -1125,19 +1125,28 @@ func (m *Module) assign(w http.ResponseWriter, r *http.Request, roleID string, i
 }
 
 // principalsOf lists the principals a person acts as: themselves, their
-// groups and Everyone.
+// groups and Everyone. Where a missing group only takes access away, a
+// failed lookup may give the shorter list; principalsChecked says when it
+// failed, for callers where a group can also take access away (Remote
+// Access policies).
 func principalsOf(ctx context.Context, q querier, userID string) []string {
+	out, _ := principalsChecked(ctx, q, userID)
+	return out
+}
+
+func principalsChecked(ctx context.Context, q querier, userID string) ([]string, error) {
 	out := []string{"user:" + userID, "group:" + EveryoneID}
 	rows, err := q.Query(ctx, `SELECT 'group:'||group_id::text FROM iam_group_members WHERE user_id::text=$1`, userID)
 	if err != nil {
-		return out
+		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var p string
-		if rows.Scan(&p) == nil {
-			out = append(out, p)
+		if err := rows.Scan(&p); err != nil {
+			return out, err
 		}
+		out = append(out, p)
 	}
-	return out
+	return out, rows.Err()
 }

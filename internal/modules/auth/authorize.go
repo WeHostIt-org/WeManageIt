@@ -785,7 +785,10 @@ func (m *Module) effectiveFor(ctx context.Context, userID string) (effective, er
 			}
 		}
 	}
-	principals := principalsOf(ctx, m.DB, userID)
+	principals, err := principalsChecked(ctx, m.DB, userID)
+	if err != nil {
+		return e, err
+	}
 	names := map[string]string{"user:" + userID: "direct"}
 	if rows, err := m.DB.Query(ctx, `SELECT 'group:'||id::text,name FROM iam_groups WHERE 'group:'||id::text=ANY($1)`, principals); err == nil {
 		for rows.Next() {
@@ -871,6 +874,12 @@ func (m *Module) levelOn(ctx context.Context, e effective, policy AccessSettings
 // and the groups they belong to.
 func (m *Module) Principals(ctx context.Context, userID string) []string {
 	return principalsOf(ctx, m.DB, userID)
+}
+
+// PrincipalsChecked is Principals with the error of a failed group lookup,
+// for callers where a group can take access away as well as give it.
+func (m *Module) PrincipalsChecked(ctx context.Context, userID string) ([]string, error) {
+	return principalsChecked(ctx, m.DB, userID)
 }
 
 // ResourceLevel is the level (read, execute, write or "") and specific
