@@ -22,9 +22,9 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Dashboard | 3 | 0 |
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
-| Platform | 55 | 141 |
+| Platform | 61 | 135 |
 | Artificial intelligence | 0 | 46 |
-| **Total** | **1172** | **499** |
+| **Total** | **1178** | **493** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1777,6 +1777,17 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1702 — Pinned views in the popover and sidebar block with a pin icon and a text label.
 - [x] WMI-1703 — Default favourites seeded by admins with Applies To; entries a user removes stay removed, and admin changes are audited.
 
+#### Docs workspace
+
+[Docs workspace](DOCS-WORKSPACE.md)
+
+- [x] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
+- [x] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
+- [x] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
+- [x] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
+- [x] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
+- [x] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
+
 #### Tenancy
 
 [Tenancy](TENANCY.md) · [Tenants](TENANTS.md)
@@ -2461,12 +2472,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Docs: DW1**
 
-- [ ] WMI-1749 — Spaces with owners, an icon and visibility (internal, group-restricted, public), and a page tree with drag reorder, slugs and redirects.
-- [ ] WMI-1750 — Markdown editor with live preview, a WYSIWYG toggle, tables, highlighted code, Mermaid diagrams, callouts, task lists, image paste and autosaved drafts.
-- [ ] WMI-1751 — Versions with diff and restore, page history, soft delete and trash.
-- [ ] WMI-1752 — Optimistic locking with a conflict view for concurrent edits.
-- [ ] WMI-1753 — Rights per space and page tree with Applies To, inheritance and explicit deny.
-- [ ] WMI-1754 — Rendered content sanitised under a strict CSP, with no scripts in pages.
 - [ ] WMI-1755 — The built-in wiki from repo `docs/` kept as a read-only Product space.
 
 **Docs: DW2**
