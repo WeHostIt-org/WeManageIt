@@ -55,7 +55,7 @@ func (m *Module) Resolve(ctx context.Context, u platform.User, id string) (termi
 // connection's SSH Credential read as the person launching it (who needs
 // use access to it). The Credential's allowed hosts and pinned host keys
 // apply, and the use is recorded.
-func (m *Module) Open(ctx context.Context, u platform.User, t terminals.RemoteTarget, agentID, terminalID string, cols, rows int) (terminal.Session, error) {
+func (m *Module) Open(ctx context.Context, u platform.User, t *terminals.RemoteTarget, agentID, terminalID string, cols, rows int) (terminal.Session, error) {
 	if m.Jump == nil || m.Resources == nil {
 		return nil, errors.New("Remote Access cannot reach hosts through servers here")
 	}
@@ -82,6 +82,7 @@ func (m *Module) Open(ctx context.Context, u platform.User, t terminals.RemoteTa
 		done(err)
 		return nil, err
 	}
+	t.User = login.User
 	// Refuse before opening anything when the Credential may not be used
 	// for this host.
 	if err = login.Allows(c.Host, c.Port); err != nil {
@@ -112,6 +113,10 @@ func (m *Module) Launched(r *http.Request, t terminals.RemoteTarget, terminalID,
 	}
 	if t.Login != "" {
 		details["login"] = t.Login
+	}
+	if t.User != "" {
+		// The user the Credential logged in as on the host.
+		details["user"] = t.User
 	}
 	if terminalID != "" {
 		details["terminal"] = terminalID

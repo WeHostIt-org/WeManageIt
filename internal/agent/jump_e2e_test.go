@@ -416,6 +416,20 @@ func TestJumpEndToEnd(t *testing.T) {
 		t.Fatalf("the owner does not list their terminal: %s", body)
 	}
 
+	// A refused jump tells someone who is not an administrator only that
+	// it failed; the audit entry keeps the reason. A launch's audit entry
+	// names the user the Credential logged in as.
+	if body := string(j.call(person, "POST", "/api/terminals", map[string]any{"connectionId": otherPort, "environmentId": bastion, "target": "server"}, 502)); strings.Contains(body, "jump") || !strings.Contains(body, "audit log") {
+		t.Fatalf("refused jump for a non-administrator: %s", body)
+	}
+	var reason, used string
+	if err := db.QueryRow(ctx, `SELECT details->>'reason' FROM audit WHERE action='remote.connection.launch' AND resource=$1 ORDER BY id DESC LIMIT 1`, "remote-connection:"+otherPort).Scan(&reason); err != nil || !strings.Contains(reason, "-jump-ports") {
+		t.Fatalf("audited reason %q: %v", reason, err)
+	}
+	if err := db.QueryRow(ctx, `SELECT details->>'user' FROM audit WHERE action='remote.connection.launch' AND resource=$1 AND outcome='success' ORDER BY id DESC LIMIT 1`, "remote-connection:"+inside).Scan(&used); err != nil || used != "svc" {
+		t.Fatalf("audited user %q: %v", used, err)
+	}
+
 	j.call(admin, "DELETE", "/api/remote/access/"+grant, nil, 200)
 	live := app.Terminals.Live
 	if live == nil {

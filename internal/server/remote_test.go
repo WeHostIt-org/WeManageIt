@@ -152,6 +152,18 @@ func TestRemoteAccess(t *testing.T) {
 	f.call(f.viewer, "POST", "/api/terminals", map[string]any{"connectionId": saved["id"], "environmentId": agentEnv, "target": "container", "container": "web"}, 400)
 	// RDP is catalogued, not launchable yet.
 	f.call(f.viewer, "POST", "/api/terminals", map[string]any{"connectionId": rdp["id"], "environmentId": agentEnv, "target": "server"}, 400)
+	// A launch may not log in as anyone but the connection's own login.
+	asRoot := map[string]any{"connectionId": saved["id"], "environmentId": agentEnv, "target": "server", "login": "root"}
+	if body := f.call(f.viewer, "POST", "/api/terminals", asRoot, 400); !bytes.Contains(body, []byte("its own login")) {
+		t.Fatalf("another login: %s", body)
+	}
+	// A refusal before the connection is even looked up is audited too.
+	f.call(f.viewer, "POST", "/api/terminals", map[string]any{"connectionId": saved["id"], "environmentId": agentEnv, "target": "container", "container": "bad name"}, 400)
+	var early int
+	if err := db.QueryRow(ctx, `SELECT count(*) FROM audit WHERE action='remote.connection.launch' AND outcome='failure' AND resource=$1 AND details->>'reason' LIKE 'Choose a container%'`,
+		"remote-connection:"+saved["id"].(string)).Scan(&early); err != nil || early != 1 {
+		t.Fatalf("early refusal audited %d times: %v", early, err)
+	}
 	term := map[string]any{}
 	f.decode(f.call(f.viewer, "POST", "/api/terminals", launch, 201), &term)
 	if term["connectionId"] != saved["id"] || term["name"] != "Edge As Deploy" || opened != 1 {
