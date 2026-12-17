@@ -101,6 +101,23 @@ function Message({ m, requests }: { m: ChatMessage; requests: AIRequest[] }) {
           {m.error && <span className="ai-chat-error"> {m.error}</span>}
         </p>
       )}
+      {m.role === "assistant" && m.helper && (
+        <div className="ai-chat-sources">
+          <span className="ai-generated">AI Generated</span>
+          {!!m.sources?.length && (
+            <details>
+              <summary>Sources ({m.sources.length})</summary>
+              <ul>
+                {m.sources.map((s) => (
+                  <li key={s.ref}>
+                    {s.title} <code>{s.ref}</code>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
       {m.role === "user" && m.page && (
         <p className="ai-chat-meta">Shared: {m.page}</p>
       )}

@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6, schemaV7}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -165,6 +165,14 @@ type Module struct {
 	// AssistantLogs reads a container's logs as the person for Error Help
 	// (AI4), with secrets masked; it answers the text and its line count.
 	AssistantLogs func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until string) (string, int, error)
+	// AssistantRead reads Core's API as the person for a helper (AI4): GET
+	// or a read-only POST, secrets masked; it answers the JSON as text.
+	AssistantRead func(ctx context.Context, userID string, p platform.AIPrincipal, method, path string, body any) (string, error)
+	// NotifyDigest sends an ops digest through the chosen Alerters as an
+	// ai_digest alert (alerts.Notify).
+	NotifyDigest func(ctx context.Context, key, title, message string, route []string) error
+	// KnowledgeSync indexes the Knowledge store before answering (tests).
+	KnowledgeSync bool
 	// CloseApprovals cancels a request's waiting Approval (approvals.Close).
 	CloseApprovals func(ctx context.Context, kind, run string)
 }

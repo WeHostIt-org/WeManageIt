@@ -98,6 +98,11 @@ export type Policy = {
   logLines: number;
   logMinutes: number;
   logReadsPerHour: number;
+  helpers: Record<string, boolean>;
+  digests: boolean;
+  knowledge: boolean;
+  knowledgeEmbedder: string;
+  knowledgeModel: string;
   version: number;
   updatedBy: string;
   updatedAt: string | null;

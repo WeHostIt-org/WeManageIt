@@ -30,6 +30,9 @@ export type ChatMessage = {
   page?: string;
   /** shared says the message carried what the person previewed for help. */
   shared?: boolean;
+  /** helper names the AI helper a reply answers for; sources what it read. */
+  helper?: string;
+  sources?: HelpSource[];
   provider?: string;
   model?: string;
   locality?: string;
@@ -105,6 +108,7 @@ export type AssistantState = {
   actEnabled: boolean;
   canAct: boolean;
   retentionDays: number;
+  digests?: boolean;
   admin: boolean;
   limits?: GroupLimit[];
   groups?: { id: string; name: string }[];
@@ -153,16 +157,22 @@ export type HelpPart = {
 };
 export type HelpPreview = {
   shareId: string;
-  kind: "error" | "logs";
+  /** error, logs or a helper's key. */
+  kind: string;
   title: string;
   parts: HelpPart[];
   provider: string;
+  providerTitle?: string;
+  sources?: HelpSource[];
+  skipped?: string[];
   model: string;
   locality: string;
   redacted: boolean;
   expiresAt: string;
   question: string;
 };
+/** HelpSource is one place a helper read, as the person. */
+export type HelpSource = { title: string; ref: string };
 export type HelpShare = { shareId: string; parts: string[] };
 
 /** One server-sent event. */

@@ -438,7 +438,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, status, msg)
 		return
 	}
-	userMsg := ChatMessage{Role: "user", Text: text, Shared: in.Help != nil && shared != ""}
+	userMsg := ChatMessage{Role: "user", Text: text, Shared: in.Help != nil && shared.text != ""}
 	if pc != nil && pc.Share {
 		userMsg.Page = pc.Title
 	}
@@ -479,7 +479,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	go m.watchTurn(tctx, cancel, turnID, u.ID, session)
 
 	t := &turn{m: m, ctx: tctx, u: u, convID: convID, turnID: turnID, provider: provider, model: model, local: local, locality: map[bool]string{true: "local", false: "cloud"}[local],
-		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared}
+		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared.text}
 	t.price, t.priced = m.priceOf(ctx, model)
 	out.send("turn", map[string]any{"turnId": turnID, "conversationId": convID, "provider": provider, "providerTitle": prov.Title, "model": model,
 		"locality": t.locality, "redacted": t.redact})
@@ -488,6 +488,10 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 		history = history[:len(history)-1] // the message just saved
 	}
 	msg := t.run(history, contextText(pc)+text)
+	// A helper's reply says it is one and lists the sources it read.
+	if shared.helper != "" {
+		msg.Helper, msg.Sources = shared.helper, shared.sources
+	}
 
 	// Store the reply, the placeholders and the turn's end.
 	saveCtx := context.WithoutCancel(ctx)

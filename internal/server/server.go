@@ -2020,6 +2020,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		// The built-in assistant (AI3) uses the same tool layer as AI clients.
 		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
 		aiModule.AssistantLogs = mcpModule.AssistantLogs
+		aiModule.AssistantRead = mcpModule.AssistantRead
+		aiModule.NotifyDigest = func(ctx context.Context, key, title, message string, route []string) error {
+			return alertModule.Notify(ctx, alerts.Event{Key: key, Type: alerts.AIDigest, Level: "info", Title: title, Message: message, Route: route})
+		}
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.

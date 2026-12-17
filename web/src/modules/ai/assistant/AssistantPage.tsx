@@ -10,6 +10,7 @@ import { Empty, ErrorBox, Field, SectionTitle } from "../../../components/ui";
 import { Ago, Panel, Tabs } from "../../../components/workspace";
 import { HelpTip } from "../../../components/HelpTip";
 import { Chat } from "./Chat";
+import { Digests } from "./Digests";
 import {
   closeConversation,
   openConversation,
@@ -173,7 +174,10 @@ export default function AssistantPage() {
             </div>
           )}
           {tab === "mine" && (
-            <MySettings state={state} onSaved={() => void load()} />
+            <>
+              <MySettings state={state} onSaved={() => void load()} />
+              <Digests state={state} on={!!state.digests} />
+            </>
           )}
           {tab === "admin" && state.admin && (
             <AdminSettings state={state} onSaved={() => void load()} />

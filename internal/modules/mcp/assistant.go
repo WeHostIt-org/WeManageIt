@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
@@ -34,6 +35,23 @@ func (m *Module) assistantRequest(ctx context.Context, userID string, p platform
 	ctx = platform.WithAIPrincipal(platform.WithUser(platform.WithoutDelegation(platform.WithoutFlowRun(ctx)), u), p)
 	ctx = tenant.With(ctx, tenant.Platform)
 	return http.NewRequestWithContext(ctx, "POST", "/api/mcp", nil)
+}
+
+// AssistantRead reads Core's API for an AI helper (AI4) as the person:
+// GET, or the POST routes that only read, with their own rights checked
+// afresh, so a helper sees only what the person could open. Secrets that
+// look like secrets are masked before the answer leaves this function.
+func (m *Module) AssistantRead(ctx context.Context, userID string, p platform.AIPrincipal, method, path string, body any) (string, error) {
+	r, err := m.assistantRequest(ctx, userID, p)
+	if err != nil {
+		return "", err
+	}
+	r = r.WithContext(context.WithValue(r.Context(), readOnlyKey{}, true))
+	var out json.RawMessage
+	if err := m.api(r, method, path, body, &out); err != nil {
+		return "", err
+	}
+	return secretscan.Mask(string(out), true), nil
 }
 
 // AssistantTools lists the tools the assistant may offer its person now.

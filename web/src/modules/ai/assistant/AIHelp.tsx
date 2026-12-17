@@ -114,8 +114,13 @@ export function AIHelpButton({
   error?: string;
   details?: Record<string, string>;
   logs?: {
+    /** container (default), observe (a LogQL query) or service (Core's). */
+    kind?: "container" | "observe" | "service";
     server: string;
-    container: string;
+    container?: string;
+    datasource?: string;
+    query?: string;
+    source?: string;
     minutes?: number;
     until?: string;
   };
@@ -132,6 +137,7 @@ export function AIHelpButton({
       </button>
       {open && (
         <HelpDialog
+          path="/ai/help/preview"
           input={{ kind, node, title, item, error, details, logs }}
           onClose={() => setOpen(false)}
         />
@@ -141,9 +147,11 @@ export function AIHelpButton({
 }
 
 function HelpDialog({
+  path,
   input,
   onClose,
 }: {
+  path: string;
   input: Record<string, unknown>;
   onClose: () => void;
 }) {
@@ -154,7 +162,7 @@ function HelpDialog({
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    api<HelpPreview>("/ai/help/preview", "POST", input)
+    api<HelpPreview>(path, "POST", input)
       .then((p) => {
         if (!live) return;
         setPreview(p);
@@ -195,9 +203,9 @@ function HelpDialog({
             <p>
               Nothing has been sent yet. This is what the assistant would read
               {preview.redacted ? ", after masking," : ""} with{" "}
-              <strong>{preview.provider}</strong> ({preview.locality}). Leave
-              out anything you do not want to share. It goes with this one
-              message and is not kept in the conversation.
+              <strong>{preview.providerTitle || preview.provider}</strong> (
+              {preview.locality}). Leave out anything you do not want to share.
+              It goes with this one message and is not kept in the conversation.
             </p>
             <fieldset className="ai-help-parts">
               <legend className="sr-only">Parts To Share</legend>
@@ -230,6 +238,11 @@ function HelpDialog({
                 </div>
               ))}
             </fieldset>
+            {!!preview.skipped?.length && (
+              <p className="help-text small">
+                Left out, as you cannot open them: {preview.skipped.join(", ")}.
+              </p>
+            )}
             <Field label="Your Question">
               <textarea
                 rows={2}
@@ -261,5 +274,148 @@ function HelpDialog({
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** The helpers' list, cached briefly. */
+export type Helper = {
+  key: string;
+  title: string;
+  category: string;
+  description: string;
+  node?: string;
+  itemKind?: string;
+  needsQuery: boolean;
+  needsText: boolean;
+  on: boolean;
+};
+let helpersCache: { at: number; value: Promise<Helper[]> } | null = null;
+export function helpersList() {
+  if (!helpersCache || !fresh(helpersCache.at))
+    helpersCache = {
+      at: Date.now(),
+      value: api<Helper[]>("/ai/helpers").catch(() => []),
+    };
+  return helpersCache.value;
+}
+
+/** useAIHelper is the helper when it may be offered here: on in the
+ * policy, and the rules allow explain at the page and item. */
+export function useAIHelper(key: string, node: string, item?: Item) {
+  const [helper, setHelper] = useState<Helper | null>(null);
+  const sections = useSectionView();
+  const itemKey = item ? `${item.kind}/${item.id}` : "";
+  useEffect(() => {
+    let live = true;
+    void Promise.all([
+      assistantState(),
+      hereFor(node, item),
+      helpersList(),
+    ]).then(([state, here, list]) => {
+      if (!live) return;
+      const h = list.find((x) => x.key === key && x.on);
+      setHelper(
+        state &&
+          state.canUse &&
+          !state.killSwitch &&
+          here?.available &&
+          here.can.explain &&
+          h
+          ? h
+          : null,
+      );
+    });
+    return () => {
+      live = false;
+    };
+    // item is keyed by itemKey.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, node, itemKey]);
+  return visible(sections, "ai/ai-assistant") ? helper : null;
+}
+
+/** AIHelperButton offers one helper. Pressing it sends nothing: a helper
+ * that needs the person's words asks first, then the preview shows what
+ * would be shared. */
+export function AIHelperButton({
+  helper: key,
+  node,
+  item,
+  text,
+  query,
+  label,
+}: {
+  helper: string;
+  /** The page's key in the permission tree. */
+  node: string;
+  item?: Item;
+  /** What the page shows, for helpers that read it (shared as data). */
+  text?: string;
+  /** The person's words, when the page already has them. */
+  query?: string;
+  label?: string;
+}) {
+  const helper = useAIHelper(key, node, item);
+  const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(query ?? "");
+  const [ready, setReady] = useState(false);
+  if (!helper) return null;
+  const close = () => {
+    setOpen(false);
+    setReady(false);
+  };
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        <Bot size={15} aria-hidden="true" />
+        {label ?? helper.title}
+      </button>
+      {open && helper.needsQuery && !ready && (
+        <Modal title={helper.title} onClose={close}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (asked.trim()) setReady(true);
+            }}
+          >
+            <p className="help-text">{helper.description}</p>
+            <Field label="What Do You Want To Know">
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={asked}
+                onChange={(e) => setAsked(e.target.value)}
+                autoFocus
+              />
+            </Field>
+            <div className="form-actions">
+              <button type="button" onClick={close}>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="primary"
+                disabled={!asked.trim()}
+              >
+                Preview What Will Be Shared
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+      {open && (!helper.needsQuery || ready) && (
+        <HelpDialog
+          path="/ai/helpers/preview"
+          input={{
+            helper: key,
+            node,
+            item,
+            text: helper.needsText ? (text ?? "") : undefined,
+            query: helper.needsQuery ? asked.trim() : undefined,
+          }}
+          onClose={close}
+        />
+      )}
+    </>
   );
 }
