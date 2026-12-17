@@ -100,7 +100,10 @@ type Decision struct {
 // facts are what the engine needs to know besides the rules.
 type facts struct {
 	killSwitch, hasUse, hasAct, actEnabled bool
-	groups                                 []string
+	// errorHelp and logs are the policy's switches for Error Help and for
+	// logs (AI4): while off, no rule can allow them.
+	errorHelp, logs bool
+	groups          []string
 }
 
 // knownNode says a node is in the tree.
@@ -150,6 +153,12 @@ func decide(q Question, rules []Rule, f facts) Decision {
 		if !f.hasAct {
 			return Decision{Layer: "right", Reason: "Needs the Act With AI right"}
 		}
+	}
+	if q.Capability == "error_help" && !f.errorHelp {
+		return Decision{Layer: "policy", Reason: "Error help is off in the AI policy"}
+	}
+	if q.Capability == "logs" && !f.logs {
+		return Decision{Layer: "policy", Reason: "Logs for AI are off in the AI policy"}
 	}
 	path := pathOf(q.Node)
 	applies := func(r Rule) bool {
@@ -256,7 +265,7 @@ func (m *Module) Decide(ctx context.Context, q Question) Decision {
 	if err != nil {
 		return Decision{Layer: "policy", Reason: "The person's groups could not be read: denied"}
 	}
-	f := facts{killSwitch: p.KillSwitch, actEnabled: p.ActEnabled, groups: groups}
+	f := facts{killSwitch: p.KillSwitch, actEnabled: p.ActEnabled, errorHelp: p.ErrorHelp, logs: p.ContainerLogs, groups: groups}
 	if m.HasRight != nil && q.UserID != "" {
 		f.hasUse = m.HasRight(ctx, q.UserID, RightUse)
 		f.hasAct = m.HasRight(ctx, q.UserID, RightAct)
@@ -286,7 +295,7 @@ func (m *Module) DecideFor(ctx context.Context, userID string) func(Question) De
 			return Decision{Layer: "policy", Reason: "The person's groups could not be read: denied"}
 		}
 	}
-	f := facts{killSwitch: p.KillSwitch, actEnabled: p.ActEnabled, groups: groups}
+	f := facts{killSwitch: p.KillSwitch, actEnabled: p.ActEnabled, errorHelp: p.ErrorHelp, logs: p.ContainerLogs, groups: groups}
 	if m.HasRight != nil && userID != "" {
 		f.hasUse = m.HasRight(ctx, userID, RightUse)
 		f.hasAct = m.HasRight(ctx, userID, RightAct)

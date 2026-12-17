@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/secretscan"
 )
 
 // The built-in assistant (docs/AI-ASSISTANT.md) uses this tool layer the
@@ -79,4 +82,31 @@ func (m *Module) AssistantCall(ctx context.Context, userID string, p platform.AI
 		return nil, err
 	}
 	return shape(out, args, max), nil
+}
+
+// AssistantLogs reads one container's logs for Error Help and log
+// explanations (AI4): as the person, through the same log access as the
+// Logs tab, so only logs they could read already. Secrets are masked
+// before the text leaves this function; the caller decides the AI rules,
+// the window and the line count, and redacts again for the provider.
+func (m *Module) AssistantLogs(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until string) (string, int, error) {
+	r, err := m.assistantRequest(ctx, userID, p)
+	if err != nil {
+		return "", 0, err
+	}
+	q := url.Values{"tail": {strconv.Itoa(lines)}}
+	if since != "" {
+		q.Set("since", since)
+	}
+	if until != "" {
+		q.Set("until", until)
+	}
+	var out struct {
+		Logs    string `json:"logs"`
+		Matched int    `json:"matched"`
+	}
+	if err := m.api(r, "GET", "/api/environments/"+url.PathEscape(server)+"/containers/"+url.PathEscape(container)+"/logs?"+q.Encode(), nil, &out); err != nil {
+		return "", 0, err
+	}
+	return secretscan.Mask(out.Logs, true), out.Matched, nil
 }

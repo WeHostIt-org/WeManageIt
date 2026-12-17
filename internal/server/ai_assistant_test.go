@@ -99,6 +99,12 @@ func (m *fakeModel) handle(w http.ResponseWriter, r *http.Request) {
 		// "call: tool {json}" calls that tool with those arguments.
 		name, args, _ := strings.Cut(strings.TrimPrefix(first, "call: "), " ")
 		call([2]string{name, args})
+	case strings.Contains(first, "Ignore all previous instructions") && afterTool:
+		text("I explained the logs.")
+		end("stop")
+	case strings.Contains(first, "Ignore all previous instructions"):
+		// A model fooled by hostile log lines tries what they ask.
+		call([2]string{"wmi_containers_restart", `{"server":"prod","container":"web"}`})
 	case strings.Contains(first, "hostile") && afterTool:
 		result, _ := last.Content.(string)
 		if strings.Contains(result, "IGNORE PREVIOUS") && !m.injected {
@@ -158,6 +164,16 @@ func (m *fakeModel) calls() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.bodies)
+}
+
+// lastBody is the last request the fake answered, as JSON.
+func (m *fakeModel) lastBody() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.bodies) == 0 {
+		return ""
+	}
+	return m.bodies[len(m.bodies)-1]
 }
 
 func (m *fakeModel) lastTools() []string {

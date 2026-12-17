@@ -2019,6 +2019,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		aiModule.Execute = mcpModule.Execute
 		// The built-in assistant (AI3) uses the same tool layer as AI clients.
 		aiModule.AssistantTools, aiModule.AssistantCall = mcpModule.AssistantTools, mcpModule.AssistantCall
+		aiModule.AssistantLogs = mcpModule.AssistantLogs
 	}
 	mcpModule.Register(route("mcp", private))
 	// Flows' WeManageIt nodes call the API the same way, as the run's actor.

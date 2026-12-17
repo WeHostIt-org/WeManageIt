@@ -8,7 +8,7 @@ import (
 )
 
 func allowFacts(groups ...string) facts {
-	return facts{hasUse: true, hasAct: true, actEnabled: true, groups: groups}
+	return facts{hasUse: true, hasAct: true, actEnabled: true, errorHelp: true, logs: true, groups: groups}
 }
 
 func TestDecideDeniesByDefault(t *testing.T) {
@@ -241,3 +241,33 @@ func TestScrubHidesKeys(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// AI4: Error Help and logs have their own policy switches; while a switch
+// is off no rule allows them, and on, the rules still decide per item.
+func TestDecideHelpSwitches(t *testing.T) {
+	rules := []Rule{
+		{Layer: "instance", Node: "infrastructure", Capability: "error_help", Effect: "allow"},
+		{Layer: "instance", Node: "infrastructure", Capability: "logs", Effect: "allow"},
+		{Layer: "instance", Node: "infrastructure/containers", ItemKind: "container", ItemID: "db", Capability: "logs", Effect: "deny"},
+	}
+	help := Question{UserID: "u1", Node: "infrastructure/containers", Capability: "error_help"}
+	logs := Question{UserID: "u1", Node: "infrastructure/containers", Capability: "logs", ItemKind: "container", ItemID: "web"}
+	f := allowFacts()
+	f.errorHelp, f.logs = false, false
+	if d := decide(help, rules, f); d.Allowed || d.Layer != "policy" {
+		t.Fatalf("Error Help is off until the policy turns it on: %+v", d)
+	}
+	if d := decide(logs, rules, f); d.Allowed || d.Layer != "policy" {
+		t.Fatalf("logs are off until the policy turns them on: %+v", d)
+	}
+	if !decide(help, rules, allowFacts()).Allowed || !decide(logs, rules, allowFacts()).Allowed {
+		t.Fatal("with the switches on, the rules allow")
+	}
+	logs.ItemID = "db"
+	if d := decide(logs, rules, allowFacts()); d.Allowed || d.Layer != "item" {
+		t.Fatalf("a container's own rule turns its logs off: %+v", d)
+	}
+	if decide(Question{UserID: "u1", Node: "infrastructure", Capability: "logs"}, nil, allowFacts()).Allowed {
+		t.Fatal("with the switch on and no rule, logs stay off")
+	}
+}

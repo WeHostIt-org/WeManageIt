@@ -361,8 +361,9 @@ func (m *Module) run(ctx context.Context, id, userID, kind string, p platform.AI
 		finish("failed", nil, "Unknown AI client")
 		return
 	}
-	// The person must still hold the rights to connect clients.
-	if msg := m.connectRights(ctx, userID); msg != "" {
+	// An AI client's person must still hold the rights to connect clients;
+	// the built-in assistant needs Use AI, which the engine decides below.
+	if msg := m.connectRights(ctx, userID); msg != "" && p.Kind != "assistant" {
 		finish("failed", nil, "Refused now: "+msg)
 		return
 	}

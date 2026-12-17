@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -162,6 +162,9 @@ type Module struct {
 	// these: the tools its person may use now, and one call as them.
 	AssistantTools func(ctx context.Context, userID string, p platform.AIPrincipal) ([]AssistantTool, error)
 	AssistantCall  func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args map[string]any) (any, error)
+	// AssistantLogs reads a container's logs as the person for Error Help
+	// (AI4), with secrets masked; it answers the text and its line count.
+	AssistantLogs func(ctx context.Context, userID string, p platform.AIPrincipal, server, container string, lines int, since, until string) (string, int, error)
 	// CloseApprovals cancels a request's waiting Approval (approvals.Close).
 	CloseApprovals func(ctx context.Context, kind, run string)
 }

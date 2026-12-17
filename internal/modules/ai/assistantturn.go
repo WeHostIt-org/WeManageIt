@@ -132,6 +132,8 @@ type ChatInput struct {
 	Provider string       `json:"provider"`
 	Model    string       `json:"model"`
 	Context  *PageContext `json:"context,omitempty"`
+	// Help sends what a person previewed for Error Help or logs (AI4).
+	Help *HelpShare `json:"help,omitempty"`
 }
 
 // assistantPoll is how often a running turn checks the kill switch and
@@ -414,6 +416,13 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	if !redact {
 		red = NewRedactor(Redaction{}, nil)
 	}
+	// What a person previewed for help goes with the message as data,
+	// masked with the conversation's placeholders and only then cut.
+	shared, err := m.takeShare(ctx, u, in.Help, red)
+	if err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	model0, err := llm.New(prov, endpointOf(pp), model, m.keyDoer(prov.API, key.Key, local))
 	if err != nil {
 		platform.Error(w, 400, scrub(err, key.Key).Error())
@@ -429,7 +438,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, status, msg)
 		return
 	}
-	userMsg := ChatMessage{Role: "user", Text: text}
+	userMsg := ChatMessage{Role: "user", Text: text, Shared: in.Help != nil && shared != ""}
 	if pc != nil && pc.Share {
 		userMsg.Page = pc.Title
 	}
@@ -470,7 +479,7 @@ func (m *Module) chat(w http.ResponseWriter, r *http.Request) {
 	go m.watchTurn(tctx, cancel, turnID, u.ID, session)
 
 	t := &turn{m: m, ctx: tctx, u: u, convID: convID, turnID: turnID, provider: provider, model: model, local: local, locality: map[bool]string{true: "local", false: "cloud"}[local],
-		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy}
+		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: out, llm: model0, policy: policy, extra: shared}
 	t.price, t.priced = m.priceOf(ctx, model)
 	out.send("turn", map[string]any{"turnId": turnID, "conversationId": convID, "provider": provider, "providerTitle": prov.Title, "model": model,
 		"locality": t.locality, "redacted": t.redact})
@@ -644,6 +653,8 @@ type turn struct {
 	budgetNote      string
 	key             string
 	available       map[string]bool
+	// extra is what the person shared for help, masked already.
+	extra string
 }
 
 // run is the reply's loop. It returns the reply to store.
@@ -697,7 +708,7 @@ func (t *turn) run(history []ChatMessage, first string) ChatMessage {
 	}
 	// Providers need turns to alternate, starting with the person.
 	msgs = alternate(msgs)
-	msgs = append(msgs, llm.Text("user", t.red.Mask(first)))
+	msgs = append(msgs, llm.Text("user", t.red.Mask(first)+t.extra))
 	finish := func(state string, err error) ChatMessage {
 		msg.Text = strings.TrimSpace(t.text.String())
 		msg.Tools, msg.Requests, msg.State, msg.Masked, msg.Tokens = t.tools, t.requests, state, t.red.Masked(), t.usage.Total()
