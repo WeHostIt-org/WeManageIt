@@ -117,7 +117,7 @@ publishing an image or a release.
 ### Images, Compose and Helm
 
 - **Base images pinned by digest**, as multi-platform indexes, in `Dockerfile` and
-  `Dockerfile.agent`: Alpine 3.24, docker 28 CLI, Go 1.26.11 and Node 24. Update the tag and
+  `Dockerfile.agent`: Alpine 3.24, docker 28 CLI, Go 1.26.12 and Node 24. Update the tag and
   the digest together. The CI images the release depends on, the BuildKit builder and the
   bundled database in the Compose files are pinned the same way; see
   [21](21-secrets-ssrf-deps.md#release-path-follow-up-2026-11-17) for how to refresh them.
