@@ -28010,5 +28010,166 @@
       "id"
     ],
     "Status": 200
+  },
+  {
+    "Name": "listRemoteSessions",
+    "Method": "GET",
+    "Path": "/api/remote/sessions",
+    "Title": "List remote sessions",
+    "Note": "Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteSession[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "endRemoteSession",
+    "Method": "POST",
+    "Path": "/api/remote/sessions/{id}/terminate",
+    "Title": "End a remote session",
+    "Note": "Administrators by their own role. Ends the live session now, with the reason in its record and audit (remote.session.terminate). 409 once it has ended.",
+    "Access": "admin",
+    "Input": "RemoteTerminateInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSessionRecordings",
+    "Method": "GET",
+    "Path": "/api/remote/recordings",
+    "Title": "List session recordings",
+    "Note": "The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteRecording[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readSessionRecordingSDetails",
+    "Method": "GET",
+    "Path": "/api/remote/recordings/{id}",
+    "Title": "Read a session recording's details",
+    "Note": "404, as for one that does not exist, to anyone who may not watch it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteRecording",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSessionRecording",
+    "Method": "DELETE",
+    "Path": "/api/remote/recordings/{id}",
+    "Title": "Remove a session recording",
+    "Note": "Administrators by their own role. 409 while it is recording or on legal hold. Audited as remote.recording.delete with the chain's last MAC.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkSessionRecordingSIntegrity",
+    "Method": "GET",
+    "Path": "/api/remote/recordings/{id}/verify",
+    "Title": "Check a session recording's integrity",
+    "Note": "Walks the hash chain: every chunk's MAC, their order and count, and, once ended, the last MAC written to the audit trail.",
+    "Access": "user",
+    "Input": "",
+    "Output": "RemoteRecordingIntegrity",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "placeOrClearLegalHold",
+    "Method": "PUT",
+    "Path": "/api/remote/recordings/{id}/hold",
+    "Title": "Place or clear a legal hold",
+    "Note": "A held recording outlives retention and cannot be removed. A reason is required to place one. Audited as remote.recording.hold.",
+    "Access": "admin",
+    "Input": "RemoteHoldInput",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSessionRecordingSShares",
+    "Method": "GET",
+    "Path": "/api/remote/recordings/{id}/shares",
+    "Title": "List a session recording's shares",
+    "Note": "Active shares only.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteRecordingShare[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "shareSessionRecording",
+    "Method": "POST",
+    "Path": "/api/remote/recordings/{id}/shares",
+    "Title": "Share a session recording",
+    "Note": "Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share.",
+    "Access": "admin",
+    "Input": "RemoteShareInput",
+    "Output": "ID",
+    "Params": [
+      "id"
+    ],
+    "Status": 201
+  },
+  {
+    "Name": "stopSharingSessionRecording",
+    "Method": "DELETE",
+    "Path": "/api/remote/recordings/{id}/shares/{share}",
+    "Title": "Stop sharing a session recording",
+    "Note": "Audited as remote.recording.unshare.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "share"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readRecordingSettings",
+    "Method": "GET",
+    "Path": "/api/remote/recording-settings",
+    "Title": "Read the recording settings",
+    "Note": "Administrators by their own role.",
+    "Access": "admin",
+    "Input": "",
+    "Output": "RemoteRecordingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveRecordingSettings",
+    "Method": "PUT",
+    "Path": "/api/remote/recording-settings",
+    "Title": "Save the recording settings",
+    "Note": "mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings.",
+    "Access": "admin",
+    "Input": "RemoteRecordingSettings",
+    "Output": "RemoteRecordingSettings",
+    "Params": [],
+    "Status": 200
   }
 ]

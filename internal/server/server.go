@@ -141,6 +141,8 @@ type App struct {
 	// egress; the graph engine calls it (docs/CREDENTIALS.md).
 	Credentials credentials.Service
 	Terminals   *terminals.Module
+	// Remote is Remote Access (docs/REMOTE-ACCESS.md).
+	Remote *remote.Module
 	Automation  *automation.Module
 	Updates     *updates.Module
 	Builds      *builds.Module
@@ -1546,8 +1548,15 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
 	remoteModule.Register(route("remote", private))
+	// Recordings are sealed with keys derived from the master key; the
+	// module reaches live terminals to watch and end them (RA2).
+	if err := remoteModule.UseVault(vault); err != nil {
+		return nil, err
+	}
+	remoteModule.Running, remoteModule.Terminate, remoteModule.Watch = terminalModule.Running, terminalModule.Terminate, terminalModule.Watch
 	if has("remote") {
 		terminalModule.Remote = remoteModule
+		terminalModule.Recorder = remoteModule
 		if has("search") {
 			searchModule.Register(remoteModule.SearchType())
 		}
@@ -2822,7 +2831,7 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	stateAfterJobs(stateCache, db, queue)
 	coreFeatures{plugins: pluginModule, observability: obsModule, inventory: inventoryModule, compliance: complianceModule, incidents: incidentModule, auth: a, search: searchModule, db: db}.wire()
-	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
+	app := &App{AI: aiModule, State: stateCache, edition: opts.Edition, leaderModules: leaderModules, leader: leader, Agents: agentModule, Observability: obsModule, Replicas: replicaModule, Addons: addonModule, Pipelines: pipelineModule, Health: healthModule, Tenancy: tenancyModule, Handler: tenancy.Middleware(tenancyModule.DomainHosts(Requests(NoIndex(tracing.Middleware(handler, routeOf), indexable), pattern), publicPattern)), OpenTelemetry: otelModule, Metrics: metricsModule, Audit: auditModule, Jobs: queue, Auth: a, Schedules: scheduleModule, Monitoring: monitorModule, Actions: actionModule, Credentials: connModule, Terminals: terminalModule, Remote: remoteModule, Automation: automationModule, Updates: updateModule, Builds: buildModule, Backups: backupModule, Alerts: alertModule, Imports: importModule, Moves: moveModule, Policies: policyModule, Vulns: vulnModule, Software: softwareModule, Compliance: complianceModule, Hosts: hostModule, FileShare: fileshareModule, Proxmox: proxmoxModule, Plugins: pluginModule, Kubernetes: kubernetesModule, Swarm: swarmModule, Versions: versionModule, Workspaces: workspaceModule, Flows: flowModule, ServiceLogs: serviceLogs, Search: searchModule, Workers: workerModule, Triggers: triggerModule, Delivery: deliveryModule, Websites: websiteModule, WebViews: webViewModule, Uptime: uptimeModule, Fleets: fleetModule, Templates: templateModule, Certificates: certificateModule, Builders: builderModule, Inventory: inventoryModule, Incidents: incidentModule, Notifications: notifyModule, Runbooks: runbookModule, Changes: changeModule}
 	// Every module's tables exist now: record the edition and warn about
 	// data this edition does not run (a move down from the full
 	// WeManageIt), as an Instance health warning (docs/EDITIONS.md).

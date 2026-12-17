@@ -1259,14 +1259,22 @@ export type ReleaseInput = { confirmProvider: string; confirmSubject: string; re
 export type ReleaseResult = { provider: string; released: boolean; username: string; };
 export type RemediationPlan = { amendedBy: string; approvalId: string; archivedAt: string | null; archivedBy: string; auto: string; createdAt: string; createdBy: string; dryRun: { at: string; jobId: string; ok: boolean; steps: ({ action: string; changes: string[] | null; checks: ({ detail: string; name: string; ok: boolean; })[] | null; environment: string; index: number; ok: boolean; reboot: boolean; restarts: string[] | null; simulation: string; target: string; })[] | null; } | null; exclusions: ({ at: string; auto: boolean; by: string; containers: string[] | null; environment: string; environmentId: string; project: string; reason: string; step: number; })[] | null; filter: { artifact: string; environment: string; findings: string[] | null; priority: string[] | null; severity: string[] | null; }; id: string; includedBy: string; items: ({ action: string; app: { app: string; connection: string; current: string; images: Record<string, string> | null; label: string; plugin: string; pluginName: string; project: string; security: boolean; update: boolean; url: string; version: string; } | null; artifactId: string; artifacts: string[] | null; buildId: string; buildName: string; candidateId: string; change: string; changes: ({ detail: string; environmentId: string; images: Record<string, string> | null; kind: string; path: string; repository: string; repositoryName: string; services: string[] | null; stackId: string; target: string; })[] | null; command: string; detail: string; findings: ({ advisory: string; bucket: string; fixed: string; id: string; installed: string; kev: boolean; package: string; status: string; })[] | null; fixedArtifactId: string; fixedImage: string; inputs: string; kind: string; packages: ({ compare: string; evidence: string; fixed: string; from: string; name: string; repository: string; security: boolean; to: string; })[] | null; places: ({ containers: string[] | null; environment: string; environmentId: string; })[] | null; plugin: { current: string; digest: string; name: string; plugin: string; service: string; source: string; version: string; } | null; risk: string; target: string; })[] | null; lastRun: { createdAt: string; finishedAt: string | null; status: string; } | null; name: string; override: string; procedures: Record<string, string> | null; reviewNote: string; reviewedAt: string | null; reviewedBy: string; status: string; summary: { clears: ({ advisory: string; bucket: string; id: string; kev: boolean; package: string; reason: string; step: number; target: string; })[] | null; downtime: { basis: string; longest: number; seconds: number; }; likely: ({ advisory: string; bucket: string; id: string; kev: boolean; package: string; reason: string; step: number; target: string; })[] | null; remains: ({ advisory: string; bucket: string; id: string; kev: boolean; package: string; reason: string; step: number; target: string; })[] | null; risk: string; steps: number; }; version: number; };
 export type RemediationRun = { createdAt: string; finishedAt: string | null; id: string; jobId: string; override: string; plan: string; planId: string; procedures: Record<string, string> | null; requestedBy: string; scheduledFor: string | null; startedAt: string | null; status: string; steps: ({ action: string; after: ({ health: string; id: string; image: string; imageId: string; name: string; running: boolean; })[] | null; backup: { finishedAt: string; policy: string; policyId: string; ran: boolean; runId: string; } | null; batch: number; before: ({ health: string; id: string; image: string; imageId: string; name: string; running: boolean; })[] | null; detail: string; environment: string; extra: Record<string, string> | null; findings: ({ advisory: string; bucket: string; fixed: string; id: string; installed: string; kev: boolean; package: string; status: string; })[] | null; finishedAt: string | null; host: { bootAfter: string | null; bootBefore: string | null; containers: string[] | null; failed: string[] | null; kernel: string; kernelAfter: string; other: string[] | null; pending: boolean; reboot: string; restarted: string[] | null; } | null; index: number; manual: string[] | null; pending: string[] | null; procedure: string; remaining: string[] | null; resolved: string[] | null; rollback: { attempted: boolean; condition: string; result: string; }; startedAt: string | null; status: string; target: string; workloads: string; })[] | null; summary: { failed: number; interrupted: number; manual: number; needsYou: number; noFix: number; noFixTargets: ({ environment: string; findings: number; step: number; steps: number[] | null; target: string; })[] | null; outcomes: Record<string, number> | null; proposed: number; restart: number; targeted: number; unverified: number; verified: number; waitingRestart: number; waitingUpstream: number; }; };
-export type RemoteAccess = { createdAt: string; createdBy: string; id: string; name: string; principal: string; scope: string; scopeId: string; scopeName: string; };
-export type RemoteAccessInput = { principal: string; scope: "connection" | "folder"; scopeId: string; };
-export type RemoteCatalogue = { connections: ({ createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
-export type RemoteConnection = { createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
-export type RemoteConnectionInput = { credential?: string; description?: string; environmentId: string; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet"; tags?: string[] | null; workspace?: string; };
+export type RemoteAccess = { createdAt: string; createdBy: string; id: string; name: string; principal: string; right: string; scope: string; scopeId: string; scopeName: string; };
+export type RemoteAccessInput = { principal: string; right?: string; scope: "connection" | "folder"; scopeId: string; };
+export type RemoteCatalogue = { connections: ({ createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; })[] | null; folders: ({ automatic: boolean; id: string; name: string; parentId: string; })[] | null; manage: boolean; };
+export type RemoteConnection = { createdAt: string | null; createdBy: string; credential: string; credentialName: string; description: string; environment: string; environmentId: string; favourite: boolean; folderId: string; host: string; id: string; jump: string; launchable: boolean; login: string; name: string; port: number; protocol: string; reason: string; recording: string; source: string; tags: string[] | null; updatedAt: string | null; workspace: string; };
+export type RemoteConnectionInput = { credential?: string; description?: string; environmentId: string; folderId?: string; host?: string; login?: string; name: string; port?: number; protocol?: "ssh" | "sftp" | "rdp" | "vnc" | "telnet"; recording?: string; tags?: string[] | null; workspace?: string; };
 export type RemoteFolder = { automatic: boolean; id: string; name: string; parentId: string; };
 export type RemoteFolderInput = { name: string; parentId?: string; };
+export type RemoteHoldInput = { hold: boolean; reason?: string; };
 export type RemoteInstance = { ca?: string; createdAt?: string; id?: string; name?: string; requireApprovals?: number; requireCi?: boolean; token?: string; url?: string; };
+export type RemoteRecording = { bytes: number; chunks: number; cols: number; connectionId: string; createdAt: string; durationMs: number; endedAt: string | null; events: number; expiresAt: string | null; holdReason: string; id: string; inputRecorded: boolean; legalHold: boolean; manage: boolean; name: string; protocol: string; rawBytes: number; required: boolean; rows: number; sessionId: string; sharedUntil: string | null; state: string; stopReason: string; target: string; username: string; };
+export type RemoteRecordingIntegrity = { audited: boolean; brokenAt: number | null; chunks: number; ok: boolean; problem: string; };
+export type RemoteRecordingSettings = { allTerminals?: boolean; maxHours?: number; maxSizeMb?: number; mode?: string; recordInput?: boolean; retentionDays?: number; storageGb?: number; updatedAt?: string | null; updatedBy?: string; };
+export type RemoteRecordingShare = { createdAt: string; createdBy: string; expiresAt: string; id: string; userId: string; username: string; };
+export type RemoteSession = { canTerminate: boolean; canWatch: boolean; connectionId: string; endReason: string; endedAt: string | null; environmentId: string; exitCode: number | null; id: string; live: boolean; name: string; protocol: string; recorded: boolean; recordingId: string; startedAt: string; target: string; terminalId: string; userId: string; username: string; };
+export type RemoteShareInput = { hours: number; userId: string; };
+export type RemoteTerminateInput = { reason?: string; };
 export type Removed = { removed: number; };
 export type ReplicaList = { current: string; highAvailability: boolean; replicas: ({ current: boolean; id: string; role: string; seenAt: string; stale: boolean; startedAt: string; url: string; version: string; })[] | null; };
 export type ReportDelivery = { actor: string; at: string; channel: string; id: string; kind: string; summary: string; };
@@ -1572,7 +1580,7 @@ export type TenantWorkResult = { deployed: boolean; error: string; id: string; k
 export type TerminalCommand = { command: string; timeoutSeconds?: number; };
 export type TerminalInput = { as?: "user" | "wemanageit"; cols?: number; connectionId?: string; container?: string; environmentId: string; login?: string; name?: string; rows?: number; shell?: string; target: "server" | "container"; via?: "teleport"; };
 export type TerminalResult = { exitCode: number | null; output: string; timedOut: boolean; };
-export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
+export type TerminalSession = { as: string; attached: number; connectionId: string; container: string; createdAt: string; environment: string; environmentId: string; exitCode: number | null; id: string; lastActivity: string; login: string; name: string; owner: string; ownerId: string; recorded: boolean; shell: string; state: "starting" | "running" | "exited"; target: "server" | "container"; teleportSession: string; via: string; };
 export type TerminalSettings = { containerEnabled: boolean; defaultShell: string; idleMinutes: number; serverEnabled: boolean; };
 export type TextSearchPage = { histogram: { counts: number[] | null; from: string; step: string; } | null; items: ({ at: string; fields: Record<string, string> | null; id: string; level: string; line: string; link: string; live: boolean; matches: (number[] | null)[] | null; server: { id: string; name: string; type: string; } | null; source: string; title: string; })[] | null; nextCursor: string; notes: string[] | null; partial: boolean; };
 export type Thresholds = { cpuCritical: number; cpuWarning: number; diskCritical: number; diskWarning: number; memoryCritical: number; memoryWarning: number; };
@@ -14259,6 +14267,78 @@ export interface Operations {
    * `DELETE /api/remote/access/{id}` · requires administrator.
    */
   revokeConnectAccess(id: string): Promise<OK>;
+  /**
+   * List remote sessions.
+   * Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it.
+   * `GET /api/remote/sessions` · requires any role.
+   */
+  listRemoteSessions(query?: Query): Promise<RemoteSession[]>;
+  /**
+   * End a remote session.
+   * Administrators by their own role. Ends the live session now, with the reason in its record and audit (remote.session.terminate). 409 once it has ended.
+   * `POST /api/remote/sessions/{id}/terminate` · requires administrator.
+   */
+  endRemoteSession(id: string, body: RemoteTerminateInput): Promise<OK>;
+  /**
+   * List session recordings.
+   * The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
+   * `GET /api/remote/recordings` · requires any role.
+   */
+  listSessionRecordings(query?: Query): Promise<RemoteRecording[]>;
+  /**
+   * Read a session recording's details.
+   * 404, as for one that does not exist, to anyone who may not watch it.
+   * `GET /api/remote/recordings/{id}` · requires any role.
+   */
+  readSessionRecordingSDetails(id: string, query?: Query): Promise<RemoteRecording>;
+  /**
+   * Remove a session recording.
+   * Administrators by their own role. 409 while it is recording or on legal hold. Audited as remote.recording.delete with the chain's last MAC.
+   * `DELETE /api/remote/recordings/{id}` · requires administrator.
+   */
+  removeSessionRecording(id: string): Promise<OK>;
+  /**
+   * Check a session recording's integrity.
+   * Walks the hash chain: every chunk's MAC, their order and count, and, once ended, the last MAC written to the audit trail.
+   * `GET /api/remote/recordings/{id}/verify` · requires any role.
+   */
+  checkSessionRecordingSIntegrity(id: string, query?: Query): Promise<RemoteRecordingIntegrity>;
+  /**
+   * Place or clear a legal hold.
+   * A held recording outlives retention and cannot be removed. A reason is required to place one. Audited as remote.recording.hold.
+   * `PUT /api/remote/recordings/{id}/hold` · requires administrator.
+   */
+  placeOrClearLegalHold(id: string, body: RemoteHoldInput): Promise<OK>;
+  /**
+   * List a session recording's shares.
+   * Active shares only.
+   * `GET /api/remote/recordings/{id}/shares` · requires administrator.
+   */
+  listSessionRecordingSShares(id: string, query?: Query): Promise<RemoteRecordingShare[]>;
+  /**
+   * Share a session recording.
+   * Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share.
+   * `POST /api/remote/recordings/{id}/shares` · requires administrator.
+   */
+  shareSessionRecording(id: string, body: RemoteShareInput): Promise<ID>;
+  /**
+   * Stop sharing a session recording.
+   * Audited as remote.recording.unshare.
+   * `DELETE /api/remote/recordings/{id}/shares/{share}` · requires administrator.
+   */
+  stopSharingSessionRecording(id: string, share: string): Promise<OK>;
+  /**
+   * Read the recording settings.
+   * Administrators by their own role.
+   * `GET /api/remote/recording-settings` · requires administrator.
+   */
+  readRecordingSettings(query?: Query): Promise<RemoteRecordingSettings>;
+  /**
+   * Save the recording settings.
+   * mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings.
+   * `PUT /api/remote/recording-settings` · requires administrator.
+   */
+  saveRecordingSettings(body: RemoteRecordingSettings): Promise<RemoteRecordingSettings>;
 }
 
 /** name: [method, path, path parameters, has body] */
@@ -14511,6 +14591,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   checkProviderSConnection: ["POST","/api/authentication/providers/{id}/check",["id"],false],
   checkQuery: ["POST","/api/observe/editor/check",[],true],
   checkServerAgainstDockerRestriction: ["GET","/api/agents/{id}/docker-restriction",["id"],false],
+  checkSessionRecordingSIntegrity: ["GET","/api/remote/recordings/{id}/verify",["id"],false],
   checkStackForDriftNow: ["POST","/api/stacks/{id}/drift/check",["id"],false],
   checkStatusPageDomain: ["POST","/api/uptime/pages/{id}/domains/{domain}/check",["id","domain"],false],
   checkSwarmSHealth: ["GET","/api/swarms/{id}/health",["id"],false],
@@ -14817,6 +14898,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   enableOrDisableHostManagement: ["PUT","/api/environments/{id}/host/settings",["id"],true],
   enablePluginForWorkspace: ["PUT","/api/plugins/{id}/workspaces/{ws}",["id","ws"],true],
   endManualCost: ["POST","/api/costs/manual/{id}/end",["id"],false],
+  endRemoteSession: ["POST","/api/remote/sessions/{id}/terminate",["id"],true],
   endSuppression: ["POST","/api/detections/suppressions/{id}/end",["id"],false],
   enforceActiveResponseRule: ["POST","/api/firewall/response/rules/{id}/enforce",["id"],true],
   estimateCloudPool: ["POST","/api/cloud/pools/estimate",[],true],
@@ -15170,6 +15252,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listRemoteConnections: ["GET","/api/remote/connections",[],false],
   listRemoteInstanceSWorkspaces: ["GET","/api/remote-instances/{id}/workspaces",["id"],false],
   listRemoteInstances: ["GET","/api/remote-instances",[],false],
+  listRemoteSessions: ["GET","/api/remote/sessions",[],false],
   listRepositoryTags: ["GET","/api/registries/{id}/tags",["id"],false],
   listResourceSyncs: ["GET","/api/gitops/syncs",[],false],
   listResourceTypes: ["GET","/api/resource-types",[],false],
@@ -15213,6 +15296,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listServersByDockerRestriction: ["GET","/api/agents/docker-restriction",[],false],
   listServersOfferedToTenants: ["GET","/api/tenancy/nodes",[],false],
   listServiceLogSources: ["GET","/api/service-logs/sources",[],false],
+  listSessionRecordingSShares: ["GET","/api/remote/recordings/{id}/shares",["id"],false],
+  listSessionRecordings: ["GET","/api/remote/recordings",[],false],
   listShareSGrants: ["GET","/api/file-shares/{id}/grants",["id"],false],
   listShareSPublicLinks: ["GET","/api/file-shares/{id}/links",["id"],false],
   listShareUserSFileAccessSecrets: ["GET","/api/share-users/{id}/secrets",["id"],false],
@@ -15354,6 +15439,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   patchThroughKubernetesAPIProxy: ["PATCH","/api/environments/{id}/kubernetes/proxy/{path}",["id","path"],false],
   pauseRule: ["POST","/api/observe/rules/{uid}/pause",["uid"],false],
   pinTimelineEvent: ["POST","/api/incidents/{id}/events/{event}/pin",["id","event"],true],
+  placeOrClearLegalHold: ["PUT","/api/remote/recordings/{id}/hold",["id"],true],
   planBackupRestore: ["POST","/api/backup-restores/plan",[],true],
   planBareMetalRestore: ["POST","/api/backup-recovery/machine/plan",[],true],
   planContainerRestore: ["POST","/api/backup-recovery/container/plan",[],true],
@@ -15671,6 +15757,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProxmoxClusterSInventory: ["GET","/api/proxmox/{id}/inventory",["id"],false],
   readProxmoxGuest: ["GET","/api/proxmox/{id}/guests/{vmid}",["id","vmid"],false],
   readQueueAndConcurrencyHistory: ["GET","/api/queue/history",[],false],
+  readRecordingSettings: ["GET","/api/remote/recording-settings",[],false],
   readReleaseForWeManageItDesktop: ["GET","/api/desktop/release",[],false],
   readRemediationPlan: ["GET","/api/vulnerabilities/plans/{id}",["id"],false],
   readRemediationPlan2: ["GET","/api/compliance/plans/{id}",["id"],false],
@@ -15734,6 +15821,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readServiceLogSettings: ["GET","/api/service-logs/settings",[],false],
   readServiceLogs: ["GET","/api/service-logs",[],false],
   readServiceMap: ["GET","/api/inventory/graph",[],false],
+  readSessionRecordingSDetails: ["GET","/api/remote/recordings/{id}",["id"],false],
   readShareSActivity: ["GET","/api/file-shares/{id}/activity",["id"],false],
   readShareSUsage: ["GET","/api/file-shares/{id}/usage",["id"],false],
   readShareUser: ["GET","/api/share-users/{id}",["id"],false],
@@ -15884,6 +15972,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   removeSSHCertificatesFromServer: ["DELETE","/api/servers/{id}/ssh",["id"],false],
   removeSSHLoginRule: ["DELETE","/api/ssh-logins/{id}",["id"],false],
   removeSSHServer: ["DELETE","/api/ssh-servers/{id}",["id"],false],
+  removeSessionRecording: ["DELETE","/api/remote/recordings/{id}",["id"],false],
   removeSnapshotSCatalogRecord: ["DELETE","/api/backup-snapshots/{id}",["id"],true],
   removeStatusPageDomain: ["DELETE","/api/uptime/pages/{id}/domains/{domain}",["id","domain"],false],
   removeSwarmConfig: ["DELETE","/api/swarms/{id}/configs/{object}",["id","object"],false],
@@ -16064,6 +16153,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   savePluginSConnection: ["PUT","/api/plugins/{id}/connection",["id"],true],
   saveQuery: ["POST","/api/observe/queries",[],true],
   saveQueryToYourHistory: ["POST","/api/observe/history",[],true],
+  saveRecordingSettings: ["PUT","/api/remote/recording-settings",[],true],
   saveReleaseFeed: ["PUT","/api/versions/settings",[],true],
   saveRemoteConnection: ["POST","/api/remote/connections",[],true],
   saveReview: ["PUT","/api/incidents/{id}/review",["id"],true],
@@ -16159,6 +16249,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   shareCase: ["PUT","/api/cases/{id}/sharing",["id"],true],
   shareFolderOrItem: ["POST","/api/workspaces/{id}/permissions",["id"],true],
   shareRunWithPublicLink: ["POST","/api/jobs/{id}/links",["id"],true],
+  shareSessionRecording: ["POST","/api/remote/recordings/{id}/shares",["id"],true],
   simulateNotificationRoute: ["POST","/api/notify/routes/{id}/simulate",["id"],true],
   simulateRoleMappings: ["POST","/api/authentication/mappings/simulate",[],true],
   simulateRoutes: ["POST","/api/notify/routes/simulate",[],true],
@@ -16174,6 +16265,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],
   startSupportAccessToTenant: ["POST","/api/tenants/{id}/support",["id"],true],
   stopExternalScan: ["POST","/api/firewall/exposure/scans/{id}/stop",["id"],false],
+  stopSharingSessionRecording: ["DELETE","/api/remote/recordings/{id}/shares/{share}",["id","share"],false],
   stopUsingDataTables: ["DELETE","/api/workspaces/{id}/datatables",["id"],false],
   stopUsingObjectStorage: ["DELETE","/api/workspaces/{id}/storage",["id"],false],
   stopWebsitePreview: ["DELETE","/api/websites/sites/{id}/previews/{preview}",["id","preview"],false],

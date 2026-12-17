@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 89 | 24 |
-| Security & access | 176 | 48 |
+| Security & access | 181 | 43 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 61 | 135 |
 | Artificial intelligence | 12 | 38 |
-| **Total** | **1195** | **480** |
+| **Total** | **1200** | **475** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1572,6 +1572,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
 - [x] WMI-1592 — Jump chains through a chosen bastion agent: one hop through the agent (`-jump`, `-jump-ports`, `-jump-networks`).
 - [x] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To: Connect access for people and groups, on top of the Terminal permission on the connection's server.
+- [x] WMI-1595 — SSH and terminal sessions recorded as timed event streams, output only by default, with input optional per policy: Off, On or Required, per connection Always Record, and optionally every terminal. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md#recording).
+- [x] WMI-1596 — Recordings compressed, encrypted at rest and hash-chained per session, with the chain's last MAC in the audit trail.
+- [x] WMI-1597 — Replay with speed control, command search, markers, download and time-limited internal share links (per person, 1 to 168 hours).
+- [x] WMI-1599 — Retention per policy, legal hold, export for audit and secret masking of stored text.
+- [x] WMI-1600 — Audit events for session start, end and termination, and for recording view, export and delete.
 
 ### Websites
 
@@ -2279,12 +2284,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA2**
 
-- [ ] WMI-1595 — SSH and terminal sessions recorded as timed event streams, output only by default, with input optional per policy.
-- [ ] WMI-1596 — Recordings compressed, encrypted at rest and hash-chained per session.
-- [ ] WMI-1597 — Replay with speed control, command search, markers, download and time-limited internal share links.
-- [ ] WMI-1598 — Administrators can watch and end live sessions, and a second user can type with the owner's consent.
-- [ ] WMI-1599 — Retention per policy, legal hold, export for audit and secret masking of stored text.
-- [ ] WMI-1600 — Audit events for session start, end and termination, and for recording view, export and delete.
+- [ ] WMI-1598 — Administrators can watch and end live sessions, and a second user can type with the owner's consent. Watching (read only, also with Watch access) and ending live sessions are done; typing by a second user is still to come.
 
 **Remote Access: RA3**
 

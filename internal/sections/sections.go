@@ -513,6 +513,8 @@ var pageSections = map[string]string{
 	"CrowdSec":             "security-access/crowdsec",
 	"Intrusion protection": "security-access/intrusion-protection",
 	"Remote connections":   "remote-access/remote-connections",
+	"Remote sessions":      "remote-access/remote-sessions",
+	"Session recordings":   "remote-access/session-recordings",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

@@ -24,6 +24,9 @@ type Access struct {
 	ScopeID   string    `json:"scopeId"`
 	ScopeName string    `json:"scopeName"`
 	Principal string    `json:"principal"`
+	// Right is connect (open the connections) or watch (watch their live
+	// sessions and recordings).
+	Right     string    `json:"right"`
 	Name      string    `json:"name"`
 	CreatedBy string    `json:"createdBy"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -36,6 +39,9 @@ type AccessInput struct {
 	Scope     string `json:"scope"`
 	ScopeID   string `json:"scopeId"`
 	Principal string `json:"principal"`
+	// Right is connect (the default) or watch: a right of its own, which
+	// Connect access does not give.
+	Right string `json:"right"`
 }
 
 // person is the person making r with their own role: a request a right or
@@ -56,12 +62,17 @@ func personOf(ctx context.Context) platform.User {
 // grants are the scopes the person's principals hold Connect access on,
 // as "connection:<id>" and "folder:<id>".
 func (m *Module) grants(ctx context.Context, u platform.User) (map[string]bool, error) {
+	return m.grantsFor(ctx, u, "connect")
+}
+
+// grantsFor are the scopes the person's principals hold a right on.
+func (m *Module) grantsFor(ctx context.Context, u platform.User, right string) (map[string]bool, error) {
 	out := map[string]bool{}
 	principals := []string{"user:" + u.ID}
 	if m.Principals != nil {
 		principals = m.Principals(ctx, u.ID)
 	}
-	rows, err := m.DB.Query(ctx, `SELECT scope,scope_id FROM remote_connection_access WHERE principal=ANY($1) AND tenant_id=$2`, principals, int64(tenant.Of(ctx)))
+	rows, err := m.DB.Query(ctx, `SELECT scope,scope_id FROM remote_connection_access WHERE principal=ANY($1) AND tenant_id=$2 AND access=$3`, principals, int64(tenant.Of(ctx)), right)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +174,7 @@ func (m *Module) listAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.scope,a.scope_id,a.principal,a.created_by,a.created_at,
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.scope,a.scope_id,a.principal,a.access,a.created_by,a.created_at,
  CASE WHEN a.scope='folder' AND a.scope_id='servers' THEN 'Servers'
   WHEN a.scope='folder' THEN COALESCE((SELECT f.name FROM remote_connection_folders f WHERE f.id::text=a.scope_id),'')
   ELSE COALESCE((SELECT c.name FROM remote_connections c WHERE c.id::text=a.scope_id),'') END
@@ -177,7 +188,7 @@ func (m *Module) listAccess(w http.ResponseWriter, r *http.Request) {
 	principals := []string{}
 	for rows.Next() {
 		var a Access
-		if err = rows.Scan(&a.ID, &a.Scope, &a.ScopeID, &a.Principal, &a.CreatedBy, &a.CreatedAt, &a.ScopeName); err != nil {
+		if err = rows.Scan(&a.ID, &a.Scope, &a.ScopeID, &a.Principal, &a.Right, &a.CreatedBy, &a.CreatedAt, &a.ScopeName); err != nil {
 			platform.Error(w, 500, "Could not load Connect access")
 			return
 		}
@@ -221,6 +232,13 @@ func (m *Module) grant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Grant access to a connection or a folder")
 		return
 	}
+	if in.Right == "" {
+		in.Right = "connect"
+	}
+	if in.Right != "connect" && in.Right != "watch" {
+		platform.Error(w, 400, "Grant Connect or Watch access")
+		return
+	}
 	principal, err := m.checkPrincipal(ctx, in.Principal)
 	if err != nil {
 		platform.Error(w, 400, err.Error())
@@ -234,8 +252,8 @@ func (m *Module) grant(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO remote_connection_access(scope,scope_id,principal,created_by,tenant_id) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(tenant_id,scope,scope_id,principal) DO UPDATE SET scope=EXCLUDED.scope RETURNING id::text`, in.Scope, in.ScopeID, in.Principal, platform.CurrentUser(r).Username, int64(tenant.Of(ctx))).Scan(&id)
+	err = tx.QueryRow(ctx, `INSERT INTO remote_connection_access(scope,scope_id,principal,created_by,tenant_id,access) VALUES($1,$2,$3,$4,$5,$6)
+ ON CONFLICT(tenant_id,scope,scope_id,principal,access) DO UPDATE SET scope=EXCLUDED.scope RETURNING id::text`, in.Scope, in.ScopeID, in.Principal, platform.CurrentUser(r).Username, int64(tenant.Of(ctx)), in.Right).Scan(&id)
 	if err != nil {
 		platform.Error(w, 500, "Could not save Connect access")
 		return
@@ -260,7 +278,7 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var before AccessInput
-	err = tx.QueryRow(ctx, `DELETE FROM remote_connection_access WHERE id::text=$1 AND tenant_id=$2 RETURNING scope,scope_id,principal`, id, int64(tenant.Of(ctx))).Scan(&before.Scope, &before.ScopeID, &before.Principal)
+	err = tx.QueryRow(ctx, `DELETE FROM remote_connection_access WHERE id::text=$1 AND tenant_id=$2 RETURNING scope,scope_id,principal,access`, id, int64(tenant.Of(ctx))).Scan(&before.Scope, &before.ScopeID, &before.Principal, &before.Right)
 	if err != nil {
 		platform.Error(w, 404, "Access not found")
 		return

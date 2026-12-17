@@ -1,0 +1,168 @@
+import { api } from "../../lib/api";
+
+/** A Remote Access session (internal/modules/remote, recordings.go). */
+export type RemoteSession = {
+  id: string;
+  terminalId: string;
+  connectionId: string;
+  name: string;
+  environmentId: string;
+  target: string;
+  protocol: string;
+  userId: string;
+  username: string;
+  startedAt: string;
+  endedAt: string | null;
+  endReason: string;
+  exitCode: number | null;
+  live: boolean;
+  recorded: boolean;
+  recordingId?: string;
+  canWatch: boolean;
+  canTerminate: boolean;
+};
+
+export type SessionRecording = {
+  id: string;
+  sessionId: string;
+  connectionId: string;
+  name: string;
+  target: string;
+  protocol: string;
+  username: string;
+  state: "recording" | "complete" | "stopped" | "interrupted";
+  stopReason: string;
+  required: boolean;
+  inputRecorded: boolean;
+  bytes: number;
+  rawBytes: number;
+  events: number;
+  chunks: number;
+  durationMs: number;
+  cols: number;
+  rows: number;
+  legalHold: boolean;
+  holdReason: string;
+  createdAt: string;
+  endedAt: string | null;
+  expiresAt: string | null;
+  sharedUntil?: string | null;
+  manage: boolean;
+};
+
+export type Integrity = {
+  ok: boolean;
+  chunks: number;
+  brokenAt: number | null;
+  problem: string;
+  audited: boolean;
+};
+
+export type RecordingSettings = {
+  mode: "off" | "on" | "required";
+  allTerminals: boolean;
+  recordInput: boolean;
+  retentionDays: number;
+  maxSizeMb: number;
+  maxHours: number;
+  storageGb: number;
+  updatedBy?: string;
+  updatedAt?: string | null;
+};
+
+export type RecordingShare = {
+  id: string;
+  userId: string;
+  username: string;
+  expiresAt: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+const id = (s: string) => encodeURIComponent(s);
+
+export const loadSessions = (state: "" | "live" | "ended" = "") =>
+  api<RemoteSession[]>("/remote/sessions" + (state ? "?state=" + state : ""));
+export const terminateSession = (session: string, reason: string) =>
+  api("/remote/sessions/" + id(session) + "/terminate", "POST", { reason });
+/** watchPath is the read-only WebSocket of a live session. */
+export const watchPath = (session: string) =>
+  "/api/remote/sessions/" + id(session) + "/watch";
+
+export const loadRecordings = (q = "") =>
+  api<SessionRecording[]>(
+    "/remote/recordings" + (q.trim() ? "?q=" + encodeURIComponent(q) : ""),
+  );
+export const loadRecording = (recording: string) =>
+  api<SessionRecording>("/remote/recordings/" + id(recording));
+export const verifyRecording = (recording: string) =>
+  api<Integrity>("/remote/recordings/" + id(recording) + "/verify");
+export const holdRecording = (
+  recording: string,
+  hold: boolean,
+  reason: string,
+) =>
+  api("/remote/recordings/" + id(recording) + "/hold", "PUT", {
+    hold,
+    reason,
+  });
+export const removeRecording = (recording: string) =>
+  api("/remote/recordings/" + id(recording), "DELETE");
+export const loadShares = (recording: string) =>
+  api<RecordingShare[]>("/remote/recordings/" + id(recording) + "/shares");
+export const shareRecording = (
+  recording: string,
+  userId: string,
+  hours: number,
+) =>
+  api("/remote/recordings/" + id(recording) + "/shares", "POST", {
+    userId,
+    hours,
+  });
+export const unshareRecording = (recording: string, share: string) =>
+  api("/remote/recordings/" + id(recording) + "/shares/" + id(share), "DELETE");
+export const loadRecordingSettings = () =>
+  api<RecordingSettings>("/remote/recording-settings");
+export const saveRecordingSettings = (s: RecordingSettings) =>
+  api<RecordingSettings>("/remote/recording-settings", "PUT", s);
+
+/** fetchCast reads a recording as asciicast text (replay, or export when
+ * download). Core audits each read. */
+export async function fetchCast(recording: string, download = false) {
+  const response = await fetch(
+    "/api/remote/recordings/" +
+      id(recording) +
+      (download ? "/export" : "/cast"),
+    { credentials: "same-origin", headers: { "X-WMI-Request": "1" } },
+  );
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(
+      (body as { error?: string }).error ||
+        `Could not read the recording (HTTP ${response.status})`,
+    );
+  }
+  return response.text();
+}
+
+/** recordingLink is the in-app link to a recording, for sharing. */
+export const recordingLink = (recording: string) =>
+  location.origin +
+  location.pathname +
+  "#Session%20recordings?recording=" +
+  encodeURIComponent(recording);
+
+/** linkedRecording reads the recording a link names. */
+export function linkedRecording(hash: string) {
+  const q = hash.indexOf("?");
+  if (q < 0) return "";
+  const v = new URLSearchParams(hash.slice(q + 1)).get("recording") ?? "";
+  return /^[0-9a-f-]{36}$/i.test(v) ? v : "";
+}
+
+export const stateLabel: Record<SessionRecording["state"], string> = {
+  recording: "Recording",
+  complete: "Complete",
+  stopped: "Stopped Early",
+  interrupted: "Interrupted",
+};

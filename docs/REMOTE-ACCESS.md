@@ -21,7 +21,7 @@ The catalogue never holds a password or key. A connection to a host names an SSH
 - **Open In New Tab** opens the page in a new browser tab with the connection started. It hands the new tab a single-use token, valid for a minute, so only this app's own button starts a connection directly.
 - A link `#Remote%20connections?connection=<id>&open=1` from anywhere else (a message, a bookmark, another site) never starts a session on its own: the page highlights the connection and asks first, naming its target. Choose **Open Connection** to start it.
 - **Open In Terminals** (administrators) hands the connection to the [Terminals](TERMINALS.md) page.
-- **CLI:** `wmi connections` lists your catalogue and `wmi connect <connection>` opens one; see [CLI](CLI.md#remote-connections).
+- **CLI:** `wmi connections` lists your catalogue and `wmi connect <connection>` opens one; `wmi sessions` and `wmi recordings` list sessions and recordings, and `wmi recordings verify` and `wmi recordings export` check and save one. See [CLI](CLI.md#remote-connections).
 
 **Detach** closes the view and leaves the session running; administrators find it under **Terminals**. **End Session** hangs up the shell.
 
@@ -53,9 +53,71 @@ A connection to a host needs the Server's agent to allow jumps:
 
 The agent never reaches the server itself (loopback, its interface addresses and its Docker gateways), link-local and cloud metadata addresses or multicast through a jump, and it checks every address a host name resolves to. Core refuses the same addresses when a connection is saved: `localhost`, loopback, link-local, metadata and multicast addresses, IPv4-compatible and IPv4-translated IPv6 forms, and anything that is not a plain host name or IP address. Names, logins and tags may not hold control characters, and logins must be plain Unix user names, so nothing typed into the catalogue can become a command, an option or part of a URL.
 
+## Sessions
+
+**Remote Access → Remote Sessions** lists sessions: every launched connection, and other terminals while recording covers them. Administrators see all of them; everyone else sees their own and the sessions of connections they hold **Watch** access to. **Live** and **Ended** filter the list.
+
+- **Watch** opens a live session read only: you see the scrollback and what happens next, and nothing you type reaches the host. Administrators and people with Watch access can watch. Each watch is recorded in the audit trail, and it ends when your Watch access goes.
+- **End Session** (administrators, by their own role) ends a live session at once, with an optional reason that is kept with the session and in the audit trail.
+- **Replay** opens the session's recording, when there is one and you may watch it.
+
+## Recording
+
+Administrators choose what is recorded under **Session Recordings → Recording Settings** (`GET/PUT /api/remote/recording-settings`):
+
+| Setting | Default | What it does |
+|---|---|---|
+| Record Sessions | Off | **On** records Remote Access sessions. **Required** records them and refuses a session that cannot be recorded; a session whose recording stops (storage full, a size or length limit, a storage error) ends. |
+| Apply To Every Terminal | Off | Also records terminals opened from the **Terminals** page. |
+| Record Typed Input | Off | Stores what people type as well as what the host prints. Off by default, because typed input can hold passwords. |
+| Keep For (Days) | 90 | Ended recordings are removed after this, unless they are on legal hold (1 to 3650). |
+| Largest Recording (MB) | 64 | A recording stops at this size (1 to 1024). |
+| Longest Recording (Hours) | 12 | A recording stops after this long (1 to 72). |
+| Storage For All Recordings (GB) | 20 | New recordings do not start once recordings use this much (1 to 4096). |
+
+A saved connection can also be set to **Always Record** in its dialog. Its sessions are recorded even when recording is off, and they are refused when they cannot be. When the connection is one on a Server itself (not a host behind it), every terminal on that Server must be recorded, so the **Terminals** page cannot be used to avoid it. Nobody, administrators included, can turn recording off for a session that a setting or a connection requires, other than by changing that setting.
+
+People in a recorded session can see it: the terminal prints `[This session is recorded]` when it opens, and the split view, the **Terminals** list and **Remote Sessions** show a **Recorded** badge.
+
+### What is stored
+
+- A recording is a stream of timed events: output, resizes and, when the setting is on, input. It is stored in the database in chunks, compressed and then sealed with AES-GCM under a key derived from Core's master key, bound to the recording and the chunk's position, so a chunk cannot be read, changed or moved without it showing.
+- The chunks form a **hash chain**: each chunk's MAC covers the one before it. The chain's last MAC and the number of chunks are written to the audit trail when the session ends (`remote.session.end`), so removing chunks from the end, or replacing the whole recording, is caught too.
+- **Secrets are masked before anything is stored.** The values of the Credential a connection logs in with are replaced by `*` of the same length, and so is anything the [secret scanner](SECRET-SCANNING.md) recognises, such as access tokens and private keys, even when the value arrives split across several pieces of output. A password typed at a prompt is not output: it is only stored when **Record Typed Input** is on.
+- Without a master key Core records nothing, and **Required** refuses sessions.
+
+## Replay
+
+**Remote Access → Session Recordings** lists the recordings you may watch, with search by connection, target or person. Open one to replay it:
+
+- **Play**, **Pause**, **Start** and the position slider, at 0.5× to 16× speed.
+- **Search Output** finds text in the output and jumps to it. **Markers** jump to resizes and to where output resumed after a pause.
+- Before it plays, Core checks the hash chain; a recording that fails is not served, and the player shows **Integrity Failed**. **Verified** means every chunk checked out and the chain matches the audit trail.
+- **Download** saves the recording as an [asciicast v2](https://docs.asciinema.org/manual/asciicast/v2/) file, for audits or a player of your choice.
+
+A recording is what a host printed, so it is treated as untrusted: it is only ever written into a terminal emulator or shown as plain text, never as a web page, and it is served with `Content-Security-Policy: sandbox` and `nosniff`. Links in it cannot be opened from the player.
+
+Administrators also have:
+
+- **Share:** lets one person watch a recording for 1 to 168 hours without Watch access, through **Copy Link**. Shares can be stopped early.
+- **Legal Hold:** keeps a recording past retention and blocks its removal. Placing a hold needs a reason.
+- **Remove Recording:** removes it for good. A recording on hold or still recording cannot be removed.
+
+## Watch access
+
+Watching live sessions and replaying recordings is a right of its own, apart from Connect access. Administrators grant it in **Connect Access** by choosing **Watch Sessions and Recordings**, on a connection or a folder, to a person or a group; Watch access to the **Servers** folder covers every Server's own connection and other terminals on Servers. Connect access does not include it, and Watch access does not let anyone open a connection. You do not get Watch access to your own sessions by opening them.
+
+Anyone without Watch access, or a share, gets the same answer for a recording or session as for one that does not exist, so they cannot learn that it does.
 ## Audit
 
 Each launch writes `remote.connection.launch` with the connection, Server, protocol, host, login, the terminal it opened and its outcome. Refusals are recorded too, with the reason, including those refused before the connection is looked up, and the entry names the user the Credential logged in as. When a host cannot be reached, people who are not administrators see only that it failed; the reason is in the audit entry. The terminal itself also writes its usual `terminal.create` entry. Changes to the catalogue write `remote.connection.create`, `remote.connection.update`, `remote.connection.delete`, `remote.folder.*`, `remote.access.grant` and `remote.access.revoke`.
+
+Sessions and recordings write:
+
+- `remote.session.start` and `remote.session.end` (with the recording's chunk count and last MAC), `remote.session.terminate` and `remote.session.watch`.
+- `remote.recording.view`, `remote.recording.export`, `remote.recording.delete` (also by retention), `remote.recording.hold`, `remote.recording.share`, `remote.recording.unshare` and `remote.recording.settings`.
+
+A replay, download or watch that cannot be written to the audit trail is refused. A failed integrity check writes a `failure` entry.
 
 ## API
 
@@ -68,5 +130,18 @@ Each launch writes `remote.connection.launch` with the connection, Server, proto
 | Folders (administrators) | `POST /api/remote/folders`, `PUT` and `DELETE /api/remote/folders/{id}` |
 | Connect access (administrators) | `GET` and `POST /api/remote/access`, `DELETE /api/remote/access/{id}` |
 | Open a connection | `POST /api/terminals` with `connectionId`, `environmentId` and `target: "server"` |
+| Sessions | `GET /api/remote/sessions`, `POST /api/remote/sessions/{id}/terminate` (administrators) |
+| Watch a live session | `GET /api/remote/sessions/{id}/watch` (WebSocket, `wmi.terminal.v1`) |
+| Recordings | `GET /api/remote/recordings`, `GET` and `DELETE /api/remote/recordings/{id}` |
+| Replay, download and check | `GET /api/remote/recordings/{id}/cast`, `/export`, `/verify` |
+| Legal hold and shares (administrators) | `PUT /api/remote/recordings/{id}/hold`, `GET` and `POST /api/remote/recordings/{id}/shares`, `DELETE /api/remote/recordings/{id}/shares/{share}` |
+| Recording settings (administrators) | `GET` and `PUT /api/remote/recording-settings` |
+| Connect or Watch access | `right`: `connect` (default) or `watch` on `POST /api/remote/access` |
 
 The full contract is in [openapi.json](openapi.json).
+
+## Limitations
+
+- A second person cannot type into someone else's session yet; watching is read only.
+- Live sessions are per Core: with several replicas, each lists and ends the sessions it runs.
+- RDP and VNC sessions cannot be opened yet, so only terminal sessions are recorded.

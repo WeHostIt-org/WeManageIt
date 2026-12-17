@@ -20554,4 +20554,120 @@ impl Client {
     pub async fn revoke_connect_access(&self, id: &str) -> Result<Value> {
         self.call("DELETE", &crate::path("/api/remote/access/{id}", &[("id", id)]), &[], None).await
     }
+
+    /// List remote sessions.
+    ///
+    /// Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it.
+    ///
+    /// `GET /api/remote/sessions` · requires any role.
+    pub async fn list_remote_sessions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/sessions", query, None).await
+    }
+
+    /// End a remote session.
+    ///
+    /// Administrators by their own role. Ends the live session now, with the reason in its record and audit (remote.session.terminate). 409 once it has ended.
+    ///
+    /// `POST /api/remote/sessions/{id}/terminate` · requires administrator.
+    ///
+    /// Body schema: `RemoteTerminateInput` in the OpenAPI contract.
+    pub async fn end_remote_session<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/sessions/{id}/terminate", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List session recordings.
+    ///
+    /// The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
+    ///
+    /// `GET /api/remote/recordings` · requires any role.
+    pub async fn list_session_recordings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/recordings", query, None).await
+    }
+
+    /// Read a session recording's details.
+    ///
+    /// 404, as for one that does not exist, to anyone who may not watch it.
+    ///
+    /// `GET /api/remote/recordings/{id}` · requires any role.
+    pub async fn read_session_recording_s_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/recordings/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Remove a session recording.
+    ///
+    /// Administrators by their own role. 409 while it is recording or on legal hold. Audited as remote.recording.delete with the chain's last MAC.
+    ///
+    /// `DELETE /api/remote/recordings/{id}` · requires administrator.
+    pub async fn remove_session_recording(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/recordings/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Check a session recording's integrity.
+    ///
+    /// Walks the hash chain: every chunk's MAC, their order and count, and, once ended, the last MAC written to the audit trail.
+    ///
+    /// `GET /api/remote/recordings/{id}/verify` · requires any role.
+    pub async fn check_session_recording_s_integrity(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/recordings/{id}/verify", &[("id", id)]), query, None).await
+    }
+
+    /// Place or clear a legal hold.
+    ///
+    /// A held recording outlives retention and cannot be removed. A reason is required to place one. Audited as remote.recording.hold.
+    ///
+    /// `PUT /api/remote/recordings/{id}/hold` · requires administrator.
+    ///
+    /// Body schema: `RemoteHoldInput` in the OpenAPI contract.
+    pub async fn place_or_clear_legal_hold<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/remote/recordings/{id}/hold", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List a session recording's shares.
+    ///
+    /// Active shares only.
+    ///
+    /// `GET /api/remote/recordings/{id}/shares` · requires administrator.
+    pub async fn list_session_recording_s_shares(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/remote/recordings/{id}/shares", &[("id", id)]), query, None).await
+    }
+
+    /// Share a session recording.
+    ///
+    /// Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share.
+    ///
+    /// `POST /api/remote/recordings/{id}/shares` · requires administrator.
+    ///
+    /// Body schema: `RemoteShareInput` in the OpenAPI contract.
+    pub async fn share_session_recording<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/remote/recordings/{id}/shares", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Stop sharing a session recording.
+    ///
+    /// Audited as remote.recording.unshare.
+    ///
+    /// `DELETE /api/remote/recordings/{id}/shares/{share}` · requires administrator.
+    pub async fn stop_sharing_session_recording(&self, id: &str, share: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/remote/recordings/{id}/shares/{share}", &[("id", id), ("share", share)]), &[], None).await
+    }
+
+    /// Read the recording settings.
+    ///
+    /// Administrators by their own role.
+    ///
+    /// `GET /api/remote/recording-settings` · requires administrator.
+    pub async fn read_recording_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/remote/recording-settings", query, None).await
+    }
+
+    /// Save the recording settings.
+    ///
+    /// mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings.
+    ///
+    /// `PUT /api/remote/recording-settings` · requires administrator.
+    ///
+    /// Body schema: `RemoteRecordingSettings` in the OpenAPI contract.
+    pub async fn save_recording_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/remote/recording-settings", &[], Some(serde_json::to_value(body)?)).await
+    }
 }

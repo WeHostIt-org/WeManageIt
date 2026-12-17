@@ -64,7 +64,10 @@ type Info struct {
 	// ConnectionID is the Remote Access connection the terminal was
 	// launched from, if any.
 	ConnectionID string `json:"connectionId,omitempty"`
-	Owner        string `json:"owner"`
+	// Recorded says the session is being recorded (Remote Access), so
+	// everyone in it can see that.
+	Recorded bool   `json:"recorded,omitempty"`
+	Owner    string `json:"owner"`
 	// OwnerID is the owner's user ID, which permissions compare (a
 	// username can be renamed and reused).
 	OwnerID      string    `json:"ownerId"`
@@ -144,7 +147,48 @@ type RemoteTarget struct {
 	// Workspace and Credential name the SSH Credential a login to Host
 	// uses, for the live check; never sent to a browser.
 	Workspace, Credential string
+	// Secrets are the Credential's values a login to Host used, for the
+	// recording to mask; never sent anywhere.
+	Secrets []string
 }
+
+// Recorder tracks Remote Access sessions and records terminals
+// (remote.Module, docs/REMOTE-ACCESS.md "Recording").
+type Recorder interface {
+	// Begin starts tracking a terminal before its backend opens. It
+	// returns nil for a terminal it neither tracks nor records, and an
+	// error (a *RemoteError for its status) to refuse the terminal, such
+	// as one that must be recorded and cannot be.
+	Begin(r *http.Request, start RecordingStart) (Recording, error)
+}
+
+// RecordingStart describes a terminal about to open.
+type RecordingStart struct {
+	Info Info
+	// Remote is the connection it was launched from, or nil.
+	Remote     *RemoteTarget
+	Cols, Rows int
+	// Stop ends the terminal, with the reason; a recording that is
+	// required and fails calls it.
+	Stop func(reason string)
+}
+
+// Recording receives a terminal's session as it happens. Its methods
+// never block on storage.
+type Recording interface {
+	Recorded() bool
+	// Secrets adds values the recording must never store.
+	Secrets(values ...string)
+	Output(p []byte)
+	Input(p []byte)
+	Resize(cols, rows int)
+	// End finishes the session; exitCode is -1 when unknown.
+	End(exitCode int, reason string)
+}
+
+// Notice is written at the start of a recorded terminal, so everyone in
+// it, in the browser, the CLI or the desktop app, sees it is recorded.
+const Notice = "\x1b[2m[This session is recorded]\x1b[0m\r\n"
 
 // RemoteError is a launch the catalogue refused, with its HTTP status.
 type RemoteError struct {
@@ -199,7 +243,9 @@ type Module struct {
 	// nil without it.
 	Teleport TeleportTerminals
 	// Remote is the Remote Access catalogue; nil without it.
-	Remote   RemoteConnections
+	Remote RemoteConnections
+	// Recorder tracks and records sessions (Remote Access); nil without it.
+	Recorder Recorder
 	mu       sync.Mutex
 	sessions map[string]*session
 	attached int
@@ -243,6 +289,29 @@ type session struct {
 	exec    sync.Mutex
 	// forget removes the session from the live registry.
 	forget func()
+	// rec receives the session for Remote Access; nil when untracked.
+	rec Recording
+	// reason says why the session was ended, when Core ended it.
+	reason string
+}
+
+// input passes typed input to the session's recording.
+func (s *session) input(p []byte) {
+	s.mu.Lock()
+	rec := s.rec
+	s.mu.Unlock()
+	if rec != nil {
+		rec.Input(p)
+	}
+}
+
+func (s *session) resize(cols, rows int) {
+	s.mu.Lock()
+	rec := s.rec
+	s.mu.Unlock()
+	if rec != nil {
+		rec.Resize(cols, rows)
+	}
 }
 
 func (m *Module) live() *platform.Registry {
@@ -621,6 +690,29 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	m.sessions[s.info.ID] = s
 	m.mu.Unlock()
+	// Remote Access tracks the session and records it when its rules say
+	// so; a terminal that must be recorded and cannot be is refused here,
+	// before anything opens.
+	var rec Recording
+	if m.Recorder != nil {
+		id := s.info.ID
+		rec, err = m.Recorder.Begin(r, RecordingStart{Info: s.info, Remote: remote, Cols: spec.Cols, Rows: spec.Rows,
+			Stop: func(reason string) { m.end(id, reason) }})
+		if err != nil {
+			m.mu.Lock()
+			delete(m.sessions, s.info.ID)
+			m.mu.Unlock()
+			var re *RemoteError
+			if errors.As(err, &re) {
+				detail = re.Message
+				platform.Error(w, re.Status, re.Message)
+			} else {
+				platform.Error(w, 500, "Could not start the session")
+			}
+			platform.Audit(m.DB, r, "terminal.create", env.ID, "failure")
+			return
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	var backend terminal.Session
@@ -644,6 +736,9 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		delete(m.sessions, s.info.ID)
 		m.mu.Unlock()
 		platform.Audit(m.DB, r, "terminal.create", env.ID, "failure")
+		if rec != nil {
+			rec.End(-1, "Could not open")
+		}
 		msg := err.Error()
 		if remote != nil && remote.Host != "" {
 			// Why a host could not be reached (the server's network, its
@@ -663,8 +758,16 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	if !kept {
 		// Closed while starting, for example by disabling terminals.
 		backend.Close()
+		if rec != nil {
+			rec.End(-1, "Closed while starting")
+		}
 		platform.Error(w, 409, "The terminal was closed while it was starting")
 		return
+	}
+	if rec != nil && remote != nil {
+		// Whatever the Credential holds never reaches the recording.
+		rec.Secrets(remote.Secrets...)
+		remote.Secrets = nil
 	}
 	// The shell ends when its owner loses the access that opened it, the
 	// server starts denying terminals, or its agent is revoked.
@@ -701,6 +804,11 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	s.backend = backend
 	s.forget = forget
 	s.info.State = "running"
+	s.rec = rec
+	if rec != nil && rec.Recorded() {
+		s.info.Recorded = true
+		s.scroll = append(s.scroll, Notice...)
+	}
 	info := s.info
 	s.mu.Unlock()
 	go m.pump(s)
@@ -817,7 +925,11 @@ func (m *Module) pump(s *session) {
 					m.unsubscribeLocked(s, ch)
 				}
 			}
+			rec := s.rec
 			s.mu.Unlock()
+			if rec != nil {
+				rec.Output(chunk)
+			}
 		}
 		if err != nil {
 			break
@@ -825,6 +937,18 @@ func (m *Module) pump(s *session) {
 	}
 	code := s.backend.ExitCode()
 	s.backend.Close()
+	s.mu.Lock()
+	rec, reason := s.rec, s.reason
+	s.mu.Unlock()
+	if rec != nil {
+		if reason == "" {
+			reason = "Ended"
+			if code >= 0 {
+				reason = fmt.Sprintf("Exited with code %d", code)
+			}
+		}
+		rec.End(code, reason)
+	}
 	s.mu.Lock()
 	if s.forget != nil {
 		s.forget()
@@ -959,6 +1083,51 @@ func (m *Module) Reap(ctx context.Context, now time.Time) {
 		quiet := now.Sub(i.LastActivity)
 		return i.Attached == 0 && ((i.State == "running" && quiet > idle) || (i.State == "exited" && quiet > exitedRetention))
 	})
+}
+
+// end closes a session for a reason its recording keeps.
+func (m *Module) end(id, reason string) bool {
+	s := m.find(id)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	if s.reason == "" {
+		s.reason = reason
+	}
+	s.mu.Unlock()
+	n := 0
+	m.closeWhere(func(i Info) bool {
+		if i.ID == id {
+			n++
+			return true
+		}
+		return false
+	})
+	return n > 0
+}
+
+// Terminate ends a running session, for Remote Access's End Session.
+func (m *Module) Terminate(id, reason string) bool {
+	s := m.find(id)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	running := s.info.State == "running"
+	s.mu.Unlock()
+	return running && m.end(id, reason)
+}
+
+// Running reports whether a session is open.
+func (m *Module) Running(id string) bool {
+	s := m.find(id)
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.info.State == "running" || s.info.State == "starting"
 }
 
 // Shutdown closes every session when Core stops.

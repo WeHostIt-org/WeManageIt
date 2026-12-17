@@ -25,6 +25,7 @@ import {
   HeartPulse,
   Megaphone,
   MonitorSmartphone,
+  Film,
   ScanSearch,
   Crosshair,
   KeyRound,
@@ -487,6 +488,10 @@ const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
 const RemoteConnections = lazy(
   () => import("./modules/remote/RemoteConnections"),
+);
+const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
+const SessionRecordings = lazy(
+  () => import("./modules/remote/SessionRecordings"),
 );
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
@@ -2163,6 +2168,10 @@ export default function App() {
     ["Snapshots", Camera],
     // Remote Access: everyone sees the connections they may launch.
     ["Remote connections", MonitorSmartphone],
+    // Sessions and recordings: everyone sees their own sessions and what
+    // Watch access or a share covers; Core filters both lists.
+    ["Remote sessions", Radio],
+    ["Session recordings", Film],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2924,6 +2933,18 @@ export default function App() {
                     admin={admin}
                     onOpenInTerminals={openTerminal}
                   />
+                )}
+                {page === "Remote sessions" && (
+                  <RemoteSessions
+                    onReplay={(id) => {
+                      location.hash =
+                        "Session%20recordings?recording=" +
+                        encodeURIComponent(id);
+                    }}
+                  />
+                )}
+                {page === "Session recordings" && (
+                  <SessionRecordings admin={admin} />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals

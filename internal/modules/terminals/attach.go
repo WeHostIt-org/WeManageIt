@@ -126,12 +126,15 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if kind == websocket.MessageBinary {
+				s.input(data)
 				_, _ = backend.Write(data)
 				continue
 			}
 			var c terminal.Control
 			if json.Unmarshal(data, &c) == nil && c.Type == "resize" {
-				_ = backend.Resize(terminal.Size(c.Cols, c.Rows))
+				cols, rows := terminal.Size(c.Cols, c.Rows)
+				s.resize(cols, rows)
+				_ = backend.Resize(cols, rows)
 			}
 		}
 	}()
@@ -148,6 +151,105 @@ func (m *Module) attach(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
+		case chunk, ok := <-ch:
+			if !ok {
+				if ended(s) {
+					m.sendExit(ctx, conn, s)
+				} else {
+					conn.Close(websocket.StatusTryAgainLater, "Terminal output fell behind; reconnect to continue")
+				}
+				return
+			}
+			if conn.Write(ctx, websocket.MessageBinary, chunk) != nil {
+				return
+			}
+		}
+	}
+}
+
+// Watch streams a session to someone Remote Access lets watch it, read
+// only: nothing they send reaches the terminal, and they do not count as
+// attached. Remote Access checks the right before calling it, and check
+// again while it lasts; started audits the watch before the socket opens.
+func (m *Module) Watch(w http.ResponseWriter, r *http.Request, id string, check func(context.Context) error, started func() error) {
+	if err := platform.WebSocketOrigin(r, m.Secure); err != nil {
+		status := 403
+		if errors.Is(err, platform.ErrWebSocketQuery) {
+			status = 400
+		}
+		platform.Error(w, status, err.Error())
+		return
+	}
+	if !strings.Contains(r.Header.Get("Sec-WebSocket-Protocol"), Protocol) {
+		platform.Error(w, 400, "Request the "+Protocol+" WebSocket subprotocol")
+		return
+	}
+	s := m.find(id)
+	if s == nil {
+		platform.Error(w, 409, "The session has ended")
+		return
+	}
+	m.mu.Lock()
+	if m.attached >= maxAttachments {
+		m.mu.Unlock()
+		platform.Error(w, 429, "Terminal connection limit reached")
+		return
+	}
+	m.attached++
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.attached--
+		m.mu.Unlock()
+	}()
+	if err := started(); err != nil {
+		platform.Error(w, 500, "Could not record the watch in the audit trail")
+		return
+	}
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{Subprotocols: []string{Protocol}})
+	if err != nil {
+		return
+	}
+	defer conn.CloseNow()
+	if conn.Subprotocol() != Protocol {
+		conn.Close(websocket.StatusPolicyViolation, Protocol+" required")
+		return
+	}
+	conn.SetReadLimit(4 << 10)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	forget := m.live().Add(platform.LiveSocket{Kind: "terminal-watch", UserID: platform.CurrentUser(r).ID, Grant: platform.LiveGrant(r),
+		Check: check,
+		Close: func(reason string) {
+			conn.Close(websocket.StatusPolicyViolation, platform.CloseReason(reason))
+			cancel()
+		}})
+	defer forget()
+	snapshot, ch := m.subscribe(s, false, 512)
+	if len(snapshot) > 0 && conn.Write(ctx, websocket.MessageBinary, snapshot) != nil {
+		if ch != nil {
+			m.unsubscribe(s, ch)
+		}
+		return
+	}
+	if ch == nil {
+		m.sendExit(ctx, conn, s)
+		return
+	}
+	defer m.unsubscribe(s, ch)
+	go func() {
+		// Read only to notice the watcher leaving; input is dropped.
+		defer cancel()
+		for {
+			if _, _, err := conn.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	for {
+		select {
+		case <-ctx.Done():
+			return
 		case chunk, ok := <-ch:
 			if !ok {
 				if ended(s) {
@@ -228,6 +330,7 @@ func (m *Module) execute(w http.ResponseWriter, r *http.Request) {
 	backend := s.backend
 	s.info.LastActivity = time.Now()
 	s.mu.Unlock()
+	s.input([]byte(line))
 	if _, err := backend.Write([]byte(line)); err != nil {
 		platform.Error(w, 502, "Could not write to the terminal")
 		return
