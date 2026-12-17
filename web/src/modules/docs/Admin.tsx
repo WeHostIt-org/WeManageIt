@@ -21,6 +21,8 @@ import {
   type Trash as TrashList,
   type TrashItem,
   type TreeNode,
+  fileTypeChoices,
+  searchLanguages,
 } from "./model";
 import { flatten } from "./Panels";
 import { canEdit, docsSettings, errorOf, Notice, SpaceIcon } from "./ui";
@@ -357,6 +359,15 @@ export function DocsSettingsPage() {
         maxPageImagesMb: form.maxPageImagesMb,
         maxSpaceImagesMb: form.maxSpaceImagesMb,
         autosaveSeconds: form.autosaveSeconds,
+        searchLanguage: form.searchLanguage,
+        tocMinHeadings: form.tocMinHeadings,
+        fileTypes: form.fileTypes,
+        maxFileMb: form.maxFileMb,
+        svgImages: form.svgImages,
+        optimiseImages: form.optimiseImages,
+        maxImageWidth: form.maxImageWidth,
+        scannerAddress: form.scannerAddress.trim(),
+        scannerRequired: form.scannerRequired,
         version: form.version,
       });
       setS(next);
@@ -375,7 +386,10 @@ export function DocsSettingsPage() {
       | "maxImageMb"
       | "maxPageImagesMb"
       | "maxSpaceImagesMb"
-      | "autosaveSeconds",
+      | "autosaveSeconds"
+      | "tocMinHeadings"
+      | "maxFileMb"
+      | "maxImageWidth",
     v: string,
   ) => form && setForm({ ...form, [k]: Number(v) });
   return (
@@ -384,7 +398,7 @@ export function DocsSettingsPage() {
         helpDoc="docs-workspace"
         eyebrow="DOCS"
         title="Docs Settings"
-        description="Who may create spaces, how new spaces start, and the limits for pages and images."
+        description="Who may create spaces, how new spaces start, search, the limits for pages, images and files, and the malware scanner."
       />
       <ErrorBox error={error} />
       {saved && <Notice state="good">Settings saved.</Notice>}
@@ -398,9 +412,42 @@ export function DocsSettingsPage() {
               ["New Spaces Start As", visibilityLabels[s.defaultVisibility]],
               ["Largest Page", `${s.maxPageKb} KB of text`],
               ["Largest Image", `${s.maxImageMb} MB`],
-              ["Images per Page", `${s.maxPageImagesMb} MB in all`],
-              ["Images per Space", `${s.maxSpaceImagesMb} MB in all`],
+              ["Attachments per Page", `${s.maxPageImagesMb} MB in all`],
+              ["Attachments per Space", `${s.maxSpaceImagesMb} MB in all`],
               ["Draft Autosave", `Every ${s.autosaveSeconds} seconds`],
+              [
+                "Search Language",
+                searchLanguages[s.searchLanguage] ?? s.searchLanguage,
+              ],
+              [
+                "On This Page",
+                s.tocMinHeadings
+                  ? `From ${s.tocMinHeadings} headings`
+                  : "Never shown",
+              ],
+              [
+                "File Types",
+                s.fileTypes.length ? s.fileTypes.join(", ") : "None",
+              ],
+              ["Largest File", `${s.maxFileMb} MB`],
+              [
+                "SVG Pictures",
+                s.svgImages ? "Allowed, cleaned" : "Not allowed",
+              ],
+              [
+                "Image Optimisation",
+                s.optimiseImages
+                  ? `Copies up to ${s.maxImageWidth} px wide`
+                  : "Off",
+              ],
+              [
+                "Malware Scanner",
+                s.scannerAddress
+                  ? s.scannerRequired
+                    ? "On, uploads wait for it"
+                    : "On, uploads go ahead when it is down"
+                  : "Off",
+              ],
             ]}
           />
           <p className="docs-muted">Administrators change these settings.</p>
@@ -460,8 +507,8 @@ export function DocsSettingsPage() {
               />
             </Field>
             <Field
-              label="Images per Page (MB in All)"
-              hint="1 to 1024. Uploads that would pass it are refused."
+              label="Attachments per Page (MB in All)"
+              hint="Images and files, 1 to 1024. Uploads that would pass it are refused."
             >
               <input
                 type="number"
@@ -472,8 +519,8 @@ export function DocsSettingsPage() {
               />
             </Field>
             <Field
-              label="Images per Space (MB in All)"
-              hint="10 to 102400, and at least the images per page."
+              label="Attachments per Space (MB in All)"
+              hint="10 to 102400, and at least the attachments per page."
             >
               <input
                 type="number"
@@ -493,6 +540,134 @@ export function DocsSettingsPage() {
               />
             </Field>
           </div>
+          <h3 className="docs-subhead">Search and Pages</h3>
+          <div className="docs-form">
+            <Field
+              label="Search Language"
+              hint="Search finds other forms of a word (owner, owners) in this language. Changing it reads every page again."
+            >
+              <select
+                value={form.searchLanguage}
+                onChange={(e) =>
+                  setForm({ ...form, searchLanguage: e.target.value })
+                }
+              >
+                {Object.entries(searchLanguages).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field
+              label="Show On This Page From (Headings)"
+              hint="0 to 20. A page with this many headings lists them at the top; 0 never does."
+            >
+              <input
+                type="number"
+                min={0}
+                max={20}
+                value={form.tocMinHeadings}
+                onChange={(e) => num("tocMinHeadings", e.target.value)}
+              />
+            </Field>
+          </div>
+          <h3 className="docs-subhead">Images and Files</h3>
+          <div className="docs-form">
+            <Field label="Largest File (MB)" hint="1 to 100.">
+              <input
+                type="number"
+                min={1}
+                max={100}
+                value={form.maxFileMb}
+                onChange={(e) => num("maxFileMb", e.target.value)}
+              />
+            </Field>
+            <Field
+              label="Optimised Image Width (Pixels)"
+              hint="640 to 8000. Wider PNG and JPEG images are shown as a smaller copy without their metadata; the original stays."
+            >
+              <input
+                type="number"
+                min={640}
+                max={8000}
+                value={form.maxImageWidth}
+                onChange={(e) => num("maxImageWidth", e.target.value)}
+              />
+            </Field>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.optimiseImages}
+              onChange={(e) =>
+                setForm({ ...form, optimiseImages: e.target.checked })
+              }
+            />
+            Optimise Large Images
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.svgImages}
+              onChange={(e) =>
+                setForm({ ...form, svgImages: e.target.checked })
+              }
+            />
+            Allow SVG Pictures (Cleaned of Scripts and Outside Links)
+          </label>
+          <fieldset className="docs-file-types">
+            <legend>File Types Pages May Hold</legend>
+            <p className="help-text">
+              Files are checked against their type and always download, never
+              open in the browser.
+            </p>
+            <div className="docs-check-grid">
+              {fileTypeChoices.map((t) => (
+                <label key={t} className="check">
+                  <input
+                    type="checkbox"
+                    checked={form.fileTypes.includes(t)}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        fileTypes: e.target.checked
+                          ? [...form.fileTypes, t]
+                          : form.fileTypes.filter((x) => x !== t),
+                      })
+                    }
+                  />
+                  .{t}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <h3 className="docs-subhead">Malware Scanner</h3>
+          <div className="docs-form">
+            <Field
+              label="Scanner Address"
+              hint="A ClamAV daemon as host:port, for example clamav:3310. Empty turns scanning off."
+            >
+              <input
+                value={form.scannerAddress}
+                maxLength={255}
+                spellCheck={false}
+                onChange={(e) =>
+                  setForm({ ...form, scannerAddress: e.target.value })
+                }
+              />
+            </Field>
+          </div>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={form.scannerRequired}
+              onChange={(e) =>
+                setForm({ ...form, scannerRequired: e.target.checked })
+              }
+            />
+            Refuse Uploads While the Scanner Cannot Be Reached
+          </label>
           <div className="form-actions">
             <Button className="primary" busy={busy} onClick={() => void save()}>
               Save Settings

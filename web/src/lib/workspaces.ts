@@ -219,6 +219,7 @@ export const pageAreas = {
   // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
   // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
   Spaces: "Docs",
+  "Docs search": "Docs",
   "Docs trash": "Docs",
   "Docs settings": "Docs",
   // Artificial Intelligence (docs/AI.md). AI usage and AI evaluations moved
@@ -275,6 +276,7 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
   "Notification settings": "Settings",
+  "Docs search": "Search",
   "Docs trash": "Trash",
   "Docs settings": "Settings",
   "AI overview": "Overview",

@@ -13,6 +13,15 @@ export type DocsSettings = {
   maxPageImagesMb: number;
   maxSpaceImagesMb: number;
   autosaveSeconds: number;
+  searchLanguage: string;
+  tocMinHeadings: number;
+  fileTypes: string[];
+  maxFileMb: number;
+  svgImages: boolean;
+  optimiseImages: boolean;
+  maxImageWidth: number;
+  scannerAddress: string;
+  scannerRequired: boolean;
   version: number;
   updatedBy: string;
   updatedAt: string;
@@ -72,7 +81,119 @@ export type Page = {
   access: Access;
   breadcrumbs: Crumb[];
   hasDraft: boolean;
+  tags: string[] | null;
+  ownerId?: string;
+  ownerName?: string;
+  reviewBy?: string;
 };
+
+/** Attachment is an image or file stored with a page. */
+export type Attachment = {
+  id: string;
+  url: string;
+  name: string;
+  contentType: string;
+  kind: "image" | "file";
+  size: number;
+  width?: number;
+  height?: number;
+  optimised?: boolean;
+  scan: "none" | "clean" | "unscanned";
+  createdByName: string;
+  createdAt: string;
+};
+
+export type LinkedPage = {
+  pageId: string;
+  spaceKey: string;
+  spaceName: string;
+  title: string;
+  path: string;
+};
+
+export type BrokenLink = LinkedPage & { href: string };
+
+export type Alias = { path: string; createdAt?: string };
+
+export type TagCount = { tag: string; count: number };
+
+export type RecentSearch = {
+  query: string;
+  space: string;
+  tags: string[] | null;
+  searchedAt: string;
+};
+
+/** searchLanguages are the languages full-text search can stem words in. */
+export const searchLanguages: Record<string, string> = {
+  simple: "None (Exact Words)",
+  danish: "Danish",
+  dutch: "Dutch",
+  english: "English",
+  finnish: "Finnish",
+  french: "French",
+  german: "German",
+  italian: "Italian",
+  norwegian: "Norwegian",
+  portuguese: "Portuguese",
+  spanish: "Spanish",
+  swedish: "Swedish",
+};
+
+/** fileTypeChoices are the file types a page may hold, when settings allow. */
+export const fileTypeChoices = [
+  "pdf",
+  "txt",
+  "md",
+  "csv",
+  "json",
+  "log",
+  "zip",
+  "gz",
+  "7z",
+  "tar",
+  "docx",
+  "xlsx",
+  "pptx",
+  "odt",
+  "ods",
+  "odp",
+] as const;
+
+/** snippetParts splits a search snippet on its match marks (U+0002 starts
+ * a matched word, U+0003 ends it), for highlighting without markup. */
+export function snippetParts(snippet: string) {
+  const out: { text: string; match: boolean }[] = [];
+  let match = false;
+  let text = "";
+  for (const ch of snippet) {
+    if (ch === "\u0002" || ch === "\u0003") {
+      if (text) out.push({ text, match });
+      text = "";
+      match = ch === "\u0002";
+    } else text += ch;
+  }
+  if (text) out.push({ text, match });
+  return out;
+}
+
+/** cleanTag turns typed text into a tag as the server keeps it. */
+export function cleanTag(s: string) {
+  return s
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+}
+
+export function fileSize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
 
 export type Version = {
   revision: number;
@@ -125,6 +246,7 @@ export type SearchResult = {
   spaceName: string;
   title: string;
   path: string;
+  tags: string[] | null;
   snippet: string;
 };
 
@@ -249,6 +371,7 @@ export type LinkTarget =
   | { kind: "page"; path: string; heading: string }
   | { kind: "heading"; heading: string }
   | { kind: "app"; hash: string }
+  | { kind: "file"; href: string }
   | { kind: "blocked" };
 
 const attachmentRe =
@@ -280,6 +403,10 @@ export function linkTarget(href: string, from: string): LinkTarget {
   }
   if (/^[a-z][a-z0-9+.-]*:/i.test(h) || h.startsWith("//"))
     return { kind: "blocked" };
+  // A file stored with a page is downloaded, never opened as a page.
+  if (attachmentRe.test(h.split("?")[0]))
+    return { kind: "file", href: h.split("?")[0] };
+  if (h.startsWith("/api/")) return { kind: "blocked" };
   if (h.startsWith("#docs/")) return { kind: "app", hash: h };
   if (h.startsWith("#")) return { kind: "heading", heading: h.slice(1) };
   const [pathPart, anchor = ""] = h.split("#");

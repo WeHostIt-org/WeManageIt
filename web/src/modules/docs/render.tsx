@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ExternalLink, Info, Lightbulb, Link2 } from "lucide-react";
+import { ExternalLink, Info, Lightbulb, Link2, Paperclip } from "lucide-react";
 import { AlertTriangle, OctagonAlert, ShieldAlert } from "lucide-react";
 import {
   highlight,
@@ -98,6 +98,14 @@ function docsCtx(view: View): Ctx {
           );
         case "app":
           return <a href={t.hash}>{children}</a>;
+        case "file":
+          return (
+            <a href={t.href} download className="docs-file-link">
+              <Paperclip size={13} aria-hidden="true" />
+              {children}
+              <span className="sr-only">(file download)</span>
+            </a>
+          );
         default:
           return <span className="docs-blocked-link">{children}</span>;
       }

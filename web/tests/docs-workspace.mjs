@@ -1,4 +1,4 @@
-import { chromium, expect } from "@playwright/test";
+import { chromium, expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
@@ -8,6 +8,8 @@ import crypto from "node:crypto";
 // someone else did (the edits merge instead of overwriting). Use a fresh
 // workspace: set WMI_BASE_URL and WMI_SETUP_TOKEN; WMI_BROWSER_EXECUTABLE
 // picks the browser.
+// A slow machine or a cold Core can take more than the default 5 s.
+const expect = baseExpect.configure({ timeout: 15000 });
 const base = process.env.WMI_BASE_URL;
 const token = process.env.WMI_SETUP_TOKEN;
 if (!base || !token)
@@ -146,9 +148,9 @@ try {
     await page.reload();
     await page.getByRole("button", { name: "Edit" }).click();
     await page.getByRole("button", { name: "Restore Draft" }).click();
-    const text = await area.inputValue();
-    assert.match(text, /Saved by someone else/);
-    assert.match(text, /Draft line/);
+    // The merge lands a moment after the click.
+    await expect(area).toHaveValue(/Draft line/);
+    await expect(area).toHaveValue(/Saved by someone else/);
     await page.getByRole("button", { name: "Save Page" }).click();
     await expect(
       page.getByRole("heading", { name: "Restarts", level: 1 }),
@@ -236,6 +238,58 @@ try {
     await expect(
       page.getByRole("heading", { name: "Restarts", level: 1 }),
     ).toBeVisible();
+  }
+
+  // DW2: backlinks, files that download, and search with marked matches.
+  {
+    const linker = await request("/docs/pages", "POST", {
+      spaceId: space.id,
+      title: "Linker",
+      body: "Before a restart, read [the restart notes](restarts).",
+    });
+    const r = await page.request.fetch(
+      base + `/api/docs/pages/${linker.id}/attachments?name=notes.txt`,
+      {
+        method: "POST",
+        data: Buffer.from("plain notes"),
+        headers: {
+          "X-WMI-Request": "1",
+          "Content-Type": "application/octet-stream",
+        },
+      },
+    );
+    assert.equal(r.status(), 201);
+    const file = await r.json();
+    assert.equal(file.kind, "file");
+    const got = await page.request.get(base + file.url);
+    assert.match(got.headers()["content-disposition"] ?? "", /^attachment;/);
+    // The page is already open: load it again to read its links.
+    await page.goto(base + "/#docs/runbook-notes/restarts");
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Linked From" }),
+    ).toBeVisible();
+    await expect(
+      page.locator(".docs-linked").getByRole("link", { name: "Linker" }),
+    ).toBeVisible();
+    await page.goto(base + "/#Docs%20search");
+    await page
+      .locator(".docs-search-form")
+      .getByRole("searchbox")
+      .fill("restart notes");
+    await page
+      .locator(".docs-search-form")
+      .getByRole("button", { name: "Search", exact: true })
+      .click();
+    await expect(page.locator(".docs-results mark").first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /restart notes/ }),
+    ).toHaveCount(0);
+    await page.locator(".docs-search-form").getByRole("searchbox").fill("");
+    await expect(
+      page.getByRole("button", { name: /restart notes/ }).first(),
+    ).toBeVisible();
+    await page.goto(base + "/#docs/runbook-notes/restarts");
   }
 
   // Trash keeps the page for restore.

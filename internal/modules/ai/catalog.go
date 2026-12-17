@@ -186,6 +186,7 @@ var pages = []Node{
 	{"observe/snapshots", "Snapshots"},
 	{"observe/grafana-migration", "Grafana migration"},
 	{"docs/spaces", "Spaces"},
+	{"docs/docs-search", "Docs search"},
 	{"docs/docs-trash", "Docs trash"},
 	{"docs/docs-settings", "Docs settings"},
 	{"ai/ai-overview", "AI overview"},
