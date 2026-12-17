@@ -19,11 +19,14 @@ import (
 	"wemanageit/internal/platform/tenant"
 )
 
-// RunApprovalRequest opens the Approval to start a run.
+// RunApprovalRequest opens the Approval to start a run. It carries no
+// plan name or reason: the Approval shows only RunApprovalTitle and
+// ApprovalDescription, and the approver reads the run once Recovery
+// checked they may see it.
 type RunApprovalRequest struct {
-	RunID, PlanName, Reason string
-	Groups                  []string
-	StartedBy               platform.User
+	RunID     string
+	Groups    []string
+	StartedBy platform.User
 }
 
 // RunPreview is what starting a plan's published version involves, for
@@ -49,6 +52,19 @@ type RunPreview struct {
 	ActiveRun    string   `json:"activeRun"`
 	Environments []string `json:"environments"`
 	CanRun       bool     `json:"canRun"`
+	// Restores names the backup each restore step will restore, chosen now
+	// and kept for every attempt; starting must name the same ones.
+	Restores []RestoreChoice `json:"restores"`
+}
+
+// RestoreChoice is the backup a restore step restores.
+type RestoreChoice struct {
+	StepID   string `json:"stepId"`
+	Title    string `json:"title"`
+	Snapshot string `json:"snapshot"`
+	Label    string `json:"label"`
+	// Problem says why no backup can be chosen.
+	Problem string `json:"problem,omitempty"`
 }
 
 // DestructiveStep is a step that replaces something.
@@ -73,6 +89,9 @@ type StartInput struct {
 	// BreakGlass starts the run during a Change Calendar freeze and
 	// without its Approval.
 	BreakGlass bool `json:"breakGlass"`
+	// Snapshots are the backups the preview chose, by restore step; a
+	// newer choice answers 409.
+	Snapshots map[string]string `json:"snapshots"`
 }
 
 // RunSummary is a run in the list.
@@ -82,6 +101,7 @@ type RunSummary struct {
 	PlanName    string     `json:"planName"`
 	PlanVersion int        `json:"planVersion"`
 	State       string     `json:"state"`
+	Mode        string     `json:"mode"`
 	Environment string     `json:"environment"`
 	Reason      string     `json:"reason"`
 	BreakGlass  bool       `json:"breakGlass"`
@@ -122,6 +142,14 @@ type RunStep struct {
 	Instructions string `json:"instructions"`
 	// CanComplete says the person may complete this manual step.
 	CanComplete bool `json:"canComplete"`
+	// SkipBy says who skipped it: engine (something it waits for did not
+	// succeed), condition or person.
+	SkipBy string `json:"skipBy"`
+	// Snapshot names the backup a restore step restores.
+	Snapshot string `json:"snapshot"`
+	// StillRunning says work the step started could not be stopped and may
+	// still run.
+	StillRunning bool `json:"stillRunning"`
 }
 
 // RunEvent is one entry of a run's record.
@@ -238,14 +266,23 @@ func (m *Module) runnable() map[string]bool {
 
 // mayBreakGlass reports whether the request's person may start a run
 // during a freeze and without its Approval.
+// Break-glass needs an administrator, or both the Change Calendar override
+// and the Recovery approval right.
 func (m *Module) mayBreakGlass(r *http.Request) bool {
 	if isAdmin(r) {
 		return true
 	}
-	return m.HasRight != nil && m.HasRight(r.Context(), platform.CurrentUser(r).ID, RightBreakGlass)
+	id := platform.CurrentUser(r).ID
+	return m.HasRight != nil && m.HasRight(r.Context(), id, RightBreakGlass) && m.HasRight(r.Context(), id, RightApprove)
 }
 
-// published reads a plan's published version and its hash.
+// errTampered is a published version whose stored definition no longer
+// matches the hash Core signed when it was published.
+var errTampered = errors.New("tampered")
+
+// published reads a plan's published version and its hash, checked
+// against the hash Core signed when it was published. A version published
+// before versions were signed is signed the first time it is read.
 func (m *Module) published(ctx context.Context, t int64, p Plan) (Definition, string, error) {
 	d, ok, err := m.definitionOf(ctx, t, p, strconv.Itoa(p.PublishedVersion))
 	if err != nil {
@@ -254,7 +291,59 @@ func (m *Module) published(ctx context.Context, t int64, p Plan) (Definition, st
 	if !ok {
 		return d, "", errors.New("missing version")
 	}
-	return d, definitionHash(d), nil
+	hash := definitionHash(d)
+	var stored, sig string
+	if err := m.DB.QueryRow(ctx, `SELECT definition_hash,signature FROM recovery_plan_versions WHERE tenant_id=$1 AND plan_id::text=$2 AND version=$3`,
+		t, p.ID, p.PublishedVersion).Scan(&stored, &sig); err != nil {
+		return d, "", err
+	}
+	if stored == "" {
+		if _, err := m.DB.Exec(ctx, `UPDATE recovery_plan_versions SET definition_hash=$4,signature=$5 WHERE tenant_id=$1 AND plan_id::text=$2 AND version=$3 AND definition_hash=''`,
+			t, p.ID, p.PublishedVersion, hash, m.signVersion(p.ID, p.PublishedVersion, hash)); err != nil {
+			return d, "", err
+		}
+		return d, hash, nil
+	}
+	if stored != hash || !m.verifyVersion(p.ID, p.PublishedVersion, stored, sig) {
+		return d, "", errTampered
+	}
+	return d, hash, nil
+}
+
+// sealVersion is the hash and signature a version gets when published.
+func (m *Module) sealVersion(planID string, version int, raw []byte) (string, string) {
+	d, err := decodeDefinition(raw)
+	if err != nil {
+		return "", ""
+	}
+	hash := definitionHash(d)
+	return hash, m.signVersion(planID, version, hash)
+}
+
+// restoreChoices chooses, as the person, the backup each restore step of
+// the definition restores.
+func (m *Module) restoreChoices(ctx context.Context, u platform.User, d Definition) []RestoreChoice {
+	out := []RestoreChoice{}
+	for _, p := range d.steps() {
+		s := p.Step
+		if s.Type != StepRestore {
+			continue
+		}
+		c := RestoreChoice{StepID: s.ID, Title: s.Title}
+		switch {
+		case m.Snapshot == nil:
+			c.Problem = "Backups are not available in this edition"
+		default:
+			id, label, err := m.Snapshot(ctx, u, s.Backup)
+			if err != nil || id == "" {
+				c.Problem = "The backup policy has no snapshot to restore"
+			} else {
+				c.Snapshot, c.Label = id, label
+			}
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 // targets are the Servers a definition acts on.
@@ -332,7 +421,7 @@ func (m *Module) runPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	out := RunPreview{Destructive: []DestructiveStep{}, Problems: []string{}, Environments: []string{}, CanRun: m.may(r, RightRun), CanBreakGlass: m.mayBreakGlass(r)}
+	out := RunPreview{Destructive: []DestructiveStep{}, Problems: []string{}, Environments: []string{}, Restores: []RestoreChoice{}, CanRun: m.may(r, RightRun), CanBreakGlass: m.mayBreakGlass(r)}
 	switch {
 	case p.Archived:
 		out.Problems = append(out.Problems, "Restore the plan before running it")
@@ -341,12 +430,30 @@ func (m *Module) runPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	if p.PublishedVersion > 0 {
 		d, hash, err := m.published(ctx, pc.t, p)
+		if errors.Is(err, errTampered) {
+			out.Problems = append(out.Problems, "The published version no longer matches what was published: it was changed in the database, so it cannot run")
+			platform.JSON(w, 200, out)
+			return
+		}
 		if err != nil {
 			platform.Error(w, 500, "Could not load the plan")
 			return
 		}
+		out.Restores = m.restoreChoices(ctx, pc.u, d)
+		for _, c := range out.Restores {
+			if c.Problem != "" {
+				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
+			}
+		}
 		out.Version, out.Hash = p.PublishedVersion, hash
 		out.Destructive = destructiveSteps(d)
+		for i, ds := range out.Destructive {
+			for _, c := range out.Restores {
+				if c.StepID == ds.StepID && c.Label != "" {
+					out.Destructive[i].Replaces += ". It restores the backup " + c.Label
+				}
+			}
+		}
 		if len(out.Destructive) > 0 {
 			out.Confirm = p.Name
 		}
@@ -405,6 +512,10 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d, hash, err := m.published(ctx, pc.t, p)
+	if errors.Is(err, errTampered) {
+		platform.Error(w, 409, "The published version no longer matches what was published: it was changed in the database, so it cannot run")
+		return
+	}
 	if err != nil {
 		platform.Error(w, 500, "Could not start the run")
 		return
@@ -425,8 +536,22 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.BreakGlass && !m.mayBreakGlass(r) {
-		platform.Error(w, 403, "Break-glass needs an administrator or the Change Calendar override right")
+		platform.Error(w, 403, "Break-glass needs an administrator, or the Change Calendar override right with the Recovery approval right")
 		return
+	}
+	// Each restore restores the backup the person saw, the same for every
+	// attempt.
+	snapshots := map[string]RestoreChoice{}
+	for _, c := range m.restoreChoices(ctx, pc.u, d) {
+		if c.Problem != "" {
+			platform.Error(w, 400, c.Title+": "+c.Problem)
+			return
+		}
+		if in.Snapshots[c.StepID] != c.Snapshot {
+			platform.Error(w, 409, "A different backup would be restored than the one you reviewed; review the run again")
+			return
+		}
+		snapshots[c.StepID] = c
 	}
 	s, err := m.settings(ctx, m.DB, pc.t)
 	if err != nil {
@@ -468,13 +593,26 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not start the run")
 		return
 	}
+	// The plan is locked until the run is recorded: archiving it or
+	// publishing a newer version waits, and what was read is checked again.
+	var archived bool
+	var published int
+	if err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL,published_version FROM recovery_plans WHERE tenant_id=$1 AND id::text=$2 FOR SHARE`, pc.t, p.ID).Scan(&archived, &published); err != nil {
+		platform.Error(w, 500, "Could not start the run")
+		return
+	}
+	if archived || published != p.PublishedVersion {
+		platform.Error(w, 409, "The plan changed since you opened it; review it and start again")
+		return
+	}
 	var active int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_runs WHERE tenant_id=$1 AND state=ANY($2)`, pc.t, activeRunStates).Scan(&active); err != nil {
 		platform.Error(w, 500, "Could not start the run")
 		return
 	}
 	if active >= s.MaxActiveRuns {
-		platform.Error(w, 409, fmt.Sprintf("%d runs are active, the most the Recovery settings allow", active))
+		// The count covers runs the person may not see, so it is not told.
+		platform.Error(w, 409, "As many runs are active as the Recovery settings allow; start this one when one of them ends")
 		return
 	}
 	var started *time.Time
@@ -496,8 +634,9 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, st := range d.Stages {
 		for j, step := range st.Steps {
-			if _, err := tx.Exec(ctx, `INSERT INTO recovery_run_steps(tenant_id,run_id,step_id,stage_index,step_index,type,rollback,state) VALUES($1,$2,$3,$4,$5,$6,$7,'pending')`,
-				pc.t, id, step.ID, i, j, step.Type, st.Rollback); err != nil {
+			c := snapshots[step.ID]
+			if _, err := tx.Exec(ctx, `INSERT INTO recovery_run_steps(tenant_id,run_id,step_id,stage_index,step_index,type,rollback,state,snapshot,snapshot_label) VALUES($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9)`,
+				pc.t, id, step.ID, i, j, step.Type, st.Rollback, c.Snapshot, c.Label); err != nil {
 				platform.Error(w, 500, "Could not start the run")
 				return
 			}
@@ -526,13 +665,11 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 	code := 201
 	if approval {
 		code = 202
-		aid, err := m.OpenRunApproval(ctx, RunApprovalRequest{RunID: id, PlanName: p.Name, Reason: in.Reason, Groups: s.ApprovalGroups, StartedBy: pc.u})
-		if err != nil {
-			_ = m.finishRun(ctx, pc.t, runRow{ID: id, StartedBy: pc.u.Username, StartedByID: pc.u.ID}, []string{runApproval}, runRejected, "Could not ask for the Approval to start the run")
-			platform.Error(w, 500, "Could not ask for the Approval to start the run")
-			return
+		// The run is recorded first: if asking fails or Core stops here, the
+		// engine asks again for a run that waits without an Approval.
+		if aid, err := m.OpenRunApproval(ctx, RunApprovalRequest{RunID: id, Groups: s.ApprovalGroups, StartedBy: pc.u}); err == nil {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET approval_id=$3 WHERE tenant_id=$1 AND id::text=$2 AND approval_id IS NULL`, pc.t, id, aid)
 		}
-		_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET approval_id=$3 WHERE tenant_id=$1 AND id::text=$2`, pc.t, id, aid)
 	} else {
 		m.notify(ctx, pc.t, Notice{Type: "recovery.run.started", Title: "A recovery run started", Body: "Open the run to follow it", RunID: id})
 	}
@@ -579,45 +716,68 @@ func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	active := q.Get("active") == "true"
 	ctx := r.Context()
+	hidden, err := m.hiddenRefs(ctx, pc)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the runs")
+		return
+	}
+	// Runs the person may not see are left out by the query itself, so
+	// pages and counts never include them.
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.plan_id::text,r.plan_name,r.plan_version,r.state,r.mode,r.environment,r.reason,r.break_glass,r.started_by,r.created_at,r.started_at,r.finished_at,
+ (SELECT count(*) FROM recovery_run_steps s WHERE s.tenant_id=r.tenant_id AND s.run_id=r.id AND NOT s.rollback),
+ (SELECT count(*) FROM recovery_run_steps s WHERE s.tenant_id=r.tenant_id AND s.run_id=r.id AND NOT s.rollback AND s.state='succeeded')
+ FROM recovery_runs r WHERE r.tenant_id=$1 AND ($2='' OR r.plan_id::text=$2) AND (NOT $3 OR r.state=ANY($4)) AND (r.created_at,r.id::text)<($5,$6)
+ AND NOT (r.refs && $7::text[])
+ ORDER BY r.created_at DESC,r.id::text DESC LIMIT $8`, pc.t, plan, active, activeRunStates, afterAt, afterID, hidden, limit+1)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the runs")
+		return
+	}
+	defer rows.Close()
 	out := []RunSummary{}
 	next := ""
-	for len(out) < limit {
-		rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.plan_id::text,r.plan_name,r.plan_version,r.state,r.environment,r.reason,r.break_glass,r.started_by,r.created_at,r.started_at,r.finished_at,r.refs,
- (SELECT count(*) FROM recovery_run_steps s WHERE s.tenant_id=r.tenant_id AND s.run_id=r.id AND NOT s.rollback),
- (SELECT count(*) FROM recovery_run_steps s WHERE s.tenant_id=r.tenant_id AND s.run_id=r.id AND NOT s.rollback AND s.state IN ('succeeded','skipped'))
- FROM recovery_runs r WHERE r.tenant_id=$1 AND ($2='' OR r.plan_id::text=$2) AND (NOT $3 OR r.state=ANY($4)) AND (r.created_at,r.id::text)<($5,$6)
- ORDER BY r.created_at DESC,r.id::text DESC LIMIT 200`, pc.t, plan, active, activeRunStates, afterAt, afterID)
-		if err != nil {
+	for rows.Next() {
+		var s RunSummary
+		if err := rows.Scan(&s.ID, &s.PlanID, &s.PlanName, &s.PlanVersion, &s.State, &s.Mode, &s.Environment, &s.Reason, &s.BreakGlass, &s.StartedBy, &s.CreatedAt, &s.StartedAt,
+			&s.FinishedAt, &s.Steps, &s.Done); err != nil {
 			platform.Error(w, 500, "Could not load the runs")
 			return
 		}
-		batch := 0
-		for rows.Next() {
-			batch++
-			var s RunSummary
-			var refs []string
-			if err := rows.Scan(&s.ID, &s.PlanID, &s.PlanName, &s.PlanVersion, &s.State, &s.Environment, &s.Reason, &s.BreakGlass, &s.StartedBy, &s.CreatedAt, &s.StartedAt,
-				&s.FinishedAt, &refs, &s.Steps, &s.Done); err != nil {
-				rows.Close()
-				platform.Error(w, 500, "Could not load the runs")
-				return
-			}
-			afterAt, afterID = s.CreatedAt, s.ID
-			if len(out) >= limit || !pc.rs.visibleRefs(refsFrom(refs)) {
-				continue
-			}
-			out = append(out, s)
-			next = base64.RawURLEncoding.EncodeToString([]byte(s.CreatedAt.Format(time.RFC3339Nano) + "|" + s.ID))
-		}
-		rows.Close()
-		if batch < 200 {
-			if len(out) < limit {
-				next = ""
-			}
+		if len(out) == limit {
+			last := out[len(out)-1]
+			next = base64.RawURLEncoding.EncodeToString([]byte(last.CreatedAt.Format(time.RFC3339Nano) + "|" + last.ID))
 			break
 		}
+		out = append(out, s)
+	}
+	if rows.Err() != nil {
+		platform.Error(w, 500, "Could not load the runs")
+		return
 	}
 	platform.JSON(w, 200, map[string]any{"runs": out, "next": next, "canRun": m.may(r, RightRun)})
+}
+
+// hiddenRefs are the references of the tenant's runs the person may not
+// see: a run naming any of them is hidden from them.
+func (m *Module) hiddenRefs(ctx context.Context, pc planContext) ([]string, error) {
+	hidden := []string{}
+	if pc.rs.see.Admin {
+		return hidden, nil
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT unnest(refs) FROM recovery_runs WHERE tenant_id=$1`, pc.t)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		if !pc.rs.visibleRefs(refsFrom([]string{k})) {
+			hidden = append(hidden, k)
+		}
+	}
+	return hidden, nil
 }
 
 // errHidden is a run the person may not see: it answers as not found.
@@ -629,9 +789,9 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	var run Run
 	var raw, vals []byte
 	var refs []string
-	err := m.DB.QueryRow(ctx, `SELECT id::text,plan_id::text,plan_name,plan_version,state,environment,reason,break_glass,started_by,created_at,started_at,finished_at,
+	err := m.DB.QueryRow(ctx, `SELECT id::text,plan_id::text,plan_name,plan_version,state,mode,environment,reason,break_glass,started_by,created_at,started_at,finished_at,
  definition,vals,refs,outcome,COALESCE(approval_id::text,''),version FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, pc.t, id).Scan(
-		&run.ID, &run.PlanID, &run.PlanName, &run.PlanVersion, &run.State, &run.Environment, &run.Reason, &run.BreakGlass, &run.StartedBy, &run.CreatedAt,
+		&run.ID, &run.PlanID, &run.PlanName, &run.PlanVersion, &run.State, &run.Mode, &run.Environment, &run.Reason, &run.BreakGlass, &run.StartedBy, &run.CreatedAt,
 		&run.StartedAt, &run.FinishedAt, &raw, &vals, &refs, &run.Outcome, &run.ApprovalID, &run.Version)
 	if err != nil {
 		return run, err
@@ -669,7 +829,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		rs := RunStep{StepID: s.ID, Title: s.Title, Type: s.Type, Stage: d.Stages[p.Stage].Name, StageIndex: p.Stage, Rollback: row.Rollback, State: row.State,
 			Attempt: row.Attempt, Tries: 1 + s.Retries, Owner: owner, Optional: s.Optional, Destructive: s.IsDestructive(), Replaces: s.Replaces, Message: row.Message,
 			Link: row.Link, DoneBy: row.DoneBy, StartedAt: row.StartedAt, FinishedAt: row.FinishedAt, Deadline: row.Deadline, NotBefore: row.NotBefore,
-			DependsOn: s.DependsOn, Evidence: row.Evidence}
+			DependsOn: s.DependsOn, Evidence: row.Evidence, SkipBy: row.SkipBy, Snapshot: row.SnapLabel, StillRunning: row.LooseRef != ""}
 		if rs.DependsOn == nil {
 			rs.DependsOn = []string{}
 		}
@@ -682,7 +842,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 		run.Steps = append(run.Steps, rs)
 		if !row.Rollback {
 			run.RunSummary.Steps++
-			if row.State == stSucceeded || row.State == stSkipped {
+			if row.State == stSucceeded {
 				run.Done++
 			}
 		}
@@ -702,7 +862,7 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	}
 	evRows.Close()
 	slices.Reverse(run.Events)
-	run.Next = nextAction(run.State, d, byID, run.HasRollback)
+	run.Next = nextAction(run.State, run.Mode, d, byID, run.HasRollback)
 	objs, err := m.objectives(ctx, pc.t)
 	if err != nil {
 		return run, err
@@ -725,7 +885,8 @@ func mayComplete(admin, canAct bool, username, owner string) bool {
 }
 
 // nextAction is the one clear next thing to do on a run.
-func nextAction(state string, d Definition, rows map[string]*stepRow, hasRollback bool) NextAction {
+func nextAction(state, mode string, d Definition, rows map[string]*stepRow, hasRollback bool) NextAction {
+	rollback := mode == modeRollback
 	title := map[string]string{}
 	owner := map[string]string{}
 	optional := map[string]bool{}
@@ -744,45 +905,67 @@ func nextAction(state string, d Definition, rows map[string]*stepRow, hasRollbac
 		}
 		return ""
 	}
+	loose := find(func(r *stepRow) bool { return r.LooseRef != "" })
+	canRollBack := hasRollback && !rollback && loose == "" && find(func(r *stepRow) bool { return slices.Contains(activeStepStates, r.State) }) == ""
 	switch state {
 	case runApproval:
 		return NextAction{Kind: "approval", Text: "Waiting for the Approval to start the run"}
 	case runPaused:
+		if rollback {
+			return NextAction{Kind: "resume", Text: "The rollback is paused: resume it to start the next rollback steps"}
+		}
 		return NextAction{Kind: "resume", Text: "The run is paused: resume it to start the next steps"}
 	case runSucceeded:
-		return NextAction{Kind: "none", Text: "Nothing to do: every step finished. Review the timeline"}
+		return NextAction{Kind: "none", Text: "Nothing to do: every step succeeded or was skipped on purpose. Review the timeline"}
+	case runSkipped:
+		if canRollBack {
+			return NextAction{Kind: "rollback", Text: "The run finished, but not every step ran: review the skipped steps, then roll back if needed"}
+		}
+		return NextAction{Kind: "none", Text: "The run finished, but not every step ran: review the skipped steps"}
 	case runRolledBack:
 		return NextAction{Kind: "none", Text: "Nothing to do: the rollback finished. Review the timeline"}
 	case runRejected:
 		return NextAction{Kind: "none", Text: "The run did not start: its Approval was not given"}
 	case runCancelled, runFailed:
-		if hasRollback && find(func(r *stepRow) bool { return r.Rollback && r.State != stPending }) == "" {
+		if loose != "" {
+			return NextAction{Kind: "wait", StepID: loose, Text: "Wait: " + title[loose] + " started work that could not be stopped and may still be running"}
+		}
+		if canRollBack && find(func(r *stepRow) bool { return r.Rollback && r.State != stPending }) == "" {
 			return NextAction{Kind: "rollback", Text: "Review what already ran, then roll back if needed"}
 		}
 		return NextAction{Kind: "none", Text: "The run is over. Review the timeline"}
 	}
-	if id := find(func(r *stepRow) bool { return r.State == stDecision }); id != "" {
+	ofMode := func(match func(r *stepRow) bool) func(r *stepRow) bool {
+		return func(r *stepRow) bool { return r.Rollback == rollback && match(r) }
+	}
+	if id := find(ofMode(func(r *stepRow) bool { return r.State == stDecision })); id != "" {
 		return NextAction{Kind: "decide", StepID: id, Text: "Check whether " + title[id] + " ran, then mark it done, run it again or mark it failed"}
 	}
-	if id := find(func(r *stepRow) bool { return (r.State == stFailed || r.State == stCancelled) && !optional[r.StepID] }); id != "" {
+	if id := find(ofMode(func(r *stepRow) bool { return (r.State == stFailed || r.State == stCancelled) && !optional[r.StepID] })); id != "" {
+		if rollback {
+			return NextAction{Kind: "retry", StepID: id, Text: "Rollback step " + title[id] + " failed: retry it, skip it with a reason, or cancel the run"}
+		}
 		return NextAction{Kind: "retry", StepID: id, Text: title[id] + " failed: retry it, skip it with a reason, or cancel the run"}
 	}
-	if id := find(func(r *stepRow) bool { return r.State == stWaiting && r.RefKind == "person" }); id != "" {
+	if id := find(ofMode(func(r *stepRow) bool { return r.State == stWaiting && r.RefKind == "person" })); id != "" {
 		who := owner[id]
 		if who == "" {
 			who = "Someone who runs the plan"
 		}
 		return NextAction{Kind: "complete", StepID: id, Text: who + " completes " + title[id]}
 	}
-	if id := find(func(r *stepRow) bool { return r.State == stRunning || r.State == stStarting || r.State == stWaiting }); id != "" {
+	if id := find(func(r *stepRow) bool { return slices.Contains(activeStepStates, r.State) }); id != "" {
 		return NextAction{Kind: "wait", StepID: id, Text: "Wait: " + title[id] + " is under way"}
+	}
+	if rollback {
+		return NextAction{Kind: "wait", Text: "Wait: the next rollback steps start shortly"}
 	}
 	return NextAction{Kind: "wait", Text: "Wait: the next steps start shortly"}
 }
 
 // measure works out a run's times against the services' RTOs: a service
 // is back when the last step naming it finished, if every such step
-// succeeded or was skipped.
+// succeeded. A skipped step never counts as the service being back.
 func measure(d Definition, rows map[string]*stepRow, objs map[string]Objective, services map[string]ServiceFacts, started, finished *time.Time, now time.Time) Measured {
 	out := Measured{Services: []ServiceTime{}}
 	if started == nil {
@@ -814,7 +997,7 @@ func measure(d Definition, rows map[string]*stepRow, objs map[string]Objective, 
 				order = append(order, s.Service)
 			}
 			r := rows[s.ID]
-			if r == nil || r.State != stSucceeded && r.State != stSkipped {
+			if r == nil || r.State != stSucceeded {
 				a.done = false
 				continue
 			}
@@ -931,15 +1114,15 @@ func (m *Module) respondRun(w http.ResponseWriter, r *http.Request, pc planConte
 }
 
 func (m *Module) pauseRun(w http.ResponseWriter, r *http.Request) {
-	m.runTransition(w, r, []string{runRunning, runAttention, runRollback}, runPaused, "run.paused", "Paused: no new step starts; running steps finish")
+	m.runTransition(w, r, []string{runRunning, runAttention}, runPaused, "run.paused", "Paused: no new step starts; running steps finish")
 }
 
 func (m *Module) resumeRun(w http.ResponseWriter, r *http.Request) {
-	m.runTransition(w, r, []string{runPaused}, "", "run.resumed", "Resumed")
+	m.runTransition(w, r, []string{runPaused}, runRunning, "run.resumed", "Resumed")
 }
 
-// runTransition pauses or resumes a run. Resuming goes back to the
-// rollback when one had begun.
+// runTransition pauses or resumes a run. The run's mode (forward or
+// rollback) is stored on it, so resuming goes on in the same mode.
 func (m *Module) runTransition(w http.ResponseWriter, r *http.Request, from []string, to, action, message string) {
 	if !m.may(r, RightRun) {
 		platform.Error(w, 403, "Working recovery runs needs the Recovery run right")
@@ -961,27 +1144,35 @@ func (m *Module) runTransition(w http.ResponseWriter, r *http.Request, from []st
 	ctx := r.Context()
 	defer tx.Rollback(ctx)
 	if !slices.Contains(from, run.State) {
-		platform.Error(w, 409, "The run is "+strings.ReplaceAll(run.State, "_", " ")+"; it cannot be "+strings.TrimPrefix(action, "run."))
+		platform.Error(w, 409, "The run is "+runStateWords(run.State)+"; it cannot be "+strings.TrimPrefix(action, "run."))
 		return
-	}
-	if to == "" {
-		to = runRunning
-		var n int
-		_ = tx.QueryRow(ctx, `SELECT count(*) FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND rollback AND state<>'pending'`, pc.t, run.ID).Scan(&n)
-		if n > 0 {
-			to = runRollback
-		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$3 WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID, to); err != nil {
 		platform.Error(w, 500, "Could not change the run")
 		return
 	}
-	if note := strings.TrimSpace(in.Reason); note != "" {
+	if run.rollback() {
+		message = strings.Replace(message, "Paused", "Rollback paused", 1)
+		message = strings.Replace(message, "Resumed", "Rollback resumed", 1)
+	}
+	if note := strings.TrimSpace(in.Reason); note != "" && !secretLike(note) {
 		message += ". " + note
 	}
-	if m.finishAction(w, r, tx, pc, run, action, "", message, nil) {
+	if m.finishAction(w, r, tx, pc, run, action, "", message, map[string]any{"mode": run.Mode}) {
 		m.respondRun(w, r, pc, run.ID)
 	}
+}
+
+// busySteps lists the steps of a run whose work may still be under way:
+// running now, or started and could not be stopped.
+func busySteps(list []*stepRow) []string {
+	out := []string{}
+	for _, row := range list {
+		if slices.Contains(activeStepStates, row.State) || row.LooseRef != "" {
+			out = append(out, row.StepID)
+		}
+	}
+	return out
 }
 
 func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
@@ -1018,60 +1209,47 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not cancel the run")
 		return
 	}
-	steps := map[string]Step{}
-	for _, p := range run.def.steps() {
-		steps[p.Step.ID] = p.Step
-	}
-	rollingBack := run.State == runRollback
+	steps := stepsOf(run.def)
 	report := CancelReport{State: runCancelled, Done: []StepNote{}, Stopped: []StepNote{}, NotStarted: []StepNote{}}
 	for _, p := range run.def.steps() {
-		if run.def.Stages[p.Stage].Rollback {
+		if run.def.Stages[p.Stage].Rollback && !run.rollback() {
 			report.Rollback = true
 		}
 	}
-	type stop struct {
-		step Step
-		ref  string
-	}
-	stops := []stop{}
 	now := m.now()
+	// Every step whose work may be under way is stopped, in either mode;
+	// a new fence keeps a start that is still in flight from writing.
+	stops, err := stopActive(ctx, tx, pc.t, run, now, "Not started: the run was cancelled")
+	if err != nil {
+		platform.Error(w, 500, "Could not cancel the run")
+		return
+	}
+	stoppedNow := map[string]string{}
+	for _, s := range stops {
+		stoppedNow[s.Step] = s.State
+	}
 	for _, row := range list {
 		s := steps[row.StepID]
-		if row.Rollback != rollingBack {
-			continue
-		}
-		switch row.State {
-		case stSucceeded:
+		switch state, hit := stoppedNow[row.StepID]; {
+		case hit && state == stStarting:
+			report.Stopped = append(report.Stopped, StepNote{s.ID, s.Title, "Was starting: it may have started; if it did, it is asked to stop"})
+		case hit && state == stRunning:
+			report.Stopped = append(report.Stopped, StepNote{s.ID, s.Title, "Asked to stop; it may have partly run"})
+		case hit && state == stWaiting:
+			report.Stopped = append(report.Stopped, StepNote{s.ID, s.Title, "Was waiting; stopped"})
+		case hit:
+			report.NotStarted = append(report.NotStarted, StepNote{s.ID, s.Title, "Not started"})
+		case row.State == stSucceeded:
 			note := "Finished; cancelling does not undo it"
 			if s.IsDestructive() {
 				note = "Finished and replaced data; cancelling cannot undo it"
 			}
 			report.Done = append(report.Done, StepNote{s.ID, s.Title, note})
-		case stStarting, stRunning, stWaiting:
-			if row.State == stRunning && row.Ref != "" {
-				stops = append(stops, stop{s, row.Ref})
-			}
-			note := "Asked to stop; it may have partly run"
-			if row.State == stWaiting {
-				note = "Was waiting; stopped"
-			}
-			report.Stopped = append(report.Stopped, StepNote{s.ID, s.Title, note})
-			if _, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state='cancelled',fence=fence+1,lease_until=NULL,finished_at=$4,message=$5 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`,
-				pc.t, run.ID, row.StepID, now, note); err != nil {
-				platform.Error(w, 500, "Could not cancel the run")
-				return
-			}
-		case stPending, stDecision:
-			report.NotStarted = append(report.NotStarted, StepNote{s.ID, s.Title, "Not started"})
-			if _, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state='cancelled',fence=fence+1,finished_at=$4,message='Not started: the run was cancelled' WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`,
-				pc.t, run.ID, row.StepID, now); err != nil {
-				platform.Error(w, 500, "Could not cancel the run")
-				return
-			}
+		case row.LooseRef != "":
+			report.Stopped = append(report.Stopped, StepNote{s.ID, s.Title, "Started work earlier that could not be stopped; it may still be running"})
 		}
 	}
-	final := runCancelled
-	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$3,finished_at=$4,outcome=$5 WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID, final, now, "Cancelled by "+pc.u.Username+": "+in.Reason); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$3,finished_at=$4,outcome=$5 WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID, runCancelled, now, "Cancelled by "+pc.u.Username+": "+in.Reason); err != nil {
 		platform.Error(w, 500, "Could not cancel the run")
 		return
 	}
@@ -1080,11 +1258,11 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Stopping the work is asked for after the cancel is recorded, outside
-	// the transaction.
-	u, _ := m.runner(ctx, run)
-	for _, s := range stops {
-		if ex := m.Executors[s.step.Type]; ex != nil {
-			ex.Cancel(ctx, Work{RunID: run.ID, StepID: s.step.ID, Step: s.step, User: u}, s.ref)
+	// the transaction, and the report says what it achieved.
+	results := m.stopWork(ctx, pc.t, run, stops)
+	for i, n := range report.Stopped {
+		if res, ok := results[n.StepID]; ok && !res.Stopped {
+			report.Stopped[i].Note = "Asked to stop, but it could not be stopped (" + res.Message + "); it may still be running"
 		}
 	}
 	if run.State == runApproval && m.CancelRunApproval != nil {
@@ -1124,21 +1302,27 @@ func (m *Module) rollbackRun(w http.ResponseWriter, r *http.Request) {
 			destructive = destructive || s.IsDestructive()
 		}
 	}
+	_, list, err := loadSteps(ctx, tx, pc.t, run.ID)
+	if err != nil {
+		platform.Error(w, 500, "Could not roll back the run")
+		return
+	}
 	switch {
 	case !has:
 		platform.Error(w, 400, "The plan has no rollback steps")
 		return
-	case run.State != runCancelled && run.State != runFailed && run.State != runAttention:
-		platform.Error(w, 409, "Roll back a run that failed, needs someone or was cancelled")
+	case run.rollback():
+		platform.Error(w, 409, "The rollback already began")
+		return
+	case run.State != runCancelled && run.State != runFailed && run.State != runAttention && run.State != runSkipped:
+		platform.Error(w, 409, "Roll back a run that failed, needs someone, finished with skipped steps or was cancelled")
+		return
+	case len(busySteps(list)) > 0:
+		// Rollback steps never run beside forward work that still runs.
+		platform.Error(w, 409, "A step of the run is still under way or could not be stopped; wait for it, or cancel the run, before rolling back")
 		return
 	case destructive && strings.TrimSpace(in.Confirm) != run.PlanName:
 		platform.Error(w, 400, "Type the plan's name to confirm: its rollback steps replace data")
-		return
-	}
-	var started int
-	_ = tx.QueryRow(ctx, `SELECT count(*) FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND rollback AND state<>'pending'`, pc.t, run.ID).Scan(&started)
-	if started > 0 {
-		platform.Error(w, 409, "The rollback already began")
 		return
 	}
 	if m.StepUp != nil && !m.StepUp(w, r) {
@@ -1150,7 +1334,12 @@ func (m *Module) rollbackRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not roll back the run")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state='rollback',finished_at=NULL WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state='running',mode='rollback',finished_at=NULL WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			platform.Error(w, 409, "Another run of this plan is active; it must end before this one rolls back")
+			return
+		}
 		platform.Error(w, 500, "Could not roll back the run")
 		return
 	}
@@ -1164,19 +1353,19 @@ func (m *Module) rollbackRun(w http.ResponseWriter, r *http.Request) {
 }
 
 // stepFor finds a run's step and its row inside the run's transaction.
-func stepFor(ctx context.Context, tx pgx.Tx, pc planContext, run runRow, stepID string) (Step, *stepRow, bool) {
-	byID, _, err := loadSteps(ctx, tx, pc.t, run.ID)
+func stepFor(ctx context.Context, tx pgx.Tx, pc planContext, run runRow, stepID string) (Step, *stepRow, []*stepRow, bool) {
+	byID, list, err := loadSteps(ctx, tx, pc.t, run.ID)
 	if err != nil {
-		return Step{}, nil, false
+		return Step{}, nil, nil, false
 	}
 	for _, p := range run.def.steps() {
 		if p.Step.ID == stepID {
 			if row := byID[stepID]; row != nil {
-				return p.Step, row, true
+				return p.Step, row, list, true
 			}
 		}
 	}
-	return Step{}, nil, false
+	return Step{}, nil, nil, false
 }
 
 func (m *Module) completeStep(w http.ResponseWriter, r *http.Request) {
@@ -1208,7 +1397,7 @@ func (m *Module) completeStep(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	defer tx.Rollback(ctx)
-	s, row, ok := stepFor(ctx, tx, pc, run, r.PathValue("step"))
+	s, row, _, ok := stepFor(ctx, tx, pc, run, r.PathValue("step"))
 	if !ok {
 		platform.Error(w, 404, "Step not found")
 		return
@@ -1263,6 +1452,20 @@ func (m *Module) decideStep(w http.ResponseWriter, r *http.Request) {
 	m.stepChoice(w, r, "decide")
 }
 
+// mayPassGate decides who may skip an approval step or mark it done: never
+// the person who started the run, and only an administrator or a holder of
+// recovery.approve.
+func (m *Module) mayPassGate(r *http.Request, run runRow) (bool, string) {
+	u := realUser(r)
+	if u.ID == run.StartedByID {
+		return false, "The person who started the run cannot skip or pass its approval steps"
+	}
+	if !isAdmin(r) && (m.HasRight == nil || !m.HasRight(r.Context(), u.ID, RightApprove)) {
+		return false, "Skipping or passing an approval step needs the Recovery approval right"
+	}
+	return true, ""
+}
+
 // stepChoice skips, retries or decides about one step.
 func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string) {
 	if !m.may(r, RightRun) {
@@ -1297,7 +1500,7 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 	}
 	ctx := r.Context()
 	defer tx.Rollback(ctx)
-	s, row, ok := stepFor(ctx, tx, pc, run, r.PathValue("step"))
+	s, row, list, ok := stepFor(ctx, tx, pc, run, r.PathValue("step"))
 	if !ok {
 		platform.Error(w, 404, "Step not found")
 		return
@@ -1306,27 +1509,57 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 		platform.Error(w, 409, "The run is not under way")
 		return
 	}
+	if row.Rollback != run.rollback() {
+		platform.Error(w, 409, "This step belongs to the part of the plan the run is not in")
+		return
+	}
 	again := kind == "retry" || kind == "decide" && in.Decision == "again"
 	allowed := map[string][]string{"skip": {stPending, stFailed, stDecision, stCancelled}, "retry": {stFailed, stCancelled}, "decide": {stDecision}}[kind]
 	if !slices.Contains(allowed, row.State) {
 		platform.Error(w, 409, "The step is "+row.State+"; it cannot be changed that way")
 		return
 	}
-	if again && s.IsDestructive() {
-		if strings.TrimSpace(in.Confirm) != s.Title {
-			platform.Error(w, 400, "Type the step's title to confirm: running it again replaces data")
+	// An approval step is a gate: skipping it or marking it done needs
+	// someone other than the starter who may approve, a recent sign-in and
+	// a reason, recorded in the audit log.
+	passGate := s.Type == StepApproval && (kind == "skip" || kind == "decide" && in.Decision == "done")
+	if passGate {
+		if ok, why := m.mayPassGate(r, run); !ok {
+			platform.Error(w, 403, why)
 			return
 		}
-		if m.StepUp != nil && !m.StepUp(w, r) {
+		if in.Note == "" {
+			platform.Error(w, 400, "Say why the approval step is passed without its Approval")
 			return
 		}
 	}
+	// A manual step with a named owner is skipped only by that owner, an
+	// approver or an administrator.
+	if owner := stageOwner(run.def, s.ID); kind == "skip" && s.Type == StepManual && owner != "" && !strings.EqualFold(owner, pc.u.Username) && !isAdmin(r) &&
+		(m.HasRight == nil || !m.HasRight(ctx, pc.u.ID, RightApprove)) {
+		platform.Error(w, 403, "Only "+owner+", an approver or an administrator skips this step")
+		return
+	}
+	if again {
+		// No more work starts beside work of the run that still runs.
+		if slices.ContainsFunc(list, func(x *stepRow) bool { return x.LooseRef != "" }) {
+			platform.Error(w, 409, "Work this run started could not be stopped and may still be running; wait until it ends")
+			return
+		}
+	}
+	if again && s.IsDestructive() && strings.TrimSpace(in.Confirm) != s.Title {
+		platform.Error(w, 400, "Type the step's title to confirm: running it again replaces data")
+		return
+	}
+	if (again && s.IsDestructive() || passGate) && m.StepUp != nil && !m.StepUp(w, r) {
+		return
+	}
 	now := m.now()
-	var state, msg, action string
+	var state, msg, action, skipBy string
 	var finished *time.Time
 	switch {
 	case kind == "skip":
-		state, msg, action, finished = stSkipped, "Skipped by "+pc.u.Username+": "+in.Note, "step.skipped", &now
+		state, msg, action, finished, skipBy = stSkipped, "Skipped by "+pc.u.Username+": "+in.Note, "step.skipped", &now, skipPerson
 	case again:
 		state, msg, action = stPending, "To run again, as "+pc.u.Username+" chose", "step.retried"
 	case in.Decision == "done":
@@ -1337,24 +1570,30 @@ func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string)
 	if in.Note != "" && kind != "skip" {
 		msg += ": " + in.Note
 	}
-	tag, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state=$5,finished_at=$6,message=$7,done_by=$8,not_before=NULL,fence=fence+1 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND state=$4`,
-		pc.t, run.ID, s.ID, row.State, state, finished, clip(msg, 2000), pc.u.Username)
+	tag, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state=$5,finished_at=$6,message=$7,done_by=$8,skip_by=$9,not_before=NULL,fence=fence+1
+ WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND state=$4`,
+		pc.t, run.ID, s.ID, row.State, state, finished, clip(msg, 2000), pc.u.Username, skipBy)
 	if err != nil || tag.RowsAffected() != 1 {
 		platform.Error(w, 409, "The step changed; reload the run")
 		return
 	}
-	// A run that waited for someone goes on.
-	if run.State == runAttention {
-		to := runRunning
-		if row.Rollback {
-			to = runRollback
-		}
-		if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$3 WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID, to); err != nil {
+	// Steps the engine skipped because something they wait for did not
+	// succeed are looked at again: the cause may have changed.
+	if state != stFailed {
+		if _, err := tx.Exec(ctx, `UPDATE recovery_run_steps SET state='pending',skip_by='',finished_at=NULL,message='Looked at again: what it waits for changed',fence=fence+1
+ WHERE tenant_id=$1 AND run_id::text=$2 AND rollback=$3 AND state='skipped' AND skip_by='engine'`, pc.t, run.ID, row.Rollback); err != nil {
 			platform.Error(w, 500, "Could not change the step")
 			return
 		}
 	}
-	if m.finishAction(w, r, tx, pc, run, action, s.ID, s.Title+": "+msg, map[string]any{"decision": in.Decision, "kind": kind}) {
+	// A run that waited for someone goes on.
+	if run.State == runAttention {
+		if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state='running' WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID); err != nil {
+			platform.Error(w, 500, "Could not change the step")
+			return
+		}
+	}
+	if m.finishAction(w, r, tx, pc, run, action, s.ID, s.Title+": "+msg, map[string]any{"decision": in.Decision, "kind": kind, "gate": passGate}) {
 		m.respondRun(w, r, pc, run.ID)
 	}
 }

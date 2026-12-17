@@ -2,6 +2,9 @@ package recovery
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,10 +24,51 @@ import (
 // answers running with a Ref (an execution, an Approval) that Poll reads
 // later. Poll and Cancel must be safe to call more than once. Executors
 // are called outside any database transaction.
+//
+// Start returns an error wrapped with NotStarted only when it is sure no
+// work began; any other error may hide work that did begin, so the step
+// waits for a person's decision. Cancel asks the work to stop, as the
+// person who started it, and says whether it is known to have stopped.
 type Executor interface {
 	Start(ctx context.Context, w Work) (Outcome, error)
 	Poll(ctx context.Context, w Work, ref string) (Outcome, error)
-	Cancel(ctx context.Context, w Work, ref string)
+	Cancel(ctx context.Context, w Work, ref string) Stop
+}
+
+// Continuer is an executor whose work has a second outside effect after
+// the first finished (a restore over the original after its safety
+// backup). Poll answers continue when it is time; the engine then checks
+// the run, the claim and the rights again, takes the step's unique key for
+// that effect and calls Continue, exactly as for a new start.
+type Continuer interface {
+	Continue(ctx context.Context, w Work, ref string) (Outcome, error)
+}
+
+// Stop is what asking work to stop achieved.
+type Stop struct {
+	// Stopped is true when the work is known to have stopped or finished.
+	Stopped bool
+	// Message says what happened, such as why it could not be stopped.
+	Message string
+}
+
+// errNotStarted marks a start error after which no work began.
+type errNotStarted struct{ err error }
+
+func (e errNotStarted) Error() string { return e.err.Error() }
+func (e errNotStarted) Unwrap() error { return e.err }
+
+// NotStarted wraps an error an executor returns before any work began.
+func NotStarted(err error) error {
+	if err == nil {
+		return nil
+	}
+	return errNotStarted{err}
+}
+
+func isNotStarted(err error) bool {
+	var e errNotStarted
+	return errors.As(err, &e)
 }
 
 // Work is one step to run, as the person who runs the plan.
@@ -45,7 +89,14 @@ type Work struct {
 	// Groups are the approver groups of the Recovery settings, for
 	// approval steps.
 	Groups []string
+	// Snapshot is the backup a restore step restores, chosen once when the
+	// run started and the same for every attempt (never one a safety
+	// backup made); SnapshotLabel names it for people.
+	Snapshot, SnapshotLabel string
 }
+
+// stContinue is what Poll answers when a Continuer's next effect is due.
+const stContinue = "continue"
 
 // Outcome is where a step's work stands.
 type Outcome struct {
@@ -86,16 +137,36 @@ const (
 	runRunning    = "running"
 	runPaused     = "paused"
 	runAttention  = "attention"
-	runRollback   = "rollback"
 	runSucceeded  = "succeeded"
+	runSkipped    = "finished_skipped"
 	runCancelled  = "cancelled"
 	runRolledBack = "rolled_back"
 	runFailed     = "failed"
 	runRejected   = "rejected"
 )
 
+// Run modes: a run goes forward through the plan's stages, or back
+// through its rollback stages once someone rolls it back. The mode is
+// stored on the run, so pausing and resuming never changes it.
+const (
+	modeForward  = "forward"
+	modeRollback = "rollback"
+)
+
+// Why a step was skipped: the engine (something it waits for did not
+// succeed, undone when that changes), its condition (the plan says so) or
+// a person on purpose.
+const (
+	skipEngine    = "engine"
+	skipCondition = "condition"
+	skipPerson    = "person"
+)
+
 // activeRunStates are the states of a run that is not over.
-var activeRunStates = []string{runApproval, runRunning, runPaused, runAttention, runRollback}
+var activeRunStates = []string{runApproval, runRunning, runPaused, runAttention}
+
+// activeStepStates are the states of a step whose work may be under way.
+var activeStepStates = []string{stStarting, stRunning, stWaiting}
 
 func terminal(state string) bool {
 	return state == stSucceeded || state == stFailed || state == stSkipped || state == stCancelled
@@ -137,11 +208,16 @@ type stepRow struct {
 	Deadline   *time.Time
 	Message    string
 	DoneBy     string
+	SkipBy     string
+	Snapshot   string
+	SnapLabel  string
+	LooseRef   string
 	Evidence   []Evidence
 }
 
-// plannedSkip is a pending step a pass skips, and why.
-type plannedSkip struct{ Step, Reason string }
+// plannedSkip is a pending step a pass skips, why, and whether the cause
+// is the plan's condition or a step it waits for.
+type plannedSkip struct{ Step, Reason, Kind string }
 
 // schedule decides, for one pass, which pending steps start and which are
 // skipped. Stages of the mode (the plan's stages, or its rollback stages)
@@ -153,8 +229,12 @@ type plannedSkip struct{ Step, Reason string }
 // later one. It costs a few passes over the steps and their waits.
 func schedule(d Definition, rows map[string]*stepRow, values map[string]string, rollback bool, now time.Time) ([]string, []plannedSkip) {
 	state := map[string]string{}
+	// A step skipped because something it waits for did not succeed passes
+	// that on: what waits for it is skipped too, never started.
+	broken := map[string]bool{}
 	for id, r := range rows {
 		state[id] = r.State
+		broken[id] = r.State == stSkipped && r.SkipBy == skipEngine
 	}
 	var starts []string
 	var skips []plannedSkip
@@ -182,7 +262,7 @@ func schedule(d Definition, rows map[string]*stepRow, values map[string]string, 
 						ready = false
 						break
 					}
-					if ds == stFailed || ds == stCancelled {
+					if ds == stFailed || ds == stCancelled || broken[dep] {
 						failed = true
 					}
 				}
@@ -190,10 +270,10 @@ func schedule(d Definition, rows map[string]*stepRow, values map[string]string, 
 					continue
 				}
 				c, _ := parseWhen(s.When)
-				reason := ""
+				reason, kind := "", skipCondition
 				switch {
 				case c.Kind == "" && failed:
-					reason = "A step it waits for did not succeed"
+					reason, kind = "A step it waits for did not succeed", skipEngine
 				case c.Kind == "failed" && !failed:
 					reason = "Nothing it waits for failed"
 				case c.Kind == "test" && !c.holds(values):
@@ -201,8 +281,9 @@ func schedule(d Definition, rows map[string]*stepRow, values map[string]string, 
 				}
 				planned[s.ID] = true
 				if reason != "" {
-					skips = append(skips, plannedSkip{s.ID, reason})
+					skips = append(skips, plannedSkip{s.ID, reason, kind})
 					state[s.ID] = stSkipped
+					broken[s.ID] = kind == skipEngine
 					changed = true
 				} else {
 					starts = append(starts, s.ID)
@@ -264,6 +345,29 @@ func outcome(d Definition, rows map[string]*stepRow, rollback bool, now time.Tim
 	return ""
 }
 
+// clean says every step of the mode succeeded or was skipped on purpose
+// (by a person, or because the plan's condition said so). A step skipped
+// because something it waits for failed, or an optional step that failed,
+// keeps a finished run from counting as succeeded.
+func clean(d Definition, rows map[string]*stepRow, rollback bool) bool {
+	for _, st := range d.Stages {
+		if st.Rollback != rollback {
+			continue
+		}
+		for _, s := range st.Steps {
+			r := rows[s.ID]
+			if r == nil {
+				return false
+			}
+			if r.State == stSucceeded || r.State == stSkipped && (r.SkipBy == skipPerson || r.SkipBy == skipCondition) {
+				continue
+			}
+			return false
+		}
+	}
+	return true
+}
+
 // runRow is a run as the engine reads it.
 type runRow struct {
 	ID          string
@@ -271,6 +375,7 @@ type runRow struct {
 	PlanName    string
 	PlanVersion int
 	State       string
+	Mode        string
 	Raw         []byte
 	Hash        string
 	Values      map[string]string
@@ -282,12 +387,14 @@ type runRow struct {
 	def         Definition
 }
 
-const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,'')`
+const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,mode,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,'')`
+
+func (r runRow) rollback() bool { return r.Mode == modeRollback }
 
 func scanRunRow(row pgx.Row) (runRow, error) {
 	var r runRow
 	var vals []byte
-	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID); err != nil {
+	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Mode, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID); err != nil {
 		return r, err
 	}
 	_ = json.Unmarshal(vals, &r.Values)
@@ -310,7 +417,8 @@ func definitionHash(d Definition) string {
 	return hashOf(raw)
 }
 
-const stepColumns = `step_id,stage_index,step_index,type,rollback,state,attempt,not_before,lease_until,fence,ref_kind,ref,link,started_at,finished_at,deadline,message,done_by,evidence`
+const stepColumns = `step_id,stage_index,step_index,type,rollback,state,attempt,not_before,lease_until,fence,ref_kind,ref,link,started_at,finished_at,deadline,message,done_by,
+ skip_by,snapshot,snapshot_label,loose_ref,evidence`
 
 func loadSteps(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
@@ -326,7 +434,7 @@ func loadSteps(ctx context.Context, q interface {
 		r := &stepRow{}
 		var ev []byte
 		if err := rows.Scan(&r.StepID, &r.Stage, &r.Index, &r.Type, &r.Rollback, &r.State, &r.Attempt, &r.NotBefore, &r.LeaseUntil, &r.Fence, &r.RefKind, &r.Ref,
-			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &ev); err != nil {
+			&r.Link, &r.StartedAt, &r.FinishedAt, &r.Deadline, &r.Message, &r.DoneBy, &r.SkipBy, &r.Snapshot, &r.SnapLabel, &r.LooseRef, &ev); err != nil {
 			return nil, nil, err
 		}
 		_ = json.Unmarshal(ev, &r.Evidence)
@@ -384,11 +492,47 @@ func (m *Module) wakeEngine() {
 	}
 }
 
+// pass holds what one engine pass reads once: the coverage facts and, per
+// run, the person who runs it as they are now.
+type pass struct {
+	facts    Facts
+	factsErr error
+	factsOK  bool
+	runners  map[string]runnerNow
+}
+
+type runnerNow struct {
+	u  platform.User
+	ok bool
+}
+
+type passKey struct{}
+
+func passOf(ctx context.Context) *pass {
+	p, _ := ctx.Value(passKey{}).(*pass)
+	return p
+}
+
+// facts reads the coverage facts, once per engine pass.
+func (m *Module) facts(ctx context.Context, t int64) (Facts, error) {
+	p := passOf(ctx)
+	if p == nil {
+		f, _, err := m.loadFacts(ctx, t)
+		return f, err
+	}
+	if !p.factsOK {
+		p.facts, _, p.factsErr = m.loadFacts(ctx, t)
+		p.factsOK = true
+	}
+	return p.facts, p.factsErr
+}
+
 // Tick moves the active runs of the platform tenant one pass on, at most
 // runsPerTick of them, those changed longest ago first. Recovery is closed
 // inside tenants.
 func (m *Module) Tick(ctx context.Context) error {
 	t := int64(tenant.Platform)
+	ctx = context.WithValue(ctx, passKey{}, &pass{runners: map[string]runnerNow{}})
 	rows, err := m.DB.Query(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND state = ANY($2) ORDER BY updated_at LIMIT $3`, t, activeRunStates, runsPerTick)
 	if err != nil {
 		return err
@@ -408,9 +552,18 @@ func (m *Module) Tick(ctx context.Context) error {
 	return first
 }
 
+func stepsOf(d Definition) map[string]Step {
+	out := map[string]Step{}
+	for _, p := range d.steps() {
+		out[p.Step.ID] = p.Step
+	}
+	return out
+}
+
 // advance moves one run on: settles its Approval, recovers steps whose
-// claim lapsed, reads the work of running steps, starts what is ready and
-// records where the run stands.
+// claim lapsed, reads the work of running steps (and of earlier work that
+// could not be stopped), starts what is ready and records where the run
+// stands.
 func (m *Module) advance(ctx context.Context, t int64, id string) error {
 	run, err := scanRunRow(m.DB.QueryRow(ctx, `SELECT `+runRowColumns+` FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, id))
 	if err != nil {
@@ -419,19 +572,17 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 	if run.State == runApproval {
 		return m.settleRunApproval(ctx, t, run)
 	}
-	// The run keeps the version it was started with; a copy that no longer
-	// matches its hash is not run.
-	if definitionHash(run.def) != run.Hash {
-		return m.finishRun(ctx, t, run, []string{run.State}, runFailed, "The run's copy of the plan no longer matches the published version it started with, so it was stopped")
+	// The run keeps the version it was started with: its copy must match
+	// its hash, and the hash must be the one Core signed when the version
+	// was published.
+	if problem := m.versionProblem(ctx, t, run); problem != "" {
+		return m.finishRun(ctx, t, run, activeRunStates, runFailed, problem)
 	}
-	byID, list, err := loadSteps(ctx, m.DB, t, id)
+	_, list, err := loadSteps(ctx, m.DB, t, id)
 	if err != nil {
 		return err
 	}
-	steps := map[string]Step{}
-	for _, p := range run.def.steps() {
-		steps[p.Step.ID] = p.Step
-	}
+	steps := stepsOf(run.def)
 	now := m.now()
 	// Claims that lapsed while starting: the step may or may not have had
 	// its effect, so only one known to be safe starts again.
@@ -445,21 +596,25 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 		if polls >= pollsPerRun {
 			break
 		}
-		if r.State == stRunning || r.State == stWaiting {
+		switch {
+		case r.State == stRunning || r.State == stWaiting:
 			polls++
 			m.poll(ctx, t, run, steps[r.StepID], r)
+		case r.LooseRef != "":
+			polls++
+			m.pollLoose(ctx, t, run, steps[r.StepID], r)
 		}
 	}
-	if run.State == runRunning || run.State == runRollback {
+	if run.State == runRunning {
 		// Read again: polls and recovery changed states.
-		if byID, _, err = loadSteps(ctx, m.DB, t, id); err != nil {
+		byID, _, err := loadSteps(ctx, m.DB, t, id)
+		if err != nil {
 			return err
 		}
-		rollback := run.State == runRollback
-		starts, skips := schedule(run.def, byID, run.Values, rollback, now)
+		starts, skips := schedule(run.def, byID, run.Values, run.rollback(), now)
 		for _, sk := range skips {
-			if tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='skipped',message=$4,finished_at=$5 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND state='pending'`,
-				t, id, sk.Step, sk.Reason, now); err == nil && tag.RowsAffected() == 1 {
+			if tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='skipped',skip_by=$6,message=$4,finished_at=$5 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND state='pending'`,
+				t, id, sk.Step, sk.Reason, now, sk.Kind); err == nil && tag.RowsAffected() == 1 {
 				_ = m.event(ctx, m.DB, t, id, systemActor, "", "step.skipped", sk.Step, steps[sk.Step].Title+": skipped. "+sk.Reason)
 			}
 		}
@@ -473,48 +628,59 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 	return m.settleRun(ctx, t, id)
 }
 
-// settleRun records where a run stands once a pass is done.
+// versionProblem says why a run may not go on with its copy of the plan:
+// the copy no longer matches the hash it started with, or that hash is not
+// the one Core signed for the published version.
+func (m *Module) versionProblem(ctx context.Context, t int64, run runRow) string {
+	if definitionHash(run.def) != run.Hash {
+		return "The run's copy of the plan no longer matches the published version it started with, so it was stopped"
+	}
+	var hash, sig string
+	var raw []byte
+	if err := m.DB.QueryRow(ctx, `SELECT definition,definition_hash,signature FROM recovery_plan_versions WHERE tenant_id=$1 AND plan_id::text=$2 AND version=$3`,
+		t, run.PlanID, run.PlanVersion).Scan(&raw, &hash, &sig); err != nil {
+		return "The published version the run started with is missing, so it was stopped"
+	}
+	stored, err := decodeDefinition(raw)
+	if err != nil || definitionHash(stored) != hash || hash != run.Hash || !m.verifyVersion(run.PlanID, run.PlanVersion, hash, sig) {
+		return "The published version the run started with no longer carries Core's signature, so it was stopped"
+	}
+	return ""
+}
+
+// settleRun records where a run stands once a pass is done. A run
+// succeeds only when every step succeeded or was skipped on purpose;
+// otherwise it finishes with skipped steps.
 func (m *Module) settleRun(ctx context.Context, t int64, id string) error {
 	run, err := scanRunRow(m.DB.QueryRow(ctx, `SELECT `+runRowColumns+` FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, id))
 	if err != nil {
 		return err
 	}
+	if run.State != runRunning && run.State != runAttention {
+		return nil
+	}
 	byID, _, err := loadSteps(ctx, m.DB, t, id)
 	if err != nil {
 		return err
 	}
-	now := m.now()
-	// The rollback is under way once any of its steps left pending.
-	rollback := false
-	for _, r := range byID {
-		if r.Rollback && r.State != stPending {
-			rollback = true
-		}
-	}
-	if run.State == runRollback {
-		rollback = true
-	}
-	if run.State != runRunning && run.State != runRollback && run.State != runAttention {
-		return nil
-	}
-	mode, done := runRunning, runSucceeded
-	if rollback {
-		mode, done = runRollback, runRolledBack
-	}
-	switch outcome(run.def, byID, rollback, now) {
+	rollback := run.rollback()
+	switch outcome(run.def, byID, rollback, m.now()) {
 	case "done":
-		msg := "Every step finished"
-		if rollback {
-			msg = "Every rollback step finished"
+		to, msg := runSucceeded, "Every step succeeded or was skipped on purpose"
+		switch {
+		case rollback:
+			to, msg = runRolledBack, "Every rollback step finished"
+		case !clean(run.def, byID, false):
+			to, msg = runSkipped, "Finished with skipped steps: not every step succeeded, so the run does not count as succeeded"
 		}
-		return m.finishRun(ctx, t, run, []string{mode, runAttention}, done, msg)
+		return m.finishRun(ctx, t, run, []string{runRunning, runAttention}, to, msg)
 	case "blocked":
 		if run.State != runAttention {
 			return m.setRunState(ctx, t, run, run.State, runAttention, "The run needs someone: a step failed or needs a decision")
 		}
 	default:
 		if run.State == runAttention {
-			return m.setRunState(ctx, t, run, runAttention, mode, "The run continues")
+			return m.setRunState(ctx, t, run, runAttention, runRunning, "The run continues")
 		}
 	}
 	return nil
@@ -533,34 +699,140 @@ func (m *Module) setRunState(ctx context.Context, t int64, run runRow, from, to,
 	return nil
 }
 
-// finishRun ends a run in a final state.
+// stopped is a step whose work a run's end asked to stop.
+type stopped struct {
+	Step  string
+	Type  string
+	Ref   string
+	State string
+}
+
+// stopActive ends, inside the run's transaction, every step of the run
+// whose work may be under way (whatever its mode), and the steps of the
+// run's mode that never started. Each gets a new fence, so a claim taken
+// before cannot write about it. It returns the work to ask to stop once
+// the transaction committed.
+func stopActive(ctx context.Context, tx pgx.Tx, t int64, run runRow, now time.Time, note string) ([]stopped, error) {
+	rows, err := tx.Query(ctx, `UPDATE recovery_run_steps s SET state='cancelled',fence=s.fence+1,lease_until=NULL,finished_at=$3,
+ message=CASE WHEN o.state='starting' THEN 'Was starting when the run ended: it may have started; asked to stop'
+  WHEN o.state='running' THEN 'Asked to stop when the run ended; it may have partly run'
+  WHEN o.state='waiting' THEN 'Was waiting; stopped when the run ended' ELSE $4 END
+ FROM recovery_run_steps o WHERE o.tenant_id=s.tenant_id AND o.run_id=s.run_id AND o.step_id=s.step_id
+ AND s.tenant_id=$1 AND s.run_id::text=$2 AND (o.state=ANY($5) OR o.state IN ('pending','decision') AND o.rollback=$6)
+ RETURNING s.step_id,s.type,o.ref,o.state`,
+		t, run.ID, now, note, activeStepStates, run.rollback())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []stopped{}
+	for rows.Next() {
+		var s stopped
+		if err := rows.Scan(&s.Step, &s.Type, &s.Ref, &s.State); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// stopWork asks the work of stopped steps to stop, as the person who
+// started it, and records honestly what it achieved: work that could not
+// be stopped stays known to the run until it ends.
+func (m *Module) stopWork(ctx context.Context, t int64, run runRow, list []stopped) map[string]Stop {
+	out := map[string]Stop{}
+	steps := stepsOf(run.def)
+	for _, s := range list {
+		if s.Ref == "" {
+			continue
+		}
+		stop := m.cancelWork(ctx, t, run, steps[s.Step], s.Ref)
+		out[s.Step] = stop
+		msg := steps[s.Step].Title + ": asked to stop, and it stopped"
+		if !stop.Stopped {
+			msg = steps[s.Step].Title + ": asked to stop, but it could not be stopped: " + stop.Message + ". It may still be running"
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET loose_ref=$4,message=$5 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`,
+				t, run.ID, s.Step, s.Ref, clip("Could not be stopped: "+stop.Message+"; it may still be running", 2000))
+		}
+		_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.stop", s.Step, msg)
+	}
+	return out
+}
+
+// cancelWork asks one step's work to stop, as the person who started the
+// run (with the delegation it started under).
+func (m *Module) cancelWork(ctx context.Context, t int64, run runRow, s Step, ref string) Stop {
+	ex := m.Executors[s.Type]
+	if ex == nil || ref == "" {
+		return Stop{Stopped: true}
+	}
+	u, _ := m.runner(ctx, run)
+	return ex.Cancel(ctx, m.work(ctx, t, run, s, u, 0), ref)
+}
+
+// finishRun ends a run in a final state and stops whatever of it still
+// runs.
 func (m *Module) finishRun(ctx context.Context, t int64, run runRow, from []string, to, message string) error {
 	now := m.now()
-	tag, err := m.DB.Exec(ctx, `UPDATE recovery_runs SET state=$4,finished_at=$5,outcome=$6,version=version+1,updated_at=$5 WHERE tenant_id=$1 AND id::text=$2 AND state=ANY($3)`,
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$4,finished_at=$5,outcome=$6,version=version+1,updated_at=$5 WHERE tenant_id=$1 AND id::text=$2 AND state=ANY($3)`,
 		t, run.ID, from, to, now, message)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "run."+to, "", message)
+	stops, err := stopActive(ctx, tx, t, run, now, "Not started: the run ended")
+	if err != nil {
+		return err
+	}
+	if err := m.event(ctx, tx, t, run.ID, systemActor, "", "run."+to, "", message); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	m.stopWork(ctx, t, run, stops)
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: run.StartedBy, ActorID: run.StartedByID, Action: "recovery.run.finish", Resource: "recovery-run:" + run.ID,
 		Outcome: to, Category: "execution"})
-	m.notify(ctx, t, Notice{Type: "recovery.run.finished", Title: "A recovery run ended: " + strings.ReplaceAll(to, "_", " "), Body: message, RunID: run.ID})
+	m.notify(ctx, t, Notice{Type: "recovery.run.finished", Title: "A recovery run ended: " + runStateWords(to), Body: message, RunID: run.ID})
 	m.publishRun(ctx)
 	return nil
 }
 
+func runStateWords(state string) string {
+	if state == runSkipped {
+		return "finished with skipped steps"
+	}
+	return strings.ReplaceAll(state, "_", " ")
+}
+
 // settleRunApproval starts a run once its Approval is approved, and ends
-// it when it is rejected or expires.
+// it when the Approval is rejected, cancelled, expired, missing or in any
+// state Recovery does not know. A run that waits without an Approval (Core
+// stopped before asking) asks again.
 func (m *Module) settleRunApproval(ctx context.Context, t int64, run runRow) error {
-	if run.ApprovalID == "" || m.ApprovalState == nil {
+	if run.ApprovalID == "" {
+		return m.repairRunApproval(ctx, t, run)
+	}
+	if m.ApprovalState == nil {
 		return nil
 	}
 	state, responder, err := m.ApprovalState(ctx, run.ApprovalID)
-	if err != nil || state == "waiting" || state == "" {
+	if err != nil {
 		return err
 	}
-	if state != "approved" {
-		return m.finishRun(ctx, t, run, []string{runApproval}, runRejected, "The Approval to start the run was "+state)
+	switch state {
+	case "waiting":
+		return nil
+	case "approved":
+	default:
+		if state == "" {
+			state = "missing"
+		}
+		return m.finishRun(ctx, t, run, []string{runApproval}, runRejected, "The Approval to start the run was "+state+", so the run did not start")
 	}
 	now := m.now()
 	tag, err := m.DB.Exec(ctx, `UPDATE recovery_runs SET state='running',started_at=$3,version=version+1,updated_at=$3 WHERE tenant_id=$1 AND id::text=$2 AND state='approval'`, t, run.ID, now)
@@ -571,6 +843,29 @@ func (m *Module) settleRunApproval(ctx context.Context, t int64, run runRow) err
 	m.notify(ctx, t, Notice{Type: "recovery.run.started", Title: "A recovery run started", Body: "Its Approval was approved", RunID: run.ID})
 	m.publishRun(ctx)
 	return nil
+}
+
+// repairRunApproval asks again for the Approval of a run that waits
+// without one; where Approvals are not served it ends the run.
+func (m *Module) repairRunApproval(ctx context.Context, t int64, run runRow) error {
+	if m.OpenRunApproval == nil {
+		return m.finishRun(ctx, t, run, []string{runApproval}, runRejected, "The run waits for an Approval, but Approvals are not available, so it did not start")
+	}
+	s, err := m.settings(ctx, m.DB, t)
+	if err != nil {
+		return err
+	}
+	id, err := m.OpenRunApproval(ctx, RunApprovalRequest{RunID: run.ID, Groups: s.ApprovalGroups,
+		StartedBy: platform.User{ID: run.StartedByID, Username: run.StartedBy, Role: run.StartedRole}})
+	if err != nil {
+		return err
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE recovery_runs SET approval_id=$3,version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND state='approval' AND approval_id IS NULL`, t, run.ID, id)
+	if err == nil && tag.RowsAffected() == 1 {
+		_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "run.approval", "", "The run waited without an Approval; it was asked for again")
+		m.publishRun(ctx)
+	}
+	return err
 }
 
 func stageOwner(d Definition, stepID string) string {
@@ -589,8 +884,23 @@ func stageOwner(d Definition, stepID string) string {
 
 // runner is the person who runs the plan, as they are now: never with
 // more than the role they started the run with, and not at all once they
-// lost the right to run plans or their account.
+// lost the right to run plans or their account. One engine pass reads it
+// once per run.
 func (m *Module) runner(ctx context.Context, run runRow) (platform.User, bool) {
+	p := passOf(ctx)
+	if p != nil {
+		if r, ok := p.runners[run.ID]; ok {
+			return r.u, r.ok
+		}
+	}
+	u, ok := m.runnerNow(ctx, run)
+	if p != nil {
+		p.runners[run.ID] = runnerNow{u, ok}
+	}
+	return u, ok
+}
+
+func (m *Module) runnerNow(ctx context.Context, run runRow) (platform.User, bool) {
 	u := platform.User{ID: run.StartedByID, Username: run.StartedBy, Role: run.StartedRole}
 	if m.UserNow != nil {
 		now, ok := m.UserNow(ctx, run.StartedByID)
@@ -618,7 +928,7 @@ func lowerRole(a, b string) string {
 // mayStill checks, as the runner now, that they may see the run's plan and
 // use what the step refers to.
 func (m *Module) mayStill(ctx context.Context, t int64, run runRow, u platform.User, s Step) error {
-	f, _, err := m.loadFacts(ctx, t)
+	f, err := m.facts(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -637,7 +947,7 @@ func (m *Module) mayStill(ctx context.Context, t int64, run runRow, u platform.U
 func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platform.User, attempt int) Work {
 	w := Work{RunID: run.ID, StepID: s.ID, Step: fill(s, run.Values), User: u, Attempt: attempt, Server: s.Target, PlanName: run.PlanName}
 	if w.Server == "" && s.Service != "" {
-		if f, _, err := m.loadFacts(ctx, t); err == nil {
+		if f, err := m.facts(ctx, t); err == nil {
 			for _, sf := range f.Services {
 				if sf.Key == s.Service {
 					w.Server = sf.ServerID
@@ -645,10 +955,13 @@ func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platfo
 			}
 		}
 	}
-	if s.Type == StepApproval {
+	switch s.Type {
+	case StepApproval:
 		if st, err := m.settings(ctx, m.DB, t); err == nil {
 			w.Groups = st.ApprovalGroups
 		}
+	case StepRestore:
+		_ = m.DB.QueryRow(ctx, `SELECT snapshot,snapshot_label FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID).Scan(&w.Snapshot, &w.SnapshotLabel)
 	}
 	return w
 }
@@ -672,16 +985,17 @@ func fill(s Step, values map[string]string) Step {
 	return s
 }
 
-// claim takes a pending step for this Core: it raises the fence, so any
-// later write about an older claim changes nothing.
-func (m *Module) claim(ctx context.Context, t int64, runID, stepID string, states []string) (int64, int, bool) {
+// claim takes a pending step for this Core while the run goes on in the
+// given mode: it raises the fence, so any later write about an older
+// claim changes nothing.
+func (m *Module) claim(ctx context.Context, t int64, runID, stepID, mode string) (int64, int, bool) {
 	now := m.now()
 	var fence int64
 	var attempt int
-	err := m.DB.QueryRow(ctx, `UPDATE recovery_run_steps s SET state='starting',lease_owner=$4,lease_until=$5,fence=fence+1,attempt=attempt+1,started_at=$6,finished_at=NULL,deadline=NULL,ref_kind='',ref='',link=''
+	err := m.DB.QueryRow(ctx, `UPDATE recovery_run_steps s SET state='starting',lease_owner=$4,lease_until=$5,fence=fence+1,attempt=attempt+1,started_at=$6,finished_at=NULL,deadline=NULL,ref_kind='',ref='',link='',skip_by=''
  WHERE s.tenant_id=$1 AND s.run_id::text=$2 AND s.step_id=$3 AND s.state='pending' AND (s.not_before IS NULL OR s.not_before<=$6)
- AND EXISTS(SELECT 1 FROM recovery_runs r WHERE r.tenant_id=s.tenant_id AND r.id=s.run_id AND r.state=ANY($7)) RETURNING fence,attempt`,
-		t, runID, stepID, m.Replica, now.Add(leaseFor), now, states).Scan(&fence, &attempt)
+ AND EXISTS(SELECT 1 FROM recovery_runs r WHERE r.tenant_id=s.tenant_id AND r.id=s.run_id AND r.state='running' AND r.mode=$7) RETURNING fence,attempt`,
+		t, runID, stepID, m.Replica, now.Add(leaseFor), now, mode).Scan(&fence, &attempt)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -690,11 +1004,7 @@ func (m *Module) claim(ctx context.Context, t int64, runID, stepID string, state
 
 // begin starts one step the schedule found ready.
 func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner string) {
-	states := []string{runRunning}
-	if run.State == runRollback {
-		states = []string{runRollback}
-	}
-	fence, attempt, ok := m.claim(ctx, t, run.ID, s.ID, states)
+	fence, attempt, ok := m.claim(ctx, t, run.ID, s.ID, run.Mode)
 	if !ok {
 		return
 	}
@@ -704,11 +1014,11 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 	// Rights are checked again now, as the person who runs the plan.
 	u, ok := m.runner(ctx, run)
 	if !ok {
-		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "The person who started the run can no longer run recovery plans, so the step did not start"}, false)
+		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "The person who started the run can no longer run recovery plans, so the step did not start"}, stStarting)
 		return
 	}
 	if err := m.mayStill(ctx, t, run, u, s); err != nil {
-		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "The person who started the run may no longer use what this step refers to, so it did not start"}, false)
+		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "The person who started the run may no longer use what this step refers to, so it did not start"}, stStarting)
 		return
 	}
 	w := m.work(ctx, t, run, s, u, attempt)
@@ -731,17 +1041,33 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 		m.toWaiting(ctx, t, run, s, fence, "person", deadline, "Waiting for "+who)
 		m.notify(ctx, t, Notice{Type: "recovery.step.waiting", Title: "A recovery step waits for you", Body: "Open the run to complete it", RunID: run.ID, Owner: owner})
 		return
+	case StepCheck:
+		if w.Server == "" {
+			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "Nothing to check: the step names no Server, and no service with a Server"}, stStarting)
+			return
+		}
+	case StepRestore:
+		if w.Snapshot == "" {
+			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "No backup was chosen for this restore when the run started, so nothing was restored"}, stStarting)
+			return
+		}
 	}
 	ex := m.Executors[s.Type]
 	if ex == nil {
-		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "This edition cannot run " + s.Type + " steps"}, false)
+		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "This edition cannot run " + s.Type + " steps"}, stStarting)
 		return
 	}
 	out, err := ex.Start(ctx, w)
 	if err != nil {
+		// Only an error known to come before any work ends the step; any
+		// other may hide work that began, so a person decides.
+		if !isNotStarted(err) && !safeToRepeat[s.Type] {
+			m.toDecision(ctx, t, run, s, fence, stStarting, "Its start ended with an error that does not show whether work began ("+clip(err.Error(), 500)+"). Check, then choose Mark Done, Run Again or Mark Failed")
+			return
+		}
 		out = Outcome{State: stFailed, Message: err.Error()}
 	}
-	m.record(ctx, t, run, s, fence, attempt, out, true)
+	m.record(ctx, t, run, s, fence, attempt, out, stStarting)
 }
 
 func (m *Module) toWaiting(ctx context.Context, t int64, run runRow, s Step, fence int64, kind string, until *time.Time, message string) {
@@ -753,13 +1079,27 @@ func (m *Module) toWaiting(ctx context.Context, t int64, run runRow, s Step, fen
 	}
 }
 
+// toDecision hands a step to a person: whether its work began is not
+// known.
+func (m *Module) toDecision(ctx context.Context, t int64, run runRow, s Step, fence int64, from, message string) {
+	tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='decision',fence=fence+1,lease_until=NULL,message=$6 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state=$5`,
+		t, run.ID, s.ID, fence, from, clip(message, 2000))
+	if err == nil && tag.RowsAffected() == 1 {
+		_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.decision", s.ID, s.Title+": "+message)
+		m.notify(ctx, t, Notice{Type: "recovery.run.attention", Title: "A recovery step needs a decision", Body: "Open the run to decide what happened", RunID: run.ID})
+		m.publishRun(ctx)
+	}
+}
+
 // record writes what a step's work answered, only for the claim it was
-// started under (fence) and only while it is still that step's state.
-func (m *Module) record(ctx context.Context, t int64, run runRow, s Step, fence int64, attempt int, out Outcome, started bool) {
+// started under (fence) and only while the step is still in state from.
+// Work that started although its claim was lost (the run was cancelled or
+// ended meanwhile) is asked to stop at once, and the run says so.
+func (m *Module) record(ctx context.Context, t int64, run runRow, s Step, fence int64, attempt int, out Outcome, from string) {
 	now := m.now()
-	from := stStarting
 	msg := clip(out.Message, 2000)
 	ev, _ := json.Marshal(cleanEvidence(out.Evidence, now))
+	applied := false
 	switch out.State {
 	case stRunning:
 		var deadline *time.Time
@@ -767,24 +1107,51 @@ func (m *Module) record(ctx context.Context, t int64, run runRow, s Step, fence 
 			d := now.Add(time.Duration(s.TimeoutMinutes) * time.Minute)
 			deadline = &d
 		}
-		tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='running',ref_kind='work',ref=$5,link=$6,message=$7,deadline=$8,lease_until=NULL,evidence=evidence||$9::jsonb
+		tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state='running',ref_kind='work',ref=$5,link=COALESCE(NULLIF($6,''),link),message=$7,
+ deadline=COALESCE(deadline,$8),lease_until=NULL,evidence=evidence||$9::jsonb
  WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state=$10`, t, run.ID, s.ID, fence, out.Ref, safeLink(out.Link), msg, deadline, string(ev), from)
-		if err == nil && tag.RowsAffected() == 1 {
+		applied = err == nil && tag.RowsAffected() == 1
+		if applied {
 			_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.running", s.ID, s.Title+": running. "+msg)
-		} else if err == nil {
-			// The claim lapsed while the work started: say so, so whoever
-			// decides about the step knows it began.
-			_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.late", s.ID, s.Title+": its work started after its claim lapsed ("+out.Ref+")")
 		}
 	default:
-		m.finishStep(ctx, t, run, s, fence, from, attempt, out.State == stSucceeded, msg, out.Link, string(ev), false)
+		applied = m.finishStep(ctx, t, run, s, fence, from, attempt, out.State == stSucceeded, msg, out.Link, string(ev), false)
+	}
+	if !applied && out.Ref != "" {
+		m.late(ctx, t, run, s, out)
 	}
 	m.publishRun(ctx)
 }
 
+// late handles work that began after its step's claim was lost: it is
+// asked to stop, and the step says it may have started.
+func (m *Module) late(ctx context.Context, t int64, run runRow, s Step, out Outcome) {
+	stop := Stop{Stopped: true}
+	if out.State == stRunning {
+		stop = m.cancelWork(ctx, t, run, s, out.Ref)
+	}
+	note := "May have started: its work began after the run was cancelled or ended"
+	switch {
+	case out.State != stRunning:
+		note += ", and it already " + out.State
+	case stop.Stopped:
+		note += "; it was asked to stop and stopped"
+	default:
+		note += "; it could not be stopped (" + stop.Message + ") and may still be running"
+	}
+	loose := ""
+	if out.State == stRunning && !stop.Stopped {
+		loose = out.Ref
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET message=$4,loose_ref=COALESCE(NULLIF($5,''),loose_ref),link=COALESCE(NULLIF($6,''),link)
+ WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND state IN ('cancelled','decision','failed')`, t, run.ID, s.ID, clip(note, 2000), loose, safeLink(out.Link))
+	_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.late", s.ID, s.Title+": "+note)
+}
+
 // finishStep ends a step that succeeded or failed; a failure whose cause
-// is known is tried again while the step has retries left.
-func (m *Module) finishStep(ctx context.Context, t int64, run runRow, s Step, fence int64, from string, attempt int, ok bool, msg, link, evidence string, timedOut bool) {
+// is known is tried again while the step has retries left. It reports
+// whether the step was still under the claim.
+func (m *Module) finishStep(ctx context.Context, t int64, run runRow, s Step, fence int64, from string, attempt int, ok bool, msg, link, evidence string, timedOut bool) bool {
 	now := m.now()
 	state, kind := stSucceeded, "step.succeeded"
 	if !ok {
@@ -796,13 +1163,14 @@ func (m *Module) finishStep(ctx context.Context, t int64, run runRow, s Step, fe
  WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state=$5`, t, run.ID, s.ID, fence, from, next, "Failed: "+msg+"; trying again", evidence, safeLink(link))
 		if err == nil && tag.RowsAffected() == 1 {
 			_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.retry", s.ID, fmt.Sprintf("%s: failed (%s); trying again (%d of %d)", s.Title, msg, attempt, s.Retries))
+			return true
 		}
-		return
+		return false
 	}
 	tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET state=$6,finished_at=$7,message=$8,lease_until=NULL,evidence=evidence||$9::jsonb,link=COALESCE(NULLIF($10,''),link)
  WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state=$5`, t, run.ID, s.ID, fence, from, state, now, msg, evidence, safeLink(link))
 	if err != nil || tag.RowsAffected() == 0 {
-		return
+		return false
 	}
 	text := s.Title + ": " + state
 	if msg != "" {
@@ -814,6 +1182,7 @@ func (m *Module) finishStep(ctx context.Context, t int64, run runRow, s Step, fe
 	if !ok && !s.Optional {
 		m.notify(ctx, t, Notice{Type: "recovery.run.attention", Title: "A recovery step failed", Body: "Open the run to retry, skip or cancel", RunID: run.ID})
 	}
+	return true
 }
 
 // poll reads the work of a running or waiting step.
@@ -839,8 +1208,16 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 	u, _ := m.runner(ctx, run)
 	w := m.work(ctx, t, run, s, u, r.Attempt)
 	if timedOut {
-		ex.Cancel(ctx, w, r.Ref)
-		m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, fmt.Sprintf("Timed out after %d minutes and was stopped; it may have partly run", s.TimeoutMinutes), r.Link, "[]", true)
+		// A timeout really stops the work, with the delegation it started
+		// under; work that cannot be stopped stays known to the run.
+		stop := ex.Cancel(ctx, w, r.Ref)
+		msg := fmt.Sprintf("Timed out after %d minutes and was stopped; it may have partly run", s.TimeoutMinutes)
+		if !stop.Stopped {
+			msg = fmt.Sprintf("Timed out after %d minutes and could not be stopped (%s); it may still be running", s.TimeoutMinutes, stop.Message)
+		}
+		if m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, clip(msg, 2000), r.Link, "[]", true) && !stop.Stopped {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET loose_ref=$4 WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3`, t, run.ID, s.ID, r.Ref)
+		}
 		return
 	}
 	out, err := ex.Poll(ctx, w, r.Ref)
@@ -855,8 +1232,80 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
  WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state='running'`, t, run.ID, s.ID, r.Fence, out.Ref, clip(out.Message, 2000), safeLink(out.Link), string(ev))
 			m.publishRun(ctx)
 		}
+	case stContinue:
+		if out.Ref != "" && out.Ref != r.Ref {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_run_steps SET ref=$5,message=$6,evidence=evidence||$7::jsonb WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND fence=$4 AND state='running'`,
+				t, run.ID, s.ID, r.Fence, out.Ref, clip(out.Message, 2000), string(ev))
+			r.Ref = out.Ref
+		}
+		m.continueStep(ctx, t, run, s, r)
 	case stSucceeded, stFailed:
 		m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, out.State == stSucceeded, clip(out.Message, 2000), out.Link, string(ev), false)
+		m.publishRun(ctx)
+	}
+}
+
+// continueStep starts a step's next outside effect (a restore over the
+// original once its safety backup is done) exactly as a new start: the run
+// must still go on in its mode, the claim is taken again with a new fence,
+// the rights are checked again as the runner, and the effect's unique key
+// is taken first, so it never starts twice without a person's decision.
+func (m *Module) continueStep(ctx context.Context, t int64, run runRow, s Step, r *stepRow) {
+	cont, ok := m.Executors[s.Type].(Continuer)
+	if !ok {
+		m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, "This step has no next part to start", r.Link, "[]", false)
+		return
+	}
+	var fence int64
+	if err := m.DB.QueryRow(ctx, `UPDATE recovery_run_steps s SET fence=s.fence+1 WHERE s.tenant_id=$1 AND s.run_id::text=$2 AND s.step_id=$3 AND s.fence=$4 AND s.state='running'
+ AND EXISTS(SELECT 1 FROM recovery_runs x WHERE x.tenant_id=s.tenant_id AND x.id=s.run_id AND x.state='running' AND x.mode=$5) RETURNING s.fence`,
+		t, run.ID, s.ID, r.Fence, run.Mode).Scan(&fence); err != nil {
+		return // paused, cancelled or taken: nothing starts now
+	}
+	u, ok := m.runner(ctx, run)
+	if !ok {
+		m.finishStep(ctx, t, run, s, fence, stRunning, r.Attempt, false, "The person who started the run can no longer run recovery plans, so the step's next part did not start", r.Link, "[]", true)
+		return
+	}
+	if err := m.mayStill(ctx, t, run, u, s); err != nil {
+		m.finishStep(ctx, t, run, s, fence, stRunning, r.Attempt, false, "The person who started the run may no longer use what this step refers to, so its next part did not start", r.Link, "[]", true)
+		return
+	}
+	tag, err := m.DB.Exec(ctx, `INSERT INTO recovery_run_starts(tenant_id,run_id,step_id,attempt,phase,ref,at) VALUES($1,$2,$3,$4,'continue',$5,$6) ON CONFLICT DO NOTHING`,
+		t, run.ID, s.ID, r.Attempt, r.Ref, m.now())
+	if err != nil {
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		m.toDecision(ctx, t, run, s, fence, stRunning, "Its next part may already have started once. Check, then choose Mark Done, Run Again or Mark Failed")
+		return
+	}
+	out, err := cont.Continue(ctx, m.work(ctx, t, run, s, u, r.Attempt), r.Ref)
+	if err != nil {
+		if !isNotStarted(err) {
+			m.toDecision(ctx, t, run, s, fence, stRunning, "Starting its next part ended with an error that does not show whether work began ("+clip(err.Error(), 500)+")")
+			return
+		}
+		out = Outcome{State: stFailed, Message: err.Error()}
+	}
+	m.record(ctx, t, run, s, fence, r.Attempt, out, stRunning)
+}
+
+// pollLoose reads work a step started that could not be stopped, until it
+// ends; until then no retry or rollback starts more work beside it.
+func (m *Module) pollLoose(ctx context.Context, t int64, run runRow, s Step, r *stepRow) {
+	ex := m.Executors[s.Type]
+	if ex == nil {
+		return
+	}
+	u, _ := m.runner(ctx, run)
+	out, err := ex.Poll(ctx, m.work(ctx, t, run, s, u, r.Attempt), r.LooseRef)
+	if err != nil || out.State == stRunning || out.State == stContinue {
+		return
+	}
+	tag, err := m.DB.Exec(ctx, `UPDATE recovery_run_steps SET loose_ref='' WHERE tenant_id=$1 AND run_id::text=$2 AND step_id=$3 AND loose_ref=$4`, t, run.ID, s.ID, r.LooseRef)
+	if err == nil && tag.RowsAffected() == 1 {
+		_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.loose.ended", s.ID, s.Title+": the work that could not be stopped has ended ("+out.State+")")
 		m.publishRun(ctx)
 	}
 }
@@ -886,6 +1335,57 @@ func (m *Module) recoverStarting(ctx context.Context, t int64, run runRow, r *st
 		_ = m.event(ctx, m.DB, t, run.ID, systemActor, "", "step.decision", r.StepID, title+": interrupted while starting; it may have had an effect, so it waits for a decision instead of running again")
 		m.notify(ctx, t, Notice{Type: "recovery.run.attention", Title: "A recovery step needs a decision", Body: "Open the run to decide what happened", RunID: run.ID})
 	}
+}
+
+// signVersion signs a published version's hash with Core's key, so a
+// version changed in the database is refused.
+func (m *Module) signVersion(planID string, version int, hash string) string {
+	mac := hmac.New(sha256.New, m.signKey())
+	fmt.Fprintf(mac, "recovery-plan-version|%s|%d|%s", planID, version, hash)
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (m *Module) verifyVersion(planID string, version int, hash, sig string) bool {
+	want := m.signVersion(planID, version, hash)
+	return sig != "" && hmac.Equal([]byte(want), []byte(sig))
+}
+
+func (m *Module) signKey() []byte {
+	if len(m.SignKey) > 0 {
+		return m.SignKey
+	}
+	return []byte("wemanageit-recovery-versions-unkeyed")
+}
+
+// ApprovalOutcome is where an approval step stands for the state of its
+// Approval: only approved succeeds, waiting goes on, and rejected,
+// cancelled, expired, missing or any state Recovery does not know ends the
+// step as failed; retrying it asks for a new Approval.
+func ApprovalOutcome(state, responder string) Outcome {
+	switch state {
+	case "waiting":
+		return Outcome{State: stRunning}
+	case "approved":
+		return Outcome{State: stSucceeded, Message: "Approved by " + responder}
+	case "rejected":
+		return Outcome{State: stFailed, Message: "Rejected by " + responder + "; retry the step to ask for a new Approval"}
+	case "":
+		state = "missing"
+	}
+	return Outcome{State: stFailed, Message: "The Approval is " + state + "; retry the step to ask for a new Approval"}
+}
+
+// Approval texts name no plan, step, service or reason: whoever lists
+// Approvals may not see the plan. The approver opens the run, which shows
+// them its details once Recovery checked they may see it.
+const (
+	RunApprovalTitle  = "Start a recovery run"
+	StepApprovalTitle = "Approve a step of a recovery run"
+)
+
+// ApprovalDescription points the approver at the run.
+func ApprovalDescription(runID string) string {
+	return "Open the recovery run to review it before answering: #Recovery%20runs?run=" + runID
 }
 
 // cleanEvidence masks secrets in evidence and keeps at most 20 items.

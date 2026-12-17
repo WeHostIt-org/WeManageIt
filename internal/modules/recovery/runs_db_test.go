@@ -22,10 +22,13 @@ type fakeExecutor struct {
 	startOut map[string]Outcome // step ID -> what Start answers
 	cancels  []string
 	users    map[string]platform.User
+	stuck    map[string]bool  // step ID -> its work cannot be stopped
+	startErr map[string]error // step ID -> what Start fails with
+	works    map[string][]Work // step ID -> the work of each start
 }
 
 func newFakeExecutor() *fakeExecutor {
-	return &fakeExecutor{starts: map[string]int{}, results: map[string]Outcome{}, startOut: map[string]Outcome{}, users: map[string]platform.User{}}
+	return &fakeExecutor{starts: map[string]int{}, results: map[string]Outcome{}, startOut: map[string]Outcome{}, users: map[string]platform.User{}, stuck: map[string]bool{}, startErr: map[string]error{}, works: map[string][]Work{}}
 }
 
 func (e *fakeExecutor) Start(_ context.Context, w Work) (Outcome, error) {
@@ -33,6 +36,10 @@ func (e *fakeExecutor) Start(_ context.Context, w Work) (Outcome, error) {
 	defer e.mu.Unlock()
 	e.starts[w.StepID]++
 	e.users[w.StepID] = w.User
+	e.works[w.StepID] = append(e.works[w.StepID], w)
+	if err := e.startErr[w.StepID]; err != nil {
+		return Outcome{}, err
+	}
 	if out, ok := e.startOut[w.StepID]; ok {
 		return out, nil
 	}
@@ -48,10 +55,14 @@ func (e *fakeExecutor) Poll(_ context.Context, w Work, _ string) (Outcome, error
 	return Outcome{State: stRunning}, nil
 }
 
-func (e *fakeExecutor) Cancel(_ context.Context, w Work, _ string) {
+func (e *fakeExecutor) Cancel(_ context.Context, w Work, _ string) Stop {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.cancels = append(e.cancels, w.StepID)
+	if e.stuck[w.StepID] {
+		return Stop{Message: "the worker does not answer"}
+	}
+	return Stop{Stopped: true}
 }
 
 func (e *fakeExecutor) set(step, state, message string) {
@@ -101,6 +112,9 @@ func newRunFixture(t *testing.T) *runFixture {
 		return id, nil
 	}
 	p.m.CancelRunApproval = func(context.Context, string) {}
+	p.m.Snapshot = func(_ context.Context, _ platform.User, policy string) (string, string, error) {
+		return "snap-" + policy, "Snapshot of " + policy, nil
+	}
 	p.items["backup-policy:"+policyFor(srvA)] = "Nightly"
 	return r
 }
@@ -129,6 +143,12 @@ func (r *runFixture) start(who, role, planID string, in StartInput) (Run, int, s
 	pv := r.preview(who, role, planID)
 	if in.Version == 0 {
 		in.Version, in.Hash = pv.Version, pv.Hash
+	}
+	if in.Snapshots == nil {
+		in.Snapshots = map[string]string{}
+		for _, c := range pv.Restores {
+			in.Snapshots[c.StepID] = c.Snapshot
+		}
 	}
 	if in.Reason == "" {
 		in.Reason = "Data centre power loss"
@@ -275,11 +295,11 @@ func TestAStepIsClaimedOnceAndOldClaimsWriteNothing(t *testing.T) {
 	plan := r.publish("Shop", twoStages())
 	run, _, _ := r.start("admin", "admin", plan.ID, StartInput{})
 	t0 := int64(tenant.Platform)
-	fence, _, ok := r.m.claim(r.ctx, t0, run.ID, "a", []string{runRunning})
+	fence, _, ok := r.m.claim(r.ctx, t0, run.ID, "a", modeForward)
 	if !ok {
 		t.Fatal("first claim")
 	}
-	if _, _, ok := r.m.claim(r.ctx, t0, run.ID, "a", []string{runRunning}); ok {
+	if _, _, ok := r.m.claim(r.ctx, t0, run.ID, "a", modeForward); ok {
 		t.Fatal("a step was claimed twice")
 	}
 	// Another Core took the step over: the old claim's result is dropped.
@@ -287,13 +307,13 @@ func TestAStepIsClaimedOnceAndOldClaimsWriteNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	row, _ := scanRunRow(r.db.QueryRow(r.ctx, `SELECT `+runRowColumns+` FROM recovery_runs WHERE id::text=$1`, run.ID))
-	r.m.record(r.ctx, t0, row, actionStep("a"), fence, 1, Outcome{State: stSucceeded}, true)
+	r.m.record(r.ctx, t0, row, actionStep("a"), fence, 1, Outcome{State: stSucceeded}, stStarting)
 	if s := stepState(r.run("admin", "admin", run.ID), "a"); s != stStarting {
 		t.Fatalf("an old claim wrote %s", s)
 	}
 	// Paused runs start nothing.
 	r.as("admin", "admin", "POST", "/api/recovery/runs/"+run.ID+"/pause", RunAction{}, tenant.Platform)
-	if _, _, ok := r.m.claim(r.ctx, t0, run.ID, "b", []string{runRunning}); ok {
+	if _, _, ok := r.m.claim(r.ctx, t0, run.ID, "b", modeForward); ok {
 		t.Fatal("a paused run started a step")
 	}
 }
@@ -305,8 +325,8 @@ func TestAStepInterruptedWhileStartingWaitsForADecision(t *testing.T) {
 	run, _, _ := r.start("admin", "admin", plan.ID, StartInput{})
 	t0 := int64(tenant.Platform)
 	// Core stops after claiming both steps, before recording anything.
-	r.m.claim(r.ctx, t0, run.ID, "a", []string{runRunning})
-	r.m.claim(r.ctx, t0, run.ID, "w", []string{runRunning})
+	r.m.claim(r.ctx, t0, run.ID, "a", modeForward)
+	r.m.claim(r.ctx, t0, run.ID, "w", modeForward)
 	r.clock = r.clock.Add(leaseFor + time.Second)
 	r.tick()
 	got := r.run("admin", "admin", run.ID)

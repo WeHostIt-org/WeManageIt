@@ -130,7 +130,8 @@ CREATE TABLE recovery_runs(
  environment text NOT NULL DEFAULT '',
  vals jsonb NOT NULL DEFAULT '{}',
  refs text[] NOT NULL DEFAULT '{}',
- state text NOT NULL CHECK(state IN ('approval','running','paused','attention','rollback','succeeded','cancelled','rolled_back','failed','rejected')),
+ state text NOT NULL CHECK(state IN ('approval','running','paused','attention','succeeded','finished_skipped','cancelled','rolled_back','failed','rejected')),
+ mode text NOT NULL DEFAULT 'forward' CHECK(mode IN ('forward','rollback')),
  exclusive boolean NOT NULL DEFAULT true,
  reason text NOT NULL CHECK(length(reason) BETWEEN 1 AND 1000),
  break_glass boolean NOT NULL DEFAULT false,
@@ -146,8 +147,8 @@ CREATE TABLE recovery_runs(
  updated_at timestamptz NOT NULL DEFAULT now(),
  UNIQUE(tenant_id,id),
  FOREIGN KEY(tenant_id,plan_id,plan_version) REFERENCES recovery_plan_versions(tenant_id,plan_id,version));
-CREATE UNIQUE INDEX recovery_runs_one_active ON recovery_runs(tenant_id,plan_id) WHERE exclusive AND state IN ('approval','running','paused','attention','rollback');
-CREATE INDEX recovery_runs_active ON recovery_runs(tenant_id,updated_at) WHERE state IN ('approval','running','paused','attention','rollback');
+CREATE UNIQUE INDEX recovery_runs_one_active ON recovery_runs(tenant_id,plan_id) WHERE exclusive AND state IN ('approval','running','paused','attention');
+CREATE INDEX recovery_runs_active ON recovery_runs(tenant_id,updated_at) WHERE state IN ('approval','running','paused','attention');
 CREATE INDEX recovery_runs_list ON recovery_runs(tenant_id,created_at DESC,id);
 CREATE TABLE recovery_run_steps(
  ` + tenantColumn + `,
@@ -171,6 +172,10 @@ CREATE TABLE recovery_run_steps(
  deadline timestamptz,
  message text NOT NULL DEFAULT '',
  done_by text NOT NULL DEFAULT '',
+ skip_by text NOT NULL DEFAULT '' CHECK(skip_by IN ('','engine','condition','person')),
+ snapshot text NOT NULL DEFAULT '',
+ snapshot_label text NOT NULL DEFAULT '',
+ loose_ref text NOT NULL DEFAULT '',
  evidence jsonb NOT NULL DEFAULT '[]',
  PRIMARY KEY(tenant_id,run_id,step_id),
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
@@ -188,13 +193,42 @@ CREATE TABLE recovery_run_events(
  FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
 CREATE INDEX recovery_run_events_run ON recovery_run_events(tenant_id,run_id,id);
 CREATE OR REPLACE FUNCTION recovery_run_events_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN RAISE EXCEPTION 'recovery run events are append-only'; END $$;
-CREATE TRIGGER recovery_run_events_append_only BEFORE UPDATE ON recovery_run_events FOR EACH ROW EXECUTE FUNCTION recovery_run_events_append_only();
+BEGIN
+ IF current_setting('wmi.recovery_purge', true) = 'on' AND TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+ RAISE EXCEPTION 'recovery run events are append-only';
+END $$;
+CREATE TRIGGER recovery_run_events_append_only BEFORE UPDATE OR DELETE ON recovery_run_events FOR EACH ROW EXECUTE FUNCTION recovery_run_events_append_only();
+CREATE TRIGGER recovery_run_events_no_truncate BEFORE TRUNCATE ON recovery_run_events FOR EACH STATEMENT EXECUTE FUNCTION recovery_run_events_append_only();
+CREATE TABLE recovery_run_starts(
+ ` + tenantColumn + `,
+ run_id uuid NOT NULL,
+ step_id text NOT NULL,
+ attempt integer NOT NULL,
+ phase text NOT NULL,
+ ref text NOT NULL DEFAULT '',
+ at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(tenant_id,run_id,step_id,attempt,phase),
+ FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
+ALTER TABLE recovery_plan_versions ADD COLUMN definition_hash text NOT NULL DEFAULT '',
+ ADD COLUMN signature text NOT NULL DEFAULT '';
+CREATE OR REPLACE FUNCTION recovery_plan_versions_fixed() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ IF current_setting('wmi.recovery_purge', true) = 'on' AND TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+ IF TG_OP = 'UPDATE' AND OLD.definition_hash = '' AND NEW.definition IS NOT DISTINCT FROM OLD.definition
+  AND NEW.version = OLD.version AND NEW.plan_id = OLD.plan_id AND NEW.tenant_id = OLD.tenant_id
+  AND NEW.change_note IS NOT DISTINCT FROM OLD.change_note AND NEW.published_by IS NOT DISTINCT FROM OLD.published_by
+  AND NEW.approved_by IS NOT DISTINCT FROM OLD.approved_by AND NEW.published_at IS NOT DISTINCT FROM OLD.published_at THEN
+  RETURN NEW;
+ END IF;
+ RAISE EXCEPTION 'published recovery plan versions never change';
+END $$;
+CREATE TRIGGER recovery_plan_versions_fixed BEFORE UPDATE OR DELETE ON recovery_plan_versions FOR EACH ROW EXECUTE FUNCTION recovery_plan_versions_fixed();
+CREATE TRIGGER recovery_plan_versions_no_truncate BEFORE TRUNCATE ON recovery_plan_versions FOR EACH STATEMENT EXECUTE FUNCTION recovery_plan_versions_fixed();
 INSERT INTO module_migrations VALUES('recovery',3);`
 
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
-	"recovery_runs", "recovery_run_steps", "recovery_run_events"}
+	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts"}
 
 // migrations are applied in order; the index is the version minus one.
 var migrations = []string{schemaV1, schemaV2, schemaV3}
