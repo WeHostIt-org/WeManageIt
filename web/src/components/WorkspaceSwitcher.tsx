@@ -14,6 +14,7 @@ import {
   Siren,
   BellRing,
   Telescope,
+  Sparkles,
   ChevronDown,
   Check,
   type LucideIcon,
@@ -43,6 +44,7 @@ export const areaIcons: Record<WorkspaceArea, LucideIcon> = {
   Incidents: Siren,
   Notifications: BellRing,
   Observe: Telescope,
+  "Artificial intelligence": Sparkles,
 };
 const descriptions: Record<WorkspaceArea, string> = {
   Dashboard: "Your dashboards, arranged your way",
@@ -59,6 +61,8 @@ const descriptions: Record<WorkspaceArea, string> = {
   Incidents: "Incidents, on-call schedules and escalation",
   Notifications: "Events, routing, channels and deliveries",
   Observe: "Explore metrics, logs and traces; alert rules and data sources",
+  "Artificial intelligence":
+    "AI providers, your keys, the AI policy and permissions",
 };
 export default function WorkspaceSwitcher({
   area,

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
@@ -54,6 +55,48 @@ CREATE TABLE IF NOT EXISTS flow_agent_state (
  updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(job_id, path)
 );
 `
+
+// AIGate is the Artificial Intelligence workspace's policy (docs/AI.md):
+// every model call of a Flow, a RAG node, an evaluation or the Flow
+// builder asks it first, and is counted against the person it is made for.
+// Without one (a Core built without the AI module) calls go as before.
+type AIGate interface {
+	// Allow decides a call by userID to provider at endpoint with model,
+	// through a workspace Credential. Its error names the policy that
+	// refused; privateOnly says the call was allowed as a local one and
+	// must dial private addresses only.
+	Allow(ctx context.Context, userID, provider, endpoint, model string) (privateOnly bool, err error)
+	// Charge refuses a call once the person used up a limit; priced says
+	// the model has a price. release ends the call's hold on the person's
+	// limits, after its use is recorded.
+	Charge(ctx context.Context, userID, provider string, priced bool) (release func(), err error)
+	// Record counts a call against the person, never its content.
+	Record(ctx context.Context, userID, provider, model string, u llm.Usage, micros int64, priced bool)
+}
+
+// aiAllowed asks the AI policy whether a call may go, before every attempt
+// (retries included). It returns the context to make the call with (local
+// calls stay on the private network) and the release of the person's
+// limits, to call once the attempt's use is recorded.
+func (m *Module) aiAllowed(ctx context.Context, userID, provider, endpoint, model string) (context.Context, func(), error) {
+	none := func() {}
+	if m.AIGate == nil {
+		return ctx, none, nil
+	}
+	privateOnly, err := m.AIGate.Allow(ctx, userID, provider, endpoint, model)
+	if err != nil {
+		return ctx, none, err
+	}
+	if privateOnly {
+		ctx = credentials.WithPrivateOnly(ctx)
+	}
+	_, priced := m.price(ctx, model)
+	release, err := m.AIGate.Charge(ctx, userID, provider, priced)
+	if err != nil {
+		return ctx, none, err
+	}
+	return ctx, release, nil
+}
 
 // AILimit is a workspace's monthly limit for a provider: nil is none.
 type AILimit struct {
@@ -120,10 +163,10 @@ func (m *Module) checkAILimit(ctx context.Context, workspace, provider string) e
 	s := m.spend(ctx, workspace, provider, time.Now())
 	title := providerTitle(provider)
 	if micros != nil && s.micros >= *micros {
-		return fmt.Errorf("%w: this workspace has spent its $%.2f for %s this month; an administrator can raise the cap in Settings → Flows → AI Usage", errAILimit, float64(*micros)/1e6, title)
+		return fmt.Errorf("%w: this workspace has spent its $%.2f for %s this month; an administrator can raise the cap in Artificial Intelligence → AI Usage", errAILimit, float64(*micros)/1e6, title)
 	}
 	if tokens != nil && s.tokens >= *tokens {
-		return fmt.Errorf("%w: this workspace has used its %d tokens for %s this month; an administrator can raise the budget in Settings → Flows → AI Usage", errAILimit, *tokens, title)
+		return fmt.Errorf("%w: this workspace has used its %d tokens for %s this month; an administrator can raise the budget in Artificial Intelligence → AI Usage", errAILimit, *tokens, title)
 	}
 	return nil
 }

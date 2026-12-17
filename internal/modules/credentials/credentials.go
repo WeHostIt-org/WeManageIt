@@ -8,7 +8,9 @@ package credentials
 
 import (
 	"context"
+	"fmt"
 	"net/http"
+	"strings"
 )
 
 // Use is one node run's use of a Credential.
@@ -24,6 +26,34 @@ type Use struct {
 	Flow, Node string
 	// Credential is the Credential's ID, from the node's parameters.
 	Credential string
+	// Purpose is PurposeAIModel when an AI node's model client sends the
+	// request, after the AI policy allowed the call. AI provider
+	// Credentials (ai_*) are refused for any other purpose, so the HTTP
+	// Request node, plugin nodes, Actions and scripts cannot use them to
+	// get around the AI policy.
+	Purpose string
+}
+
+// PurposeAIModel marks a model call that the AI policy allowed.
+const PurposeAIModel = "ai-model"
+
+type privateOnlyKey struct{}
+
+// WithPrivateOnly marks a model call the AI policy allowed as local: the
+// Credentials service then dials private addresses only.
+func WithPrivateOnly(ctx context.Context) context.Context {
+	return context.WithValue(ctx, privateOnlyKey{}, true)
+}
+
+// PrivateOnly says the call must stay on the private network.
+func PrivateOnly(ctx context.Context) bool { v, _ := ctx.Value(privateOnlyKey{}).(bool); return v }
+
+// IsAIType says a Credential type is an AI provider's key.
+func IsAIType(t string) bool { return strings.HasPrefix(t, "ai_") }
+
+// AIRefusal is the error for an AI Credential used outside a model call.
+func AIRefusal(name string) error {
+	return fmt.Errorf("Refused by the AI policy (AI Credentials): %s is an AI provider key, which only AI nodes (AI Agent, LLM Call, embeddings and retrieval) may use, so every call follows the AI policy", name)
 }
 
 // Info is what a node may know about a Credential: never its secrets.

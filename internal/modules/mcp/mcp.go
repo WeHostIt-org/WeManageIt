@@ -42,6 +42,9 @@ type Module struct {
 	// Firewall). There are no firewall write tools: rule, ban and
 	// Cloudflare changes keep their guarded paths in the API and UI.
 	Firewall bool
+	// Stopped refuses all MCP access while the AI kill switch is on
+	// (internal/modules/ai); nil never refuses.
+	Stopped func(ctx context.Context) error
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -108,6 +111,12 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 	// checked again as themselves the same way.
 	if _, fromRun := platform.FlowRun(r.Context()); !fromRun && !platform.RequireRole(w, r, "admin") {
 		return
+	}
+	if m.Stopped != nil {
+		if err := m.Stopped(r.Context()); err != nil {
+			platform.JSON(w, http.StatusServiceUnavailable, response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{-32001, err.Error()}})
+			return
+		}
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
 	var raw json.RawMessage

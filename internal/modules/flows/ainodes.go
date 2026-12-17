@@ -66,6 +66,10 @@ type aiModel struct {
 	provider string // the Credential type, such as ai_anthropic
 	name     string
 	api      string
+	// user is the person the call is made for (the run's actor), and
+	// endpoint the address the Credential sends to, for the AI policy.
+	user     string
+	endpoint string
 }
 
 // chatModel opens the node's model with its Credential: requests go
@@ -80,12 +84,20 @@ func (c *NodeCall) chatModel(ctx context.Context, p map[string]any) (*aiModel, e
 		return nil, fmt.Errorf("the Credential %s is a %s, not a model provider's", info.Name, info.Type)
 	}
 	name := strings.TrimSpace(str(p["model"]))
-	doer := llm.DoerFunc(func(req *http.Request) (*http.Response, error) { return c.HTTP(req.Context(), "credential", req) })
+	doer := llm.DoerFunc(func(req *http.Request) (*http.Response, error) { return c.modelHTTP(req.Context(), "credential", req) })
 	model, err := llm.New(prov, info.BaseURL, name, doer)
 	if err != nil {
 		return nil, err
 	}
-	return &aiModel{model: model, provider: prov.Name, name: name, api: prov.API}, nil
+	return &aiModel{model: model, provider: prov.Name, name: name, api: prov.API, user: c.r.actor.ID, endpoint: endpointOf(prov, info.BaseURL)}, nil
+}
+
+// endpointOf is the address a Credential's calls go to.
+func endpointOf(prov llm.Provider, base string) string {
+	if base = strings.TrimSpace(base); base != "" {
+		return base
+	}
+	return prov.BaseURL
 }
 
 // aiTally is what one node run's model calls used.
@@ -129,18 +141,27 @@ func (c *NodeCall) aiCall(ctx context.Context, am *aiModel, req llm.Request, tal
 // one) within its AI usage limits, retrying rate limits and outages, and
 // counts what it used, in tally when given.
 func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *aiModel, req llm.Request, tally *aiTally, logf func(string, ...any)) (llm.Response, error) {
-	if err := m.checkAILimit(ctx, workspace, am.provider); err != nil {
-		return llm.Response{}, err
-	}
-	tries := 3
-	if am.api == "anthropic" {
-		// The SDK retries on its own.
-		tries = 1
-	}
+	// Every provider's client leaves retries to this loop, so the policy
+	// is asked before each attempt.
+	const tries = 3
 	var res llm.Response
 	var err error
+	release := func() {}
+	defer func() { release() }()
 	for attempt := 1; attempt <= tries; attempt++ {
-		res, err = am.model.Chat(ctx, req)
+		// The policy and limits are asked before every attempt: a retry
+		// after the kill switch went on, or a limit was reached, never goes.
+		release()
+		release = func() {}
+		callCtx, rel, aerr := m.aiAllowed(ctx, am.user, am.provider, am.endpoint, am.name)
+		if aerr != nil {
+			return llm.Response{}, aerr
+		}
+		release = rel
+		if err := m.checkAILimit(ctx, workspace, am.provider); err != nil {
+			return llm.Response{}, err
+		}
+		res, err = am.model.Chat(callCtx, req)
 		if err == nil || !llm.Retryable(err) || attempt == tries {
 			break
 		}
@@ -158,6 +179,9 @@ func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *ai
 		return res, err
 	}
 	micros, priced := m.recordAIUsage(ctx, workspace, flowID, am.provider, am.name, res.Usage)
+	if m.AIGate != nil {
+		m.AIGate.Record(ctx, am.user, am.provider, am.name, res.Usage, micros, priced)
+	}
 	if tally != nil {
 		tally.add(res.Usage, micros, priced)
 	}

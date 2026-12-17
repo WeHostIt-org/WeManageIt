@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDialGuard(t *testing.T) {
@@ -136,5 +137,26 @@ func TestIsPrivateSpecialRanges(t *testing.T) {
 	}
 	if !IsMetadata(netip.MustParseAddr("64:ff9b::a9fe:a9fe")) {
 		t.Error("metadata through NAT64 not recognised")
+	}
+}
+
+// TestPrivateOnlyDialer: a call the AI policy allowed as local dials
+// private addresses only, checked against the address actually dialled, so
+// a name that resolves elsewhere at dial time is refused.
+func TestPrivateOnlyDialer(t *testing.T) {
+	d := PrivateOnlyDialer(time.Second)
+	for addr, want := range map[string]bool{
+		"127.0.0.1:80":       true,
+		"10.0.0.5:11434":     true,
+		"[fd00::5]:443":      true,
+		"203.0.113.9:443":    false,
+		"8.8.8.8:53":         false,
+		"169.254.10.10:80":   false,
+		"169.254.169.254:80": false,
+		"[fe80::1]:80":       false,
+	} {
+		if err := d.Control("tcp", addr, nil); (err == nil) != want {
+			t.Errorf("%s: %v", addr, err)
+		}
 	}
 }
