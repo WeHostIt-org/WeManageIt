@@ -16,6 +16,7 @@ export const workspaceAreas = [
   "Remote access",
   "Docs",
   "Artificial intelligence",
+  "Infrastructure as code",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -39,6 +40,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   "Remote access": "remote-access",
   Docs: "docs",
   "Artificial intelligence": "ai",
+  "Infrastructure as code": "iac",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -242,6 +244,12 @@ export const pageAreas = {
   "AI policy": "Artificial intelligence",
   "AI usage": "Artificial intelligence",
   "AI evaluations": "Artificial intelligence",
+  // Infrastructure as code (docs/IAC.md): plans of repositories' OpenTofu
+  // or Terraform configuration, run on runners and never applied (IC1).
+  "IaC overview": "Infrastructure as code",
+  "IaC projects": "Infrastructure as code",
+  "IaC runs": "Infrastructure as code",
+  "IaC runners": "Infrastructure as code",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -297,6 +305,10 @@ const navNames: Partial<Record<Page, string>> = {
   "AI policy": "Policy",
   "AI usage": "Usage",
   "AI evaluations": "Evaluations",
+  "IaC overview": "Overview",
+  "IaC projects": "Projects",
+  "IaC runs": "Runs",
+  "IaC runners": "Runners",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -388,6 +400,10 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
   "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
   "AI evaluations": ["evals", "test cases", "ai judge"],
+  "IaC overview": ["infrastructure as code", "opentofu", "terraform"],
+  "IaC projects": ["opentofu", "terraform", "tofu", "plan", "webhook"],
+  "IaC runs": ["plans", "plan output", "resource changes", "drift"],
+  "IaC runners": ["runner images", "opentofu image", "limits"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],

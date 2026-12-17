@@ -17,6 +17,7 @@ import {
   MonitorSmartphone,
   BookText,
   Sparkles,
+  FileCode2,
   ChevronDown,
   Check,
   type LucideIcon,
@@ -49,6 +50,7 @@ export const areaIcons: Record<WorkspaceArea, LucideIcon> = {
   "Remote access": MonitorSmartphone,
   Docs: BookText,
   "Artificial intelligence": Sparkles,
+  "Infrastructure as code": FileCode2,
 };
 const descriptions: Record<WorkspaceArea, string> = {
   Dashboard: "Your dashboards, arranged your way",
@@ -69,6 +71,8 @@ const descriptions: Record<WorkspaceArea, string> = {
   Docs: "Spaces of pages your team writes, with history and rights",
   "Artificial intelligence":
     "AI providers, your keys, the AI policy and permissions",
+  "Infrastructure as code":
+    "Plans of OpenTofu and Terraform repositories, run on your runners",
 };
 export default function WorkspaceSwitcher({
   area,

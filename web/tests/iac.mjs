@@ -1,0 +1,413 @@
+// Infrastructure as code in a real browser against the built app (npm run
+// build), with Core's API mocked: the area's pages in the sidebar, a
+// project with its environments and variables, starting a plan, a run's
+// masked output and resource changes, runner images and limits, the
+// webhook secret shown once, and 390px and 320px screens. Screenshots at
+// 1440px and 390px go to WMI_SHOTS (or none).
+//
+//   node tests/iac.mjs [dist]
+import { chromium } from "@playwright/test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const dist = path.resolve(process.argv[2] || path.join(web, "dist"));
+if (!fs.existsSync(path.join(dist, "index.html")))
+  throw new Error("Build the app first (npm run build), or pass its folder");
+const shots = process.env.WMI_SHOTS || "";
+if (shots) fs.mkdirSync(shots, { recursive: true });
+const types = {
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".html": "text/html",
+  ".svg": "image/svg+xml",
+  ".json": "application/json",
+  ".woff2": "font/woff2",
+  ".png": "image/png",
+};
+
+const digest = "@sha256:" + "4f".repeat(32);
+const image = {
+  id: "img1",
+  name: "OpenTofu 1.9",
+  tool: "tofu",
+  version: "1.9.0",
+  image: "ghcr.io/opentofu/opentofu:1.9.0" + digest,
+  licence: "MPL-2.0",
+  projects: 1,
+  updatedAt: "2026-12-01T09:00:00Z",
+};
+const environment = {
+  id: "env1",
+  projectId: "p1",
+  name: "staging",
+  runnerKind: "server",
+  runnerId: "e1",
+  runnerName: "runner-01",
+  network: "iac-egress",
+  proxyUrl: "",
+  cpus: 1,
+  memoryMb: 2048,
+  diskMb: 4096,
+  pids: 512,
+  timeoutMinutes: 30,
+  diskQuota: false,
+  backend: "repository",
+  workspaceName: "",
+  credentialId: "cred1",
+  version: 1,
+};
+const run = (id, state, extra = {}) => ({
+  id,
+  projectId: "p1",
+  project: "network",
+  environmentId: "env1",
+  environment: "staging",
+  jobId: "j" + id,
+  trigger: "manual",
+  commit: "9b2c4e1f0a7d3c5b8e6f1a2b3c4d5e6f7a8b9c0d",
+  mergeRequest: "",
+  untrusted: false,
+  credentialsGiven: true,
+  state,
+  summary: { add: 1, change: 0, destroy: 1, import: 0 },
+  error: "",
+  startedBy: "pat",
+  createdAt: "2026-12-01T10:00:00Z",
+  startedAt: "2026-12-01T10:00:05Z",
+  finishedAt: "2026-12-01T10:01:00Z",
+  planFile: state === "planned",
+  planExpires: "2026-12-02T10:01:00Z",
+  ...extra,
+});
+const project = {
+  id: "p1",
+  name: "network",
+  description: "",
+  repositoryId: "r1",
+  repository: "infra",
+  branch: "main",
+  path: "network",
+  imageId: "img1",
+  image: image.image,
+  tool: "tofu",
+  workspaceId: "w1",
+  access: [],
+  webhook: false,
+  pushPlans: true,
+  mergeRequestPlans: true,
+  forkPlans: false,
+  trustedAuthors: ["pat"],
+  version: 1,
+  createdAt: "2026-12-01T09:00:00Z",
+  updatedAt: "2026-12-01T09:00:00Z",
+  environments: [environment],
+  variables: [
+    {
+      id: "v1",
+      projectId: "p1",
+      environmentId: "",
+      name: "region",
+      kind: "terraform",
+      source: "value",
+      sensitive: false,
+      value: "eu-west-1",
+      hasValue: true,
+      reference: "",
+    },
+    {
+      id: "v2",
+      projectId: "p1",
+      environmentId: "env1",
+      name: "db_password",
+      kind: "terraform",
+      source: "value",
+      sensitive: true,
+      value: "",
+      hasValue: true,
+      reference: "",
+    },
+  ],
+  lastRun: run("run1", "planned"),
+};
+const detail = {
+  ...run("run1", "planned"),
+  output:
+    "WMI_STEP init\nInitializing provider fake/cloud from the lock file.\nprovider debug: TF_VAR_db_password=***\nPlan: 1 to add, 0 to change, 1 to destroy.\n",
+  changes: [
+    {
+      address: "fake_database.main",
+      type: "fake_database",
+      name: "main",
+      provider: "registry.opentofu.org/fake/cloud",
+      actions: ["create"],
+      action: "create",
+      before: null,
+      after: {
+        name: "main",
+        password: "(sensitive value)",
+        region: "eu-west-1",
+      },
+    },
+    {
+      address: "fake_network.edge",
+      type: "fake_network",
+      name: "edge",
+      provider: "registry.opentofu.org/fake/cloud",
+      actions: ["delete", "create"],
+      action: "replace",
+      before: { cidr: "10.0.0.0/24" },
+      after: { cidr: "10.1.0.0/24" },
+    },
+  ],
+  outputs: [
+    { name: "db_password", action: "create", sensitive: true, after: null },
+  ],
+  truncated: false,
+};
+
+const browser = await chromium.launch({
+  headless: true,
+  executablePath: process.env.WMI_BROWSER || undefined,
+});
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 1000 },
+});
+const calls = [];
+await context.route("http://wmi.test/**", async (route) => {
+  const req = route.request();
+  const url = new URL(req.url());
+  if (!url.pathname.startsWith("/api/")) {
+    const file = path.join(
+      dist,
+      url.pathname === "/" ? "index.html" : url.pathname,
+    );
+    if (!fs.existsSync(file)) return route.fulfill({ status: 404 });
+    return route.fulfill({
+      body: fs.readFileSync(file),
+      contentType: types[path.extname(file)] || "application/octet-stream",
+    });
+  }
+  const p = url.pathname.slice(4);
+  calls.push({ method: req.method(), path: p, body: req.postData() });
+  const json = (body, status = 200) =>
+    route.fulfill({
+      status,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  if (p === "/me")
+    return json({
+      id: "u1",
+      username: "pat",
+      role: "admin",
+      displayName: "Pat",
+    });
+  if (p === "/events") return route.abort();
+  if (p === "/tenancy/me") return route.fulfill({ status: 404 });
+  if (p === "/auth/status") return json({ setupRequired: false });
+  if (p === "/settings")
+    return json({ instanceName: "WeManageIt", refreshSeconds: 60 });
+  if (p === "/environments")
+    return json([
+      {
+        id: "e1",
+        name: "runner-01",
+        kind: "docker",
+        endpoint: "agent://e1",
+        tags: [],
+        status: "online",
+      },
+    ]);
+  if (p === "/iac/overview")
+    return json({
+      projects: 1,
+      environments: 1,
+      running: 0,
+      failed24h: 0,
+      changes: 1,
+      images: 1,
+      recent: [run("run1", "planned")],
+    });
+  if (p === "/iac/projects") return json([project]);
+  if (p === "/iac/projects/p1") return json(project);
+  if (p === "/iac/runs")
+    return json([
+      run("run1", "planned"),
+      run("run0", "failed", {
+        error: "The lock file is missing",
+        planFile: false,
+      }),
+    ]);
+  if (p === "/iac/runs/run1") return json(detail);
+  if (p === "/iac/environments/env1/plan" && req.method() === "POST")
+    return json(run("run2", "queued"), 202);
+  if (p === "/iac/runs/run2")
+    return json({
+      ...detail,
+      ...run("run2", "running"),
+      output: "WMI_STEP init\n",
+      changes: [],
+      outputs: [],
+    });
+  if (p === "/iac/projects/p1/webhook")
+    return json({ secret: "whsec-example-0123456789", path: "/hooks/iac/p1" });
+  if (p === "/iac/runner-images") return json([image]);
+  if (p === "/iac/settings")
+    return json({
+      planFileHours: 24,
+      maxSourceMb: 64,
+      maxFileMb: 16,
+      maxFiles: 20000,
+    });
+  if (p === "/git/repositories") return json([{ id: "r1", name: "infra" }]);
+  if (p === "/workspaces") return json([{ id: "w1", name: "Platform" }]);
+  if (p === "/builders") return json([]);
+  if (p.startsWith("/connection-resources"))
+    return json([{ id: "cred1", name: "Cloud keys", type: "iac_env" }]);
+  if (process.env.WMI_DEBUG) console.log("unmocked", req.method(), p);
+  return route.fulfill({ status: 404, body: "{}" });
+});
+const page = await context.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+
+async function open(hash, heading) {
+  await page.goto("http://wmi.test/" + hash);
+  await page
+    .getByRole("heading", { name: new RegExp("^" + heading) })
+    .first()
+    .waitFor({ timeout: 15000 })
+    .catch(async (e) => {
+      console.error(
+        errors,
+        (await page.locator("body").innerText()).slice(0, 800),
+      );
+      throw e;
+    });
+}
+async function fits(width) {
+  await page.setViewportSize({ width, height: 844 });
+  await page.waitForTimeout(150);
+  const wide = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth + 1,
+  );
+  const culprits = wide
+    ? await page.evaluate(() =>
+        [...document.querySelectorAll("body *")]
+          .filter(
+            (e) => e.getBoundingClientRect().right > window.innerWidth + 1,
+          )
+          .slice(-5)
+          .map((e) => e.tagName + "." + e.className),
+      )
+    : [];
+  assert.equal(wide, false, `the page fits a ${width}px screen: ${culprits}`);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+}
+// closeDrawer closes the navigation drawer a narrow screen may leave open.
+async function closeDrawer() {
+  await page.waitForTimeout(150);
+  await page.keyboard.press("Escape");
+  // Let the layout finish its move between narrow and wide.
+  await page.waitForTimeout(900);
+}
+async function shot(name) {
+  if (!shots) return;
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await closeDrawer();
+  await page.screenshot({
+    path: path.join(shots, name + "-1440.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await closeDrawer();
+  await page.screenshot({
+    path: path.join(shots, name + "-390.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+}
+
+// Overview: counts and the newest run.
+await open("#IaC%20overview", "IaC Overview");
+assert.ok(await page.getByText("Changes Planned").first().isVisible());
+await shot("iac-overview");
+
+// Projects: the list, then a project with its environments and variables.
+await open("#IaC%20projects", "IaC Projects");
+await page.getByRole("button", { name: "network" }).click();
+await page.getByRole("heading", { name: "Environments" }).waitFor();
+assert.ok(await page.getByText("Sensitive, Saved").isVisible());
+assert.equal(await page.getByText("eu-west-1").count(), 1);
+await fits(390);
+await fits(320);
+await shot("iac-project");
+
+// The webhook secret is shown once, in a dialog.
+await page.getByRole("button", { name: "Set Webhook" }).click();
+const dialog = page.getByRole("dialog", { name: "Webhook Secret" });
+await dialog.waitFor();
+assert.ok(await dialog.getByText("whsec-example-0123456789").isVisible());
+assert.ok(await dialog.getByText("/hooks/iac/p1").isVisible());
+await dialog.getByRole("button", { name: "Done" }).click();
+
+// Adding an environment offers the runner, network and limits.
+await page.getByRole("button", { name: "Add Environment" }).click();
+const envForm = page.getByRole("dialog", { name: "Add Environment" });
+await envForm.waitFor();
+for (const label of [
+  "Runner",
+  "Network",
+  "Memory (MB)",
+  "Time Limit (Minutes)",
+  "Credential",
+])
+  assert.ok(await envForm.getByLabel(label).first().isVisible(), label);
+await fits(390);
+await envForm.getByRole("button", { name: "Cancel" }).click();
+
+// Starting a plan opens its run.
+await page.getByRole("button", { name: "Start Plan in staging" }).click();
+await page.waitForURL(/run=run2/);
+assert.ok(
+  calls.some(
+    (c) => c.method === "POST" && c.path === "/iac/environments/env1/plan",
+  ),
+);
+
+// Runs: the list and a run with masked output and resource changes.
+await open("#IaC%20runs", "IaC Runs");
+assert.ok(await page.getByText("The lock file is missing").isVisible());
+await page.getByRole("link", { name: "network · staging" }).first().click();
+await page.getByRole("heading", { name: "Resource Changes" }).waitFor();
+assert.ok(await page.getByText("fake_database.main").isVisible());
+assert.ok(await page.getByText("Replace", { exact: true }).isVisible());
+assert.ok(
+  await page.getByRole("link", { name: /Download Plan File/ }).isVisible(),
+);
+await page.getByText("fake_database.main").click();
+assert.ok(await page.getByText("(sensitive value)").isVisible());
+await fits(390);
+await fits(320);
+await shot("iac-run");
+
+// Runners: images with their licence, and the limits.
+await open("#IaC%20runners", "IaC Runners");
+assert.ok(await page.locator(".iac-table").getByText("MPL-2.0").isVisible());
+assert.ok(await page.getByRole("button", { name: "Save Limits" }).isVisible());
+await page.getByRole("button", { name: "Add Image" }).first().click();
+const imageForm = page.getByRole("dialog", { name: "Add Runner Image" });
+await imageForm.waitFor();
+assert.ok(
+  await imageForm.getByRole("button", { name: "Look Up Digest" }).isVisible(),
+);
+await imageForm.getByRole("button", { name: "Cancel" }).click();
+await fits(320);
+await shot("iac-runners");
+
+assert.deepEqual(errors, []);
+await browser.close();
+console.log("iac: ok");

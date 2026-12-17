@@ -1,0 +1,317 @@
+import { api } from "../../lib/api";
+
+/** Infrastructure as code (internal/modules/iac, docs/IAC.md). */
+export type Summary = {
+  add: number;
+  change: number;
+  destroy: number;
+  import: number;
+};
+
+export type RunState =
+  "queued" | "running" | "planned" | "no_changes" | "failed" | "cancelled";
+
+export type Run = {
+  id: string;
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  jobId: string;
+  trigger: "manual" | "push" | "merge_request";
+  commit: string;
+  mergeRequest: string;
+  untrusted: boolean;
+  credentialsGiven: boolean;
+  state: RunState;
+  summary: Summary;
+  error: string;
+  startedBy: string;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  planFile: boolean;
+  planExpires?: string;
+};
+
+export type ResourceChange = {
+  address: string;
+  module?: string;
+  type: string;
+  name: string;
+  provider: string;
+  actions: string[];
+  action: string;
+  importing?: boolean;
+  reason?: string;
+  before: unknown;
+  after: unknown;
+};
+
+export type OutputChange = {
+  name: string;
+  action: string;
+  sensitive: boolean;
+  after: unknown;
+};
+
+export type RunDetail = Run & {
+  output: string;
+  changes: ResourceChange[] | null;
+  outputs: OutputChange[] | null;
+  truncated: boolean;
+};
+
+export type Environment = {
+  id: string;
+  projectId: string;
+  name: string;
+  runnerKind: "server" | "builder";
+  runnerId: string;
+  runnerName: string;
+  network: string;
+  proxyUrl: string;
+  cpus: number;
+  memoryMb: number;
+  diskMb: number;
+  pids: number;
+  timeoutMinutes: number;
+  diskQuota: boolean;
+  backend: "repository" | "none";
+  workspaceName: string;
+  credentialId: string;
+  version: number;
+};
+export type EnvironmentInput = Omit<
+  Environment,
+  "id" | "projectId" | "runnerName"
+>;
+
+export type Variable = {
+  id: string;
+  projectId: string;
+  environmentId: string;
+  name: string;
+  kind: "terraform" | "env";
+  source: "value" | "reference";
+  sensitive: boolean;
+  value: string;
+  hasValue: boolean;
+  reference: string;
+};
+export type VariableInput = Omit<Variable, "id" | "projectId" | "hasValue">;
+
+export type Project = {
+  id: string;
+  name: string;
+  description: string;
+  repositoryId: string;
+  repository: string;
+  branch: string;
+  path: string;
+  imageId: string;
+  image: string;
+  tool: string;
+  workspaceId: string;
+  access: string[] | null;
+  webhook: boolean;
+  webhookOwner?: string;
+  pushPlans: boolean;
+  mergeRequestPlans: boolean;
+  forkPlans: boolean;
+  trustedAuthors: string[] | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  environments: Environment[] | null;
+  variables: Variable[] | null;
+  lastRun?: Run;
+};
+export type ProjectInput = {
+  name: string;
+  description: string;
+  repositoryId: string;
+  branch: string;
+  path: string;
+  imageId: string;
+  workspaceId: string;
+  access: string[];
+  pushPlans: boolean;
+  mergeRequestPlans: boolean;
+  forkPlans: boolean;
+  trustedAuthors: string[];
+  version: number;
+};
+
+export type RunnerImage = {
+  id: string;
+  name: string;
+  tool: "tofu" | "terraform";
+  version: string;
+  image: string;
+  licence: string;
+  projects: number;
+  updatedAt: string;
+};
+export type RunnerImageInput = Pick<
+  RunnerImage,
+  "name" | "tool" | "version" | "image"
+>;
+
+export type Settings = {
+  planFileHours: number;
+  maxSourceMb: number;
+  maxFileMb: number;
+  maxFiles: number;
+};
+
+export type Overview = {
+  projects: number;
+  environments: number;
+  running: number;
+  failed24h: number;
+  changes: number;
+  images: number;
+  recent: Run[] | null;
+};
+
+const id = encodeURIComponent;
+
+export const loadOverview = () => api<Overview>("/iac/overview");
+export const loadProjects = () => api<Project[]>("/iac/projects");
+export const loadProject = (project: string) =>
+  api<Project>("/iac/projects/" + id(project));
+export const createProject = (input: ProjectInput) =>
+  api<Project>("/iac/projects", "POST", input);
+export const updateProject = (project: string, input: ProjectInput) =>
+  api<Project>("/iac/projects/" + id(project), "PUT", input);
+export const removeProject = (project: string) =>
+  api("/iac/projects/" + id(project), "DELETE");
+export const setWebhook = (project: string, off = false) =>
+  api<{ secret: string; path: string }>(
+    "/iac/projects/" + id(project) + "/webhook",
+    "POST",
+    { off },
+  );
+
+export const createEnvironment = (project: string, input: EnvironmentInput) =>
+  api<Environment>(
+    "/iac/projects/" + id(project) + "/environments",
+    "POST",
+    input,
+  );
+export const updateEnvironment = (env: string, input: EnvironmentInput) =>
+  api<Environment>("/iac/environments/" + id(env), "PUT", input);
+export const removeEnvironment = (env: string) =>
+  api("/iac/environments/" + id(env), "DELETE");
+
+export const createVariable = (project: string, input: VariableInput) =>
+  api<{ id: string }>(
+    "/iac/projects/" + id(project) + "/variables",
+    "POST",
+    input,
+  );
+export const updateVariable = (variable: string, input: VariableInput) =>
+  api("/iac/variables/" + id(variable), "PUT", input);
+export const removeVariable = (variable: string) =>
+  api("/iac/variables/" + id(variable), "DELETE");
+
+export const startPlan = (env: string, commit = "") =>
+  api<Run>("/iac/environments/" + id(env) + "/plan", "POST", { commit });
+export const loadRuns = (project = "", limit = 50) =>
+  api<Run[]>(
+    "/iac/runs?limit=" + limit + (project ? "&projectId=" + id(project) : ""),
+  );
+export const loadRun = (run: string) => api<RunDetail>("/iac/runs/" + id(run));
+export const cancelRun = (run: string) =>
+  api("/iac/runs/" + id(run) + "/cancel", "POST");
+/** The plan file's download link (an attachment; audited). */
+export const planFileUrl = (run: string) =>
+  "/api/iac/runs/" + id(run) + "/plan-file";
+
+export const loadImages = () => api<RunnerImage[]>("/iac/runner-images");
+export const createImage = (input: RunnerImageInput) =>
+  api<{ id: string }>("/iac/runner-images", "POST", input);
+export const updateImage = (image: string, input: RunnerImageInput) =>
+  api("/iac/runner-images/" + id(image), "PUT", input);
+export const removeImage = (image: string) =>
+  api("/iac/runner-images/" + id(image), "DELETE");
+export const lookUpDigest = (image: string, environmentId: string) =>
+  api<{ image: string; digest: string }>("/iac/runner-images/digest", "POST", {
+    image,
+    environmentId,
+  });
+
+export const loadSettings = () => api<Settings>("/iac/settings");
+export const saveSettings = (s: Settings) =>
+  api<Settings>("/iac/settings", "PUT", s);
+
+/** The words a run's state is shown with, and its badge tone. */
+export function stateLabel(state: RunState): [string, string] {
+  switch (state) {
+    case "queued":
+      return ["Queued", "neutral"];
+    case "running":
+      return ["Running", "info"];
+    case "planned":
+      return ["Changes Planned", "warn"];
+    case "no_changes":
+      return ["No Changes", "good"];
+    case "failed":
+      return ["Failed", "bad"];
+    case "cancelled":
+      return ["Cancelled", "neutral"];
+  }
+}
+
+/** A plan's counts in words: "2 to add, 1 to change, 0 to destroy". */
+export function summaryText(s: Summary): string {
+  const parts = [
+    s.add + " to add",
+    s.change + " to change",
+    s.destroy + " to destroy",
+  ];
+  if (s.import > 0) parts.push(s.import + " to import");
+  return parts.join(", ");
+}
+
+/** What started a run, in words. */
+export function triggerLabel(r: Run): string {
+  switch (r.trigger) {
+    case "push":
+      return "Push";
+    case "merge_request":
+      return "Merge Request " + r.mergeRequest;
+    default:
+      return "Started by " + (r.startedBy || "someone");
+  }
+}
+
+export const finished = (r: Run) =>
+  r.state !== "queued" && r.state !== "running";
+
+/** A value of a plan's change as text, for the diff view. */
+export function showValue(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "string") return v;
+  return JSON.stringify(v, null, 2);
+}
+
+/** Lines of "NAME=value" pasted into a Credential: the names, checked as
+ * Core checks them, so a form can say which are refused before saving. */
+export function refusedNames(text: string): string[] {
+  const reserved =
+    /^(TF_|WMI_|LD_|DYLD_|GIT_|TOFU_|OPENTOFU_)|^(PATH|HOME|SHELL|ENV|BASH_ENV|IFS|PS4|CDPATH|HTTP_PROXY|HTTPS_PROXY|NO_PROXY|ALL_PROXY|SSL_CERT_FILE|SSL_CERT_DIR|CHECKPOINT_DISABLE|TMPDIR|USER|PWD|HOSTNAME)$/i;
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"))
+    .map((l) => l.split("=")[0])
+    .filter((n) => reserved.test(n) || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(n));
+}
+
+/** The run a link names: #IaC%20runs?run=<id>. */
+export function linkedRun(hash: string): string {
+  const q = hash.indexOf("?");
+  return q < 0 ? "" : (new URLSearchParams(hash.slice(q + 1)).get("run") ?? "");
+}
