@@ -26,7 +26,8 @@ A hidden section leaves:
 - dashboard widgets that read its data, which say **Hidden in your sections** instead;
 - counts and badges in the sidebar;
 - your notifications: the inbox under the bell and its unread count, the Alerts list, and emails, chat, push and digests that routes send you. See [Notifications](#notifications);
-- the event types offered when you add a row to your notification preferences.
+- the event types offered when you add a row to your notification preferences;
+- for **Artificial Intelligence → Assistant**, the floating assistant button on every page.
 
 When you have hidden anything, **Show Hidden Sections** at the bottom of the sidebar opens this page.
 

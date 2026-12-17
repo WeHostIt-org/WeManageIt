@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
-| Artificial intelligence | 23 | 27 |
-| **Total** | **1195** | **480** |
+| Artificial intelligence | 33 | 19 |
+| **Total** | **1205** | **472** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1832,6 +1832,21 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1793 — Tool results returned as delimited untrusted data that can never change a key's tier or scope, with prompt-injection tests.
 - [x] WMI-1794 — Client guides that follow each client's documented setup and claim no client as verified.
 
+#### AI assistant
+
+[AI assistant](AI-ASSISTANT.md)
+
+- [x] WMI-1795 — Assistant chat panel on every page and a full-page view, aware of the page, with streamed replies.
+- [x] WMI-1796 — Provider choice per feature and per user within policy, local by default.
+- [x] WMI-1797 — Assistant tools from the same layer as MCP, checked as the user.
+- [x] WMI-1798 — Propose: drafts and plans that show the change for review.
+- [x] WMI-1799 — Act: needs `ai.act` and the act tier, with one Approval per action showing what runs, on what and as whom, and the assistant never approves its own actions.
+- [x] WMI-1800 — Cloud redaction of secrets, tokens, IPs, hostnames and emails with reversible placeholders and editable rules, logging only masked-item counts.
+- [x] WMI-1801 — Conversations per user, encrypted, with retention (90 days by default), clear and export; admins cannot read other users' conversations, and audit holds metadata only.
+- [x] WMI-1802 — Per-user, per-group and instance limits, and token budgets per turn.
+- [x] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
+- [x] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
+
 ## Remaining
 
 Items from WMI-1307 onwards come from fifteen feature plans. They are planned in this order:
@@ -2656,16 +2671,8 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Artificial Intelligence: AI3**
 
-- [ ] WMI-1795 — Assistant chat panel on every page and a full-page view, aware of the page, selection and filters, with streamed replies.
-- [ ] WMI-1796 — Provider choice per feature and per user within policy, local by default.
-- [ ] WMI-1797 — Assistant tools from the same layer as MCP, checked as the user.
-- [ ] WMI-1798 — Propose: drafts and plans that show the change for review.
-- [ ] WMI-1799 — Act: needs `ai.act` and group enablement, with one Approval per action showing what runs, on what and as whom; production protection and maintenance windows apply, and the assistant never approves its own actions.
-- [ ] WMI-1800 — Cloud redaction of secrets, tokens, IPs, hostnames and emails with reversible placeholders and editable rules, logging only masked-item counts.
-- [ ] WMI-1801 — Conversations per user, encrypted, with retention (90 days by default), clear and export; admins cannot read other users' conversations, and audit holds metadata only.
-- [ ] WMI-1802 — Per-user, per-group and instance limits, and token budgets per turn.
-- [ ] WMI-1803 — Floating AI button that opens the same assistant on any page, off unless enabled, movable and hideable, showing the page's effective permissions.
-- [ ] WMI-1804 — Keyboard-operable panel with live-region announcements, focus handling and support for 320 px width.
+- [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
+- [ ] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
 
 **Artificial Intelligence: AI4**
 

@@ -215,3 +215,4 @@ An [AI Agent](flow-nodes/ai-agent.md) in a Flow can use these tools without a ke
 - A request to `/api/mcp` with an `Authorization: Bearer` header needs no `X-WMI-Request` header, which MCP clients cannot send; other API calls still need it.
 - Tool lists are built when asked; there is no change notification, so clients list again to see new tools.
 - The AI client pages, keys and OAuth are not available inside tenants yet.
+- The built-in [AI assistant](AI-ASSISTANT.md) uses the same tools, rules and Approvals inside WeManageIt, without a key.
