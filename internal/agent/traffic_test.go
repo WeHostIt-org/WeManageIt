@@ -358,15 +358,17 @@ func TestDNSWatcher(t *testing.T) {
 		cp.packets = append(cp.packets, dnsResponse(false, fmt.Sprintf("h%d.example.com", i), netip.AddrFrom4([4]byte{192, 0, 2, byte(i)})))
 	}
 	open := func() (dnsCapture, error) { return cp, nil }
-	state, names, _ := st.dnsNames(15, open)
+	// The first call starts the watcher, which may read every packet before
+	// that call collects, so its names and drops count too.
+	state, all, dropped := st.dnsNames(15, open)
 	if state != "on" {
 		t.Fatal(state)
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	var all []agentprotocol.TrafficName
-	dropped := 0
+	var names []agentprotocol.TrafficName
 	for time.Now().Before(deadline) {
-		_, names, d := st.dnsNames(15, open)
+		var d int
+		_, names, d = st.dnsNames(15, open)
 		all, dropped = append(all, names...), dropped+d
 		cp.mu.Lock()
 		left := len(cp.packets)
@@ -376,7 +378,8 @@ func TestDNSWatcher(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if len(all) == 0 || len(all) > dnsPerSecond+50 || all[0].Name == "" {
+	// Each packet is one name, read or dropped over the per-second limit.
+	if len(all) == 0 || len(all)+dropped != dnsPerSecond+50 || all[0].Name == "" {
 		t.Fatalf("names %d dropped %d", len(all), dropped)
 	}
 	_ = names
