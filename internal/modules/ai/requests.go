@@ -73,6 +73,10 @@ func (m *Module) OpenRequest(ctx context.Context, p platform.AIPrincipal, u plat
 	if in.Kind != "propose" && in.Kind != "act" {
 		return RequestView{}, errors.New("unknown request kind")
 	}
+	// Once started, a request is opened whole, its Approval with it: a turn
+	// stopped meanwhile finds it by its turn and cancels it.
+	ctx = context.WithoutCancel(ctx)
+	turn := assistantTurn(ctx)
 	args, _ := json.Marshal(in.Arguments)
 	if len(args) > 64<<10 {
 		return RequestView{}, errors.New("the request is too large")
@@ -86,8 +90,8 @@ func (m *Module) OpenRequest(ctx context.Context, p platform.AIPrincipal, u plat
 	verb := map[string]string{"propose": "proposes", "act": "asks to act"}[in.Kind]
 	desc := fmt.Sprintf("The AI client %q %s for %s (%s tier):\n\n%s\n\nTool: %s\n\nIt runs as %s, with their rights, only once someone approves it here. "+
 		"Only %s or an administrator may approve it.", p.Client, verb, u.Username, p.Tier, clip(in.Summary, 6000), in.Tool, u.Username, u.Username)
-	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-		id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 120), in.Tool, in.Node, title, clip(in.Summary, 6000), args); err != nil {
+	if _, err := m.DB.Exec(ctx, `INSERT INTO ai_requests(id,tenant_id,user_id,kind,principal_kind,principal_id,client,tool,node,title,summary,arguments,turn_id) VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+		id, tid(ctx), u.ID, in.Kind, p.Kind, p.ID, clip(p.Client, 120), in.Tool, in.Node, title, clip(in.Summary, 6000), args, turn); err != nil {
 		return RequestView{}, err
 	}
 	a, err := m.Approvals.Open(ctx, approvals.Request{WorkspaceID: ws, Kind: ApprovalKind, RunID: id, Key: "ai", SourceID: in.Tool, SourceName: "AI client " + clip(p.Client, 80),

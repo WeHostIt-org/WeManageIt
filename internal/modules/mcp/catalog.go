@@ -34,6 +34,9 @@ type spec struct {
 	Probe string
 	// workspace is the workspace of a run tool's Action or Flow.
 	workspace string
+	// authored is what the author of a run tool's Action or Flow wrote (its
+	// name and description): the built-in assistant passes it as data.
+	authored string
 	// read answers a read tool.
 	read func(m *Module, r *http.Request, a map[string]any) (any, error)
 	// ask validates a propose or act tool's arguments and says what the

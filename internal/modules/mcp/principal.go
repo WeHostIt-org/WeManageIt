@@ -149,7 +149,7 @@ func (m *Module) legacySpecs(r *http.Request) ([]spec, error) {
 		t := x.tool
 		t.Annotations = acts()
 		t.Description = "Ask to run: " + t.Description + ". A person approves before it runs, as them."
-		out = append(out, spec{Tool: t, Domain: "automation", Tier: "act", Node: node, Cap: "act", workspace: x.workspace,
+		out = append(out, spec{Tool: t, Domain: "automation", Tier: "act", Node: node, Cap: "act", workspace: x.workspace, authored: x.name + ": " + x.tool.Description,
 			ask: func(m *Module, r *http.Request, a map[string]any) (ai.RequestInput, error) {
 				return ai.RequestInput{Title: fmt.Sprintf("Run %s %s", x.kind, x.name), Summary: "Run the " + x.kind + " " + x.name + " with:\n" + pretty(a), WorkspaceID: x.workspace}, nil
 			},

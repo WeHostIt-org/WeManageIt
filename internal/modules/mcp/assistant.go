@@ -47,7 +47,13 @@ func (m *Module) AssistantTools(ctx context.Context, userID string, p platform.A
 	out := []ai.AssistantTool{}
 	for _, s := range specs {
 		if ok, _ := m.permits(r, p, decide, s); ok {
-			out = append(out, ai.AssistantTool{Name: s.Name, Title: s.Title, Description: s.Description, Schema: s.InputSchema, Tier: s.Tier})
+			t := ai.AssistantTool{Name: s.Name, Title: s.Title, Description: s.Description, Schema: s.InputSchema, Tier: s.Tier, Node: s.Node}
+			if s.authored != "" {
+				// An Action's or Flow's own words are its author's, not ours:
+				// the assistant passes them to its model as data.
+				t.Description, t.Authored = "Ask to run one of the person's Actions or Flows. A person approves before it runs, as them.", s.authored
+			}
+			out = append(out, t)
 		}
 	}
 	return out, nil

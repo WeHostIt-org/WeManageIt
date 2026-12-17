@@ -459,7 +459,8 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	}
 	// The call is authorized and audited afresh, as the client with their
 	// own role: a raise that let them reach MCP does not carry over.
-	ctx := personalCtx(r)
+	// A change a freeze refuses says why, as it does to a person.
+	ctx := platform.WithChangeHolder(personalCtx(r))
 	req, err := http.NewRequestWithContext(ctx, method, "http://core"+path, reader)
 	if err != nil {
 		return err
@@ -467,6 +468,11 @@ func (m *Module) api(r *http.Request, method, path string, body, out any) error 
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	m.API.ServeHTTP(rec, req)
+	if ref := platform.ChangeRefused(ctx); ref != nil && rec.Code >= 300 {
+		body, _ := ref.Body.(map[string]any)
+		msg, _ := body["error"].(string)
+		return apiError{ref.Status, msg}
+	}
 	if rec.Code >= 300 {
 		var e struct{ Error string }
 		_ = json.Unmarshal(rec.Body.Bytes(), &e)

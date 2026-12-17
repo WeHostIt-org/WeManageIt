@@ -40,6 +40,8 @@ CREATE TABLE ai_assistant_settings(
  turn_tools integer NOT NULL DEFAULT 10 CHECK(turn_tools BETWEEN 0 AND 50),
  reply_tokens integer NOT NULL DEFAULT 4000 CHECK(reply_tokens BETWEEN 256 AND 64000),
  redact_local boolean NOT NULL DEFAULT false,
+ max_running_person integer NOT NULL DEFAULT 2 CHECK(max_running_person BETWEEN 1 AND 10),
+ max_running_total integer NOT NULL DEFAULT 20 CHECK(max_running_total BETWEEN 1 AND 1000),
  version integer NOT NULL DEFAULT 1, updated_by text NOT NULL DEFAULT '', updated_at timestamptz);
 CREATE TABLE ai_assistant_prefs(
  tenant_id bigint NOT NULL DEFAULT ` + tenantDefault + `, user_id text NOT NULL,
@@ -62,17 +64,24 @@ CREATE TABLE ai_turns(
  state text NOT NULL DEFAULT 'running' CHECK(state IN ('running','done','stopped','failed')),
  stop_requested boolean NOT NULL DEFAULT false, provider text NOT NULL DEFAULT '', model text NOT NULL DEFAULT '',
  tokens bigint NOT NULL DEFAULT 0, tools integer NOT NULL DEFAULT 0, requests text[] NOT NULL DEFAULT '{}',
- error text NOT NULL DEFAULT '', started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz);
+ error text NOT NULL DEFAULT '', started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz,
+ heartbeat_at timestamptz NOT NULL DEFAULT now());
 CREATE UNIQUE INDEX ai_turns_running ON ai_turns(conversation_id) WHERE state='running';
 CREATE TABLE ai_group_limits(
  tenant_id bigint NOT NULL DEFAULT ` + tenantDefault + `, group_id text NOT NULL DEFAULT '',
  monthly_micros bigint CHECK(monthly_micros >= 0), monthly_tokens bigint CHECK(monthly_tokens >= 0),
  updated_by text NOT NULL DEFAULT '', updated_at timestamptz NOT NULL DEFAULT now(),
  PRIMARY KEY(tenant_id, group_id));
+CREATE TABLE ai_reservations(
+ id uuid PRIMARY KEY, tenant_id bigint NOT NULL DEFAULT ` + tenantDefault + `, user_id text NOT NULL,
+ tokens bigint NOT NULL DEFAULT 0, micros bigint NOT NULL DEFAULT 0, expires_at timestamptz NOT NULL);
+CREATE INDEX ai_reservations_tenant ON ai_reservations(tenant_id, expires_at);
+ALTER TABLE ai_requests ADD COLUMN turn_id text NOT NULL DEFAULT '';
+CREATE INDEX ai_requests_turn ON ai_requests(turn_id) WHERE turn_id<>'';
 INSERT INTO module_migrations VALUES('ai',4);`
 
 // AssistantTables are AI3's tables, all tenant-owned.
-var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits"}
+var AssistantTables = []string{"ai_assistant_settings", "ai_assistant_prefs", "ai_conversations", "ai_conversation_messages", "ai_turns", "ai_group_limits", "ai_reservations"}
 
 // registerAssistant adds the assistant's routes.
 func (m *Module) registerAssistant(mux *http.ServeMux) {
@@ -109,12 +118,16 @@ type AssistantSettings struct {
 	TurnTools   int `json:"turnTools"`
 	ReplyTokens int `json:"replyTokens"`
 	// RedactLocal applies redaction to local providers too.
-	RedactLocal bool   `json:"redactLocal"`
-	Version     int    `json:"version"`
-	UpdatedBy   string `json:"updatedBy"`
+	RedactLocal bool `json:"redactLocal"`
+	// MaxRunningPerson and MaxRunningTotal cap the replies being written at
+	// once, for one person and for the whole installation.
+	MaxRunningPerson int    `json:"maxRunningPerson"`
+	MaxRunningTotal  int    `json:"maxRunningTotal"`
+	Version          int    `json:"version"`
+	UpdatedBy        string `json:"updatedBy"`
 }
 
-var defaultAssistant = AssistantSettings{ButtonMode: "off", ButtonGroups: []string{}, TurnTokens: 60000, TurnTools: 10, ReplyTokens: 4000, Version: 1}
+var defaultAssistant = AssistantSettings{ButtonMode: "off", ButtonGroups: []string{}, TurnTokens: 60000, TurnTools: 10, ReplyTokens: 4000, MaxRunningPerson: 2, MaxRunningTotal: 20, Version: 1}
 
 // AssistantPrefs are a person's own assistant options.
 type AssistantPrefs struct {
@@ -131,6 +144,9 @@ type AssistantPrefs struct {
 	// (a local provider first).
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+	// FinishInBackground lets a reply go on when the browser goes away (it
+	// is stored and shown next time); off, the reply ends with the page.
+	FinishInBackground bool `json:"finishInBackground"`
 }
 
 var defaultPrefs = AssistantPrefs{ShowButton: true, Position: "bottom-right", HiddenPages: []string{}, ShareContext: true}
@@ -145,8 +161,8 @@ func (m *Module) assistantSettings(ctx context.Context, q querier) (AssistantSet
 		q = m.DB
 	}
 	s := defaultAssistant
-	err := q.QueryRow(ctx, `SELECT button_mode,button_groups,turn_tokens,turn_tools,reply_tokens,redact_local,version,updated_by FROM ai_assistant_settings WHERE tenant_id=$1`, tid(ctx)).
-		Scan(&s.ButtonMode, &s.ButtonGroups, &s.TurnTokens, &s.TurnTools, &s.ReplyTokens, &s.RedactLocal, &s.Version, &s.UpdatedBy)
+	err := q.QueryRow(ctx, `SELECT button_mode,button_groups,turn_tokens,turn_tools,reply_tokens,redact_local,max_running_person,max_running_total,version,updated_by FROM ai_assistant_settings WHERE tenant_id=$1`, tid(ctx)).
+		Scan(&s.ButtonMode, &s.ButtonGroups, &s.TurnTokens, &s.TurnTools, &s.ReplyTokens, &s.RedactLocal, &s.MaxRunningPerson, &s.MaxRunningTotal, &s.Version, &s.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return defaultAssistant, nil
 	}
@@ -356,7 +372,19 @@ func (m *Module) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
+	if in.MaxRunningPerson == 0 {
+		in.MaxRunningPerson = defaultAssistant.MaxRunningPerson
+	}
+	if in.MaxRunningTotal == 0 {
+		in.MaxRunningTotal = defaultAssistant.MaxRunningTotal
+	}
 	switch {
+	case in.MaxRunningPerson < 1 || in.MaxRunningPerson > 10:
+		platform.Error(w, 400, "Replies running at once per person are 1 to 10")
+		return
+	case in.MaxRunningTotal < 1 || in.MaxRunningTotal > 1000:
+		platform.Error(w, 400, "Replies running at once in the installation are 1 to 1,000")
+		return
 	case !slices.Contains([]string{"off", "all", "groups"}, in.ButtonMode):
 		platform.Error(w, 400, "buttonMode is off, all or groups")
 		return
@@ -412,13 +440,15 @@ func (m *Module) putAssistantSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if _, err = tx.Exec(ctx, `UPDATE ai_assistant_settings SET button_mode=$2,button_groups=$3,turn_tokens=$4,turn_tools=$5,reply_tokens=$6,redact_local=$7,
- version=version+1,updated_by=$8,updated_at=now() WHERE tenant_id=$1`, tid(ctx), in.ButtonMode, in.ButtonGroups, in.TurnTokens, in.TurnTools, in.ReplyTokens, in.RedactLocal, u.Username); err != nil {
+ max_running_person=$9,max_running_total=$10,version=version+1,updated_by=$8,updated_at=now() WHERE tenant_id=$1`,
+		tid(ctx), in.ButtonMode, in.ButtonGroups, in.TurnTokens, in.TurnTools, in.ReplyTokens, in.RedactLocal, u.Username, in.MaxRunningPerson, in.MaxRunningTotal); err != nil {
 		platform.Error(w, 500, "Could not save the assistant settings")
 		return
 	}
 	after, _ := m.assistantSettings(ctx, tx)
 	audit := func(s AssistantSettings) map[string]any {
-		return map[string]any{"buttonMode": s.ButtonMode, "buttonGroups": s.ButtonGroups, "turnTokens": s.TurnTokens, "turnTools": s.TurnTools, "replyTokens": s.ReplyTokens, "redactLocal": s.RedactLocal}
+		return map[string]any{"buttonMode": s.ButtonMode, "buttonGroups": s.ButtonGroups, "turnTokens": s.TurnTokens, "turnTools": s.TurnTools, "replyTokens": s.ReplyTokens, "redactLocal": s.RedactLocal,
+			"maxRunningPerson": s.MaxRunningPerson, "maxRunningTotal": s.MaxRunningTotal}
 	}
 	details := audit(after)
 	details["reason"] = clip(in.Reason, 300)
@@ -946,39 +976,51 @@ func (m *Module) stopTurn(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]any{"stopping": tag.RowsAffected() > 0})
 }
 
+// turnStale is how long a running turn may go without its watcher's
+// heartbeat before the sweep ends it: its replica stopped.
+var turnStale = 90 * time.Second
+
 // SweepAssistant deletes conversations idle longer than the policy keeps
-// them, and ends turns left running by a stopped replica.
+// them, then ends stale turns.
 func (m *Module) SweepAssistant(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_conversations c WHERE c.updated_at < now() - make_interval(days =>
  COALESCE((SELECT p.retention_days FROM ai_policy p WHERE p.tenant_id=c.tenant_id),90))`)
-	rows, err := m.DB.Query(ctx, `UPDATE ai_turns SET state='failed',error='The reply was interrupted',finished_at=now()
- WHERE state='running' AND started_at < now() - interval '20 minutes' RETURNING user_id,conversation_id::text,requests`)
-	if err != nil {
-		return
-	}
-	type stale struct {
-		user, conv string
-		requests   []string
-	}
-	var list []stale
-	for rows.Next() {
-		var s stale
-		if rows.Scan(&s.user, &s.conv, &s.requests) == nil {
-			list = append(list, s)
-		}
-	}
-	rows.Close()
-	for _, s := range list {
-		m.cancelTurnRequests(ctx, s.user, s.requests, "The reply that opened it was interrupted")
-	}
+	m.sweepTurns(ctx)
 }
 
-// WatchAssistant runs SweepAssistant hourly (on the leader).
+// sweepTurns ends turns whose heartbeat stopped (a replica that stopped
+// mid-reply), cancelling the requests they opened, and drops expired
+// budget reservations.
+func (m *Module) sweepTurns(ctx context.Context) {
+	rows, err := m.DB.Query(ctx, `UPDATE ai_turns SET state='failed',error='The reply was interrupted',finished_at=now()
+ WHERE state='running' AND heartbeat_at < now() - make_interval(secs => $1) RETURNING id::text`, turnStale.Seconds())
+	if err == nil {
+		var ids []string
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				ids = append(ids, id)
+			}
+		}
+		rows.Close()
+		for _, id := range ids {
+			m.cancelTurnRequests(ctx, "", id, "The reply that opened it was interrupted")
+		}
+	}
+	_, _ = m.DB.Exec(ctx, `DELETE FROM ai_reservations WHERE expires_at < now()`)
+}
+
+// WatchAssistant sweeps stale turns every minute and old conversations
+// every hour (on the leader).
 func (m *Module) WatchAssistant(ctx context.Context) {
-	t := time.NewTicker(time.Hour)
+	t := time.NewTicker(time.Minute)
 	defer t.Stop()
-	for {
-		m.SweepAssistant(ctx)
+	for i := 0; ; i++ {
+		if i%60 == 0 {
+			m.SweepAssistant(ctx)
+		} else {
+			m.sweepTurns(ctx)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -987,12 +1029,11 @@ func (m *Module) WatchAssistant(ctx context.Context) {
 	}
 }
 
-// cancelTurnRequests cancels the waiting requests a turn opened.
-func (m *Module) cancelTurnRequests(ctx context.Context, userID string, ids []string, why string) {
-	if len(ids) == 0 {
-		return
-	}
-	m.cancelRequests(ctx, `SELECT id::text FROM ai_requests WHERE tenant_id=$1 AND user_id=$2 AND id::text=ANY($3) AND state='waiting'`, userID, ids, why)
+// cancelTurnRequests cancels the waiting requests a turn opened, found by
+// the turn in the database (each request names its turn when it is
+// opened), so none is missed whatever the turn's own memory holds.
+func (m *Module) cancelTurnRequests(ctx context.Context, userID, turnID, why string) {
+	m.cancelRequests(ctx, `SELECT id::text FROM ai_requests WHERE tenant_id=$1 AND ($2='' OR user_id=$2) AND principal_kind='assistant' AND turn_id=ANY($3) AND state='waiting'`, userID, []string{turnID}, why)
 }
 
 // --- Group and instance limits ---
@@ -1082,18 +1123,30 @@ func (m *Module) putGroupLimit(w http.ResponseWriter, r *http.Request) {
 }
 
 // chargeShared refuses an assistant call once a group the person is in, or
-// the whole instance, used up its limit this month. Use outside Flows
-// counts (Flows have their own workspace and instance limits). It fails
-// closed.
-func (m *Module) chargeShared(ctx context.Context, userID string, priced bool) error {
+// the whole instance, would go over its limit this month, counting what
+// calls still running reserved. Use outside Flows counts (Flows have their
+// own workspace and instance limits). The check and the reservation are one
+// transaction under a lock per tenant, so calls at once cannot all pass on
+// the same remainder. It fails closed. release drops the reservation, once
+// the call's real use is recorded.
+func (m *Module) chargeShared(ctx context.Context, userID string, priced bool, tokens, micros int64) (release func(), err error) {
+	release = func() {}
 	unavailable := refuse("policy unavailable", "the AI limits could not be read, so nothing is sent")
 	groups, err := m.groupsOf(ctx, userID)
 	if err != nil {
-		return unavailable
+		return release, unavailable
 	}
-	rows, err := m.DB.Query(ctx, `SELECT group_id,monthly_micros,monthly_tokens FROM ai_group_limits WHERE tenant_id=$1 AND (group_id='' OR group_id=ANY($2))`, tid(ctx), groups)
+	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		return unavailable
+		return release, unavailable
+	}
+	defer tx.Rollback(context.WithoutCancel(ctx))
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, fmt.Sprint("ai_shared_budget:", tid(ctx))); err != nil {
+		return release, unavailable
+	}
+	rows, err := tx.Query(ctx, `SELECT group_id,monthly_micros,monthly_tokens FROM ai_group_limits WHERE tenant_id=$1 AND (group_id='' OR group_id=ANY($2))`, tid(ctx), groups)
+	if err != nil {
+		return release, unavailable
 	}
 	type lim struct {
 		group          string
@@ -1104,13 +1157,16 @@ func (m *Module) chargeShared(ctx context.Context, userID string, priced bool) e
 		var l lim
 		if err := rows.Scan(&l.group, &l.micros, &l.tokens); err != nil {
 			rows.Close()
-			return unavailable
+			return release, unavailable
 		}
 		limits = append(limits, l)
 	}
 	rows.Close()
 	if rows.Err() != nil {
-		return unavailable
+		return release, unavailable
+	}
+	if len(limits) == 0 {
+		return release, nil
 	}
 	for _, l := range limits {
 		scope, policy := "your group", "group limit"
@@ -1118,27 +1174,53 @@ func (m *Module) chargeShared(ctx context.Context, userID string, priced bool) e
 			scope, policy = "this instance", "instance limit"
 		}
 		if l.micros != nil && !priced {
-			return refuse(policy, "a spending cap applies to %s, and this model has no price, so its cost could not be counted; an administrator can price it in Artificial Intelligence → Usage", scope)
+			return release, refuse(policy, "a spending cap applies to %s, and this model has no price, so its cost could not be counted; an administrator can price it in Artificial Intelligence → Usage", scope)
 		}
-		q := `SELECT COALESCE(sum(cost_micros),0),COALESCE(sum(input_tokens+output_tokens+cache_read_tokens+cache_write_tokens),0) FROM ai_user_usage
+		usage := `SELECT COALESCE(sum(cost_micros),0),COALESCE(sum(input_tokens+output_tokens+cache_read_tokens+cache_write_tokens),0) FROM ai_user_usage
  WHERE tenant_id=$1 AND month=$2 AND feature<>'flows'`
+		held := `SELECT COALESCE(sum(micros),0),COALESCE(sum(tokens),0) FROM ai_reservations WHERE tenant_id=$1 AND expires_at>now() AND $2::date IS NOT NULL`
 		args := []any{tid(ctx), monthOf(m.now())}
 		if l.group != "" {
-			q += ` AND user_id IN (SELECT user_id::text FROM iam_group_members WHERE tenant_id=$1 AND group_id::text=$3)`
+			in := ` AND user_id IN (SELECT user_id::text FROM iam_group_members WHERE tenant_id=$1 AND group_id::text=$3)`
+			usage += in
+			held += in
 			args = append(args, l.group)
 		}
-		var spent, used int64
-		if err := m.DB.QueryRow(ctx, q, args...).Scan(&spent, &used); err != nil {
-			return unavailable
+		var spent, used, heldMicros, heldTokens int64
+		if err := tx.QueryRow(ctx, usage, args...).Scan(&spent, &used); err != nil {
+			return release, unavailable
 		}
-		if l.micros != nil && spent >= *l.micros {
-			return refuse(policy, "%s has spent its $%.2f for AI this month; an administrator can raise it on the AI Assistant page", scope, float64(*l.micros)/1e6)
+		if err := tx.QueryRow(ctx, held, args...).Scan(&heldMicros, &heldTokens); err != nil {
+			return release, unavailable
 		}
-		if l.tokens != nil && used >= *l.tokens {
-			return refuse(policy, "%s has used its %d AI tokens this month; an administrator can raise it on the AI Assistant page", scope, *l.tokens)
+		if l.micros != nil {
+			if spent >= *l.micros {
+				return release, refuse(policy, "%s has spent its $%.2f for AI this month; an administrator can raise it on the AI Assistant page", scope, float64(*l.micros)/1e6)
+			}
+			if spent+heldMicros+micros > *l.micros {
+				return release, refuse(policy, "%s has too little of its $%.2f for AI left this month for this reply, counting replies still being written", scope, float64(*l.micros)/1e6)
+			}
+		}
+		if l.tokens != nil {
+			if used >= *l.tokens {
+				return release, refuse(policy, "%s has used its %d AI tokens this month; an administrator can raise it on the AI Assistant page", scope, *l.tokens)
+			}
+			if used+heldTokens+tokens > *l.tokens {
+				return release, refuse(policy, "%s has too few of its %d AI tokens left this month for this reply, counting replies still being written", scope, *l.tokens)
+			}
 		}
 	}
-	return nil
+	id := newID()
+	if _, err := tx.Exec(ctx, `INSERT INTO ai_reservations(id,tenant_id,user_id,tokens,micros,expires_at) VALUES($1::uuid,$2,$3,$4,$5,now()+interval '10 minutes')`,
+		id, tid(ctx), userID, tokens, micros); err != nil {
+		return release, unavailable
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return release, unavailable
+	}
+	return func() {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `DELETE FROM ai_reservations WHERE id=$1::uuid`, id)
+	}, nil
 }
 
 // --- Redaction test ---

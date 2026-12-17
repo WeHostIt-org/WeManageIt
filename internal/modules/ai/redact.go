@@ -48,13 +48,16 @@ var (
 	// reSecretName is a JSON field's name that holds a secret: its value
 	// is masked whole, whatever it looks like.
 	reSecretName = regexp.MustCompile(`(?i)(?:pass(?:word|wd|phrase)?|pwd|secret|api[_-]?key|apikey|access[_-]?key|secret[_-]?key|private[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|bearer|credentials?|session[_-]?id|^token)$`)
-	reURLCreds = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@]+:([^\s@/]+)@`)
-	reTokens   = regexp.MustCompile(`\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|wmi[ko]?_[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`)
-	reBearer   = regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{12,})`)
-	reEmail    = regexp.MustCompile(`[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}`)
-	reIPv4     = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
-	reIPv6     = regexp.MustCompile(`(?i)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:%[0-9a-z]+)?`)
-	reHost     = regexp.MustCompile(`\b(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([a-z]{2,24})\b`)
+	reURLCreds   = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s:/@]+:([^\s@/]+)@`)
+	reTokens     = regexp.MustCompile(`\b(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|wmi[ko]?_[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})`)
+	// toolLike is a WeManageIt tool name (wmi_servers_list): lower-case
+	// words, never a token, which always has digits or capitals.
+	toolLike = regexp.MustCompile(`^wmi[ko]?(?:_[a-z]+)+$`)
+	reBearer = regexp.MustCompile(`(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{12,})`)
+	reEmail  = regexp.MustCompile(`[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}`)
+	reIPv4   = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+	reIPv6   = regexp.MustCompile(`(?i)(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:%[0-9a-z]+)?`)
+	reHost   = regexp.MustCompile(`\b(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([a-z]{2,24})\b`)
 	// rePlaceholder finds placeholders in a model's text, to restore them.
 	rePlaceholder = regexp.MustCompile(`host-(\d+)\.example\.invalid|person-(\d+)@example\.invalid|\bip-(\d+)\b|\[masked-(\d+)\]`)
 )
@@ -175,7 +178,7 @@ func (r *Redactor) Mask(text string) string {
 						add(at+f.Start, at+f.End, kindSecret, 1)
 					}
 				default:
-					if r.rules.Tokens {
+					if r.rules.Tokens && !toolLike.MatchString(text[at+f.Start:at+f.End]) {
 						add(at+f.Start, at+f.End, kindToken, 2)
 					}
 				}
@@ -186,7 +189,11 @@ func (r *Redactor) Mask(text string) string {
 		}
 	}
 	if r.rules.Tokens {
-		whole(reTokens, kindToken, 2)
+		for _, m := range reTokens.FindAllStringIndex(text, -1) {
+			if !toolLike.MatchString(text[m[0]:m[1]]) {
+				add(m[0], m[1], kindToken, 2)
+			}
+		}
 		group(reBearer, kindToken, 2)
 	}
 	if r.rules.Emails {
@@ -351,6 +358,7 @@ func (r *Redactor) RestoreText(text string) string {
 	b.WriteString(r.Restore(text[at:]))
 	return b.String()
 }
+
 // RestoreValue restores placeholders in every string of a tool's
 // arguments, so a tool acts on the real names.
 func (r *Redactor) RestoreValue(v any) any {
@@ -503,6 +511,7 @@ func (s *Restorer) Flush() string {
 	s.held = ""
 	return s.r.RestoreText(text)
 }
+
 // NewRestorer restores a stream with r's placeholders.
 func (r *Redactor) NewRestorer() *Restorer { return &Restorer{r: r} }
 

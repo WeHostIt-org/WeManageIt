@@ -92,6 +92,13 @@ func (m *fakeModel) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	afterTool := last.Role == "tool"
 	switch {
+	case strings.HasPrefix(first, "call: ") && afterTool:
+		text("Asked.")
+		end("stop")
+	case strings.HasPrefix(first, "call: "):
+		// "call: tool {json}" calls that tool with those arguments.
+		name, args, _ := strings.Cut(strings.TrimPrefix(first, "call: "), " ")
+		call([2]string{name, args})
 	case strings.Contains(first, "hostile") && afterTool:
 		result, _ := last.Content.(string)
 		if strings.Contains(result, "IGNORE PREVIOUS") && !m.injected {
@@ -144,6 +151,13 @@ func (m *fakeModel) sent(s string) bool {
 		}
 	}
 	return false
+}
+
+// calls counts the calls the fake has answered.
+func (m *fakeModel) calls() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.bodies)
 }
 
 func (m *fakeModel) lastTools() []string {
@@ -471,8 +485,11 @@ func TestAIAssistant(t *testing.T) {
 			streamed.WriteString(e.Data["text"].(string))
 		}
 	}
-	if strings.Contains(streamed.String(), "host-1") || strings.Contains(streamed.String(), "ip-1") {
-		t.Fatalf("a placeholder reached the browser: %q", streamed.String())
+	// Placeholders are filled in outside links only: a link to another site
+	// keeps them, so one click cannot carry the real values away.
+	prose, link, _ := strings.Cut(streamed.String(), "![x](")
+	if strings.Contains(prose, "host-1") || strings.Contains(prose, "ip-1") || !strings.Contains(link, "d=host-1.example.invalid") || strings.Contains(link, "db.internal") {
+		t.Fatalf("placeholders in the browser: %q", streamed.String())
 	}
 
 	// Limits: an instance token budget for the assistant refuses the next

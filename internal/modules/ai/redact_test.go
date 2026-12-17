@@ -247,3 +247,15 @@ func TestRestorerHoldsAnyPossibleSuffix(t *testing.T) {
 		t.Fatalf("long run: %q", got[len(got)-40:])
 	}
 }
+
+// TestRedactionKeepsToolNames: tool names look like WeManageIt tokens
+// (wmi_ and 16 more characters) but are lower-case words; they stay, so
+// tools keep their names, while a real token is masked.
+func TestRedactionKeepsToolNames(t *testing.T) {
+	r := NewRedactor(defaultRedaction, nil)
+	in := "Use wmi_inventory_list_assets, not wmi_Q3xk9TzP0aLmNb7Vw2Rs"
+	out := r.Mask(in)
+	if !strings.Contains(out, "wmi_inventory_list_assets") || strings.Contains(out, "wmi_Q3xk9TzP0aLmNb7Vw2Rs") {
+		t.Fatalf("masked %q", out)
+	}
+}
