@@ -874,6 +874,14 @@ func cleanStatus(s string) string {
 // mustRecord refuses a way in that cannot be recorded when everything on
 // the Server must be (docs/REMOTE-ACCESS.md, "What recording covers").
 func (m *Module) mustRecord(w http.ResponseWriter, r *http.Request, environmentID string) bool {
+	// The access policies of the Server's own connection apply too, and a
+	// way in that cannot keep their controls is refused (Remote Access).
+	if m.WayIn != nil {
+		if err := m.WayIn(r, environmentID); err != nil {
+			platform.Error(w, 403, err.Error())
+			return true
+		}
+	}
 	if m.RecordingRequired == nil {
 		return false
 	}

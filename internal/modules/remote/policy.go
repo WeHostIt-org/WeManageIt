@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	_ "time/tzdata"
 
@@ -59,11 +60,19 @@ type Policy struct {
 	BreakGlass        bool `json:"breakGlass"`
 	MaxMinutes        int  `json:"maxMinutes"`
 	IdleMinutes       int  `json:"idleMinutes"`
-	// ApproverGroups are groups of the approval workspace that answer
-	// access requests it covers; empty leaves them to administrators.
-	ApproverGroups []string   `json:"approverGroups"`
-	UpdatedBy      string     `json:"updatedBy,omitempty"`
-	UpdatedAt      *time.Time `json:"updatedAt,omitempty"`
+	// ApproverGroups are the IDs of groups of the approval workspace whose
+	// members answer access requests it covers; empty leaves them to
+	// administrators. ApproverNames name them for the page.
+	ApproverGroups []string          `json:"approverGroups"`
+	ApproverNames  map[string]string `json:"approverNames,omitempty"`
+	UpdatedBy      string            `json:"updatedBy,omitempty"`
+	UpdatedAt      *time.Time        `json:"updatedAt,omitempty"`
+	// Missing lists what the policy names that no longer exists: people,
+	// groups, approver groups, connections and folders. A policy with
+	// missing approver groups refuses requests until it is fixed.
+	Missing []string `json:"missing,omitempty"`
+	// loc is TimeZone, read once when the policy is loaded.
+	loc *time.Location
 }
 
 // Policy limits.
@@ -97,7 +106,25 @@ func scanPolicy(row pgx.Row) (Policy, error) {
 	}
 	p.Start, p.End = clock(start), clock(end)
 	p.UpdatedAt = &at
+	p.loc = zone(p.TimeZone)
 	return p, err
+}
+
+// zones caches time zones by name: a zone is read from the time zone
+// database once, not on every check.
+var zones sync.Map
+
+// zone is a time zone by name, or nil when this build cannot read it.
+func zone(name string) *time.Location {
+	if v, ok := zones.Load(name); ok {
+		return v.(*time.Location)
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil || name == "Local" {
+		loc = nil
+	}
+	zones.Store(name, loc)
+	return loc
 }
 
 func clock(min int) string { return fmt.Sprintf("%02d:%02d", min/60, min%60) }
@@ -169,13 +196,22 @@ func (p Policy) names(principals []string) bool {
 	return slices.ContainsFunc(p.Principals, func(x string) bool { return slices.Contains(principals, x) })
 }
 
+// namesExplicitly reports whether a policy names one of the principals
+// other than the Everyone group.
+func (p Policy) namesExplicitly(principals []string) bool {
+	return slices.ContainsFunc(p.Principals, func(x string) bool { return x != everyonePrincipal && slices.Contains(principals, x) })
+}
+
 // open reports whether t falls in the policy's hours.
 func (p Policy) open(t time.Time) bool {
 	if len(p.Days) == 0 {
 		return true
 	}
-	loc, err := time.LoadLocation(p.TimeZone)
-	if err != nil {
+	loc := p.loc
+	if loc == nil {
+		loc = zone(p.TimeZone)
+	}
+	if loc == nil {
 		// A zone this build cannot read: closed, never open by mistake.
 		return false
 	}
@@ -207,16 +243,23 @@ type Controls struct {
 	RecordingRequired bool     `json:"recordingRequired"`
 	StepUp            bool     `json:"stepUp"`
 	ApprovalRequired  bool     `json:"approvalRequired"`
-	BreakGlass        bool     `json:"breakGlass"`
-	Clipboard         bool     `json:"clipboard"`
-	ClipboardKB       int      `json:"clipboardKb"`
-	FileTransfer      bool     `json:"fileTransfer"`
-	TransferMB        int      `json:"transferMb"`
-	MaxMinutes        int      `json:"maxMinutes"`
-	IdleMinutes       int      `json:"idleMinutes"`
-	// approvers are the approver groups of the policies that require
-	// approval.
-	approvers []string
+	// Requestable: a policy that names the person (not only through
+	// Everyone) and covers chosen connections, folders or tags asks for
+	// approval here, so they may see and request it without Connect access.
+	Requestable bool `json:"requestable"`
+	// BreakGlass: such a policy allows break-glass here.
+	BreakGlass   bool `json:"breakGlass"`
+	Clipboard    bool `json:"clipboard"`
+	ClipboardKB  int  `json:"clipboardKb"`
+	FileTransfer bool `json:"fileTransfer"`
+	TransferMB   int  `json:"transferMb"`
+	MaxMinutes   int  `json:"maxMinutes"`
+	IdleMinutes  int  `json:"idleMinutes"`
+	// approvals are the sets of approvers the policies that require
+	// approval ask for, one per distinct set: group IDs of the approval
+	// workspace, or none for administrators. A request needs an answer
+	// from each set.
+	approvals [][]string
 }
 
 // combine adds up the policies naming the person that cover c.
@@ -236,9 +279,18 @@ func combine(list []Policy, principals []string, c Connection, folders map[strin
 		out.StepUp = out.StepUp || p.StepUp
 		if p.ApprovalRequired {
 			out.ApprovalRequired = true
-			out.approvers = append(out.approvers, p.ApproverGroups...)
+			set := slices.Clone(p.ApproverGroups)
+			slices.Sort(set)
+			set = slices.Compact(set)
+			if !slices.ContainsFunc(out.approvals, func(x []string) bool { return slices.Equal(x, set) }) {
+				out.approvals = append(out.approvals, set)
+			}
 		}
-		out.BreakGlass = out.BreakGlass || p.BreakGlass
+		// Only a policy that names the person and chooses what it covers
+		// lets them see and ask for more than they could open.
+		explicit := p.namesExplicitly(principals) && len(p.Connections)+len(p.Folders)+len(p.Tags) > 0
+		out.Requestable = out.Requestable || p.ApprovalRequired && explicit
+		out.BreakGlass = out.BreakGlass || p.BreakGlass && explicit
 		if first {
 			out.Clipboard, out.ClipboardKB, out.FileTransfer, out.TransferMB = p.Clipboard, p.ClipboardKB, p.FileTransfer, p.TransferMB
 		} else {
@@ -257,8 +309,6 @@ func combine(list []Policy, principals []string, c Connection, folders map[strin
 	if !out.FileTransfer {
 		out.TransferMB = 0
 	}
-	slices.Sort(out.approvers)
-	out.approvers = slices.Compact(out.approvers)
 	return out
 }
 
@@ -399,9 +449,9 @@ func (m *Module) validatePolicy(ctx context.Context, p *Policy) error {
 	}
 	groups := []string{}
 	for _, g := range p.ApproverGroups {
-		g, ok := cleanText(g, maxName)
-		if !ok || g == "" {
-			return errors.New("Name approver groups by their names, without control characters")
+		g = strings.ToLower(strings.TrimSpace(g))
+		if !anyUUID.MatchString(g) {
+			return errors.New("Choose approver groups of the approval workspace")
 		}
 		if !slices.Contains(groups, g) {
 			groups = append(groups, g)
@@ -416,11 +466,65 @@ func (m *Module) validatePolicy(ctx context.Context, p *Policy) error {
 		if set.ApprovalWorkspace == "" {
 			return errors.New("Choose the approval workspace in Access Settings before naming approver groups")
 		}
-		if missing := m.missingGroups(ctx, set.ApprovalWorkspace, groups); len(missing) > 0 {
-			return errors.New("The approval workspace has no group named " + strings.Join(missing, ", "))
+		names, err := m.approverGroups(ctx, set.ApprovalWorkspace, groups)
+		if err != nil {
+			return err
+		}
+		if len(names) != len(groups) {
+			return errors.New("Choose approver groups that exist in the approval workspace")
+		}
+	}
+	// Break-glass and Approval Required let the people a policy names see
+	// and ask for connections they could not open before. Break-glass gives
+	// access at once, so it is never given to everyone or to every
+	// connection.
+	if p.BreakGlass {
+		if len(p.Connections)+len(p.Folders)+len(p.Tags) == 0 {
+			return errors.New("Choose the connections, folders or tags break-glass covers: it cannot cover every connection")
+		}
+		for _, pr := range p.Principals {
+			if pr == everyonePrincipal || m.isEveryone(ctx, pr) {
+				return errors.New("Break-glass cannot be given to Everyone: name the people or groups who may use it")
+			}
 		}
 	}
 	return nil
+}
+
+// isEveryone reports whether a principal is the Everyone group.
+func (m *Module) isEveryone(ctx context.Context, principal string) bool {
+	id, ok := strings.CutPrefix(principal, "group:")
+	if !ok {
+		return false
+	}
+	var everyone bool
+	if err := m.DB.QueryRow(ctx, `SELECT everyone FROM iam_groups WHERE id::text=$1`, id).Scan(&everyone); err != nil {
+		// Unknown: treated as Everyone, so break-glass is refused.
+		return true
+	}
+	return everyone
+}
+
+// approverGroups are the names of the approval workspace's groups by ID,
+// for the groups that still exist.
+func (m *Module) approverGroups(ctx context.Context, workspace string, ids []string) (map[string]string, error) {
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM workspace_groups WHERE workspace_id::text=$1 AND id::text=ANY($2)`, workspace, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return nil, err
+		}
+		out[id] = name
+	}
+	return out, rows.Err()
 }
 
 func (m *Module) listPolicies(w http.ResponseWriter, r *http.Request) {
@@ -436,12 +540,11 @@ func (m *Module) listPolicies(w http.ResponseWriter, r *http.Request) {
 	for _, p := range list {
 		all = append(all, p.Principals...)
 	}
-	names := m.principalNames(r.Context(), all)
-	for i := range list {
-		list[i].PrincipalNames = map[string]string{}
-		for _, pr := range list[i].Principals {
-			list[i].PrincipalNames[pr] = names[pr]
-		}
+	ctx := r.Context()
+	names := m.principalNames(ctx, all)
+	if err := m.markMissing(ctx, list, names); err != nil {
+		platform.Error(w, 500, "Could not load access policies")
+		return
 	}
 	platform.JSON(w, 200, list)
 }
@@ -512,7 +615,9 @@ func (m *Module) savePolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the access policy")
 		return
 	}
-	// A policy that now requires recording applies to sessions already open.
+	m.forgetGates()
+	// A policy that now requires recording, or sets other limits, applies
+	// to sessions already open.
 	m.applyRules(context.WithoutCancel(ctx))
 	platform.JSON(w, status, map[string]string{"id": id})
 }
@@ -537,5 +642,67 @@ func (m *Module) removePolicy(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not remove the access policy")
 		return
 	}
+	m.forgetGates()
+	m.applyRules(context.WithoutCancel(ctx))
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// markMissing names each policy's people and approver groups and lists
+// what it names that no longer exists, so the page can show it.
+func (m *Module) markMissing(ctx context.Context, list []Policy, names map[string]string) error {
+	set, err := m.accessSettings(ctx)
+	if err != nil {
+		return err
+	}
+	ids := []string{}
+	for _, p := range list {
+		ids = append(ids, p.ApproverGroups...)
+	}
+	groups := map[string]string{}
+	if set.ApprovalWorkspace != "" {
+		if groups, err = m.approverGroups(ctx, set.ApprovalWorkspace, ids); err != nil {
+			return err
+		}
+	}
+	folders, err := m.folders(ctx)
+	if err != nil {
+		return err
+	}
+	conns := map[string]bool{}
+	for i := range list {
+		p := &list[i]
+		p.PrincipalNames, p.ApproverNames, p.Missing = map[string]string{}, map[string]string{}, []string{}
+		for _, pr := range p.Principals {
+			p.PrincipalNames[pr] = names[pr]
+			if names[pr] == "" {
+				p.Missing = append(p.Missing, "A person or group it applies to")
+			}
+		}
+		for _, g := range p.ApproverGroups {
+			if name, ok := groups[g]; ok {
+				p.ApproverNames[g] = name
+			} else {
+				p.Missing = append(p.Missing, "An approver group")
+			}
+		}
+		for _, id := range p.Connections {
+			ok, seen := conns[id]
+			if !seen {
+				_, err := m.one(ctx, id)
+				ok = err == nil
+				conns[id] = ok
+			}
+			if !ok {
+				p.Missing = append(p.Missing, "A connection")
+			}
+		}
+		for _, f := range p.Folders {
+			if _, ok := folders[f]; !ok && f != ServersFolder {
+				p.Missing = append(p.Missing, "A folder")
+			}
+		}
+		slices.Sort(p.Missing)
+		p.Missing = slices.Compact(p.Missing)
+	}
+	return nil
 }

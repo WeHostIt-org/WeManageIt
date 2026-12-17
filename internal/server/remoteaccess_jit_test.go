@@ -138,6 +138,10 @@ func TestRemoteAccessPolicies(t *testing.T) {
 	policy["folders"] = []string{folder["id"].(string)}
 	policy["name"], policy["enabled"], policy["approvalRequired"] = "Payments JIT", true, true
 	f.call(f.admin, "PUT", "/api/remote/policies/"+policy["id"].(string), policy, 200)
+	// Break-glass needs a recent sign-in.
+	if _, err := db.Exec(ctx, `UPDATE sessions SET authenticated_at=now()`); err != nil {
+		t.Fatal(err)
+	}
 	f.call(f.viewer, "POST", "/api/remote/requests", map[string]any{"connectionId": id, "reason": "too short", "breakGlass": true}, 400)
 	glass := map[string]any{}
 	f.decode(f.call(f.viewer, "POST", "/api/remote/requests", map[string]any{"connectionId": id, "reason": "Emergency at the payment gateway", "breakGlass": true}, 201), &glass)

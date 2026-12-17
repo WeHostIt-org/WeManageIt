@@ -3,10 +3,13 @@ package remote
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/terminals"
@@ -21,34 +24,54 @@ import (
 // open terminals on. A connection they may not use is reported as not
 // found, so its name and host stay hidden.
 func (m *Module) Resolve(ctx context.Context, u platform.User, id string) (terminals.RemoteTarget, error) {
+	return m.resolve(ctx, u, id, false)
+}
+
+// Recheck is Resolve for the live check of an open session: it reuses the
+// person's access for a few seconds, so one pass reads it once.
+func (m *Module) Recheck(ctx context.Context, u platform.User, id string) (terminals.RemoteTarget, error) {
+	return m.resolve(ctx, u, id, true)
+}
+
+// errUnavailable marks a check that could not be made (the database did
+// not answer), as opposed to a refusal: the live check keeps a session
+// through a short outage and ends it only if the outage lasts.
+func errUnavailable(what string, err error) error {
+	return fmt.Errorf("%w: %s: %v", platform.ErrCheckUnavailable, what, err)
+}
+
+func (m *Module) resolve(ctx context.Context, u platform.User, id string, live bool) (terminals.RemoteTarget, error) {
 	c, err := m.one(ctx, strings.TrimSpace(id))
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
+	}
+	if err != nil {
+		return terminals.RemoteTarget{}, errUnavailable("could not load the connection", err)
 	}
 	// Connect access, an approved access request and the access policies
 	// decide, for administrators too when a policy names them. This also
 	// runs as the live check, so a session ends when they stop allowing it.
-	g, err := m.gateFor(ctx, u)
+	var g *gate
+	if live {
+		g, err = m.liveGate(ctx, u)
+	} else {
+		g, err = m.gateFor(ctx, u)
+	}
 	if err != nil {
-		return terminals.RemoteTarget{}, errors.New("could not check Connect access")
+		return terminals.RemoteTarget{}, errUnavailable("could not check Connect access", err)
 	}
 	v := g.judge(ctx, m, c)
 	if !v.Visible {
 		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 404, Message: "Connection not found"}
 	}
 	if !v.Open {
-		return terminals.RemoteTarget{}, &terminals.RemoteError{Status: 403, Message: v.Why}
-	}
-	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login,
-		Workspace: c.Workspace, Credential: c.Credential,
-		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
-		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute}
-	if v.Grant != nil {
-		t.Grant = v.Grant.ID
-		if v.Grant.ExpiresAt != nil {
-			t.Until = *v.Grant.ExpiresAt
+		re := &terminals.RemoteError{Status: 403, Message: v.Why}
+		if v.Request {
+			re.Request = c.ID
 		}
+		return terminals.RemoteTarget{}, re
 	}
+	t := target(c, v)
 	if !Launchable(c.Protocol) {
 		return t, &terminals.RemoteError{Status: 400, Message: strings.ToUpper(c.Protocol) + " connections cannot be launched yet"}
 	}
@@ -63,6 +86,107 @@ func (m *Module) Resolve(ctx context.Context, u platform.User, id string) (termi
 		}
 	}
 	return t, nil
+}
+
+// target is what a terminal needs of a connection and its verdict.
+func target(c Connection, v verdict) terminals.RemoteTarget {
+	t := terminals.RemoteTarget{ID: c.ID, Name: c.Name, EnvironmentID: c.EnvironmentID, Protocol: c.Protocol, Host: c.Host, Port: c.Port, Login: c.Login,
+		Workspace: c.Workspace, Credential: c.Credential, Standing: v.Standing,
+		StepUp: v.Controls.StepUp, RecordingRequired: v.Controls.RecordingRequired, Policies: v.Controls.Policies,
+		MaxDuration: time.Duration(v.Controls.MaxMinutes) * time.Minute, IdleTimeout: time.Duration(v.Controls.IdleMinutes) * time.Minute}
+	if v.Grant != nil {
+		t.Grant = v.Grant.ID
+		if v.Grant.ExpiresAt != nil {
+			t.Until = *v.Grant.ExpiresAt
+		}
+	}
+	return t
+}
+
+// ServerPolicy holds a terminal on a Server that was not opened from a
+// connection (the Terminals page, the CLI, the desktop app, API keys,
+// container terminals) to the access policies of the Server's own
+// connection. It returns nil when no policy applies, the controls to keep
+// when one does, and a *terminals.RemoteError when the policies refuse
+// it. A Server without its own connection (one not agent-managed) has no
+// policies. live reuses the person's access for a few seconds.
+func (m *Module) ServerPolicy(ctx context.Context, u platform.User, envID string, live bool) (*terminals.RemoteTarget, error) {
+	c, err := m.one(ctx, inventoryPrefix+envID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errUnavailable("could not load the Server's connection", err)
+	}
+	var g *gate
+	if live {
+		g, err = m.liveGate(ctx, u)
+	} else {
+		g, err = m.gateFor(ctx, u)
+	}
+	if err != nil {
+		return nil, errUnavailable("could not check the access policies", err)
+	}
+	v := g.judgeServer(c)
+	if len(v.Controls.Policies) == 0 {
+		return nil, nil
+	}
+	if !v.Open {
+		re := &terminals.RemoteError{Status: 403, Message: v.Why}
+		if v.Request {
+			re.Request = c.ID
+		}
+		return nil, re
+	}
+	t := target(c, v)
+	return &t, nil
+}
+
+// WayIn decides a way onto a Server that is not a terminal and cannot keep
+// a policy's controls (one-off container and pod commands, Kubernetes
+// exec consoles, plugin consoles): refused when the policies refuse a
+// terminal there, and when they set hours, approval, recording, a recent
+// sign-in or session limits it cannot keep.
+func (m *Module) WayIn(r *http.Request, envID string) error {
+	ctx := r.Context()
+	u := person(r)
+	t, err := m.ServerPolicy(ctx, u, envID, false)
+	if err != nil {
+		var re *terminals.RemoteError
+		if errors.As(err, &re) {
+			return re
+		}
+		return &terminals.RemoteError{Status: 500, Message: "Could not check the access policies"}
+	}
+	if t == nil {
+		return nil
+	}
+	c, err := m.one(ctx, inventoryPrefix+envID)
+	if err != nil {
+		return &terminals.RemoteError{Status: 500, Message: "Could not check the access policies"}
+	}
+	g, err := m.gateFor(ctx, u)
+	if err != nil {
+		return &terminals.RemoteError{Status: 500, Message: "Could not check the access policies"}
+	}
+	if keepsOnlyTerminals(g.policies, g.principals, c, g.folders) {
+		return &terminals.RemoteError{Status: 403, Message: "An access policy sets controls on this Server that only a terminal keeps. Open a terminal instead."}
+	}
+	return nil
+}
+
+// keepsOnlyTerminals reports whether a policy that applies sets anything a
+// one-off command or console cannot keep.
+func keepsOnlyTerminals(list []Policy, principals []string, c Connection, folders map[string]Folder) bool {
+	for _, p := range list {
+		if !p.Enabled || !p.names(principals) || !p.covers(c, folders) {
+			continue
+		}
+		if len(p.Days) > 0 || p.ApprovalRequired || p.RecordingRequired || p.StepUp || p.MaxMinutes > 0 || p.IdleMinutes > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // Open logs in to a connection's host through its server's agent, with the
@@ -184,7 +308,9 @@ func (m *Module) Launched(r *http.Request, t terminals.RemoteTarget, terminalID,
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
 	defer cancel()
-	if outcome == "success" {
+	// Only the person's own Connect access counts as a use of it, for
+	// access reviews: not an administrator's role or an access request.
+	if outcome == "success" && t.Standing {
 		m.used(ctx, person(r), t.ID)
 	}
 	if err := platform.WriteAudit(ctx, m.DB, platform.Entry(r, "remote.connection.launch", "remote-connection:"+t.ID, outcome, details)); err != nil {

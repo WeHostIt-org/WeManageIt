@@ -237,6 +237,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save the connection")
 		return
 	}
+	m.forgetGates()
 	if c, ok := m.visible(w, r); ok {
 		m.applyRules(context.WithoutCancel(r.Context()))
 		platform.JSON(w, 200, c)
@@ -288,6 +289,7 @@ func (m *Module) remove(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not remove the connection")
 		return
 	}
+	m.forgetGates()
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 

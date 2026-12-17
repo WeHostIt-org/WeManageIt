@@ -54,8 +54,10 @@ const inventoryPrefix = "server:"
 type Module struct {
 	DB *pgxpool.Pool
 	// Principals are a person's principal names (user:<id>, the Everyone
-	// group and their groups): auth.Module.Principals.
-	Principals func(ctx context.Context, userID string) []string
+	// group and their groups): auth.Module.PrincipalsChecked. A failed
+	// lookup is an error: a group can take access away through a policy,
+	// so a shorter list is never used in its place.
+	Principals func(ctx context.Context, userID string) ([]string, error)
 	// Permits re-checks a resource grant such as
 	// server:<id>:execute:terminal: auth.Module.Permits.
 	Permits func(ctx context.Context, userID, grant string) bool
@@ -82,6 +84,13 @@ type Module struct {
 	// Notify delivers a one-time alert, such as a break-glass use
 	// (alerts.Module.Notify); called outside any database transaction.
 	Notify func(ctx context.Context, e alerts.Event) error
+	// StepUp asks for a recent sign-in in a browser or desktop session
+	// (auth.Module.Recent): break-glass needs one, and refuses API keys
+	// and AI clients.
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// gates caches people's access for live checks (liveGate).
+	gateMu sync.Mutex
+	gates  map[string]cachedGate
 	// seal seals recordings (UseVault); nil when Core has no master key,
 	// and then nothing is recorded.
 	seal *sealer
@@ -178,6 +187,12 @@ CREATE INDEX IF NOT EXISTS remote_access_requests_active ON remote_access_reques
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS reviewed_at timestamptz;
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS reviewed_by text NOT NULL DEFAULT '';
 ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS last_used_at timestamptz;
+ALTER TABLE remote_connection_access ADD COLUMN IF NOT EXISTS use_tracked_since timestamptz NOT NULL DEFAULT now();
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS fingerprint text NOT NULL DEFAULT '';
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approval_keys text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS approved_keys text[] NOT NULL DEFAULT '{}';
+ALTER TABLE remote_access_requests ADD COLUMN IF NOT EXISTS alert_sent_at timestamptz;
+CREATE INDEX IF NOT EXISTS remote_access_requests_alerts ON remote_access_requests(created_at) WHERE break_glass AND alert_sent_at IS NULL;
 `
 
 // recordingSchema is RA2's: the Watch right and a connection's own

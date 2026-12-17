@@ -44,7 +44,7 @@ func (m *Module) listReviews(w http.ResponseWriter, r *http.Request) {
 	}
 	t := int64(tenant.Of(ctx))
 	since := m.now().Add(-time.Duration(set.ReviewDays) * 24 * time.Hour)
-	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.scope,a.scope_id,a.principal,a.access,a.created_by,a.created_at,a.reviewed_at,a.reviewed_by,a.last_used_at,
+	rows, err := m.DB.Query(ctx, `SELECT a.id::text,a.scope,a.scope_id,a.principal,a.access,a.created_by,a.created_at,a.reviewed_at,a.reviewed_by,a.last_used_at,a.use_tracked_since,
  CASE WHEN a.scope='folder' AND a.scope_id='servers' THEN 'Servers'
   WHEN a.scope='folder' THEN COALESCE((SELECT f.name FROM remote_connection_folders f WHERE f.id::text=a.scope_id),'')
   ELSE COALESCE((SELECT c.name FROM remote_connections c WHERE c.id::text=a.scope_id),'') END
@@ -57,7 +57,8 @@ func (m *Module) listReviews(w http.ResponseWriter, r *http.Request) {
 	principals := []string{}
 	for rows.Next() {
 		var a AccessReview
-		if err = rows.Scan(&a.ID, &a.Scope, &a.ScopeID, &a.Principal, &a.Right, &a.CreatedBy, &a.CreatedAt, &a.ReviewedAt, &a.ReviewedBy, &a.LastUsedAt, &a.ScopeName); err != nil {
+		var tracked time.Time
+		if err = rows.Scan(&a.ID, &a.Scope, &a.ScopeID, &a.Principal, &a.Right, &a.CreatedBy, &a.CreatedAt, &a.ReviewedAt, &a.ReviewedBy, &a.LastUsedAt, &tracked, &a.ScopeName); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not load access reviews")
 			return
@@ -67,7 +68,10 @@ func (m *Module) listReviews(w http.ResponseWriter, r *http.Request) {
 			confirmed = *a.ReviewedAt
 		}
 		a.Due = confirmed.Before(since)
-		a.Unused = a.Right == "connect" && a.CreatedAt.Before(since) && (a.LastUsedAt == nil || a.LastUsedAt.Before(since))
+		// Unused only when use was recorded for the whole period: grants
+		// older than the recording of use are not called unused for the
+		// time before it.
+		a.Unused = a.Right == "connect" && a.CreatedAt.Before(since) && tracked.Before(since) && (a.LastUsedAt == nil || a.LastUsedAt.Before(since))
 		out.Grants = append(out.Grants, a)
 		principals = append(principals, a.Principal)
 	}
@@ -134,9 +138,9 @@ func (m *Module) used(ctx context.Context, u platform.User, connection string) {
 	if err != nil {
 		return
 	}
-	principals := []string{"user:" + u.ID}
-	if m.Principals != nil {
-		principals = m.Principals(ctx, u.ID)
+	principals, err := m.principalsOf(ctx, u.ID)
+	if err != nil {
+		return
 	}
 	folders := []string{}
 	if c.FolderID == ServersFolder || isInventory(c.ID) {

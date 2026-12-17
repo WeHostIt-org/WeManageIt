@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/terminals"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -43,7 +45,7 @@ func (m *Module) Begin(r *http.Request, st terminals.RecordingStart) (terminals.
 	launch := st.Remote != nil
 	u := platform.CurrentUser(r)
 	rec := &recording{m: m, tenant: tenant.Of(ctx), stop: st.Stop, announce: st.Announce, launch: launch,
-		start: m.now().UTC().Truncate(time.Microsecond), envID: st.Info.EnvironmentID,
+		start: m.now().UTC().Truncate(time.Microsecond), startMono: time.Now(), lastInput: time.Now(), envID: st.Info.EnvironmentID,
 		user: u.Username, userID: u.ID, terminal: st.Info.ID, wake: make(chan struct{}, 1), done: make(chan struct{}), finished: make(chan struct{})}
 	// A terminal opened any other way than from a connection is listed
 	// under its Server's own connection, so Watch access on Servers covers
@@ -57,9 +59,18 @@ func (m *Module) Begin(r *http.Request, st terminals.RecordingStart) (terminals.
 	} else if st.Info.Target == "container" {
 		rec.target, rec.protocol = st.Info.Environment+" / "+st.Info.Container, "container"
 	}
+	// pol is what the access policies set: the launched connection's, or
+	// for any other terminal the Server's own connection's.
+	pol := st.Remote
+	if !launch {
+		pol = st.Policy
+	}
 	rule, err := m.rule(ctx, rec)
 	if err != nil {
 		return nil, &terminals.RemoteError{Status: 500, Message: "Could not load the recording settings"}
+	}
+	if pol != nil && pol.RecordingRequired && !rule.required {
+		rule.required, rule.record = true, true
 	}
 	if rule.record {
 		if skipped := m.canRecord(ctx, rule); skipped != "" {
@@ -69,47 +80,76 @@ func (m *Module) Begin(r *http.Request, st terminals.RecordingStart) (terminals.
 			rule.record, rule.skipped = false, skipped
 		}
 	}
+	// Followed before the access request is checked again: a revocation
+	// that commits after this check finds the session and ends it, one
+	// that committed before is seen here.
+	m.follow(rec)
+	if pol != nil && pol.Grant != "" && !m.grantActive(ctx, pol.Grant) {
+		m.unfollow(rec)
+		return nil, &terminals.RemoteError{Status: 403, Message: "The access request for this connection ended"}
+	}
 	if launch || rule.record {
 		if err = rec.track(ctx, r, rule, st.Cols, st.Rows, "remote.session.start"); err != nil {
+			m.unfollow(rec)
 			return nil, &terminals.RemoteError{Status: 500, Message: "Could not start the session"}
 		}
 	}
-	m.follow(rec)
 	go rec.loop()
-	if launch {
-		rec.deadline, rec.idle, rec.lastInput = sessionDeadline(rec.start, st.Remote.MaxDuration, st.Remote.Until), st.Remote.IdleTimeout, rec.start
-		if !rec.deadline.IsZero() || rec.idle > 0 {
-			go rec.limits()
-		}
+	if !launch {
+		// A terminal opened on a Server from the Terminals page uses the
+		// person's Connect access to the Server's own connection, for
+		// access reviews.
+		go func() {
+			uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			defer cancel()
+			m.used(uctx, platform.User{ID: rec.userID}, inventoryPrefix+rec.envID)
+		}()
+	}
+	if pol != nil {
+		rec.setLimits(pol.MaxDuration, pol.IdleTimeout, pol.Until)
 	}
 	return rec, nil
+}
+
+// grantActive reports whether an access request still gives access.
+func (m *Module) grantActive(ctx context.Context, id string) bool {
+	var ok bool
+	err := m.DB.QueryRow(ctx, `SELECT state='approved' AND revoked_at IS NULL AND expires_at>now() FROM remote_access_requests WHERE id::text=$1 AND tenant_id=$2`,
+		id, int64(tenant.Of(ctx))).Scan(&ok)
+	return err == nil && ok
 }
 
 // limitEvery is how often a session's time limits are checked: a session
 // ends at most this long after its limit or its access request's end.
 const limitEvery = 5 * time.Second
 
-// sessionDeadline is when a session must end: its longest length from its
-// start, or the end of the access request that let the person in, the
-// earlier; zero for neither.
-func sessionDeadline(start time.Time, maxDur time.Duration, until time.Time) time.Time {
-	var out time.Time
-	if maxDur > 0 {
-		out = start.Add(maxDur)
+// setLimits sets a session's time limits (0 or zero for none) and starts
+// checking them if it was not already. The longest length counts from the
+// start on the monotonic clock, so a change of the wall clock does not
+// move it; until is the wall-clock end of an access request.
+func (r *recording) setLimits(maxDur, idle time.Duration, until time.Time) {
+	r.mu.Lock()
+	r.policyMax, r.idle, r.until = maxDur, idle, until
+	start := !r.limitsOn && (maxDur > 0 || idle > 0 || !until.IsZero())
+	if start {
+		r.limitsOn = true
 	}
-	if !until.IsZero() && (out.IsZero() || until.Before(out)) {
-		out = until
+	r.mu.Unlock()
+	if start {
+		go r.limits()
 	}
-	return out
 }
 
-// limitReason says why a session must end now, or "".
+// limitReason says why a session must end now, or "". now carries the
+// monotonic clock (time.Now).
 func (r *recording) limitReason(now time.Time) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	switch {
-	case !r.deadline.IsZero() && !now.Before(r.deadline):
-		return "The session reached its time limit or the end of its access"
+	case r.policyMax > 0 && now.Sub(r.startMono) >= r.policyMax:
+		return "The session reached its longest length"
+	case !r.until.IsZero() && !now.Before(r.until):
+		return "The access request that allowed this session ended"
 	case r.idle > 0 && now.Sub(r.lastInput) >= r.idle:
 		return fmt.Sprintf("The session ended after %s without input", r.idle)
 	}
@@ -125,7 +165,7 @@ func (r *recording) limits() {
 		case <-r.done:
 			return
 		case <-t.C:
-			if reason := r.limitReason(r.m.now()); reason != "" {
+			if reason := r.limitReason(time.Now()); reason != "" {
 				if r.announce != nil {
 					r.announce("\r\n\x1b[2m["+reason+".]\x1b[0m\r\n", r.Recorded())
 				}
@@ -205,26 +245,51 @@ func (m *Module) connectionRequires(ctx context.Context, rec *recording) (bool, 
 // worked out again whenever the rules are applied, so a policy changed
 // while the session runs applies to it.
 func (m *Module) policyRequires(ctx context.Context, rec *recording) (bool, error) {
-	if !rec.launch {
-		return false, nil
-	}
+	ctl, ok, err := m.sessionControls(ctx, rec)
+	return ok && ctl.RecordingRequired, err
+}
+
+// sessionControls are the access policies' controls for a live session:
+// its connection's, or for a terminal not opened from one the Server's
+// own connection's. ok is false when the connection is gone.
+func (m *Module) sessionControls(ctx context.Context, rec *recording) (Controls, bool, error) {
 	list, err := m.policies(ctx, true)
 	if err != nil || len(list) == 0 {
-		return false, err
+		return Controls{}, false, err
 	}
-	c, err := m.one(ctx, rec.conn)
+	conn := rec.conn
+	if !rec.launch {
+		conn = inventoryPrefix + rec.envID
+	}
+	c, err := m.one(ctx, conn)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Controls{}, false, nil
+	}
 	if err != nil {
-		return false, nil
+		return Controls{}, false, err
 	}
 	folders, err := m.folders(ctx)
 	if err != nil {
-		return false, err
+		return Controls{}, false, err
 	}
-	principals := []string{"user:" + rec.userID}
-	if m.Principals != nil {
-		principals = m.Principals(ctx, rec.userID)
+	principals, err := m.principalsOf(ctx, rec.userID)
+	if err != nil {
+		return Controls{}, false, err
 	}
-	return combine(list, principals, c, folders, m.now()).RecordingRequired, nil
+	return combine(list, principals, c, folders, m.now()), true, nil
+}
+
+// refreshLimits applies the access policies' current time limits to a
+// live session, after a policy changed.
+func (m *Module) refreshLimits(ctx context.Context, r *recording) {
+	ctl, ok, err := m.sessionControls(ctx, r)
+	if err != nil || !ok {
+		return
+	}
+	r.mu.Lock()
+	until := r.until
+	r.mu.Unlock()
+	r.setLimits(time.Duration(ctl.MaxMinutes)*time.Minute, time.Duration(ctl.IdleMinutes)*time.Minute, until)
 }
 
 // serverRequires says whether a connection to the Server itself requires
@@ -278,24 +343,26 @@ type recording struct {
 	announce func(text string, recorded bool)
 
 	mu sync.Mutex
-	// deadline, idle and lastInput are the access policies' time limits
-	// (limits).
-	deadline     time.Time
-	idle         time.Duration
-	lastInput    time.Time
-	session      string
-	id           string
-	bind         string
-	required     bool
-	input        bool
-	maxBytes     int64
-	maxDur       time.Duration
-	pending      []event
-	pendingBytes int
-	accepted     int64
-	failed       string
-	ended        bool
-	mask         masker
+	// policyMax, idle and until are the access policies' time limits
+	// (setLimits), counted from startMono and lastInput, both on the
+	// monotonic clock; limitsOn says they are being checked.
+	policyMax, idle      time.Duration
+	until                time.Time
+	startMono, lastInput time.Time
+	limitsOn             bool
+	session              string
+	id                   string
+	bind                 string
+	required             bool
+	input                bool
+	maxBytes             int64
+	maxDur               time.Duration
+	pending              []event
+	pendingBytes         int
+	accepted             int64
+	failed               string
+	ended                bool
+	mask                 masker
 	// emitted counts each stream's bytes let through; holdAt and holdSince
 	// are where the stream's held bytes began and since when.
 	emitted   [2]int64
@@ -412,9 +479,7 @@ func (r *recording) Output(p []byte) { r.add(kindOutput, p) }
 // passwords are not stored by default.
 func (r *recording) Input(p []byte) {
 	r.mu.Lock()
-	if r.idle > 0 {
-		r.lastInput = r.m.now()
-	}
+	r.lastInput = time.Now()
 	input := r.input && r.id != ""
 	r.mu.Unlock()
 	if input {
@@ -903,6 +968,7 @@ func (m *Module) applyRules(ctx context.Context) {
 	}
 	m.liveMu.Unlock()
 	for _, r := range recs {
+		m.refreshLimits(ctx, r)
 		ru, err := m.rule(ctx, r)
 		if err != nil {
 			continue

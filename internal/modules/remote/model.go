@@ -313,13 +313,21 @@ const serverColumns = `id::text,name,COALESCE(tags,'{}'),` +
 
 // agentServer finds an agent-managed server by ID.
 func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
+	s, err := m.agentServerErr(ctx, id)
+	return s, err == nil
+}
+
+// agentServerErr is agentServer with its error: pgx.ErrNoRows for a server
+// that is not there or not agent-managed, another error when the lookup
+// failed.
+func (m *Module) agentServerErr(ctx context.Context, id string) (server, error) {
 	var s server
 	if id == "" {
-		return s, false
+		return s, pgx.ErrNoRows
 	}
 	err := m.DB.QueryRow(ctx, `SELECT `+serverColumns+` FROM environments WHERE id::text=$1 AND endpoint LIKE 'agent://%'`+m.ownedBy(ctx, "environments", "", 2),
 		id, int64(tenant.Of(ctx))).Scan(&s.ID, &s.Name, &s.Tags, &s.Jump)
-	return s, err == nil
+	return s, err
 }
 
 // agentServers are the tenant's agent-managed servers by ID.

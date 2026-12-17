@@ -101,12 +101,12 @@ func TestJudge(t *testing.T) {
 	if v := g.judge(ctx, m, conn); !v.Visible || !v.Open {
 		t.Fatalf("no policy %+v", v)
 	}
-	g.policies = []Policy{{Name: "JIT", Enabled: true, Principals: []string{"user:a1"}, ApprovalRequired: true}}
+	g.policies = []Policy{{Name: "JIT", Enabled: true, Principals: []string{"user:a1"}, Folders: []string{"f1"}, ApprovalRequired: true}}
 	v := g.judge(ctx, m, conn)
 	if !v.Visible || v.Open || !v.Request || v.Why == "" {
 		t.Fatalf("approval required %+v", v)
 	}
-	g.grants["c1"] = AccessRequest{ID: "r1", ConnectionID: "c1"}
+	g.grants["c1"] = AccessRequest{ID: "r1", ConnectionID: "c1", Minutes: 30, Fingerprint: fingerprint(conn, 30)}
 	if v := g.judge(ctx, m, conn); !v.Open || v.Grant == nil {
 		t.Fatalf("approved request %+v", v)
 	}
@@ -116,7 +116,8 @@ func TestJudge(t *testing.T) {
 	if v := g.judge(ctx, m, conn); v.Open {
 		t.Fatalf("approved outside hours %+v", v)
 	}
-	g.grants["c1"] = AccessRequest{ID: "r2", ConnectionID: "c1", BreakGlass: true}
+	g.policies[0].BreakGlass = true
+	g.grants["c1"] = AccessRequest{ID: "r2", ConnectionID: "c1", BreakGlass: true, Minutes: 30, Fingerprint: fingerprint(conn, 30)}
 	if v := g.judge(ctx, m, conn); !v.Open {
 		t.Fatalf("break-glass outside hours %+v", v)
 	}
@@ -151,22 +152,17 @@ func TestMinSet(t *testing.T) {
 	}
 }
 
+// TestSessionLimits: the longest length counts on the monotonic clock
+// from the start, the end of an access request on the wall clock, and
+// idle time from the last input; changed limits apply to an open session.
 func TestSessionLimits(t *testing.T) {
-	start := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
-	if d := sessionDeadline(start, 0, time.Time{}); !d.IsZero() {
-		t.Fatalf("no limits gave %v", d)
+	start := time.Now()
+	r := &recording{startMono: start, lastInput: start, done: make(chan struct{})}
+	defer close(r.done)
+	if why := r.limitReason(start.Add(24 * time.Hour)); why != "" {
+		t.Fatalf("no limits ended it: %s", why)
 	}
-	if d := sessionDeadline(start, time.Hour, time.Time{}); !d.Equal(start.Add(time.Hour)) {
-		t.Fatalf("max duration gave %v", d)
-	}
-	until := start.Add(30 * time.Minute)
-	if d := sessionDeadline(start, time.Hour, until); !d.Equal(until) {
-		t.Fatalf("an earlier grant end should win, got %v", d)
-	}
-	if d := sessionDeadline(start, 10*time.Minute, until); !d.Equal(start.Add(10 * time.Minute)) {
-		t.Fatalf("an earlier max duration should win, got %v", d)
-	}
-	r := &recording{deadline: start.Add(time.Hour), idle: 15 * time.Minute, lastInput: start}
+	r.setLimits(time.Hour, 15*time.Minute, time.Time{})
 	if why := r.limitReason(start.Add(10 * time.Minute)); why != "" {
 		t.Fatalf("ended early: %s", why)
 	}
@@ -175,6 +171,26 @@ func TestSessionLimits(t *testing.T) {
 	}
 	r.lastInput = start.Add(59 * time.Minute)
 	if why := r.limitReason(start.Add(time.Hour)); why == "" {
-		t.Fatal("the deadline did not end the session")
+		t.Fatal("the longest length did not end the session")
+	}
+	// A wall-clock jump does not move the longest length: a time without
+	// a monotonic reading (as after a clock change) is compared on the
+	// wall clock, but the start keeps its monotonic reading.
+	r.lastInput = start.Add(10 * time.Minute)
+	if why := r.limitReason(start.Add(11 * time.Minute).Round(0)); why != "" {
+		t.Fatalf("ended early on a wall-clock time: %s", why)
+	}
+	// The end of an access request ends it, whichever comes first.
+	r.setLimits(time.Hour, 0, start.Add(5*time.Minute))
+	if why := r.limitReason(start.Add(6 * time.Minute)); why == "" {
+		t.Fatal("the end of the access request did not end the session")
+	}
+	// A policy changed to a shorter length applies to the open session.
+	r.setLimits(2*time.Minute, 0, time.Time{})
+	if why := r.limitReason(start.Add(3 * time.Minute)); why == "" {
+		t.Fatal("a shorter longest length did not apply")
+	}
+	if !r.limitsOn {
+		t.Fatal("the limits are not being checked")
 	}
 }

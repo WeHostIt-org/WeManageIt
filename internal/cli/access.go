@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
@@ -96,6 +97,11 @@ func (c *CLI) askAccess(ctx context.Context, args []string, breakGlass bool) err
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if breakGlass {
+		// Break-glass needs a recent sign-in in a browser or the desktop app;
+		// API keys and tokens are refused (docs/REMOTE-ACCESS.md).
+		return errors.New("break-glass needs a recent sign-in: open Remote Access in a browser or the desktop app and choose Break Glass on the connection")
 	}
 	if len(rest) != 1 || strings.TrimSpace(*reason) == "" {
 		return usageError("usage: wmi " + name + " <connection> --reason TEXT" + map[bool]string{false: " [--minutes N]", true: ""}[breakGlass])
