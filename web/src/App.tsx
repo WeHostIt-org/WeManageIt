@@ -259,7 +259,14 @@ import {
   useSectionView,
   type SectionView,
 } from "./lib/sections";
-import { PanelLeftClose, PanelLeftOpen, EyeOff } from "lucide-react";
+import {
+  PanelLeftClose,
+  PanelLeftOpen,
+  EyeOff,
+  LifeBuoy,
+  ListChecks,
+  ListOrdered,
+} from "lucide-react";
 import { NotIncludedPage } from "./components/Edition";
 import { HiddenByAdministrator } from "./components/HiddenSection";
 
@@ -486,10 +493,18 @@ const HTTPRoutes = lazy(() => import("./modules/routes/Routes"));
 const APIExplorer = lazy(() => import("./modules/api/APIExplorer"));
 const Webhooks = lazy(() => import("./modules/webhooks/Webhooks"));
 const Terminals = lazy(() => import("./modules/terminals/Terminals"));
+const RemoteConnections = lazy(
+  () => import("./modules/remote/RemoteConnections"),
+);
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
 const Backups = lazy(() => import("./modules/backups/Backups"));
+const Recovery = lazy(() => import("./modules/recovery/Recovery"));
+const RecoveryObjectives = lazy(
+  () => import("./modules/recovery/RecoveryObjectives"),
+);
+const RecoveryPlans = lazy(() => import("./modules/recovery/RecoveryPlans"));
 const Identity = lazy(() => import("./modules/auth/Identity"));
 const Vulnerabilities = lazy(
   () => import("./modules/vulnerabilities/Vulnerabilities"),
@@ -694,6 +709,9 @@ export default function App() {
     // Manage grant) and whether they hold any grant, for the File Share
     // link in the account menu.
     [fileSharing, setFileSharing] = useState({ manage: false, shares: 0 }),
+    // recoveryAccess: a person who is not an administrator holds a Recovery
+    // right (docs/RECOVERY.md#rights).
+    [recoveryAccess, setRecoveryAccess] = useState(false),
     [siteId, setSiteId] = useState(""),
     // The content file to open, from the onboarding report.
     [contentFile, setContentFile] = useState(""),
@@ -1238,6 +1256,13 @@ export default function App() {
       )
       .catch(() => setFileSharing({ manage: false, shares: 0 }));
   }, [user?.id]);
+  useEffect(() => {
+    setRecoveryAccess(false);
+    if (!user || user.role === "admin" || !serves(edition, "recovery")) return;
+    api("/recovery/overview")
+      .then(() => setRecoveryAccess(true))
+      .catch(() => setRecoveryAccess(false));
+  }, [user?.id, edition]);
   useEffect(() => {
     if (!user || !siteId) return;
     try {
@@ -2160,6 +2185,8 @@ export default function App() {
         ] as [Page, typeof Server][])
       : []),
     ["Snapshots", Camera],
+    // Remote Access: everyone sees the connections they may launch.
+    ["Remote connections", MonitorSmartphone],
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -2209,6 +2236,14 @@ export default function App() {
   // sidebar, the area menu and the command palette lead nowhere missing.
   const servedNav: typeof nav = editionPages(edition, [
     ...nav,
+    // Recovery: administrators and holders of a Recovery right.
+    ...(admin || recoveryAccess
+      ? ([
+          ["Recovery", LifeBuoy],
+          ["Recovery objectives", ListChecks],
+          ["Recovery plans", ListOrdered],
+        ] as typeof nav)
+      : []),
     ...(admin
       ? ([
           ["Activity", History],
@@ -2916,6 +2951,12 @@ export default function App() {
                 {page === "Registries" && admin && (
                   <Registries environments={docker} />
                 )}
+                {page === "Remote connections" && (
+                  <RemoteConnections
+                    admin={admin}
+                    onOpenInTerminals={openTerminal}
+                  />
+                )}
                 {page === "Terminals" && admin && (
                   <Terminals
                     environments={docker}
@@ -3346,6 +3387,14 @@ export default function App() {
                     onClearServer={() => setBackupServer(undefined)}
                     tab={backupTab}
                   />
+                )}
+                {page === "Recovery" && (admin || recoveryAccess) && (
+                  <Recovery />
+                )}
+                {page === "Recovery objectives" &&
+                  (admin || recoveryAccess) && <RecoveryObjectives />}
+                {page === "Recovery plans" && (admin || recoveryAccess) && (
+                  <RecoveryPlans />
                 )}
                 {page === "Identity & access" && admin && <Identity />}
                 {pageAreas[page as Exclude<Page, "Settings">] === "Observe" && (

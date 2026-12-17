@@ -13,6 +13,7 @@ export const workspaceAreas = [
   "Incidents",
   "Notifications",
   "Observe",
+  "Remote access",
   "Docs",
   "Artificial intelligence",
 ] as const;
@@ -35,6 +36,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Incidents: "incidents",
   Notifications: "notifications",
   Observe: "observe",
+  "Remote access": "remote-access",
   Docs: "docs",
   "Artificial intelligence": "ai",
 };
@@ -66,7 +68,7 @@ export const pageAreas = {
   Dashboard: "Dashboard",
   "Manage dashboards": "Dashboard",
   Overview: "Overview",
-  // Search everything: #Search?q=… (docs/design/search.md §8.3).
+  // Search everything: #Search?q=â€¦ (docs/design/search.md Â§8.3).
   Search: "Overview",
   Resources: "Overview",
   Activity: "Overview",
@@ -127,6 +129,10 @@ export const pageAreas = {
   Trash: "Automation",
   "Workspace settings": "Automation",
   Backups: "Backup & recovery",
+  // Recovery orchestration (docs/RECOVERY.md).
+  Recovery: "Backup & recovery",
+  "Recovery objectives": "Backup & recovery",
+  "Recovery plans": "Backup & recovery",
   Security: "Security & access",
   Vulnerabilities: "Security & access",
   Software: "Security & access",
@@ -216,6 +222,7 @@ export const pageAreas = {
   Correlations: "Observe",
   Snapshots: "Observe",
   "Grafana migration": "Observe",
+  "Remote connections": "Remote access",
   // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
   // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
   Spaces: "Docs",
@@ -419,6 +426,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Containers: ["docker", "running"],
   "Compose stacks": ["stacks", "compose", "deploy"],
   Terminals: ["shell", "ssh", "console"],
+  "Remote connections": [
+    "remote access",
+    "ssh",
+    "bastion",
+    "jump host",
+    "connect",
+    "launcher",
+  ],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],
   Flows: ["workflows", "pipelines", "builder", "canvas", "automation"],
@@ -430,6 +445,9 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   ],
   Schedules: ["cron", "timers"],
   Backups: ["restore", "snapshots", "restic"],
+  Recovery: ["disaster recovery", "readiness", "dr"],
+  "Recovery objectives": ["rto", "rpo", "coverage", "restore tests"],
+  "Recovery plans": ["dr plan", "runbook", "failover", "stages"],
   Security: ["account", "password", "mfa", "passkeys", "2fa"],
   "Identity & access": ["users", "groups", "sso", "oidc", "saml", "people"],
   Vulnerabilities: ["cve", "scan", "findings"],
@@ -770,7 +788,7 @@ export function pageHash(p: Page) {
   );
   return slug ? "#observe/" + slug : "#" + encodeURIComponent(p);
 }
-/** A provider link's outcome (?auth=linked or link-…), shown on Account &
+/** A provider link's outcome (?auth=linked or link-â€¦), shown on Account &
  * security. */
 export function isLinkOutcome(auth: string | null) {
   return auth === "linked" || !!auth?.startsWith("link-");

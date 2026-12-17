@@ -47,6 +47,9 @@ func main() {
 	flag.StringVar(&config.HostRoot, "host-root", "", "Optional host filesystem root for read-only host management, such as /; disabled when empty")
 	flag.BoolVar(&config.Terminal, "terminal", false, "Allow interactive host shells from Core administrators; container terminals do not need this")
 	flag.BoolVar(&config.Tunnel, "tunnel", os.Getenv("WMI_TUNNEL") == "true", "Allow Core to open TCP tunnels to this server's loopback ports (Terminals › SSH Login, step-ca through the agent) and to keep its SSH certificates in /etc/ssh/wemanageit")
+	flag.BoolVar(&config.Jump, "jump", os.Getenv("WMI_JUMP") == "true", "Allow Core to reach hosts on this server's network through it, as the bastion of Remote Access connections: only -jump-ports and private addresses or -jump-networks, never this server's own addresses (its interfaces and Docker gateways), link-local, multicast or cloud metadata addresses. Core cannot turn this on")
+	jumpPorts := flag.String("jump-ports", os.Getenv("WMI_JUMP_PORTS"), "Comma-separated ports jumps may reach (default 22)")
+	jumpNetworks := flag.String("jump-networks", os.Getenv("WMI_JUMP_NETWORKS"), "Comma-separated networks (CIDR) or addresses jumps may reach; private addresses only when empty (public ones must be named here)")
 	fileConnector := flag.String("file-connector", os.Getenv("WMI_FILE_CONNECTOR"), "LAN connector protocols this server may present to its own network for File Sharing (nfs): it then listens on the private addresses an administrator picks in Core, for the client networks they allow. Core cannot turn this on")
 	tunnelPorts := flag.String("tunnel-ports", os.Getenv("WMI_TUNNEL_PORTS"), "Comma-separated loopback ports tunnels may reach, such as 22 (sshd) and a step-ca add-on's port; any port when empty")
 	flag.BoolVar(&config.DockerRestricted, "docker-restricted", os.Getenv("WMI_DOCKER_RESTRICTED") == "true", "Refuse privileged containers, host paths, host namespaces, devices, added capabilities, Docker plugins and image builds from Core, and check Git Stacks' Compose files after extraction, so whoever controls Core does not get root on this server through Docker (see docs/AGENT-SETUP.md)")
@@ -100,6 +103,19 @@ func main() {
 			fatal("-tunnel-ports has a value that is not a port", "port", p)
 		}
 		config.TunnelPorts = append(config.TunnelPorts, port)
+	}
+	for _, p := range strings.Split(*jumpPorts, ",") {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		port, err := strconv.Atoi(p)
+		if err != nil || port < 1 || port > 65535 {
+			fatal("-jump-ports has a value that is not a port", "port", p)
+		}
+		config.JumpPorts = append(config.JumpPorts, port)
+	}
+	if config.JumpNetworks, err = agent.ParseJumpNetworks(*jumpNetworks); err != nil {
+		fatal("Invalid -jump-networks", "error", err)
 	}
 	if *showVersion {
 		fmt.Println(version.Version)

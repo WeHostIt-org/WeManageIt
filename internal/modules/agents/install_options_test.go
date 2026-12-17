@@ -642,3 +642,39 @@ func TestInstallFileConnector(t *testing.T) {
 		t.Fatalf("install.conf keeps the connector:\n%s", install)
 	}
 }
+
+// TestInstallUpdateOptionsJump: --jump with its ports and networks is set
+// exactly like the other options, is removed when not given again, and
+// values that are not ports or networks are refused before anything
+// changes.
+func TestInstallUpdateOptionsJump(t *testing.T) {
+	h := newInstallHost(t)
+	const prefix = "ExecStart=/usr/local/bin/wemanageit-agent -core ${WMI_CORE} -name ${WMI_NAME}"
+	h.write("etc/systemd/system/wemanageit-agent.service.d/install.conf", "[Service]\nExecStart=\n"+prefix+" -uptime\n")
+	if out, err := h.run(nil, "--update-options", "--uptime", "--jump", "--jump-ports", "22,2222", "--jump-networks", "10.20.0.0/16"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	install := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, prefix+" -uptime -jump -jump-ports 22,2222 -jump-networks 10.20.0.0/16\n") {
+		t.Fatalf("on:\n%s", install)
+	}
+	if out, err := h.run(nil, "--update-options", "--uptime"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	install = h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf")
+	if !strings.Contains(install, prefix+" -uptime\n") || strings.Contains(install, "jump") {
+		t.Fatalf("off:\n%s", install)
+	}
+	for _, bad := range [][]string{
+		{"--jump", "--jump-ports", "22;reboot"},
+		{"--jump", "--jump-networks", "10.0.0.0/8 -terminal"},
+		{"--jump-ports", "22"},
+	} {
+		if out, err := h.run(nil, append([]string{"--update-options"}, bad...)...); err == nil {
+			t.Fatalf("%v accepted:\n%s", bad, out)
+		}
+		if got := h.read("etc/systemd/system/wemanageit-agent.service.d/install.conf"); got != install {
+			t.Fatalf("%v changed install.conf:\n%s", bad, got)
+		}
+	}
+}

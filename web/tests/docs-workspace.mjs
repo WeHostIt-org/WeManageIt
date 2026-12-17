@@ -289,6 +289,17 @@ try {
     await expect(
       page.getByRole("button", { name: /restart notes/ }).first(),
     ).toBeVisible();
+    // A tag on a page opens Docs Search for the pages carrying it.
+    await request(`/docs/pages/${linker.id}/properties`, "PUT", {
+      tags: ["restarts"],
+    });
+    await page.goto(base + "/#docs/runbook-notes/linker");
+    await page
+      .getByRole("link", { name: "Find pages tagged restarts" })
+      .click();
+    await expect(
+      page.locator(".docs-results").getByRole("link", { name: "Linker" }),
+    ).toBeVisible();
     await page.goto(base + "/#docs/runbook-notes/restarts");
   }
 

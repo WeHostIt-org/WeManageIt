@@ -273,6 +273,8 @@ export type TerminalRequest = {
   via?: "teleport";
   login?: string;
   as?: "user" | "wemanageit";
+  // connectionId launches a Remote Access connection on its own server.
+  connectionId?: string;
 };
 export type Role = "viewer" | "operator" | "admin";
 export type Settings = {

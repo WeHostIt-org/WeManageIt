@@ -66,7 +66,7 @@ The desktop app's **Terminals** page is the same page: the sessions beside the c
 
 ## Security
 
-- **Who:** opening, attaching and running commands need an administrator, or execute with the **Terminal** permission on the server (and **Attach** to join other people's sessions there). Changing settings needs an administrator. API keys need the same. Every open, attach, command, close and settings change is audited.
+- **Who:** opening, attaching and running commands need an administrator, or execute with the **Terminal** permission on the server (and **Attach** to join other people's sessions there, except Remote Access sessions to hosts behind the server, which only their owner and administrators reach). Changing settings needs an administrator. API keys need the same. Every open, attach, command, close and settings change is audited.
 - **Transport:** container terminals on direct socket or TLS engines connect from Core to the engine. On agent-managed servers, the agent receives the request through its normal outbound poll, then opens a WebSocket back to Core. That connection is signed with its certificate like every other agent request, so servers still need no inbound ports. Terminals do not use the agent's four operation slots.
 - **Browser connections:** browsers must send a matching `Origin` (as for `/api/ws`). Credentials in WebSocket URLs are rejected.
 - **What a terminal can do:** a container terminal can do whatever the container's user can. A host shell can do whatever root can. Granting administrator access, or an administrator API key, grants this.
@@ -82,6 +82,7 @@ See the [OpenAPI contract](openapi.json):
 - `GET/PUT /api/terminals/settings`;
 - `GET /api/terminals/{id}/attach`.
 
+**Remote Access:** `POST /api/terminals` with a `connectionId` opens a [Remote Access](REMOTE-ACCESS.md) connection on its own server. Everything above still applies, Connect access is checked on top, the launch is audited as `remote.connection.launch`, and the session lists its `connectionId`.
 **Attaching (WebSocket):** request the `wmi.terminal.v1` subprotocol.
 
 - **From the server:** the scrollback and then live output, as binary frames. A `{"type":"exit","code":n}` text frame reports that the session ended.
