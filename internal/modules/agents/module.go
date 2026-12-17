@@ -54,6 +54,9 @@ type Module struct {
 	open, waiting   map[string]int
 	// AwakeGrace and IdleSleep are shortened in tests.
 	AwakeGrace, IdleSleep time.Duration
+	// CheckinsPerMinute, when set, replaces each agent's check-in limit:
+	// tests check in every second.
+	CheckinsPerMinute int
 	// OnCheckin receives each asynchronous check-in's snapshot.
 	OnCheckin func(ctx context.Context, id string, at time.Time, snapshot map[string]json.RawMessage)
 	// CoreCA returns the authority (PEM) of Core's HTTPS certificate when

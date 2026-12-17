@@ -38,6 +38,9 @@ func async(c *Client, core *agents.Module) {
 	c.config.CheckinInterval = time.Second
 	core.AwakeGrace = 400 * time.Millisecond
 	core.IdleSleep = 600 * time.Millisecond
+	// One check-in a second is above Core's limit for real agents (six a
+	// minute): refused check-ins would leave the test waiting a minute.
+	core.CheckinsPerMinute = 600
 }
 
 // TestAsyncAgent checks the Edge Async mode end to end through a real enrolled
