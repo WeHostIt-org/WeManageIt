@@ -58,6 +58,8 @@ const go = (page, name) =>
 const shoot = async (page, name) => {
   if (!shots) return;
   const w = page.viewportSize()?.width ?? 0;
+  // Away from the navigation rail, so its flyout stays closed.
+  await page.mouse.move(w - 10, 600);
   await page.screenshot({ path: `${shots}/${name}-${w}.png`, fullPage: true });
 };
 
@@ -218,13 +220,13 @@ try {
 
   // Every page at 390 px, without sideways scrolling.
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [name, shot] of [
-    ["Connect a client", "connect-a-client"],
-    ["AI tools and access", "ai-tools-and-access"],
-    ["My AI", "my-ai"],
+  for (const [name, shot, ready] of [
+    ["Connect a client", "connect-a-client", "1. Choose Your Client"],
+    ["AI tools and access", "ai-tools-and-access", /tools at the Read tier\./],
+    ["My AI", "my-ai", "Connected Clients"],
   ]) {
     await go(page, name);
-    await page.getByRole("heading", { level: 1 }).first().waitFor();
+    await page.getByText(ready).first().waitFor();
     const overflow = await page.evaluate(
       () =>
         document.documentElement.scrollWidth -
