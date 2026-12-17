@@ -2,6 +2,7 @@ package iac
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -27,17 +28,26 @@ type containerSpec struct {
 	DiskMB    int
 	Pids      int
 	DiskQuota bool
+	// Untrusted plans are refused where disk use can be neither limited
+	// nor watched.
+	Untrusted bool
 	Timeout   time.Duration
 	// Source is the prepared repository archive (prepareSource); Files is
 	// Core's script, CLI configuration and environment (runFiles).
 	Source io.Reader
 	Files  []byte
+	// ReadPlan reads the plan's JSON as it streams out of the container.
+	ReadPlan func(io.Reader) error
 }
 
-// containerResult is what a finished run left: the plan file and its JSON.
+// runLabel marks a run's container with the run's ID, so containers are
+// found and removed by it.
+const runLabel = "wemanageit.iac-run"
+
+// containerResult is what a finished run left: the plan file (its JSON
+// went to ReadPlan).
 type containerResult struct {
 	Plan []byte
-	JSON []byte
 }
 
 // Bounds of what Core reads back from a run.
@@ -94,7 +104,7 @@ func containerConfig(s containerSpec) map[string]any {
 		"Entrypoint":      []string{"/bin/sh"},
 		"Cmd":             []string{"/wmi/run.sh"},
 		"Env":             env,
-		"Labels":          map[string]string{"wemanageit.iac-run": s.RunID},
+		"Labels":          map[string]string{runLabel: s.RunID},
 		"NetworkDisabled": s.Network == "none",
 		"AttachStdin":     false,
 		"OpenStdin":       false,
@@ -147,12 +157,18 @@ func checkNetwork(ctx context.Context, e *containers.Engine, name string, out io
 	var n struct {
 		Driver   string
 		Internal bool
+		Labels   map[string]string
 	}
 	if json.Unmarshal(b, &n) != nil {
 		return errors.New("Docker did not describe the network")
 	}
 	if n.Driver == "host" || n.Driver == "null" {
 		return fmt.Errorf("The network %s is the host's; choose another", name)
+	}
+	for _, l := range stackLabels {
+		if _, ok := n.Labels[l]; ok {
+			return fmt.Errorf("The network %s belongs to a stack or Compose project; plans never join one", name)
+		}
 	}
 	if n.Internal {
 		fmt.Fprintf(out, "The plan runs on the internal network %s.\n", name)
@@ -216,6 +232,12 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	}
 	limited, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
+	// Disk: watched on the writable layer whether or not the runner has
+	// quotas, and the run is stopped past its limit.
+	watchCtx, stopWatch := context.WithCancel(limited)
+	diskErr := make(chan error, 1)
+	go func() { diskErr <- watchDisk(watchCtx, e, c.ID, s, out, cancel) }()
+	defer stopWatch()
 	logs, err := engineRequest(limited, e, &stream, "GET", "/containers/"+c.ID+"/logs?follow=true&stdout=true&stderr=true", "", nil)
 	if err == nil {
 		err = streamLogs(logs.Body, out)
@@ -225,10 +247,21 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 		stop, done := context.WithTimeout(context.Background(), 15*time.Second)
 		_, _ = e.Call(stop, "POST", "/containers/"+c.ID+"/kill", nil)
 		done()
+		stopWatch()
+		if werr := <-diskErr; werr != nil {
+			return res, werr
+		}
 		if ctx.Err() != nil {
 			return res, errors.New("Run stopped")
 		}
 		return res, fmt.Errorf("The plan reached its time limit of %s and was stopped", s.Timeout)
+	}
+	stopWatch()
+	if werr := <-diskErr; werr != nil {
+		stop, done := context.WithTimeout(context.Background(), 15*time.Second)
+		_, _ = e.Call(stop, "POST", "/containers/"+c.ID+"/kill", nil)
+		done()
+		return res, werr
 	}
 	if err != nil {
 		return res, fmt.Errorf("Output interrupted: %w", err)
@@ -254,10 +287,57 @@ func runContainer(ctx context.Context, e *containers.Engine, pull func(context.C
 	if res.Plan, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.bin", maxPlanFile); err != nil {
 		return res, err
 	}
-	if res.JSON, err = readFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.json", maxPlanJSON); err != nil {
+	plan, err := openFile(ctx, e, &stream, c.ID, "/work/.wmi-out/plan.json", maxPlanJSON)
+	if err != nil {
 		return res, err
 	}
+	defer plan.Close()
+	if s.ReadPlan != nil {
+		if err = s.ReadPlan(plan); err != nil {
+			return res, err
+		}
+	}
 	return res, nil
+}
+
+// diskPoll is how often a run's disk use is read.
+var diskPoll = 5 * time.Second
+
+// watchDisk reads a running container's writable layer and stops the run
+// (stop) once it holds more than the environment's disk limit. Where the
+// size cannot be read and the runner has no quota, a trusted plan goes on
+// with a warning and an untrusted one is stopped.
+func watchDisk(ctx context.Context, e *containers.Engine, id string, s containerSpec, out io.Writer, stop func()) error {
+	limit := int64(s.DiskMB) << 20
+	warned := false
+	for {
+		b, err := e.Call(ctx, "GET", "/containers/"+id+"/json?size=true", nil)
+		var info struct{ SizeRw *int64 }
+		if err == nil {
+			err = json.Unmarshal(b, &info)
+		}
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case err != nil || info.SizeRw == nil:
+			if !s.DiskQuota && s.Untrusted {
+				stop()
+				return errors.New("The runner can neither limit nor report this plan's disk use, so an untrusted plan does not run on it")
+			}
+			if !warned && !s.DiskQuota {
+				fmt.Fprintln(out, "The runner did not report the plan's disk use; only the file size limit applies.")
+				warned = true
+			}
+		case *info.SizeRw > limit:
+			stop()
+			return fmt.Errorf("The plan used more than its disk limit of %d MB and was stopped", s.DiskMB)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(diskPoll):
+		}
+	}
 }
 
 // exitError says which step of the script failed.
@@ -268,7 +348,7 @@ func exitError(code int) error {
 	case 10:
 		return errors.New("init failed: see the output (providers must match the lock file)")
 	case 11:
-		return errors.New("Could not select the workspace")
+		return errors.New("The workspace does not exist in the backend; plans never create one")
 	case 12:
 		return errors.New("plan failed: see the output")
 	case 13:
@@ -277,6 +357,32 @@ func exitError(code int) error {
 		return errors.New("The run was stopped: it ran out of memory or was killed")
 	}
 	return fmt.Errorf("The run exited with status %d", code)
+}
+
+// openFile streams one regular file out of a container, up to limit
+// bytes.
+func openFile(ctx context.Context, e *containers.Engine, client *http.Client, id, name string, limit int64) (io.ReadCloser, error) {
+	r, err := engineRequest(ctx, e, client, "GET", "/containers/"+id+"/archive?path="+url.QueryEscape(name), "", nil)
+	if err != nil {
+		return nil, fmt.Errorf("The run left no %s", name[strings.LastIndex(name, "/")+1:])
+	}
+	tr := tar.NewReader(io.LimitReader(r.Body, limit+1<<20))
+	h, err := tr.Next()
+	switch {
+	case err != nil:
+		r.Body.Close()
+		return nil, fmt.Errorf("The run left no %s", name[strings.LastIndex(name, "/")+1:])
+	case h.Typeflag != tar.TypeReg && h.Typeflag != tar.TypeRegA:
+		r.Body.Close()
+		return nil, fmt.Errorf("%s is not a file", name)
+	case h.Size > limit:
+		r.Body.Close()
+		return nil, fmt.Errorf("%s is larger than %d MB", name, limit>>20)
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(tr, limit), r.Body}, nil
 }
 
 // readFile copies one regular file out of a container, up to limit bytes.
@@ -303,29 +409,66 @@ func readFile(ctx context.Context, e *containers.Engine, client *http.Client, id
 	}
 }
 
-// streamLogs copies a container's multiplexed stdout and stderr to out as
-// the frames arrive.
+// streamLogs copies a container's multiplexed stdout and stderr to out
+// whole lines at a time, each stream on its own: a value split across
+// frames, or with the other stream's frames between its parts, reaches
+// the masking writer whole.
 func streamLogs(r io.Reader, out io.Writer) error {
 	header := make([]byte, 8)
+	var pending [3]bytes.Buffer
+	flush := func(b *bytes.Buffer, all bool) error {
+		for {
+			i := bytes.IndexByte(b.Bytes(), '\n')
+			if i < 0 {
+				if all || b.Len() >= maxLogLine {
+					_, err := out.Write(b.Next(b.Len()))
+					return err
+				}
+				return nil
+			}
+			if _, err := out.Write(b.Next(i + 1)); err != nil {
+				return err
+			}
+		}
+	}
+	end := func() error {
+		for i := range pending {
+			if err := flush(&pending[i], true); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	for {
 		if _, err := io.ReadFull(r, header); err != nil {
 			if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-				return nil
+				return end()
 			}
 			return err
 		}
 		if header[0] > 2 || header[1] != 0 {
+			// Not multiplexed: plain output.
+			if err := end(); err != nil {
+				return err
+			}
 			if _, err := out.Write(header); err != nil {
 				return err
 			}
 			_, err := io.Copy(out, r)
 			return err
 		}
-		if _, err := io.CopyN(out, r, int64(binary.BigEndian.Uint32(header[4:8]))); err != nil {
+		b := &pending[header[0]]
+		if _, err := io.CopyN(b, r, int64(binary.BigEndian.Uint32(header[4:8]))); err != nil {
+			return err
+		}
+		if err := flush(b, false); err != nil {
 			return err
 		}
 	}
 }
+
+// maxLogLine is the longest line held back before it is written anyway.
+const maxLogLine = 64 << 10
 
 func isMissing(err error) bool {
 	var engineErr *containers.EngineError

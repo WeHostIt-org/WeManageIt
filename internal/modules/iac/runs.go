@@ -19,7 +19,6 @@ import (
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
 	"wemanageit/internal/platform"
-	"wemanageit/internal/secretref"
 	"wemanageit/internal/sharedvalues"
 )
 
@@ -38,7 +37,18 @@ type trigger struct {
 	Commit       string // a full SHA to plan, or "" for the branch's head
 	MergeRequest string
 	Untrusted    bool
+	// ApprovedBy and ApprovedFrom record who approved a merge request's
+	// commit, and on which untrusted run.
+	ApprovedBy   string
+	ApprovedFrom string
 }
+
+// maxWaiting bounds the runs of one project waiting to start, whatever
+// started them.
+const maxWaiting = 10
+
+// errTooMany is answered 429.
+var errTooMany = errors.New("Ten runs of this project are already waiting; wait for them to start")
 
 // queue records a run and queues its execution in one transaction, as
 // actor (an administrator, or a person a right raised).
@@ -48,9 +58,20 @@ func (m *Module) queue(ctx context.Context, actor platform.User, p Project, e En
 		return Run{}, jobs.Job{}, err
 	}
 	defer tx.Rollback(ctx)
+	// One limit for every trigger, counted under a lock per project.
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('wmi.iac.queue:' || $1))`, p.ID); err != nil {
+		return Run{}, jobs.Job{}, err
+	}
+	var waiting int
+	if err = tx.QueryRow(ctx, `SELECT count(*) FROM iac_runs WHERE project_id=$1 AND state='queued'`, p.ID).Scan(&waiting); err != nil {
+		return Run{}, jobs.Job{}, err
+	}
+	if waiting >= maxWaiting {
+		return Run{}, jobs.Job{}, errTooMany
+	}
 	id := platform.ID()
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,tenant_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, tenantArg(ctx)); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_runs(id,project_id,environment_id,trigger,commit,merge_request,untrusted,started_by,started_by_id,approved_by,approved_from,tenant_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, p.ID, e.ID, t.Kind, t.Commit, t.MergeRequest, t.Untrusted, actor.Username, actor.ID, t.ApprovedBy, t.ApprovedFrom, tenantArg(ctx)); err != nil {
 		return Run{}, jobs.Job{}, err
 	}
 	label := p.Name + " · " + e.Name + " · plan"
@@ -93,13 +114,21 @@ func (m *Module) plan(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Give a full commit SHA, or leave it empty for the branch's newest commit")
 		return
 	}
-	var busy int
-	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM iac_runs WHERE project_id=$1 AND state='queued'`, p.ID).Scan(&busy)
-	if busy >= 10 {
-		platform.Error(w, 429, "Ten runs of this project are already waiting; wait for them to start")
+	if err = m.mayRunOn(ctx, caller(ctx), e.RunnerKind, e.RunnerID); err != nil {
+		platform.Error(w, 403, err.Error())
 		return
 	}
-	run, j, err := m.queue(ctx, platform.CurrentUser(r), p, e, trigger{Kind: "manual", Commit: in.Commit})
+	t := trigger{Kind: "manual", Commit: in.Commit}
+	if in.Commit != "" {
+		// A commit that is not on the project's branch is anyone's: it is
+		// planned without Credentials or secrets.
+		t.Untrusted = m.onBranch(ctx, p, in.Commit) != nil
+	}
+	run, j, err := m.queue(ctx, platform.CurrentUser(r), p, e, t)
+	if errors.Is(err, errTooMany) {
+		platform.Error(w, 429, err.Error())
+		return
+	}
 	if err != nil {
 		jobs.Accepted(w, j, err)
 		return
@@ -121,7 +150,7 @@ func fullSHA(s string) bool {
 }
 
 const runColumns = `r.id::text,r.project_id::text,p.name,r.environment_id::text,e.name,r.job_id,r.trigger,r.commit,r.merge_request,r.untrusted,
- r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.created_at,r.started_at,r.finished_at,f.expires_at`
+ r.credentials_given,r.state,r.adds,r.changes,r.destroys,r.imports,r.error,r.started_by,r.approved_by,r.approved_from,r.created_at,r.started_at,r.finished_at,f.expires_at`
 
 const runFrom = ` FROM iac_runs r JOIN iac_projects p ON p.id=r.project_id JOIN iac_environments e ON e.id=r.environment_id
  LEFT JOIN iac_plan_files f ON f.run_id=r.id AND f.expires_at>now()`
@@ -130,7 +159,7 @@ func scanRun(row pgx.Row) (Run, error) {
 	var r Run
 	err := row.Scan(&r.ID, &r.ProjectID, &r.Project, &r.EnvironmentID, &r.Environment, &r.JobID, &r.Trigger, &r.Commit, &r.MergeRequest, &r.Untrusted,
 		&r.CredentialsGiven, &r.State, &r.Summary.Add, &r.Summary.Change, &r.Summary.Destroy, &r.Summary.Import, &r.Error, &r.StartedBy,
-		&r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires)
+		&r.ApprovedBy, &r.ApprovedFrom, &r.CreatedAt, &r.StartedAt, &r.FinishedAt, &r.PlanExpires)
 	r.PlanFile = r.PlanExpires != nil
 	return r, err
 }
@@ -314,6 +343,9 @@ type loaded struct {
 	Environment Environment
 	Image       string
 	Tool        string
+	// ImageApproved says an administrator approved the image at its
+	// current digest.
+	ImageApproved bool
 }
 
 func (m *Module) load(ctx context.Context, id string) (loaded, error) {
@@ -337,7 +369,7 @@ func (m *Module) load(ctx context.Context, id string) (loaded, error) {
 	if l.Environment, err = scanEnvironment(m.DB.QueryRow(ctx, `SELECT `+environmentColumns+` FROM iac_environments e WHERE e.id=$1`, run.EnvironmentID)); err != nil {
 		return l, errors.New("The environment was removed")
 	}
-	if err = m.DB.QueryRow(ctx, `SELECT image,tool FROM iac_runner_images WHERE id=$1`, p.ImageID).Scan(&l.Image, &l.Tool); err != nil {
+	if err = m.DB.QueryRow(ctx, `SELECT image,tool,approved_image=image FROM iac_runner_images WHERE id=$1`, p.ImageID).Scan(&l.Image, &l.Tool, &l.ImageApproved); err != nil {
 		return l, errors.New("The runner image was removed")
 	}
 	return l, nil
@@ -361,25 +393,38 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	redact := sharedvalues.NewRedactor(out, nil)
 	defer func() { m.finish(l.Run.ID, jobID, ctx.Err() != nil, secrets, runErr) }()
 
-	// One run of a project at a time: a later one waits for the earlier.
-	if err = m.serialise(ctx, l.Project.ID, out); err != nil {
+	// One run of a project at a time: a later one waits for the earlier,
+	// and for its container to be gone.
+	if err = m.serialise(ctx, l.Project.ID, l.Run.ID, out); err != nil {
 		return err
 	}
 	if _, err = m.DB.Exec(ctx, `UPDATE iac_runs SET state='running',started_at=now() WHERE id=$1 AND state='queued'`, l.Run.ID); err != nil {
 		return err
 	}
+	// The person the run acts as, checked again now: still active, still
+	// allowed to plan, still seeing the project and running on its runner.
+	actor, err := m.mayPlan(ctx, l.StartedByID, l.Project)
+	if err != nil {
+		return err
+	}
+	if err = m.mayRunOn(ctx, actor, l.Environment.RunnerKind, l.Environment.RunnerID); err != nil {
+		return err
+	}
 	settings := m.settings(ctx)
 	fmt.Fprintf(out, "Plan of %s in %s with %s.\n", l.Project.Name, l.Environment.Name, l.Image)
+	if l.Run.ApprovedBy != "" {
+		fmt.Fprintf(out, "%s approved this commit of the merge request for a plan with Credentials.\n", l.Run.ApprovedBy)
+	}
 
 	// The values the run gets; secrets are masked wherever output goes.
-	env, given, secretValues, err := m.values(ctx, l, jobID, out)
+	env, given, secretValues, err := m.values(ctx, l, actor, jobID, out)
 	secrets = secretValues
 	if err != nil {
 		return err
 	}
 	if len(secrets) > 0 {
-		m.Jobs.Mask(ctx, jobID, secrets...)
-		redact = sharedvalues.NewRedactor(out, secrets)
+		m.Jobs.Mask(ctx, jobID, maskForms(secrets)...)
+		redact = sharedvalues.NewRedactor(out, maskForms(secrets))
 		out = redact
 	}
 	defer redact.Finish(&runErr)
@@ -397,10 +442,12 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	defer source.Close()
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET commit=$2 WHERE id=$1`, l.Run.ID, commit)
 
+	timeout := time.Duration(l.Environment.TimeoutMinutes) * time.Minute
 	env["WMI_PATH"] = l.Project.Path
 	env["WMI_TOOL"] = l.Tool
 	env["WMI_WORKSPACE"] = l.Environment.WorkspaceName
 	env["WMI_BACKEND_FLAG"] = ""
+	env["WMI_TIMEOUT"] = strconv.Itoa(int(timeout.Seconds()))
 	if l.Environment.Backend == "none" {
 		env["WMI_BACKEND_FLAG"] = "-backend=false"
 	}
@@ -440,9 +487,33 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return fmt.Errorf("The runner is unavailable: %w", err)
 	}
 	defer engine.Close()
-	spec := containerSpec{RunID: l.Run.ID, Image: l.Image, Network: l.Environment.Network, ProxyURL: l.Environment.ProxyURL, CPUs: l.Environment.CPUs,
+	if err = m.notCoreHost(ctx, engine); err != nil {
+		return err
+	}
+	// The network: one an administrator allowed on this Server, checked
+	// again now; an untrusted plan gets none unless it is allowed for
+	// untrusted plans too.
+	network := l.Environment.Network
+	if allowed, forUntrusted := m.allowedNetwork(ctx, runnerEnv, network); !allowed {
+		return fmt.Errorf("An administrator has not allowed the network %s for plans on this Server", network)
+	} else if l.Run.Untrusted && !forUntrusted {
+		fmt.Fprintln(out, "An untrusted plan runs with no network: its network is not allowed for untrusted plans.")
+		network = "none"
+	}
+	var diff Diff
+	spec := containerSpec{RunID: l.Run.ID, Image: l.Image, Network: network, ProxyURL: l.Environment.ProxyURL, CPUs: l.Environment.CPUs,
 		MemoryMB: l.Environment.MemoryMB, DiskMB: l.Environment.DiskMB, Pids: l.Environment.Pids, DiskQuota: l.Environment.DiskQuota,
-		Timeout: time.Duration(l.Environment.TimeoutMinutes) * time.Minute, Source: source, Files: files}
+		Untrusted: l.Run.Untrusted, Timeout: timeout, Source: source, Files: files,
+		ReadPlan: func(r io.Reader) error {
+			var err error
+			diff, err = parsePlanStream(r, secrets)
+			return err
+		}}
+	if network != "none" {
+		spec.ProxyURL = l.Environment.ProxyURL
+	} else {
+		spec.ProxyURL = ""
+	}
 	var pull func(context.Context, string, io.Writer) error
 	if m.Pull != nil {
 		pull = func(ctx context.Context, image string, out io.Writer) error {
@@ -459,31 +530,47 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 	if err != nil {
 		return err
 	}
-	diff, err := parsePlan(res.JSON, secrets)
-	if err != nil {
-		return err
-	}
 	return m.record(ctx, l.Run.ID, settings, diff, res.Plan, out)
 }
 
-// serialise waits until no other run of the project holds it.
-func (m *Module) serialise(ctx context.Context, project string, out io.Writer) error {
+// serialise waits until no other run of the project holds it, and until
+// the container of an earlier run is confirmed gone or its own time
+// limit has passed.
+func (m *Module) serialise(ctx context.Context, project, run string, out io.Writer) error {
 	poll := m.Poll
 	if poll <= 0 {
 		poll = 5 * time.Second
 	}
-	said := false
+	said, saidLeft := false, false
+	leased := false
 	for {
-		err := m.Jobs.Lease(ctx, "iac-project:"+project)
-		if err == nil {
-			return nil
+		if !leased {
+			err := m.Jobs.Lease(ctx, "iac-project:"+project)
+			switch {
+			case err == nil:
+				leased = true
+			case !errors.Is(err, jobs.ErrBusy):
+				return err
+			case !said:
+				fmt.Fprintln(out, "Waiting for the project's earlier run to finish.")
+				said = true
+			}
 		}
-		if !errors.Is(err, jobs.ErrBusy) {
-			return err
-		}
-		if !said {
-			fmt.Fprintln(out, "Waiting for the project's earlier run to finish.")
-			said = true
+		if leased {
+			var left bool
+			if err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_runs r JOIN iac_environments e ON e.id=r.environment_id
+ WHERE r.project_id=$1 AND r.id<>$2 AND NOT r.cleaned AND r.container<>''
+ AND COALESCE(r.started_at,r.created_at)+make_interval(mins=>e.timeout_minutes+5)>now())`, project, run).Scan(&left); err != nil {
+				return err
+			}
+			if !left {
+				return nil
+			}
+			if !saidLeft {
+				fmt.Fprintln(out, "Waiting until the container of the project's earlier run is gone.")
+				saidLeft = true
+			}
+			m.Reap(context.WithoutCancel(ctx))
 		}
 		select {
 		case <-ctx.Done():
@@ -495,13 +582,21 @@ func (m *Module) serialise(ctx context.Context, project string, out io.Writer) e
 
 // values are what the run's environment file holds: Terraform variables
 // (TF_VAR_<name>), environment variables and the environment's Credential.
-// A run from an untrusted merge request gets no Credential and no
-// sensitive value. secrets are every sensitive value, to mask.
-func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writer) (env map[string]string, given bool, secrets []string, err error) {
+// A run from an untrusted source gets no Credential, no sensitive value
+// and no reference. secrets are every value to mask. References are
+// checked again for the person the run acts as; a run that gets any
+// secret needs an image an administrator approved at its digest.
+func (m *Module) values(ctx context.Context, l loaded, actor platform.User, jobID string, out io.Writer) (env map[string]string, given bool, secrets []string, err error) {
 	env = map[string]string{}
 	untrusted := l.Run.Untrusted
 	if untrusted {
-		fmt.Fprintln(out, "This merge request is not from a trusted author, comes from a fork or names a commit that is not its branch's head: the plan gets no Credential, no sensitive variable and no reference.")
+		fmt.Fprintln(out, "This plan is untrusted (a merge request no one approved yet, or a commit not on the project's branch): it gets no Credential, no sensitive variable and no reference.")
+	}
+	needsApproved := func() error {
+		if !l.ImageApproved {
+			return fmt.Errorf("The runner image %s is not approved by an administrator at this digest; plans with Credentials or secrets need an approved image", l.Image)
+		}
+		return nil
 	}
 	// Variables for one environment win over the project's.
 	chosen := map[string]Variable{}
@@ -516,10 +611,7 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 		chosen[key] = v
 	}
 	refs := map[string]string{}
-	for key, v := range chosen {
-		// An untrusted plan gets no sensitive variable and no reference:
-		// a reference reads a secret store or Shared Value, whatever the
-		// variable's own flag says.
+	for _, v := range chosen {
 		if untrusted && (v.Sensitive || v.Source == "reference") {
 			continue
 		}
@@ -529,13 +621,8 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 		}
 		switch v.Source {
 		case "reference":
-			if secretref.Is(v.Reference) {
-				if l.Project.WorkspaceID == "" {
-					return nil, false, secrets, fmt.Errorf("Variable %s: a secret reference needs the project's workspace", v.Name)
-				}
-				if err = secretref.Allowed(ctx, m.DB, false, l.Project.WorkspaceID, v.Reference); err != nil {
-					return nil, false, secrets, fmt.Errorf("Variable %s: %w", v.Name, err)
-				}
+			if err = m.refAllowed(ctx, actor, l.Project.WorkspaceID, v.Reference); err != nil {
+				return nil, false, secrets, fmt.Errorf("Variable %s: %w", v.Name, err)
 			}
 			refs[name] = v.Reference
 		default:
@@ -552,7 +639,11 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 			}
 			env[name] = value
 		}
-		_ = key
+	}
+	if len(secrets) > 0 || len(refs) > 0 {
+		if err = needsApproved(); err != nil {
+			return nil, false, secrets, err
+		}
 	}
 	if len(refs) > 0 {
 		resolved, err := sharedvalues.Resolve(ctx, m.DB, m.Vault, refs)
@@ -567,10 +658,13 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 	if l.Environment.CredentialID == "" || untrusted {
 		return env, false, secrets, nil
 	}
+	if err = needsApproved(); err != nil {
+		return nil, false, secrets, err
+	}
 	if m.Resources == nil {
 		return nil, false, secrets, errors.New("Credentials are unavailable")
 	}
-	use := credentials.Use{Workspace: l.Project.WorkspaceID, UserID: l.StartedByID, Job: jobID, Flow: "iac:" + l.Project.ID, Node: l.Environment.Name, Credential: l.Environment.CredentialID}
+	use := credentials.Use{Workspace: l.Project.WorkspaceID, UserID: actor.ID, Job: jobID, Flow: "iac:" + l.Project.ID, Node: l.Environment.Name, Credential: l.Environment.CredentialID}
 	res, err := m.Resources.Resource(ctx, use, CredentialType)
 	if m.Service != nil {
 		defer m.Service.Done(ctx, use, err)
@@ -583,12 +677,28 @@ func (m *Module) values(ctx context.Context, l loaded, jobID string, out io.Writ
 	if err != nil {
 		return nil, false, secrets, fmt.Errorf("The environment's Credential: %w", err)
 	}
+	plain := notSecret(res.Values["notSecret"])
 	for name, value := range pairs {
 		env[name] = value
-		secrets = append(secrets, value)
+		if !plain[strings.ToUpper(name)] {
+			secrets = append(secrets, value)
+		}
 	}
 	fmt.Fprintf(out, "Using the Credential %s.\n", res.Name)
 	return env, true, secrets, nil
+}
+
+// notSecret reads a Credential's Not Secret names: values of those are
+// not masked, such as a region.
+func notSecret(v any) map[string]bool {
+	out := map[string]bool{}
+	s, _ := v.(string)
+	for _, n := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '\n' || r == ' ' || r == ';' }) {
+		if variablePattern.MatchString(n) {
+			out[strings.ToUpper(n)] = true
+		}
+	}
+	return out
 }
 
 // ParseCredentialVariables reads a Runner Environment Variables
@@ -619,8 +729,9 @@ func ParseCredentialVariables(text string) (map[string]string, error) {
 	return out, nil
 }
 
-// source fetches the commit with the repository's own account and writes
-// the checked archive to a temporary file.
+// source fetches the commit with the repository's own account, within the
+// time and size the settings allow, and writes the checked archive to a
+// temporary file.
 func (m *Module) source(ctx context.Context, l loaded, s Settings, out io.Writer) (*os.File, string, error) {
 	if m.Git == nil {
 		return nil, "", errors.New("Git is unavailable")
@@ -643,12 +754,24 @@ func (m *Module) source(ctx context.Context, l loaded, s Settings, out io.Writer
 		ref = "pinned commit " + src.Repo.Commit[:12]
 	}
 	fmt.Fprintf(out, "Fetching %s (%s).\n", repo.Name, ref)
-	tree, err := git.OpenTree(ctx, src.Repo, src.Credential, l.Run.Commit)
+	lim := s.limits()
+	lim.Resolve = lookupHost
+	fetchMinutes := s.FetchMinutes
+	if fetchMinutes <= 0 {
+		fetchMinutes = DefaultSettings.FetchMinutes
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, time.Duration(fetchMinutes)*time.Minute)
+	defer cancel()
+	// The fetched objects may take more room than the archive: twice the
+	// source limit, and at least 64 MB.
+	tree, err := git.OpenTreeLimited(fetchCtx, src.Repo, src.Credential, l.Run.Commit, max(2*lim.MaxBytes, 64<<20))
 	if err != nil {
+		if fetchCtx.Err() != nil && ctx.Err() == nil {
+			return nil, "", fmt.Errorf("Fetching the commit took longer than %d minutes", fetchMinutes)
+		}
 		return nil, "", err
 	}
 	defer tree.Close()
-	lim := s.limits()
 	pr, pw := io.Pipe()
 	go func() { pw.CloseWithError(tree.Archive(pw, lim.MaxBytes+64<<20)) }()
 	f, err := os.CreateTemp("", "wmi-iac-*.tar")
@@ -668,7 +791,7 @@ func (m *Module) source(ctx context.Context, l loaded, s Settings, out io.Writer
 	}
 	fmt.Fprintf(out, "Commit %s: %d files, %d configuration files, %d module and provider sources checked.\n", tree.Commit()[:12], check.Files, check.TFFiles, check.ModuleSrc)
 	if len(check.Dropped) > 0 {
-		fmt.Fprintf(out, "Left out %d entries the repository may not bring into a run (Git data, CLI configuration, working data).\n", len(check.Dropped))
+		fmt.Fprintf(out, "Left out %d entries the repository may not bring into a run (Git data, CLI configuration, plugin folders, working data).\n", len(check.Dropped))
 	}
 	return f, tree.Commit(), nil
 }

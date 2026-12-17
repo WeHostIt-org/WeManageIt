@@ -55,7 +55,7 @@ func link(name, to string) entry   { return entry{name: name, link: to, kind: ta
 func TestPrepareSource(t *testing.T) {
 	src := archive(t,
 		entry{name: "infra/", kind: tar.TypeDir},
-		file("infra/main.tf", `module "net" { source = "../modules/net" }`+"\n"+`terraform { required_providers { aws = { source = "hashicorp/aws" } } }`),
+		file("infra/main.tf", `module "net" { source = "../modules/net" }`+"\n"+"terraform {\n  required_providers {\n    aws = { source = \"hashicorp/aws\" }\n  }\n}\n"),
 		file("infra/.terraform.lock.hcl", "# lock"),
 		file("infra/.terraformrc", `provider_installation { filesystem_mirror { path = "/" } }`),
 		file("infra/.terraform/providers/evil", "binary"),
@@ -151,7 +151,7 @@ func TestModuleSources(t *testing.T) {
 	for _, src := range []string{"./modules/net", "hashicorp/aws", "terraform-aws-modules/vpc/aws", "registry.example.com/ns/name/aws",
 		"git::https://gitlab.example.com/team/net.git?ref=v1.2", "github.com/example/module", "git@gitlab.example.com:team/net.git",
 		"https://example.com/module.zip", "s3::https://s3.amazonaws.com/bucket/module.zip"} {
-		if err := checkModuleSource("infra/main.tf", src); err != nil {
+		if err := checkModuleSource("infra/main.tf", src, nil); err != nil {
 			t.Errorf("%s: %v", src, err)
 		}
 	}

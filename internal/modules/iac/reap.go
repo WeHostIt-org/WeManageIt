@@ -2,6 +2,8 @@ package iac
 
 import (
 	"context"
+	"encoding/json"
+	"net/url"
 	"time"
 )
 
@@ -27,6 +29,7 @@ func (m *Module) Reap(ctx context.Context) {
 	_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET state='failed',error='The run was never queued',finished_at=now()
  WHERE state='queued' AND job_id='' AND created_at<now()-interval '10 minutes'`)
 	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_plan_files WHERE expires_at<=now()`)
+	_, _ = m.DB.Exec(ctx, `DELETE FROM iac_deliveries WHERE received_at<now()-interval '7 days'`)
 	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.runner_environment,r.container FROM iac_runs r
  WHERE NOT r.cleaned AND r.container<>'' AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running')) LIMIT 50`)
 	if err != nil {
@@ -55,5 +58,61 @@ func (m *Module) Reap(ctx context.Context) {
 		if err == nil || isMissing(err) {
 			_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET cleaned=true WHERE id=$1`, l.run)
 		}
+	}
+	m.reapByLabel(ctx)
+}
+
+// reapByLabel removes containers that carry a run's label on the runners
+// recent runs used, when that run is not going: one Core created but never
+// recorded (it stopped in between) is found this way too.
+func (m *Module) reapByLabel(ctx context.Context) {
+	if m.Engine == nil {
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT runner_environment FROM iac_runs WHERE runner_environment<>'' AND created_at>now()-interval '14 days' LIMIT 20`)
+	if err != nil {
+		return
+	}
+	var runners []string
+	for rows.Next() {
+		var id string
+		if rows.Scan(&id) == nil {
+			runners = append(runners, id)
+		}
+	}
+	rows.Close()
+	filter := url.QueryEscape(`{"label":["` + runLabel + `"]}`)
+	for _, runner := range runners {
+		e, err := m.Engine(ctx, runner)
+		if err != nil {
+			continue
+		}
+		b, err := e.Call(ctx, "GET", "/containers/json?all=true&filters="+filter, nil)
+		var list []struct {
+			ID     string `json:"Id"`
+			Labels map[string]string
+		}
+		if err == nil && json.Unmarshal(b, &list) == nil {
+			for i, c := range list {
+				if i >= 200 {
+					break
+				}
+				run := c.Labels[runLabel]
+				var going bool
+				if uuidPattern.MatchString(run) {
+					_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM iac_runs r WHERE r.id=$1 AND (r.state IN ('queued','running')
+ OR EXISTS(SELECT 1 FROM jobs j WHERE j.id::text=r.job_id AND j.state IN ('pending','running'))))`, run).Scan(&going)
+				}
+				if going {
+					continue
+				}
+				if _, err := e.Call(ctx, "DELETE", "/containers/"+url.PathEscape(c.ID)+"?force=true&v=true", nil); err == nil || isMissing(err) {
+					if uuidPattern.MatchString(run) {
+						_, _ = m.DB.Exec(ctx, `UPDATE iac_runs SET cleaned=true WHERE id=$1`, run)
+					}
+				}
+			}
+		}
+		e.Close()
 	}
 }

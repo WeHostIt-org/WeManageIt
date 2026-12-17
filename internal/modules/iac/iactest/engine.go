@@ -33,6 +33,17 @@ type Outcome struct {
 	Hang bool
 	// Delay holds the output back this long, as a slow plan would.
 	Delay time.Duration
+	// Frames, when set, are the output instead of Logs: one multiplexed
+	// frame each, on stream 1 (stdout) or 2 (stderr).
+	Frames []Frame
+	// DiskBytes is what the container's writable layer holds.
+	DiskBytes int64
+}
+
+// Frame is one frame of multiplexed output.
+type Frame struct {
+	Stream byte
+	Data   string
 }
 
 // Container is one container the engine created.
@@ -60,6 +71,10 @@ type Engine struct {
 	Networks map[string]map[string]any
 	// MissingImage makes the image absent until pulled.
 	MissingImage bool
+	// ID is the engine's ID (GET /info).
+	ID string
+	// NoSize makes the engine leave out containers' disk use.
+	NoSize bool
 
 	mu         sync.Mutex
 	containers []*Container
@@ -83,7 +98,8 @@ func start(tls bool) *Engine {
 		"iac-egress": {"Name": "iac-egress", "Driver": "bridge", "Internal": false},
 		"iac-closed": {"Name": "iac-closed", "Driver": "bridge", "Internal": true},
 		"host":       {"Name": "host", "Driver": "host"},
-	}}
+		"stack-net":  {"Name": "stack-net", "Driver": "overlay", "Labels": map[string]string{"com.docker.stack.namespace": "shop"}},
+	}, ID: "ENGINE-FAKE-0001"}
 	if tls {
 		e.Server = httptest.NewTLSServer(http.HandlerFunc(e.serve))
 	} else {
@@ -143,6 +159,28 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == "GET" && path == "/version":
 		jsonOut(200, map[string]any{"ApiVersion": "1.47", "Version": "27.0.0"})
+	case r.Method == "GET" && path == "/info":
+		jsonOut(200, map[string]any{"ID": e.ID, "Name": "fake"})
+	case r.Method == "GET" && path == "/containers/json":
+		var f struct{ Label []string }
+		_ = json.Unmarshal([]byte(r.URL.Query().Get("filters")), &f)
+		out := []map[string]any{}
+		for _, c := range e.Containers() {
+			labels, _ := c.Config["Labels"].(map[string]any)
+			if c.Removed {
+				continue
+			}
+			keep := true
+			for _, l := range f.Label {
+				if _, ok := labels[l]; !ok {
+					keep = false
+				}
+			}
+			if keep {
+				out = append(out, map[string]any{"Id": c.ID, "Labels": labels})
+			}
+		}
+		jsonOut(200, out)
 	case r.Method == "GET" && len(parts) >= 2 && parts[0] == "images":
 		e.mu.Lock()
 		missing := e.MissingImage
@@ -186,6 +224,14 @@ func (e *Engine) serve(w http.ResponseWriter, r *http.Request) {
 
 func (e *Engine) container(w http.ResponseWriter, r *http.Request, c *Container, op string, jsonOut func(int, any)) {
 	switch {
+	case r.Method == "GET" && op == "json":
+		e.mu.Lock()
+		info := map[string]any{"Id": c.ID, "State": map[string]any{"Running": c.Started && !c.Removed}}
+		if !e.NoSize {
+			info["SizeRw"] = c.outcome.DiskBytes
+		}
+		e.mu.Unlock()
+		jsonOut(200, info)
 	case r.Method == "DELETE" && op == "":
 		e.mu.Lock()
 		if !c.Removed {
@@ -242,10 +288,16 @@ func (e *Engine) container(w http.ResponseWriter, r *http.Request, c *Container,
 		}
 		w.Header().Set("Content-Type", "application/vnd.docker.multiplexed-stream")
 		w.WriteHeader(200)
-		frame := make([]byte, 8)
-		frame[0] = 1
-		binary.BigEndian.PutUint32(frame[4:], uint32(len(c.outcome.Logs)))
-		_, _ = w.Write(append(frame, c.outcome.Logs...))
+		frames := c.outcome.Frames
+		if frames == nil {
+			frames = []Frame{{Stream: 1, Data: c.outcome.Logs}}
+		}
+		for _, f := range frames {
+			frame := make([]byte, 8)
+			frame[0] = f.Stream
+			binary.BigEndian.PutUint32(frame[4:], uint32(len(f.Data)))
+			_, _ = w.Write(append(frame, f.Data...))
+		}
 		if f, ok := w.(http.Flusher); ok {
 			f.Flush()
 		}

@@ -160,8 +160,9 @@ const RunnerCredentialType = "iac_env"
 
 func runnerCredentialType() Type {
 	return Type{Name: RunnerCredentialType, Title: "Runner Environment Variables", Description: "Environment variables an infrastructure plan's container gets, such as a cloud provider's keys. Core never sends them in a request.",
-		Schema: object([]string{"variables"}, []string{"variables"}, map[string]*actions.Schema{
+		Schema: object([]string{"variables", "notSecret"}, []string{"variables"}, map[string]*actions.Schema{
 			"variables": secret("Variables", "One NAME=value per line, such as AWS_ACCESS_KEY_ID=…. Names starting TF_, WMI_, LD_ or GIT_, and PATH, HOME and the proxy variables, are refused."),
+			"notSecret": str("Not Secret", "Names, separated by commas, whose values are not secret and may show in run output, such as AWS_REGION. Every other value is masked."),
 		})}
 }
 

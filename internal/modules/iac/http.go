@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,7 +48,7 @@ func (m *Module) ownedBy(ctx context.Context, table, alias string, arg int) stri
 }
 
 const projectColumns = `p.id::text,p.name,p.description,p.repository_id,COALESCE(g.name,''),p.branch,p.path,p.image_id::text,i.name,i.tool,
- p.workspace_id,p.access,p.webhook_secret<>'',COALESCE(u.username,''),p.push_plans,p.merge_request_plans,p.fork_plans,p.trusted_authors,
+ p.workspace_id,p.access,p.webhook_secret<>'',COALESCE(u.username,''),p.push_plans,p.merge_request_plans,p.fork_plans,
  p.version,p.created_at,p.updated_at`
 
 func (m *Module) projectFrom(ctx context.Context) string {
@@ -58,13 +59,10 @@ func (m *Module) projectFrom(ctx context.Context) string {
 func scanProject(row pgx.Row) (Project, error) {
 	var p Project
 	err := row.Scan(&p.ID, &p.Name, &p.Description, &p.RepositoryID, &p.Repository, &p.Branch, &p.Path, &p.ImageID, &p.Image, &p.Tool,
-		&p.WorkspaceID, &p.Access, &p.Webhook, &p.WebhookOwner, &p.PushPlans, &p.MergeRequestPlans, &p.ForkPlans, &p.TrustedAuthors,
+		&p.WorkspaceID, &p.Access, &p.Webhook, &p.WebhookOwner, &p.PushPlans, &p.MergeRequestPlans, &p.ForkPlans,
 		&p.Version, &p.CreatedAt, &p.UpdatedAt)
 	if p.Access == nil {
 		p.Access = []string{}
-	}
-	if p.TrustedAuthors == nil {
-		p.TrustedAuthors = []string{}
 	}
 	p.Environments, p.Variables = []Environment{}, []Variable{}
 	return p, err
@@ -245,6 +243,10 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if err := m.inWorkspace(ctx, in.WorkspaceID); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
 	if len(in.Access) > 0 && !jobs.InstanceAdmin(ctx) && !m.visible(ctx, in.Access) {
 		platform.Error(w, 400, "Keep yourself on the access list, or leave it empty")
 		return
@@ -256,9 +258,9 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	id := platform.ID()
-	_, err = tx.Exec(ctx, `INSERT INTO iac_projects(id,name,description,repository_id,branch,path,image_id,workspace_id,access,push_plans,merge_request_plans,fork_plans,trusted_authors,created_by,tenant_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`, id, in.Name, in.Description, in.RepositoryID, in.Branch, in.Path, in.ImageID, in.WorkspaceID, in.Access,
-		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, in.TrustedAuthors, platform.CurrentUser(r).Username, tenantArg(ctx))
+	_, err = tx.Exec(ctx, `INSERT INTO iac_projects(id,name,description,repository_id,branch,path,image_id,workspace_id,access,push_plans,merge_request_plans,fork_plans,created_by,tenant_id)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, in.Name, in.Description, in.RepositoryID, in.Branch, in.Path, in.ImageID, in.WorkspaceID, in.Access,
+		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, platform.CurrentUser(r).Username, tenantArg(ctx))
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "A project with this name exists", "Could not save the project"))
 		return
@@ -293,6 +295,12 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if in.WorkspaceID != before.WorkspaceID {
+		if err = m.inWorkspace(ctx, in.WorkspaceID); err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+	}
 	if len(in.Access) > 0 && !jobs.InstanceAdmin(ctx) && !m.visible(ctx, in.Access) {
 		platform.Error(w, 400, "Keep yourself on the access list, or leave it empty")
 		return
@@ -304,9 +312,9 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE iac_projects SET name=$3,description=$4,repository_id=$5,branch=$6,path=$7,image_id=$8,workspace_id=$9,access=$10,
- push_plans=$11,merge_request_plans=$12,fork_plans=$13,trusted_authors=$14,version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$15`,
+ push_plans=$11,merge_request_plans=$12,fork_plans=$13,version=version+1,updated_at=now() WHERE id=$1 AND version=$2 AND tenant_id=$14`,
 		before.ID, in.Version, in.Name, in.Description, in.RepositoryID, in.Branch, in.Path, in.ImageID, in.WorkspaceID, in.Access,
-		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, in.TrustedAuthors, tenantArg(ctx))
+		in.PushPlans, in.MergeRequestPlans, in.ForkPlans, tenantArg(ctx))
 	if err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "A project with this name exists", "Could not save the project"))
 		return
@@ -314,6 +322,12 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 	if tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The project changed since you opened it; reload it and try again")
 		return
+	}
+	if runsDifferently(before, in) {
+		if err = pauseWebhook(ctx, tx, before.ID); err != nil {
+			platform.Error(w, 500, "Could not save the project")
+			return
+		}
 	}
 	if err = platform.AuditTx(ctx, tx, r, "iac.project.update", "iac-project:"+before.ID, "success", inputOfProject(before), in); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the project")
@@ -325,8 +339,15 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 
 func inputOfProject(p Project) ProjectInput {
 	return ProjectInput{Name: p.Name, Description: p.Description, RepositoryID: p.RepositoryID, Branch: p.Branch, Path: p.Path, ImageID: p.ImageID,
-		WorkspaceID: p.WorkspaceID, Access: p.Access, PushPlans: p.PushPlans, MergeRequestPlans: p.MergeRequestPlans, ForkPlans: p.ForkPlans,
-		TrustedAuthors: p.TrustedAuthors, Version: p.Version}
+		WorkspaceID: p.WorkspaceID, Access: p.Access, PushPlans: p.PushPlans, MergeRequestPlans: p.MergeRequestPlans, ForkPlans: p.ForkPlans, Version: p.Version}
+}
+
+// runsDifferently reports whether a change to a project changes what or
+// where its plans run, or who sees it: the webhook then waits for someone
+// to confirm it again.
+func runsDifferently(p Project, in ProjectInput) bool {
+	return p.RepositoryID != in.RepositoryID || p.Branch != in.Branch || p.Path != in.Path || p.ImageID != in.ImageID || p.WorkspaceID != in.WorkspaceID ||
+		!slices.Equal(p.Access, in.Access) || p.PushPlans != in.PushPlans || p.MergeRequestPlans != in.MergeRequestPlans || p.ForkPlans != in.ForkPlans
 }
 
 func (m *Module) removeProject(w http.ResponseWriter, r *http.Request) {
@@ -379,6 +400,12 @@ func (m *Module) rotateWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.ContentLength != 0 && !platform.Decode(w, r, &in) {
 		return
 	}
+	if !in.Off {
+		if _, err := m.mayPlan(ctx, caller(ctx).ID, p); err != nil {
+			platform.Error(w, 403, "Only someone who may start plans of this project sets its webhook")
+			return
+		}
+	}
 	secret, sealed, owner := "", "", ""
 	if !in.Off {
 		secret = strings.ReplaceAll(platform.ID()+platform.ID(), "-", "")
@@ -412,16 +439,15 @@ func (m *Module) rotateWebhook(w http.ResponseWriter, r *http.Request) {
 // checkEnvironment checks the runner and Credential an environment names.
 func (m *Module) checkEnvironment(ctx context.Context, p Project, in EnvironmentInput) error {
 	var ok bool
-	if in.RunnerKind == "server" {
-		var endpoint, kind string
-		if m.DB.QueryRow(ctx, `SELECT endpoint,kind FROM environments x WHERE x.id::text=$1`+m.ownedBy(ctx, "environments", "x", 2), in.RunnerID, tenantArg(ctx)).Scan(&endpoint, &kind) != nil {
-			return errors.New("Choose a Docker Server to run plans on")
-		}
-		if err := runnerEndpoint(kind, endpoint); err != nil {
-			return err
-		}
-	} else if m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM builders b WHERE b.id::text=$1`+m.ownedBy(ctx, "builders", "b", 2)+`)`, in.RunnerID, tenantArg(ctx)).Scan(&ok) != nil || !ok {
+	if in.RunnerKind == "builder" && (m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM builders b WHERE b.id::text=$1`+m.ownedBy(ctx, "builders", "b", 2)+`)`, in.RunnerID, tenantArg(ctx)).Scan(&ok) != nil || !ok) {
 		return errors.New("Choose a Build Runner to run plans on")
+	}
+	u := caller(ctx)
+	if err := m.mayRunOn(ctx, u, in.RunnerKind, in.RunnerID); err != nil {
+		return err
+	}
+	if err := m.checkNetworkChoice(ctx, in.RunnerKind, in.RunnerID, in.Network); err != nil {
+		return err
 	}
 	if in.CredentialID != "" {
 		if p.WorkspaceID == "" {
@@ -433,6 +459,9 @@ func (m *Module) checkEnvironment(ctx context.Context, p Project, in Environment
 		}
 		if kind != CredentialType {
 			return errors.New("Choose a Credential of the type Runner Environment Variables")
+		}
+		if u.Role != "admin" && (m.MayUseCredential == nil || m.MayUseCredential(ctx, u.ID, p.WorkspaceID, in.CredentialID) != nil) {
+			return errors.New("Choose a Credential you may use")
 		}
 	}
 	return nil
@@ -485,6 +514,10 @@ func (m *Module) createEnvironment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "The project has an environment with this name", "Could not save the environment"))
 		return
 	}
+	if err = pauseWebhook(ctx, tx, p.ID); err != nil {
+		platform.Error(w, 500, "Could not save the environment")
+		return
+	}
 	if err = platform.AuditTx(ctx, tx, r, "iac.environment.create", "iac-environment:"+id, "success", nil, in); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the environment")
 		return
@@ -532,6 +565,10 @@ func (m *Module) updateEnvironment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The environment changed since you opened it; reload it and try again")
 		return
 	}
+	if err = pauseWebhook(ctx, tx, p.ID); err != nil {
+		platform.Error(w, 500, "Could not save the environment")
+		return
+	}
 	if err = platform.AuditTx(ctx, tx, r, "iac.environment.update", "iac-environment:"+before.ID, "success", before, in); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not save the environment")
 		return
@@ -565,6 +602,10 @@ func (m *Module) removeEnvironment(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not remove the environment")
 		return
 	}
+	if err = pauseWebhook(ctx, tx, e.ProjectID); err != nil {
+		platform.Error(w, 500, "Could not remove the environment")
+		return
+	}
 	if err = platform.AuditTx(ctx, tx, r, "iac.environment.delete", "iac-environment:"+e.ID, "success", e, nil); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not remove the environment")
 		return
@@ -572,9 +613,9 @@ func (m *Module) removeEnvironment(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
-// checkVariable checks a variable's environment and reference. A
-// reference must be a Shared Value that exists, or an OpenBao reference
-// the project's workspace may use.
+// checkVariable checks a variable's environment and reference: the
+// person saving it must be a member of the project's workspace, and the
+// reference one that workspace may read (refAllowed).
 func (m *Module) checkVariable(ctx context.Context, p Project, in VariableInput) error {
 	if in.EnvironmentID != "" {
 		found := false
@@ -588,13 +629,12 @@ func (m *Module) checkVariable(ctx context.Context, p Project, in VariableInput)
 	if in.Source != "reference" {
 		return nil
 	}
-	if secretref.Is(in.Reference) {
-		if p.WorkspaceID == "" {
-			return errors.New("OpenBao references need the project's Automation workspace")
+	if !secretref.Is(in.Reference) {
+		if err := sharedvalues.Validate(map[string]string{"V": in.Reference}); err != nil {
+			return err
 		}
-		return secretref.Allowed(ctx, m.DB, jobs.InstanceAdmin(ctx), p.WorkspaceID, in.Reference)
 	}
-	return sharedvalues.Check(ctx, m.DB, map[string]string{"V": in.Reference})
+	return m.refAllowed(ctx, caller(ctx), p.WorkspaceID, in.Reference)
 }
 
 func (m *Module) createVariable(w http.ResponseWriter, r *http.Request) {
@@ -764,8 +804,8 @@ func (m *Module) listImages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.name,i.tool,i.version,i.image,i.updated_at,(SELECT count(*) FROM iac_projects p WHERE p.image_id=i.id)
- FROM iac_runner_images i WHERE i.tenant_id=$1 ORDER BY lower(i.name) LIMIT 500`, tenantArg(ctx))
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.name,i.tool,i.version,i.image,i.updated_at,(SELECT count(*) FROM iac_projects p WHERE p.image_id=i.id),
+ i.approved_image=i.image,i.approved_by FROM iac_runner_images i WHERE i.tenant_id=$1 ORDER BY lower(i.name) LIMIT 500`, tenantArg(ctx))
 	if err != nil {
 		platform.Error(w, 500, "Could not load runner images")
 		return
@@ -774,11 +814,14 @@ func (m *Module) listImages(w http.ResponseWriter, r *http.Request) {
 	out := []RunnerImage{}
 	for rows.Next() {
 		var i RunnerImage
-		if err = rows.Scan(&i.ID, &i.Name, &i.Tool, &i.Version, &i.Image, &i.Updated, &i.Projects); err != nil {
+		if err = rows.Scan(&i.ID, &i.Name, &i.Tool, &i.Version, &i.Image, &i.Updated, &i.Projects, &i.Approved, &i.ApprovedBy); err != nil {
 			platform.Error(w, 500, "Could not load runner images")
 			return
 		}
 		i.Licence = Licence(i.Tool)
+		if !i.Approved {
+			i.ApprovedBy = ""
+		}
 		out = append(out, i)
 	}
 	platform.JSON(w, 200, out)
@@ -804,8 +847,14 @@ func (m *Module) createImage(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	id := platform.ID()
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_runner_images(id,name,tool,version,image,licence,created_by,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-		id, in.Name, in.Tool, in.Version, in.Image, Licence(in.Tool), platform.CurrentUser(r).Username, tenantArg(ctx)); err != nil {
+	// An administrator's image is approved at its digest; anyone else's
+	// waits for an administrator before runs with Credentials use it.
+	approved, approver := "", ""
+	if jobs.InstanceAdmin(ctx) {
+		approved, approver = in.Image, platform.CurrentUser(r).Username
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_runner_images(id,name,tool,version,image,licence,created_by,approved_image,approved_by,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		id, in.Name, in.Tool, in.Version, in.Image, Licence(in.Tool), platform.CurrentUser(r).Username, approved, approver, tenantArg(ctx)); err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "A runner image with this name exists", "Could not save the runner image"))
 		return
 	}
@@ -834,6 +883,10 @@ func (m *Module) updateImage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Runner image not found")
 		return
 	}
+	if m.imageInUseElsewhere(ctx, id) {
+		platform.Error(w, 403, "Projects you cannot see use this runner image; ask an administrator to change it")
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 503, "Runner images unavailable")
@@ -845,7 +898,12 @@ func (m *Module) updateImage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Runner image not found")
 		return
 	}
-	if _, err = tx.Exec(ctx, `UPDATE iac_runner_images SET name=$2,tool=$3,version=$4,image=$5,licence=$6,updated_at=now() WHERE id=$1`, id, in.Name, in.Tool, in.Version, in.Image, Licence(in.Tool)); err != nil {
+	approve := ""
+	if jobs.InstanceAdmin(ctx) {
+		approve = platform.CurrentUser(r).Username
+	}
+	if _, err = tx.Exec(ctx, `UPDATE iac_runner_images SET name=$2,tool=$3,version=$4,image=$5,licence=$6,updated_at=now(),
+ approved_image=CASE WHEN $7<>'' THEN $5 ELSE approved_image END,approved_by=CASE WHEN $7<>'' THEN $7 ELSE approved_by END WHERE id=$1`, id, in.Name, in.Tool, in.Version, in.Image, Licence(in.Tool), approve); err != nil {
 		platform.Error(w, conflictOr(err, 500), conflictMessage(err, "A runner image with this name exists", "Could not save the runner image"))
 		return
 	}
@@ -864,6 +922,10 @@ func (m *Module) removeImage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	if !uuidPattern.MatchString(id) {
 		platform.Error(w, 404, "Runner image not found")
+		return
+	}
+	if m.imageInUseElsewhere(ctx, id) {
+		platform.Error(w, 403, "Projects you cannot see use this runner image; ask an administrator to change it")
 		return
 	}
 	tx, err := m.DB.Begin(ctx)
@@ -910,6 +972,10 @@ func (m *Module) lookUpDigest(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Give an image with its tag, and the Server whose registry credentials to use")
 		return
 	}
+	if err := m.mayRunOn(r.Context(), caller(r.Context()), "server", in.EnvironmentID); err != nil {
+		platform.Error(w, 403, err.Error())
+		return
+	}
 	if m.RemoteDigest == nil {
 		platform.Error(w, 503, "Registry lookups are unavailable")
 		return
@@ -931,7 +997,7 @@ func (m *Module) lookUpDigest(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) settings(ctx context.Context) Settings {
 	s := DefaultSettings
-	_ = m.DB.QueryRow(ctx, `SELECT plan_file_hours,max_source_mb,max_file_mb,max_files FROM iac_settings WHERE tenant_id=$1`, tenantArg(ctx)).Scan(&s.PlanFileHours, &s.MaxSourceMB, &s.MaxFileMB, &s.MaxFiles)
+	_ = m.DB.QueryRow(ctx, `SELECT plan_file_hours,max_source_mb,max_file_mb,max_files,fetch_minutes FROM iac_settings WHERE tenant_id=$1`, tenantArg(ctx)).Scan(&s.PlanFileHours, &s.MaxSourceMB, &s.MaxFileMB, &s.MaxFiles, &s.FetchMinutes)
 	return s
 }
 
@@ -962,9 +1028,9 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `INSERT INTO iac_settings(plan_file_hours,max_source_mb,max_file_mb,max_files,updated_by,tenant_id) VALUES($1,$2,$3,$4,$5,$6)
+	if _, err = tx.Exec(ctx, `INSERT INTO iac_settings(plan_file_hours,max_source_mb,max_file_mb,max_files,fetch_minutes,updated_by,tenant_id) VALUES($1,$2,$3,$4,$5,$6,$7)
  ON CONFLICT (tenant_id) DO UPDATE SET plan_file_hours=EXCLUDED.plan_file_hours,max_source_mb=EXCLUDED.max_source_mb,max_file_mb=EXCLUDED.max_file_mb,
- max_files=EXCLUDED.max_files,updated_by=EXCLUDED.updated_by,updated_at=now()`, in.PlanFileHours, in.MaxSourceMB, in.MaxFileMB, in.MaxFiles, platform.CurrentUser(r).Username, tenantArg(ctx)); err != nil {
+ max_files=EXCLUDED.max_files,fetch_minutes=EXCLUDED.fetch_minutes,updated_by=EXCLUDED.updated_by,updated_at=now()`, in.PlanFileHours, in.MaxSourceMB, in.MaxFileMB, in.MaxFiles, in.FetchMinutes, platform.CurrentUser(r).Username, tenantArg(ctx)); err != nil {
 		platform.Error(w, 500, "Could not save the settings")
 		return
 	}

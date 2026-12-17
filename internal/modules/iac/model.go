@@ -25,6 +25,10 @@ type RunnerImage struct {
 	Licence  string    `json:"licence"`
 	Projects int       `json:"projects"`
 	Updated  time.Time `json:"updatedAt"`
+	// Approved says an administrator approved the image at this digest:
+	// runs that get Credentials or secrets need it.
+	Approved   bool   `json:"approved"`
+	ApprovedBy string `json:"approvedBy,omitempty"`
 }
 
 // RunnerImageInput creates or changes a runner image.
@@ -56,7 +60,6 @@ type Project struct {
 	PushPlans         bool          `json:"pushPlans"`
 	MergeRequestPlans bool          `json:"mergeRequestPlans"`
 	ForkPlans         bool          `json:"forkPlans"`
-	TrustedAuthors    []string      `json:"trustedAuthors"`
 	Version           int           `json:"version"`
 	CreatedAt         time.Time     `json:"createdAt"`
 	UpdatedAt         time.Time     `json:"updatedAt"`
@@ -79,7 +82,6 @@ type ProjectInput struct {
 	PushPlans         bool     `json:"pushPlans"`
 	MergeRequestPlans bool     `json:"mergeRequestPlans"`
 	ForkPlans         bool     `json:"forkPlans"`
-	TrustedAuthors    []string `json:"trustedAuthors"`
 	Version           int      `json:"version"`
 }
 
@@ -160,10 +162,12 @@ type Settings struct {
 	MaxSourceMB   int `json:"maxSourceMb"`
 	MaxFileMB     int `json:"maxFileMb"`
 	MaxFiles      int `json:"maxFiles"`
+	// FetchMinutes bounds fetching a commit from Git.
+	FetchMinutes int `json:"fetchMinutes"`
 }
 
 // DefaultSettings are the settings before anyone saves them.
-var DefaultSettings = Settings{PlanFileHours: 24, MaxSourceMB: 64, MaxFileMB: 16, MaxFiles: 20000}
+var DefaultSettings = Settings{PlanFileHours: 24, MaxSourceMB: 64, MaxFileMB: 16, MaxFiles: 20000, FetchMinutes: 5}
 
 func (s Settings) check() error {
 	switch {
@@ -175,30 +179,36 @@ func (s Settings) check() error {
 		return errors.New("File size: 1 to 256 MB")
 	case s.MaxFiles < 10 || s.MaxFiles > 200000:
 		return errors.New("Files: 10 to 200000")
+	case s.FetchMinutes < 1 || s.FetchMinutes > 30:
+		return errors.New("Fetch time limit: 1 to 30 minutes")
 	}
 	return nil
 }
 
 // Run is one plan run.
 type Run struct {
-	ID               string     `json:"id"`
-	ProjectID        string     `json:"projectId"`
-	Project          string     `json:"project"`
-	EnvironmentID    string     `json:"environmentId"`
-	Environment      string     `json:"environment"`
-	JobID            string     `json:"jobId"`
-	Trigger          string     `json:"trigger"`
-	Commit           string     `json:"commit"`
-	MergeRequest     string     `json:"mergeRequest"`
-	Untrusted        bool       `json:"untrusted"`
-	CredentialsGiven bool       `json:"credentialsGiven"`
-	State            string     `json:"state"`
-	Summary          Summary    `json:"summary"`
-	Error            string     `json:"error"`
-	StartedBy        string     `json:"startedBy"`
-	CreatedAt        time.Time  `json:"createdAt"`
-	StartedAt        *time.Time `json:"startedAt"`
-	FinishedAt       *time.Time `json:"finishedAt"`
+	ID               string  `json:"id"`
+	ProjectID        string  `json:"projectId"`
+	Project          string  `json:"project"`
+	EnvironmentID    string  `json:"environmentId"`
+	Environment      string  `json:"environment"`
+	JobID            string  `json:"jobId"`
+	Trigger          string  `json:"trigger"`
+	Commit           string  `json:"commit"`
+	MergeRequest     string  `json:"mergeRequest"`
+	Untrusted        bool    `json:"untrusted"`
+	CredentialsGiven bool    `json:"credentialsGiven"`
+	State            string  `json:"state"`
+	Summary          Summary `json:"summary"`
+	Error            string  `json:"error"`
+	StartedBy        string  `json:"startedBy"`
+	// ApprovedBy is who approved this commit of a merge request, for a
+	// plan with Credentials; ApprovedFrom the untrusted run they reviewed.
+	ApprovedBy   string     `json:"approvedBy,omitempty"`
+	ApprovedFrom string     `json:"approvedFrom,omitempty"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	StartedAt    *time.Time `json:"startedAt"`
+	FinishedAt   *time.Time `json:"finishedAt"`
 	// PlanFile says a sealed plan file is kept, until PlanExpires.
 	PlanFile    bool       `json:"planFile"`
 	PlanExpires *time.Time `json:"planExpires,omitempty"`
@@ -230,7 +240,6 @@ var (
 	workspacePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,90}$`)
 	variablePattern  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
 	principalPattern = regexp.MustCompile(`^(user|group):[A-Za-z0-9-]{1,64}$`)
-	authorPattern    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$`)
 	uuidPattern      = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
@@ -322,23 +331,6 @@ func (in *ProjectInput) check() error {
 		}
 	}
 	in.Access = access
-	if len(in.TrustedAuthors) > 100 {
-		return errors.New("Give at most 100 trusted authors")
-	}
-	authors := []string{}
-	for _, a := range in.TrustedAuthors {
-		a = strings.TrimSpace(a)
-		if a == "" {
-			continue
-		}
-		if !authorPattern.MatchString(a) {
-			return fmt.Errorf("%q is not a user name on the Git host", a)
-		}
-		if !contains(authors, strings.ToLower(a)) {
-			authors = append(authors, strings.ToLower(a))
-		}
-	}
-	in.TrustedAuthors = authors
 	return nil
 }
 

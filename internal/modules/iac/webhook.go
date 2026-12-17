@@ -3,11 +3,11 @@ package iac
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"wemanageit/internal/modules/git"
 	"wemanageit/internal/modules/jobs"
@@ -20,14 +20,14 @@ type hookEvent struct {
 	Kind string // push or merge_request; "" to ignore
 	// Branch is the pushed branch, or the merge request's target.
 	Branch string
-	// For merge requests: its number, head commit, source branch, author
-	// and whether it comes from a fork.
-	Number       string
-	Commit       string
-	SourceBranch string
-	Author       string
-	Fork         bool
-	Reason       string
+	// Commit is the pushed commit, or the merge request's head; Number a
+	// merge request's number and Fork whether it comes from a fork. None
+	// of it decides trust: a merge request's plan is untrusted until a
+	// person approves its commit in WeManageIt.
+	Number string
+	Commit string
+	Fork   bool
+	Reason string
 }
 
 // readEvent reads a push or a merge request from a provider's delivery.
@@ -42,14 +42,11 @@ func readEvent(provider string, h http.Header, body []byte) hookEvent {
 		if json.Unmarshal(body, &e) != nil || e.Deleted || e.After == strings.Repeat("0", 40) || !strings.HasPrefix(e.Ref, "refs/heads/") {
 			return hookEvent{Reason: "Not a push to a branch"}
 		}
-		return hookEvent{Kind: "push", Branch: strings.TrimPrefix(e.Ref, "refs/heads/")}
+		return hookEvent{Kind: "push", Branch: strings.TrimPrefix(e.Ref, "refs/heads/"), Commit: strings.ToLower(e.After)}
 	}
 	switch {
 	case provider == "gitlab" && h.Get("X-Gitlab-Event") == "Merge Request Hook":
 		var e struct {
-			User struct {
-				Username string `json:"username"`
-			} `json:"user"`
 			Attrs struct {
 				IID             int    `json:"iid"`
 				Action          string `json:"action"`
@@ -71,17 +68,14 @@ func readEvent(provider string, h http.Header, body []byte) hookEvent {
 			return hookEvent{Reason: "Only opened and updated merge requests are planned"}
 		}
 		return hookEvent{Kind: "merge_request", Branch: a.TargetBranch, Number: "!" + strconv.Itoa(a.IID), Commit: strings.ToLower(a.LastCommit.ID),
-			SourceBranch: a.SourceBranch, Author: strings.ToLower(e.User.Username), Fork: a.SourceProjectID != a.TargetProjectID}
+			Fork: a.SourceProjectID != a.TargetProjectID}
 	case (provider == "github" && h.Get("X-Github-Event") == "pull_request") || ((provider == "gitea" || provider == "forgejo") && (h.Get("X-Gitea-Event") == "pull_request" || h.Get("X-Forgejo-Event") == "pull_request")):
 		var e struct {
 			Action string `json:"action"`
 			Number int    `json:"number"`
 			PR     struct {
 				State string `json:"state"`
-				User  struct {
-					Login string `json:"login"`
-				} `json:"user"`
-				Head struct {
+				Head  struct {
 					SHA  string `json:"sha"`
 					Ref  string `json:"ref"`
 					Repo struct {
@@ -103,7 +97,7 @@ func readEvent(provider string, h http.Header, body []byte) hookEvent {
 			return hookEvent{Reason: "Only opened and updated merge requests are planned"}
 		}
 		return hookEvent{Kind: "merge_request", Branch: e.PR.Base.Ref, Number: "#" + strconv.Itoa(e.Number), Commit: strings.ToLower(e.PR.Head.SHA),
-			SourceBranch: e.PR.Head.Ref, Author: strings.ToLower(e.PR.User.Login), Fork: e.PR.Head.Repo.FullName == "" || !strings.EqualFold(e.PR.Head.Repo.FullName, e.PR.Base.Repo.FullName)}
+			Fork: e.PR.Head.Repo.FullName == "" || !strings.EqualFold(e.PR.Head.Repo.FullName, e.PR.Base.Repo.FullName)}
 	}
 	return hookEvent{Reason: "Only pushes and merge requests start plans"}
 }
@@ -123,14 +117,14 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Webhook unavailable")
 		return
 	}
-	var owner tenant.ID
+	var projectTenant tenant.ID
 	var sealed string
-	if m.DB.QueryRow(r.Context(), `SELECT tenant_id,webhook_secret FROM iac_projects WHERE id=$1`, id).Scan(&owner, &sealed) != nil || sealed == "" {
+	if m.DB.QueryRow(r.Context(), `SELECT tenant_id,webhook_secret FROM iac_projects WHERE id=$1`, id).Scan(&projectTenant, &sealed) != nil || sealed == "" {
 		platform.Error(w, 404, "Webhook unavailable")
 		return
 	}
-	ctx := tenant.With(r.Context(), owner)
-	p, err := scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+m.projectFrom(ctx)+` WHERE p.id=$1 AND p.tenant_id=$2`, id, int64(owner)))
+	ctx := tenant.With(r.Context(), projectTenant)
+	p, err := scanProject(m.DB.QueryRow(ctx, `SELECT `+projectColumns+m.projectFrom(ctx)+` WHERE p.id=$1 AND p.tenant_id=$2`, id, int64(projectTenant)))
 	if err != nil {
 		platform.Error(w, 404, "Webhook unavailable")
 		return
@@ -162,40 +156,50 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 	case ev.Kind == "merge_request" && ev.Fork && !p.ForkPlans:
 		platform.JSON(w, 202, map[string]string{"status": "ignored", "reason": "Plans of merge requests from forks are off for this project"})
 		return
-	case ev.Kind == "merge_request" && !fullSHA(ev.Commit):
-		platform.Error(w, 400, "The merge request names no commit")
+	case !fullSHA(ev.Commit):
+		platform.Error(w, 400, "The delivery names no commit")
 		return
 	}
-	// The person webhook runs act as: whoever set the secret, while they
-	// are active and may still start plans.
-	var actor platform.User
-	if m.DB.QueryRow(ctx, `SELECT id::text,username,role FROM users WHERE id::text=$1 AND status='active'`, m.webhookOwner(ctx, p.ID)).Scan(&actor.ID, &actor.Username, &actor.Role) != nil ||
-		(actor.Role != "admin" && (m.HasRight == nil || !m.HasRight(ctx, actor.ID, "iac.plan"))) {
-		platform.Error(w, 403, "The person who set the webhook may no longer start plans; set it again")
+	// The person webhook runs act as: whoever set or last confirmed the
+	// webhook, while they are active, may start plans and see the project.
+	owner := m.webhookOwner(ctx, p.ID)
+	if owner == "" {
+		platform.Error(w, 403, "Webhook plans are paused until someone confirms the webhook after the project changed")
 		return
 	}
-	t := trigger{Kind: ev.Kind}
+	actor, err := m.mayPlan(ctx, owner, p)
+	if err != nil {
+		platform.Error(w, 403, "The person who set the webhook may no longer start plans of this project; confirm it again")
+		return
+	}
+	// A delivery is acted on once: a repeated delivery ID is ignored.
+	if delivery := deliveryID(r.Header); delivery != "" {
+		tag, err := m.DB.Exec(ctx, `INSERT INTO iac_deliveries(project_id,delivery,tenant_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, p.ID, delivery, int64(projectTenant))
+		if err != nil {
+			platform.Error(w, 503, "Webhook unavailable")
+			return
+		}
+		if tag.RowsAffected() == 0 {
+			platform.JSON(w, 202, map[string]string{"status": "ignored", "reason": "This delivery was already received"})
+			return
+		}
+	}
+	t := trigger{Kind: ev.Kind, Commit: ev.Commit}
 	if ev.Kind == "merge_request" {
-		t.Commit, t.MergeRequest = ev.Commit, ev.Number
-		t.Untrusted = ev.Fork || !contains(p.TrustedAuthors, ev.Author)
-		if !t.Untrusted {
-			// A trusted plan gets the environment's Credentials, so its
-			// commit must be the head of the merge request's branch in
-			// the repository itself, not just what the delivery says.
-			check, cancel := context.WithTimeout(ctx, 30*time.Second)
-			src, err := m.Git.Resolve(check, repo)
-			if err == nil {
-				head := src.Repo
-				head.Branch, head.Commit = ev.SourceBranch, ""
-				var sha string
-				if sha, err = git.RemoteHead(check, head, src.Credential); err == nil && sha != ev.Commit {
-					err = git.ErrCommitNotOnBranch
-				}
-			}
-			cancel()
-			if err != nil {
-				t.Untrusted = true
-			}
+		// Nothing in a delivery decides trust: the plan gets no Credential
+		// or secret until a person approves this commit in WeManageIt.
+		t.MergeRequest, t.Untrusted = ev.Number, true
+	} else {
+		// A push plan runs with Credentials, so its commit must be the
+		// branch's head at the Git host, not just what the delivery says.
+		head, err := m.branchHead(ctx, p)
+		if err != nil {
+			platform.Error(w, 502, "Could not ask the Git host for the branch's head")
+			return
+		}
+		if head != ev.Commit {
+			platform.JSON(w, 202, map[string]string{"status": "ignored", "reason": "The pushed commit is not the branch's head"})
+			return
 		}
 	}
 	if actor.Role != "admin" {
@@ -206,6 +210,10 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 	var queued []string
 	for _, e := range m.hookEnvironments(ctx, p.ID) {
 		run, j, err := m.queue(ctx, actor, p, e, t)
+		if errors.Is(err, errTooMany) {
+			platform.Error(w, 429, err.Error())
+			return
+		}
 		if err != nil {
 			jobs.Accepted(w, j, err)
 			return
@@ -215,6 +223,16 @@ func (m *Module) webhook(w http.ResponseWriter, r *http.Request) {
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: actor.Username, ActorID: actor.ID, Action: "iac.webhook.plan", Resource: "iac-project:" + p.ID,
 		Outcome: "success", Address: platform.ClientAddress(r), Details: map[string]any{"event": ev.Kind, "runs": queued, "untrusted": t.Untrusted}})
 	platform.JSON(w, 202, map[string]any{"status": "queued", "runIds": queued})
+}
+
+// deliveryID is a delivery's own ID, which providers keep on redelivery.
+func deliveryID(h http.Header) string {
+	for _, k := range []string{"X-Gitlab-Event-UUID", "X-Github-Delivery", "X-Gitea-Delivery", "X-Forgejo-Delivery", "X-Gogs-Delivery"} {
+		if v := strings.TrimSpace(h.Get(k)); v != "" && len(v) <= 200 {
+			return k + ":" + v
+		}
+	}
+	return ""
 }
 
 // webhookOwner is the ID of the person webhook runs act as.

@@ -1,8 +1,12 @@
 package iac
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/url"
 	"sort"
 	"strings"
 )
@@ -64,29 +68,110 @@ type planChange struct {
 	Importing       json.RawMessage `json:"importing"`
 }
 
-type planJSON struct {
-	ResourceChanges []struct {
-		Address       string     `json:"address"`
-		ModuleAddress string     `json:"module_address"`
-		Mode          string     `json:"mode"`
-		Type          string     `json:"type"`
-		Name          string     `json:"name"`
-		Provider      string     `json:"provider_name"`
-		ActionReason  string     `json:"action_reason"`
-		Change        planChange `json:"change"`
-	} `json:"resource_changes"`
-	OutputChanges map[string]planChange `json:"output_changes"`
+type resourceChangeJSON struct {
+	Address       string     `json:"address"`
+	ModuleAddress string     `json:"module_address"`
+	Mode          string     `json:"mode"`
+	Type          string     `json:"type"`
+	Name          string     `json:"name"`
+	Provider      string     `json:"provider_name"`
+	ActionReason  string     `json:"action_reason"`
+	Change        planChange `json:"change"`
 }
 
-// parsePlan reads `show -json` output and masks it: values the plan marks
-// sensitive, values not known until apply, any text that holds one of
-// secrets, and values too large to show.
-func parsePlan(raw []byte, secrets []string) (Diff, error) {
+type planJSON struct {
+	ResourceChanges []resourceChangeJSON
+	OutputChanges   map[string]planChange
+}
+
+// errPlanJSON is any plan JSON that could not be read.
+var errPlanJSON = errors.New("The plan's JSON could not be read")
+
+// readPlanJSON streams `show -json` output: resource changes are read one
+// at a time and everything else (the configuration, prior state and
+// variables, which may be large and hold secrets) is skipped token by
+// token, never held.
+func readPlanJSON(r io.Reader) (planJSON, error) {
 	var p planJSON
-	if err := json.Unmarshal(raw, &p); err != nil {
-		return Diff{}, errors.New("The plan's JSON could not be read")
+	dec := json.NewDecoder(r)
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return p, errPlanJSON
 	}
-	secrets = usable(secrets)
+	for dec.More() {
+		t, err := dec.Token()
+		key, ok := t.(string)
+		if err != nil || !ok {
+			return p, errPlanJSON
+		}
+		switch key {
+		case "resource_changes":
+			if t, err := dec.Token(); err != nil || t != json.Delim('[') {
+				if t == nil && err == nil {
+					continue
+				}
+				return p, errPlanJSON
+			}
+			for dec.More() {
+				var rc resourceChangeJSON
+				if err := dec.Decode(&rc); err != nil {
+					return p, errPlanJSON
+				}
+				p.ResourceChanges = append(p.ResourceChanges, rc)
+				if len(p.ResourceChanges) > 100000 {
+					return p, errors.New("The plan has more than 100000 resource changes")
+				}
+			}
+			if _, err := dec.Token(); err != nil {
+				return p, errPlanJSON
+			}
+		case "output_changes":
+			if err := dec.Decode(&p.OutputChanges); err != nil {
+				return p, errPlanJSON
+			}
+		default:
+			if err := skipValue(dec); err != nil {
+				return p, errPlanJSON
+			}
+		}
+	}
+	return p, nil
+}
+
+// skipValue reads past one JSON value without keeping it.
+func skipValue(dec *json.Decoder) error {
+	depth := 0
+	for {
+		t, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		switch t {
+		case json.Delim('{'), json.Delim('['):
+			depth++
+		case json.Delim('}'), json.Delim(']'):
+			depth--
+		}
+		if depth == 0 {
+			return nil
+		}
+	}
+}
+
+// parsePlan reads `show -json` output held in memory (parsePlanStream).
+func parsePlan(raw []byte, secrets []string) (Diff, error) {
+	return parsePlanStream(bytes.NewReader(raw), secrets)
+}
+
+// parsePlanStream reads `show -json` output and masks it: values the plan
+// marks sensitive, values not known until apply, any text (values, keys,
+// addresses and names) that holds one of secrets in any of its forms, and
+// values too large to show.
+func parsePlanStream(r io.Reader, secrets []string) (Diff, error) {
+	p, err := readPlanJSON(r)
+	if err != nil {
+		return Diff{}, err
+	}
+	secrets = usable(maskForms(secrets))
 	d := Diff{Changes: []ResourceChange{}, Outputs: []OutputChange{}}
 	for _, rc := range p.ResourceChanges {
 		action := actionOf(rc.Change.Actions)
@@ -113,8 +198,9 @@ func parsePlan(raw []byte, secrets []string) (Diff, error) {
 			continue
 		}
 		d.Changes = append(d.Changes, ResourceChange{
-			Address: clip(rc.Address, 512), Module: clip(rc.ModuleAddress, 512), Type: clip(rc.Type, 128), Name: clip(rc.Name, 256),
-			Provider: clip(rc.Provider, 256), Actions: rc.Change.Actions, Action: action, Importing: importing, Reason: clip(rc.ActionReason, 128),
+			Address: clip(maskText(rc.Address, secrets), 512), Module: clip(maskText(rc.ModuleAddress, secrets), 512), Type: clip(rc.Type, 128),
+			Name: clip(maskText(rc.Name, secrets), 256), Provider: clip(rc.Provider, 256), Actions: rc.Change.Actions, Action: action, Importing: importing,
+			Reason: clip(rc.ActionReason, 128),
 			Before: masked(rc.Change.Before, rc.Change.BeforeSensitive, nil, secrets),
 			After:  masked(rc.Change.After, rc.Change.AfterSensitive, rc.Change.AfterUnknown, secrets),
 		})
@@ -131,7 +217,7 @@ func parsePlan(raw []byte, secrets []string) (Diff, error) {
 			break
 		}
 		sensitive := isTrue(c.AfterSensitive) || isTrue(c.BeforeSensitive)
-		o := OutputChange{Name: clip(n, 256), Action: actionOf(c.Actions), Sensitive: sensitive}
+		o := OutputChange{Name: clip(maskText(n, secrets), 256), Action: actionOf(c.Actions), Sensitive: sensitive}
 		if sensitive {
 			o.After = SensitiveValue
 		} else {
@@ -206,12 +292,12 @@ func mask(v, sensitive, unknown any, secrets []string, depth int) any {
 		um, _ := unknown.(map[string]any)
 		out := make(map[string]any, len(x))
 		for k, e := range x {
-			out[k] = mask(e, sm[k], um[k], secrets, depth+1)
+			out[maskText(k, secrets)] = mask(e, sm[k], um[k], secrets, depth+1)
 		}
 		// Attributes only known after apply are in the marker alone.
 		for k, e := range um {
-			if _, ok := out[k]; !ok && e == true {
-				out[k] = UnknownValue
+			if _, ok := x[k]; !ok && e == true {
+				out[maskText(k, secrets)] = UnknownValue
 			}
 		}
 		return out
@@ -239,6 +325,43 @@ func mask(v, sensitive, unknown any, secrets []string, depth int) any {
 		return x
 	}
 	return v
+}
+
+// maskForms are secrets with the forms they take in output: escaped for
+// JSON, escaped for URLs, and encoded in base64 (standard and URL-safe,
+// padded or not, and from each of the three positions a value can start
+// at inside a longer encoding).
+func maskForms(secrets []string) []string {
+	out := []string{}
+	add := func(s string) {
+		if len(s) >= 4 && !contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, s := range secrets {
+		if len(strings.TrimSpace(s)) < 4 {
+			continue
+		}
+		add(s)
+		if b, err := json.Marshal(s); err == nil {
+			add(string(b[1 : len(b)-1]))
+		}
+		add(url.QueryEscape(s))
+		add(url.PathEscape(s))
+		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding} {
+			add(strings.TrimRight(enc.EncodeToString([]byte(s)), "="))
+			for k := 1; k <= 2; k++ {
+				// With k bytes before it, the value's own groups start at
+				// character 4; a last partial group depends on what follows.
+				full := enc.EncodeToString(append(make([]byte, k), s...))
+				end := (k + len(s)) / 3 * 4
+				if end-4 >= 8 {
+					add(full[4:end])
+				}
+			}
+		}
+	}
+	return out
 }
 
 // usable are the secrets worth matching: long enough not to hide ordinary

@@ -72,6 +72,17 @@ type Module struct {
 	Principals func(ctx context.Context, userID string) []string
 	// HasRight reports whether a person holds a right (auth.Module.HasRight).
 	HasRight func(ctx context.Context, userID, right string) bool
+	// CanExecute reports whether a person may run things on a Server
+	// (auth.Module.CanExecute with kind "server").
+	CanExecute func(ctx context.Context, userID, kind, id string) bool
+	// MayUseCredential reports whether a person may use a Credential of a
+	// workspace (connresources.Module.MayUse).
+	MayUseCredential func(ctx context.Context, userID, workspace, id string) error
+	// StepUp asks for a recent sign-in (auth.Module.Recent).
+	StepUp func(w http.ResponseWriter, r *http.Request) bool
+	// CoreEngineIDs are the IDs of the Docker engines on Core's own host,
+	// so a runner that is Core's host, even through an agent, is refused.
+	CoreEngineIDs func(ctx context.Context) []string
 	// Now is the clock; tests replace it.
 	Now func() time.Time
 	// Poll is how often a run waits for its project's earlier run.
@@ -81,7 +92,7 @@ type Module struct {
 }
 
 // tables are the module's tables, all tenant-owned.
-var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files"}
+var tables = []string{"iac_settings", "iac_runner_images", "iac_projects", "iac_environments", "iac_variables", "iac_runs", "iac_plan_files", "iac_networks", "iac_deliveries"}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS iac_settings(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -132,6 +143,15 @@ CREATE INDEX IF NOT EXISTS iac_runs_open ON iac_runs(created_at) WHERE state IN 
 CREATE TABLE IF NOT EXISTS iac_plan_files(run_id uuid PRIMARY KEY REFERENCES iac_runs(id) ON DELETE CASCADE,
  plan text NOT NULL,bytes integer NOT NULL,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS iac_plan_files_expiry ON iac_plan_files(expires_at);
+CREATE TABLE IF NOT EXISTS iac_networks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),environment_id text NOT NULL,name text NOT NULL,
+ untrusted boolean NOT NULL DEFAULT false,created_by text NOT NULL DEFAULT '',created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS iac_deliveries(project_id uuid NOT NULL REFERENCES iac_projects(id) ON DELETE CASCADE,delivery text NOT NULL,
+ received_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(project_id,delivery));
+ALTER TABLE iac_settings ADD COLUMN IF NOT EXISTS fetch_minutes integer NOT NULL DEFAULT 5 CHECK(fetch_minutes BETWEEN 1 AND 30);
+ALTER TABLE iac_runner_images ADD COLUMN IF NOT EXISTS approved_image text NOT NULL DEFAULT '';
+ALTER TABLE iac_runner_images ADD COLUMN IF NOT EXISTS approved_by text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approved_by text NOT NULL DEFAULT '';
+ALTER TABLE iac_runs ADD COLUMN IF NOT EXISTS approved_from text NOT NULL DEFAULT '';
 `
 
 // keys are the unique keys, made once tenant_id is there: names are
@@ -144,6 +164,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS iac_runner_images_name ON iac_runner_images(te
 CREATE UNIQUE INDEX IF NOT EXISTS iac_environments_name ON iac_environments(project_id,lower(name));
 CREATE UNIQUE INDEX IF NOT EXISTS iac_variables_name ON iac_variables(project_id,coalesce(environment_id,'00000000-0000-0000-0000-000000000000'::uuid),kind,name);
 CREATE INDEX IF NOT EXISTS iac_runs_tenant ON iac_runs(tenant_id,created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS iac_networks_name ON iac_networks(tenant_id,environment_id,name);
 `
 
 // New creates the tables on first start and makes them tenant-owned.
@@ -192,6 +213,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/iac/projects/{id}", m.updateProject)
 	mux.HandleFunc("DELETE /api/iac/projects/{id}", m.removeProject)
 	mux.HandleFunc("POST /api/iac/projects/{id}/webhook", m.rotateWebhook)
+	mux.HandleFunc("POST /api/iac/projects/{id}/webhook/confirm", m.confirmWebhook)
 	mux.HandleFunc("POST /api/iac/projects/{id}/environments", m.createEnvironment)
 	mux.HandleFunc("PUT /api/iac/environments/{id}", m.updateEnvironment)
 	mux.HandleFunc("DELETE /api/iac/environments/{id}", m.removeEnvironment)
@@ -202,12 +224,18 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/iac/runs", m.listRuns)
 	mux.HandleFunc("GET /api/iac/runs/{id}", m.getRun)
 	mux.HandleFunc("POST /api/iac/runs/{id}/cancel", m.cancelRun)
+	mux.HandleFunc("GET /api/iac/runs/{id}/review", m.reviewRun)
+	mux.HandleFunc("POST /api/iac/runs/{id}/approve", m.approveRun)
 	mux.HandleFunc("GET /api/iac/runs/{id}/plan-file", m.planFile)
 	mux.HandleFunc("GET /api/iac/runner-images", m.listImages)
 	mux.HandleFunc("POST /api/iac/runner-images", m.createImage)
 	mux.HandleFunc("PUT /api/iac/runner-images/{id}", m.updateImage)
 	mux.HandleFunc("DELETE /api/iac/runner-images/{id}", m.removeImage)
 	mux.HandleFunc("POST /api/iac/runner-images/digest", m.lookUpDigest)
+	mux.HandleFunc("POST /api/iac/runner-images/{id}/approve", m.approveImage)
+	mux.HandleFunc("GET /api/iac/networks", m.listNetworks)
+	mux.HandleFunc("POST /api/iac/networks", m.createNetwork)
+	mux.HandleFunc("DELETE /api/iac/networks/{id}", m.removeNetwork)
 	mux.HandleFunc("GET /api/iac/settings", m.readSettings)
 	mux.HandleFunc("PUT /api/iac/settings", m.saveSettings)
 }

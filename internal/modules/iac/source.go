@@ -3,15 +3,21 @@ package iac
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/url"
 	"path"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
+	hcljson "github.com/hashicorp/hcl/v2/json"
+	"github.com/zclconf/go-cty/cty"
 )
 
 // RunUID is the user the plan runs as inside its container: nobody, who
@@ -23,6 +29,9 @@ type limits struct {
 	MaxBytes int64 // the whole source
 	MaxFile  int64 // one file
 	MaxFiles int
+	// Resolve resolves module and provider source hosts, so a name for an
+	// inside address is refused; nil resolves nothing.
+	Resolve func(host string) []net.IP
 }
 
 func (s Settings) limits() limits {
@@ -30,12 +39,13 @@ func (s Settings) limits() limits {
 }
 
 // dropped are names the repository may not bring into a run: Git's own
-// folder, the tool's working data and CLI configuration (which could point
-// providers, plugins and credentials elsewhere), and Core's own folders.
+// folder, the tool's working data, CLI configuration and plugin folders
+// (which could point providers, plugins and credentials elsewhere, or be
+// an implied provider mirror), and Core's own folders.
 func dropped(name string) bool {
 	for _, part := range strings.Split(name, "/") {
 		switch strings.ToLower(part) {
-		case ".git", ".terraform", ".terraformrc", "terraform.rc", ".tofurc", "tofu.rc", ".wmi-data", ".wmi-out", ".wmi-home":
+		case ".git", ".terraform", ".terraformrc", "terraform.rc", ".tofurc", "tofu.rc", "terraform.d", ".terraform.d", ".wmi-data", ".wmi-out", ".wmi-home":
 			return true
 		}
 	}
@@ -61,6 +71,7 @@ type sourceCheck struct {
 // file, so providers are checked against it.
 func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (sourceCheck, error) {
 	var c sourceCheck
+	resolve := cachedResolve(lim.Resolve)
 	tr := tar.NewReader(r)
 	tw := tar.NewWriter(w)
 	now := time.Unix(0, 0)
@@ -161,13 +172,17 @@ func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (so
 		if err = tw.WriteHeader(&tar.Header{Name: "work/" + name, Typeflag: tar.TypeReg, Size: h.Size, Mode: mode, Uid: RunUID, Gid: RunUID, ModTime: now, Format: tar.FormatPAX}); err != nil {
 			return c, err
 		}
-		lower := strings.ToLower(name)
-		if (strings.HasSuffix(lower, ".tf") || strings.HasSuffix(lower, ".tf.json") || strings.HasSuffix(lower, ".tofu") || strings.HasSuffix(lower, ".tofu.json")) && h.Size <= 4<<20 {
+		if configFile(name) {
+			// Every configuration file is checked, so none may be too
+			// large to check.
+			if h.Size > maxConfigFile {
+				return c, fmt.Errorf("%s is larger than %d MB; configuration files are checked whole and may not be larger", name, maxConfigFile>>20)
+			}
 			var body bytes.Buffer
 			if _, err = io.Copy(io.MultiWriter(tw, &body), io.LimitReader(tr, h.Size)); err != nil {
 				return c, err
 			}
-			n, err := checkModuleSources(name, body.String())
+			n, err := checkSources(name, body.Bytes(), resolve)
 			if err != nil {
 				return c, err
 			}
@@ -189,37 +204,148 @@ func prepareSource(r io.Reader, w io.Writer, projectPath string, lim limits) (so
 	return c, tw.Close()
 }
 
-// sourceAttr finds source = "…" in HCL and "source": "…" in JSON.
-var sourceAttr = regexp.MustCompile(`(?m)(?:^|[\s{,])"?source"?\s*[=:]\s*"([^"\n]{0,1000})"`)
+// maxConfigFile bounds one configuration file: larger ones are refused,
+// as every configuration file is read and checked.
+const maxConfigFile = 4 << 20
 
-// checkModuleSources checks every module (and provider) source in a file
-// and returns how many it found. Local paths must stay in the repository;
-// remote sources may not use the file getter or name inside addresses.
+// configFile reports whether a file is configuration the tool reads.
+func configFile(name string) bool {
+	lower := strings.ToLower(name)
+	for _, s := range []string{".tf", ".tf.json", ".tofu", ".tofu.json"} {
+		if strings.HasSuffix(lower, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// rootSchema is the part of a configuration file the check reads.
+var rootSchema = &hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "module", LabelNames: []string{"name"}}, {Type: "terraform"}}}
+
+// checkModuleSources parses a configuration file (native syntax or JSON,
+// escapes and all, as the tool does) and checks every module source and
+// provider source in it, returning how many it found. Local paths must
+// stay in the repository; remote sources may not use the file getter or
+// name, or resolve to, inside addresses. It is a first check: the run's
+// container and its network are what keep a plan from inside addresses.
 func checkModuleSources(file, body string) (int, error) {
+	return checkSources(file, []byte(body), nil)
+}
+
+func checkSources(file string, body []byte, resolve func(string) []net.IP) (int, error) {
+	var f *hcl.File
+	var diags hcl.Diagnostics
+	if strings.HasSuffix(strings.ToLower(file), ".json") {
+		f, diags = hcljson.Parse(body, file)
+	} else {
+		f, diags = hclsyntax.ParseConfig(body, file, hcl.InitialPos)
+	}
+	if diags.HasErrors() {
+		return 0, fmt.Errorf("%s could not be read as configuration: %s", file, diags[0].Summary)
+	}
+	content, _, diags := f.Body.PartialContent(rootSchema)
+	if diags.HasErrors() {
+		return 0, fmt.Errorf("%s could not be read as configuration: %s", file, diags[0].Summary)
+	}
 	n := 0
-	for _, m := range sourceAttr.FindAllStringSubmatch(body, -1) {
-		n++
-		if err := checkModuleSource(file, m[1]); err != nil {
-			return n, fmt.Errorf("%s: %w", file, err)
+	for _, b := range content.Blocks {
+		switch b.Type {
+		case "module":
+			attrs, _, diags := b.Body.PartialContent(&hcl.BodySchema{Attributes: []hcl.AttributeSchema{{Name: "source"}}})
+			if diags.HasErrors() {
+				return n, fmt.Errorf("%s: module %s could not be read: %s", file, b.Labels[0], diags[0].Summary)
+			}
+			a, ok := attrs.Attributes["source"]
+			if !ok {
+				continue
+			}
+			n++
+			v, diags := a.Expr.Value(nil)
+			if diags.HasErrors() || v.IsNull() || !v.IsKnown() || !v.Type().Equals(cty.String) {
+				return n, fmt.Errorf("%s: module %s: a module source must be a plain string", file, b.Labels[0])
+			}
+			if err := checkModuleSource(file, v.AsString(), resolve); err != nil {
+				return n, fmt.Errorf("%s: %w", file, err)
+			}
+		case "terraform":
+			inner, _, diags := b.Body.PartialContent(&hcl.BodySchema{Blocks: []hcl.BlockHeaderSchema{{Type: "required_providers"}}})
+			if diags.HasErrors() {
+				continue
+			}
+			for _, rp := range inner.Blocks {
+				attrs, diags := rp.Body.JustAttributes()
+				if diags.HasErrors() {
+					continue
+				}
+				for name, a := range attrs {
+					v, diags := a.Expr.Value(nil)
+					if diags.HasErrors() || v.IsNull() || !v.IsKnown() || !v.Type().IsObjectType() {
+						continue
+					}
+					if !v.Type().HasAttribute("source") {
+						continue
+					}
+					s := v.GetAttr("source")
+					if s.IsNull() || !s.IsKnown() || !s.Type().Equals(cty.String) {
+						return n, fmt.Errorf("%s: provider %s: a provider source must be a plain string", file, name)
+					}
+					n++
+					if err := checkProviderSource(s.AsString(), resolve); err != nil {
+						return n, fmt.Errorf("%s: provider %s: %w", file, name, err)
+					}
+				}
+			}
 		}
 	}
 	return n, nil
 }
 
-func checkModuleSource(file, src string) error {
+// checkProviderSource checks a provider source address's host, when it
+// names one (host/namespace/type).
+func checkProviderSource(src string, resolve func(string) []net.IP) error {
+	parts := strings.Split(strings.TrimSpace(src), "/")
+	if len(parts) == 3 {
+		if blockedName(parts[0], resolve) {
+			return fmt.Errorf("provider source %q calls an inside address", src)
+		}
+	}
+	return nil
+}
+
+// blockedName reports whether a host is an inside address, or a name that
+// resolves to one.
+func blockedName(host string, resolve func(string) []net.IP) bool {
+	if blockedHost(host) {
+		return true
+	}
+	h := strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	if hh, _, err := net.SplitHostPort(h); err == nil {
+		h = strings.Trim(hh, "[]")
+	}
+	if resolve == nil || net.ParseIP(h) != nil {
+		return false
+	}
+	for _, ip := range resolve(h) {
+		if blockedHost(ip.String()) {
+			return true
+		}
+	}
+	return false
+}
+
+func checkModuleSource(file, src string, resolve func(string) []net.IP) error {
 	src = strings.TrimSpace(src)
-	if src == "" || strings.ContainsAny(src, "\x00\r") {
+	if src == "" || strings.ContainsAny(src, "\x00\r\n") {
 		return errors.New("a module source is empty")
 	}
-	// Interpolation in a source is refused by the tool; leave it to say so.
 	if strings.HasPrefix(src, "./") || strings.HasPrefix(src, "../") || src == "." || src == ".." {
 		joined := path.Join(path.Dir(file), src)
-		if joined == ".." || strings.HasPrefix(joined, "../") {
+		if joined == ".." || strings.HasPrefix(joined, "../") || strings.Contains(src, "\\") {
 			return fmt.Errorf("module source %q leaves the repository", src)
 		}
 		return nil
 	}
-	if strings.HasPrefix(src, "/") || strings.HasPrefix(src, "~") || (len(src) > 1 && src[1] == ':') {
+	if strings.HasPrefix(src, "/") || strings.HasPrefix(src, "~") || strings.HasPrefix(src, "\\") || (len(src) > 1 && src[1] == ':') {
 		return fmt.Errorf("module source %q reads a local file outside the repository", src)
 	}
 	rest := src
@@ -255,10 +381,44 @@ func checkModuleSource(file, src string) error {
 			host = first
 		}
 	}
-	if host != "" && blockedHost(host) {
+	if host != "" && blockedName(host, resolve) {
 		return fmt.Errorf("module source %q calls an inside address", src)
 	}
 	return nil
+}
+
+// lookupHost resolves a module source's host for the check, briefly.
+var lookupHost = func(host string) []net.IP {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return nil
+	}
+	out := make([]net.IP, 0, len(addrs))
+	for _, a := range addrs {
+		out = append(out, a.IP)
+	}
+	return out
+}
+
+// cachedResolve resolves each host once, and at most 64 hosts per source.
+func cachedResolve(resolve func(string) []net.IP) func(string) []net.IP {
+	if resolve == nil {
+		return nil
+	}
+	seen := map[string][]net.IP{}
+	return func(host string) []net.IP {
+		if ips, ok := seen[host]; ok {
+			return ips
+		}
+		if len(seen) >= 64 {
+			return nil
+		}
+		ips := resolve(host)
+		seen[host] = ips
+		return ips
+	}
 }
 
 // runFiles are Core's own files in the container: the script, the CLI
@@ -305,10 +465,11 @@ func envFile(env map[string]string) string {
 	return b.String()
 }
 
-// cliConfig is the tool's CLI configuration: no update checks and the
-// default provider installation (the registry, checked against the
-// project's lock file).
-const cliConfig = "disable_checkpoint = true\n"
+// cliConfig is the tool's CLI configuration: no update checks, and
+// providers installed only from their registries (checked against the
+// project's lock file): an explicit installation leaves no implied local
+// mirror such as terraform.d/plugins.
+const cliConfig = "disable_checkpoint = true\nprovider_installation {\n  direct {}\n}\n"
 
 // runScript runs the plan. Every value comes from /wmi/env, which it reads
 // once and deletes; Core never puts a value into this text.
@@ -320,12 +481,15 @@ set -a
 . /wmi/env
 set +a
 rm -f /wmi/env
+# The time limit, inside the container too: everything the run started
+# is killed when it passes, whatever happens to Core or the runner.
+( sleep "$WMI_TIMEOUT"; echo "The plan reached its time limit inside the container."; kill -KILL -1 ) &
 mkdir -p /work/.wmi-out "$TF_DATA_DIR" "$HOME"
 cd "/work/$WMI_PATH" || { echo "The project folder is not in the commit."; exit 3; }
 echo "WMI_STEP init"
 "$WMI_TOOL" init -input=false -no-color -lockfile=readonly $WMI_BACKEND_FLAG || exit 10
 if [ -n "$WMI_WORKSPACE" ]; then
-  "$WMI_TOOL" workspace select -or-create=true -no-color "$WMI_WORKSPACE" || exit 11
+  "$WMI_TOOL" workspace select -no-color "$WMI_WORKSPACE" || { echo "The workspace $WMI_WORKSPACE does not exist in the backend. Plans never create one: create it outside WeManageIt, or change the environment."; exit 11; }
 fi
 echo "WMI_STEP plan"
 "$WMI_TOOL" plan -input=false -no-color -lock-timeout=120s -detailed-exitcode -out=/work/.wmi-out/plan.bin

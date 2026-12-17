@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -62,6 +63,12 @@ func TestRunContainer(t *testing.T) {
 	s := spec(t, map[string]string{"TF_VAR_db_password": testSecret, "WMI_PATH": "."})
 	var created, removed string
 	var out bytes.Buffer
+	var diff Diff
+	s.ReadPlan = func(r io.Reader) error {
+		var err error
+		diff, err = parsePlanStream(r, []string{testSecret})
+		return err
+	}
 	res, err := runContainer(context.Background(), engine.Client(), nil, s, func(id string) { created = id }, func(id string) { removed = id }, &out)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out.String())
@@ -81,12 +88,8 @@ func TestRunContainer(t *testing.T) {
 			t.Errorf("%s owned by %d", name, uid)
 		}
 	}
-	if string(res.Plan) != "PLANFILE:"+testSecret || len(res.JSON) == 0 {
+	if string(res.Plan) != "PLANFILE:"+testSecret {
 		t.Fatalf("plan %q", res.Plan)
-	}
-	diff, err := parsePlan(res.JSON, []string{testSecret})
-	if err != nil {
-		t.Fatal(err)
 	}
 	b, _ := json.Marshal(diff)
 	if strings.Contains(string(b), testSecret) {

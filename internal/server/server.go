@@ -1568,6 +1568,14 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	iacModule.Resources, iacModule.Service = connModule, connModule
 	iacModule.Principals, iacModule.HasRight = a.Principals, a.HasRight
+	iacModule.CanExecute, iacModule.MayUseCredential, iacModule.StepUp = a.CanExecute, connModule.MayUse, a.Recent
+	iacModule.CoreEngineIDs = coreEngineIDs(db, func(ctx context.Context, id string) (*containers.Engine, error) {
+		e, credentials, err := env.Get(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return containers.NewEngine(ctx, e, credentials, env.AgentTransport)
+	})
 	iacModule.Register(route("iac", private))
 	iacModule.RegisterHooks(route("iac", public))
 	lead("iac", iacModule.Start)

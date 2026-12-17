@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"net/http"
 	"net/http/cgi"
 	"net/http/cookiejar"
@@ -66,6 +67,14 @@ func TestInfrastructureCode(t *testing.T) {
 	gitCmd("commit", "-m", "network")
 	gitCmd("clone", "--bare", source, bare)
 	head := gitCmd("rev-parse", "HEAD")
+	// A merge request's commit, on a branch of its own.
+	gitCmd("checkout", "-b", "feature")
+	os.WriteFile(filepath.Join(source, "network", "extra.tf"), []byte("resource \"fake_database\" \"extra\" {}\n"), 0o600)
+	gitCmd("add", ".")
+	gitCmd("commit", "-m", "feature")
+	feature := gitCmd("rev-parse", "HEAD")
+	gitCmd("push", bare, "feature")
+	gitCmd("checkout", "main")
 
 	engine := iactest.NewTLS()
 	defer engine.Close()
@@ -108,10 +117,15 @@ func TestInfrastructureCode(t *testing.T) {
 		Version int
 	}
 	f.decode(f.call(f.admin, "POST", "/api/iac/projects", map[string]any{"name": "network", "repositoryId": repo, "branch": "main", "path": "network", "imageId": image,
-		"workspaceId": ws, "pushPlans": true, "mergeRequestPlans": true, "trustedAuthors": []string{"alex"}}, 201), &project)
+		"workspaceId": ws, "pushPlans": true, "mergeRequestPlans": true}, 201), &project)
 	// Core's own Docker socket is never a runner.
 	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/environments", map[string]any{"name": "local", "runnerKind": "server", "runnerId": f.env}, 400)
 	env := id(f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/environments", map[string]any{"name": "staging", "runnerKind": "server", "runnerId": runner, "credentialId": cred, "network": "none"}, 201))
+	// Networks: only those an administrator allowed for plans on the
+	// Server, never a stack's.
+	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/environments", map[string]any{"name": "closed", "runnerKind": "server", "runnerId": runner, "network": "iac-closed"}, 400)
+	f.call(f.admin, "POST", "/api/iac/networks", map[string]any{"environmentId": runner, "name": "stack-net"}, 400)
+	f.call(f.admin, "POST", "/api/iac/networks", map[string]any{"environmentId": runner, "name": "iac-closed"}, 201)
 	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/variables", map[string]any{"name": "TF_CLI_ARGS", "kind": "env", "source": "value", "value": "-target=x"}, 400)
 	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/variables", map[string]any{"name": "db_password", "kind": "terraform", "source": "value", "sensitive": true, "value": secret}, 201)
 	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/variables", map[string]any{"name": "region", "kind": "terraform", "source": "value", "value": "eu-west-1"}, 201)
@@ -121,6 +135,7 @@ func TestInfrastructureCode(t *testing.T) {
 
 	type runView struct {
 		ID, State, Output, Error, JobID string
+		ApprovedBy, ApprovedFrom        string
 		Untrusted, CredentialsGiven     bool
 		PlanFile                        bool
 		Summary                         struct{ Add, Change, Destroy int }
@@ -185,11 +200,19 @@ func TestInfrastructureCode(t *testing.T) {
 	f.call(f.operator, "GET", "/api/iac/runs/"+r.ID, nil, 200)
 	f.call(f.operator, "GET", "/api/iac/runs/"+r.ID+"/plan-file", nil, 403)
 	plan(f.operator, 403)
+	// Planning needs execute rights on the runner's Server as well.
+	planner := id(f.call(f.admin, "POST", "/api/iam/roles", map[string]any{"name": "IaC planners", "rights": []string{"iac.read", "iac.plan"}}, 200))
+	f.call(f.admin, "POST", "/api/iam/roles/"+planner+"/assignments", map[string]any{"principal": "user:" + f.ids["inc-viewer"]}, 200)
+	plan(f.viewer, 403)
+	// A manual plan of a commit off the project's branch is untrusted.
+	if off, _ := wait(id(f.call(f.admin, "POST", "/api/iac/environments/"+env+"/plan", map[string]string{"commit": feature}, 202))); !off.Untrusted || off.CredentialsGiven {
+		t.Fatalf("off-branch plan %+v", off)
+	}
 	// A project with an access list the person is not on looks missing.
 	var adminID string
 	f.app.Jobs.DB.QueryRow(f.ctx, `SELECT id::text FROM users WHERE username='inc-admin'`).Scan(&adminID)
 	f.call(f.admin, "PUT", "/api/iac/projects/"+project.ID, map[string]any{"name": "network", "repositoryId": repo, "branch": "main", "path": "network", "imageId": image,
-		"workspaceId": ws, "pushPlans": true, "mergeRequestPlans": true, "trustedAuthors": []string{"alex"}, "access": []string{"user:" + adminID}, "version": project.Version}, 200)
+		"workspaceId": ws, "pushPlans": true, "mergeRequestPlans": true, "access": []string{"user:" + adminID}, "version": project.Version}, 200)
 	f.call(f.operator, "GET", "/api/iac/projects/"+project.ID, nil, 404)
 	f.call(f.operator, "GET", "/api/iac/runs/"+r.ID, nil, 404)
 	var list []any
@@ -217,12 +240,15 @@ func TestInfrastructureCode(t *testing.T) {
 	// sensitive variables.
 	var hook struct{ Secret, Path string }
 	f.decode(f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/webhook", map[string]any{}, 200), &hook)
+	deliveries := 0
 	deliver := func(event, token string, body any, want int) []byte {
 		t.Helper()
 		b, _ := json.Marshal(body)
 		req, _ := http.NewRequestWithContext(f.ctx, "POST", f.srv.URL+hook.Path, bytes.NewReader(b))
 		req.Header.Set("X-Gitlab-Event", event)
 		req.Header.Set("X-Gitlab-Token", token)
+		deliveries++
+		req.Header.Set("X-Gitlab-Event-UUID", fmt.Sprintf("delivery-%d", deliveries))
 		res, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -243,8 +269,19 @@ func TestInfrastructureCode(t *testing.T) {
 		t.Fatalf("push queued %v", queued)
 	}
 	wait(queued.RunIDs[0])
-	mr := map[string]any{"user": map[string]any{"username": "mallory"}, "object_attributes": map[string]any{"iid": 7, "action": "open", "state": "opened",
-		"source_project_id": 1, "target_project_id": 1, "source_branch": "feature", "target_branch": "main", "last_commit": map[string]any{"id": head}}}
+	// A repeated delivery is ignored.
+	deliveries--
+	if b := deliver("Push Hook", hook.Secret, push, 202); !bytes.Contains(b, []byte("already received")) {
+		t.Fatalf("a repeated delivery was acted on: %s", b)
+	}
+	// A push plan's commit must be the branch's head at the Git host.
+	if b := deliver("Push Hook", hook.Secret, map[string]any{"ref": "refs/heads/main", "after": feature}, 202); !bytes.Contains(b, []byte("not the branch's head")) {
+		t.Fatalf("a push of a commit that is not the head was planned: %s", b)
+	}
+	// Nothing in a delivery decides trust: every merge request plan is
+	// untrusted, whoever the payload names, until a person approves it.
+	mr := map[string]any{"user": map[string]any{"username": "inc-admin"}, "object_attributes": map[string]any{"iid": 7, "action": "open", "state": "opened",
+		"source_project_id": 1, "target_project_id": 1, "source_branch": "feature", "target_branch": "main", "last_commit": map[string]any{"id": feature}}}
 	json.Unmarshal(deliver("Merge Request Hook", hook.Secret, mr, 202), &queued)
 	before := len(engine.Containers())
 	u, _ := wait(queued.RunIDs[0])
@@ -255,6 +292,34 @@ func TestInfrastructureCode(t *testing.T) {
 	if _, ok := vars["AWS_SECRET_ACCESS_KEY"]; ok || vars["TF_VAR_db_password"] != "" || vars["TF_VAR_region"] != "eu-west-1" {
 		t.Fatalf("an untrusted plan got %v", vars)
 	}
+	// Review shows the IaC files the commit changes; approving that exact
+	// commit plans it with Credentials, as the approver.
+	var review struct {
+		Commit     string
+		Approvable bool
+		Diff       string
+		Files      []struct{ Path string }
+	}
+	f.decode(f.call(f.admin, "GET", "/api/iac/runs/"+u.ID+"/review", nil, 200), &review)
+	if !review.Approvable || review.Commit != feature || !strings.Contains(review.Diff, "extra") || len(review.Files) != 1 {
+		t.Fatalf("review %+v", review)
+	}
+	f.call(f.operator, "POST", "/api/iac/runs/"+u.ID+"/approve", map[string]string{"commit": feature}, 403)
+	f.call(f.admin, "POST", "/api/iac/runs/"+u.ID+"/approve", map[string]string{"commit": head}, 409)
+	approved, _ := wait(id(f.call(f.admin, "POST", "/api/iac/runs/"+u.ID+"/approve", map[string]string{"commit": feature}, 202)))
+	if approved.Untrusted || !approved.CredentialsGiven || approved.ApprovedBy != "inc-admin" || approved.ApprovedFrom != u.ID || approved.State != "planned" {
+		t.Fatalf("approved run %+v", approved)
+	}
+	// A change to what the project runs pauses the webhook until someone
+	// confirms it again.
+	var current struct{ Version int }
+	f.decode(f.call(f.admin, "GET", "/api/iac/projects/"+project.ID, nil, 200), &current)
+	f.call(f.admin, "PUT", "/api/iac/projects/"+project.ID, map[string]any{"name": "network", "repositoryId": repo, "branch": "main", "path": "network", "imageId": image,
+		"workspaceId": ws, "pushPlans": true, "mergeRequestPlans": true, "forkPlans": true, "access": []string{"user:" + adminID}, "version": current.Version}, 200)
+	deliver("Push Hook", hook.Secret, push, 403)
+	f.call(f.admin, "POST", "/api/iac/projects/"+project.ID+"/webhook/confirm", nil, 200)
+	json.Unmarshal(deliver("Push Hook", hook.Secret, push, 202), &queued)
+	wait(queued.RunIDs[0])
 
 	// Reap: a run a restart interrupted ends failed and its container goes.
 	leftover := id(must(engine.Client().Call(f.ctx, "POST", "/containers/create?name=left", map[string]any{})))
