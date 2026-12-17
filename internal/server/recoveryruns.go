@@ -127,6 +127,7 @@ func (s recoveryRunSources) wire(m *recovery.Module) {
 	if s.notify != nil && s.has("notify") {
 		m.Executors[recovery.StepNotify] = notifyExecutor{s: s}
 	}
+	s.wireDrills(m)
 }
 
 func jobLink(id string) string { return "#Executions?job=" + id }

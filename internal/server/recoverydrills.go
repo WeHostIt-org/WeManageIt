@@ -1,0 +1,153 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"wemanageit/internal/modules/backuppolicies"
+	"wemanageit/internal/modules/recovery"
+	"wemanageit/internal/platform"
+)
+
+// wireDrills gives recovery drills (RO4) what they use: the Servers' tags
+// to show a drill target is set apart, snapshot times for measured RPO,
+// the executors a drill may use (each acting on the drill target only) and
+// the cleanup of what a drill made there.
+func (s recoveryRunSources) wireDrills(m *recovery.Module) {
+	m.DrillServer = func(ctx context.Context, id string) (string, []string, bool) {
+		var name string
+		var tags []string
+		err := s.db.QueryRow(ctx, `SELECT name,COALESCE(tags,'{}') FROM environments WHERE id::text=$1`, id).Scan(&name, &tags)
+		return name, tags, err == nil
+	}
+	m.DrillExecutors = map[string]recovery.Executor{}
+	if s.policies != nil && s.has("backuppolicies") {
+		m.SnapshotTime = func(ctx context.Context, id string) (time.Time, bool) {
+			var at time.Time
+			err := s.db.QueryRow(ctx, `SELECT time FROM backup_snapshots WHERE id::text=$1`, id).Scan(&at)
+			return at, err == nil
+		}
+		m.DrillExecutors[recovery.StepRestore] = drillRestoreExecutor{s: s}
+		m.CleanDrill = s.cleanDrill
+	}
+	if s.agents != nil {
+		// The engine gives a drill's checks the drill target's Server.
+		m.DrillExecutors[recovery.StepCheck] = checkExecutor{s: s}
+	}
+	if s.approvals != nil && s.has("approvals") {
+		m.DrillExecutors[recovery.StepApproval] = approvalExecutor{s: s}
+	}
+}
+
+// drillRestoreExecutor restores the backup chosen when the drill started
+// as a Backups restore test on the drill target: into a temporary
+// directory there, verified and read back, then removed. It never restores
+// over or next to anything the plan names.
+type drillRestoreExecutor struct{ s recoveryRunSources }
+
+func (e drillRestoreExecutor) Start(ctx context.Context, w recovery.Work) (recovery.Outcome, error) {
+	if !w.Drill || w.Server == "" {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("A drill restore runs only on a drill target"))
+	}
+	if w.Snapshot == "" {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("No backup was chosen for this restore when the drill started"))
+	}
+	var snapshot string
+	if err := e.s.db.QueryRow(ctx, `SELECT snapshot FROM backup_snapshots WHERE id::text=$1 AND policy_id::text=$2 AND repository_id IS NOT NULL`,
+		w.Snapshot, w.Step.Backup).Scan(&snapshot); err != nil {
+		return recovery.Outcome{}, recovery.NotStarted(errors.New("The backup chosen when the drill started is no longer in the catalog"))
+	}
+	p, err := e.s.policies.PrepareRestoreTest(ctx, backuppolicies.RestoreTestRun{SnapshotID: w.Snapshot, EnvironmentID: w.Server, Trigger: "recovery-drill"})
+	if err != nil {
+		return recovery.Outcome{}, recovery.NotStarted(err)
+	}
+	ctx = platform.WithChangeOrigin(ctx, platform.OriginManual)
+	j, err := e.s.queue.Enqueue(ctx, w.User, p.Kind, p.Resource, p.Label, p.Payload)
+	if err != nil {
+		return recovery.Outcome{}, err
+	}
+	short := snapshot[:min(8, len(snapshot))]
+	ref, _ := json.Marshal(restoreRef{Phase: "test", Snapshot: w.Snapshot, Job: j.ID})
+	return recovery.Outcome{State: "running", Ref: string(ref), Link: jobLink(j.ID), Message: "Restore test of snapshot " + short + " on the drill target",
+		Evidence: []recovery.Evidence{{Kind: "restore", Text: "Snapshot " + short + " restores into a temporary directory on the drill target, which the test removes", Link: jobLink(j.ID)}}}, nil
+}
+
+// restoreTestOf reads the restore test a drill restore's execution made.
+func (s recoveryRunSources) restoreTestOf(ctx context.Context, job string) (status string, files, verified int, cleaned bool, problem string, ok bool) {
+	err := s.db.QueryRow(ctx, `SELECT status,files,verified,cleaned_up,error FROM backup_restore_tests WHERE job_id::text=$1 ORDER BY started_at DESC LIMIT 1`, job).Scan(
+		&status, &files, &verified, &cleaned, &problem)
+	return status, files, verified, cleaned, problem, err == nil
+}
+
+func (e drillRestoreExecutor) Poll(ctx context.Context, w recovery.Work, raw string) (recovery.Outcome, error) {
+	var ref restoreRef
+	if err := json.Unmarshal([]byte(raw), &ref); err != nil || ref.Job == "" {
+		return recovery.Outcome{State: "failed", Message: "The restore test's record is not readable"}, nil
+	}
+	out := e.s.follow(ctx, "job:"+ref.Job)
+	out.Link = jobLink(ref.Job)
+	if out.State == "running" {
+		return out, nil
+	}
+	status, files, verified, cleaned, problem, ok := e.s.restoreTestOf(ctx, ref.Job)
+	switch {
+	case !ok:
+		if out.State == "succeeded" {
+			return recovery.Outcome{State: "failed", Message: "The execution finished without a restore test record, so nothing shows the data came back", Link: out.Link}, nil
+		}
+		return out, nil
+	case status != "passed":
+		msg := "The restore test did not pass"
+		if problem != "" {
+			msg += ": " + problem
+		}
+		out.State, out.Message = "failed", msg
+	default:
+		out.State, out.Message = "succeeded", fmt.Sprintf("The restore test passed: %d files came back and %d were verified", files, verified)
+	}
+	text := "The temporary directory was removed"
+	if !cleaned {
+		text = "The temporary directory was not removed"
+	}
+	out.Evidence = []recovery.Evidence{{Kind: "restore-test", Text: fmt.Sprintf("Restore test %s: %d files, %d verified. %s", status, files, verified, text), Link: out.Link}}
+	return out, nil
+}
+
+func (e drillRestoreExecutor) Cancel(ctx context.Context, w recovery.Work, raw string) recovery.Stop {
+	var ref restoreRef
+	if json.Unmarshal([]byte(raw), &ref) != nil || ref.Job == "" {
+		return recovery.Stop{Message: "the restore test's record is not readable"}
+	}
+	return e.s.cancelJob(ctx, w.User, "job:"+ref.Job)
+}
+
+// cleanDrill checks what a finished drill's restores left on the drill
+// target. A restore test removes its own temporary directory; one still
+// running is asked to stop and looked at again on the next pass.
+func (s recoveryRunSources) cleanDrill(ctx context.Context, c recovery.DrillCleanup) ([]string, bool) {
+	leftovers := []string{}
+	done := true
+	for _, st := range c.Steps {
+		if st.Type != recovery.StepRestore {
+			continue
+		}
+		var ref restoreRef
+		if json.Unmarshal([]byte(st.Ref), &ref) != nil || ref.Job == "" {
+			leftovers = append(leftovers, st.Title+": its record is not readable, so it cannot be shown that nothing was left")
+			continue
+		}
+		if out := s.follow(ctx, "job:"+ref.Job); out.State == "running" {
+			if stop := s.cancelJob(ctx, c.User, "job:"+ref.Job); !stop.Stopped {
+				done = false
+			}
+			continue
+		}
+		if _, _, _, cleaned, _, ok := s.restoreTestOf(ctx, ref.Job); ok && !cleaned {
+			leftovers = append(leftovers, st.Title+": the restore test's temporary directory on the drill target was not removed")
+		}
+	}
+	return leftovers, done
+}

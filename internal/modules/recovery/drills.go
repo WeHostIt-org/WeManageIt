@@ -1,0 +1,1275 @@
+package recovery
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
+)
+
+// Drills (phase RO4) rehearse a published plan on a drill target: a
+// Server set apart for rehearsals by the drill tag of the Recovery
+// settings, on which no service Recovery protects runs and which no step
+// of the plan names. A drill never acts on the Servers the plan names: its
+// restores restore into a temporary directory on the drill target and
+// remove it, its checks check the drill target, and its notifications are
+// not sent. Isolation is shown when the drill starts and again before
+// every step and every engine pass; when it cannot be shown the drill is
+// refused or stops. A drill is always cleaned up when it ends, and what
+// could not be removed is reported. Its measured times count only steps
+// that succeeded by their own work, and say how they were measured.
+
+// Run kinds.
+const (
+	kindLive  = "live"
+	kindDrill = "drill"
+)
+
+// Cleanup states of a drill.
+const (
+	cleanupPending   = "pending"
+	cleanupCleaned   = "cleaned"
+	cleanupLeftovers = "leftovers"
+)
+
+// cleanupGiveUp is how long after a drill ended cleanup waits for work it
+// started to end before it reports that work as left over.
+const cleanupGiveUp = time.Hour
+
+// drillTypes are the step types a drill may use: they either change
+// nothing outside the run (manual, wait, approval), act on the drill
+// target only (restore into a temporary directory, check), or are not
+// sent (notify). Actions, Procedures, Flows and Runbooks act on whatever
+// their own definitions name, which may be production, so a drill refuses
+// them.
+var drillTypes = map[string]bool{StepManual: true, StepWait: true, StepApproval: true, StepRestore: true, StepCheck: true, StepNotify: true}
+
+// drillExecuted are the drill step types that need a drill executor.
+var drillExecuted = map[string]bool{StepRestore: true, StepCheck: true, StepApproval: true}
+
+var drillTag = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
+
+func drillTagValid(s string) bool { return drillTag.MatchString(s) }
+
+// DrillTarget is a Server set apart for drills.
+type DrillTarget struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	ServerID string `json:"serverId"`
+	// ServerName is shown to those who may see the Server.
+	ServerName string `json:"serverName"`
+	Enabled    bool   `json:"enabled"`
+	// Isolated says isolation is shown now; Problem says why not.
+	Isolated  bool      `json:"isolated"`
+	Problem   string    `json:"problem"`
+	CreatedBy string    `json:"createdBy"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedBy string    `json:"updatedBy"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	Version   int       `json:"version"`
+}
+
+// DrillTargetInput creates or changes a drill target. A target is never
+// deleted: turn it off instead, so drills keep naming it.
+type DrillTargetInput struct {
+	Name     string `json:"name"`
+	ServerID string `json:"serverId"`
+	Enabled  bool   `json:"enabled"`
+	Version  int    `json:"version"`
+}
+
+// DrillSchedule starts drills of a plan on a target every so many days,
+// as the person who saved it last.
+type DrillSchedule struct {
+	ID           string    `json:"id"`
+	PlanID       string    `json:"planId"`
+	PlanName     string    `json:"planName"`
+	TargetID     string    `json:"targetId"`
+	TargetName   string    `json:"targetName"`
+	Environment  string    `json:"environment"`
+	EveryDays    int       `json:"everyDays"`
+	NextAt       time.Time `json:"nextAt"`
+	Enabled      bool      `json:"enabled"`
+	PausedReason string    `json:"pausedReason"`
+	RunAs        string    `json:"runAs"`
+	LastRun      string    `json:"lastRun"`
+	UpdatedBy    string    `json:"updatedBy"`
+	UpdatedAt    time.Time `json:"updatedAt"`
+	Version      int       `json:"version"`
+}
+
+// DrillScheduleInput creates or changes a schedule; saving it makes it run
+// as the person who saves it.
+type DrillScheduleInput struct {
+	PlanID      string     `json:"planId"`
+	TargetID    string     `json:"targetId"`
+	Environment string     `json:"environment"`
+	EveryDays   int        `json:"everyDays"`
+	NextAt      *time.Time `json:"nextAt"`
+	Enabled     bool       `json:"enabled"`
+	Version     int        `json:"version"`
+}
+
+// DrillPreview is what a drill of the plan's published version on a
+// target involves.
+type DrillPreview struct {
+	Version int    `json:"version"`
+	Hash    string `json:"hash"`
+	// Problems are why it cannot start; empty when it can.
+	Problems []string `json:"problems"`
+	// Isolation lists what was checked to show the target is set apart.
+	Isolation []string `json:"isolation"`
+	// Restores are the backups the drill restores, onto the target.
+	Restores []RestoreChoice `json:"restores"`
+	// NotSent are notify steps a drill does not send.
+	NotSent      []StepNote `json:"notSent"`
+	Environments []string   `json:"environments"`
+	CanDrill     bool       `json:"canDrill"`
+	// ActiveDrill is a drill not over on this target, when there is one.
+	ActiveDrill string `json:"activeDrill"`
+}
+
+// DrillInput starts a drill of the plan's published version on a target.
+type DrillInput struct {
+	Version     int               `json:"version"`
+	Hash        string            `json:"hash"`
+	Target      string            `json:"target"`
+	Environment string            `json:"environment"`
+	Reason      string            `json:"reason"`
+	Snapshots   map[string]string `json:"snapshots"`
+}
+
+// DrillCleanup is what a finished drill started, for CleanDrill.
+type DrillCleanup struct {
+	RunID  string
+	Server string
+	// User is the person the drill ran as, who stops what still runs.
+	User  platform.User
+	Steps []CleanStep
+}
+
+// CleanStep is one step's work: Ref as its executor wrote it.
+type CleanStep struct {
+	StepID, Title, Type, Ref string
+}
+
+// DrillResult is a service's measured times in one drill, against its
+// objectives. Counted is false when the drill cannot show the service came
+// back (a step skipped, failed or marked done by a person rather than by
+// its own work, or nothing verified it); Why says which.
+type DrillResult struct {
+	RunID      string    `json:"runId"`
+	PlanID     string    `json:"planId"`
+	PlanName   string    `json:"planName"`
+	Target     string    `json:"target"`
+	Service    string    `json:"service"`
+	Name       string    `json:"name"`
+	Counted    bool      `json:"counted"`
+	Why        string    `json:"why"`
+	RTOMinutes int       `json:"rtoMinutes"`
+	RTOSeconds *int64    `json:"rtoSeconds"`
+	RTOWithin  *bool     `json:"rtoWithin"`
+	RPOMinutes int       `json:"rpoMinutes"`
+	RPOSeconds *int64    `json:"rpoSeconds"`
+	RPOWithin  *bool     `json:"rpoWithin"`
+	Method     string    `json:"method"`
+	At         time.Time `json:"at"`
+}
+
+func (d *DrillResult) judge() {
+	if d.RTOSeconds != nil && d.RTOMinutes > 0 {
+		v := *d.RTOSeconds <= int64(d.RTOMinutes)*60
+		d.RTOWithin = &v
+	}
+	if d.RPOSeconds != nil && d.RPOMinutes > 0 {
+		v := *d.RPOSeconds <= int64(d.RPOMinutes)*60
+		d.RPOWithin = &v
+	}
+}
+
+// drillStepRefusal says why a step cannot be part of a drill, or "".
+func drillStepRefusal(s Step, executors map[string]Executor) string {
+	switch {
+	case !drillTypes[s.Type]:
+		return s.Title + ": " + s.Type + " steps act on what their own definition names, which may be production, so they cannot be part of a drill"
+	case s.IsDestructive():
+		return s.Title + ": it overwrites or removes data, and destructive steps cannot be part of a drill"
+	case drillExecuted[s.Type] && executors[s.Type] == nil:
+		return s.Title + ": this edition cannot run " + s.Type + " steps in a drill"
+	}
+	return ""
+}
+
+// drillRefusals lists every step of the definition a drill cannot run.
+func (m *Module) drillRefusals(d Definition) []string {
+	out := []string{}
+	for _, p := range d.steps() {
+		if why := drillStepRefusal(p.Step, m.DrillExecutors); why != "" {
+			out = append(out, why)
+		}
+	}
+	return out
+}
+
+// drillTargetRow is a drill target as stored.
+type drillTargetRow struct {
+	ID, Name, ServerID string
+	Enabled            bool
+}
+
+func (m *Module) loadDrillTarget(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, t int64, id string) (drillTargetRow, error) {
+	var r drillTargetRow
+	err := q.QueryRow(ctx, `SELECT id::text,name,server_id,enabled FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(&r.ID, &r.Name, &r.ServerID, &r.Enabled)
+	return r, err
+}
+
+// isolation shows the target is set apart now, or says why that cannot be
+// shown: it lists what it checked. A definition, when given, must not name
+// the target's Server either.
+func (m *Module) isolation(ctx context.Context, t int64, targetID string, d *Definition) (drillTargetRow, []string, string) {
+	checked := []string{}
+	if !uuidLike.MatchString(targetID) {
+		return drillTargetRow{}, checked, "Choose a drill target"
+	}
+	tg, err := m.loadDrillTarget(ctx, m.DB, t, targetID)
+	if err != nil {
+		return tg, checked, "The drill target is not found"
+	}
+	if !tg.Enabled {
+		return tg, checked, "The drill target is turned off"
+	}
+	if m.DrillServer == nil {
+		return tg, checked, "Drills are not available in this edition: it cannot show a Server is set apart"
+	}
+	name, tags, ok := m.DrillServer(ctx, tg.ServerID)
+	if !ok {
+		return tg, checked, "The drill target's Server is gone"
+	}
+	s, err := m.settings(ctx, m.DB, t)
+	if err != nil {
+		return tg, checked, "The Recovery settings could not be read, so isolation cannot be shown"
+	}
+	if !slices.Contains(tags, s.DrillTag) {
+		return tg, checked, "The drill target's Server " + name + " does not carry the drill tag " + s.DrillTag + ", so it cannot be shown to be set apart"
+	}
+	checked = append(checked, "The Server carries the drill tag "+s.DrillTag)
+	f, err := m.facts(ctx, t)
+	if err != nil || f.CollectedAt.IsZero() {
+		return tg, checked, "Recovery's facts are not collected, so it cannot be shown that no protected service runs on the drill target"
+	}
+	objs, err := m.objectives(ctx, t)
+	if err != nil {
+		return tg, checked, "Recovery's objectives could not be read, so isolation cannot be shown"
+	}
+	for _, sf := range f.Services {
+		if sf.ServerID != tg.ServerID {
+			continue
+		}
+		// The Server is itself a service in Recovery's facts: it counts as
+		// production once it has objectives. Anything else on it always does.
+		if sf.Kind != "server" {
+			return tg, checked, "A service Recovery protects runs on the drill target's Server, so it is not set apart"
+		}
+		if o, ok := objs[sf.Key]; ok && !o.Excluded && (o.RTOMinutes > 0 || o.RPOMinutes > 0) {
+			return tg, checked, "The drill target's Server has recovery objectives: Recovery protects it as production, so it is not set apart"
+		}
+	}
+	checked = append(checked, "No service Recovery protects runs on it, and it has no recovery objectives")
+	if d != nil {
+		if slices.Contains(targets(*d), tg.ServerID) {
+			return tg, checked, "A step of the plan names the drill target's Server as a Server it acts on, so the drill could not tell it apart from production"
+		}
+		checked = append(checked, "No step of the plan names it")
+	}
+	return tg, checked, ""
+}
+
+// drillProblem is why a drill under way must stop: the person it runs as
+// lost the right to run drills, it ran too long, or its target can no
+// longer be shown to be set apart.
+func (m *Module) drillProblem(ctx context.Context, t int64, run runRow) string {
+	if _, ok := m.runner(ctx, run); !ok {
+		why := "the person it runs as, " + run.StartedBy + ", can no longer run drills"
+		if run.ScheduleID != "" {
+			m.pauseSchedule(ctx, t, run.ScheduleID, "Paused: "+run.StartedBy+" can no longer run drills; save the schedule to run it as someone who can")
+		}
+		return why
+	}
+	if s, err := m.settings(ctx, m.DB, t); err == nil && run.StartedAt != nil && m.now().Sub(*run.StartedAt) > time.Duration(s.MaxDrillMinutes)*time.Minute {
+		return fmt.Sprintf("it ran longer than the %d minutes the Recovery settings allow", s.MaxDrillMinutes)
+	}
+	tg, _, problem := m.isolation(ctx, t, run.DrillTarget, &run.def)
+	if problem != "" {
+		return strings.ToLower(problem[:1]) + problem[1:]
+	}
+	if tg.ServerID != run.DrillServer {
+		return "the drill target now names another Server than the one the drill started on"
+	}
+	return ""
+}
+
+// drillStepProblem checks, before a step of a drill starts, that the step
+// may be part of a drill and the target is still set apart.
+func (m *Module) drillStepProblem(ctx context.Context, t int64, run runRow, s Step) string {
+	if why := drillStepRefusal(s, m.DrillExecutors); why != "" {
+		return why
+	}
+	if p := m.drillProblem(ctx, t, run); p != "" {
+		return s.Title + ": not started, " + p
+	}
+	return ""
+}
+
+// executorFor is the executor of a step type for the run: a drill uses
+// the drill executors only.
+func (m *Module) executorFor(run runRow, typ string) Executor {
+	if run.Kind == kindDrill {
+		return m.DrillExecutors[typ]
+	}
+	return m.Executors[typ]
+}
+
+// mayWork reports whether the request's person may work the run: the
+// Recovery run right, or for a drill the Recovery drill right.
+func (m *Module) mayWork(r *http.Request, kind string) bool {
+	if kind == kindDrill {
+		return m.may(r, RightRun, RightDrill)
+	}
+	return m.may(r, RightRun)
+}
+
+// contextFor is what one person may see and use, outside a request (a
+// scheduled drill).
+func (m *Module) contextFor(ctx context.Context, t int64, u platform.User) (planContext, error) {
+	f, _, err := m.loadFacts(ctx, t)
+	if err != nil {
+		return planContext{}, err
+	}
+	admin := u.Role == "admin"
+	see := Seer{Admin: admin, Service: func(ServiceFacts) bool { return admin }, Protector: func(string, string) bool { return admin }}
+	if m.Viewer != nil {
+		see = m.Viewer(ctx, u)
+	}
+	return planContext{t: t, u: u, see: see, facts: f, fresh: true, rs: m.resolverFor(ctx, u, see, f)}, nil
+}
+
+// drillStartProblems lists why the person cannot drill the definition on
+// the target now, and what isolation showed.
+func (m *Module) drillStartProblems(ctx context.Context, pc planContext, d Definition, env, target string) ([]string, []string, drillTargetRow) {
+	out := []string{}
+	if _, err := d.values(env); err != nil {
+		return []string{"Environment " + env + " is not in the plan"}, []string{}, drillTargetRow{}
+	}
+	if n := check(d, env, pc, false).Errors; n > 0 {
+		out = append(out, fmt.Sprintf("The dry run finds %d errors in this environment", n))
+	}
+	if err := pc.rs.mayUseAll(d); err != nil {
+		out = append(out, "You may not use everything this plan refers to: "+err.Error())
+	}
+	out = append(out, m.drillRefusals(d)...)
+	tg, checked, problem := m.isolation(ctx, pc.t, target, &d)
+	if problem != "" {
+		out = append(out, problem)
+	}
+	return out, checked, tg
+}
+
+func (m *Module) activeDrill(ctx context.Context, t int64, target string) string {
+	var id string
+	_ = m.DB.QueryRow(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND kind='drill' AND drill_target::text=$2 AND state=ANY($3) LIMIT 1`, t, target, activeRunStates).Scan(&id)
+	return id
+}
+
+func notSent(d Definition) []StepNote {
+	out := []StepNote{}
+	for _, p := range d.steps() {
+		if p.Step.Type == StepNotify {
+			out = append(out, StepNote{StepID: p.Step.ID, Title: p.Step.Title, Note: "Not sent in a drill"})
+		}
+	}
+	return out
+}
+
+func (m *Module) drillPreview(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
+		platform.Error(w, 403, "Recovery drills need the Recovery view right")
+		return
+	}
+	pc, err := m.planContext(r)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the plan")
+		return
+	}
+	p, ok := m.readPlan(w, r, pc)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	q := r.URL.Query()
+	out := DrillPreview{Problems: []string{}, Isolation: []string{}, Restores: []RestoreChoice{}, NotSent: []StepNote{}, Environments: []string{}, CanDrill: m.may(r, RightDrill)}
+	switch {
+	case p.Archived:
+		out.Problems = append(out.Problems, "Restore the plan before drilling it")
+	case p.PublishedVersion == 0:
+		out.Problems = append(out.Problems, "Publish the plan before drilling it")
+	}
+	if p.PublishedVersion > 0 {
+		d, hash, err := m.published(ctx, pc.t, p)
+		if errors.Is(err, errTampered) {
+			out.Problems = append(out.Problems, "The published version no longer matches what was published: it was changed in the database, so it cannot run")
+			platform.JSON(w, 200, out)
+			return
+		}
+		if err != nil {
+			platform.Error(w, 500, "Could not load the plan")
+			return
+		}
+		out.Version, out.Hash = p.PublishedVersion, hash
+		out.Environments = envNames(d)
+		out.NotSent = notSent(d)
+		out.Restores = m.restoreChoices(ctx, pc.u, d)
+		for _, c := range out.Restores {
+			if c.Problem != "" {
+				out.Problems = append(out.Problems, c.Title+": "+c.Problem)
+			}
+		}
+		probs, checked, _ := m.drillStartProblems(ctx, pc, d, q.Get("environment"), q.Get("target"))
+		out.Problems = append(out.Problems, probs...)
+		out.Isolation = checked
+	}
+	if !out.CanDrill {
+		out.Problems = append(out.Problems, "Starting drills needs the Recovery drill right")
+	}
+	if uuidLike.MatchString(q.Get("target")) {
+		out.ActiveDrill = m.activeDrill(ctx, pc.t, q.Get("target"))
+	}
+	platform.JSON(w, 200, out)
+}
+
+func (m *Module) startDrill(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightDrill) {
+		platform.Error(w, 403, "Starting drills needs the Recovery drill right")
+		return
+	}
+	var in DrillInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Reason, in.Environment = strings.TrimSpace(in.Reason), strings.TrimSpace(in.Environment)
+	switch {
+	case in.Reason == "" || len(in.Reason) > 1000:
+		platform.Error(w, 400, "Say why you run the drill, in up to 1000 characters")
+		return
+	case secretLike(in.Reason):
+		platform.Error(w, 400, "The reason holds what looks like a secret")
+		return
+	}
+	pc, err := m.planContext(r)
+	if err != nil {
+		platform.Error(w, 500, "Could not start the drill")
+		return
+	}
+	p, ok := m.readPlan(w, r, pc)
+	if !ok {
+		return
+	}
+	id, code, msg := m.launchDrill(r.Context(), pc, p, in, "", true)
+	if code != 0 {
+		platform.Error(w, code, msg)
+		return
+	}
+	_ = platform.AuditTx(r.Context(), m.DB, r, "recovery.drill.start", "recovery-run:"+id, "success", nil, map[string]any{"plan": p.ID, "version": p.PublishedVersion, "target": in.Target})
+	run, err := m.loadRun(r.Context(), r, pc, id)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill")
+		return
+	}
+	platform.JSON(w, 201, run)
+}
+
+// launchDrill starts a drill as pc's person: checked like a run (the
+// published version, its signature, the dry run, what the person may use)
+// and, for a drill, that every step may be part of one and that the target
+// is set apart. review says the input names the version, hash and backups
+// the person reviewed; a schedule takes the current ones. It answers the
+// run's ID, or an HTTP code and why.
+func (m *Module) launchDrill(ctx context.Context, pc planContext, p Plan, in DrillInput, scheduleID string, review bool) (string, int, string) {
+	switch {
+	case p.Archived:
+		return "", 409, "Restore the plan before drilling it"
+	case p.PublishedVersion == 0:
+		return "", 409, "Publish the plan before drilling it"
+	}
+	d, hash, err := m.published(ctx, pc.t, p)
+	if errors.Is(err, errTampered) {
+		return "", 409, "The published version no longer matches what was published: it was changed in the database, so it cannot run"
+	}
+	if err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	if review && (in.Version != p.PublishedVersion || in.Hash != hash) {
+		return "", 409, "The published version changed since you opened it; review it and start again"
+	}
+	probs, _, tg := m.drillStartProblems(ctx, pc, d, in.Environment, in.Target)
+	if len(probs) > 0 {
+		return "", 400, probs[0]
+	}
+	chosen := map[string]RestoreChoice{}
+	for _, c := range m.restoreChoices(ctx, pc.u, d) {
+		if c.Problem != "" {
+			return "", 400, c.Title + ": " + c.Problem
+		}
+		if review && in.Snapshots[c.StepID] != c.Snapshot {
+			return "", 409, "A different backup would be restored than the one you reviewed; review the drill again"
+		}
+		chosen[c.StepID] = c
+	}
+	s, err := m.settings(ctx, m.DB, pc.t)
+	if err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	values, _ := d.values(in.Environment)
+	vals, _ := json.Marshal(values)
+	raw, _ := json.Marshal(d)
+	id := platform.ID()
+	now := m.now()
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('recovery_runs:'||$1::bigint,0))`, pc.t); err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	var archived, enabled bool
+	var published int
+	var server string
+	if err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL,published_version FROM recovery_plans WHERE tenant_id=$1 AND id::text=$2 FOR SHARE`, pc.t, p.ID).Scan(&archived, &published); err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	if archived || published != p.PublishedVersion {
+		return "", 409, "The plan changed since you opened it; review it and start again"
+	}
+	if err := tx.QueryRow(ctx, `SELECT enabled,server_id FROM recovery_drill_targets WHERE tenant_id=$1 AND id::text=$2 FOR SHARE`, pc.t, tg.ID).Scan(&enabled, &server); err != nil || !enabled || server != tg.ServerID {
+		return "", 409, "The drill target changed since you opened it; review the drill again"
+	}
+	var active int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_runs WHERE tenant_id=$1 AND state=ANY($2)`, pc.t, activeRunStates).Scan(&active); err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	if active >= s.MaxActiveRuns {
+		return "", 409, "As many runs are active as the Recovery settings allow; start the drill when one of them ends"
+	}
+	var schedule *string
+	if scheduleID != "" {
+		schedule = &scheduleID
+	}
+	// A drill never blocks a live run of the same plan: it is not
+	// exclusive, and one drill at a time runs on a target.
+	_, err = tx.Exec(ctx, `INSERT INTO recovery_runs(id,tenant_id,plan_id,plan_version,plan_name,definition,definition_hash,environment,vals,refs,state,exclusive,reason,break_glass,
+ started_by,started_by_id,started_role,created_at,started_at,updated_at,kind,drill_target,drill_server,schedule_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'running',false,$11,false,$12,$13,$14,$15,$15,$15,'drill',$16,$17,$18)`,
+		id, pc.t, p.ID, p.PublishedVersion, p.Name, raw, hash, in.Environment, vals, refKeys(d), in.Reason, pc.u.Username, pc.u.ID, pc.u.Role, now, tg.ID, tg.ServerID, schedule)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return "", 409, "A drill already runs on this target; start this one when it ends"
+	}
+	if err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	for i, st := range d.Stages {
+		for j, step := range st.Steps {
+			c := chosen[step.ID]
+			var at *time.Time
+			if c.Snapshot != "" && m.SnapshotTime != nil {
+				if t, ok := m.SnapshotTime(ctx, c.Snapshot); ok {
+					at = &t
+				}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO recovery_run_steps(tenant_id,run_id,step_id,stage_index,step_index,type,rollback,state,snapshot,snapshot_label,snapshot_at) VALUES($1,$2,$3,$4,$5,$6,$7,'pending',$8,$9,$10)`,
+				pc.t, id, step.ID, i, j, step.Type, st.Rollback, c.Snapshot, c.Label, at); err != nil {
+				return "", 500, "Could not start the drill"
+			}
+		}
+	}
+	msg := fmt.Sprintf("%s started a drill of version %d on drill target %s. Reason: %s", pc.u.Username, p.PublishedVersion, tg.Name, in.Reason)
+	if scheduleID != "" {
+		msg = fmt.Sprintf("A schedule started a drill of version %d on drill target %s, as %s", p.PublishedVersion, tg.Name, pc.u.Username)
+	}
+	if err := m.event(ctx, tx, pc.t, id, pc.u.Username, pc.u.ID, "drill.started", "", msg); err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", 500, "Could not start the drill"
+	}
+	m.wakeEngine()
+	m.publishRun(ctx)
+	return id, 0, ""
+}
+
+// drillFinished records a finished drill's measured times and raises or
+// resolves its alert.
+func (m *Module) drillFinished(ctx context.Context, t int64, runID, to string) {
+	var planID, target, server string
+	var started *time.Time
+	var raw []byte
+	if err := m.DB.QueryRow(ctx, `SELECT plan_id::text,COALESCE(drill_target::text,''),drill_server,started_at,definition FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, runID).Scan(
+		&planID, &target, &server, &started, &raw); err != nil {
+		return
+	}
+	d, err := decodeDefinition(raw)
+	if err != nil {
+		return
+	}
+	byID, _, err := loadSteps(ctx, m.DB, t, runID)
+	if err != nil {
+		return
+	}
+	snapAt := map[string]time.Time{}
+	rows, err := m.DB.Query(ctx, `SELECT step_id,snapshot_at FROM recovery_run_steps WHERE tenant_id=$1 AND run_id::text=$2 AND snapshot_at IS NOT NULL`, t, runID)
+	if err == nil {
+		for rows.Next() {
+			var id string
+			var at time.Time
+			if rows.Scan(&id, &at) == nil {
+				snapAt[id] = at
+			}
+		}
+		rows.Close()
+	}
+	objs, _ := m.objectives(ctx, t)
+	names := map[string]string{}
+	if f, err := m.facts(ctx, t); err == nil {
+		for _, s := range f.Services {
+			names[s.Key] = s.Name
+		}
+	}
+	where := "the drill target"
+	if m.DrillServer != nil {
+		if n, _, ok := m.DrillServer(ctx, server); ok {
+			where = "drill target Server " + n
+		}
+	}
+	if started != nil {
+		for _, res := range drillMeasure(d, byID, snapAt, objs, names, *started, where) {
+			_, _ = m.DB.Exec(ctx, `INSERT INTO recovery_drill_results(tenant_id,run_id,service,name,counted,why,rto_minutes,rto_seconds,rpo_minutes,rpo_seconds,method,at)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`, t, runID, res.Service, res.Name, res.Counted, res.Why, res.RTOMinutes, res.RTOSeconds, res.RPOMinutes, res.RPOSeconds, res.Method, m.now())
+		}
+	}
+	key := alerts.RecoveryDrillFailed + ":" + planID
+	if to == runSucceeded {
+		if m.Resolve != nil {
+			_ = m.Resolve(ctx, key, "A later drill of the plan succeeded")
+		}
+		return
+	}
+	if m.Raise != nil {
+		_ = m.Raise(ctx, alerts.Event{Key: key, Type: alerts.RecoveryDrillFailed, Level: "warning", Title: "A recovery drill did not succeed",
+			Message: "The drill ended " + runStateWords(to) + ". Open it to see which steps did not succeed", Details: map[string]string{"link": "#Recovery%20runs?run=" + runID}})
+	}
+	m.notify(ctx, t, Notice{Type: "recovery.drill.failed", Title: "A recovery drill did not succeed", Body: "Open the drill to see which steps did not succeed", RunID: runID})
+}
+
+// drillMeasure works out each service's measured times in a drill. A
+// service counts only when every step naming it succeeded by its own work
+// (a manual step by its person), and a restore or check step of it
+// succeeded on its own to verify it; skipped steps, failed ones and steps
+// a person marked done never count. RTO is the time from the drill's start
+// until the last of its steps finished; RPO is how old the oldest backup
+// it restored was when the drill started.
+func drillMeasure(d Definition, rows map[string]*stepRow, snapAt map[string]time.Time, objs map[string]Objective, names map[string]string, started time.Time, where string) []DrillResult {
+	type acc struct {
+		steps    []Step
+		why      string
+		verified bool
+		last     time.Time
+		oldest   time.Time
+		labels   []string
+	}
+	seen := map[string]*acc{}
+	order := []string{}
+	for _, st := range d.Stages {
+		if st.Rollback {
+			continue
+		}
+		for _, s := range st.Steps {
+			if s.Service == "" {
+				continue
+			}
+			a, ok := seen[s.Service]
+			if !ok {
+				a = &acc{}
+				seen[s.Service] = a
+				order = append(order, s.Service)
+			}
+			a.steps = append(a.steps, s)
+			r := rows[s.ID]
+			switch {
+			case a.why != "":
+			case r == nil:
+				a.why = s.Title + " has no record in the drill"
+			case r.State == stSkipped:
+				a.why = s.Title + " was skipped, and skipped steps never count"
+			case r.State != stSucceeded:
+				a.why = s.Title + " did not succeed (" + runStateWords(r.State) + ")"
+			case s.Type != StepManual && r.DoneBy != "":
+				a.why = s.Title + " was marked done by " + r.DoneBy + ", not shown done by its own work, so it is not verified"
+			}
+			if r == nil || r.State != stSucceeded {
+				continue
+			}
+			if (s.Type == StepRestore || s.Type == StepCheck) && r.DoneBy == "" {
+				a.verified = true
+			}
+			if r.FinishedAt != nil && r.FinishedAt.After(a.last) {
+				a.last = *r.FinishedAt
+			}
+			if at, ok := snapAt[s.ID]; ok && s.Type == StepRestore {
+				if a.oldest.IsZero() || at.Before(a.oldest) {
+					a.oldest = at
+				}
+				a.labels = append(a.labels, r.SnapLabel)
+			}
+		}
+	}
+	out := []DrillResult{}
+	for _, key := range order {
+		a := seen[key]
+		res := DrillResult{Service: key, Name: names[key], RTOMinutes: objs[key].RTOMinutes, RPOMinutes: objs[key].RPOMinutes}
+		if a.why == "" && !a.verified {
+			a.why = "No restore or check step of the service succeeded by its own work, so nothing verified it came back"
+		}
+		if a.why == "" && a.last.IsZero() {
+			a.why = "Its steps have no finish time"
+		}
+		if a.why != "" {
+			res.Why = a.why
+			res.Method = "Not counted: " + a.why + "."
+			out = append(out, res)
+			continue
+		}
+		res.Counted = true
+		rto := int64(a.last.Sub(started).Seconds())
+		res.RTOSeconds = &rto
+		method := fmt.Sprintf("Measured in a drill on %s. RTO: from the drill's start until the last of the service's %d steps finished; every one succeeded by its own work, verified by a restore or check step.", where, len(a.steps))
+		if !a.oldest.IsZero() {
+			rpo := int64(started.Sub(a.oldest).Seconds())
+			if rpo < 0 {
+				rpo = 0
+			}
+			res.RPOSeconds = &rpo
+			method += " RPO: how old the backup restored (" + strings.Join(a.labels, ", ") + ") was when the drill started: the data a disaster at that moment would have lost."
+		} else {
+			method += " RPO: not measured, as no restore step of the service restored a backup with a known time."
+		}
+		res.Method = method
+		res.judge()
+		out = append(out, res)
+	}
+	return out
+}
+
+// cleanDrills cleans up finished drills, a few per pass.
+func (m *Module) cleanDrills(ctx context.Context, t int64) error {
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND cleanup='pending' AND NOT (state=ANY($2)) ORDER BY updated_at LIMIT 20`, t, activeRunStates)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		m.cleanDrill(ctx, t, id)
+	}
+	return nil
+}
+
+// cleanDrill removes what a finished drill left on its target, once its
+// work ended, and records honestly what could not be removed.
+func (m *Module) cleanDrill(ctx context.Context, t int64, id string) {
+	run, err := scanRunRow(m.DB.QueryRow(ctx, `SELECT `+runRowColumns+` FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, id))
+	if err != nil {
+		return
+	}
+	var finished *time.Time
+	_ = m.DB.QueryRow(ctx, `SELECT finished_at FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, t, id).Scan(&finished)
+	_, list, err := loadSteps(ctx, m.DB, t, id)
+	if err != nil {
+		return
+	}
+	steps := stepsOf(run.def)
+	c := DrillCleanup{RunID: id, Server: run.DrillServer, User: platform.User{ID: run.StartedByID, Username: run.StartedBy, Role: run.StartedRole}}
+	for _, r := range list {
+		if r.LooseRef != "" {
+			m.pollLoose(ctx, t, run, steps[r.StepID], r)
+		}
+		ref := r.Ref
+		if r.LooseRef != "" {
+			ref = r.LooseRef
+		}
+		if ref != "" {
+			c.Steps = append(c.Steps, CleanStep{StepID: r.StepID, Title: steps[r.StepID].Title, Type: r.Type, Ref: ref})
+		}
+	}
+	leftovers, done := []string{}, true
+	if m.CleanDrill != nil && len(c.Steps) > 0 {
+		leftovers, done = m.CleanDrill(ctx, c)
+	}
+	if !done {
+		if finished == nil || m.now().Sub(*finished) < cleanupGiveUp {
+			_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET updated_at=clock_timestamp() WHERE tenant_id=$1 AND id::text=$2`, t, id)
+			return
+		}
+		leftovers = append(leftovers, "Work the drill started was still running an hour after it ended: check the drill target")
+	}
+	state := cleanupCleaned
+	if len(leftovers) > 0 {
+		state = cleanupLeftovers
+	}
+	raw, _ := json.Marshal(leftovers)
+	tag, err := m.DB.Exec(ctx, `UPDATE recovery_runs SET cleanup=$3,leftovers=$4,version=version+1,updated_at=$5 WHERE tenant_id=$1 AND id::text=$2 AND cleanup='pending'`, t, id, state, raw, m.now())
+	if err != nil || tag.RowsAffected() == 0 {
+		return
+	}
+	msg := "Cleaned up: nothing the drill made is left on the drill target"
+	if len(leftovers) > 0 {
+		msg = "Cleaned up, but some of what the drill made is left: " + strings.Join(leftovers, "; ")
+	}
+	_ = m.event(ctx, m.DB, t, id, systemActor, "", "drill.cleanup", "", msg)
+	key := alerts.RecoveryDrillFailed + ":target:" + run.DrillTarget
+	if len(leftovers) > 0 {
+		if m.Raise != nil {
+			_ = m.Raise(ctx, alerts.Event{Key: key, Type: alerts.RecoveryDrillFailed, Level: "warning", Title: "A recovery drill left something on its drill target",
+				Message: "Open the drill to see what was left and remove it", Details: map[string]string{"link": "#Recovery%20runs?run=" + id}})
+		}
+		m.notify(ctx, t, Notice{Type: "recovery.drill.leftovers", Title: "A recovery drill left something on its drill target", Body: "Open the drill to see what was left", RunID: id})
+	} else if m.Resolve != nil {
+		_ = m.Resolve(ctx, key, "A later drill on the target was cleaned up completely")
+	}
+	m.publishRun(ctx)
+}
+
+// pauseSchedule turns a schedule off, saying why.
+func (m *Module) pauseSchedule(ctx context.Context, t int64, id, why string) {
+	tag, err := m.DB.Exec(ctx, `UPDATE recovery_drill_schedules SET enabled=false,paused_reason=$3,version=version+1,updated_at=$4 WHERE tenant_id=$1 AND id::text=$2 AND enabled`, t, id, clip(why, 1000), m.now())
+	if err != nil || tag.RowsAffected() == 0 {
+		return
+	}
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: systemActor, Action: "recovery.drill.schedule.pause", Resource: "recovery-drill-schedule:" + id, Outcome: "success", Category: "change",
+		Details: map[string]any{"reason": why}})
+	m.notify(ctx, t, Notice{Type: "recovery.drill.paused", Title: "A recovery drill schedule was paused", Body: "Open Recovery Drills to see why"})
+	m.publishDrills(ctx)
+}
+
+func (m *Module) publishDrills(ctx context.Context) {
+	if m.Publish != nil {
+		m.Publish(ctx, "/recovery/drills")
+	}
+}
+
+// dueDrills starts the drills of due schedules, as the person each runs
+// as, checked again now: a schedule whose person lost their account or the
+// right to run drills, or whose drill cannot start, is paused with why.
+func (m *Module) dueDrills(ctx context.Context, t int64) error {
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM recovery_drill_schedules WHERE tenant_id=$1 AND enabled AND next_at<=$2 ORDER BY next_at LIMIT 10`, t, m.now())
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		m.dueDrill(ctx, t, id)
+	}
+	return nil
+}
+
+func (m *Module) dueDrill(ctx context.Context, t int64, id string) {
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		return
+	}
+	defer tx.Rollback(ctx)
+	var sc DrillSchedule
+	var role, userID string
+	err = tx.QueryRow(ctx, `SELECT id::text,plan_id::text,target_id::text,environment,every_days,run_as,run_as_id,run_as_role FROM recovery_drill_schedules
+ WHERE tenant_id=$1 AND id::text=$2 AND enabled AND next_at<=$3 FOR UPDATE SKIP LOCKED`, t, id, m.now()).Scan(&sc.ID, &sc.PlanID, &sc.TargetID, &sc.Environment, &sc.EveryDays, &sc.RunAs, &userID, &role)
+	if err != nil {
+		return
+	}
+	// The next time is set first, so a Core that stops here never starts
+	// the same drill twice.
+	if _, err := tx.Exec(ctx, `UPDATE recovery_drill_schedules SET next_at=$3 WHERE tenant_id=$1 AND id::text=$2`, t, id, m.now().Add(time.Duration(sc.EveryDays)*24*time.Hour)); err != nil {
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return
+	}
+	u := platform.User{ID: userID, Username: sc.RunAs, Role: role}
+	if m.UserNow != nil {
+		now, ok := m.UserNow(ctx, userID)
+		if !ok {
+			m.pauseSchedule(ctx, t, id, "Paused: "+sc.RunAs+", the person it runs as, is no longer active; save it to run it as you")
+			return
+		}
+		u.Role = lowerRole(role, now.Role)
+	}
+	if u.Role != "admin" && (m.HasRight == nil || !m.HasRight(ctx, userID, RightDrill)) {
+		m.pauseSchedule(ctx, t, id, "Paused: "+sc.RunAs+", the person it runs as, no longer holds the Recovery drill right; save it to run it as you")
+		return
+	}
+	pc, err := m.contextFor(ctx, t, u)
+	if err != nil {
+		return
+	}
+	p, err := loadPlan(ctx, m.DB, t, sc.PlanID, false)
+	if err != nil {
+		m.pauseSchedule(ctx, t, id, "Paused: its plan is not found")
+		return
+	}
+	m.settle(ctx, t, &p)
+	if !pc.rs.visiblePlan(p) {
+		m.pauseSchedule(ctx, t, id, "Paused: "+sc.RunAs+" may no longer see its plan")
+		return
+	}
+	run, code, msg := m.launchDrill(ctx, pc, p, DrillInput{Target: sc.TargetID, Environment: sc.Environment, Reason: fmt.Sprintf("Scheduled drill, every %d days", sc.EveryDays)}, id, false)
+	switch {
+	case code == 409 && strings.HasPrefix(msg, "A drill already runs"), code == 409 && strings.HasPrefix(msg, "As many runs"):
+		// Busy now: it waits for its next time.
+		return
+	case code != 0:
+		m.pauseSchedule(ctx, t, id, "Paused: its drill could not start: "+msg)
+		return
+	}
+	_, _ = m.DB.Exec(ctx, `UPDATE recovery_drill_schedules SET last_run=$3 WHERE tenant_id=$1 AND id::text=$2`, t, id, run)
+	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: u.Username, ActorID: u.ID, Action: "recovery.drill.start", Resource: "recovery-run:" + run, Outcome: "success",
+		Category: "execution", Details: map[string]any{"plan": p.ID, "target": sc.TargetID, "schedule": id}})
+	m.publishDrills(ctx)
+}
+
+// --- Drill targets ---
+
+func (m *Module) listDrillTargets(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
+		platform.Error(w, 403, "Recovery drills need the Recovery view right")
+		return
+	}
+	ctx := r.Context()
+	t := int64(tenant.Of(ctx))
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,server_id,enabled,created_by,created_at,updated_by,updated_at,version FROM recovery_drill_targets WHERE tenant_id=$1 ORDER BY name`, t)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill targets")
+		return
+	}
+	out := []DrillTarget{}
+	for rows.Next() {
+		var d DrillTarget
+		if err := rows.Scan(&d.ID, &d.Name, &d.ServerID, &d.Enabled, &d.CreatedBy, &d.CreatedAt, &d.UpdatedBy, &d.UpdatedAt, &d.Version); err != nil {
+			rows.Close()
+			platform.Error(w, 500, "Could not load the drill targets")
+			return
+		}
+		out = append(out, d)
+	}
+	rows.Close()
+	u := realUser(r)
+	for i := range out {
+		if m.Items != nil {
+			if it, ok := m.Items(ctx, u, "server", out[i].ServerID); ok && it.Level >= 1 {
+				out[i].ServerName = it.Name
+			}
+		} else if isAdmin(r) && m.DrillServer != nil {
+			out[i].ServerName, _, _ = m.DrillServer(ctx, out[i].ServerID)
+		}
+		_, _, problem := m.isolation(ctx, t, out[i].ID, nil)
+		out[i].Isolated, out[i].Problem = problem == "", problem
+	}
+	s, _ := m.settings(ctx, m.DB, t)
+	platform.JSON(w, 200, map[string]any{"targets": out, "drillTag": s.DrillTag, "canManage": m.may(r, RightManage), "canDrill": m.may(r, RightDrill)})
+}
+
+func (m *Module) saveDrillTarget(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightManage) {
+		platform.Error(w, 403, "Drill targets need the Recovery management right")
+		return
+	}
+	var in DrillTargetInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Name, in.ServerID = strings.TrimSpace(in.Name), strings.TrimSpace(in.ServerID)
+	if in.Name == "" || len(in.Name) > 100 {
+		platform.Error(w, 400, "Name the drill target in 1 to 100 characters")
+		return
+	}
+	ctx := r.Context()
+	t := int64(tenant.Of(ctx))
+	u := realUser(r)
+	if !uuidLike.MatchString(in.ServerID) || m.DrillServer == nil {
+		platform.Error(w, 400, "Choose a Server")
+		return
+	}
+	if m.Items != nil {
+		if it, ok := m.Items(ctx, u, "server", in.ServerID); !ok || it.Level < 2 {
+			platform.Error(w, 400, "Choose a Server you may use")
+			return
+		}
+	} else if !isAdmin(r) {
+		platform.Error(w, 400, "Choose a Server you may use")
+		return
+	}
+	name, tags, ok := m.DrillServer(ctx, in.ServerID)
+	if !ok {
+		platform.Error(w, 400, "Choose a Server")
+		return
+	}
+	s, err := m.settings(ctx, m.DB, t)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the drill target")
+		return
+	}
+	if in.Enabled && !slices.Contains(tags, s.DrillTag) {
+		platform.Error(w, 400, "Tag "+name+" with "+s.DrillTag+" first: only a Server with the drill tag can be a drill target")
+		return
+	}
+	id := r.PathValue("id")
+	var err2 error
+	if id == "" {
+		id = platform.ID()
+		_, err2 = m.DB.Exec(ctx, `INSERT INTO recovery_drill_targets(id,tenant_id,name,server_id,enabled,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$6)`, id, t, in.Name, in.ServerID, in.Enabled, u.Username)
+	} else {
+		if !uuidLike.MatchString(id) {
+			platform.Error(w, 404, "Drill target not found")
+			return
+		}
+		var tag pgconn.CommandTag
+		tag, err2 = m.DB.Exec(ctx, `UPDATE recovery_drill_targets SET name=$3,server_id=$4,enabled=$5,updated_by=$6,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$7`,
+			t, id, in.Name, in.ServerID, in.Enabled, u.Username, in.Version)
+		if err2 == nil && tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "Someone else changed the drill target, or it is gone; reload and try again")
+			return
+		}
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err2, &pgErr) && pgErr.Code == "23505" {
+		platform.Error(w, 409, "Another drill target has this name")
+		return
+	}
+	if err2 != nil {
+		platform.Error(w, 500, "Could not save the drill target")
+		return
+	}
+	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.target.save", "recovery-drill-target:"+id, "success", nil, map[string]any{"name": in.Name, "server": in.ServerID, "enabled": in.Enabled})
+	m.publishDrills(ctx)
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+// --- Drill schedules ---
+
+func (m *Module) listDrillSchedules(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
+		platform.Error(w, 403, "Recovery drills need the Recovery view right")
+		return
+	}
+	pc, err := m.planContext(r)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill schedules")
+		return
+	}
+	ctx := r.Context()
+	rows, err := m.DB.Query(ctx, `SELECT s.id::text,s.plan_id::text,s.target_id::text,g.name,s.environment,s.every_days,s.next_at,s.enabled,s.paused_reason,s.run_as,COALESCE(s.last_run::text,''),
+ s.updated_by,s.updated_at,s.version FROM recovery_drill_schedules s JOIN recovery_drill_targets g ON g.tenant_id=s.tenant_id AND g.id=s.target_id WHERE s.tenant_id=$1 ORDER BY s.next_at`, pc.t)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill schedules")
+		return
+	}
+	list := []DrillSchedule{}
+	for rows.Next() {
+		var s DrillSchedule
+		if err := rows.Scan(&s.ID, &s.PlanID, &s.TargetID, &s.TargetName, &s.Environment, &s.EveryDays, &s.NextAt, &s.Enabled, &s.PausedReason, &s.RunAs, &s.LastRun,
+			&s.UpdatedBy, &s.UpdatedAt, &s.Version); err != nil {
+			rows.Close()
+			platform.Error(w, 500, "Could not load the drill schedules")
+			return
+		}
+		list = append(list, s)
+	}
+	rows.Close()
+	out := []DrillSchedule{}
+	for _, s := range list {
+		p, err := loadPlan(ctx, m.DB, pc.t, s.PlanID, false)
+		if err != nil || !pc.rs.visiblePlan(p) {
+			continue
+		}
+		s.PlanName = p.Name
+		out = append(out, s)
+	}
+	platform.JSON(w, 200, map[string]any{"schedules": out, "canSchedule": m.may(r, RightDrill)})
+}
+
+func (m *Module) saveDrillSchedule(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightDrill) {
+		platform.Error(w, 403, "Drill schedules need the Recovery drill right: a schedule runs as the person who saves it")
+		return
+	}
+	var in DrillScheduleInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Environment = strings.TrimSpace(in.Environment)
+	if in.EveryDays < 1 || in.EveryDays > 366 {
+		platform.Error(w, 400, "Run the drill every 1 to 366 days")
+		return
+	}
+	pc, err := m.planContext(r)
+	if err != nil {
+		platform.Error(w, 500, "Could not save the drill schedule")
+		return
+	}
+	ctx := r.Context()
+	if !uuidLike.MatchString(in.PlanID) {
+		platform.Error(w, 400, "Choose a plan")
+		return
+	}
+	p, err := loadPlan(ctx, m.DB, pc.t, in.PlanID, false)
+	if err != nil || !pc.rs.visiblePlan(p) {
+		platform.Error(w, 400, "Choose a plan")
+		return
+	}
+	if in.Enabled {
+		// What the drill would refuse now is refused when saving.
+		if p.Archived || p.PublishedVersion == 0 {
+			platform.Error(w, 400, "Publish the plan before scheduling drills of it")
+			return
+		}
+		d, _, err := m.published(ctx, pc.t, p)
+		if err != nil {
+			platform.Error(w, 400, "The plan's published version cannot be read")
+			return
+		}
+		if probs, _, _ := m.drillStartProblems(ctx, pc, d, in.Environment, in.TargetID); len(probs) > 0 {
+			platform.Error(w, 400, probs[0])
+			return
+		}
+	} else if _, err := m.loadDrillTarget(ctx, m.DB, pc.t, in.TargetID); err != nil {
+		platform.Error(w, 400, "Choose a drill target")
+		return
+	}
+	next := m.now().Add(time.Duration(in.EveryDays) * 24 * time.Hour)
+	if in.NextAt != nil {
+		if in.NextAt.Before(m.now().Add(-time.Minute)) || in.NextAt.After(m.now().AddDate(1, 0, 0)) {
+			platform.Error(w, 400, "Choose a first drill between now and a year from now")
+			return
+		}
+		next = *in.NextAt
+	}
+	id := r.PathValue("id")
+	if id == "" {
+		id = platform.ID()
+		_, err = m.DB.Exec(ctx, `INSERT INTO recovery_drill_schedules(id,tenant_id,plan_id,target_id,environment,every_days,next_at,enabled,run_as,run_as_id,run_as_role,updated_by)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$9)`, id, pc.t, in.PlanID, in.TargetID, in.Environment, in.EveryDays, next, in.Enabled, pc.u.Username, pc.u.ID, pc.u.Role)
+	} else {
+		if !uuidLike.MatchString(id) {
+			platform.Error(w, 404, "Drill schedule not found")
+			return
+		}
+		var tag pgconn.CommandTag
+		tag, err = m.DB.Exec(ctx, `UPDATE recovery_drill_schedules SET plan_id=$3,target_id=$4,environment=$5,every_days=$6,next_at=$7,enabled=$8,paused_reason='',run_as=$9,run_as_id=$10,run_as_role=$11,
+ updated_by=$9,updated_at=now(),version=version+1 WHERE tenant_id=$1 AND id::text=$2 AND version=$12`, pc.t, id, in.PlanID, in.TargetID, in.Environment, in.EveryDays, next, in.Enabled,
+			pc.u.Username, pc.u.ID, pc.u.Role, in.Version)
+		if err == nil && tag.RowsAffected() == 0 {
+			platform.Error(w, 409, "Someone else changed the drill schedule, or it is gone; reload and try again")
+			return
+		}
+	}
+	if err != nil {
+		platform.Error(w, 500, "Could not save the drill schedule")
+		return
+	}
+	_ = platform.AuditTx(ctx, m.DB, r, "recovery.drill.schedule.save", "recovery-drill-schedule:"+id, "success", nil, map[string]any{"plan": in.PlanID, "target": in.TargetID, "everyDays": in.EveryDays, "enabled": in.Enabled, "runAs": pc.u.Username})
+	m.publishDrills(ctx)
+	platform.JSON(w, 200, map[string]string{"id": id})
+}
+
+// --- Results ---
+
+func (m *Module) drillResults(w http.ResponseWriter, r *http.Request) {
+	if !m.may(r, RightView, RightManage, RightRun, RightDrill) {
+		platform.Error(w, 403, "Recovery drills need the Recovery view right")
+		return
+	}
+	pc, err := m.planContext(r)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill results")
+		return
+	}
+	q := r.URL.Query()
+	plan := q.Get("plan")
+	if plan != "" && !uuidLike.MatchString(plan) {
+		platform.Error(w, 400, "The plan ID is not valid")
+		return
+	}
+	limit := 200
+	if n, err := strconv.Atoi(q.Get("limit")); err == nil && n >= 1 && n <= 500 {
+		limit = n
+	}
+	ctx := r.Context()
+	hidden, err := m.hiddenRefs(ctx, pc)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill results")
+		return
+	}
+	rows, err := m.DB.Query(ctx, `SELECT d.run_id::text,r.plan_id::text,r.plan_name,COALESCE(g.name,''),d.service,d.name,d.counted,d.why,d.rto_minutes,d.rto_seconds,d.rpo_minutes,d.rpo_seconds,d.method,d.at
+ FROM recovery_drill_results d JOIN recovery_runs r ON r.tenant_id=d.tenant_id AND r.id=d.run_id LEFT JOIN recovery_drill_targets g ON g.tenant_id=r.tenant_id AND g.id=r.drill_target
+ WHERE d.tenant_id=$1 AND ($2='' OR r.plan_id::text=$2) AND NOT (r.refs && $3::text[]) ORDER BY d.at DESC,d.run_id,d.service LIMIT $4`, pc.t, plan, hidden, limit)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the drill results")
+		return
+	}
+	defer rows.Close()
+	out := []DrillResult{}
+	for rows.Next() {
+		var d DrillResult
+		if err := rows.Scan(&d.RunID, &d.PlanID, &d.PlanName, &d.Target, &d.Service, &d.Name, &d.Counted, &d.Why, &d.RTOMinutes, &d.RTOSeconds, &d.RPOMinutes, &d.RPOSeconds, &d.Method, &d.At); err != nil {
+			platform.Error(w, 500, "Could not load the drill results")
+			return
+		}
+		d.judge()
+		out = append(out, d)
+	}
+	platform.JSON(w, 200, map[string]any{"results": out})
+}
+
+// drillResultsOf reads one drill's results, for its run view.
+func (m *Module) drillResultsOf(ctx context.Context, t int64, runID string) []DrillResult {
+	out := []DrillResult{}
+	rows, err := m.DB.Query(ctx, `SELECT service,name,counted,why,rto_minutes,rto_seconds,rpo_minutes,rpo_seconds,method,at FROM recovery_drill_results WHERE tenant_id=$1 AND run_id::text=$2 ORDER BY service`, t, runID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		d := DrillResult{RunID: runID}
+		if rows.Scan(&d.Service, &d.Name, &d.Counted, &d.Why, &d.RTOMinutes, &d.RTOSeconds, &d.RPOMinutes, &d.RPOSeconds, &d.Method, &d.At) == nil {
+			d.judge()
+			out = append(out, d)
+		}
+	}
+	return out
+}

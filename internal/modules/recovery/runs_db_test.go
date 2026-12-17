@@ -22,8 +22,8 @@ type fakeExecutor struct {
 	startOut map[string]Outcome // step ID -> what Start answers
 	cancels  []string
 	users    map[string]platform.User
-	stuck    map[string]bool  // step ID -> its work cannot be stopped
-	startErr map[string]error // step ID -> what Start fails with
+	stuck    map[string]bool   // step ID -> its work cannot be stopped
+	startErr map[string]error  // step ID -> what Start fails with
 	works    map[string][]Work // step ID -> the work of each start
 }
 

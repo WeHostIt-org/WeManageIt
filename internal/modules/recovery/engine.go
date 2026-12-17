@@ -93,6 +93,10 @@ type Work struct {
 	// run started and the same for every attempt (never one a safety
 	// backup made); SnapshotLabel names it for people.
 	Snapshot, SnapshotLabel string
+	// Drill says the step runs in a drill: Server is then the drill
+	// target's Server, and the work must stay on it and change nothing it
+	// does not remove again.
+	Drill bool
 }
 
 // stContinue is what Poll answers when a Continuer's next effect is due.
@@ -384,17 +388,26 @@ type runRow struct {
 	StartedByID string
 	StartedRole string
 	ApprovalID  string
+	// Kind is live or drill; a drill runs on DrillServer, the Server of its
+	// drill target, started under ScheduleID when a schedule started it.
+	Kind        string
+	DrillTarget string
+	DrillServer string
+	ScheduleID  string
+	StartedAt   *time.Time
 	def         Definition
 }
 
-const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,mode,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,'')`
+const runRowColumns = `id::text,plan_id::text,plan_name,plan_version,state,mode,definition,definition_hash,vals,refs,started_by,started_by_id,started_role,COALESCE(approval_id::text,''),
+ kind,COALESCE(drill_target::text,''),drill_server,COALESCE(schedule_id::text,''),started_at`
 
 func (r runRow) rollback() bool { return r.Mode == modeRollback }
 
 func scanRunRow(row pgx.Row) (runRow, error) {
 	var r runRow
 	var vals []byte
-	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Mode, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID); err != nil {
+	if err := row.Scan(&r.ID, &r.PlanID, &r.PlanName, &r.PlanVersion, &r.State, &r.Mode, &r.Raw, &r.Hash, &vals, &r.Refs, &r.StartedBy, &r.StartedByID, &r.StartedRole, &r.ApprovalID,
+		&r.Kind, &r.DrillTarget, &r.DrillServer, &r.ScheduleID, &r.StartedAt); err != nil {
 		return r, err
 	}
 	_ = json.Unmarshal(vals, &r.Values)
@@ -549,6 +562,13 @@ func (m *Module) Tick(ctx context.Context) error {
 		// The next pass takes the runs it has not reached first.
 		_, _ = m.DB.Exec(ctx, `UPDATE recovery_runs SET updated_at=clock_timestamp() WHERE tenant_id=$1 AND id::text=$2`, t, id)
 	}
+	// Finished drills are cleaned up, and due drill schedules start theirs.
+	if err := m.cleanDrills(ctx, t); err != nil && first == nil {
+		first = err
+	}
+	if err := m.dueDrills(ctx, t); err != nil && first == nil {
+		first = err
+	}
 	return first
 }
 
@@ -577,6 +597,11 @@ func (m *Module) advance(ctx context.Context, t int64, id string) error {
 	// was published.
 	if problem := m.versionProblem(ctx, t, run); problem != "" {
 		return m.finishRun(ctx, t, run, activeRunStates, runFailed, problem)
+	}
+	if run.Kind == kindDrill {
+		if problem := m.drillProblem(ctx, t, run); problem != "" {
+			return m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
+		}
 	}
 	_, list, err := loadSteps(ctx, m.DB, t, id)
 	if err != nil {
@@ -762,7 +787,7 @@ func (m *Module) stopWork(ctx context.Context, t int64, run runRow, list []stopp
 // cancelWork asks one step's work to stop, as the person who started the
 // run (with the delegation it started under).
 func (m *Module) cancelWork(ctx context.Context, t int64, run runRow, s Step, ref string) Stop {
-	ex := m.Executors[s.Type]
+	ex := m.executorFor(run, s.Type)
 	if ex == nil || ref == "" {
 		return Stop{Stopped: true}
 	}
@@ -779,7 +804,9 @@ func (m *Module) finishRun(ctx context.Context, t int64, run runRow, from []stri
 		return err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$4,finished_at=$5,outcome=$6,version=version+1,updated_at=$5 WHERE tenant_id=$1 AND id::text=$2 AND state=ANY($3)`,
+	// A drill is cleaned up once it ends, whatever its end.
+	tag, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$4,finished_at=$5,outcome=$6,version=version+1,updated_at=$5,
+ cleanup=CASE WHEN kind='drill' THEN 'pending' ELSE cleanup END WHERE tenant_id=$1 AND id::text=$2 AND state=ANY($3)`,
 		t, run.ID, from, to, now, message)
 	if err != nil || tag.RowsAffected() == 0 {
 		return err
@@ -798,6 +825,10 @@ func (m *Module) finishRun(ctx context.Context, t int64, run runRow, from []stri
 	_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: run.StartedBy, ActorID: run.StartedByID, Action: "recovery.run.finish", Resource: "recovery-run:" + run.ID,
 		Outcome: to, Category: "execution"})
 	m.notify(ctx, t, Notice{Type: "recovery.run.finished", Title: "A recovery run ended: " + runStateWords(to), Body: message, RunID: run.ID})
+	if run.Kind == kindDrill {
+		m.drillFinished(ctx, t, run.ID, to)
+		m.wakeEngine()
+	}
 	m.publishRun(ctx)
 	return nil
 }
@@ -909,7 +940,11 @@ func (m *Module) runnerNow(ctx context.Context, run runRow) (platform.User, bool
 		}
 		u.Role = lowerRole(run.StartedRole, now.Role)
 	}
-	if u.Role != "admin" && (m.HasRight == nil || !m.HasRight(ctx, u.ID, RightRun)) {
+	right := RightRun
+	if run.Kind == kindDrill {
+		right = RightDrill
+	}
+	if u.Role != "admin" && (m.HasRight == nil || !m.HasRight(ctx, u.ID, right)) {
 		return u, false
 	}
 	return u, true
@@ -946,7 +981,11 @@ func (m *Module) mayStill(ctx context.Context, t int64, run runRow, u platform.U
 // work is what an executor needs for one step.
 func (m *Module) work(ctx context.Context, t int64, run runRow, s Step, u platform.User, attempt int) Work {
 	w := Work{RunID: run.ID, StepID: s.ID, Step: fill(s, run.Values), User: u, Attempt: attempt, Server: s.Target, PlanName: run.PlanName}
-	if w.Server == "" && s.Service != "" {
+	if run.Kind == kindDrill {
+		// A drill acts on its isolated target only, never on the Servers the
+		// plan names.
+		w.Drill, w.Server = true, run.DrillServer
+	} else if w.Server == "" && s.Service != "" {
 		if f, err := m.facts(ctx, t); err == nil {
 			for _, sf := range f.Services {
 				if sf.Key == s.Service {
@@ -1052,7 +1091,21 @@ func (m *Module) begin(ctx context.Context, t int64, run runRow, s Step, owner s
 			return
 		}
 	}
-	ex := m.Executors[s.Type]
+	if run.Kind == kindDrill {
+		// A drill checks again, before each step, that its target is still
+		// set apart and the step may be part of a drill; a notification is
+		// never sent.
+		if problem := m.drillStepProblem(ctx, t, run, s); problem != "" {
+			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: problem}, stStarting)
+			_ = m.finishRun(ctx, t, run, activeRunStates, runFailed, "The drill stopped: "+problem)
+			return
+		}
+		if s.Type == StepNotify {
+			m.record(ctx, t, run, s, fence, attempt, Outcome{State: stSucceeded, Message: "Not sent: a drill sends no notifications. In a real run it goes to the notification routes"}, stStarting)
+			return
+		}
+	}
+	ex := m.executorFor(run, s.Type)
 	if ex == nil {
 		m.record(ctx, t, run, s, fence, attempt, Outcome{State: stFailed, Message: "This edition cannot run " + s.Type + " steps"}, stStarting)
 		return
@@ -1201,7 +1254,7 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 		}
 		return
 	}
-	ex := m.Executors[s.Type]
+	ex := m.executorFor(run, s.Type)
 	if ex == nil || r.Ref == "" {
 		return
 	}
@@ -1251,7 +1304,7 @@ func (m *Module) poll(ctx context.Context, t int64, run runRow, s Step, r *stepR
 // the rights are checked again as the runner, and the effect's unique key
 // is taken first, so it never starts twice without a person's decision.
 func (m *Module) continueStep(ctx context.Context, t int64, run runRow, s Step, r *stepRow) {
-	cont, ok := m.Executors[s.Type].(Continuer)
+	cont, ok := m.executorFor(run, s.Type).(Continuer)
 	if !ok {
 		m.finishStep(ctx, t, run, s, r.Fence, stRunning, r.Attempt, false, "This step has no next part to start", r.Link, "[]", false)
 		return
@@ -1294,7 +1347,7 @@ func (m *Module) continueStep(ctx context.Context, t int64, run runRow, s Step, 
 // pollLoose reads work a step started that could not be stopped, until it
 // ends; until then no retry or rollback starts more work beside it.
 func (m *Module) pollLoose(ctx context.Context, t int64, run runRow, s Step, r *stepRow) {
-	ex := m.Executors[s.Type]
+	ex := m.executorFor(run, s.Type)
 	if ex == nil {
 		return
 	}
@@ -1425,7 +1478,15 @@ func (m *Module) notify(ctx context.Context, t int64, n Notice) {
 	if m.Notify == nil {
 		return
 	}
-	if s, err := m.settings(ctx, m.DB, t); err != nil || !s.NotifyRuns && n.Type != "recovery.notify" {
+	s, err := m.settings(ctx, m.DB, t)
+	if err != nil {
+		return
+	}
+	if strings.HasPrefix(n.Type, "recovery.drill.") {
+		if !s.NotifyDrills {
+			return
+		}
+	} else if !s.NotifyRuns && n.Type != "recovery.notify" {
 		return
 	}
 	n.Title, n.Body = clip(n.Title, 300), clip(n.Body, 2000)

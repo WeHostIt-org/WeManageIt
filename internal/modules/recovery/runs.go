@@ -110,7 +110,10 @@ type RunSummary struct {
 	StartedAt   *time.Time `json:"startedAt"`
 	FinishedAt  *time.Time `json:"finishedAt"`
 	Steps       int        `json:"steps"`
-	Done        int        `json:"done"`
+	// Kind is live (a real recovery) or drill (a rehearsal on a drill
+	// target).
+	Kind string `json:"kind"`
+	Done int    `json:"done"`
 }
 
 // RunStep is one step of a run as the run view shows it.
@@ -209,6 +212,12 @@ type Run struct {
 	// CanAct says the person may pause, resume, cancel, skip, retry,
 	// decide and roll back.
 	CanAct bool `json:"canAct"`
+	// Drills only: the drill target, where its cleanup stands (pending,
+	// cleaned or leftovers), what was left, and the measured results.
+	DrillTarget string        `json:"drillTarget,omitempty"`
+	Cleanup     string        `json:"cleanup,omitempty"`
+	Leftovers   []string      `json:"leftovers,omitempty"`
+	Results     []DrillResult `json:"results,omitempty"`
 }
 
 // CancelReport says honestly what a cancel left behind.
@@ -402,7 +411,7 @@ func (m *Module) startProblems(d Definition, env string, pc planContext) []strin
 
 func (m *Module) activeRun(ctx context.Context, t int64, planID string) string {
 	var id string
-	_ = m.DB.QueryRow(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND plan_id::text=$2 AND state=ANY($3) ORDER BY created_at DESC LIMIT 1`, t, planID, activeRunStates).Scan(&id)
+	_ = m.DB.QueryRow(ctx, `SELECT id::text FROM recovery_runs WHERE tenant_id=$1 AND plan_id::text=$2 AND state=ANY($3) AND kind='live' ORDER BY created_at DESC LIMIT 1`, t, planID, activeRunStates).Scan(&id)
 	return id
 }
 
@@ -606,7 +615,8 @@ func (m *Module) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var active int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_runs WHERE tenant_id=$1 AND state=ANY($2)`, pc.t, activeRunStates).Scan(&active); err != nil {
+	// Drills never hold back a real recovery: only live runs count here.
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM recovery_runs WHERE tenant_id=$1 AND state=ANY($2) AND kind='live'`, pc.t, activeRunStates).Scan(&active); err != nil {
 		platform.Error(w, 500, "Could not start the run")
 		return
 	}
@@ -715,6 +725,11 @@ func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
 		afterAt, afterID = ts, id
 	}
 	active := q.Get("active") == "true"
+	kind := q.Get("kind")
+	if kind != "" && kind != kindLive && kind != kindDrill {
+		platform.Error(w, 400, "kind is live or drill")
+		return
+	}
 	ctx := r.Context()
 	hidden, err := m.hiddenRefs(ctx, pc)
 	if err != nil {
@@ -723,12 +738,12 @@ func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	// Runs the person may not see are left out by the query itself, so
 	// pages and counts never include them.
-	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.plan_id::text,r.plan_name,r.plan_version,r.state,r.mode,r.environment,r.reason,r.break_glass,r.started_by,r.created_at,r.started_at,r.finished_at,
+	rows, err := m.DB.Query(ctx, `SELECT r.id::text,r.plan_id::text,r.plan_name,r.plan_version,r.state,r.mode,r.environment,r.reason,r.break_glass,r.started_by,r.created_at,r.started_at,r.finished_at,r.kind,
  (SELECT count(*) FROM recovery_run_steps s WHERE s.tenant_id=r.tenant_id AND s.run_id=r.id AND NOT s.rollback),
  (SELECT count(*) FROM recovery_run_steps s WHERE s.tenant_id=r.tenant_id AND s.run_id=r.id AND NOT s.rollback AND s.state='succeeded')
  FROM recovery_runs r WHERE r.tenant_id=$1 AND ($2='' OR r.plan_id::text=$2) AND (NOT $3 OR r.state=ANY($4)) AND (r.created_at,r.id::text)<($5,$6)
- AND NOT (r.refs && $7::text[])
- ORDER BY r.created_at DESC,r.id::text DESC LIMIT $8`, pc.t, plan, active, activeRunStates, afterAt, afterID, hidden, limit+1)
+ AND NOT (r.refs && $7::text[]) AND ($9='' OR r.kind=$9)
+ ORDER BY r.created_at DESC,r.id::text DESC LIMIT $8`, pc.t, plan, active, activeRunStates, afterAt, afterID, hidden, limit+1, kind)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the runs")
 		return
@@ -739,7 +754,7 @@ func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var s RunSummary
 		if err := rows.Scan(&s.ID, &s.PlanID, &s.PlanName, &s.PlanVersion, &s.State, &s.Mode, &s.Environment, &s.Reason, &s.BreakGlass, &s.StartedBy, &s.CreatedAt, &s.StartedAt,
-			&s.FinishedAt, &s.Steps, &s.Done); err != nil {
+			&s.FinishedAt, &s.Kind, &s.Steps, &s.Done); err != nil {
 			platform.Error(w, 500, "Could not load the runs")
 			return
 		}
@@ -754,7 +769,7 @@ func (m *Module) listRuns(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the runs")
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"runs": out, "next": next, "canRun": m.may(r, RightRun)})
+	platform.JSON(w, 200, map[string]any{"runs": out, "next": next, "canRun": m.may(r, RightRun), "canDrill": m.may(r, RightDrill)})
 }
 
 // hiddenRefs are the references of the tenant's runs the person may not
@@ -787,12 +802,14 @@ var errHidden = errors.New("hidden")
 // events, where it stands and its times against the objectives.
 func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, id string) (Run, error) {
 	var run Run
-	var raw, vals []byte
+	var raw, vals, leftovers []byte
 	var refs []string
 	err := m.DB.QueryRow(ctx, `SELECT id::text,plan_id::text,plan_name,plan_version,state,mode,environment,reason,break_glass,started_by,created_at,started_at,finished_at,
- definition,vals,refs,outcome,COALESCE(approval_id::text,''),version FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, pc.t, id).Scan(
+ definition,vals,refs,outcome,COALESCE(approval_id::text,''),version,kind,cleanup,leftovers,
+ COALESCE((SELECT g.name FROM recovery_drill_targets g WHERE g.tenant_id=recovery_runs.tenant_id AND g.id=recovery_runs.drill_target),'')
+ FROM recovery_runs WHERE tenant_id=$1 AND id::text=$2`, pc.t, id).Scan(
 		&run.ID, &run.PlanID, &run.PlanName, &run.PlanVersion, &run.State, &run.Mode, &run.Environment, &run.Reason, &run.BreakGlass, &run.StartedBy, &run.CreatedAt,
-		&run.StartedAt, &run.FinishedAt, &raw, &vals, &refs, &run.Outcome, &run.ApprovalID, &run.Version)
+		&run.StartedAt, &run.FinishedAt, &raw, &vals, &refs, &run.Outcome, &run.ApprovalID, &run.Version, &run.Kind, &run.Cleanup, &leftovers, &run.DrillTarget)
 	if err != nil {
 		return run, err
 	}
@@ -809,7 +826,11 @@ func (m *Module) loadRun(ctx context.Context, r *http.Request, pc planContext, i
 	if err != nil {
 		return run, err
 	}
-	run.CanAct = m.may(r, RightRun)
+	run.CanAct = m.mayWork(r, run.Kind)
+	if run.Kind == kindDrill {
+		_ = json.Unmarshal(leftovers, &run.Leftovers)
+		run.Results = m.drillResultsOf(ctx, pc.t, id)
+	}
 	steps := map[string]placed{}
 	for _, p := range d.steps() {
 		steps[p.Step.ID] = p
@@ -1067,8 +1088,8 @@ func (m *Module) lockRun(w http.ResponseWriter, r *http.Request, pc planContext,
 		return fail(500, "Could not change the run")
 	case !pc.rs.visibleRefs(refsFrom(run.Refs)):
 		return fail(404, runNotFound)
-	case needAct && !m.may(r, RightRun):
-		return fail(403, "Working recovery runs needs the Recovery run right")
+	case needAct && !m.mayWork(r, run.Kind):
+		return fail(403, "Working recovery runs needs the Recovery run right; drills need the Recovery drill right")
 	}
 	return tx, run, true
 }
@@ -1124,7 +1145,7 @@ func (m *Module) resumeRun(w http.ResponseWriter, r *http.Request) {
 // runTransition pauses or resumes a run. The run's mode (forward or
 // rollback) is stored on it, so resuming goes on in the same mode.
 func (m *Module) runTransition(w http.ResponseWriter, r *http.Request, from []string, to, action, message string) {
-	if !m.may(r, RightRun) {
+	if !m.may(r, RightRun, RightDrill) {
 		platform.Error(w, 403, "Working recovery runs needs the Recovery run right")
 		return
 	}
@@ -1176,7 +1197,7 @@ func busySteps(list []*stepRow) []string {
 }
 
 func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightRun) {
+	if !m.may(r, RightRun, RightDrill) {
 		platform.Error(w, 403, "Working recovery runs needs the Recovery run right")
 		return
 	}
@@ -1249,7 +1270,7 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 			report.Stopped = append(report.Stopped, StepNote{s.ID, s.Title, "Started work earlier that could not be stopped; it may still be running"})
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$3,finished_at=$4,outcome=$5 WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID, runCancelled, now, "Cancelled by "+pc.u.Username+": "+in.Reason); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state=$3,finished_at=$4,outcome=$5,cleanup=CASE WHEN kind='drill' THEN 'pending' ELSE cleanup END WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID, runCancelled, now, "Cancelled by "+pc.u.Username+": "+in.Reason); err != nil {
 		platform.Error(w, 500, "Could not cancel the run")
 		return
 	}
@@ -1269,11 +1290,15 @@ func (m *Module) cancelRun(w http.ResponseWriter, r *http.Request) {
 		m.CancelRunApproval(ctx, run.ID)
 	}
 	m.notify(ctx, pc.t, Notice{Type: "recovery.run.finished", Title: "A recovery run was cancelled", Body: "Open the run to see what finished", RunID: run.ID})
+	if run.Kind == kindDrill {
+		m.drillFinished(ctx, pc.t, run.ID, runCancelled)
+		m.wakeEngine()
+	}
 	platform.JSON(w, 200, report)
 }
 
 func (m *Module) rollbackRun(w http.ResponseWriter, r *http.Request) {
-	if !m.may(r, RightRun) {
+	if !m.may(r, RightRun, RightDrill) {
 		platform.Error(w, 403, "Working recovery runs needs the Recovery run right")
 		return
 	}
@@ -1334,7 +1359,7 @@ func (m *Module) rollbackRun(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not roll back the run")
 		return
 	}
-	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state='running',mode='rollback',finished_at=NULL WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE recovery_runs SET state='running',mode='rollback',finished_at=NULL,cleanup=CASE WHEN kind='drill' THEN '' ELSE cleanup END WHERE tenant_id=$1 AND id::text=$2`, pc.t, run.ID); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			platform.Error(w, 409, "Another run of this plan is active; it must end before this one rolls back")
@@ -1407,7 +1432,7 @@ func (m *Module) completeStep(w http.ResponseWriter, r *http.Request) {
 	case s.Type != StepManual || row.State != stWaiting:
 		platform.Error(w, 409, "This step does not wait for a person")
 		return
-	case !mayComplete(isAdmin(r), m.may(r, RightRun), pc.u.Username, owner):
+	case !mayComplete(isAdmin(r), m.mayWork(r, run.Kind), pc.u.Username, owner):
 		if owner != "" {
 			platform.Error(w, 403, "Only "+owner+" or an administrator completes this step")
 		} else {
@@ -1468,7 +1493,7 @@ func (m *Module) mayPassGate(r *http.Request, run runRow) (bool, string) {
 
 // stepChoice skips, retries or decides about one step.
 func (m *Module) stepChoice(w http.ResponseWriter, r *http.Request, kind string) {
-	if !m.may(r, RightRun) {
+	if !m.may(r, RightRun, RightDrill) {
 		platform.Error(w, 403, "Working recovery runs needs the Recovery run right")
 		return
 	}

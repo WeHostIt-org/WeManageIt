@@ -333,6 +333,7 @@ var eventSections = map[string]string{
 	"alert.notify_source":             "notifications/sources",
 	"alert.recovery_rpo_breach":       "backup-recovery/recovery-objectives",
 	"alert.recovery_untested":         "backup-recovery/recovery-objectives",
+	"alert.recovery_drill_failed":     "backup-recovery/recovery-drills",
 	"update.available":                "infrastructure/image-updates",
 	"firewall.report":                 "security-access/firewall",
 }
@@ -518,6 +519,7 @@ var pageSections = map[string]string{
 	"Recovery objectives":  "backup-recovery/recovery-objectives",
 	"Recovery plans":       "backup-recovery/recovery-plans",
 	"Recovery runs":        "backup-recovery/recovery-runs",
+	"Recovery drills":      "backup-recovery/recovery-drills",
 	"Remote connections":   "remote-access/remote-connections",
 }
 

@@ -111,7 +111,9 @@ func TestApprovalStepsCannotBePassedByTheStarter(t *testing.T) {
 func TestARetriedRestoreRestoresTheBackupChosenAtStart(t *testing.T) {
 	r := newRunFixture(t)
 	snap := "snap-1"
-	r.m.Snapshot = func(context.Context, platform.User, string) (string, string, error) { return snap, "Snapshot " + snap, nil }
+	r.m.Snapshot = func(context.Context, platform.User, string) (string, string, error) {
+		return snap, "Snapshot " + snap, nil
+	}
 	d := Definition{Stages: []Stage{{ID: "s1", Name: "One", Steps: []Step{
 		{ID: "restore", Type: StepRestore, Title: "Restore alpha", Service: "server:" + srvA, Target: srvA, Backup: policyFor(srvA), RestoreMode: RestoreReplace}}}}}
 	plan := r.publish("Shop", d)

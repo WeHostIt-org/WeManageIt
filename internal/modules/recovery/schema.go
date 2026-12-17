@@ -226,12 +226,83 @@ CREATE TRIGGER recovery_plan_versions_fixed BEFORE UPDATE OR DELETE ON recovery_
 CREATE TRIGGER recovery_plan_versions_no_truncate BEFORE TRUNCATE ON recovery_plan_versions FOR EACH STATEMENT EXECUTE FUNCTION recovery_plan_versions_fixed();
 INSERT INTO module_migrations VALUES('recovery',3);`
 
+// schemaV4 is phase RO4: drills. A drill is a run of kind drill against a
+// drill target, a Server set apart for rehearsals; it records the target
+// and its isolation, is cleaned up when it ends (leftovers are kept as
+// text), and its measured times are kept per service with how they were
+// measured. Schedules start drills as a named person.
+const schemaV4 = `
+ALTER TABLE recovery_settings ADD COLUMN drill_tag text NOT NULL DEFAULT 'recovery-drill' CHECK(length(drill_tag) BETWEEN 1 AND 100),
+ ADD COLUMN max_drill_minutes integer NOT NULL DEFAULT 240 CHECK(max_drill_minutes BETWEEN 10 AND 2880),
+ ADD COLUMN notify_drills boolean NOT NULL DEFAULT true;
+CREATE TABLE recovery_drill_targets(
+ id uuid PRIMARY KEY,
+ ` + tenantColumn + `,
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 100),
+ server_id text NOT NULL,
+ enabled boolean NOT NULL DEFAULT true,
+ created_by text NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ version integer NOT NULL DEFAULT 1,
+ UNIQUE(tenant_id,id),
+ UNIQUE(tenant_id,name));
+CREATE TABLE recovery_drill_schedules(
+ id uuid PRIMARY KEY,
+ ` + tenantColumn + `,
+ plan_id uuid NOT NULL,
+ target_id uuid NOT NULL,
+ environment text NOT NULL DEFAULT '',
+ every_days integer NOT NULL CHECK(every_days BETWEEN 1 AND 366),
+ next_at timestamptz NOT NULL,
+ enabled boolean NOT NULL DEFAULT true,
+ paused_reason text NOT NULL DEFAULT '',
+ run_as text NOT NULL,
+ run_as_id text NOT NULL,
+ run_as_role text NOT NULL,
+ last_run uuid,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_by text NOT NULL DEFAULT '',
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ version integer NOT NULL DEFAULT 1,
+ UNIQUE(tenant_id,id),
+ FOREIGN KEY(tenant_id,target_id) REFERENCES recovery_drill_targets(tenant_id,id));
+CREATE INDEX recovery_drill_schedules_due ON recovery_drill_schedules(tenant_id,next_at) WHERE enabled;
+ALTER TABLE recovery_runs ADD COLUMN kind text NOT NULL DEFAULT 'live' CHECK(kind IN ('live','drill')),
+ ADD COLUMN drill_target uuid,
+ ADD COLUMN drill_server text NOT NULL DEFAULT '',
+ ADD COLUMN schedule_id uuid,
+ ADD COLUMN cleanup text NOT NULL DEFAULT '' CHECK(cleanup IN ('','pending','cleaned','leftovers')),
+ ADD COLUMN leftovers jsonb NOT NULL DEFAULT '[]';
+CREATE UNIQUE INDEX recovery_runs_one_drill ON recovery_runs(tenant_id,drill_target) WHERE kind='drill' AND state IN ('approval','running','paused','attention');
+CREATE INDEX recovery_runs_cleanup ON recovery_runs(tenant_id,updated_at) WHERE cleanup='pending';
+ALTER TABLE recovery_run_steps ADD COLUMN snapshot_at timestamptz,
+ ADD COLUMN cleaned boolean NOT NULL DEFAULT false;
+CREATE TABLE recovery_drill_results(
+ ` + tenantColumn + `,
+ run_id uuid NOT NULL,
+ service text NOT NULL,
+ name text NOT NULL DEFAULT '',
+ counted boolean NOT NULL,
+ why text NOT NULL DEFAULT '',
+ rto_minutes integer NOT NULL DEFAULT 0,
+ rto_seconds bigint,
+ rpo_minutes integer NOT NULL DEFAULT 0,
+ rpo_seconds bigint,
+ method text NOT NULL,
+ at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(tenant_id,run_id,service),
+ FOREIGN KEY(tenant_id,run_id) REFERENCES recovery_runs(tenant_id,id));
+INSERT INTO module_migrations VALUES('recovery',4);`
+
 // tables are Recovery's tables, each tenant-owned (tenancy.Registry).
 var tables = []string{"recovery_settings", "recovery_objectives", "recovery_facts", "recovery_plans", "recovery_plan_versions",
-	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts"}
+	"recovery_runs", "recovery_run_steps", "recovery_run_events", "recovery_run_starts",
+	"recovery_drill_targets", "recovery_drill_schedules", "recovery_drill_results"}
 
 // migrations are applied in order; the index is the version minus one.
-var migrations = []string{schemaV1, schemaV2, schemaV3}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4}
 
 // migrate applies Recovery's migrations under its advisory lock and gives
 // each table its tenant policies (tenancy.Own).
