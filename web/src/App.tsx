@@ -10,6 +10,8 @@ import {
 } from "react";
 import { RouteLoading, TopProgress } from "./components/TopProgress";
 import {
+  Bot,
+  FlaskConical,
   Building2,
   GitBranch,
   Workflow,
@@ -456,7 +458,13 @@ const SecretBackends = lazy(
 );
 const StoragePage = lazy(() => import("./modules/connections/Storage"));
 const DataTables = lazy(() => import("./modules/connections/DataTables"));
-const AIUsage = lazy(() => import("./modules/flows/AIUsage"));
+const AIOverview = lazy(() => import("./modules/ai/AIOverview"));
+const MyAI = lazy(() => import("./modules/ai/MyAI"));
+const AIProviders = lazy(() => import("./modules/ai/AIProviders"));
+const AIPolicy = lazy(() => import("./modules/ai/AIPolicy"));
+const AIPermissions = lazy(() => import("./modules/ai/AIPermissions"));
+const AIUsagePage = lazy(() => import("./modules/ai/AIUsagePage"));
+const AIEvaluations = lazy(() => import("./modules/ai/AIEvaluations"));
 const Pipelines = lazy(() => import("./modules/connections/Pipelines"));
 const Schedules = lazy(() => import("./modules/schedules/Schedules"));
 const Approvals = lazy(() => import("./modules/approvals/Approvals"));
@@ -2146,6 +2154,21 @@ export default function App() {
           ["HTTP routes", Globe],
         ] as [Page, typeof Server][])
       : []),
+    // Artificial Intelligence (docs/AI.md): everyone sees what AI may do for
+    // them and keeps their own keys; administrators set the policy.
+    ["AI overview", Sparkles],
+    ["My AI", Bot],
+    ["AI providers", KeyRound],
+    ["AI permissions", ShieldCheck],
+    ...(admin
+      ? [["AI policy", SlidersHorizontal] as [Page, typeof Server]]
+      : []),
+    ...(admin || automation.length > 0
+      ? ([
+          ["AI usage", Gauge],
+          ["AI evaluations", FlaskConical],
+        ] as [Page, typeof Server][])
+      : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
     ...(admin || automation.length > 0
@@ -2154,7 +2177,6 @@ export default function App() {
           ["Connections", Plug],
           ["Storage", Archive],
           ["Data tables", Table2],
-          ["AI usage", Sparkles],
           ["Pipelines", GitFork],
           ["Folders", FolderTree],
           ["Trash", Trash2],
@@ -2776,8 +2798,16 @@ export default function App() {
                 {page === "Data tables" && workspace && (
                   <DataTables workspace={workspace} />
                 )}
-                {page === "AI usage" && workspace && (
-                  <AIUsage workspace={workspace} />
+                {page === "AI overview" && <AIOverview onOpen={go} />}
+                {page === "My AI" && <MyAI />}
+                {page === "AI providers" && <AIProviders admin={admin} />}
+                {page === "AI policy" && admin && <AIPolicy />}
+                {page === "AI permissions" && <AIPermissions admin={admin} />}
+                {page === "AI usage" && (
+                  <AIUsagePage workspace={workspace} admin={admin} />
+                )}
+                {page === "AI evaluations" && (
+                  <AIEvaluations workspace={workspace} />
                 )}
                 {page === "Connections" && workspace && (
                   <Connections workspace={workspace} />

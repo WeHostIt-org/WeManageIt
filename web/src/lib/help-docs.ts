@@ -16,6 +16,7 @@ export const helpTopics = {
   aci: { file: "AZURE-CONTAINERS.md" },
   actions: { file: "ACTIONS.md" },
   agents: { file: "AGENT-SETUP.md" },
+  ai: { file: "AI.md" },
   alerts: { file: "ALERTS.md" },
   api: { file: "API-INTEGRATION.md" },
   approvals: { file: "APPROVALS.md" },

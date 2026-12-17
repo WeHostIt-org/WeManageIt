@@ -1,0 +1,158 @@
+import { assert, test } from "../observe/lib/testing";
+import { runState } from "./AIEvaluations";
+import {
+  badPattern,
+  compact,
+  effectsFor,
+  keyState,
+  nextEffect,
+  parsePatterns,
+  providerState,
+  ruleKey,
+  usd,
+  type KeyInfo,
+  type Provider,
+} from "./model";
+import {
+  adminPages,
+  areaIds,
+  navTitle,
+  pageAreas,
+  pageKeywords,
+  type Page,
+} from "../../lib/workspaces";
+import { pageModules } from "../../lib/edition";
+
+const aiPages: Page[] = [
+  "AI overview",
+  "My AI",
+  "AI providers",
+  "AI policy",
+  "AI permissions",
+  "AI usage",
+  "AI evaluations",
+];
+
+test("AI pages live in the Artificial intelligence workspace", () => {
+  assert.equal(areaIds["Artificial intelligence"], "ai");
+  for (const p of aiPages) {
+    assert.equal(
+      pageAreas[p as Exclude<Page, "Settings">],
+      "Artificial intelligence",
+    );
+    assert.ok(pageModules[p as Exclude<Page, "Settings">], p + " has a module");
+    assert.ok(pageKeywords[p]?.length, p + " has search words");
+    // Everyone opens them; the pages show what each person may do.
+    assert.ok(!adminPages.includes(p));
+  }
+  assert.equal(navTitle("AI overview"), "Overview");
+  assert.equal(navTitle("My AI"), "My AI");
+});
+
+test("a person's own rules only narrow", () => {
+  assert.deepEqual(effectsFor("user"), ["inherit", "deny"]);
+  assert.deepEqual(effectsFor("group"), ["inherit", "allow", "deny"]);
+  assert.equal(nextEffect("user", "inherit"), "deny");
+  assert.equal(nextEffect("user", "deny"), "inherit");
+  assert.equal(nextEffect("instance", "inherit"), "allow");
+  assert.equal(nextEffect("instance", "allow"), "deny");
+  assert.equal(nextEffect("instance", "deny"), "inherit");
+});
+
+test("rule keys name node, capability and item", () => {
+  assert.equal(
+    ruleKey({ node: "infrastructure", capability: "logs" }),
+    "infrastructure|logs||",
+  );
+  assert.equal(
+    ruleKey({
+      node: "a/b",
+      capability: "logs",
+      itemKind: "server",
+      itemId: "x",
+    }),
+    "a/b|logs|server|x",
+  );
+});
+
+const provider = (p: Partial<Provider>): Provider => ({
+  name: "ai_ollama",
+  title: "Ollama",
+  adapter: "openai",
+  chat: true,
+  embeddings: true,
+  locality: "local",
+  localCapable: true,
+  endpoint: "http://ollama:11434/v1",
+  suggestedModels: [],
+  enabledForMe: false,
+  userKeys: 0,
+  ...p,
+});
+
+test("provider state says why in words", () => {
+  assert.equal(
+    providerState(provider({ enabledForMe: true })).text,
+    "Ready, Local",
+  );
+  assert.equal(
+    providerState(
+      provider({
+        locality: "cloud",
+        policy: {
+          provider: "ai_openai",
+          cloudMode: "none",
+          groups: [],
+          keyMode: "per_user",
+          endpoint: "",
+          endpointLocal: false,
+          redaction: null,
+          models: [],
+          defaultModel: "",
+          version: 1,
+        },
+      }),
+    ).text,
+    "Cloud Use Off",
+  );
+  assert.equal(providerState(provider({})).text, "Not Available To You");
+});
+
+test("key state never needs the key", () => {
+  const k: KeyInfo = {
+    id: "1",
+    scope: "user",
+    provider: "ai_ollama",
+    createdAt: "2026-12-01T00:00:00Z",
+    rotatedAt: null,
+    testedAt: null,
+    testOk: null,
+    testMessage: "",
+    stale: false,
+  };
+  assert.equal(keyState(k).text, "Not Tested");
+  assert.equal(keyState({ ...k, testOk: true }).text, "Works");
+  assert.equal(keyState({ ...k, testOk: false }).tone, "bad");
+  assert.equal(keyState({ ...k, testOk: true, stale: true }).tone, "warn");
+});
+
+test("redaction patterns are checked before saving", () => {
+  assert.deepEqual(parsePatterns(" a \n\n b\n"), ["a", "b"]);
+  assert.equal(badPattern(["ok", "(broken"]), "(broken");
+  assert.equal(badPattern(["^acct-[0-9]+$"]), "");
+});
+
+test("numbers read briefly", () => {
+  assert.equal(compact(1234), "1.2K");
+  assert.equal(compact(25000000), "25M");
+  assert.equal(usd(3.5), "$3.50");
+});
+
+test("evaluation runs read in words", () => {
+  assert.equal(runState(undefined).text, "Never Run");
+  const run = { state: "done", startedAt: "", total: 4, passed: 4, score: 1 };
+  assert.equal(runState(run).text, "All 4 Passed");
+  assert.equal(runState({ ...run, passed: 3 }).tone, "warn");
+  assert.equal(runState({ ...run, state: "failed" }).tone, "bad");
+  assert.equal(runState({ ...run, state: "cancelled" }).text, "Cancelled");
+});

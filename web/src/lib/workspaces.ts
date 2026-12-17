@@ -13,6 +13,7 @@ export const workspaceAreas = [
   "Incidents",
   "Notifications",
   "Observe",
+  "Artificial intelligence",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -33,6 +34,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Incidents: "incidents",
   Notifications: "notifications",
   Observe: "observe",
+  "Artificial intelligence": "ai",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -108,7 +110,6 @@ export const pageAreas = {
   Connections: "Automation",
   Storage: "Automation",
   "Data tables": "Automation",
-  "AI usage": "Automation",
   Pipelines: "Automation",
   Dependencies: "Automation",
   Schedules: "Automation",
@@ -213,6 +214,15 @@ export const pageAreas = {
   Correlations: "Observe",
   Snapshots: "Observe",
   "Grafana migration": "Observe",
+  // Artificial Intelligence (docs/AI.md). AI usage and AI evaluations moved
+  // here from Automation; their old links still open them.
+  "AI overview": "Artificial intelligence",
+  "My AI": "Artificial intelligence",
+  "AI providers": "Artificial intelligence",
+  "AI permissions": "Artificial intelligence",
+  "AI policy": "Artificial intelligence",
+  "AI usage": "Artificial intelligence",
+  "AI evaluations": "Artificial intelligence",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
 
@@ -258,6 +268,12 @@ const navNames: Partial<Record<Page, string>> = {
   "Notification events": "Events",
   "Notification add-ons": "Add-Ons",
   "Notification settings": "Settings",
+  "AI overview": "Overview",
+  "AI providers": "Providers",
+  "AI permissions": "Permissions",
+  "AI policy": "Policy",
+  "AI usage": "Usage",
+  "AI evaluations": "Evaluations",
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
@@ -321,6 +337,13 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "shared queries",
   ],
   Overview: ["home", "summary", "health"],
+  "AI overview": ["artificial intelligence", "llm", "assistant", "kill switch"],
+  "My AI": ["api key", "provider key", "own key", "default model"],
+  "AI providers": ["ollama", "anthropic", "openai", "gemini", "models", "llm"],
+  "AI policy": ["kill switch", "redaction", "cloud ai", "local only"],
+  "AI permissions": ["ai access", "capabilities", "presets", "what ai may do"],
+  "AI usage": ["tokens", "ai cost", "ai limits", "model prices"],
+  "AI evaluations": ["evals", "test cases", "ai judge"],
   Search: ["find", "query", "logs", "everything"],
   Resources: ["catalog", "tags", "inventory"],
   Activity: ["audit", "history", "trail", "events"],

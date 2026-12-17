@@ -118,7 +118,7 @@ export default function AIUsage({ workspace }: { workspace: Workspace }) {
     <section className="page ai-usage">
       <SectionTitle
         helpDoc="flows.ai"
-        eyebrow="Flows"
+        eyebrow="Artificial Intelligence"
         title="AI Usage"
         description={`What Flows' AI nodes in ${workspace.name} used in ${monthName(month)}, against this workspace's monthly limits.`}
         action={
