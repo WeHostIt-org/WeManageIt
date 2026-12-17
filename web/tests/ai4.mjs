@@ -161,7 +161,7 @@ try {
   await page.getByRole("heading", { name: "AI Policy" }).waitFor();
   await page.getByLabel("Offer Help With AI on errors and failed runs").check();
   await page.getByRole("button", { name: "Save Policy" }).click();
-  await expect(page.getByRole("status")).toContainText("Policy saved.");
+  await expect(page.getByText("Policy saved.")).toBeVisible();
   await shoot(page, "ai-policy-help");
 
   // The button on the failed run; the preview sends nothing.
