@@ -190,6 +190,8 @@ var pages = []Node{
 	{"observe/snapshots", "Snapshots"},
 	{"observe/grafana-migration", "Grafana migration"},
 	{"remote-access/remote-connections", "Remote connections"},
+	{"remote-access/remote-sessions", "Remote sessions"},
+	{"remote-access/session-recordings", "Session recordings"},
 	{"docs/spaces", "Spaces"},
 	{"docs/docs-search", "Docs search"},
 	{"docs/docs-trash", "Docs trash"},

@@ -518,6 +518,8 @@ var pageSections = map[string]string{
 	"Recovery objectives":  "backup-recovery/recovery-objectives",
 	"Recovery plans":       "backup-recovery/recovery-plans",
 	"Remote connections":   "remote-access/remote-connections",
+	"Remote sessions":      "remote-access/remote-sessions",
+	"Session recordings":   "remote-access/session-recordings",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

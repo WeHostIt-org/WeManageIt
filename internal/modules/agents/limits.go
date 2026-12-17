@@ -77,7 +77,11 @@ type transportLimits struct {
 func (m *Module) limits() *transportLimits {
 	m.transportOnce.Do(func() {
 		if m.transport == nil {
-			m.transport = &transportLimits{checkins: newLimiter(checkinsPerMinute, time.Minute), bodies: make(chan struct{}, largeBodies), polls: map[string]int{}}
+			perMinute := checkinsPerMinute
+			if m.CheckinsPerMinute > 0 {
+				perMinute = m.CheckinsPerMinute
+			}
+			m.transport = &transportLimits{checkins: newLimiter(perMinute, time.Minute), bodies: make(chan struct{}, largeBodies), polls: map[string]int{}}
 		}
 	})
 	return m.transport

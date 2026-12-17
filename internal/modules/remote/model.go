@@ -41,7 +41,10 @@ type Connection struct {
 	CredentialName string   `json:"credentialName,omitempty"`
 	Tags           []string `json:"tags"`
 	Description    string   `json:"description,omitempty"`
-	Favourite      bool     `json:"favourite"`
+	// Recording is required when the connection must be recorded whatever
+	// the recording settings say; empty follows the settings.
+	Recording string `json:"recording,omitempty"`
+	Favourite bool   `json:"favourite"`
 	// Launchable says this version can launch the protocol; Reason says
 	// why not.
 	// Jump says whether the server's agent allows jumps to hosts behind
@@ -85,6 +88,8 @@ type ConnectionInput struct {
 	Credential    string   `json:"credential"`
 	Tags          []string `json:"tags"`
 	Description   string   `json:"description"`
+	// Recording is required, or empty to follow the recording settings.
+	Recording string `json:"recording"`
 }
 
 // FolderInput saves a folder.
@@ -213,6 +218,10 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 	}
 	if in.Port < 1 || in.Port > 65535 {
 		return errors.New("Use a port from 1 to 65535")
+	}
+	in.Recording = strings.TrimSpace(in.Recording)
+	if in.Recording != "" && in.Recording != "required" {
+		return errors.New("Choose whether the connection must be recorded")
 	}
 	tags, err := cleanTags(in.Tags)
 	if err != nil {
@@ -349,7 +358,7 @@ func ancestors(folders map[string]Folder, id string) []string {
 }
 
 const connectionColumns = `c.id::text,c.name,COALESCE(c.folder_id::text,''),c.protocol,c.environment_id,c.host,c.port,c.login,c.workspace_id,c.credential_id,
- COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.created_by,c.created_at,c.updated_at`
+ COALESCE((SELECT r.name FROM connection_resources r WHERE r.id::text=c.credential_id AND r.workspace_id::text=c.workspace_id%s),''),c.tags,c.description,c.recording,c.created_by,c.created_at,c.updated_at`
 
 // columns are connectionColumns, with the Credential's name looked up in
 // the connection's own tenant.
@@ -365,7 +374,7 @@ func scanConnection(row pgx.Row) (Connection, error) {
 	var c Connection
 	var created, updated time.Time
 	err := row.Scan(&c.ID, &c.Name, &c.FolderID, &c.Protocol, &c.EnvironmentID, &c.Host, &c.Port, &c.Login, &c.Workspace, &c.Credential,
-		&c.CredentialName, &c.Tags, &c.Description, &c.CreatedBy, &created, &updated)
+		&c.CredentialName, &c.Tags, &c.Description, &c.Recording, &c.CreatedBy, &created, &updated)
 	c.Source, c.CreatedAt, c.UpdatedAt = "saved", &created, &updated
 	return c, err
 }

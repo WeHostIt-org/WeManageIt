@@ -13262,7 +13262,7 @@ class Operations:
     def read_live_blocks(self, body: Any) -> Any:
         """Read live blocks.
 
-        At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. Answers are kept 30 seconds per person. Nothing is stored with the page. Live blocks never appear on public sites.
+        At most 20 blocks (kind asset, monitor, slo, runbook, action, flow or recovery-plan, and the item's ID). Each is read through Core's API as the caller, with their rights, and only a few fields are kept: never a secret, a script, a spec or inputs. An item the caller may not see, that does not exist or that failed to read answers the same: available false and nothing else. run is offered only when the caller may run the item. Answers are kept 30 seconds per person (at most 200, the oldest going first) for browser sessions only; API keys and run tokens read afresh each time. 60 requests a minute a person (429). Nothing is stored with the page. Live blocks never appear on public sites.
 
         ``POST /api/docs/live`` · requires any role.
         Body schema: ``DocsLiveInput`` in the OpenAPI contract.
@@ -13272,7 +13272,7 @@ class Operations:
     def run_live_block_s_item(self, body: Any) -> Any:
         """Run a live block's item.
 
-        Runbooks, Actions and Flows. confirm must be true and version must be the version the caller was shown (the Runbook's published version, the Action's or Flow's current version): 409 when it changed. Runs through the item's own run endpoint as the caller, so its rights, Approvals and change calendar apply; a page never supplies inputs. status and result are that endpoint's answer. 404 when the caller may not run it. Audited.
+        Runbooks, Actions and Flows, from a page the caller may read that holds the block (page, 404 otherwise). confirm must be true and version must be the version the caller was shown (the Runbook's published version, the Action's or Flow's current version): 409 when it changed, and the Runbook run names it too. An Action run's source is docs:<page>. 10 runs a minute a person (429). A step-up the run needs is answered as 403 with stepUp, as for any request. Runs through the item's own run endpoint as the caller, so its rights, Approvals and change calendar apply; a page never supplies inputs. status and result are that endpoint's answer. 404 when the caller may not run it. Audited.
 
         ``POST /api/docs/live/run`` · requires any role.
         Body schema: ``DocsLiveRun`` in the OpenAPI contract.
@@ -13282,7 +13282,7 @@ class Operations:
     def create_runbook_from_docs_page(self, id: str, body: Any) -> Any:
         """Create a Runbook from a Docs page.
 
-        Read access to the page. Makes a Runbook draft through the Runbooks API as the caller (workspace developers): headings start sections, list items become instructions, task items checks with Done and Not Done, and text under a heading with no list one instruction. workspaceId empty means the default workspace; name defaults to the page title. 400 when the page has no steps. Audited.
+        Read access to the page. Makes a Runbook draft through the Runbooks API as the caller (workspace developers): headings start sections, list items become steps (task items Checks with Done and Not Done) holding all the text up to the next item or heading, text under a heading before any item one step, and text before any heading an Overview step; nothing is dropped, and what does not fit a Runbook (100 steps, 16 KiB a step, 256 KiB in all, 120-byte titles) is cut on character boundaries and listed in cut. workspaceId empty means the default workspace; name defaults to the page title. 400 when the page has no steps. Audited.
 
         ``POST /api/docs/pages/{id}/runbook`` · requires any role.
         Body schema: ``DocsRunbookFromPage`` in the OpenAPI contract.
@@ -13554,7 +13554,7 @@ class Operations:
     def start_runbook_run(self, id: str, body: Any) -> Any:
         """Start a Runbook run.
 
-        Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). 409 when nothing is published or the change calendar freezes it.
+        Workspace operators. title (defaults to the Runbook, subject and incident), subjectKind environment or stack with subjectId (readable to you), incident (ID or number, readable to you). draft=true test-runs the draft (developers; never attached to an incident). version is the published version the caller confirmed: 409 when another is published now (0 or absent runs the current one). 409 when nothing is published or the change calendar freezes it.
 
         ``POST /api/runbooks/{id}/runs`` · requires any role.
         Body schema: ``RunbookStart`` in the OpenAPI contract.
@@ -20098,3 +20098,115 @@ class Operations:
         ``DELETE /api/remote/access/{id}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/remote/access/{id}", {"id": id}), None, None)
+
+    def list_remote_sessions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List remote sessions.
+
+        Remote Access sessions, newest first: every launched connection, and other terminals that were recorded. Administrators see all; anyone else their own and those they hold Watch access to. state live or ended filters; before (RFC 3339) and limit (1–500, default 100) page. recordingId shows only to people who may watch it. Lists the open sessions of every Core sharing the database; one another Core runs has elsewhere set, its replica and a note, and cannot be watched or ended here.
+
+        ``GET /api/remote/sessions`` · requires any role.
+        """
+        return self.call("GET", "/api/remote/sessions", query, None)
+
+    def end_remote_session(self, id: str, body: Any) -> Any:
+        """End a remote session.
+
+        Administrators by their own role. Ends the live session now, with the reason in its record and audit (remote.session.terminate). 409 once it has ended.
+
+        ``POST /api/remote/sessions/{id}/terminate`` · requires administrator.
+        Body schema: ``RemoteTerminateInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/remote/sessions/{id}/terminate", {"id": id}), None, body)
+
+    def list_session_recordings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List session recordings.
+
+        The recordings the caller may watch: administrators all, anyone else those their Watch access or an active share covers. q matches the connection, target or person; before and limit page.
+
+        ``GET /api/remote/recordings`` · requires any role.
+        """
+        return self.call("GET", "/api/remote/recordings", query, None)
+
+    def read_session_recording_s_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a session recording's details.
+
+        404, as for one that does not exist, to anyone who may not watch it.
+
+        ``GET /api/remote/recordings/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/remote/recordings/{id}", {"id": id}), query, None)
+
+    def remove_session_recording(self, id: str) -> Any:
+        """Remove a session recording.
+
+        Administrators by their own role. 409 while it is recording or on legal hold. Audited as remote.recording.delete with the chain's last MAC.
+
+        ``DELETE /api/remote/recordings/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/recordings/{id}", {"id": id}), None, None)
+
+    def check_session_recording_s_integrity(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a session recording's integrity.
+
+        Opens and reads every chunk and walks the hash chain, which also binds the session's person, connection, target and start time, then compares the audit trail's start and end entries. status is verified, unverified (still open, or left open by a stopped Core) or mismatch.
+
+        ``GET /api/remote/recordings/{id}/verify`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/remote/recordings/{id}/verify", {"id": id}), query, None)
+
+    def place_or_clear_legal_hold(self, id: str, body: Any) -> Any:
+        """Place or clear a legal hold.
+
+        A held recording outlives retention and cannot be removed. A reason is required to place one. Audited as remote.recording.hold.
+
+        ``PUT /api/remote/recordings/{id}/hold`` · requires administrator.
+        Body schema: ``RemoteHoldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/remote/recordings/{id}/hold", {"id": id}), None, body)
+
+    def list_session_recording_s_shares(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a session recording's shares.
+
+        Active shares only.
+
+        ``GET /api/remote/recordings/{id}/shares`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/remote/recordings/{id}/shares", {"id": id}), query, None)
+
+    def share_session_recording(self, id: str, body: Any) -> Any:
+        """Share a session recording.
+
+        Lets one person watch it for 1–168 hours through its link, without Watch access. Audited as remote.recording.share.
+
+        ``POST /api/remote/recordings/{id}/shares`` · requires administrator.
+        Body schema: ``RemoteShareInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/remote/recordings/{id}/shares", {"id": id}), None, body)
+
+    def stop_sharing_session_recording(self, id: str, share: str) -> Any:
+        """Stop sharing a session recording.
+
+        Audited as remote.recording.unshare.
+
+        ``DELETE /api/remote/recordings/{id}/shares/{share}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/recordings/{id}/shares/{share}", {"id": id, "share": share}), None, None)
+
+    def read_recording_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the recording settings.
+
+        Administrators by their own role.
+
+        ``GET /api/remote/recording-settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/recording-settings", query, None)
+
+    def save_recording_settings(self, body: Any) -> Any:
+        """Save the recording settings.
+
+        mode off, on or required (a session that cannot be recorded is refused, one whose recording stops ends); allTerminals applies it to every terminal; recordInput stores typed input (off by default: it can hold passwords); retentionDays 1–3650, maxSizeMb 1–1024, maxHours 1–72, storageGb 1–4096. Audited as remote.recording.settings.
+
+        ``PUT /api/remote/recording-settings`` · requires administrator.
+        Body schema: ``RemoteRecordingSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/remote/recording-settings", None, body)

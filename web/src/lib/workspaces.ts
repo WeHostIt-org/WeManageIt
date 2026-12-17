@@ -223,6 +223,8 @@ export const pageAreas = {
   Snapshots: "Observe",
   "Grafana migration": "Observe",
   "Remote connections": "Remote access",
+  "Remote sessions": "Remote access",
+  "Session recordings": "Remote access",
   // Docs workspace (docs/DOCS-WORKSPACE.md): spaces of pages people write,
   // apart from the built-in Wiki. A page opens over Spaces: #docs/<space>/<path>.
   Spaces: "Docs",
@@ -433,6 +435,19 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "jump host",
     "connect",
     "launcher",
+  ],
+  "Remote sessions": [
+    "live sessions",
+    "watch",
+    "who is connected",
+    "end session",
+  ],
+  "Session recordings": [
+    "replay",
+    "recordings",
+    "session audit",
+    "legal hold",
+    "asciicast",
   ],
   Executions: ["runs", "jobs", "output"],
   Actions: ["scripts", "run"],

@@ -222,6 +222,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Snapshots: "observability",
   "Grafana migration": "observability",
   "Remote connections": "remote",
+  "Remote sessions": "remote",
+  "Session recordings": "remote",
 };
 
 /** pageServed reports whether the edition shows a page. Settings shows in

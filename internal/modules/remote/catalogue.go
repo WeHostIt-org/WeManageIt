@@ -173,10 +173,10 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var id string
-	err = tx.QueryRow(ctx, `INSERT INTO remote_connections(name,folder_id,protocol,environment_id,host,port,login,workspace_id,credential_id,tags,description,created_by,tenant_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id::text`,
+	err = tx.QueryRow(ctx, `INSERT INTO remote_connections(name,folder_id,protocol,environment_id,host,port,login,workspace_id,credential_id,tags,description,created_by,tenant_id,recording)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id::text`,
 		in.Name, nullable(in.FolderID), in.Protocol, in.EnvironmentID, in.Host, in.Port, in.Login, in.Workspace, in.Credential, in.Tags, in.Description,
-		platform.CurrentUser(r).Username, int64(tenant.Of(ctx))).Scan(&id)
+		platform.CurrentUser(r).Username, int64(tenant.Of(ctx)), in.Recording).Scan(&id)
 	if err != nil {
 		platform.Error(w, 500, "Could not save the connection")
 		return
@@ -187,6 +187,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	}
 	r.SetPathValue("id", id)
 	if c, ok := m.visible(w, r); ok {
+		m.applyRules(context.WithoutCancel(r.Context()))
 		platform.JSON(w, 201, c)
 	}
 }
@@ -221,8 +222,8 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	if _, err = tx.Exec(ctx, `UPDATE remote_connections SET name=$3,folder_id=$4,protocol=$5,environment_id=$6,host=$7,port=$8,login=$9,workspace_id=$10,credential_id=$11,
- tags=$12,description=$13,updated_at=now() WHERE id::text=$1 AND tenant_id=$2`, before.ID, int64(tenant.Of(ctx)), in.Name, nullable(in.FolderID), in.Protocol, in.EnvironmentID,
-		in.Host, in.Port, in.Login, in.Workspace, in.Credential, in.Tags, in.Description); err != nil {
+ tags=$12,description=$13,recording=$14,updated_at=now() WHERE id::text=$1 AND tenant_id=$2`, before.ID, int64(tenant.Of(ctx)), in.Name, nullable(in.FolderID), in.Protocol, in.EnvironmentID,
+		in.Host, in.Port, in.Login, in.Workspace, in.Credential, in.Tags, in.Description, in.Recording); err != nil {
 		platform.Error(w, 500, "Could not save the connection")
 		return
 	}
@@ -231,6 +232,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c, ok := m.visible(w, r); ok {
+		m.applyRules(context.WithoutCancel(r.Context()))
 		platform.JSON(w, 200, c)
 	}
 }
@@ -238,7 +240,7 @@ func (m *Module) update(w http.ResponseWriter, r *http.Request) {
 // inputOf is a connection as its input, for the audit trail.
 func inputOf(c Connection) ConnectionInput {
 	return ConnectionInput{Name: c.Name, FolderID: c.FolderID, Protocol: c.Protocol, EnvironmentID: c.EnvironmentID, Host: c.Host, Port: c.Port,
-		Login: c.Login, Workspace: c.Workspace, Credential: c.Credential, Tags: c.Tags, Description: c.Description}
+		Login: c.Login, Workspace: c.Workspace, Credential: c.Credential, Tags: c.Tags, Description: c.Description, Recording: c.Recording}
 }
 
 // remove takes a saved connection out of the catalogue, with its Connect
