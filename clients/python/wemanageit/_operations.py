@@ -16285,7 +16285,7 @@ class Operations:
     def list_recovery_runs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List recovery runs.
 
-        Newest first. plan filters to one plan, active=true to runs that are not over. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage or recovery.run.
+        Newest first. plan filters to one plan, active=true to runs that are not over, kind to live runs or drills. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
 
         ``GET /api/recovery/runs`` · requires administrator.
         """
@@ -16294,11 +16294,97 @@ class Operations:
     def read_recovery_run(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a recovery run.
 
-        The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. 404 for a run of a plan that refers to anything the caller may not see.
+        The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. kind is live or drill; a drill also has drillTarget, cleanup (pending, cleaned or leftovers), leftovers and results (each service's measured RTO and RPO against its objectives, counted only when every step naming it succeeded by its own work and a restore or check verified it, with the method). Drills are worked by holders of recovery.run or recovery.drill. 404 for a run of a plan that refers to anything the caller may not see.
 
         ``GET /api/recovery/runs/{id}`` · requires administrator.
         """
         return self.call("GET", self._path("/api/recovery/runs/{id}", {"id": id}), query, None)
+
+    def list_drill_targets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List drill targets.
+
+        Servers set apart for drills, each with isolated and problem: isolation is shown when the Server carries the drill tag of the Recovery settings, no service Recovery protects runs on it and it has no recovery objectives. serverName only for a Server the caller may see. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+
+        ``GET /api/recovery/drill-targets`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/drill-targets", query, None)
+
+    def create_drill_target(self, body: Any) -> Any:
+        """Create a drill target.
+
+        name (1 to 100 characters, unique) and serverId, a Server the caller may use; an enabled target's Server must carry the drill tag. Targets are never deleted: turn one off with enabled false. Administrators and holders of recovery.manage. Audited as recovery.drill.target.save.
+
+        ``POST /api/recovery/drill-targets`` · requires administrator.
+        Body schema: ``RecoveryDrillTargetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/recovery/drill-targets", None, body)
+
+    def change_drill_target(self, id: str, body: Any) -> Any:
+        """Change a drill target.
+
+        As creating, with the target's version; a changed version answers 409. Audited.
+
+        ``PUT /api/recovery/drill-targets/{id}`` · requires administrator.
+        Body schema: ``RecoveryDrillTargetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/recovery/drill-targets/{id}", {"id": id}), None, body)
+
+    def list_drill_schedules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List drill schedules.
+
+        Schedules of plans the caller may see: plan, target, environment, everyDays, nextAt, runAs (the person each drill runs as), enabled and pausedReason (why Core paused it). Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+
+        ``GET /api/recovery/drill-schedules`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/drill-schedules", query, None)
+
+    def create_drill_schedule(self, body: Any) -> Any:
+        """Create a drill schedule.
+
+        Starts a drill of the plan's published version on the target every everyDays (1 to 366) days from nextAt (within a year; default everyDays from now), as the caller: each time their account and recovery.drill right are checked again, and a schedule whose person lost either, or whose drill cannot start, is paused with the reason. An enabled schedule must be able to start now. Administrators and holders of recovery.drill. Audited as recovery.drill.schedule.save.
+
+        ``POST /api/recovery/drill-schedules`` · requires administrator.
+        Body schema: ``RecoveryDrillScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/recovery/drill-schedules", None, body)
+
+    def change_drill_schedule(self, id: str, body: Any) -> Any:
+        """Change a drill schedule.
+
+        As creating, with the schedule's version; saving makes it run as the caller and clears pausedReason. Audited.
+
+        ``PUT /api/recovery/drill-schedules/{id}`` · requires administrator.
+        Body schema: ``RecoveryDrillScheduleInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/recovery/drill-schedules/{id}", {"id": id}), None, body)
+
+    def preview_recovery_drill(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Preview a recovery drill.
+
+        What a drill of the plan's published version on target (and environment) involves: version and hash to send back, problems (steps a drill cannot run: Actions, Procedures, Flows, Runbooks and destructive steps; a target whose isolation cannot be shown), isolation (what was checked), the backups its restores restore onto the target, and notify steps it does not send. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+
+        ``GET /api/recovery/plans/{id}/drill-preview`` · requires administrator.
+        """
+        return self.call("GET", self._path("/api/recovery/plans/{id}/drill-preview", {"id": id}), query, None)
+
+    def start_recovery_drill(self, id: str, body: Any) -> Any:
+        """Start a recovery drill.
+
+        Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per target; drills never hold back a live run. reason is required. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+
+        ``POST /api/recovery/plans/{id}/drills`` · requires administrator.
+        Body schema: ``RecoveryStartDrill`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/recovery/plans/{id}/drills", {"id": id}), None, body)
+
+    def list_drill_results(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List drill results.
+
+        Newest first, each service's measured times per drill against its objectives: counted (false with why when a step was skipped, failed or marked done by a person, or nothing verified the service), rtoSeconds, rpoSeconds, rtoWithin, rpoWithin and method, how they were measured. plan filters; limit 1 to 500 (default 200). Drills of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+
+        ``GET /api/recovery/drill-results`` · requires administrator.
+        """
+        return self.call("GET", "/api/recovery/drill-results", query, None)
 
     def pause_recovery_run(self, id: str, body: Any) -> Any:
         """Pause a recovery run.

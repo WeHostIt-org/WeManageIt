@@ -95,7 +95,7 @@ export type AgentTrustAnchors = { anchors: AgentTrustAnchor[]; issuer: string; m
 export type AgentTrustInput = { mode: "" | "pinned" | "both" | "public"; };
 export type AgentTrustProblem = { at: string; issuer: string; };
 export type AgentWake = { next: string; ok: boolean; };
-export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "flow"; };
+export type Alert = { deliveries: ({ alerter: string; attempts: number; error: string; event: string; sentAt: string | null; state: string; })[] | null; details: Record<string, string> | null; environment: string; environmentId: string; id: number; level: "info" | "warning" | "critical"; message: string; resolvedAt: string | null; resourceId: string; resourceKind: string; resourceName: string; startedAt: string; title: string; type: "server_usage" | "server_unreachable" | "container_state" | "stack_state" | "image_update" | "vulnerability_report" | "backup_run" | "backup_maintenance" | "identity" | "tenant_quota" | "swarm_health" | "proxmox_health" | "uptime_monitor" | "uptime_certificate" | "uptime_path" | "uptime_core" | "instance_health" | "compliance" | "incident_unrouted" | "observability_rule" | "observability_datasource" | "observability_report" | "secret_backend" | "fail2ban" | "crowdsec_decision_spike" | "crowdsec_protected_banned" | "crowdsec_lapi_unreachable" | "crowdsec_bouncer_stale" | "crowdsec_machine_stale" | "crowdsec_hub_updates" | "crowdsec_down" | "firewall_exposure" | "firewall_drift" | "change_freeze" | "cost_budget" | "cloud_provisioning" | "ai_usage" | "run_blocked" | "notify_source" | "database" | "security_detection" | "security_case_overdue" | "security_secret_leak" | "security_report" | "firewall_threat_match" | "firewall_ids" | "firewall_response" | "recovery_rpo_breach" | "recovery_untested" | "recovery_drill_failed" | "flow"; };
 export type AlertDeliveries = { deliveries: ({ alertId: number; alertTitle: string; alerter: string; alerterId: string; attempts: number; createdAt: string; event: string; eventId: number; id: number; lastError: string; level: string; maxAttempts: number; nextAttempt: string | null; sentAt: string | null; state: string; })[] | null; exhausted: number; failed: number; pending: number; };
 export type AlertSend = { alerters?: string[] | null; details?: Record<string, string> | null; key: string; level?: string; message?: string; mode: string; source?: Record<string, unknown> | null; title?: string; };
 export type AlertSent = { alerters: string[] | null; key: string; mode: string; routed: boolean; };
@@ -1254,6 +1254,12 @@ export type RecoveryCatalog = { actions: ({ id: string; kind: string; name: stri
 export type RecoveryCodes = { recoveryCodes: string[]; };
 export type RecoveryDiff = { changes: ({ fields: string[] | null; id: string; kind: string; name: string; of: string; values: ({ after: string; before: string; field: string; })[] | null; })[]; };
 export type RecoveryDisk = { model: string; mounted: string[] | null; partitions: string[] | null; path: string; removable: boolean; serial: string; size: number; };
+export type RecoveryDrillPreview = { activeDrill: string; canDrill: boolean; environments: string[] | null; hash: string; isolation: string[] | null; notSent: ({ note: string; stepId: string; title: string; })[] | null; problems: string[] | null; restores: ({ label: string; problem: string; snapshot: string; stepId: string; title: string; })[] | null; version: number; };
+export type RecoveryDrillResultList = { results: ({ at: string; counted: boolean; method: string; name: string; planId: string; planName: string; rpoMinutes: number; rpoSeconds: number | null; rpoWithin: boolean | null; rtoMinutes: number; rtoSeconds: number | null; rtoWithin: boolean | null; runId: string; service: string; target: string; why: string; })[]; };
+export type RecoveryDrillScheduleInput = { enabled?: boolean; environment?: string; everyDays: number; nextAt?: string | null; planId: string; targetId: string; version?: number; };
+export type RecoveryDrillScheduleList = { canSchedule: boolean; schedules: ({ enabled: boolean; environment: string; everyDays: number; id: string; lastRun: string; nextAt: string; pausedReason: string; planId: string; planName: string; runAs: string; targetId: string; targetName: string; updatedAt: string; updatedBy: string; version: number; })[]; };
+export type RecoveryDrillTargetInput = { enabled?: boolean; name: string; serverId: string; version?: number; };
+export type RecoveryDrillTargetList = { canDrill: boolean; canManage: boolean; drillTag: string; targets: ({ createdAt: string; createdBy: string; enabled: boolean; id: string; isolated: boolean; name: string; problem: string; serverId: string; serverName: string; updatedAt: string; updatedBy: string; version: number; })[]; };
 export type RecoveryEvaluated = { collectedAt: string; };
 export type RecoveryObjectivesInput = { items: ({ excluded?: boolean; notes?: string; rpoMinutes?: number; rtoMinutes?: number; serviceKey?: string; site?: string; version?: number; })[] | null; };
 export type RecoveryObjectivesSaved = { objectives: ({ excluded: boolean; id: string; notes: string; rpoMinutes: number; rtoMinutes: number; serviceKey: string; site: string; updatedAt: string; updatedBy: string; version: number; })[]; };
@@ -1266,14 +1272,15 @@ export type RecoveryPlanUpdate = { definition: { environments?: ({ name?: string
 export type RecoveryPlanVersion = { definition: { environments: ({ name: string; values: Record<string, string> | null; })[] | null; parallelRuns: boolean; stages: ({ id: string; name: string; owner: string; rollback: boolean; steps: ({ arguments: Record<string, string> | null; backup: string; credential: string; dependsOn: string[] | null; destructive: boolean; id: string; instructions: string; item: string; minutes: number; optional: boolean; owner: string; replaces: string; restoreMode: string; retries: number; service: string; target: string; timeoutMinutes: number; title: string; type: string; when: string; })[] | null; })[] | null; variables: ({ description: string; name: string; value: string; })[] | null; }; refs: Record<string, { missing: boolean; name: string; usable: boolean; }>; };
 export type RecoveryPublishInput = { changeNote?: string; version: number; };
 export type RecoveryPublished = { approvalId: string; state: string; version: number; };
-export type RecoveryRun = { approvalId: string; breakGlass: boolean; canAct: boolean; createdAt: string; done: number; environment: string; events: ({ actor: string; at: string; id: number; kind: string; message: string; stepId: string; })[] | null; finishedAt: string | null; hasRollback: boolean; id: string; measured: { elapsedSeconds: number; rtoMinutes: number; services: ({ key: string; name: string; rtoMinutes: number; seconds: number | null; within: boolean | null; })[] | null; }; mode: string; next: { kind: string; stepId: string; text: string; }; outcome: string; planId: string; planName: string; planVersion: number; reason: string; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; startedAt: string | null; startedBy: string; state: string; steps: ({ attempt: number; canComplete: boolean; deadline: string | null; dependsOn: string[] | null; destructive: boolean; doneBy: string; evidence: ({ at: string; kind: string; link: string; text: string; })[] | null; finishedAt: string | null; instructions: string; link: string; message: string; notBefore: string | null; optional: boolean; owner: string; replaces: string; rollback: boolean; skipBy: string; snapshot: string; stage: string; stageIndex: number; startedAt: string | null; state: string; stepId: string; stillRunning: boolean; title: string; tries: number; type: string; })[] | null; version: number; };
+export type RecoveryRun = { approvalId: string; breakGlass: boolean; canAct: boolean; cleanup: string; createdAt: string; done: number; drillTarget: string; environment: string; events: ({ actor: string; at: string; id: number; kind: string; message: string; stepId: string; })[] | null; finishedAt: string | null; hasRollback: boolean; id: string; kind: string; leftovers: string[] | null; measured: { elapsedSeconds: number; rtoMinutes: number; services: ({ key: string; name: string; rtoMinutes: number; seconds: number | null; within: boolean | null; })[] | null; }; mode: string; next: { kind: string; stepId: string; text: string; }; outcome: string; planId: string; planName: string; planVersion: number; reason: string; refs: Record<string, { missing: boolean; name: string; usable: boolean; }> | null; results: ({ at: string; counted: boolean; method: string; name: string; planId: string; planName: string; rpoMinutes: number; rpoSeconds: number | null; rpoWithin: boolean | null; rtoMinutes: number; rtoSeconds: number | null; rtoWithin: boolean | null; runId: string; service: string; target: string; why: string; })[] | null; startedAt: string | null; startedBy: string; state: string; steps: ({ attempt: number; canComplete: boolean; deadline: string | null; dependsOn: string[] | null; destructive: boolean; doneBy: string; evidence: ({ at: string; kind: string; link: string; text: string; })[] | null; finishedAt: string | null; instructions: string; link: string; message: string; notBefore: string | null; optional: boolean; owner: string; replaces: string; rollback: boolean; skipBy: string; snapshot: string; stage: string; stageIndex: number; startedAt: string | null; state: string; stepId: string; stillRunning: boolean; title: string; tries: number; type: string; })[] | null; version: number; };
 export type RecoveryRunAction = { confirm?: string; reason?: string; };
-export type RecoveryRunList = { canRun: boolean; next: string; runs: ({ breakGlass: boolean; createdAt: string; done: number; environment: string; finishedAt: string | null; id: string; mode: string; planId: string; planName: string; planVersion: number; reason: string; startedAt: string | null; startedBy: string; state: string; steps: number; })[]; };
+export type RecoveryRunList = { canDrill: boolean; canRun: boolean; next: string; runs: ({ breakGlass: boolean; createdAt: string; done: number; environment: string; finishedAt: string | null; id: string; kind: string; mode: string; planId: string; planName: string; planVersion: number; reason: string; startedAt: string | null; startedBy: string; state: string; steps: number; })[]; };
 export type RecoveryRunPreview = { activeRun: string; canBreakGlass: boolean; canRun: boolean; confirm: string; destructive: ({ replaces: string; rollback: boolean; stepId: string; title: string; })[] | null; environments: string[] | null; frozen: boolean; frozenReason: string; hash: string; needsApproval: boolean; problems: string[] | null; restores: ({ label: string; problem: string; snapshot: string; stepId: string; title: string; })[] | null; version: number; };
 export type RecoveryRunbookImport = { name?: string; runbook: string; };
 export type RecoveryServiceList = { canManage: boolean; collectedAt: string | null; services: ({ copies: number; criticality: number; dataAgeMinutes: number | null; findings: ({ code: string; message: string; points: number; severity: string; })[] | null; key: string; kind: string; lastCopy: string | null; lastTested: string | null; name: string; objective: { excluded: boolean; id: string; notes: string; rpoMinutes: number; rtoMinutes: number; serviceKey: string; site: string; updatedAt: string; updatedBy: string; version: number; } | null; protection: string; protectors: ({ hidden: boolean; id: string; name: string; source: string; })[] | null; rpoStatus: string; rtoStatus: string; score: number; serverId: string; site: string; siteStatus: string; sites: string[] | null; testStatus: string; why: string; })[] | null; stale: boolean; };
-export type RecoverySettings = { alertRpo?: boolean; alertUntested?: boolean; approvalGroups?: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites?: Record<string, string> | null; maxActiveRuns?: number; maxPlans?: number; notifyRuns?: boolean; publishApproval?: boolean; runApproval?: boolean; selfApproval?: boolean; testDays: number; updatedAt?: string; updatedBy?: string; version: number; };
-export type RecoverySettingsView = { approvals: boolean; kinds: string[]; locations: ({ id: string; kind: string; name: string; })[]; settings: { alertRpo: boolean; alertUntested: boolean; approvalGroups: string[] | null; intervalMinutes: number; kinds: string[] | null; locationSites: Record<string, string> | null; maxActiveRuns: number; maxPlans: number; notifyRuns: boolean; publishApproval: boolean; runApproval: boolean; selfApproval: boolean; testDays: number; updatedAt: string; updatedBy: string; version: number; }; };
+export type RecoverySettings = { alertRpo?: boolean; alertUntested?: boolean; approvalGroups?: string[] | null; drillTag?: string; intervalMinutes: number; kinds: string[] | null; locationSites?: Record<string, string> | null; maxActiveRuns?: number; maxDrillMinutes?: number; maxPlans?: number; notifyDrills?: boolean; notifyRuns?: boolean; publishApproval?: boolean; runApproval?: boolean; selfApproval?: boolean; testDays: number; updatedAt?: string; updatedBy?: string; version: number; };
+export type RecoverySettingsView = { approvals: boolean; kinds: string[]; locations: ({ id: string; kind: string; name: string; })[]; settings: { alertRpo: boolean; alertUntested: boolean; approvalGroups: string[] | null; drillTag: string; intervalMinutes: number; kinds: string[] | null; locationSites: Record<string, string> | null; maxActiveRuns: number; maxDrillMinutes: number; maxPlans: number; notifyDrills: boolean; notifyRuns: boolean; publishApproval: boolean; runApproval: boolean; selfApproval: boolean; testDays: number; updatedAt: string; updatedBy: string; version: number; }; };
+export type RecoveryStartDrill = { environment?: string; hash: string; reason: string; snapshots?: Record<string, string> | null; target: string; version: number; };
 export type RecoveryStartRun = { breakGlass?: boolean; confirm?: string; environment?: string; hash: string; reason: string; snapshots?: Record<string, string> | null; version: number; };
 export type RecoveryStepChoice = { confirm?: string; decision?: string; note?: string; outcome?: string; };
 export type RecoverySuggestions = { suggestions: ({ after: string; reason: string; step: string; })[]; };
@@ -12101,16 +12108,70 @@ export interface Operations {
   startRecoveryRun(id: string, body: RecoveryStartRun): Promise<RecoveryRun>;
   /**
    * List recovery runs.
-   * Newest first. plan filters to one plan, active=true to runs that are not over. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage or recovery.run.
+   * Newest first. plan filters to one plan, active=true to runs that are not over, kind to live runs or drills. Pages with limit (1 to 200, default 50) and after, the next value of the page before. Runs of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
    * `GET /api/recovery/runs` · requires administrator.
    */
   listRecoveryRuns(query?: Query): Promise<RecoveryRunList>;
   /**
    * Read a recovery run.
-   * The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. 404 for a run of a plan that refers to anything the caller may not see.
+   * The live run view: every step with its state, attempts, owner, times, message, log link and evidence; the last 500 entries of the run's append-only record; measured times against each service's RTO; next, the one thing to do next; canAct and each manual step's canComplete; mode (forward or rollback); per step skipBy (engine: something it waits for did not succeed; condition; person), snapshot (the backup a restore restores) and stillRunning (work that could not be stopped). A run is succeeded only when every step succeeded or was skipped on purpose, otherwise finished_skipped; skipped steps never count a service as back. kind is live or drill; a drill also has drillTarget, cleanup (pending, cleaned or leftovers), leftovers and results (each service's measured RTO and RPO against its objectives, counted only when every step naming it succeeded by its own work and a restore or check verified it, with the method). Drills are worked by holders of recovery.run or recovery.drill. 404 for a run of a plan that refers to anything the caller may not see.
    * `GET /api/recovery/runs/{id}` · requires administrator.
    */
   readRecoveryRun(id: string, query?: Query): Promise<RecoveryRun>;
+  /**
+   * List drill targets.
+   * Servers set apart for drills, each with isolated and problem: isolation is shown when the Server carries the drill tag of the Recovery settings, no service Recovery protects runs on it and it has no recovery objectives. serverName only for a Server the caller may see. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+   * `GET /api/recovery/drill-targets` · requires administrator.
+   */
+  listDrillTargets(query?: Query): Promise<RecoveryDrillTargetList>;
+  /**
+   * Create a drill target.
+   * name (1 to 100 characters, unique) and serverId, a Server the caller may use; an enabled target's Server must carry the drill tag. Targets are never deleted: turn one off with enabled false. Administrators and holders of recovery.manage. Audited as recovery.drill.target.save.
+   * `POST /api/recovery/drill-targets` · requires administrator.
+   */
+  createDrillTarget(body: RecoveryDrillTargetInput): Promise<ID>;
+  /**
+   * Change a drill target.
+   * As creating, with the target's version; a changed version answers 409. Audited.
+   * `PUT /api/recovery/drill-targets/{id}` · requires administrator.
+   */
+  changeDrillTarget(id: string, body: RecoveryDrillTargetInput): Promise<ID>;
+  /**
+   * List drill schedules.
+   * Schedules of plans the caller may see: plan, target, environment, everyDays, nextAt, runAs (the person each drill runs as), enabled and pausedReason (why Core paused it). Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+   * `GET /api/recovery/drill-schedules` · requires administrator.
+   */
+  listDrillSchedules(query?: Query): Promise<RecoveryDrillScheduleList>;
+  /**
+   * Create a drill schedule.
+   * Starts a drill of the plan's published version on the target every everyDays (1 to 366) days from nextAt (within a year; default everyDays from now), as the caller: each time their account and recovery.drill right are checked again, and a schedule whose person lost either, or whose drill cannot start, is paused with the reason. An enabled schedule must be able to start now. Administrators and holders of recovery.drill. Audited as recovery.drill.schedule.save.
+   * `POST /api/recovery/drill-schedules` · requires administrator.
+   */
+  createDrillSchedule(body: RecoveryDrillScheduleInput): Promise<ID>;
+  /**
+   * Change a drill schedule.
+   * As creating, with the schedule's version; saving makes it run as the caller and clears pausedReason. Audited.
+   * `PUT /api/recovery/drill-schedules/{id}` · requires administrator.
+   */
+  changeDrillSchedule(id: string, body: RecoveryDrillScheduleInput): Promise<ID>;
+  /**
+   * Preview a recovery drill.
+   * What a drill of the plan's published version on target (and environment) involves: version and hash to send back, problems (steps a drill cannot run: Actions, Procedures, Flows, Runbooks and destructive steps; a target whose isolation cannot be shown), isolation (what was checked), the backups its restores restore onto the target, and notify steps it does not send. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+   * `GET /api/recovery/plans/{id}/drill-preview` · requires administrator.
+   */
+  previewRecoveryDrill(id: string, query?: Query): Promise<RecoveryDrillPreview>;
+  /**
+   * Start a recovery drill.
+   * Rehearses the published version the caller reviewed on an isolated drill target: restores run as restore tests into a temporary directory on the target, checks check the target, notifications are not sent, and the Servers the plan names are never touched. Isolation is checked again before every step; when it cannot be shown, when the person it runs as loses recovery.drill or when it runs longer than the settings allow, the drill stops. It is always cleaned up when it ends, and what could not be removed is reported. One drill at a time per target; drills never hold back a live run. reason is required. Holders of recovery.drill and administrators. Audited as recovery.drill.start.
+   * `POST /api/recovery/plans/{id}/drills` · requires administrator.
+   */
+  startRecoveryDrill(id: string, body: RecoveryStartDrill): Promise<RecoveryRun>;
+  /**
+   * List drill results.
+   * Newest first, each service's measured times per drill against its objectives: counted (false with why when a step was skipped, failed or marked done by a person, or nothing verified the service), rtoSeconds, rpoSeconds, rtoWithin, rpoWithin and method, how they were measured. plan filters; limit 1 to 500 (default 200). Drills of plans that refer to anything the caller may not see are left out. Administrators and holders of recovery.view, recovery.manage, recovery.run or recovery.drill.
+   * `GET /api/recovery/drill-results` · requires administrator.
+   */
+  listDrillResults(query?: Query): Promise<RecoveryDrillResultList>;
   /**
    * Pause a recovery run.
    * No new step starts; running steps finish. 409 unless the run is running or needs someone. Works the same in rollback mode. Holders of recovery.run. Audited.
@@ -14673,6 +14734,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   changeDockerSwarm: ["PUT","/api/swarms/{id}",["id"],true],
   changeDocsSettings: ["PUT","/api/docs/settings",[],true],
   changeDocsSpace: ["PUT","/api/docs/spaces/{space}",["space"],true],
+  changeDrillSchedule: ["PUT","/api/recovery/drill-schedules/{id}",["id"],true],
+  changeDrillTarget: ["PUT","/api/recovery/drill-targets/{id}",["id"],true],
   changeExternalSubscriber: ["PUT","/api/notify/subscribers/{id}",["id"],true],
   changeExternalSubscriberSContactMethod: ["PUT","/api/notify/subscribers/{id}/contact-methods/{cid}",["id","cid"],true],
   changeFileConnection: ["PUT","/api/file-connections/{id}",["id"],true],
@@ -14828,6 +14891,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   createDockerVolume: ["POST","/api/environments/{id}/volumes",["id"],true],
   createDocsPage: ["POST","/api/docs/pages",[],true],
   createDocsSpace: ["POST","/api/docs/spaces",[],true],
+  createDrillSchedule: ["POST","/api/recovery/drill-schedules",[],true],
+  createDrillTarget: ["POST","/api/recovery/drill-targets",[],true],
   createEdgeJob: ["POST","/api/fleets/edge-jobs",[],true],
   createEnvironment: ["POST","/api/environments",[],true],
   createEnvironmentGroup: ["POST","/api/fleets/groups",[],true],
@@ -15259,6 +15324,9 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listDocsSpaces: ["GET","/api/docs/spaces",[],false],
   listDocsTrash: ["GET","/api/docs/trash",[],false],
   listDrift: ["GET","/api/compliance/drift",[],false],
+  listDrillResults: ["GET","/api/recovery/drill-results",[],false],
+  listDrillSchedules: ["GET","/api/recovery/drill-schedules",[],false],
+  listDrillTargets: ["GET","/api/recovery/drill-targets",[],false],
   listEdgeJobRuns: ["GET","/api/fleets/edge-jobs/{id}/runs",["id"],false],
   listEdgeJobs: ["GET","/api/fleets/edge-jobs",[],false],
   listElevationRequests: ["GET","/api/authentication/elevations",[],false],
@@ -15639,6 +15707,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   previewOffboarding: ["POST","/api/authentication/offboarding/preview",[],true],
   previewPolicySRetention: ["POST","/api/backup-policies/{id}/retention-preview",["id"],true],
   previewPromotion: ["POST","/api/promotions/preview",[],true],
+  previewRecoveryDrill: ["GET","/api/recovery/plans/{id}/drill-preview",["id"],false],
   previewRenamingGeneratedAccountNames: ["GET","/api/authentication/providers/{id}/renames",["id"],false],
   previewRenderedTemplate: ["POST","/api/templates/{id}/preview",["id"],true],
   previewRule: ["POST","/api/observe/rules/preview",[],true],
@@ -16436,6 +16505,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   startMigrationFromGrafana: ["POST","/api/observe/migrations/grafana",[],true],
   startOAuth2SignIn: ["POST","/api/credentials/{id}/oauth/start",["id"],false],
   startOrResumeHostUpload: ["POST","/api/environments/{id}/host/files/uploads",["id"],true],
+  startRecoveryDrill: ["POST","/api/recovery/plans/{id}/drills",["id"],true],
   startRecoveryRun: ["POST","/api/recovery/plans/{id}/runs",["id"],true],
   startRunbookRun: ["POST","/api/runbooks/{id}/runs",["id"],true],
   startStopOrRestartContainerGroup: ["POST","/api/aci/connections/{id}/groups/{rg}/{name}/{action}",["id","rg","name","action"],false],

@@ -63991,6 +63991,223 @@ pub struct RecoveryDisk {
     pub size: i64,
 }
 
+/// `RecoveryDrillPreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillPreview {
+    #[serde(rename = "activeDrill")]
+    pub active_drill: ::std::string::String,
+    #[serde(rename = "canDrill")]
+    pub can_drill: bool,
+    #[serde(rename = "environments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environments: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "hash")]
+    pub hash: ::std::string::String,
+    #[serde(rename = "isolation", skip_serializing_if = "::std::option::Option::is_none")]
+    pub isolation: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "notSent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub not_sent: ::std::option::Option<::std::vec::Vec<RecoveryDrillPreviewNotSentItem>>,
+    #[serde(rename = "problems", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problems: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "restores", skip_serializing_if = "::std::option::Option::is_none")]
+    pub restores: ::std::option::Option<::std::vec::Vec<RecoveryDrillPreviewRestoresItem>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillPreviewNotSentItem {
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "stepId")]
+    pub step_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillPreviewRestoresItem {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "snapshot")]
+    pub snapshot: ::std::string::String,
+    #[serde(rename = "stepId")]
+    pub step_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `RecoveryDrillResultList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillResultList {
+    #[serde(rename = "results")]
+    pub results: ::std::vec::Vec<RecoveryDrillResultListResultsItem>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillResultListResultsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "counted")]
+    pub counted: bool,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "planId")]
+    pub plan_id: ::std::string::String,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "rpoMinutes")]
+    pub rpo_minutes: i64,
+    #[serde(rename = "rpoSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rpo_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "rpoWithin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rpo_within: ::std::option::Option<bool>,
+    #[serde(rename = "rtoMinutes")]
+    pub rto_minutes: i64,
+    #[serde(rename = "rtoSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rto_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "rtoWithin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rto_within: ::std::option::Option<bool>,
+    #[serde(rename = "runId")]
+    pub run_id: ::std::string::String,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+/// `RecoveryDrillScheduleInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillScheduleInput {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "environment", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "everyDays")]
+    pub every_days: i64,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "planId")]
+    pub plan_id: ::std::string::String,
+    #[serde(rename = "targetId")]
+    pub target_id: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `RecoveryDrillScheduleList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillScheduleList {
+    #[serde(rename = "canSchedule")]
+    pub can_schedule: bool,
+    #[serde(rename = "schedules")]
+    pub schedules: ::std::vec::Vec<RecoveryDrillScheduleListSchedulesItem>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillScheduleListSchedulesItem {
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "environment")]
+    pub environment: ::std::string::String,
+    #[serde(rename = "everyDays")]
+    pub every_days: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastRun")]
+    pub last_run: ::std::string::String,
+    #[serde(rename = "nextAt")]
+    pub next_at: ::std::string::String,
+    #[serde(rename = "pausedReason")]
+    pub paused_reason: ::std::string::String,
+    #[serde(rename = "planId")]
+    pub plan_id: ::std::string::String,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "runAs")]
+    pub run_as: ::std::string::String,
+    #[serde(rename = "targetId")]
+    pub target_id: ::std::string::String,
+    #[serde(rename = "targetName")]
+    pub target_name: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `RecoveryDrillTargetInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillTargetInput {
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `RecoveryDrillTargetList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillTargetList {
+    #[serde(rename = "canDrill")]
+    pub can_drill: bool,
+    #[serde(rename = "canManage")]
+    pub can_manage: bool,
+    #[serde(rename = "drillTag")]
+    pub drill_tag: ::std::string::String,
+    #[serde(rename = "targets")]
+    pub targets: ::std::vec::Vec<RecoveryDrillTargetListTargetsItem>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryDrillTargetListTargetsItem {
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "isolated")]
+    pub isolated: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "serverId")]
+    pub server_id: ::std::string::String,
+    #[serde(rename = "serverName")]
+    pub server_name: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
 /// `RecoveryEvaluated` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -64897,10 +65114,14 @@ pub struct RecoveryRun {
     pub break_glass: bool,
     #[serde(rename = "canAct")]
     pub can_act: bool,
+    #[serde(rename = "cleanup")]
+    pub cleanup: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "done")]
     pub done: i64,
+    #[serde(rename = "drillTarget")]
+    pub drill_target: ::std::string::String,
     #[serde(rename = "environment")]
     pub environment: ::std::string::String,
     #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
@@ -64911,6 +65132,10 @@ pub struct RecoveryRun {
     pub has_rollback: bool,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "leftovers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub leftovers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "measured")]
     pub measured: RecoveryRunMeasured,
     #[serde(rename = "mode")]
@@ -64929,6 +65154,8 @@ pub struct RecoveryRun {
     pub reason: ::std::string::String,
     #[serde(rename = "refs", skip_serializing_if = "::std::option::Option::is_none")]
     pub refs: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, RecoveryRunRefsValue>>,
+    #[serde(rename = "results", skip_serializing_if = "::std::option::Option::is_none")]
+    pub results: ::std::option::Option<::std::vec::Vec<RecoveryRunResultsItem>>,
     #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
     pub started_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "startedBy")]
@@ -64972,6 +65199,8 @@ pub struct RecoveryRunEventsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct RecoveryRunList {
+    #[serde(rename = "canDrill")]
+    pub can_drill: bool,
     #[serde(rename = "canRun")]
     pub can_run: bool,
     #[serde(rename = "next")]
@@ -64995,6 +65224,8 @@ pub struct RecoveryRunListRunsItem {
     pub finished_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
     #[serde(rename = "mode")]
     pub mode: ::std::string::String,
     #[serde(rename = "planId")]
@@ -65121,6 +65352,43 @@ pub struct RecoveryRunRefsValue {
     pub name: ::std::string::String,
     #[serde(rename = "usable")]
     pub usable: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryRunResultsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "counted")]
+    pub counted: bool,
+    #[serde(rename = "method")]
+    pub method: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "planId")]
+    pub plan_id: ::std::string::String,
+    #[serde(rename = "planName")]
+    pub plan_name: ::std::string::String,
+    #[serde(rename = "rpoMinutes")]
+    pub rpo_minutes: i64,
+    #[serde(rename = "rpoSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rpo_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "rpoWithin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rpo_within: ::std::option::Option<bool>,
+    #[serde(rename = "rtoMinutes")]
+    pub rto_minutes: i64,
+    #[serde(rename = "rtoSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rto_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "rtoWithin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rto_within: ::std::option::Option<bool>,
+    #[serde(rename = "runId")]
+    pub run_id: ::std::string::String,
+    #[serde(rename = "service")]
+    pub service: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -65327,6 +65595,8 @@ pub struct RecoverySettings {
     pub alert_untested: ::std::option::Option<bool>,
     #[serde(rename = "approvalGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "drillTag", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drill_tag: ::std::option::Option<::std::string::String>,
     #[serde(rename = "intervalMinutes")]
     pub interval_minutes: i64,
     #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -65335,8 +65605,12 @@ pub struct RecoverySettings {
     pub location_sites: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "maxActiveRuns", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_active_runs: ::std::option::Option<i64>,
+    #[serde(rename = "maxDrillMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_drill_minutes: ::std::option::Option<i64>,
     #[serde(rename = "maxPlans", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_plans: ::std::option::Option<i64>,
+    #[serde(rename = "notifyDrills", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify_drills: ::std::option::Option<bool>,
     #[serde(rename = "notifyRuns", skip_serializing_if = "::std::option::Option::is_none")]
     pub notify_runs: ::std::option::Option<bool>,
     #[serde(rename = "publishApproval", skip_serializing_if = "::std::option::Option::is_none")]
@@ -65389,6 +65663,8 @@ pub struct RecoverySettingsViewSettings {
     pub alert_untested: bool,
     #[serde(rename = "approvalGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approval_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "drillTag")]
+    pub drill_tag: ::std::string::String,
     #[serde(rename = "intervalMinutes")]
     pub interval_minutes: i64,
     #[serde(rename = "kinds", skip_serializing_if = "::std::option::Option::is_none")]
@@ -65397,8 +65673,12 @@ pub struct RecoverySettingsViewSettings {
     pub location_sites: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "maxActiveRuns")]
     pub max_active_runs: i64,
+    #[serde(rename = "maxDrillMinutes")]
+    pub max_drill_minutes: i64,
     #[serde(rename = "maxPlans")]
     pub max_plans: i64,
+    #[serde(rename = "notifyDrills")]
+    pub notify_drills: bool,
     #[serde(rename = "notifyRuns")]
     pub notify_runs: bool,
     #[serde(rename = "publishApproval")]
@@ -65413,6 +65693,24 @@ pub struct RecoverySettingsViewSettings {
     pub updated_at: ::std::string::String,
     #[serde(rename = "updatedBy")]
     pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+/// `RecoveryStartDrill` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct RecoveryStartDrill {
+    #[serde(rename = "environment", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environment: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "hash")]
+    pub hash: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "snapshots", skip_serializing_if = "::std::option::Option::is_none")]
+    pub snapshots: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
     #[serde(rename = "version")]
     pub version: i64,
 }
