@@ -217,6 +217,8 @@ pub struct AIAssistantHere {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIAssistantPrefs {
+    #[serde(rename = "errorHelpOff", skip_serializing_if = "::std::option::Option::is_none")]
+    pub error_help_off: ::std::option::Option<bool>,
     #[serde(rename = "finishInBackground", skip_serializing_if = "::std::option::Option::is_none")]
     pub finish_in_background: ::std::option::Option<bool>,
     #[serde(rename = "hiddenPages", skip_serializing_if = "::std::option::Option::is_none")]
@@ -348,6 +350,8 @@ pub struct AIAssistantStateLimitsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AIAssistantStatePrefs {
+    #[serde(rename = "errorHelpOff")]
+    pub error_help_off: bool,
     #[serde(rename = "finishInBackground")]
     pub finish_in_background: bool,
     #[serde(rename = "hiddenPages", skip_serializing_if = "::std::option::Option::is_none")]
@@ -414,6 +418,8 @@ pub struct AIAssistantStateSettings {
 pub struct AIChatInput {
     #[serde(rename = "context", skip_serializing_if = "::std::option::Option::is_none")]
     pub context: ::std::option::Option<AIChatInputContext>,
+    #[serde(rename = "help", skip_serializing_if = "::std::option::Option::is_none")]
+    pub help: ::std::option::Option<AIChatInputHelp>,
     #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
     pub model: ::std::option::Option<::std::string::String>,
     #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
@@ -446,6 +452,15 @@ pub struct AIChatInputContextItem {
     pub kind: ::std::option::Option<::std::string::String>,
     #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
     pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIChatInputHelp {
+    #[serde(rename = "parts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "shareId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub share_id: ::std::option::Option<::std::string::String>,
 }
 
 /// `AICleared` in the OpenAPI contract.
@@ -571,6 +586,8 @@ pub struct AIConversationExportMessagesItem {
     pub requests: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "role")]
     pub role: ::std::string::String,
+    #[serde(rename = "shared")]
+    pub shared: bool,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
     #[serde(rename = "text")]
@@ -650,6 +667,8 @@ pub struct AIConversationMessagesItem {
     pub requests: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "role")]
     pub role: ::std::string::String,
+    #[serde(rename = "shared")]
+    pub shared: bool,
     #[serde(rename = "state")]
     pub state: ::std::string::String,
     #[serde(rename = "text")]
@@ -838,6 +857,95 @@ pub struct AIGroupLimit {
     pub group_name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "tokens", skip_serializing_if = "::std::option::Option::is_none")]
     pub tokens: ::std::option::Option<i64>,
+}
+
+/// `AIHelpInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIHelpInput {
+    #[serde(rename = "details", skip_serializing_if = "::std::option::Option::is_none")]
+    pub details: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "error", skip_serializing_if = "::std::option::Option::is_none")]
+    pub error: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "item", skip_serializing_if = "::std::option::Option::is_none")]
+    pub item: ::std::option::Option<AIHelpInputItem>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "logs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub logs: ::std::option::Option<AIHelpInputLogs>,
+    #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
+    pub model: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "node")]
+    pub node: ::std::string::String,
+    #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIHelpInputItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIHelpInputLogs {
+    #[serde(rename = "container", skip_serializing_if = "::std::option::Option::is_none")]
+    pub container: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "minutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub minutes: ::std::option::Option<i64>,
+    #[serde(rename = "server", skip_serializing_if = "::std::option::Option::is_none")]
+    pub server: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+}
+
+/// `AIHelpPreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIHelpPreview {
+    #[serde(rename = "expiresAt")]
+    pub expires_at: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "locality")]
+    pub locality: ::std::string::String,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+    #[serde(rename = "parts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parts: ::std::option::Option<::std::vec::Vec<AIHelpPreviewPartsItem>>,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "question")]
+    pub question: ::std::string::String,
+    #[serde(rename = "redacted")]
+    pub redacted: bool,
+    #[serde(rename = "shareId")]
+    pub share_id: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AIHelpPreviewPartsItem {
+    #[serde(rename = "cut")]
+    pub cut: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "masked")]
+    pub masked: i64,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
 }
 
 /// `AIKey` in the OpenAPI contract.
@@ -1514,6 +1622,16 @@ pub struct AIPermissionsImportDefinitionRulesItem {
 pub struct AIPolicyInput {
     #[serde(rename = "actEnabled", skip_serializing_if = "::std::option::Option::is_none")]
     pub act_enabled: ::std::option::Option<bool>,
+    #[serde(rename = "containerLogs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub container_logs: ::std::option::Option<bool>,
+    #[serde(rename = "errorHelp", skip_serializing_if = "::std::option::Option::is_none")]
+    pub error_help: ::std::option::Option<bool>,
+    #[serde(rename = "logLines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub log_lines: ::std::option::Option<i64>,
+    #[serde(rename = "logMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub log_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "logReadsPerHour", skip_serializing_if = "::std::option::Option::is_none")]
+    pub log_reads_per_hour: ::std::option::Option<i64>,
     #[serde(rename = "redaction", skip_serializing_if = "::std::option::Option::is_none")]
     pub redaction: ::std::option::Option<AIPolicyInputRedaction>,
     #[serde(rename = "retentionDays", skip_serializing_if = "::std::option::Option::is_none")]
@@ -1547,6 +1665,10 @@ pub struct AIPolicyView {
     pub act_enabled: bool,
     #[serde(rename = "canEdit")]
     pub can_edit: bool,
+    #[serde(rename = "containerLogs")]
+    pub container_logs: bool,
+    #[serde(rename = "errorHelp")]
+    pub error_help: bool,
     #[serde(rename = "flowCredentials")]
     pub flow_credentials: i64,
     #[serde(rename = "flowsMode")]
@@ -1561,6 +1683,12 @@ pub struct AIPolicyView {
     pub kill_reason: ::std::string::String,
     #[serde(rename = "killSwitch")]
     pub kill_switch: bool,
+    #[serde(rename = "logLines")]
+    pub log_lines: i64,
+    #[serde(rename = "logMinutes")]
+    pub log_minutes: i64,
+    #[serde(rename = "logReadsPerHour")]
+    pub log_reads_per_hour: i64,
     #[serde(rename = "notice", skip_serializing_if = "::std::option::Option::is_none")]
     pub notice: ::std::option::Option<AIPolicyViewNotice>,
     #[serde(rename = "noticeDue")]

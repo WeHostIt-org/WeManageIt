@@ -421,6 +421,9 @@
       "AIAssistantPrefs": {
         "additionalProperties": false,
         "properties": {
+          "errorHelpOff": {
+            "type": "boolean"
+          },
           "finishInBackground": {
             "type": "boolean"
           },
@@ -645,6 +648,9 @@
           "prefs": {
             "additionalProperties": false,
             "properties": {
+              "errorHelpOff": {
+                "type": "boolean"
+              },
               "finishInBackground": {
                 "type": "boolean"
               },
@@ -844,6 +850,35 @@
               }
             ]
           },
+          "help": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "parts": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "shareId": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "type": "string"
           },
@@ -1013,6 +1048,9 @@
                     },
                     "role": {
                       "type": "string"
+                    },
+                    "shared": {
+                      "type": "boolean"
                     },
                     "state": {
                       "type": "string"
@@ -1205,6 +1243,9 @@
                     },
                     "role": {
                       "type": "string"
+                    },
+                    "shared": {
+                      "type": "boolean"
                     },
                     "state": {
                       "type": "string"
@@ -1540,6 +1581,159 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "type": "object"
+      },
+      "AIHelpInput": {
+        "additionalProperties": false,
+        "properties": {
+          "details": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "logs": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "container": {
+                    "type": "string"
+                  },
+                  "minutes": {
+                    "type": "integer"
+                  },
+                  "server": {
+                    "type": "string"
+                  },
+                  "until": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "node"
+        ],
+        "type": "object"
+      },
+      "AIHelpPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "locality": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "parts": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "cut": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "masked": {
+                      "type": "integer"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "redacted": {
+            "type": "boolean"
+          },
+          "shareId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -2895,6 +3089,21 @@
           "actEnabled": {
             "type": "boolean"
           },
+          "containerLogs": {
+            "type": "boolean"
+          },
+          "errorHelp": {
+            "type": "boolean"
+          },
+          "logLines": {
+            "type": "integer"
+          },
+          "logMinutes": {
+            "type": "integer"
+          },
+          "logReadsPerHour": {
+            "type": "integer"
+          },
           "redaction": {
             "additionalProperties": false,
             "properties": {
@@ -2950,6 +3159,12 @@
           "canEdit": {
             "type": "boolean"
           },
+          "containerLogs": {
+            "type": "boolean"
+          },
+          "errorHelp": {
+            "type": "boolean"
+          },
           "flowCredentials": {
             "type": "integer"
           },
@@ -2978,6 +3193,15 @@
           },
           "killSwitch": {
             "type": "boolean"
+          },
+          "logLines": {
+            "type": "integer"
+          },
+          "logMinutes": {
+            "type": "integer"
+          },
+          "logReadsPerHour": {
+            "type": "integer"
           },
           "notice": {
             "anyOf": [
@@ -179376,7 +179600,7 @@
     },
     "/api/ai/assistant/conversations/{id}/messages": {
       "post": {
-        "description": "Streams the reply as server-sent events: turn (provider, model, local or cloud, redacted), text (pieces of the reply, placeholders restored except inside links), tool (a tool's state), request (a propose or act request waiting for an Approval), notice, error and done (the stored message and the conversation's requests). 403 when the assistant is not available on the page in context, or the AI policy refuses the provider (naming the policy); 409 while a reply is running; 429 when the person or the installation has as many replies running as the settings allow. One turn at most per conversation; the kill switch, Stop, signing out, losing Use AI and (unless finishInBackground) closing the page end it. Audited (ai.call) with metadata only.",
+        "description": "Streams the reply as server-sent events: turn (provider, model, local or cloud, redacted), text (pieces of the reply, placeholders restored except inside links), tool (a tool's state), request (a propose or act request waiting for an Approval), notice, error and done (the stored message and the conversation's requests). context may carry the page's item and filters (at most 20), as data. help sends an Error Help preview (shareId and the part ids to keep): its parts go with this message only, masked with the conversation's placeholders, as fenced data, and are not stored; 403 when the preview is used, expired, another person's or no longer allowed. 403 when the assistant is not available on the page in context, or the AI policy refuses the provider (naming the policy); 409 while a reply is running; 429 when the person or the installation has as many replies running as the settings allow. One turn at most per conversation; the kill switch, Stop, signing out, losing Use AI and (unless finishInBackground) closing the page end it. Audited (ai.call) with metadata only.",
         "operationId": "post_api_ai_assistant_conversations_id_messages",
         "parameters": [
           {
@@ -180074,6 +180298,149 @@
           "ai"
         ],
         "x-access": "admin"
+      }
+    },
+    "/api/ai/help/preview": {
+      "post": {
+        "description": "Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads a container's logs as the person through the Logs tab's access (only logs they could read), in the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput); a preview is used once, by its person, and decided again then.",
+        "operationId": "post_api_ai_help_preview",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIHelpInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIHelpPreview"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Preview what Error Help would share",
+        "tags": [
+          "ai"
+        ],
+        "x-access": "user"
       }
     },
     "/api/ai/keys/{id}/remove": {
@@ -182811,7 +183178,7 @@
         "x-access": "user"
       },
       "put": {
-        "description": "Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).",
+        "description": "Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), and the log bounds: logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500 (0 keeps the defaults 200, 60 and 30). Loosening redaction or turning the act tier, Error Help or logs on needs a recent sign-in. Audited (ai.policy.update).",
         "operationId": "put_api_ai_policy",
         "parameters": [
           {

@@ -6148,7 +6148,7 @@ impl Client {
 
     /// Change the AI policy.
     ///
-    /// Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier and retention. Loosening redaction or turning the act tier on needs a recent sign-in. Audited (ai.policy.update).
+    /// Current version required (409). Redaction, custom patterns (at most 50 regular expressions), the act tier, retention, Error Help (errorHelp) and logs for AI (containerLogs, both off by default), and the log bounds: logLines 10 to 1,000, logMinutes 1 to 1,440, logReadsPerHour 1 to 500 (0 keeps the defaults 200, 60 and 30). Loosening redaction or turning the act tier, Error Help or logs on needs a recent sign-in. Audited (ai.policy.update).
     ///
     /// `PUT /api/ai/policy` · requires administrator.
     ///
@@ -6602,6 +6602,17 @@ impl Client {
     /// Body schema: `AIGroupLimit` in the OpenAPI contract.
     pub async fn set_group_or_instance_a_i_limit<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("PUT", "/api/ai/limits/groups", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview what Error Help would share.
+    ///
+    /// Needs Use AI, Error Help (or logs for AI) on in the AI policy, the rules to allow error_help (or logs) at the page and item, and Error Help not turned off in the person's settings (403 otherwise). kind error shares the error text and up to 20 details; kind logs, or logs added to an error, reads a container's logs as the person through the Logs tab's access (only logs they could read), in the policy's window and line count, at most logReadsPerHour times an hour (429), audited as ai.logs.read without content. Answers each part as the reply's provider would read it (masked for cloud, cut to 24 KB after masking) and a shareId valid 15 minutes. Nothing is sent to a model: send the shareId and the parts to keep with a message (help on AIChatInput); a preview is used once, by its person, and decided again then.
+    ///
+    /// `POST /api/ai/help/preview` · requires any role.
+    ///
+    /// Body schema: `AIHelpInput` in the OpenAPI contract.
+    pub async fn preview_what_error_help_would_share<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/ai/help/preview", &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Test the redaction rules.
