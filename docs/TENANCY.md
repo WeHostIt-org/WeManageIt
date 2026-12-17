@@ -897,6 +897,7 @@ Options taken from the plan's recommendations in TN7:
 
 ## Remaining work by phase
 
+- **Remote Access** ([REMOTE-ACCESS.md](REMOTE-ACCESS.md)) is closed inside tenants, like Terminals. Its tables (`remote_connections`, `remote_connection_folders`, `remote_connection_access`, `remote_favourites`) carry `tenant_id` and are in the registry, and its queries are filtered by the request's tenant, so it can open once tenant terminals do. `TestRemoteAccessClosedInTenants` fails if a tenant route opens it first.
 - **TN2** (done): see [What TN2 puts in place](#what-tn2-puts-in-place). Tenant domains moved to TN4 with per-tenant identity.
 - **TN3** (done): see [What TN3 puts in place](#what-tn3-puts-in-place). Still to open, module by module, with the same harness: every closed module above whose data and background work can be confined; composite `(tenant_id, …)` indexes as each opens.
 - **TN4** (this branch, quotas): see [What TN4 puts in place](#what-tn4-puts-in-place). Still to come: per-tenant identity providers and groups, tenant domains (verified), support consent, quotas for containers, retention and Flow concurrency, and a cluster-wide API rate.

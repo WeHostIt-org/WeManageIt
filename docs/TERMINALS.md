@@ -82,6 +82,7 @@ See the [OpenAPI contract](openapi.json):
 - `GET/PUT /api/terminals/settings`;
 - `GET /api/terminals/{id}/attach`.
 
+**Remote Access:** `POST /api/terminals` with a `connectionId` opens a [Remote Access](REMOTE-ACCESS.md) connection on its own server. Everything above still applies, Connect access is checked on top, the launch is audited as `remote.connection.launch`, and the session lists its `connectionId`.
 **Attaching (WebSocket):** request the `wmi.terminal.v1` subprotocol.
 
 - **From the server:** the scrollback and then live output, as binary frames. A `{"type":"exit","code":n}` text frame reports that the session ended.

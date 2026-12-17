@@ -73,6 +73,7 @@ export const helpTopics = {
   procedures: { file: "PROCEDURES.md" },
   proxmox: { file: "PROXMOX.md" },
   registries: { file: "REGISTRIES.md" },
+  "remote-access": { file: "REMOTE-ACCESS.md" },
   routes: { file: "HTTP-ROUTES.md" },
   runbooks: { file: "RUNBOOKS.md" },
   schedules: { file: "SCHEDULES.md" },

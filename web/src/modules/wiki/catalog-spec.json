@@ -209,6 +209,11 @@
           "pages": ["Terminals"]
         },
         {
+          "file": "REMOTE-ACCESS.md",
+          "label": "Remote Access",
+          "pages": ["Remote connections"]
+        },
+        {
           "file": "HOSTS.md",
           "label": "Hosts",
           "pages": ["Hosts"]

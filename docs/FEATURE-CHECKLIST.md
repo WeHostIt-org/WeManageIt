@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 89 | 24 |
-| Security & access | 171 | 53 |
+| Security & access | 176 | 48 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
 | Artificial intelligence | 0 | 46 |
-| **Total** | **1172** | **499** |
+| **Total** | **1177** | **494** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1563,6 +1563,16 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1585 — Reports: weekly security digest, top rules, mean time to acknowledge, exposure delta and vulnerability burn-down.
 - [x] WMI-1588 — Retention and performance tuning for high event volume, and edition packaging.
 
+#### Remote Access
+
+[Remote Access](REMOTE-ACCESS.md)
+
+- [x] WMI-1589 — Connections: a target host or address through a chosen agent, a protocol (SSH, SFTP, RDP, VNC, optional Telnet) and a credential reference, never inline. SSH opens today; the other protocols are catalogued and open with RA4 and RA5. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
+- [x] WMI-1590 — An SSH connection created automatically for every host with an agent.
+- [x] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
+- [x] WMI-1592 — Jump chains through a chosen bastion agent: one hop through the agent (`-jump`, `-jump-ports`, `-jump-networks`).
+- [x] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To: Connect access for people and groups, on top of the Terminal permission on the connection's server.
+
 ### Websites
 
 #### Websites
@@ -2235,12 +2245,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA1**
 
-- [ ] WMI-1589 — Connections: a target host or address through a chosen agent, a protocol (SSH, SFTP, RDP, VNC, optional Telnet) and a credential reference, never inline.
-- [ ] WMI-1590 — An SSH connection created automatically for every host with an agent.
-- [ ] WMI-1591 — Folders, tags, favourites with Quick Access, search and Ctrl+K.
-- [ ] WMI-1592 — Jump chains through a chosen bastion agent.
-- [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI.
-- [ ] WMI-1594 — A `remote.connect` right per connection or folder, with Applies To.
+- [ ] WMI-1593 — Launch in a browser tab, a split view or the desktop app, and `wmi ssh` and `wmi connect` in the CLI. Browser tab, split view, `wmi connect` and `wmi connections` are done; the desktop app is still to come.
 
 **Remote Access: RA2**
 
