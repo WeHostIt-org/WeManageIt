@@ -1,6 +1,8 @@
 package mcp
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,14 +26,20 @@ func (m *Module) mustCan(r *http.Request, method, path string) error {
 	return nil
 }
 
-// pretty is a value as the approver reads it, cut to 4,000 characters.
+// pretty is a value as the approver reads it: all of it, never cut. A
+// request too large to show is refused when it opens (ai.MaxShown), and
+// the approval also shows every argument it runs with.
 func pretty(v any) string {
 	b, _ := json.MarshalIndent(v, "", "  ")
-	s := string(b)
-	if len(s) > 4000 {
-		s = s[:4000] + "\n…"
-	}
-	return s
+	return string(b)
+}
+
+// changesDigest is a digest of a dry run's changes: an approved item
+// proposal saves only if saving it would still change the same.
+func changesDigest(changes []delivery.Change) string {
+	b, _ := json.Marshal(summary(changes))
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }
 
 // lifecycle is an act tool that posts to one route.
@@ -115,12 +123,27 @@ func (m *Module) changeTools() []spec {
 					}
 				}
 				return ai.RequestInput{Title: fmt.Sprintf("Save %s %s", it.Kind, it.Name), Summary: "Why: " + arg(a, "why") + "\n\nChanges:\n" + pretty(summary(changes)),
-					WorkspaceID: arg(a, "workspace")}, nil
+					WorkspaceID: arg(a, "workspace"), Pin: map[string]any{"workspace": arg(a, "workspace"), "kind": it.Kind, "name": it.Name, "changes": changesDigest(changes)}}, nil
 			},
 			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
 				it, err := itemOf(a)
 				if err != nil {
 					return nil, err
+				}
+				// The approver saw what saving would change then; if the item
+				// or workspace changed since, it is not saved.
+				pin := pinOf(r)
+				want, _ := pin["changes"].(string)
+				if want == "" || pin["workspace"] != arg(a, "workspace") {
+					return nil, errors.New("this request was not pinned to the changes its approver saw; ask again")
+				}
+				dry, err := m.Delivery.Deploy(r.Context(), personalUser(r), arg(a, "workspace"), definitions.Bundle{Items: []definitions.Item{it}},
+					delivery.Options{Kinds: []string{it.Kind}, DryRun: true, DeployApps: true})
+				if err != nil {
+					return nil, err
+				}
+				if changesDigest(dry) != want {
+					return nil, errors.New("the item or its workspace changed since the request was approved: saving it would change something else now; ask again")
 				}
 				changes, err := m.Delivery.Deploy(r.Context(), personalUser(r), arg(a, "workspace"), definitions.Bundle{Items: []definitions.Item{it}},
 					delivery.Options{Kinds: []string{it.Kind}, Message: arg(a, "message"), DeployApps: true})

@@ -1615,6 +1615,8 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	lead("ai", func(ctx context.Context) error {
 		go aiModule.WatchFlowsNotice(ctx)
+		// Unused OAuth clients, spent codes and tokens, and old grants.
+		go aiModule.SweepOAuth(ctx)
 		return nil
 	})
 	aiModule.Register(route("ai", private))

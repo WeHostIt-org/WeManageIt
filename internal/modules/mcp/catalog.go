@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -41,7 +42,14 @@ type spec struct {
 	ask func(m *Module, r *http.Request, a map[string]any) (ai.RequestInput, error)
 	// exec runs an approved propose or act tool as the person.
 	exec func(m *Module, r *http.Request, a map[string]any) (any, error)
+	// check names what a call's arguments reach, beyond the tool's own
+	// node: each place is decided too (wmi_observe_query by the kind of
+	// data source it queries).
+	check func(m *Module, r *http.Request, a map[string]any) ([]place, error)
 }
+
+// place is a domain, node and capability a call reaches.
+type place struct{ Domain, Node, Cap string }
 
 // Domains are the scopes a key or grant may be narrowed to.
 var Domains = []struct {
@@ -190,8 +198,59 @@ func observeQuery(m *Module, r *http.Request, a map[string]any) (any, error) {
 	}
 	query, _ := json.Marshal(map[string]any{"refId": "A", "datasource": map[string]any{"uid": ds}, "expr": q, "query": q})
 	var out any
-	err := m.api(r, "POST", "/api/observe/query", map[string]any{"from": from, "to": to, "queries": []json.RawMessage{query}}, &out)
-	return out, err
+	if err := m.api(r, "POST", "/api/observe/query", map[string]any{"from": from, "to": to, "queries": []json.RawMessage{query}}, &out); err != nil {
+		return nil, err
+	}
+	// Log lines, rows and labels can hold secrets: they are masked like
+	// container logs.
+	return maskJSON(out), nil
+}
+
+// observePlaces decides a query by the kind of data source it reads: logs
+// need the logs capability (and the logs domain), traces read state,
+// profiles and metrics read metrics, and SQL and other table sources,
+// whose rows can hold anything, read personal data.
+func observePlaces(m *Module, r *http.Request, a map[string]any) ([]place, error) {
+	ds, err := id(a, "datasource")
+	if err != nil {
+		return nil, errors.New("give the data source's uid")
+	}
+	var src struct {
+		Kind          string `json:"kind"`
+		QueryLanguage string `json:"queryLanguage"`
+		Capabilities  struct {
+			Metrics, Logs, Traces, Tables bool
+		} `json:"capabilities"`
+	}
+	if err := m.api(r, "GET", "/api/observe/datasources/"+ds, nil, &src); err != nil {
+		return nil, errors.New("no data source " + arg(a, "datasource") + " you may query")
+	}
+	return sourcePlaces(src.Kind, src.QueryLanguage, src.Capabilities.Metrics, src.Capabilities.Logs, src.Capabilities.Traces, src.Capabilities.Tables), nil
+}
+
+// sourcePlaces are what a data source of a kind reaches.
+func sourcePlaces(kind, language string, metrics, logs, traces, tables bool) []place {
+	var out []place
+	sql := language == "sql" || slices.Contains([]string{"postgres", "mysql", "mssql", "clickhouse", "sqlite"}, kind)
+	switch {
+	case kind == "wmi-profiles" || kind == "pyroscope":
+		out = append(out, place{"observe", "observe/profiles", "read.metrics"})
+	case kind == "wmi-inventory":
+		out = append(out, place{"inventory", "infrastructure/inventory", "read.state"})
+	}
+	if logs || kind == "wmi-logs" {
+		out = append(out, place{"logs", "observe/logs-browser", "logs"})
+	}
+	if traces || kind == "wmi-traces" {
+		out = append(out, place{"observe", "observe/traces", "read.state"})
+	}
+	if sql || (tables && !metrics && !logs && !traces) || slices.Contains([]string{"json", "csv", "googlesheets"}, kind) {
+		out = append(out, place{"observe", "observe/explore", "read.personal"})
+	}
+	if len(out) == 0 {
+		out = append(out, place{"observe", "observe/metrics-browser", "read.metrics"})
+	}
+	return out
 }
 
 // readOnlyPosts are POST routes that only read, which a read-tier client
@@ -231,10 +290,10 @@ func (m *Module) catalog() []spec {
 				"until": str("Until (RFC 3339)"), "q": str("Only lines containing this text")}, "server", "container"), Annotations: readOnly()},
 			Domain: "logs", Tier: "read", Node: "infrastructure/containers", Cap: "logs", Probe: "GET /api/environments", read: logLines},
 		// Observe.
-		{Tool: Tool{Name: "wmi_observe_query", Title: "Run Observe Query", Description: "Run one PromQL, LogQL or TraceQL query against a data source you may query, over a time range. Results are cut to your servers and workspaces.",
+		{Tool: Tool{Name: "wmi_observe_query", Title: "Run Observe Query", Description: "Run one PromQL, LogQL or TraceQL query against a data source you may query, over a time range. It is decided by the kind of data source: logs need the logs capability, SQL sources personal data. Results are cut to your servers and workspaces, and secrets are masked.",
 			InputSchema: obj(map[string]any{"datasource": str("Data source uid (see wmi_observe_list_datasources)"), "query": str("The query"), "from": str("From (now-1h by default)"), "to": str("To (now by default)")}, "datasource", "query"),
 			Annotations: readOnly()},
-			Domain: "observe", Tier: "read", Node: "observe/explore", Cap: "read.metrics", Probe: "POST /api/observe/query", read: observeQuery},
+			Domain: "observe", Tier: "read", Node: "observe/explore", Cap: "read.metrics", Probe: "POST /api/observe/query", read: observeQuery, check: observePlaces},
 		{Tool: Tool{Name: "wmi_observe_list_datasources", Title: "List Data Sources", Description: "Observe data sources with their uid and kind. Never their credentials.",
 			InputSchema: obj(withPaging(map[string]any{})), Annotations: readOnly()},
 			Domain: "observe", Tier: "read", Node: "observe/data-sources", Cap: "read.config", Probe: "GET /api/observe/datasources", read: reader("/api/observe/datasources")},
@@ -318,7 +377,12 @@ func requestStatus(m *Module, r *http.Request, a map[string]any) (any, error) {
 	if m.AI == nil {
 		return nil, errUnknownTool
 	}
-	v, err := m.AI.Request(r.Context(), currentUserID(r), arg(a, "request"))
+	// A client reads only the requests it made itself.
+	p, ok := principal(r)
+	if !ok {
+		return nil, errUnknownTool
+	}
+	v, err := m.AI.ClientRequest(r.Context(), p, arg(a, "request"))
 	if err != nil {
 		return nil, err
 	}

@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/delivery"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/secretscan"
 	"wemanageit/internal/version"
 )
 
@@ -74,7 +75,8 @@ type AI interface {
 	AllowCall(ctx context.Context, p *platform.AIPrincipal, userID string) error
 	AuditCall(r *http.Request, p platform.AIPrincipal, tool, outcome, reason string)
 	OpenRequest(ctx context.Context, p platform.AIPrincipal, u platform.User, in ai.RequestInput) (ai.RequestView, error)
-	Request(ctx context.Context, userID, id string) (ai.RequestView, error)
+	// ClientRequest reads a request the calling client itself made.
+	ClientRequest(ctx context.Context, p platform.AIPrincipal, id string) (ai.RequestView, error)
 }
 
 func (m *Module) Register(mux *http.ServeMux) {
@@ -158,7 +160,11 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		rpcFail(w, http.StatusBadRequest, -32022, "Unsupported protocol version", map[string]any{"supported": Versions, "requested": v})
 		return
 	}
-	if p, ok := principal(r); ok && m.AI != nil {
+	p, isAI := principal(r)
+	// Every message an AI client sends is one call against its rate
+	// limits: it may not send a batch (below), so one request is one
+	// message, charged before anything else is read.
+	if isAI && m.AI != nil {
 		if err := m.AI.AllowCall(r.Context(), &p, currentUserID(r)); err != nil {
 			w.Header().Set("Retry-After", "60")
 			rpcFail(w, http.StatusTooManyRequests, -32029, err.Error(), nil)
@@ -171,8 +177,14 @@ func (m *Module) serve(w http.ResponseWriter, r *http.Request) {
 		rpcFail(w, 200, -32700, "Parse error", nil)
 		return
 	}
+	// The tools are worked out once per request.
+	r = r.WithContext(context.WithValue(r.Context(), cacheKey{}, &cache{}))
 	// A batch, or one message.
 	if bytes.HasPrefix(bytes.TrimSpace(raw), []byte("[")) {
+		if isAI {
+			rpcFail(w, http.StatusBadRequest, -32600, "AI clients send one JSON-RPC message per request: batches are not accepted", nil)
+			return
+		}
 		var batch []request
 		if json.Unmarshal(raw, &batch) != nil {
 			rpcFail(w, 200, -32600, "Invalid request", nil)
@@ -297,6 +309,12 @@ func (m *Module) handle(r *http.Request, req request) (response, bool) {
 			res.Error = &rpcError{Code: -32602, Message: "Unknown tool " + p.Name}
 			break
 		}
+		if err != nil && fenced {
+			// An error can quote managed systems (an API message, a run's
+			// output): it is fenced as data like any result.
+			res.Result = done(errorResult(err))
+			break
+		}
 		if err != nil {
 			res.Result = done(map[string]any{"isError": true, "content": []any{map[string]any{"type": "text", "text": err.Error()}}})
 			break
@@ -361,6 +379,9 @@ func (m *Module) invoke(r *http.Request, name string, a map[string]any) (any, bo
 	if strings.HasPrefix(name, "wmi_") {
 		for _, s := range m.classicSpecs(r) {
 			if s.Name == name {
+				if why := m.argChecks(readOnlyRequest(r), nil, m.decider(r, ""), s, a); why != "" {
+					return nil, true, errRefused{why}
+				}
 				out, err := s.read(m, readOnlyRequest(r), a)
 				return shape(out, a, max), true, err
 			}
@@ -401,7 +422,7 @@ func (m *Module) preview(w http.ResponseWriter, r *http.Request) {
 	if d := r.URL.Query().Get("domains"); d != "" {
 		p.Domains = strings.Split(d, ",")
 	}
-	specs, err := m.clientSpecs(r)
+	specs, err := m.clientSpecs(r, true)
 	if err != nil {
 		platform.Error(w, http.StatusInternalServerError, "Could not list tools")
 		return
@@ -560,12 +581,40 @@ func toolName(kind, name string) string {
 // runnable is an Action or Flow exposed as a tool.
 type runnable struct {
 	kind, id, name, workspace string
+	version                   int
 	tool                      Tool
 }
 
+// cache holds what one MCP request works out once: its tools, and the
+// Actions and Flows it may run.
+type cache struct {
+	specs    map[bool][]spec
+	run      []runnable
+	runReady bool
+}
+
+type cacheKey struct{}
+
+func cacheOf(r *http.Request) *cache {
+	c, _ := r.Context().Value(cacheKey{}).(*cache)
+	return c
+}
+
 // runnables lists the deployed Actions and Flows the client may run, of
-// one workspace when the URL names it (?workspace=).
+// one workspace when the URL names it (?workspace=): one list call per
+// kind, schemas included, read once per request.
 func (m *Module) runnables(r *http.Request) ([]runnable, error) {
+	if c := cacheOf(r); c != nil && c.runReady {
+		return c.run, nil
+	}
+	out, err := m.loadRunnables(r)
+	if c := cacheOf(r); c != nil && err == nil {
+		c.run, c.runReady = out, true
+	}
+	return out, err
+}
+
+func (m *Module) loadRunnables(r *http.Request) ([]runnable, error) {
 	ws := r.URL.Query().Get("workspace")
 	var out []runnable
 	kinds := []string{"action", "flow"}
@@ -576,8 +625,10 @@ func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 	for _, kind := range kinds {
 		var list []struct {
 			ID, Name, Description, WorkspaceID, Access string
+			Version                                    int
+			InputSchema                                map[string]any `json:"inputSchema"`
 		}
-		if err := m.api(r, "GET", "/api/"+kind+"s?workspace="+url.QueryEscape(ws), nil, &list); err != nil {
+		if err := m.api(r, "GET", "/api/"+kind+"s?schemas=1&workspace="+url.QueryEscape(ws), nil, &list); err != nil {
 			// Someone who may not list Actions (a Viewer) has none to run.
 			var ae apiError
 			if errors.As(err, &ae) && (ae.code == http.StatusForbidden || ae.code == http.StatusNotFound) {
@@ -589,24 +640,7 @@ func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 			if member(r) && it.Access != "run" && it.Access != "write" {
 				continue
 			}
-			var detail struct {
-				Schema     map[string]any
-				Definition struct {
-					Schema map[string]any `json:"schema"`
-				}
-				// A graph Flow's inputs are its graph's.
-				Graph struct {
-					Schema map[string]any `json:"schema"`
-				}
-			}
-			_ = m.api(r, "GET", "/api/"+kind+"s/"+it.ID, nil, &detail)
-			schema := detail.Schema
-			if kind == "flow" {
-				schema = detail.Definition.Schema
-				if schema == nil {
-					schema = detail.Graph.Schema
-				}
-			}
+			schema := it.InputSchema
 			if schema == nil || schema["type"] != "object" {
 				schema = map[string]any{"type": "object"}
 			}
@@ -614,7 +648,7 @@ func (m *Module) runnables(r *http.Request) ([]runnable, error) {
 			if desc == "" {
 				desc = "Run the " + map[string]string{"action": "Action", "flow": "Flow"}[kind] + " " + it.Name
 			}
-			out = append(out, runnable{kind: kind, id: it.ID, name: it.Name, workspace: it.WorkspaceID,
+			out = append(out, runnable{kind: kind, id: it.ID, name: it.Name, workspace: it.WorkspaceID, version: it.Version,
 				tool: Tool{Name: toolName(kind, it.Name), Title: it.Name, Description: desc, InputSchema: schema}})
 		}
 	}
@@ -741,7 +775,13 @@ func (m *Module) call(r *http.Request, name string, a map[string]any) (any, erro
 	case "list_runs":
 		var out map[string]any
 		q := url.Values{"state": {arg(a, "state")}, "q": {arg(a, "q")}}
+		// For an AI client the search reads masked output only (jobs), and
+		// what comes back is masked too.
 		err := m.api(r, "GET", "/api/jobs?"+q.Encode(), nil, &out)
+		if _, isAI := principal(r); isAI && err == nil {
+			masked, _ := maskJSON(out).(map[string]any)
+			return masked, nil
+		}
 		return out, err
 	case "get_run":
 		return m.run(r, arg(a, "id"))
@@ -815,9 +855,11 @@ func (m *Module) find(ctx context.Context, u platform.User, a map[string]any) (d
 
 // start runs an Action or Flow and waits a while for its result.
 func (m *Module) start(r *http.Request, x runnable, args map[string]any) (any, error) {
-	var current struct{ Version int }
-	if err := m.api(r, "GET", "/api/"+x.kind+"s/"+x.id, nil, &current); err != nil {
-		return nil, err
+	current := struct{ Version int }{x.version}
+	if current.Version == 0 {
+		if err := m.api(r, "GET", "/api/"+x.kind+"s/"+x.id, nil, &current); err != nil {
+			return nil, err
+		}
 	}
 	var job struct{ ID string }
 	var err error
@@ -883,6 +925,12 @@ func (m *Module) run(r *http.Request, id string) (map[string]any, error) {
 		return nil, err
 	}
 	out := map[string]any{"id": j.ID, "state": j.State, "label": j.Label}
+	_, isAI := principal(r)
+	if isAI {
+		// Secrets are masked before the output is cut, so a secret split by
+		// the cut cannot leak.
+		j.Output = secretscan.Mask(j.Output, true)
+	}
 	if len(j.Output) > 8000 {
 		j.Output = "…" + j.Output[len(j.Output)-8000:]
 	}
@@ -898,6 +946,9 @@ func (m *Module) run(r *http.Request, id string) (map[string]any, error) {
 		if len(flow.Result) > 0 {
 			out["result"] = flow.Result
 		}
+		if isAI {
+			return maskRun(out), nil
+		}
 		return out, nil
 	}
 	var d struct {
@@ -906,7 +957,38 @@ func (m *Module) run(r *http.Request, id string) (map[string]any, error) {
 	if m.api(r, "GET", "/api/jobs/"+url.PathEscape(id)+"/details", nil, &d) == nil && len(d.Result) > 0 {
 		out["result"] = d.Result
 	}
+	if isAI {
+		return maskRun(out), nil
+	}
 	return out, nil
+}
+
+// maskRun masks a run's result for an AI client (its output is masked
+// already).
+func maskRun(out map[string]any) map[string]any {
+	if res, ok := out["result"].(json.RawMessage); ok {
+		var v any
+		if json.Unmarshal(res, &v) == nil {
+			out["result"] = maskJSON(v)
+		} else {
+			out["result"] = secretscan.Mask(string(res), true)
+		}
+	}
+	return out
+}
+
+// maskJSON masks secrets in a value's JSON text, keeping it JSON.
+func maskJSON(v any) any {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return map[string]any{"note": "The result could not be read safely"}
+	}
+	masked := secretscan.Mask(string(b), true)
+	var clean any
+	if json.Unmarshal([]byte(masked), &clean) != nil {
+		return map[string]any{"note": "The result could not be read safely"}
+	}
+	return clean
 }
 
 // apiError is an API call's refusal, with its status.

@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -286,8 +287,14 @@ func (m *Module) Open(ctx context.Context, q Request) (Approval, error) {
 	if q.Title == "" {
 		q.Title = q.Key
 	}
-	if len(q.Title) > 200 || len(q.Description) > 10000 {
-		return Approval{}, errors.New("use a title of up to 200 characters and a description of up to 10000")
+	// An AI request shows its approver every argument it runs with, so it
+	// may be longer (up to the AI module's MaxShown, 32,000 bytes).
+	maxDesc := 10000
+	if q.Kind == "ai" {
+		maxDesc = 32000
+	}
+	if len(q.Title) > 200 || len(q.Description) > maxDesc {
+		return Approval{}, fmt.Errorf("use a title of up to 200 characters and a description of up to %d", maxDesc)
 	}
 	if q.Timeout == 0 {
 		q.Timeout = 7 * 24 * time.Hour
@@ -544,7 +551,9 @@ func (m *Module) respond(ctx context.Context, a Approval, approve bool, payload 
 		} else if m.Resolved != nil {
 			m.Resolved(ctx, out)
 		}
-		if m.Answered != nil {
+		// AI requests belong to their person: they raise no Event that would
+		// tell other people about them.
+		if m.Answered != nil && out.Kind != "ai" {
 			go m.Answered(context.WithoutCancel(ctx), out)
 		}
 	}

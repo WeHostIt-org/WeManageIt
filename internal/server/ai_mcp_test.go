@@ -411,7 +411,7 @@ func TestAIClients(t *testing.T) {
 		}
 		var cr struct{ Client, Tier, MaxTier string }
 		f.decode(f.call(c, "GET", "/api/me/ai/oauth/requests/"+id, nil, 200), &cr)
-		if cr.Client != "Test Connector" || cr.Tier != "read" && scope == "mcp:read" {
+		if cr.Client != "Test Connector (name chosen by the client)" || cr.Tier != "read" && scope == "mcp:read" {
 			t.Fatalf("consent request: %+v", cr)
 		}
 		b := f.call(c, "POST", "/api/me/ai/oauth/requests/"+id+"/approve", map[string]any{"tier": tier}, want)

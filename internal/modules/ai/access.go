@@ -95,6 +95,22 @@ CREATE TABLE ai_requests(
  result jsonb, error text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz);
 INSERT INTO module_migrations VALUES('ai',3);`
 
+// schemaV4 hardens AI2 after its security review: a request keeps a
+// digest of exactly what the approver was shown and what it was pinned to
+// (an item's ID, workspace and version); keys and grants say whether a
+// client limited to workspaces may use the tools outside them (Other
+// Areas); OAuth clients and pending requests remember the address that
+// made them, for per-address caps.
+const schemaV4 = `
+ALTER TABLE ai_requests ADD COLUMN shown_hash text NOT NULL DEFAULT '', ADD COLUMN pin jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE ai_access_keys ADD COLUMN other_areas boolean NOT NULL DEFAULT false;
+ALTER TABLE ai_oauth_grants ADD COLUMN other_areas boolean NOT NULL DEFAULT false;
+ALTER TABLE ai_oauth_clients ADD COLUMN address text NOT NULL DEFAULT '';
+ALTER TABLE ai_oauth_requests ADD COLUMN address text NOT NULL DEFAULT '', ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX ai_oauth_clients_address ON ai_oauth_clients(tenant_id,kind,address);
+CREATE INDEX ai_oauth_requests_open ON ai_oauth_requests(tenant_id,address) WHERE decided_at IS NULL;
+INSERT INTO module_migrations VALUES('ai',4);`
+
 // AccessSettings are how AI clients may connect.
 type AccessSettings struct {
 	// OAuthEnabled lets hosted clients connect with OAuth.
@@ -182,10 +198,10 @@ func (m *Module) VerifyToken(r *http.Request, token string) (platform.User, plat
 	switch {
 	case strings.HasPrefix(token, "wmik_"):
 		p.Kind = "key"
-		err := m.DB.QueryRow(ctx, `SELECT k.id::text,k.user_id,k.name,k.client,k.tier,k.workspaces,k.domains,k.ip_allow,k.last_used_at,u.username,u.role
+		err := m.DB.QueryRow(ctx, `SELECT k.id::text,k.user_id,k.name,k.client,k.tier,k.workspaces,k.domains,k.other_areas,k.ip_allow,k.last_used_at,u.username,u.role
  FROM ai_access_keys k JOIN users u ON u.id::text=k.user_id
  WHERE k.digest=$1 AND k.tenant_id=$2 AND k.revoked_at IS NULL AND k.expires_at>now() AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`,
-			digestOf(token), tid(ctx)).Scan(&p.ID, &p.UserID, &keyName, &p.Client, &p.Tier, &p.Workspaces, &p.Domains, &ips, &lastUsed, &u.Username, &u.Role)
+			digestOf(token), tid(ctx)).Scan(&p.ID, &p.UserID, &keyName, &p.Client, &p.Tier, &p.Workspaces, &p.Domains, &p.OtherAreas, &ips, &lastUsed, &u.Username, &u.Role)
 		if err != nil {
 			return none, p, 401, "The AI key is expired or revoked"
 		}
@@ -195,14 +211,18 @@ func (m *Module) VerifyToken(r *http.Request, token string) (platform.User, plat
 	case strings.HasPrefix(token, "wmio_"):
 		p.Kind = "oauth"
 		var resource string
-		err := m.DB.QueryRow(ctx, `SELECT g.id::text,g.user_id,g.client_name,g.tier,g.workspaces,g.domains,g.resource,g.last_used_at,u.username,u.role
- FROM ai_oauth_tokens t JOIN ai_oauth_grants g ON g.id=t.grant_id JOIN users u ON u.id::text=g.user_id
+		var clientKind string
+		err := m.DB.QueryRow(ctx, `SELECT g.id::text,g.user_id,g.client_name,COALESCE(c.kind,'registered'),g.tier,g.workspaces,g.domains,g.other_areas,g.resource,g.last_used_at,u.username,u.role
+ FROM ai_oauth_tokens t JOIN ai_oauth_grants g ON g.id=t.grant_id JOIN users u ON u.id::text=g.user_id LEFT JOIN ai_oauth_clients c ON c.id=g.client_id
  WHERE t.digest=$1 AND t.kind='access' AND t.tenant_id=$2 AND t.expires_at>now() AND g.revoked_at IS NULL AND g.expires_at>now()
  AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`,
-			digestOf(token), tid(ctx)).Scan(&p.ID, &p.UserID, &p.Client, &p.Tier, &p.Workspaces, &p.Domains, &resource, &lastUsed, &u.Username, &u.Role)
+			digestOf(token), tid(ctx)).Scan(&p.ID, &p.UserID, &p.Client, &clientKind, &p.Tier, &p.Workspaces, &p.Domains, &p.OtherAreas, &resource, &lastUsed, &u.Username, &u.Role)
 		if err != nil {
 			return none, p, 401, "The access token is expired or revoked"
 		}
+		// A client names itself: wherever its name appears (approvals,
+		// audit, lists) it says so.
+		p.Client = ClientLabel(p.Client, clientKind)
 		// A token is good for this server only (RFC 8707 audience).
 		if !sameResource(resource, m.Resource(ctx)) {
 			return none, p, 401, "The access token was issued for another server"
@@ -220,6 +240,12 @@ func (m *Module) VerifyToken(r *http.Request, token string) (platform.User, plat
 	ip := platform.ClientIP(r)
 	if len(ips) > 0 && !ipAllowed(ip, ips) {
 		return none, p, 403, "This AI key is not allowed from this address"
+	}
+	// Without Use AI and Connect AI Clients the person's clients stop at
+	// the next call; nothing is deleted, and they work again once the
+	// rights return.
+	if msg := m.connectRights(ctx, p.UserID); msg != "" {
+		return none, p, 403, "This AI client is paused: " + msg
 	}
 	// Last use is kept to the minute, with the client and address.
 	if lastUsed == nil || time.Since(*lastUsed) > time.Minute {
@@ -271,17 +297,23 @@ func cleanIPs(in []string) ([]string, bool) {
 
 // --- Rate limits ---
 
-// limiter keeps a token bucket per key, grant and person, in memory: a
-// replica that restarts starts with full buckets.
+// limiter keeps a token bucket per key, grant, person and address, in
+// memory: a replica that restarts starts with full buckets. A bucket idle
+// for a minute is full again, so it is dropped; the map never holds more
+// than maxBuckets, dropping the longest idle first.
 type limiter struct {
 	mu      sync.Mutex
 	buckets map[string]*bucket
+	swept   time.Time
 }
 
 type bucket struct {
 	tokens float64
 	at     time.Time
 }
+
+// maxBuckets bounds the limiter's memory.
+const maxBuckets = 50000
 
 func (l *limiter) allow(key string, perMinute int, now time.Time) bool {
 	l.mu.Lock()
@@ -291,6 +323,9 @@ func (l *limiter) allow(key string, perMinute int, now time.Time) bool {
 	}
 	b, ok := l.buckets[key]
 	if !ok {
+		if now.Sub(l.swept) > time.Minute || len(l.buckets) >= maxBuckets {
+			l.sweep(now)
+		}
 		b = &bucket{tokens: float64(perMinute), at: now}
 		l.buckets[key] = b
 	}
@@ -304,6 +339,45 @@ func (l *limiter) allow(key string, perMinute int, now time.Time) bool {
 	}
 	b.tokens--
 	return true
+}
+
+// sweep drops buckets idle for a minute (full again, so nothing is lost)
+// and, while the map is still too big, the longest idle ones.
+func (l *limiter) sweep(now time.Time) {
+	l.swept = now
+	for k, b := range l.buckets {
+		if now.Sub(b.at) >= time.Minute {
+			delete(l.buckets, k)
+		}
+	}
+	if len(l.buckets) < maxBuckets {
+		return
+	}
+	type idle struct {
+		key string
+		at  time.Time
+	}
+	all := make([]idle, 0, len(l.buckets))
+	for k, b := range l.buckets {
+		all = append(all, idle{k, b.at})
+	}
+	slices.SortFunc(all, func(a, b idle) int { return a.at.Compare(b.at) })
+	for _, x := range all[:len(all)-maxBuckets*9/10] {
+		delete(l.buckets, x.key)
+	}
+}
+
+// size is how many buckets the limiter holds.
+func (l *limiter) size() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.buckets)
+}
+
+// addressKey is a rate limit key for an address: its /64 for IPv6, so one
+// subscriber cannot spread over its whole network.
+func addressKey(prefix string, r *http.Request) string {
+	return prefix + ":" + platform.AddressBucket(platform.ClientIP(r))
 }
 
 // ErrRateLimited is a client or person over their rate.
@@ -350,6 +424,7 @@ type AccessKey struct {
 	Tier       string     `json:"tier"`
 	Workspaces []string   `json:"workspaces"`
 	Domains    []string   `json:"domains"`
+	OtherAreas bool       `json:"otherAreas"`
 	IPAllow    []string   `json:"ipAllow"`
 	ExpiresAt  time.Time  `json:"expiresAt"`
 	CreatedAt  time.Time  `json:"createdAt"`
@@ -364,14 +439,21 @@ type AccessKey struct {
 
 // Grant is an OAuth client a person approved, as pages show it.
 type Grant struct {
-	ID           string     `json:"id"`
-	UserID       string     `json:"userId"`
-	Username     string     `json:"username,omitempty"`
-	ClientID     string     `json:"clientId"`
-	Client       string     `json:"client"`
+	ID       string `json:"id"`
+	UserID   string `json:"userId"`
+	Username string `json:"username,omitempty"`
+	ClientID string `json:"clientId"`
+	// Client is the name the client chose for itself (ClientNamed), or
+	// the host of its metadata document.
+	Client string `json:"client"`
+	// ClientKind is registered or metadata; ClientNamed says the name was
+	// chosen by the client, not checked by anyone.
+	ClientKind   string     `json:"clientKind"`
+	ClientNamed  bool       `json:"clientNamed"`
 	Tier         string     `json:"tier"`
 	Workspaces   []string   `json:"workspaces"`
 	Domains      []string   `json:"domains"`
+	OtherAreas   bool       `json:"otherAreas"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	ExpiresAt    time.Time  `json:"expiresAt"`
 	LastUsedAt   *time.Time `json:"lastUsedAt"`
@@ -385,6 +467,12 @@ type Grant struct {
 type AccessView struct {
 	Keys   []AccessKey `json:"keys"`
 	Grants []Grant     `json:"grants"`
+	// Clients are the registered and metadata OAuth clients, for
+	// administrators (all=1) only.
+	Clients []OAuthClientView `json:"clients"`
+	// Paused says the caller's clients stop at their next call: they lack
+	// Use AI or Connect AI Clients. Nothing is deleted.
+	Paused bool `json:"paused"`
 	// All says the lists hold everyone's (administrators, all=1).
 	All bool `json:"all"`
 	// CanConnect says the caller may make keys and approve clients;
@@ -422,7 +510,7 @@ func (m *Module) accessView(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 403, "Only administrators see everyone's AI clients")
 		return
 	}
-	v := AccessView{Keys: []AccessKey{}, Grants: []Grant{}, All: all, CanEdit: realAdmin(r), Endpoint: m.Resource(ctx), Issuer: m.Issuer(ctx)}
+	v := AccessView{Keys: []AccessKey{}, Grants: []Grant{}, Clients: []OAuthClientView{}, All: all, CanEdit: realAdmin(r), Endpoint: m.Resource(ctx), Issuer: m.Issuer(ctx)}
 	var err error
 	if v.Settings, err = m.Access(ctx); err != nil {
 		platform.Error(w, 500, "Could not read the AI access settings")
@@ -436,12 +524,13 @@ func (m *Module) accessView(w http.ResponseWriter, r *http.Request) {
 	v.ActEnabled, v.KillSwitch = pol.ActEnabled, pol.KillSwitch
 	v.CanConnect = m.HasRight != nil && m.HasRight(ctx, u.ID, RightUse) && m.HasRight(ctx, u.ID, RightConnect)
 	v.CanAct = v.CanConnect && m.HasRight(ctx, u.ID, RightAct)
+	v.Paused = m.connectRights(ctx, u.ID) != ""
 	who := ""
 	if !all {
 		who = u.ID
 	}
 	now := m.now()
-	rows, err := m.DB.Query(ctx, `SELECT k.id::text,k.user_id,COALESCE(u.username,''),k.name,k.client,k.hint,k.tier,k.workspaces,k.domains,k.ip_allow,k.expires_at,k.created_at,
+	rows, err := m.DB.Query(ctx, `SELECT k.id::text,k.user_id,COALESCE(u.username,''),k.name,k.client,k.hint,k.tier,k.workspaces,k.domains,k.other_areas,k.ip_allow,k.expires_at,k.created_at,
  k.last_used_at,k.last_ip,k.last_client,k.revoked_at,k.revoked_by,k.revoke_reason
  FROM ai_access_keys k LEFT JOIN users u ON u.id::text=k.user_id WHERE k.tenant_id=$1 AND ($2='' OR k.user_id=$2)
  AND (k.revoked_at IS NULL OR k.revoked_at>now()-interval '30 days') AND k.expires_at>now()-interval '30 days' ORDER BY k.created_at DESC LIMIT 500`, tid(ctx), who)
@@ -452,7 +541,7 @@ func (m *Module) accessView(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var k AccessKey
 		var revoked *time.Time
-		if err := rows.Scan(&k.ID, &k.UserID, &k.Username, &k.Name, &k.Client, &k.Hint, &k.Tier, &k.Workspaces, &k.Domains, &k.IPAllow, &k.ExpiresAt, &k.CreatedAt,
+		if err := rows.Scan(&k.ID, &k.UserID, &k.Username, &k.Name, &k.Client, &k.Hint, &k.Tier, &k.Workspaces, &k.Domains, &k.OtherAreas, &k.IPAllow, &k.ExpiresAt, &k.CreatedAt,
 			&k.LastUsedAt, &k.LastIP, &k.LastClient, &revoked, &k.RevokedBy, &k.RevokeReason); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not read AI keys")
@@ -462,9 +551,9 @@ func (m *Module) accessView(w http.ResponseWriter, r *http.Request) {
 		v.Keys = append(v.Keys, k)
 	}
 	rows.Close()
-	rows, err = m.DB.Query(ctx, `SELECT g.id::text,g.user_id,COALESCE(u.username,''),g.client_id,g.client_name,g.tier,g.workspaces,g.domains,g.created_at,g.expires_at,
- g.last_used_at,g.last_ip,g.revoked_at,g.revoked_by,g.revoke_reason
- FROM ai_oauth_grants g LEFT JOIN users u ON u.id::text=g.user_id WHERE g.tenant_id=$1 AND ($2='' OR g.user_id=$2)
+	rows, err = m.DB.Query(ctx, `SELECT g.id::text,g.user_id,COALESCE(u.username,''),g.client_id,g.client_name,COALESCE(c.kind,'registered'),g.tier,g.workspaces,g.domains,g.other_areas,
+ g.created_at,g.expires_at,g.last_used_at,g.last_ip,g.revoked_at,g.revoked_by,g.revoke_reason
+ FROM ai_oauth_grants g LEFT JOIN users u ON u.id::text=g.user_id LEFT JOIN ai_oauth_clients c ON c.id=g.client_id WHERE g.tenant_id=$1 AND ($2='' OR g.user_id=$2)
  AND (g.revoked_at IS NULL OR g.revoked_at>now()-interval '30 days') AND g.expires_at>now()-interval '30 days' ORDER BY g.created_at DESC LIMIT 500`, tid(ctx), who)
 	if err != nil {
 		platform.Error(w, 500, "Could not read AI clients")
@@ -473,16 +562,23 @@ func (m *Module) accessView(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var g Grant
 		var revoked *time.Time
-		if err := rows.Scan(&g.ID, &g.UserID, &g.Username, &g.ClientID, &g.Client, &g.Tier, &g.Workspaces, &g.Domains, &g.CreatedAt, &g.ExpiresAt,
-			&g.LastUsedAt, &g.LastIP, &revoked, &g.RevokedBy, &g.RevokeReason); err != nil {
+		if err := rows.Scan(&g.ID, &g.UserID, &g.Username, &g.ClientID, &g.Client, &g.ClientKind, &g.Tier, &g.Workspaces, &g.Domains, &g.OtherAreas,
+			&g.CreatedAt, &g.ExpiresAt, &g.LastUsedAt, &g.LastIP, &revoked, &g.RevokedBy, &g.RevokeReason); err != nil {
 			rows.Close()
 			platform.Error(w, 500, "Could not read AI clients")
 			return
 		}
 		g.State = keyState(revoked, g.ExpiresAt, now)
+		g.ClientNamed = g.ClientKind == "registered"
 		v.Grants = append(v.Grants, g)
 	}
 	rows.Close()
+	if all {
+		if v.Clients, err = m.oauthClients(ctx); err != nil {
+			platform.Error(w, 500, "Could not read OAuth clients")
+			return
+		}
+	}
 	platform.JSON(w, 200, v)
 }
 
@@ -496,6 +592,9 @@ type KeyCreate struct {
 	Tier       string   `json:"tier"`
 	Workspaces []string `json:"workspaces"`
 	Domains    []string `json:"domains"`
+	// OtherAreas lets a key limited to workspaces use the tools that
+	// cannot be limited to one (alerts, servers, logs and the like).
+	OtherAreas bool     `json:"otherAreas"`
 	IPAllow    []string `json:"ipAllow"`
 	// Days until it expires, up to the settings' longest.
 	Days int `json:"days"`
@@ -602,14 +701,14 @@ func (m *Module) createKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `INSERT INTO ai_access_keys(id,tenant_id,user_id,name,client,digest,hint,tier,workspaces,domains,ip_allow,expires_at,created_by)
- VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, id, tid(ctx), u.ID, in.Name, in.Client, digestOf(token), token[len(token)-4:], in.Tier, ws, domains, ips,
-		m.now().Add(time.Duration(in.Days)*24*time.Hour), u.Username); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO ai_access_keys(id,tenant_id,user_id,name,client,digest,hint,tier,workspaces,domains,ip_allow,expires_at,created_by,other_areas)
+ VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, tid(ctx), u.ID, in.Name, in.Client, digestOf(token), token[len(token)-4:], in.Tier, ws, domains, ips,
+		m.now().Add(time.Duration(in.Days)*24*time.Hour), u.Username, in.OtherAreas && len(ws) > 0); err != nil {
 		platform.Error(w, 500, "Could not create the AI key")
 		return
 	}
 	if err = platform.AuditTx(ctx, tx, r, "ai.access.key.create", "ai/access/keys/"+id, "success", nil,
-		map[string]any{"name": in.Name, "client": in.Client, "tier": in.Tier, "workspaces": ws, "domains": domains, "ipAllow": len(ips), "days": in.Days}); err != nil || tx.Commit(ctx) != nil {
+		map[string]any{"name": in.Name, "client": in.Client, "tier": in.Tier, "workspaces": ws, "otherAreas": in.OtherAreas && len(ws) > 0, "domains": domains, "ipAllow": len(ips), "days": in.Days}); err != nil || tx.Commit(ctx) != nil {
 		platform.Error(w, 500, "Could not create the AI key")
 		return
 	}
@@ -729,3 +828,108 @@ func (m *Module) putAccess(w http.ResponseWriter, r *http.Request) {
 }
 
 func itoa(n int) string { return strconv.Itoa(n) }
+
+// ClientLabel is how an OAuth client's name is shown: a registered client
+// chose its own name, so it says so; a metadata client is named by its
+// document's host.
+func ClientLabel(name, kind string) string {
+	if kind == "metadata" {
+		return name
+	}
+	return name + " (name chosen by the client)"
+}
+
+// OAuthClientView is a registered or metadata OAuth client, for
+// administrators.
+type OAuthClientView struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	// Name is the name the client chose for itself.
+	Name       string     `json:"name"`
+	URI        string     `json:"uri"`
+	Redirects  []string   `json:"redirectUris"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt"`
+	// Grants is how many live grants people gave it.
+	Grants int `json:"grants"`
+}
+
+func (m *Module) oauthClients(ctx context.Context) ([]OAuthClientView, error) {
+	rows, err := m.DB.Query(ctx, `SELECT c.id,c.kind,c.name,c.uri,c.redirect_uris,c.created_at,c.last_used_at,
+ (SELECT count(*) FROM ai_oauth_grants g WHERE g.client_id=c.id AND g.revoked_at IS NULL AND g.expires_at>now())
+ FROM ai_oauth_clients c WHERE c.tenant_id=$1 ORDER BY c.created_at DESC LIMIT 500`, tid(ctx))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OAuthClientView{}
+	for rows.Next() {
+		var c OAuthClientView
+		if err := rows.Scan(&c.ID, &c.Kind, &c.Name, &c.URI, &c.Redirects, &c.CreatedAt, &c.LastUsedAt, &c.Grants); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// deleteClient removes an OAuth client (administrators, with a reason):
+// its grants are revoked and its tokens stop at once; its pending requests
+// and codes go with it. It may register or be named again later.
+func (m *Module) deleteClient(w http.ResponseWriter, r *http.Request) {
+	if closedInTenants(w, r) || !m.admin(w, r) {
+		return
+	}
+	ctx := r.Context()
+	var in RevokeInput
+	if r.ContentLength > 0 && !platform.Decode(w, r, &in) {
+		return
+	}
+	in.Reason = strings.TrimSpace(in.Reason)
+	if len(in.Reason) < 3 {
+		platform.Error(w, 400, "Say why you delete this client")
+		return
+	}
+	id := r.PathValue("id")
+	tx, err := m.DB.Begin(ctx)
+	if err != nil {
+		platform.Error(w, 500, "Could not delete the client")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var name, kind string
+	if err := tx.QueryRow(ctx, `DELETE FROM ai_oauth_clients WHERE id=$1 AND tenant_id=$2 RETURNING name,kind`, id, tid(ctx)).Scan(&name, &kind); err != nil {
+		platform.Error(w, 404, "Not found")
+		return
+	}
+	u := platform.CurrentUser(r)
+	var grants []string
+	rows, err := tx.Query(ctx, `SELECT id::text FROM ai_oauth_grants WHERE client_id=$1 AND tenant_id=$2 AND revoked_at IS NULL`, id, tid(ctx))
+	if err == nil {
+		for rows.Next() {
+			var g string
+			if rows.Scan(&g) == nil {
+				grants = append(grants, g)
+			}
+		}
+		rows.Close()
+	}
+	for _, g := range grants {
+		if err = revokeGrant(ctx, tx, g, u.Username, "client deleted: "+clip(in.Reason, 400)); err != nil {
+			platform.Error(w, 500, "Could not delete the client")
+			return
+		}
+	}
+	for _, q := range []string{`DELETE FROM ai_oauth_requests WHERE client_id=$1 AND tenant_id=$2`, `DELETE FROM ai_oauth_codes WHERE client_id=$1 AND tenant_id=$2`} {
+		if _, err = tx.Exec(ctx, q, id, tid(ctx)); err != nil {
+			platform.Error(w, 500, "Could not delete the client")
+			return
+		}
+	}
+	if err = platform.AuditTx(ctx, tx, r, "ai.access.client.delete", "ai/access/clients", "success", nil,
+		map[string]any{"client": ClientLabel(name, kind), "clientKind": kind, "grants": len(grants), "reason": clip(in.Reason, 500)}); err != nil || tx.Commit(ctx) != nil {
+		platform.Error(w, 500, "Could not delete the client")
+		return
+	}
+	platform.JSON(w, 200, map[string]any{"ok": true, "grantsRevoked": len(grants)})
+}
