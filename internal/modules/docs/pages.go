@@ -412,6 +412,9 @@ func (m *Module) createPage(w http.ResponseWriter, r *http.Request) {
 			id, t, wd.space.ID, parent, in.Slug, in.Title, in.Body, u.ID, u.Username); err != nil {
 			return err
 		}
+		if err := indexPage(ctx, tx, t, id); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,author_id,author_name) VALUES($1,$2,1,'create',$3,$4,$5,$6,$7)`, id, t, in.Title, in.Slug, in.Body, u.ID, u.Username); err != nil {
 			return err
 		}
@@ -511,6 +514,9 @@ func (m *Module) savePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE docs_pages SET title=$3,slug=$4,body=$5,revision=revision+1,updated_by=$6,updated_by_name=$7,updated_at=now() WHERE tenant_id=$1 AND id=$2`, t, p.ID, in.Title, in.Slug, in.Body, u.ID, u.Username); err != nil {
+			return err
+		}
+		if err := indexPage(ctx, tx, t, p.ID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO docs_page_versions(page_id,tenant_id,revision,kind,title,slug,body,note,author_id,author_name) VALUES($1,$2,$3,'edit',$4,$5,$6,$7,$8,$9)`,

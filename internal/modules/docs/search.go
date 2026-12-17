@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
 )
 
@@ -329,4 +330,33 @@ func plainText(s string) string {
 	s = rules.ReplaceAllString(s, " ")
 	s = markupSet.Replace(s)
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// searchVector is how a page's search vector is made: its title (weight
+// A), tags (B) and the first 200,000 characters of its text (C), in the
+// tenant's search language. Core sets it whenever it changes a page's
+// title, tags or text (indexPages), not a trigger: snapshots carry tables,
+// not functions, so the schema holds none of its own.
+const searchVector = `setweight(to_tsvector(l.lang::regconfig,p.title),'A')||setweight(to_tsvector(l.lang::regconfig,array_to_string(p.tags,' ')),'B')||setweight(to_tsvector(l.lang::regconfig,left(p.body,200000)),'C')`
+
+// execer is the pool or a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// indexPages sets the search vector and search language of the pages that
+// pick chooses: a condition on q (docs_pages) and s (the tenant's
+// docs_settings, if any), with what may follow a WHERE clause (LIMIT,
+// FOR UPDATE). It returns how many pages it indexed.
+func indexPages(ctx context.Context, db execer, pick string, args ...any) (int64, error) {
+	tag, err := db.Exec(ctx, `UPDATE docs_pages p SET search=`+searchVector+`,search_lang=l.lang
+ FROM (SELECT q.tenant_id,q.id,COALESCE(s.search_language,'simple') AS lang FROM docs_pages q LEFT JOIN docs_settings s ON s.tenant_id=q.tenant_id
+ WHERE `+pick+`) l WHERE p.tenant_id=l.tenant_id AND p.id=l.id`, args...)
+	return tag.RowsAffected(), err
+}
+
+// indexPage indexes one page again after its title, tags or text changed.
+func indexPage(ctx context.Context, db execer, tenant int64, id string) error {
+	_, err := indexPages(ctx, db, `q.tenant_id=$1 AND q.id=$2::uuid`, tenant, id)
+	return err
 }

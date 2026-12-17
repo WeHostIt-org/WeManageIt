@@ -471,6 +471,9 @@ func TestRightsBeforeLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err := indexPages(h.ctx, h.m.DB, `q.search IS NULL`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := h.m.DB.Exec(h.ctx, `UPDATE docs_pages SET updated_at=now()-interval '1 day' WHERE id=$1`, visible.ID); err != nil {
 		t.Fatal(err)
 	}
