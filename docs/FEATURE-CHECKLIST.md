@@ -23,8 +23,8 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Incidents | 3 | 0 |
 | Observe | 5 | 72 |
 | Platform | 55 | 141 |
-| Artificial intelligence | 33 | 19 |
-| **Total** | **1205** | **472** |
+| Artificial intelligence | 34 | 18 |
+| **Total** | **1206** | **471** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -2672,7 +2672,7 @@ Lives in the plugins repository. Check first whether it already exists.
 **Artificial Intelligence: AI3**
 
 - [ ] WMI-1913 — Pages pass their selected items and filters to the assistant as page context.
-- [ ] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
+- [x] WMI-1914 — Production protection and maintenance windows checked for the assistant's act requests, with tests.
 
 **Artificial Intelligence: AI4**
 

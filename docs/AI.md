@@ -117,7 +117,7 @@ AI Credentials (the AI provider types) are only for AI nodes, whose calls follow
 
 Redaction is what is masked before text leaves for a cloud provider: secrets and passwords, tokens and API keys, IP addresses, host names, email addresses, and your own regular expressions (at most 50). The Policy page sets everyone's default; a provider's policy may set its own.
 
-The assistant applies these rules with placeholders it can turn back into the real values in its reply, and redacts before anything is cut to size. Administrators test the rules on sample text under Assistant, Assistant Settings, **Test Redaction**; see [AI Assistant](AI-ASSISTANT.md#redaction).
+The assistant applies these rules with placeholders it can turn back into the real values in its reply (never inside links to other sites), masks tool results field by field, and redacts before anything is cut to size. Administrators test the rules on sample text under Assistant, Assistant Settings, **Test Redaction**; see [AI Assistant](AI-ASSISTANT.md#redaction).
 
 ## Acting And Retention
 
