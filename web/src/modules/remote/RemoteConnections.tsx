@@ -9,6 +9,7 @@ import {
 import {
   ExternalLink,
   FolderPlus,
+  KeyRound,
   Play,
   Plus,
   RotateCcw,
@@ -28,6 +29,8 @@ import {
   TableWrap,
 } from "../../components/ui";
 import RowMenu from "../../components/RowMenu";
+import { formatDateTime } from "../../lib/datetime";
+import AccessAsk from "./AccessAsk";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { usePrincipals } from "../kubernetes/Namespaces";
 import type { ConnectionState } from "../terminals/TerminalView";
@@ -68,6 +71,11 @@ import "./remote.css";
 
 const TerminalView = lazy(() => import("../terminals/TerminalView"));
 
+/** opens says whether the person may open a connection now: access
+ * policies may ask for an approved request first, or close it outside its
+ * hours. */
+const opens = (c: RemoteConnection) => !c.access || c.access === "open";
+
 // The most terminals the split view shows at once.
 const maxPanes = 4;
 
@@ -103,7 +111,12 @@ export default function RemoteConnections({
     [editing, setEditing] = useState<RemoteConnection | "new" | null>(null),
     [folderEdit, setFolderEdit] = useState<RemoteFolder | "new" | null>(null),
     [access, setAccess] = useState(false),
-    [highlight, setHighlight] = useState("");
+    [highlight, setHighlight] = useState(""),
+    [asking, setAsking] = useState<{
+      connection: RemoteConnection;
+      breakGlass: boolean;
+    } | null>(null),
+    [notice, setNotice] = useState("");
   async function load() {
     try {
       const c = await loadCatalogue();
@@ -267,6 +280,11 @@ export default function RemoteConnections({
         }
       />
       <ErrorBox error={error} />
+      {notice && (
+        <p className="remote-notice" role="status">
+          {notice}
+        </p>
+      )}
       {cat === null ? (
         !error && <p className="muted">Loading connections…</p>
       ) : (
@@ -459,6 +477,17 @@ export default function RemoteConnections({
                           {!c.launchable && c.reason && (
                             <small className="remote-sub">{c.reason}</small>
                           )}
+                          {c.launchable && !opens(c) && c.accessNote && (
+                            <small className="remote-sub">{c.accessNote}</small>
+                          )}
+                          {c.grantUntil && (
+                            <small className="remote-sub">
+                              {c.breakGlassActive
+                                ? "Break-glass access until "
+                                : "Access until "}
+                              {formatDateTime(c.grantUntil)}
+                            </small>
+                          )}
                           {c.host && jumpNote(c.environment, c.jump) && (
                             <small className="remote-sub remote-warning">
                               {jumpNote(c.environment, c.jump)}
@@ -467,7 +496,7 @@ export default function RemoteConnections({
                         </td>
                         <td className="remote-actions">
                           <div className="remote-actions-row">
-                            {c.launchable && (
+                            {c.launchable && opens(c) && (
                               <button
                                 onClick={() => void launch(c)}
                                 aria-label={"Open " + c.name}
@@ -476,13 +505,40 @@ export default function RemoteConnections({
                                 Open
                               </button>
                             )}
+                            {c.access === "request" && c.canRequest && (
+                              <button
+                                onClick={() =>
+                                  setAsking({
+                                    connection: c,
+                                    breakGlass: false,
+                                  })
+                                }
+                                aria-label={"Request Access to " + c.name}
+                              >
+                                <KeyRound size={16} aria-hidden="true" />
+                                Request Access
+                              </button>
+                            )}
                             <RowMenu
                               label={"More actions for " + c.name}
                               actions={[
+                                ...(c.canBreakGlass && !c.breakGlassActive
+                                  ? [
+                                      {
+                                        label: "Break Glass",
+                                        danger: true,
+                                        onSelect: () =>
+                                          setAsking({
+                                            connection: c,
+                                            breakGlass: true,
+                                          }),
+                                      },
+                                    ]
+                                  : []),
                                 {
                                   label: "Open In New Tab",
-                                  disabled: !c.launchable,
-                                  reason: c.reason,
+                                  disabled: !c.launchable || !opens(c),
+                                  reason: c.reason || c.accessNote,
                                   onSelect: () =>
                                     window.open(
                                       launchHash(c.id, handOff(c.id)),
@@ -634,6 +690,18 @@ export default function RemoteConnections({
       )}
       {access && cat && (
         <AccessDialog cat={cat} onClose={() => setAccess(false)} />
+      )}
+      {asking && (
+        <AccessAsk
+          connection={asking.connection}
+          breakGlass={asking.breakGlass}
+          onClose={() => setAsking(null)}
+          onDone={(text) => {
+            setAsking(null);
+            setNotice(text);
+            void load();
+          }}
+        />
       )}
     </section>
   );

@@ -12213,7 +12213,7 @@ class Operations:
     def open_terminal(self, body: Any) -> Any:
         """Open a terminal.
 
-        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment.
+        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment. Access policies on the Server's own connection hold every terminal on an agent-managed Server; a refusal they can lift is 403 with requestConnection (the connection to ask for).
 
         ``POST /api/terminals`` · requires administrator.
         Body schema: ``TerminalInput`` in the OpenAPI contract.
@@ -20417,6 +20417,130 @@ class Operations:
         ``DELETE /api/remote/recordings/{id}/shares/{share}`` · requires administrator.
         """
         return self.call("DELETE", self._path("/api/remote/recordings/{id}/shares/{share}", {"id": id, "share": share}), None, None)
+
+    def list_access_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List access policies.
+
+        Administrators by their own role. Policies narrow who may open which connections, when (days, hours, time zone), how (protocols, clipboard, file transfer) and with which controls; they never give access on their own.
+
+        ``GET /api/remote/policies`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/policies", query, None)
+
+    def create_access_policy(self, body: Any) -> Any:
+        """Create an access policy.
+
+        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create.
+
+        ``POST /api/remote/policies`` · requires administrator.
+        Body schema: ``RemotePolicy`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/policies", None, body)
+
+    def update_access_policy(self, id: str, body: Any) -> Any:
+        """Update an access policy.
+
+        As create. A policy that now requires recording applies to open sessions. Audited as remote.policy.update.
+
+        ``PUT /api/remote/policies/{id}`` · requires administrator.
+        Body schema: ``RemotePolicy`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/remote/policies/{id}", {"id": id}), None, body)
+
+    def remove_access_policy(self, id: str) -> Any:
+        """Remove an access policy.
+
+        Audited as remote.policy.delete.
+
+        ``DELETE /api/remote/policies/{id}`` · requires administrator.
+        """
+        return self.call("DELETE", self._path("/api/remote/policies/{id}", {"id": id}), None, None)
+
+    def read_access_request_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the access request settings.
+
+        Administrators by their own role.
+
+        ``GET /api/remote/access-settings`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/access-settings", query, None)
+
+    def save_access_request_settings(self, body: Any) -> Any:
+        """Save the access request settings.
+
+        approvalWorkspace is the workspace whose Approvals answer requests (empty turns requests off); requestMaxMinutes 5–1440, requestWaitHours 1–168, breakGlassMinutes 5–480, reviewDays 7–365. Audited as remote.access.settings.
+
+        ``PUT /api/remote/access-settings`` · requires administrator.
+        Body schema: ``RemoteAccessSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/remote/access-settings", None, body)
+
+    def list_access_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List access requests.
+
+        Your own requests and break-glass uses, newest first; scope=all lists everyone's (administrators). Up to 500.
+
+        ``GET /api/remote/requests`` · requires any role.
+        """
+        return self.call("GET", "/api/remote/requests", query, None)
+
+    def ask_for_access_to_connection(self, body: Any) -> Any:
+        """Ask for access to a connection.
+
+        For a connection an access policy lets you ask for (Approval Required): minutes 5 to requestMaxMinutes, reason 10–500 characters; opens an Approval (kind remote-access) that the person asking cannot answer. breakGlass true, where a policy allows it, gives access at once for breakGlassMinutes with a reason of at least 20 characters, writes remote.breakglass, raises a critical remote_break_glass alert and waits for a review; 3 a day; it needs a recent sign-in in a browser or desktop session (403 with stepUp for API keys, tokens and older sign-ins), and its alert leaves an outbox. One Approval opens per distinct set of approvers (approvalIds); all must approve. The request keeps what was asked for (Server, host, port, login, Credential, protocol, minutes) and fails when that changes before approval. A Server's own connection (server:<id>) may be asked for when a policy holds its terminals. 404 for a connection you may not ask for, 409 before an approval workspace is set or with a missing approver group, 429 with 5 requests waiting; the limits are counted with the insert.
+
+        ``POST /api/remote/requests`` · requires any role.
+        Body schema: ``RemoteRequestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/remote/requests", None, body)
+
+    def cancel_access_request(self, id: str, body: Any) -> Any:
+        """Cancel an access request.
+
+        Your own (administrators: anyone's): withdraws a waiting request, or ends approved access early; sessions it allowed end. Audited as remote.request.cancel or remote.request.revoke.
+
+        ``POST /api/remote/requests/{id}/cancel`` · requires any role.
+        Body schema: ``RemoteEndInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/remote/requests/{id}/cancel", {"id": id}), None, body)
+
+    def revoke_access_request_gave(self, id: str, body: Any) -> Any:
+        """Revoke access a request gave.
+
+        Ends the access now; sessions it allowed end at once on this Core and at the next live check (30 seconds) on others. Audited as remote.request.revoke.
+
+        ``POST /api/remote/requests/{id}/revoke`` · requires administrator.
+        Body schema: ``RemoteEndInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/remote/requests/{id}/revoke", {"id": id}), None, body)
+
+    def review_break_glass_use(self, id: str, body: Any) -> Any:
+        """Review a break-glass use.
+
+        Administrators other than the person who used it. 404 when nothing waits for your review. Audited as remote.breakglass.review.
+
+        ``POST /api/remote/requests/{id}/review`` · requires administrator.
+        Body schema: ``RemoteReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/remote/requests/{id}/review", {"id": id}), None, body)
+
+    def list_access_for_review(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List access for review.
+
+        Every standing Connect and Watch grant with when it was last confirmed and used (due: not confirmed within reviewDays; unused: Connect access that opened nothing in that time), and break-glass uses waiting for a review.
+
+        ``GET /api/remote/reviews`` · requires administrator.
+        """
+        return self.call("GET", "/api/remote/reviews", query, None)
+
+    def keep_standing_access_after_review(self, id: str) -> Any:
+        """Keep standing access after a review.
+
+        Marks the grant confirmed now. Audited as remote.access.review.
+
+        ``POST /api/remote/access/{id}/review`` · requires administrator.
+        """
+        return self.call("POST", self._path("/api/remote/access/{id}/review", {"id": id}), None, None)
 
     def read_recording_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the recording settings.

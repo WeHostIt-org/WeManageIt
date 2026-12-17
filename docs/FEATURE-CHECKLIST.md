@@ -15,7 +15,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Automation | 274 | 70 |
 | Git, GitOps and integrations | 156 | 59 |
 | Backup & recovery | 99 | 16 |
-| Security & access | 181 | 43 |
+| Security & access | 189 | 40 |
 | Websites | 22 | 0 |
 | Web views | 6 | 0 |
 | Status | 21 | 1 |
@@ -24,7 +24,7 @@ Every WeManageIt feature requirement and its status: what is built, what remains
 | Observe | 5 | 72 |
 | Platform | 72 | 129 |
 | Artificial intelligence | 34 | 18 |
-| **Total** | **1243** | **441** |
+| **Total** | **1251** | **438** |
 
 Also: 13 items [not planned](#not-planned).
 
@@ -1597,6 +1597,14 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1597 — Replay with speed control, command search, markers, download and time-limited internal share links (per person, 1 to 168 hours).
 - [x] WMI-1599 — Retention per policy, legal hold, export for audit and secret masking of stored text.
 - [x] WMI-1600 — Audit events for session start, end and termination, and for recording view, export and delete.
+- [x] WMI-1601 — Access policies: who (people and groups), what (connections, folders, tags), when (weekly hours in a time zone), how (protocols; clipboard and file transfer as separate rights, off by default, with size limits) and controls (recording required, recent sign-in, approval required, longest session, idle timeout), the strictest value winning.
+- [x] WMI-1602 — Access requests for a connection for N minutes with a reason, answered through Approvals by the policy's approver groups and never by the person asking, giving time-boxed access that ends live sessions when it expires or is revoked.
+- [x] WMI-1603 — Break-glass access with a required reason, an audit entry, a critical alert at once, a daily limit and a review by another administrator.
+- [x] WMI-1604 — Periodic access reviews of standing Connect and Watch access, with grants due for review and unused grants flagged.
+- [x] WMI-1980 — `wmi access` commands to list, ask for, cancel and break-glass access requests and to list access policies.
+- [x] WMI-1981 — Alert type `remote_break_glass`, linked to Remote Access → Access Requests.
+- [x] WMI-1983 — Access policies on a Server's own connection hold every terminal on that Server (Terminals page, CLI, desktop app, API keys, AI tools, container and pod terminals) with all their controls, and refuse one-off commands and consoles that cannot keep them; a refused terminal offers Request Access.
+- [x] WMI-1984 — Access requests keep what was approved and need every set of approvers; approver groups by ID; break-glass only from a recent browser or desktop sign-in, never for Everyone or every connection, with its alert sent through an outbox; limits counted with the insert.
 
 ### Websites
 
@@ -2333,10 +2341,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Remote Access: RA3**
 
-- [ ] WMI-1601 — Access policies: who, what, when (schedules or Change Calendar windows), how (protocols, file transfer, clipboard) and controls (recording, step-up, approval, maximum duration, idle timeout).
-- [ ] WMI-1602 — Access requests for a connection for N minutes with a reason, approved through Approvals, creating a time-boxed grant that ends live sessions when it expires.
-- [ ] WMI-1603 — Break-glass access with a mandatory reason, prominent audit, immediate notification and a review task.
-- [ ] WMI-1604 — Periodic access reviews, with unused grants flagged.
+- [ ] WMI-1982 — Change Calendar windows as access policy hours, beside the weekly schedule.
 - [ ] WMI-1605 — Optional SSH command policy (allow, deny and alert patterns), documented as not a security boundary.
 
 **Remote Access: RA4**

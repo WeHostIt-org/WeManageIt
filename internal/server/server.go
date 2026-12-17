@@ -1546,7 +1546,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.Principals, a.Permits, agentModule.Jump
+	remoteModule.Principals, remoteModule.Permits, remoteModule.Jump = a.PrincipalsChecked, a.Permits, agentModule.Jump
+	// Break-glass needs a recent sign-in in a browser or desktop session.
+	remoteModule.StepUp = a.Recent
 	remoteModule.Resources, remoteModule.Service = connModule, connModule
 	remoteModule.Register(route("remote", private))
 	// Recordings are sealed with keys derived from the master key; the
@@ -1563,6 +1565,9 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		containerModule.RecordingRequired = remoteModule.RequiredOn
 		kubernetesModule.RecordingRequired = remoteModule.RequiredOn
 		pluginModule.RecordingRequired = remoteModule.RequiredOn
+		// The access policies of a Server's own connection hold every way
+		// onto it: those that cannot keep their controls are refused.
+		containerModule.WayIn, kubernetesModule.WayIn, pluginModule.WayIn = remoteModule.WayIn, remoteModule.WayIn, remoteModule.WayIn
 		if has("search") {
 			searchModule.Register(remoteModule.SearchType())
 		}
@@ -1602,6 +1607,10 @@ func NewWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 		return nil, err
 	}
 	approvalModule.Base = actionModule.PublicURL
+	// Remote Access's access requests are answered here (RA3), and a
+	// break-glass use raises a critical alert.
+	remoteModule.RegisterApprovals(approvalModule)
+	remoteModule.Notify = alertModule.Notify
 	approvalModule.Apply = func(form json.RawMessage, values map[string]any) (map[string]any, error) {
 		var s actions.Schema
 		if err := json.Unmarshal(form, &s); err != nil {

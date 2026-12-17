@@ -511,6 +511,9 @@ const RemoteSessions = lazy(() => import("./modules/remote/RemoteSessions"));
 const SessionRecordings = lazy(
   () => import("./modules/remote/SessionRecordings"),
 );
+const AccessRequests = lazy(() => import("./modules/remote/AccessRequests"));
+const AccessPolicies = lazy(() => import("./modules/remote/AccessPolicies"));
+const AccessReviews = lazy(() => import("./modules/remote/AccessReviews"));
 const Registries = lazy(() => import("./modules/registries/Registries"));
 const Fleets = lazy(() => import("./modules/fleets/Fleets"));
 const AppTemplates = lazy(() => import("./modules/templates/AppTemplates"));
@@ -2215,6 +2218,15 @@ export default function App() {
     // Watch access or a share covers; Core filters both lists.
     ["Remote sessions", Radio],
     ["Session recordings", Film],
+    // Access requests: everyone sees their own; policies and reviews are
+    // for administrators (RA3).
+    ["Access requests", KeyRound],
+    ...(admin
+      ? ([
+          ["Access policies", ShieldCheck],
+          ["Access reviews", ClipboardCheck],
+        ] as [Page, typeof Server][])
+      : []),
     // Members of a workspace, or people invited to one, read it here.
     ...(!admin && (automation.length > 0 || invitations.length > 0)
       ? [["Workspace home", LayoutGrid] as [Page, typeof Server]]
@@ -3004,6 +3016,15 @@ export default function App() {
                 )}
                 {page === "Session recordings" && (
                   <SessionRecordings admin={admin} />
+                )}
+                {page === "Access requests" && <AccessRequests admin={admin} />}
+                {page === "Access policies" && admin && <AccessPolicies />}
+                {page === "Access reviews" && admin && (
+                  <AccessReviews
+                    onOpenRequests={() => {
+                      location.hash = "Access%20requests";
+                    }}
+                  />
                 )}
                 {page === "Terminals" && admin && (
                   <Terminals

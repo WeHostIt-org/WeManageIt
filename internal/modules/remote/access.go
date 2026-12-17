@@ -21,9 +21,9 @@ type Access struct {
 	Scope string `json:"scope"`
 	// ScopeID is the connection's or folder's ID (servers is the Servers
 	// folder).
-	ScopeID   string    `json:"scopeId"`
-	ScopeName string    `json:"scopeName"`
-	Principal string    `json:"principal"`
+	ScopeID   string `json:"scopeId"`
+	ScopeName string `json:"scopeName"`
+	Principal string `json:"principal"`
 	// Right is connect (open the connections) or watch (watch their live
 	// sessions and recordings).
 	Right     string    `json:"right"`
@@ -68,9 +68,9 @@ func (m *Module) grants(ctx context.Context, u platform.User) (map[string]bool, 
 // grantsFor are the scopes the person's principals hold a right on.
 func (m *Module) grantsFor(ctx context.Context, u platform.User, right string) (map[string]bool, error) {
 	out := map[string]bool{}
-	principals := []string{"user:" + u.ID}
-	if m.Principals != nil {
-		principals = m.Principals(ctx, u.ID)
+	principals, err := m.principalsOf(ctx, u.ID)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := m.DB.Query(ctx, `SELECT scope,scope_id FROM remote_connection_access WHERE principal=ANY($1) AND tenant_id=$2 AND access=$3`, principals, int64(tenant.Of(ctx)), right)
 	if err != nil {
@@ -262,6 +262,7 @@ func (m *Module) grant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not save Connect access")
 		return
 	}
+	m.forgetGates()
 	platform.JSON(w, 201, map[string]string{"id": id})
 }
 
@@ -287,10 +288,20 @@ func (m *Module) revoke(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not remove Connect access")
 		return
 	}
+	m.forgetGates()
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }
 
 // sortConnections orders by name.
 func sortConnections(list []Connection) {
 	slices.SortStableFunc(list, func(a, b Connection) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+}
+
+// principalsOf are a person's principals: user:<id>, Everyone and their
+// groups, or an error when the groups could not be read.
+func (m *Module) principalsOf(ctx context.Context, userID string) ([]string, error) {
+	if m.Principals == nil {
+		return []string{"user:" + userID}, nil
+	}
+	return m.Principals(ctx, userID)
 }
