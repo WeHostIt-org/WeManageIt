@@ -141,6 +141,14 @@ export default function AccessPolicies() {
                     <strong className="remote-name">{p.name}</strong>
                     <small className="remote-sub">{scopeText(p)}</small>
                     {!p.enabled && <Badge tone="neutral">Off</Badge>}
+                    {(p.missing ?? []).length > 0 && (
+                      <small className="remote-warning">
+                        Names what no longer exists:{" "}
+                        {(p.missing ?? []).join(", ").toLowerCase()}.
+                        {(p.missing ?? []).includes("An approver group") &&
+                          " Requests it covers are refused until it is fixed."}
+                      </small>
+                    )}
                   </td>
                   <td>
                     {p.principals
@@ -217,19 +225,41 @@ function PolicyDialog({
   const principals = usePrincipals();
   const [p, setP] = useState<AccessPolicy>(policy),
     [tags, setTags] = useState(policy.tags.join(", ")),
-    [groups, setGroups] = useState(policy.approverGroups.join(", ")),
+    [groups, setGroups] = useState<{ value: string; label: string }[]>([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const set = (patch: Partial<AccessPolicy>) => setP({ ...p, ...patch });
+  // Approver groups are chosen by ID from the approval workspace's groups.
+  useEffect(() => {
+    loadAccessSettings()
+      .then((s) =>
+        s.approvalWorkspace
+          ? api<{ id: string; name: string }[]>(
+              `/workspaces/${s.approvalWorkspace}/groups`,
+            )
+          : [],
+      )
+      .then((list) =>
+        setGroups(list.map((g) => ({ value: g.id, label: g.name }))),
+      )
+      .catch(() => setGroups([]));
+  }, []);
+  // A chosen group that no longer exists stays listed, marked missing, so
+  // it can be taken out.
+  const groupOptions = [
+    ...groups,
+    ...p.approverGroups
+      .filter((id) => !groups.some((g) => g.value === id))
+      .map((id) => ({
+        value: id,
+        label: (policy.approverNames?.[id] || "Unknown group") + " (Missing)",
+      })),
+  ];
   async function submit(e: FormEvent) {
     e.preventDefault();
     const next = {
       ...p,
       tags: parseTags(tags),
-      approverGroups: groups
-        .split(",")
-        .map((g) => g.trim())
-        .filter(Boolean),
     };
     const problems = policyProblems(next);
     if (problems.length) {
@@ -447,26 +477,34 @@ function PolicyDialog({
           <legend>Controls</legend>
           {check("approvalRequired", "Approval Required")}
           <p className="help-text">
-            The people it names see the covered connections and open them only
-            with an approved access request, standing access or not.
+            The people it names open the covered connections only with an
+            approved access request, standing access or not.
           </p>
           {p.approvalRequired && (
-            <Field
-              label="Approver Groups"
-              hint="Groups of the approval workspace, separated by commas. Empty leaves approval to administrators."
-            >
-              <input
-                value={groups}
-                onChange={(e) => setGroups(e.target.value)}
-              />
-            </Field>
+            <>
+              <p className="remote-warning">
+                This can widen access: people it names by name or group (not
+                through Everyone) see the connections, folders or tags it
+                chooses and may ask for them without Connect access. An approval
+                then opens them.
+              </p>
+              {multi(
+                "Approver Groups",
+                p.approverGroups,
+                groupOptions,
+                (v) => set({ approverGroups: v }),
+                "Groups of the approval workspace. None leaves approval to administrators. Each policy's approvers must all answer.",
+              )}
+            </>
           )}
           {check("breakGlass", "Allow Break-Glass")}
           {p.breakGlass && (
             <p className="remote-warning">
-              Break-glass opens a covered connection at once with a reason,
-              without approval or hours. Every use alerts administrators and
-              waits for a review.
+              This widens access: break-glass opens a covered connection at once
+              with a reason, without approval or hours, also for people without
+              Connect access. It needs a recent sign-in in a browser or the
+              desktop app, is never for Everyone and never for every connection.
+              Every use alerts administrators and waits for a review.
             </p>
           )}
           {check("recordingRequired", "Recording Required")}

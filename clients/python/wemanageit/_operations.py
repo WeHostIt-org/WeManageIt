@@ -11996,7 +11996,7 @@ class Operations:
     def open_terminal(self, body: Any) -> Any:
         """Open a terminal.
 
-        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment.
+        target server opens a host shell on an agent-managed server started with -terminal; target container opens an exec session on any engine. Omit shell for the default. login (target server, step-ca add-on) opens an SSH Login instead: Core logs in to the server's sshd through its agent as that Unix login with a 5-minute certificate, when an SSH Login rule allows it (403 asking for a recent sign-in when the rule does). via teleport (target server, a Teleport connection with Terminals on whose node is matched to the Server) opens it through Teleport's proxy as login instead: as user (default) impersonates the signed-in person's Teleport user, as wemanageit uses Core's own Teleport identity and its service logins. Servers that deny host shells or Teleport terminals refuse them (403); a Server set to Require SSH Login refuses every Server terminal but SSH Logins (403). At most 32 open terminals, 8 per environment. Access policies on the Server's own connection hold every terminal on an agent-managed Server; a refusal they can lift is 403 with requestConnection (the connection to ask for).
 
         ``POST /api/terminals`` · requires administrator.
         Body schema: ``TerminalInput`` in the OpenAPI contract.
@@ -20128,7 +20128,7 @@ class Operations:
     def create_access_policy(self, body: Any) -> Any:
         """Create an access policy.
 
-        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups name groups of the approval workspace. Up to 200 policies. Audited as remote.policy.create.
+        principals user:<id> or group:<id>; connections, folders (servers is the Servers folder) and tags pick what it covers, all empty covers every connection; days 0 (Sunday) to 6 with start and end HH:MM in timeZone, no days is any time; clipboard and fileTransfer are off by default and need clipboardKb (1–1024) and transferMb (1–10240); maxMinutes and idleMinutes 0–1440 (0 no limit); approverGroups are IDs of groups of the approval workspace (400 for an unknown one). breakGlass is refused for the Everyone group and for an empty scope. Approval Required and Break-Glass widen access for the people the policy names directly. Lists show approverNames and missing (what the policy names that no longer exists). Up to 200 policies. Audited as remote.policy.create.
 
         ``POST /api/remote/policies`` · requires administrator.
         Body schema: ``RemotePolicy`` in the OpenAPI contract.
@@ -20185,7 +20185,7 @@ class Operations:
     def ask_for_access_to_connection(self, body: Any) -> Any:
         """Ask for access to a connection.
 
-        For a connection an access policy lets you ask for (Approval Required): minutes 5 to requestMaxMinutes, reason 10–500 characters; opens an Approval (kind remote-access) that the person asking cannot answer. breakGlass true, where a policy allows it, gives access at once for breakGlassMinutes with a reason of at least 20 characters, writes remote.breakglass, raises a critical remote_break_glass alert and waits for a review; 3 a day. 404 for a connection you may not ask for, 409 before an approval workspace is set, 429 with 5 requests waiting.
+        For a connection an access policy lets you ask for (Approval Required): minutes 5 to requestMaxMinutes, reason 10–500 characters; opens an Approval (kind remote-access) that the person asking cannot answer. breakGlass true, where a policy allows it, gives access at once for breakGlassMinutes with a reason of at least 20 characters, writes remote.breakglass, raises a critical remote_break_glass alert and waits for a review; 3 a day; it needs a recent sign-in in a browser or desktop session (403 with stepUp for API keys, tokens and older sign-ins), and its alert leaves an outbox. One Approval opens per distinct set of approvers (approvalIds); all must approve. The request keeps what was asked for (Server, host, port, login, Credential, protocol, minutes) and fails when that changes before approval. A Server's own connection (server:<id>) may be asked for when a policy holds its terminals. 404 for a connection you may not ask for, 409 before an approval workspace is set or with a missing approver group, 429 with 5 requests waiting; the limits are counted with the insert.
 
         ``POST /api/remote/requests`` · requires any role.
         Body schema: ``RemoteRequestInput`` in the OpenAPI contract.
@@ -20195,7 +20195,7 @@ class Operations:
     def cancel_access_request(self, id: str, body: Any) -> Any:
         """Cancel an access request.
 
-        Your own: withdraws a waiting request, or ends approved access early; sessions it allowed end. Audited as remote.request.cancel or remote.request.revoke.
+        Your own (administrators: anyone's): withdraws a waiting request, or ends approved access early; sessions it allowed end. Audited as remote.request.cancel or remote.request.revoke.
 
         ``POST /api/remote/requests/{id}/cancel`` · requires any role.
         Body schema: ``RemoteEndInput`` in the OpenAPI contract.

@@ -66355,6 +66355,8 @@ pub struct RemotePolicy {
     pub approval_required: ::std::option::Option<bool>,
     #[serde(rename = "approverGroups", skip_serializing_if = "::std::option::Option::is_none")]
     pub approver_groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "approverNames", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approver_names: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
     #[serde(rename = "breakGlass", skip_serializing_if = "::std::option::Option::is_none")]
     pub break_glass: ::std::option::Option<bool>,
     #[serde(rename = "clipboard", skip_serializing_if = "::std::option::Option::is_none")]
@@ -66381,6 +66383,8 @@ pub struct RemotePolicy {
     pub idle_minutes: ::std::option::Option<i64>,
     #[serde(rename = "maxMinutes", skip_serializing_if = "::std::option::Option::is_none")]
     pub max_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "missing", skip_serializing_if = "::std::option::Option::is_none")]
+    pub missing: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "principalNames", skip_serializing_if = "::std::option::Option::is_none")]

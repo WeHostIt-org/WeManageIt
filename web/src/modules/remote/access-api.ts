@@ -28,7 +28,11 @@ export type AccessPolicy = {
   breakGlass: boolean;
   maxMinutes: number;
   idleMinutes: number;
+  /** IDs of groups of the approval workspace; empty means administrators. */
   approverGroups: string[];
+  approverNames?: Record<string, string>;
+  /** What the policy names that no longer exists. */
+  missing?: string[];
   updatedBy?: string;
   updatedAt?: string;
 };
@@ -181,6 +185,13 @@ export function policyProblems(p: AccessPolicy): string[] {
     out.push("Enter the hours as HH:MM.");
   if (p.clipboard && !(p.clipboardKb > 0))
     out.push("Set how much the clipboard may carry.");
+  if (
+    p.breakGlass &&
+    p.connections.length + p.folders.length + p.tags.length === 0
+  )
+    out.push(
+      "Choose the connections, folders or tags break-glass covers: it cannot cover every connection.",
+    );
   if (p.fileTransfer && !(p.transferMb > 0))
     out.push("Set how large a transferred file may be.");
   if (

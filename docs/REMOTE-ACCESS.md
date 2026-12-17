@@ -154,25 +154,44 @@ A policy has:
 | **When** | Days of the week with a start and end time in a time zone. An end before the start runs past midnight; the same start and end means the whole day. No days means any time. Outside these hours the connections cannot be opened, and open sessions end within 30 seconds of the window closing. |
 | **Protocols** | The protocols it allows; none ticked allows every protocol. |
 | **Allow Clipboard**, **Allow File Transfer** | Separate rights, off by default, each with a size limit (up to 1024 KB and 10240 MB). Terminal sessions have no clipboard or file channel yet, so these take effect with graphical and file sessions (see [Limitations](#limitations)); text pasted into a terminal is typed input. |
-| **Approval Required** | The people it names see the covered connections and open them only with an approved [access request](#access-requests), standing Connect access or not. **Approver Groups** name groups of the approval workspace that answer the requests; none leaves them to administrators. |
-| **Allow Break-Glass** | The people it names may open the covered connections at once in an emergency. See [Break-glass](#break-glass). |
+| **Approval Required** | The people it names open the covered connections only with an approved [access request](#access-requests), standing Connect access or not. **This can widen access:** when the policy names a person or group directly (not only through Everyone) and chooses connections, folders or tags, those people see the connections it covers and may ask for them without Connect access, and an approval opens them. **Approver Groups** are chosen from the groups of the approval workspace (stored by ID, so renaming a group keeps it); none leaves approval to administrators. |
+| **Allow Break-Glass** | **This widens access:** the people it names directly may open the covered connections at once in an emergency, also without Connect access. It cannot be saved for the Everyone group or without connections, folders or tags. See [Break-glass](#break-glass). |
 | **Recording Required** | Sessions are recorded, and refused when they cannot be, like a connection set to **Always Record**. Switching it on applies to sessions already open. |
 | **Recent Sign-In Required** | Opening a covered connection asks for a recent sign-in (step-up). |
 | **Longest Session (Minutes)** | Sessions end after this long (0 is no limit). |
 | **End After Idle (Minutes)** | Sessions end when nothing is typed for this long (0 is no limit). |
 
-When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, and the clipboard and file transfer stay off unless every policy allows them (with the smallest limit). Break-glass is allowed when any policy allows it. A policy that is switched off does nothing.
+When several policies cover the same person and connection, each control takes its strictest value: every policy's hours must be open, every policy's protocols must allow it, recording, step-up and approval apply when any policy asks, the shortest limits win, and the clipboard and file transfer stay off unless every policy allows them (with the smallest limit). Break-glass is allowed when any policy that names the person directly and chooses what it covers allows it. When several policies ask for approval from different approvers, each set of approvers must approve: a request opens one Approval per distinct set (a policy without approver groups counts as the administrators' set), and it is approved only when all of them are. A policy that is switched off does nothing.
 
-The session limits are checked every 5 seconds, and the live check that ends sessions whose access went runs every 30 seconds.
+The policies list shows a policy that names something that no longer exists: a person or group, an approver group, a connection or a folder. A policy with a missing approver group refuses the requests it covers until it is fixed; it never falls back to other approvers.
+
+### Terminals on a Server
+
+A policy that covers a Server's own connection (through the connection, the **Servers** folder or the Server's tags) holds every terminal on that Server, however it is opened: the Terminals page, the CLI, the desktop app, API keys, AI assistant tools, the agent shell, SSH logins and container and pod terminals. They are judged as that connection with every control: hours, protocol, approval, recent sign-in, recording, longest session and idle time. A refused terminal on the Terminals page offers **Request Access**, which asks for the Server's own connection; an approved request then opens terminals on the Server too.
+
+One-off container and pod commands, Kubernetes exec consoles and plugin consoles cannot keep these controls, so they are refused on a Server whose policies set hours, approval, recording, a recent sign-in or session limits.
+
+Not covered: environments that are not agent-managed (a Docker engine reached directly, or a Kubernetes cluster reached through its API without a Server) have no Server connection, so access policies do not apply to their terminals; their terminal rules and recording settings still do.
+
+### Changes that move a connection out of a policy
+
+Moving or copying a connection to another folder, removing a tag from it or from its Server, or changing its Server can take it out of a policy, and with it the policy's controls. These changes are audited (emote.connection.update, and the Server's own change entries), and an approved request stops counting as soon as the connection it was approved for changes (see [Access requests](#access-requests)).
+
+### When access cannot be checked
+
+If the database does not answer when your groups or policies are read, the launch is refused. For open sessions, the live check gives each session its own 10-second limit and keeps a session that was fine through two passes it could not check; on the third it ends the session. A slow pass never ends sessions whose access was confirmed.
+
+The session limits are checked every 5 seconds and follow a changed policy in open sessions; the longest session is counted on a clock that a change of the system time does not move. The live check that ends sessions whose access went runs every 30 seconds.
 
 ## Access requests
 
 **Remote Access → Access Requests** lists the access you asked for and your break-glass uses; administrators can show everyone's.
 
-- On **Remote Connections**, a connection that needs approval shows **Request Access** instead of **Open**. Give a reason (10 to 500 characters) and choose how long. The request opens an Approval in the approval workspace, answered by the policy's approver groups or by administrators, never by the person asking. Answering asks the approver for a recent sign-in.
+- On **Remote Connections**, a connection that needs approval shows **Request Access** instead of **Open**. Give a reason (10 to 500 characters) and choose how long. The request opens one Approval per set of approvers in the approval workspace, answered by the policies' approver groups or by administrators, never by the person asking. Answering asks the approver for a recent sign-in. If an answer cannot be applied at once it is tried again, and a sweep every 30 seconds applies any left over.
+- An approval is for what was asked: the connection's Server, host, port, login, Credential and protocol, and the minutes. When the last approver answers, the request is judged again; if the connection changed or no policy asks for approval of it any more, the request ends as **Failed** with the reason. A connection changed after approval no longer opens with it, and sessions it opened end at the next live check.
 - Once approved, you can open the connection for the minutes you asked, counted from the approval. When the time is up, sessions it opened end within 5 seconds, and new launches are refused.
-- **Cancel Request** withdraws a request that waits; **End Access** gives access back early. Administrators can **Revoke Access**; sessions it allowed end at once on this Core and within 30 seconds on others.
-- A request no one answers expires after **Requests Wait (Hours)**. You can have up to 5 requests waiting.
+- **Cancel Request** withdraws a request that waits (administrators can cancel anyone's); **End Access** gives access back early. Administrators can **Revoke Access**; sessions it allowed end at once on this Core and within 30 seconds on others. A revocation that comes while a session is opening ends it too.
+- A request no one answers expires after **Requests Wait (Hours)**. You can have up to 5 requests waiting; requests sent at once are counted together, so the limit holds.
 - An approved request does not lift the policy's hours, protocols or recording: only break-glass passes the hours.
 
 Administrators set requests up under **Access Policies → Access Settings**:
@@ -187,17 +206,17 @@ Administrators set requests up under **Access Policies → Access Settings**:
 
 ## Break-glass
 
-Break-glass is emergency access without waiting for approval. Where a policy allows it, **Break Glass** in the connection's menu asks for a reason of at least 20 characters and opens the connection at once for **Break-Glass Lasts (Minutes)**, inside or outside the policy's hours. Each use:
+Break-glass is emergency access without waiting for approval. It needs a recent sign-in in a browser or the desktop app: API keys and AI clients cannot use it, and the CLI points you to the browser. Where a policy allows it, **Break Glass** in the connection's menu asks for a reason of at least 20 characters and opens the connection at once for **Break-Glass Lasts (Minutes)**, inside or outside the policy's hours. Each use:
 
 - writes `remote.breakglass` to the audit trail; break-glass that cannot be audited is refused;
-- raises a critical `remote_break_glass` alert, delivered through your [notification routes](ALERTS.md) like any critical alert, and linked to **Access Requests**;
+- raises a critical `remote_break_glass` alert, delivered through your [notification routes](ALERTS.md) like any critical alert, and linked to **Access Requests**. The use is saved with its audit entry in one transaction and stays in an outbox until the alert is sent; a sweep every 30 seconds sends any alert that could not be sent at once (for up to 7 days);
 - waits for a review: an administrator other than the person who used it reads the reason, replays the sessions and chooses **Review** with a note (`remote.breakglass.review`).
 
-Break-glass does not pass recording, the Terminal permission, the Server's own rules or a protocol a policy does not allow. Each person may use it 3 times a day.
+Break-glass does not pass recording, the Terminal permission, the Server's own rules or a protocol a policy does not allow. Each person may use it 3 times a day, also when several uses are sent at once.
 
 ## Access reviews
 
-**Remote Access → Access Reviews** (administrators) lists every standing Connect and Watch grant with when it was last confirmed and, for Connect access, last used to open a connection. **Due For Review** shows grants nobody confirmed within the review period; **Unused** shows Connect grants older than the period that opened nothing in it. **Keep Access** confirms a grant (`remote.access.review`); **Revoke** removes it. Break-glass uses waiting for a review are counted at the top.
+**Remote Access → Access Reviews** (administrators) lists every standing Connect and Watch grant with when it was last confirmed and, for Connect access, last used to open a connection. **Due For Review** shows grants nobody confirmed within the review period; **Unused** shows Connect grants older than the period that opened nothing in it. Use is counted only when the grant was the reason for access (not an administrator's role or an access request), and terminals opened on a Server from the Terminals page count as a use of Connect access to the Server's own connection. A grant is never called unused for the time before use was recorded: grants that existed before this version count from its upgrade. **Keep Access** confirms a grant (`remote.access.review`); **Revoke** removes it. Break-glass uses waiting for a review are counted at the top.
 
 ## Audit
 
@@ -250,4 +269,5 @@ The full contract is in [openapi.json](openapi.json).
 - Access policy hours are a weekly schedule; Change Calendar windows cannot be used as policy hours yet.
 - There is no command policy (allowed or blocked commands) yet.
 - Search lists only the connections you may open with standing Connect access, not those you may request.
-- Approval Required, break-glass and access limits apply to connections opened from Remote Access; other terminals follow the terminal rules only.
+- Access policies do not apply to environments that are not agent-managed (see [Terminals on a Server](#terminals-on-a-server)).
+- Approved requests and break-glass uses from before this version carry no record of what was approved, so they no longer count; ask again.

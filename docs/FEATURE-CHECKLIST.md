@@ -1603,6 +1603,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-1604 — Periodic access reviews of standing Connect and Watch access, with grants due for review and unused grants flagged.
 - [x] WMI-1980 — `wmi access` commands to list, ask for, cancel and break-glass access requests and to list access policies.
 - [x] WMI-1981 — Alert type `remote_break_glass`, linked to Remote Access → Access Requests.
+- [x] WMI-1983 — Access policies on a Server's own connection hold every terminal on that Server (Terminals page, CLI, desktop app, API keys, AI tools, container and pod terminals) with all their controls, and refuse one-off commands and consoles that cannot keep them; a refused terminal offers Request Access.
+- [x] WMI-1984 — Access requests keep what was approved and need every set of approvers; approver groups by ID; break-glass only from a recent browser or desktop sign-in, never for Everyone or every connection, with its alert sent through an outbox; limits counted with the insert.
 
 ### Websites
 

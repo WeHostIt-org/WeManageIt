@@ -210,12 +210,12 @@ wmi recordings export <recording> -o session.cast
 ```sh
 wmi access requests                 # your access requests and break-glass uses
 wmi access request "Orders database" --reason "Rotate the payment keys" --minutes 60
-wmi access break-glass "Orders database" --reason "Payments are down and the on-call lead is away"
+wmi access break-glass "Orders database" --reason "Payments are down and the on-call lead is away"  # points you to the browser
 wmi access cancel <request>         # withdraw it, or end its access early
 wmi access policies --json          # administrators
 ```
 
-- **`wmi access request`** asks for time-boxed access to a connection an [access policy](REMOTE-ACCESS.md#access-policies) lets you request; it is answered in Approvals, never by you. **`wmi access break-glass`** gives emergency access at once where a policy allows it; it is audited, raises a critical alert and waits for a review.
+- **`wmi access request`** asks for time-boxed access to a connection an [access policy](REMOTE-ACCESS.md#access-policies) lets you request; it is answered in Approvals, never by you. **`wmi access break-glass`** does not give break-glass access: break-glass needs a recent sign-in in a browser or the desktop app, so the command points you there. Break-glass is audited, raises a critical alert and waits for a review.
 
 ## Any API operation
 

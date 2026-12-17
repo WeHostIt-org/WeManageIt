@@ -48,6 +48,14 @@ test("policy problems are caught before saving", () => {
   assert(policyProblems(p).length === 3, policyProblems(p).join(" "));
 });
 
+test("break-glass needs a chosen scope", () => {
+  const p = { ...emptyPolicy(), name: "Emergency", principals: ["group:ops"] };
+  p.breakGlass = true;
+  assert(policyProblems(p).length === 1, "break-glass for every connection");
+  p.folders = ["servers"];
+  assert(policyProblems(p).length === 0, policyProblems(p).join(" "));
+});
+
 test("request status tells active, ended and waiting apart", () => {
   const now = Date.parse("2026-12-01T10:00:00Z");
   const base = {
