@@ -138,6 +138,8 @@ COPY --from=server /out/wmi /usr/local/bin/wmi
 # Agent binaries that the install command from Add environment downloads.
 COPY --from=agents /out /app/agents
 COPY --from=web /src/web/dist /app/web
+# The guides, for the MCP docs search tool (wmi_docs_search).
+COPY --from=web /src/docs /app/docs
 WORKDIR /app
 ENV LISTEN_ADDR=0.0.0.0:8080 DATA_DIR=/data WEB_DIR=/app/web DENO_BIN=/usr/bin/deno AGENT_DIR=/app/agents
 EXPOSE 8080

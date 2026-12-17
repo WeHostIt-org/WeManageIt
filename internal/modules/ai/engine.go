@@ -261,6 +261,39 @@ func (m *Module) Decide(ctx context.Context, q Question) Decision {
 	return decide(q, rules, f)
 }
 
+// DecideFor reads the policy, rules and the person's groups and rights once
+// and returns a decider for many questions about that person (an MCP tool
+// list). A read that fails denies every question.
+func (m *Module) DecideFor(ctx context.Context, userID string) func(Question) Decision {
+	p, err := m.policy(ctx, nil)
+	if err != nil {
+		return func(Question) Decision {
+			return Decision{Layer: "policy", Reason: "The AI policy could not be read: denied"}
+		}
+	}
+	rules, err := m.loadRules(ctx)
+	if err != nil {
+		return func(Question) Decision {
+			return Decision{Layer: "policy", Reason: "The AI rules could not be read: denied"}
+		}
+	}
+	groups, err := m.groupsOf(ctx, userID)
+	if err != nil {
+		return func(Question) Decision {
+			return Decision{Layer: "policy", Reason: "The person's groups could not be read: denied"}
+		}
+	}
+	f := facts{killSwitch: p.KillSwitch, actEnabled: p.ActEnabled, groups: groups}
+	if m.HasRight != nil && userID != "" {
+		f.hasUse = m.HasRight(ctx, userID, RightUse)
+		f.hasAct = m.HasRight(ctx, userID, RightAct)
+	}
+	return func(q Question) Decision {
+		q.UserID = userID
+		return decide(q, rules, f)
+	}
+}
+
 // Allowed is Decide's answer alone.
 func (m *Module) Allowed(ctx context.Context, q Question) bool { return m.Decide(ctx, q).Allowed }
 

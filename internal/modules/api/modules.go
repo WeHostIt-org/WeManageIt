@@ -158,6 +158,7 @@ var moduleRules = map[string]string{
 	"/api/marketplace":                            "plugins",
 	"/api/mcp":                                    "mcp",
 	"/api/me":                                     "auth",
+	"/api/me/ai":                                  "ai",
 	"/api/me/contact-methods":                     "incidents",
 	"/api/me/datetime":                            "settings",
 	"/api/me/sections":                            "settings",

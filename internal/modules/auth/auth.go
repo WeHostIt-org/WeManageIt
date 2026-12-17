@@ -36,6 +36,11 @@ type Module struct {
 	// running plugin handler, for this request: a status of 0 lets it
 	// through as the user, otherwise the status and message are returned.
 	PluginTokens func(r *http.Request, token string) (u platform.User, status int, message string)
+	// AITokens verifies AI keys ("wmik_") and OAuth access tokens
+	// ("wmio_") of AI clients (docs/MCP.md). They reach the MCP endpoint
+	// only; a status of 0 lets the request through as the person with the
+	// client recorded, otherwise the status and message are returned.
+	AITokens func(r *http.Request, token string) (u platform.User, p platform.AIPrincipal, status int, message string)
 	// SendMail sends account email, such as password resets, through the
 	// configured SMTP server.
 	SendMail func(ctx context.Context, server MailServer, to, subject, body string) error

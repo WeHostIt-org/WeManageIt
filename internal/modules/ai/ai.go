@@ -105,7 +105,7 @@ CREATE TABLE ai_user_settings(
 INSERT INTO module_migrations VALUES('ai',1);`
 
 // migrations are applied in order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2}
+var migrations = []string{schemaV1, schemaV2, schemaV3}
 
 // schemaV2 adds Allow In Tenants: whether tenants' work may use a provider
 // the platform enabled (off by default, docs/AI.md#tenants).
@@ -113,7 +113,8 @@ const schemaV2 = `ALTER TABLE ai_providers ADD COLUMN allow_tenants boolean NOT 
 INSERT INTO module_migrations VALUES('ai',2);`
 
 // Tables are the module's tables, all tenant-owned.
-var Tables = []string{"ai_policy", "ai_providers", "ai_keys", "ai_rules", "ai_user_usage", "ai_user_limits", "ai_user_settings"}
+var Tables = []string{"ai_policy", "ai_providers", "ai_keys", "ai_rules", "ai_user_usage", "ai_user_limits", "ai_user_settings",
+	"ai_access_settings", "ai_access_keys", "ai_oauth_clients", "ai_oauth_requests", "ai_oauth_grants", "ai_oauth_codes", "ai_oauth_tokens", "ai_requests"}
 
 // Module is the Artificial Intelligence workspace.
 type Module struct {
@@ -141,6 +142,20 @@ type Module struct {
 	FlowUses func(ctx context.Context, credentialIDs []string) ([]FlowUse, error)
 	// holds serialise a person's calls while a personal limit applies.
 	holds sync.Map
+
+	// Base is the instance's public address: the OAuth issuer and the MCP
+	// endpoint's origin.
+	Base func(ctx context.Context) string
+	// MetadataFetch reads a client ID metadata document; nil goes through
+	// the outbound guard to public addresses only. Tests replace it.
+	MetadataFetch func(ctx context.Context, url string) ([]byte, error)
+	// Approvals opens the Approvals propose and act requests wait for.
+	Approvals Approver
+	// Execute runs an approved request's tool as the person (the MCP
+	// module's tool layer).
+	Execute func(ctx context.Context, userID string, p platform.AIPrincipal, tool string, args map[string]any) (any, error)
+	// calls are the MCP rate limits' buckets.
+	calls limiter
 }
 
 // New prepares the module's tables.
@@ -213,6 +228,16 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai/permissions/import", m.importRules)
 	mux.HandleFunc("GET /api/ai/usage/users", m.usageByUser)
 	mux.HandleFunc("PUT /api/ai/limits/users", m.putUserLimit)
+	// AI clients (AI2): keys, OAuth grants, requests and the consent page.
+	mux.HandleFunc("GET /api/ai/access", m.accessView)
+	mux.HandleFunc("PUT /api/ai/access/settings", m.putAccess)
+	mux.HandleFunc("POST /api/me/ai/keys", m.createKey)
+	mux.HandleFunc("POST /api/ai/access/keys/{id}/revoke", m.revoke("ai_access_keys", "ai.access.key.revoke"))
+	mux.HandleFunc("POST /api/ai/access/grants/{id}/revoke", m.revoke("ai_oauth_grants", "ai.access.grant.revoke"))
+	mux.HandleFunc("GET /api/ai/access/requests", m.listRequests)
+	mux.HandleFunc("GET /api/me/ai/oauth/requests/{id}", m.consentGet)
+	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/approve", m.consentApprove)
+	mux.HandleFunc("POST /api/me/ai/oauth/requests/{id}/deny", m.consentDeny)
 }
 
 // ruleCache keeps each tenant's permission rules with the version they

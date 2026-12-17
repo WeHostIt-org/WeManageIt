@@ -6388,6 +6388,97 @@ impl Client {
         self.call("PUT", "/api/ai/limits/users", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read AI clients.
+    ///
+    /// The caller's AI keys (never a key: its last four characters) and the OAuth clients they approved, used, expired or revoked in the last 30 days, with tier, workspace and domain scopes, IP allow-list, expiry, last use and client; whether the caller may connect clients (Use AI and Connect AI clients) and give the act tier (Act with AI); the AI access settings, the MCP endpoint and the OAuth issuer. all=1 lists everyone's (administrators). Closed inside tenants.
+    ///
+    /// `GET /api/ai/access` · requires any role.
+    pub async fn read_a_i_clients(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/access", query, None).await
+    }
+
+    /// Change the AI access settings.
+    ///
+    /// Current version required (409). oauthEnabled, registration (dynamic client registration), metadataClients (client ID metadata documents), accessMinutes (5–60), grantDays (1–365), keyMaxDays (1–365), clientRate and userRate (MCP requests per minute, 1–6000) and maxResults (items per tool result, 10–500). Audited (ai.access.update).
+    ///
+    /// `PUT /api/ai/access/settings` · requires administrator.
+    ///
+    /// Body schema: `AIAccessSettings` in the OpenAPI contract.
+    pub async fn change_a_i_access_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ai/access/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make an AI key.
+    ///
+    /// Needs Use AI and Connect AI clients (and Act with AI for the act tier) and a recent sign-in (step-up). name, client, tier read, propose or act, workspaces and domains (empty: all the caller may use), ipAllow (addresses or CIDR ranges, at most 20) and days (up to the settings' keyMaxDays). The key (wmik_…) is returned this once and stored as a digest. It reaches POST /api/mcp only, as the caller. Session only: API keys cannot make AI keys. Audited (ai.access.key.create).
+    ///
+    /// `POST /api/me/ai/keys` · requires any role.
+    ///
+    /// Body schema: `AIKeyCreate` in the OpenAPI contract.
+    pub async fn make_a_i_key<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/me/ai/keys", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke an AI key.
+    ///
+    /// The key's owner, or an administrator with a reason (3 characters or more). It stops working at once. Audited (ai.access.key.revoke).
+    ///
+    /// `POST /api/ai/access/keys/{id}/revoke` · requires any role.
+    ///
+    /// Body schema: `AIRevokeInput` in the OpenAPI contract.
+    pub async fn revoke_a_i_key<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/access/keys/{id}/revoke", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Revoke an OAuth client.
+    ///
+    /// The person who approved it, or an administrator with a reason. Its access and refresh tokens stop working at once. Audited (ai.access.grant.revoke).
+    ///
+    /// `POST /api/ai/access/grants/{id}/revoke` · requires any role.
+    ///
+    /// Body schema: `AIRevokeInput` in the OpenAPI contract.
+    pub async fn revoke_o_auth_client<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ai/access/grants/{id}/revoke", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List AI requests.
+    ///
+    /// Propose and act requests AI clients made for the caller (all=1: everyone's, administrators), newest first, with their Approval and state: waiting, running, done, failed, rejected, expired or cancelled. Results are left out.
+    ///
+    /// `GET /api/ai/access/requests` · requires any role.
+    pub async fn list_a_i_requests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ai/access/requests", query, None).await
+    }
+
+    /// Read an OAuth consent request.
+    ///
+    /// What the consent page shows for a pending authorization: the client's name (its own claim when it registered itself), where the browser returns, the tier it asked for and the highest the caller may give. 404 when expired (10 minutes) or answered. Session only.
+    ///
+    /// `GET /api/me/ai/oauth/requests/{id}` · requires any role.
+    pub async fn read_o_auth_consent_request(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/me/ai/oauth/requests/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Approve an OAuth client.
+    ///
+    /// Gives the client a tier no higher than it asked for or the caller holds, with optional workspace and domain scopes; needs a recent sign-in. Answers once. Returns where to send the browser, with a one-time code (2 minutes). Audited (ai.access.grant.create).
+    ///
+    /// `POST /api/me/ai/oauth/requests/{id}/approve` · requires any role.
+    ///
+    /// Body schema: `AIConsentInput` in the OpenAPI contract.
+    pub async fn approve_o_auth_client<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/me/ai/oauth/requests/{id}/approve", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Decline an OAuth client.
+    ///
+    /// Returns where to send the browser, with error access_denied.
+    ///
+    /// `POST /api/me/ai/oauth/requests/{id}/deny` · requires any role.
+    pub async fn decline_o_auth_client(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/me/ai/oauth/requests/{id}/deny", &[("id", id)]), &[], None).await
+    }
+
     /// List a pool's decisions.
     ///
     /// The pool's last 200 decisions and changes, newest first: every scale-out, drain and scale-in, every time the autoscaler decided not to act and why, stops, resumes and changes to the pool. Needs View Cloud.
@@ -15884,13 +15975,22 @@ impl Client {
 
     /// Model Context Protocol.
     ///
-    /// JSON-RPC 2.0 (MCP 2025-06-18): run deployed Actions and Flows as tools, list, read, validate, save and delete items, and read Security analytics (security_overview, list_detection_hits, get_detection_hit, list_detection_rules, list_security_cases, get_security_case, security_coverage, list_secret_findings, security_digest; read-only, with the client's own Server access). workspace limits the tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
+    /// JSON-RPC 2.0, MCP revisions 2026-07-28 (stateless: server/discover, the version in _meta), 2025-11-25, 2025-06-18 and older (initialize). Administrator API keys and Flows keep the tools from before AI2: run deployed Actions and Flows as tools, list, read, validate, save and delete items, Cloud, Firewall and Security reads. AI clients (AI keys wmik_… and OAuth tokens) get the tools their person may use, decided one by one by the AI permission engine and narrowed by the client's tier and scopes: wmi_ read tools across inventory, servers, containers, logs, Observe, alerts, incidents, backups, audit, changes, vulnerabilities, cost, notifications, databases and docs; propose and act tools that open an Approval only a signed-in person answers. 401 names the OAuth protected resource metadata; 429 when a client or person is over its rate. workspace limits the run tools. Workspace members get a run tool for each Flow they may run, get_run and list_workspaces.
     ///
     /// `POST /api/mcp` · requires administrator.
     ///
     /// Body schema: `MCPMessage` in the OpenAPI contract.
     pub async fn model_context_protocol<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
         self.call("POST", "/api/mcp", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Preview AI client tools.
+    ///
+    /// Every tool an AI client of the caller could get at tier (read by default) and domains (comma-separated), with whether it would and why not.
+    ///
+    /// `GET /api/mcp/tools` · requires any role.
+    pub async fn preview_a_i_client_tools(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/mcp/tools", query, None).await
     }
 
     /// MCP server stream.
